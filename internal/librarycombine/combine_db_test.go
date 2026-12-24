@@ -85,7 +85,7 @@ echo '{"format":{"format_name":"mp3","duration":"60.0","size":"1","bit_rate":"64
 func (p *pair) use(stores userstore.UserStoreProvider) {
 	p.stores = stores
 	p.service = NewService(p.pool, stores, bookworks.NewService(p.pool))
-	p.service.batch = 1
+	p.service.batch, p.service.wait = 1, 0
 }
 
 func (p *pair) library(dir, name string) int {
@@ -122,10 +122,15 @@ func (p *pair) want(what string, want any, sql string, args ...any) {
 	}
 }
 
+func (p *pair) path(library int, name string) string {
+	p.t.Helper()
+	return filepath.Join(scan[string](p, `SELECT path FROM media_folder_paths WHERE media_folder_id = $1`, library), name)
+}
+
 // book writes a file into a library and returns its path.
 func (p *pair) book(library int, name string) string {
 	p.t.Helper()
-	path := filepath.Join(scan[string](p, `SELECT path FROM media_folder_paths WHERE media_folder_id = $1`, library), name)
+	path := p.path(library, name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		p.t.Fatal(err)
 	}
@@ -193,7 +198,7 @@ func (p *pair) finish(id int64) (stops int) {
 		ctx, stop := context.WithCancel(p.t.Context())
 		reports := 0
 		_, err := p.service.Run(ctx, id, func(int, int, string) {
-			if reports++; reports > 1+stops/3 {
+			if reports++; reports > stops/2 {
 				stop()
 			}
 		})
@@ -287,10 +292,6 @@ func TestCombineLibrariesDB(t *testing.T) {
 	collection("-theirs", "shelf", "manual", "manual", "", `{}`, p.target)
 	collection("-kept-s", "kept", "manual", "section", p.tag+":library:S", `{}`, p.source)
 	collection("-kept-t", "kept", "manual", "section", p.tag+":library:T", `{}`, p.target)
-	queue := scanqueue.NewRepository(p.pool)
-	if _, _, err := queue.Create(t.Context(), scanqueue.CreateInput{LibraryID: p.source, Mode: scanqueue.ModeLibrary, Trigger: "schedule"}); err != nil {
-		t.Fatal(err)
-	}
 
 	if problem := func() error {
 		_, err := p.service.Preview(t.Context(), p.target, p.target)
@@ -300,6 +301,36 @@ func TestCombineLibrariesDB(t *testing.T) {
 	}
 	if _, err := p.start(&Plan{Target: Library{ID: p.target}, Source: Library{ID: p.source}, Revision: "old"}); !reflect.DeepEqual(err, &Refusal{Reason: RefusedOutdated}) {
 		t.Errorf("starting with another plan than the present one: %v", err)
+	}
+	// Someone pinned a row and a collection that both libraries have, and hid that row.
+	store, err := p.stores.ForUser(t.Context(), seesBoth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := uuid.NewString()
+	shortcuts := userstore.SettingIdentity{Key: settingShortcuts, Scope: settingscontract.ScopeProfile, ProfileID: profile}
+	pins := config(`{"items":[{"type":"section","library_id":S,"section_id":"` + p.tag + `-same","label":"Row"},{"type":"collection","collection_id":"` + p.tag + `-kept-s","label":"Kept"}]}`)
+	err = errors.Join(store.CreateProfile(t.Context(), userstore.Profile{ID: profile, Name: "First", IsPrimary: true}),
+		store.SaveSectionOverrides(t.Context(), profile, "library", fmt.Sprint(p.source), nil, []userstore.SectionOverride{
+			{ID: "o", ProfileID: profile, Scope: "library", LibraryID: fmt.Sprint(p.source), SectionID: p.tag + "-same", Hidden: true}}))
+	if err == nil {
+		_, err = store.UpsertSettingValue(t.Context(), shortcuts, json.RawMessage(pins))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The same number of hidden books would appear, but another one.
+	hide := func(book string) string {
+		p.exec(`UPDATE book_format_hidden_items SET content_id = $2 WHERE media_folder_id = $1`, p.target, book)
+		plan, err := p.service.Preview(t.Context(), p.target, p.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan.Revision
+	}
+	if hide(p.item(tale)) == hide(p.item(read)) {
+		t.Error("a preview for another hidden book has the same revision")
 	}
 	var revision string
 	id := p.begin(func(plan *Plan) {
@@ -314,7 +345,7 @@ func TestCombineLibrariesDB(t *testing.T) {
 			{Type: HomeRowsUpdated, Count: 2}, {Type: HomeRowsRemoved, Count: 1},
 			{Type: LibraryRowsMoved, Count: 1}, {Type: LibraryRowsRemoved, Count: 1},
 			{Type: CollectionsMoved, Count: 1}, {Type: CollectionsRemoved, Count: 1},
-			{Type: RulesWidened, Count: 2}, {Type: ProvidersMoved, Format: "ebook", Count: 1},
+			{Type: RulesWidened, Count: 2}, {Type: ProfileSettingsMoved, Count: 1}, {Type: ProvidersMoved, Format: "ebook", Count: 1},
 		}
 		got := slices.DeleteFunc(slices.Clone(plan.Consequences), func(c Consequence) bool { return c.Type == PoliciesToReview })
 		slices.SortStableFunc(got, byType)
@@ -327,6 +358,11 @@ func TestCombineLibrariesDB(t *testing.T) {
 		}
 	})
 
+	// While it runs, a scan is accepted, but no worker takes it.
+	queue := scanqueue.NewRepository(p.pool)
+	if _, _, err := queue.Create(t.Context(), scanqueue.CreateInput{LibraryID: p.source, Mode: scanqueue.ModeLibrary, Trigger: "schedule"}); err != nil {
+		t.Fatal(err)
+	}
 	// While it runs, nothing scans either library, and the plan it began with
 	// is the one that goes on.
 	if _, _, err := queue.Create(t.Context(), scanqueue.CreateInput{LibraryID: p.target, Mode: scanqueue.ModeSubtree, Path: "/x", Trigger: scanqueue.TriggerAdminItemRefresh}); !errors.Is(err, catalog.ErrLibraryCombining) {
@@ -338,8 +374,11 @@ func TestCombineLibrariesDB(t *testing.T) {
 		t.Errorf("a scan started in a library that is being combined: %v", err)
 	}
 	p.exec(`DELETE FROM scan_runs WHERE id = $1`, p.tag)
-	if run, err := queue.ClaimNextAccepted(t.Context(), 1000, 1000); err != nil || run != nil && run.MediaFolderID == p.source {
+	run, err := queue.ClaimNextAccepted(t.Context(), 1000, 1000)
+	if err != nil || run != nil && run.MediaFolderID == p.source {
 		t.Errorf("a worker claimed %+v, %v", run, err)
+	} else if run != nil {
+		p.exec(`UPDATE scan_runs SET status = 'accepted', started_at = NULL, heartbeat_at = NULL WHERE id = $1`, run.ID) // another test's
 	}
 	if _, err := p.pool.Exec(t.Context(), `DELETE FROM library_provider_chains WHERE media_folder_id = $1`, p.source); !catalog.IsLibraryCombining(err) {
 		t.Errorf("replacing the providers of a library that is being combined: %v", err)
@@ -388,6 +427,16 @@ func TestCombineLibrariesDB(t *testing.T) {
 -theirs shelf {T}`), `SELECT string_agg(replace(id, $1, '') || ' ' || slug || ' ' || (SELECT array_agg(library_id)::text FROM library_collection_libraries WHERE collection_id = c.id), E'\n' ORDER BY id)
 		FROM library_collections c WHERE title = $1`, p.tag)
 	p.want("the rule of a collection", config(`{"library_ids": [T]}`), `SELECT query_definition FROM library_collections WHERE id = $1`, p.tag+"-mine")
+	pinned, err := store.GetSettingValue(t.Context(), shortcuts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.ReplaceAll(string(encode(decode(pinned.Value))), p.tag, ""), config(`{"items":[{"label":"Row","library_id":T,"section_id":"-own","type":"section"},{"collection_id":"-kept-t","label":"Kept","type":"collection"}]}`); got != want {
+		t.Errorf("the pins are %s, want %s", got, want)
+	}
+	if page, err := store.ListSectionOverrides(t.Context(), profile, "library", fmt.Sprint(p.target)); err != nil || len(page) != 1 || page[0].SectionID != p.tag+"-own" || !page[0].Hidden {
+		t.Errorf("the hidden row became %+v, %v", page, err)
+	}
 	p.want("the waiting scan", "accepted", `SELECT string_agg(status, ',') FROM scan_runs WHERE media_folder_id = $1`, p.target)
 
 	before, err := os.ReadFile(p.probes)
@@ -526,6 +575,57 @@ ui.library_order 0 [T]`), "\n")
 	}
 }
 
+// Someone saves a change of the page that stays while the job moves changes to
+// it. The save has read the page before the job and writes it after, so without
+// a common lock one of the two would be lost.
+func TestCombineWaitsForPageSaveDB(t *testing.T) {
+	p := newPair(t)
+	ctx := t.Context()
+	user, profile := p.user("reader", fmt.Sprintf("{%d,%d}", p.source, p.target)), uuid.NewString()
+	store, err := p.stores.ForUser(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(library int, section string) userstore.SectionOverride {
+		return userstore.SectionOverride{ID: section, ProfileID: profile, Scope: "library", LibraryID: fmt.Sprint(library), SectionID: section, Hidden: true}
+	}
+	if err := errors.Join(store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: "First", IsPrimary: true}),
+		store.SaveSectionOverrides(ctx, profile, "library", fmt.Sprint(p.source), nil, []userstore.SectionOverride{change(p.source, "moved")})); err != nil {
+		t.Fatal(err)
+	}
+	id := p.begin(nil)
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := pgstore.LockSectionOverrides(ctx, tx, user); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.service.Run(ctx, id, func(int, int, string) {})
+		done <- err
+	}()
+	for waits := false; !waits; {
+		if len(done) > 0 {
+			t.Fatal("the job ended beside a save")
+		}
+		waits = scan[bool](p, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)))`, int(tx.Conn().PgConn().PID()))
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO user_settings (user_id, key, value) VALUES ($1, $2, $3)`,
+		user, overridesKey(p.target), string(encode([]userstore.SectionOverride{change(p.target, "saved")}))); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(tx.Commit(ctx), <-done); err != nil {
+		t.Fatal(err)
+	}
+	page, err := store.ListSectionOverrides(ctx, profile, "library", fmt.Sprint(p.target))
+	if err != nil || len(page) != 2 {
+		t.Errorf("the page has the changes %+v, %v, want the one saved and the one moved", page, err)
+	}
+}
+
 // Others change access, rows, settings and the libraries themselves all the time
 // while the job runs, stops and goes on. At no moment does anyone have exactly
 // one of the two libraries. In the end those who were left alone see what the
@@ -560,8 +660,22 @@ func TestCombineBesideOtherWritersDB(t *testing.T) {
 		}
 		accounts[i] = a
 	}
-	id := p.begin(nil)
+	both := func(list []int) bool { return slices.Contains(list, p.source) && slices.Contains(list, p.target) }
 	alone, busy := accounts[:len(lists)], accounts[len(lists):]
+	var books []string
+	for i := range 9 {
+		books = append(books, p.item(p.path(p.source, fmt.Sprintf("Ada Marsh/Tale %d/Tale %d.pdf", i, i))))
+	}
+	resolver := access.NewResolver(auth.NewUserRepository(p.pool), p.stores, nil, access.NewGroupStore(p.pool))
+	resolve := func(a *account) (access.Scope, error) {
+		return resolver.Resolve(ctx, access.ResolveInput{UserID: a.user, ProfileID: a.profile})
+	}
+	// A request keeps the access it began with for as long as the job waits.
+	p.service.wait = 600 * time.Millisecond
+	items := catalog.NewItemRepository(p.pool)
+	for i := range 4 {
+		p.exec(`INSERT INTO notification_deliveries (id, user_id, profile_id, library_id, type, reason_flags) VALUES ($1::text || $2::int, $3, $4, $5, 'request.test', '{}')`, p.tag, i, busy[0].user, busy[0].profile, p.source)
+	}
 
 	running, stop := context.WithCancel(ctx)
 	defer stop()
@@ -576,6 +690,101 @@ func TestCombineBesideOtherWritersDB(t *testing.T) {
 			}
 		})
 	}
+	for i := range 4 {
+		write("reading books in a request that is under way", func(n int) error {
+			a := alone[(n*4+i)%len(alone)]
+			began := time.Now()
+			scope, err := resolve(a)
+			if err != nil || both(a.account) && both(a.limited) || slices.Contains(scope.AllowedLibraryIDs, p.source) {
+				return err // they may see the books
+			}
+			filter := catalog.AccessFilter{AllowedLibraryIDs: scope.AllowedLibraryIDs}
+			for time.Since(began) < p.service.wait*3/4 {
+				for _, id := range books {
+					if items.EnsureAccessible(ctx, id, filter) == nil {
+						return fmt.Errorf("someone with %v sees a book of the other library", scope.AllowedLibraryIDs)
+					}
+				}
+			}
+			return nil
+		})
+	}
+	id := p.begin(nil)
+	// saved are the last choices for the source that were made while it existed.
+	saved, pages := [2][]int{make([]int, len(busy)), make([]int, len(busy))}, make([]int, len(busy))
+	order := func(a *account) userstore.SettingIdentity {
+		return userstore.SettingIdentity{Key: settingLibraryOrder, Scope: settingscontract.ScopeProfile, ProfileID: a.profile}
+	}
+	errGone := errors.New("the library is gone")
+	exists := func(q interface {
+		QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	}) error {
+		var there bool
+		err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_folders WHERE id = $1)`, p.source).Scan(&there)
+		if err == nil && !there {
+			return errGone
+		}
+		return err
+	}
+	// Each kind has a writer of its own, or waiting for one would cover the other.
+	// The second does not take the lock that preference transactions share.
+	hold := func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_sleep(0.03)`); err != nil {
+			return err
+		}
+		return exists(tx)
+	}
+	for kind, save := range []func(a *account, choice int) error{
+		func(a *account, choice int) error {
+			return a.store.(userstore.PreferenceSettingsTransactioner).WithPreferenceSettingsTransaction(ctx, func(w userstore.PreferenceSettingsWriter) error {
+				if err := w.UpsertLibraryPlaybackPreference(ctx, userstore.LibraryPlaybackPreference{ProfileID: a.profile, LibraryID: p.source, AudioLanguage: fmt.Sprint(choice), HasAudioLanguage: true}); err != nil {
+					return err
+				}
+				return hold(w.(userstore.AuditedProfileWriter).AuditTx())
+			})
+		},
+		func(a *account, choice int) error {
+			return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `INSERT INTO user_setting_values (user_id, profile_id, key, scope, value) VALUES ($1, $2, $3, 'profile', $4)
+					ON CONFLICT (user_id, profile_id, key) WHERE scope = 'profile' DO UPDATE SET value = EXCLUDED.value`,
+					a.user, a.profile, settingLibraryOrder, fmt.Sprintf("[%d,%d,%d]", p.source, other, choice)); err != nil {
+					return err
+				}
+				return hold(tx)
+			})
+		},
+	} {
+		write("saving choices for the library that goes", func(n int) error {
+			i, choice := n%len(busy), 1_000_000+n
+			err := save(busy[i], choice)
+			if errors.Is(err, errGone) {
+				return nil
+			}
+			if err == nil {
+				saved[kind][i] = choice
+			}
+			return err
+		})
+	}
+	write("changing the page of the library that goes", func(n int) error {
+		if err := exists(p.pool); err != nil {
+			return nil //nolint:nilerr // there is no page any more
+		}
+		i, limit := n%len(busy), n+1
+		a, library := busy[i], fmt.Sprint(p.source)
+		if err := a.store.SaveSectionOverrides(ctx, a.profile, "library", library, nil, []userstore.SectionOverride{
+			{ID: "o", ProfileID: a.profile, Scope: "library", LibraryID: library, SectionID: "row", ItemLimit: &limit}}); err != nil {
+			return err
+		}
+		if exists(p.pool) == nil {
+			pages[i] = limit
+		}
+		return nil
+	})
+	write("reading notifications", func(int) error {
+		_, err := p.pool.Exec(ctx, `UPDATE notification_deliveries SET read_at = clock_timestamp() WHERE user_id = $1`, busy[0].user)
+		return err
+	})
 	write("changing accounts", func(n int) error {
 		a := busy[n%len(busy)]
 		if err := p.pool.QueryRow(ctx, `UPDATE users SET library_ids = $2 WHERE id = $1 RETURNING library_ids`, a.user, lists[rand.IntN(len(lists))]).Scan(&a.account); err != nil {
@@ -601,17 +810,11 @@ func TestCombineBesideOtherWritersDB(t *testing.T) {
 		}
 		return err
 	})
-	write("adding rows and choices", func(n int) error {
-		a := busy[n%len(busy)]
-		if _, err := p.pool.Exec(ctx, `INSERT INTO page_sections (id, scope, position, section_type, title, featured, item_limit, config)
-			VALUES ($1::text || $2::int, 'home', 900, 'custom_filter', $1, false, 20, jsonb_build_object('library_ids', ARRAY[$3::int]))`, p.tag, n, p.source); err != nil {
-			return err
-		}
-		if _, err := a.store.UpsertSettingValue(ctx, userstore.SettingIdentity{Key: settingLibraryOrder, Scope: settingscontract.ScopeProfile, ProfileID: a.profile},
-			fmt.Appendf(nil, "[%d,%d]", p.source, other)); err != nil {
-			return err
-		}
-		return a.store.UpsertLibraryPlaybackPreference(ctx, userstore.LibraryPlaybackPreference{ProfileID: a.profile, LibraryID: p.source, AudioLanguage: "de", HasAudioLanguage: true})
+	write("adding rows", func(n int) error {
+		_, err := p.pool.Exec(ctx, `INSERT INTO page_sections (id, scope, position, section_type, title, featured, item_limit, config)
+			SELECT $1::text || $2::int, 'home', 900, 'custom_filter', $1, false, 20, jsonb_build_object('library_ids', ARRAY[$3::int])
+			WHERE EXISTS (SELECT 1 FROM media_folders WHERE id = $3::int)`, p.tag, n, p.source)
+		return err
 	})
 	write("editing a library", func(n int) error {
 		library := []int{p.source, p.target}[n%2]
@@ -650,15 +853,8 @@ func TestCombineBesideOtherWritersDB(t *testing.T) {
 	stop()
 	writers.Wait()
 	t.Logf("the job was stopped %d times", stops)
-	// The writers went on for a moment after the job ended. Another run finds that.
-	if _, err := p.service.Run(ctx, id, func(int, int, string) {}); err != nil {
-		t.Fatal(err)
-	}
-
-	resolver := access.NewResolver(auth.NewUserRepository(p.pool), p.stores, nil, access.NewGroupStore(p.pool))
-	both := func(list []int) bool { return slices.Contains(list, p.source) && slices.Contains(list, p.target) }
 	check := func(a *account, target bool) {
-		scope, err := resolver.Resolve(ctx, access.ResolveInput{UserID: a.user, ProfileID: a.profile})
+		scope, err := resolve(a)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -681,6 +877,31 @@ func TestCombineBesideOtherWritersDB(t *testing.T) {
 		check(a, slices.Contains(a.account, p.target) && slices.Contains(a.limited, p.target))
 	}
 	p.want("rows that name the source", 0, `SELECT count(*) FROM page_sections WHERE title = $1 AND config->'library_ids' @> to_jsonb($2::int)`, p.tag, p.source)
+	for i, a := range busy {
+		pref, err := a.store.GetLibraryPlaybackPreference(ctx, a.profile, p.target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, err := a.store.GetSettingValue(ctx, order(a))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved[0][i] == 0 || pref == nil || pref.AudioLanguage != fmt.Sprint(saved[0][i]) {
+			t.Errorf("the language that was saved last, %d, became %+v", saved[0][i], pref)
+		}
+		if saved[1][i] == 0 || value == nil || string(encode(decode(value.Value))) != fmt.Sprintf("[%d,%d,%d]", p.target, other, saved[1][i]) {
+			t.Errorf("the order that was saved last, %d, became %+v", saved[1][i], value)
+		}
+		page, err := a.store.ListSectionOverrides(ctx, a.profile, "library", fmt.Sprint(p.target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// One save can have ended just as the library went, uncounted.
+		if len(page) != 1 || page[0].ItemLimit == nil || *page[0].ItemLimit < pages[i] {
+			t.Errorf("the change of the page that was saved last, %d, became %+v", pages[i], page)
+		}
+	}
+	p.want("notifications", 4, `SELECT count(*) FROM notification_deliveries WHERE user_id = $1 AND library_id = $2`, busy[0].user, p.target)
 	p.want("choices that name the source", 0, `SELECT (SELECT count(*) FROM user_library_playback_preferences WHERE library_id = $1)
 		+ (SELECT count(*) FROM user_setting_values WHERE library_id = $1 OR key = 'ui.library_order' AND value @> to_jsonb($1::int))`, p.source)
 	p.want("books in the target", 9, `SELECT count(*) FROM media_item_libraries mil JOIN media_items mi USING (content_id) WHERE media_folder_id = $1 AND mi.type = 'ebook'`, p.target)

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
-	"math"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -41,14 +39,15 @@ type combine struct {
 	id             int64
 	target, source int
 	plan           Plan
+	moving         bool // books may move: the wait for old access is over
 	finished       bool
 }
 
-const combineColumns = `id, target_library_id, source_library_id, plan, revision, finished_at IS NOT NULL`
+const combineColumns = `id, target_library_id, source_library_id, plan, revision, moving_since IS NOT NULL, finished_at IS NOT NULL`
 
 func scanCombine(row pgx.Row) (*combine, error) {
 	var c combine
-	if err := row.Scan(&c.id, &c.target, &c.source, &c.plan, &c.plan.Revision, &c.finished); err != nil {
+	if err := row.Scan(&c.id, &c.target, &c.source, &c.plan, &c.plan.Revision, &c.moving, &c.finished); err != nil {
 		return nil, err
 	}
 	c.plan.Interrupted = !c.finished
@@ -117,8 +116,8 @@ func (s *Service) Begin(ctx context.Context, tx pgx.Tx, plan *Plan, userID int) 
 	}
 	// The tables first: a writer of a list holds its table when it asks for the
 	// row of a library.
-	if _, err := tx.Exec(ctx, `LOCK TABLE users, access_groups, invitations, user_profile_allowed_libraries IN SHARE ROW EXCLUSIVE MODE`); err != nil {
-		return 0, fmt.Errorf("locking access lists: %w", err)
+	if err := lockTables(ctx, tx, accessTables); err != nil {
+		return 0, err
 	}
 	for _, id := range []int{min(target, source), max(target, source)} {
 		if _, err := catalog.LockFolderForUpdateTx(ctx, tx, id, nil); err != nil {
@@ -145,7 +144,13 @@ func (s *Service) Begin(ctx context.Context, tx pgx.Tx, plan *Plan, userID int) 
 		VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5)) RETURNING id`, target, source, now.Revision, now, userID).Scan(&id); err != nil {
 		return 0, fmt.Errorf("recording the combine: %w", err)
 	}
-	// The row makes the triggers rewrite the lists that are written here.
+	return id, keepTogether(ctx, tx, source, target)
+}
+
+// keepTogether takes both libraries from every access list with exactly one of
+// them, and hides both for a profile that hid one from itself. The caller keeps
+// the writers of the lists out. The triggers rewrite the lists that are written.
+func keepTogether(ctx context.Context, tx pgx.Tx, source, target int) error {
 	if _, err := tx.Exec(ctx, `
 		WITH groups AS (UPDATE access_groups SET library_ids = library_ids, updated_at = now() WHERE `+oneOfSQL("library_ids")+` RETURNING id),
 		invited AS (UPDATE invitations SET library_ids = library_ids, updated_at = now() WHERE `+oneOfSQL("library_ids")+`),
@@ -155,9 +160,21 @@ func (s *Service) Begin(ctx context.Context, tx pgx.Tx, plan *Plan, userID int) 
 		UPDATE users SET library_ids = library_ids, access_policy_revision = access_policy_revision + 1, updated_at = now()
 		WHERE `+oneOfSQL("library_ids")+` OR library_ids IS NULL AND access_group_id IN (SELECT id FROM groups) OR id IN (SELECT user_id FROM limited)`,
 		source, target); err != nil {
-		return 0, fmt.Errorf("updating access lists: %w", err)
+		return fmt.Errorf("updating access lists: %w", err)
 	}
-	return id, nil
+	return nil
+}
+
+// accessTables hold the lists of who may see which library.
+const accessTables = `users, access_groups, invitations, user_profile_allowed_libraries`
+
+// lockTables keeps every writer of the tables out until the transaction ends,
+// after it waited for those that have written.
+func lockTables(ctx context.Context, tx pgx.Tx, tables string) error {
+	if _, err := tx.Exec(ctx, `LOCK TABLE `+tables+` IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		return fmt.Errorf("locking tables: %w", err)
+	}
+	return nil
 }
 
 // Result says what a run did.
@@ -190,11 +207,10 @@ func (s *Service) Run(ctx context.Context, id int64, report Progress) (*Result, 
 		return nil, fmt.Errorf("reading combine %d: %w", id, err)
 	}
 	r := &run{Service: s, combine: c, report: report, search: bookworks.SearchPacer{Books: s.books, Index: s.Search},
-		m: mapping{source: c.source, target: c.target, targetName: c.plan.Target.Name,
-			collections: make(map[string]string), sections: make(map[string]string)},
+		m:      mapping{source: c.source, target: c.target, targetName: c.plan.Target.Name},
 		result: Result{Target: c.target, Source: c.source}}
 	if !c.finished {
-		for _, step := range []func(context.Context) error{r.showFormats, r.moveAnnounced, r.moveBooks, r.moveTheRest, r.moveChoices, r.finish} {
+		for _, step := range []func(context.Context) error{r.waitForOldAccess, r.showFormats, r.moveAnnounced, r.moveBooks, r.moveTheRest, r.finish} {
 			if err := step(ctx); err != nil {
 				return nil, err
 			}
@@ -207,9 +223,6 @@ func (s *Service) Run(ctx context.Context, id int64, report Progress) (*Result, 
 		what string
 		do   func(context.Context) error
 	}{
-		// Rules and choices need no library to exist, so some can have been written
-		// for the source while finish ran.
-		{"renaming the library in late changes", func(ctx context.Context) error { return r.tx(ctx, r.renameInDefinitions) }},
 		// A book whose format is shown again may take its text from another edition.
 		{"refreshing books", s.books.RefreshPending},
 		{"updating the search index", r.search.Finish},
@@ -258,6 +271,24 @@ func (r *run) tx(ctx context.Context, fn func(context.Context, pgx.Tx) error) er
 			return fn(ctx, tx)
 		})
 	})
+}
+
+// waitForOldAccess waits for staleAccess. A run that stopped meanwhile leaves the
+// whole wait to the next one.
+func (r *run) waitForOldAccess(ctx context.Context) error {
+	if r.moving {
+		return nil
+	}
+	r.report(0, 0, "Waiting until the new access applies everywhere")
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(r.wait):
+	}
+	if _, err := r.pool.Exec(ctx, `UPDATE library_combines SET moving_since = now() WHERE id = $1`, r.id); err != nil {
+		return fmt.Errorf("recording that books may move: %w", err)
+	}
+	return nil
 }
 
 // showFormats gives the target the formats of both, with the metadata providers
@@ -385,7 +416,7 @@ func (r *run) moveTable(ctx context.Context, ref reference) error {
 	for {
 		var n int64
 		if err := r.tx(ctx, func(ctx context.Context, tx pgx.Tx) (err error) {
-			n, err = ref.moveRows(ctx, tx, r.source, r.target, rowBatch, nil)
+			n, err = ref.moveBatch(ctx, tx, r.source, r.target)
 			return err
 		}); err != nil || n < rowBatch {
 			return err
@@ -446,7 +477,7 @@ func (r *run) moveBatch(ctx context.Context, tx pgx.Tx, ids []string) error {
 	}
 	for _, ref := range references {
 		if ref.how == withBooks && ref.key != nil {
-			if _, err := ref.moveRows(ctx, tx, r.source, r.target, 100*r.batch, ids); err != nil {
+			if err := ref.move(ctx, tx, r.source, r.target, ids); err != nil {
 				return err
 			}
 		}
@@ -549,42 +580,4 @@ func (r *run) moveTheRest(ctx context.Context) error {
 		return fmt.Errorf("moving announcements: %w", err)
 	}
 	return nil
-}
-
-// moveChoices moves what profiles chose, most of it before finish holds more.
-func (r *run) moveChoices(ctx context.Context) error {
-	r.report(r.total, r.total, "Updating profile settings")
-	collections, err := r.m.planCollections(ctx, r.pool)
-	if err != nil {
-		return err
-	}
-	maps.Copy(r.m.collections, collections.twins)
-	rows, err := r.m.planRows(ctx, r.pool)
-	if err != nil {
-		return err
-	}
-	maps.Copy(r.m.sections, rows.twins)
-	return r.tx(ctx, r.choices)
-}
-
-func (r *run) choices(ctx context.Context, tx pgx.Tx) error {
-	for _, ref := range references {
-		if ref.table != "user_library_playback_preferences" && ref.table != "user_setting_values" {
-			continue
-		}
-		if _, err := ref.moveRows(ctx, tx, r.source, r.target, math.MaxInt32, nil); err != nil {
-			return err
-		}
-		if err := ref.dropRows(ctx, tx, r.source); err != nil {
-			return err
-		}
-	}
-	if err := r.m.moveSettings(ctx, tx); err != nil {
-		return err
-	}
-	if err := r.m.movePageChanges(ctx, tx); err != nil {
-		return err
-	}
-	_, _, err := r.m.personalCollections(ctx, tx, true)
-	return err
 }

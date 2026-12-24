@@ -1979,10 +1979,6 @@ func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels
 	if err := h.providerChainLibrary(ctx, id, "set"); err != nil {
 		return err
 	}
-	// The database lets a chain grow, so it would accept the first one of a library.
-	if err := h.refuseWhileCombining(ctx, id); err != nil {
-		return err
-	}
 	entries := providerChainEntries(levels)
 	// The editor does not show the chain of a format that is switched off, so
 	// saving keeps it for when the format is switched on again.
