@@ -6,3 +6,6 @@
 ./internal/metadata TestClaimDueSkipsItemsWithEveryProviderOff
 ./internal/metadata TestEveryProviderOffResolvesToNone
 ./internal/metadata TestRefreshWithEveryProviderOffRecordsNoFailure
+# A Complete Refresh of a show matched by hand leaves its files out of the
+# library and out of Unmatched Items for hours.
+./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
