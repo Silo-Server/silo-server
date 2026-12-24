@@ -78,11 +78,12 @@ that fits no single episode, or an air date that doesn't settle on one episode (
 the series' [episode order](architecture/episode-ordering.md) has no episode for its numbers.
 
 The list leaves out extras, missing files, files in a disabled library, and series in no
-library. It also leaves out the files of a series that is still `unmatched`, `pending` or
-`ambiguous`, which the unmatched items list names, unless an admin ignored that series. A
-file can appear briefly between its series' match and the linking of its episodes. Scanning
-an unchanged file again doesn't link it: a file named by the date of an episode the provider
-added later stays listed until the series' next metadata refresh.
+library. It also leaves out files of a series that is still `unmatched`, `pending`, or
+`ambiguous`, unless an admin ignored that series; otherwise the unmatched items list
+covers it. A file can appear briefly after its series matches and before its episodes
+are linked. Scanning an unchanged file again doesn't link it: a file named by the air
+date of an episode the provider added later stays listed until the next metadata refresh
+for the series.
 
 `getLibraryCapabilities` reports `unlinked_episode_files` when the server supports the list.
 
