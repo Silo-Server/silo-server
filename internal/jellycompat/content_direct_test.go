@@ -2,6 +2,7 @@ package jellycompat
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -33,7 +34,7 @@ func (s *stubBrowseSource) BrowsePage(_ context.Context, filters catalog.BrowseF
 	s.calls = append(s.calls, stubBrowseCall{filters: filters, includeTotal: includeTotal})
 
 	start := min(max(filters.Offset, 0), len(s.items))
-	end := min(start+max(filters.Limit, 0), len(s.items))
+	end := min(start+min(max(filters.Limit, 0), filters.MaxLimit), len(s.items))
 	total := 0
 	if includeTotal {
 		total = s.total
@@ -129,5 +130,76 @@ func TestSearchItemsUsesCatalogSearchProviderWithCompatScope(t *testing.T) {
 	}
 	if result.Total != 12 || !result.HasMore || len(result.Items) != 1 || result.Items[0].Title != "Dune" {
 		t.Fatalf("result = %#v", result)
+	}
+}
+
+// oneEpisodeSeries is an episode source in which every series has one episode.
+type oneEpisodeSeries struct{ episodeListSource }
+
+func (oneEpisodeSeries) ListBySeriesIDs(_ context.Context, ids []string) (map[string][]*models.Episode, error) {
+	out := make(map[string][]*models.Episode, len(ids))
+	for _, id := range ids {
+		out[id] = []*models.Episode{{ContentID: id + "-episode"}}
+	}
+	return out, nil
+}
+
+// batchSizeUserData records the largest favorites lookup.
+type batchSizeUserData struct {
+	mockUserDataService
+	largest int
+}
+
+func (u *batchSizeUserData) ListFavoritesByMediaItems(_ context.Context, _ *Session, ids []string) (map[string]bool, error) {
+	u.largest = max(u.largest, len(ids))
+	return nil, nil
+}
+
+// Jellyfin returns every match when Limit is absent, and Seerr syncs a library
+// from one such request (#5312). The library is larger than an explicit
+// Limit's 1,000-row cap, and every series on it carries its watch state.
+func TestItemsWithoutLimitReturnsWholeLibrary(t *testing.T) {
+	const count = compatBrowseMaxLimit + 1
+	source := &stubBrowseSource{total: count}
+	for i := range count {
+		source.items = append(source.items, &models.MediaItem{ContentID: fmt.Sprintf("series-%04d", i), Type: "series"})
+	}
+	h := newCollectionsTestHandler(&fakeCollectionSource{}, nil, nil)
+	userData := &batchSizeUserData{}
+	h.userData = userData
+	h.content = &directContentService{
+		catalogUserState: true,
+		browseRepo:       source,
+		episodeRepo:      oneEpisodeSeries{},
+		storeProvider:    compatTestUserStoreProvider{store: newJellycompatUserStore(t)},
+	}
+	for _, tc := range []struct {
+		query       string
+		want, total int
+	}{
+		{"", count, count},
+		{"&Limit=24", 24, count},
+		{"&Limit=0", 0, count},
+		{"&Limit=5000", compatBrowseMaxLimit, count},
+		{"&MediaTypes=Audio", 0, 0},
+		{"&HasThemeSong=true", 24, count},
+	} {
+		result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Series,Movie,Others&Recursive=true&SortBy=SortName"+tc.query)
+		if len(result.Items) != tc.want || result.TotalRecordCount != tc.total {
+			t.Fatalf("%q: items = %d total = %d, want %d of %d", tc.query, len(result.Items), result.TotalRecordCount, tc.want, tc.total)
+		}
+		for i, item := range result.Items {
+			if item.UserData == nil || item.UserData.UnplayedItemCount != 1 {
+				t.Fatalf("%q: item %d user data = %+v, want one unplayed episode", tc.query, i, item.UserData)
+			}
+		}
+		// A second catalog read would reshuffle a random order between pages.
+		if tc.query == "" && len(source.calls) != 1 {
+			t.Fatalf("catalog reads = %d, want 1", len(source.calls))
+		}
+	}
+	// SQLite caps the IDs one lookup can name.
+	if userData.largest > compatBrowseMaxLimit {
+		t.Fatalf("largest favorites lookup = %d IDs, want at most %d", userData.largest, compatBrowseMaxLimit)
 	}
 }

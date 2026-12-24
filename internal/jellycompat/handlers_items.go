@@ -3149,7 +3149,8 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	if !ok {
+	// Everything browsed here is video, so MediaTypes=Audio matches nothing.
+	if !ok || !query.allowsVideo() {
 		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
@@ -3170,7 +3171,12 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 	if countOnly {
 		browseQuery.limit = 1
 	}
-	result, err := h.content.BrowseItems(r.Context(), session, buildBrowseParams(browseQuery))
+	params := buildBrowseParams(browseQuery)
+	if query.listsEveryMatch() && !mixed {
+		// Seerr reads a library in one such request (#5312).
+		params.Set("limit", compatBrowseNoLimit)
+	}
+	result, err := h.content.BrowseItems(r.Context(), session, params)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -3191,20 +3197,41 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	contentIDs := contentIDsFromListItems(result.Items)
-	favorites, progress, err := resolveUserStateForContentIDs(r.Context(), session, h.userData, contentIDs)
+	// Without Limit the result can be a whole library, so its details and user
+	// state are read a page at a time.
+	items := make([]baseItemDTO, 0, len(result.Items))
+	for page := range slices.Chunk(result.Items, compatBrowseMaxLimit) {
+		dtos, err := h.browseItemDTOs(r.Context(), session, query, page, mixed, mixedTargets)
+		if err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+		items = append(items, dtos...)
+	}
+	h.applyListFileFields(r.Context(), session, items, query)
+	applyItemsResponseOptions(items, query)
+	writeJSONWithETag(w, r, queryResultDTO{
+		Items:            items,
+		TotalRecordCount: result.Total,
+		StartIndex:       query.startIndex,
+	})
+}
+
+// browseItemDTOs maps one page of a browse. mixedTargets holds the episode
+// targets of a mixed browse.
+func (h *ItemsHandler) browseItemDTOs(ctx context.Context, session *Session, query itemsQuery, page []upstreamListItem, mixed bool, mixedTargets map[string]compatEpisodeTarget) ([]baseItemDTO, error) {
+	contentIDs := contentIDsFromListItems(page)
+	favorites, progress, err := resolveUserStateForContentIDs(ctx, session, h.userData, contentIDs)
 	if err != nil {
-		writeCompatUpstreamError(w, err)
-		return
+		return nil, err
 	}
 	// A mixed browse's media_items page holds no episodes, so its episode
 	// targets are the paged episodes' own.
 	episodeTargets := mixedTargets
 	if !mixed {
-		episodeTargets, err = h.fetchCompatEpisodeTargetsByContentIDs(r.Context(), session, episodeContentIDsFromListItems(result.Items), libraryIDPtr(query.parentLibraryID))
+		episodeTargets, err = h.fetchCompatEpisodeTargetsByContentIDs(ctx, session, episodeContentIDsFromListItems(page), libraryIDPtr(query.parentLibraryID))
 		if err != nil {
-			writeCompatUpstreamError(w, err)
-			return
+			return nil, err
 		}
 	}
 
@@ -3217,11 +3244,11 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 
 	var detailsByID map[string]*upstreamItemDetail
 	if query.needsDetailFields {
-		detailsByID = h.batchListItemDetails(r.Context(), session, contentIDs, libraryIDPtr(query.parentLibraryID), query.requestedFields)
+		detailsByID = h.batchListItemDetails(ctx, session, contentIDs, libraryIDPtr(query.parentLibraryID), query.requestedFields)
 	}
 
-	items := make([]baseItemDTO, 0, len(result.Items))
-	for _, item := range result.Items {
+	items := make([]baseItemDTO, 0, len(page))
+	for _, item := range page {
 		if query.needsDetailFields {
 			if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
 				dto := h.mapper.itemFromDetailWithFields(*detail, favorites[detail.ContentID], progress[detail.ContentID], query.requestedFields)
@@ -3244,13 +3271,7 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 		}
 		items = append(items, dto)
 	}
-	h.applyListFileFields(r.Context(), session, items, query)
-	applyItemsResponseOptions(items, query)
-	writeJSONWithETag(w, r, queryResultDTO{
-		Items:            items,
-		TotalRecordCount: result.Total,
-		StartIndex:       query.startIndex,
-	})
+	return items, nil
 }
 
 func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
@@ -3494,7 +3515,7 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 	// browsing. The catalog browse still caps a page at compatBrowseMaxLimit.
 	if len(query.specificCollectionIDs) == 0 && !idsRequestCollectionsView(r) && (query.hasIntersectingFilters() || query.hasItemTypeFilter || query.isFavorite || query.isPlayed != nil || query.isResumable || query.searchTerm != "" || query.sortExplicit) {
 		if query.limitDefaulted {
-			query.limit = len(query.specificIDs)
+			query.limit, query.limitDefaulted = len(query.specificIDs), false
 		}
 		h.handleBrowseItems(w, r, session, query)
 		return

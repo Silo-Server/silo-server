@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,7 +71,10 @@ type browseSource interface {
 const (
 	compatBrowseChunkLimit = 100
 	compatBrowseMaxLimit   = 1000
-	// compatDefaultBrowseLimit is the page size used when a client omits Limit.
+	// compatBrowseNoLimit is BrowseItems' limit for every matching item.
+	compatBrowseNoLimit = "none"
+	// compatDefaultBrowseLimit is the page size of the lists that keep one when
+	// a client omits Limit.
 	// Shared by BrowseItems and the /Items/Latest section fast path so the two
 	// paths always agree on the default page size.
 	compatDefaultBrowseLimit = 24
@@ -410,13 +415,15 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 	contentIDs := parseContentIDParam(params.Get("content_ids"))
 	includeTotal := parseBool(params.Get("include_total"), true)
 
+	maxLimit := compatBrowseMaxLimit
 	requestedLimit := catalog.ParseIntParam(params.Get("limit"))
+	if params.Get("limit") == compatBrowseNoLimit {
+		requestedLimit, maxLimit = math.MaxInt32, math.MaxInt32
+	}
 	if requestedLimit <= 0 {
 		requestedLimit = compatDefaultBrowseLimit
 	}
-	if requestedLimit > compatBrowseMaxLimit {
-		requestedLimit = compatBrowseMaxLimit
-	}
+	requestedLimit = min(requestedLimit, maxLimit)
 	requestedOffset := max(catalog.ParseIntParam(params.Get("offset")), 0)
 
 	fetchLimit := requestedLimit
@@ -457,7 +464,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		Sort:                    params.Get("sort"),
 		Order:                   params.Get("order"),
 		Limit:                   fetchLimit,
-		MaxLimit:                compatBrowseMaxLimit,
+		MaxLimit:                maxLimit,
 		Offset:                  requestedOffset,
 		RequireBackdrop:         parseBool(params.Get("require_backdrop"), false),
 		AudioLanguages:          splitCommaValues([]string{params.Get("audio_languages")}),
@@ -1347,23 +1354,27 @@ func (s *directContentService) enrichSeriesListUserData(ctx context.Context, ses
 	if s.episodeRepo == nil {
 		return
 	}
-	seriesIDs := make([]string, 0, len(items))
+	series := make([]*upstreamListItem, 0, len(items))
 	for i := range items {
 		if items[i].UserData == nil && items[i].ContentID != "" && strings.EqualFold(items[i].Type, "series") {
-			seriesIDs = append(seriesIDs, items[i].ContentID)
+			series = append(series, &items[i])
 		}
 	}
-	if len(seriesIDs) == 0 {
-		return
+	// A browse can list a whole series library. Batches keep the per-episode
+	// path from holding every episode of that library at once.
+	const seriesUserDataBatch = 250
+	for batch := range slices.Chunk(series, seriesUserDataBatch) {
+		if ctx.Err() != nil {
+			return
+		}
+		s.enrichSeriesBatchUserData(ctx, session, store, batch)
 	}
-	// Cap the rollup so a max-limit browse (compatBrowseMaxLimit) of a
-	// series-only library can't materialize hundreds of thousands of episode
-	// rows in one request. Series past the cap keep a nil UserData — the same
-	// shape they had before series aggregation existed. Real clients page at
-	// 20-100 items, well under the cap.
-	const maxSeriesUserDataRollups = 250
-	if len(seriesIDs) > maxSeriesUserDataRollups {
-		seriesIDs = seriesIDs[:maxSeriesUserDataRollups]
+}
+
+func (s *directContentService) enrichSeriesBatchUserData(ctx context.Context, session *Session, store userstore.UserStore, series []*upstreamListItem) {
+	seriesIDs := make([]string, 0, len(series))
+	for _, item := range series {
+		seriesIDs = append(seriesIDs, item.ContentID)
 	}
 
 	// Fast path: Postgres-backed stores aggregate the rollup in one SQL query
@@ -1374,12 +1385,9 @@ func (s *directContentService) enrichSeriesListUserData(ctx context.Context, ses
 	if rollupStore, ok := store.(userstore.SeriesEpisodeRollupStore); ok {
 		counts, err := rollupStore.SeriesEpisodeWatchCounts(ctx, session.ProfileID, seriesIDs)
 		if err == nil {
-			for i := range items {
-				if items[i].UserData != nil || !strings.EqualFold(items[i].Type, "series") {
-					continue
-				}
-				if c, ok := counts[items[i].ContentID]; ok {
-					items[i].UserData = catalog.SeasonUserDataFromCounts(c)
+			for _, item := range series {
+				if c, ok := counts[item.ContentID]; ok {
+					item.UserData = catalog.SeasonUserDataFromCounts(c)
 				}
 			}
 			return
@@ -1402,12 +1410,9 @@ func (s *directContentService) enrichSeriesListUserData(ctx context.Context, ses
 		episodeIDs = append(episodeIDs, modelEpisodeContentIDs(episodes)...)
 	}
 	progressMap := chunkedProgressByMediaItems(ctx, store, session.ProfileID, episodeIDs)
-	for i := range items {
-		if items[i].UserData != nil || !strings.EqualFold(items[i].Type, "series") {
-			continue
-		}
-		if episodes, ok := episodesBySeries[items[i].ContentID]; ok {
-			items[i].UserData = catalog.EpisodeRollupUserData(episodes, progressMap)
+	for _, item := range series {
+		if episodes, ok := episodesBySeries[item.ContentID]; ok {
+			item.UserData = catalog.EpisodeRollupUserData(episodes, progressMap)
 		}
 	}
 }
