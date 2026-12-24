@@ -87929,6 +87929,18 @@
       "value": "Загальні"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Зберігає назви фільмів і серіалів від постачальників усіма мовами, щоб профілі бачили їх і шукали за ними своєю мовою. Займає приблизно 4 МБ місця в базі даних на кожну 1000 елементів. Наявні елементи отримають назви під час наступного оновлення."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Зберігати назви всіма мовами"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

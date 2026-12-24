@@ -16,6 +16,9 @@ type PlaybackSample struct {
 	SessionID  string
 	Sequence   int64
 	AcceptedAt time.Time
+	// StopID allows the winning stop to save a remote transfer checkpoint.
+	// Ordinary heartbeats cannot write after the attempt has stopped.
+	StopID string
 	// HoldUntil protects a saved point the server could not resume from: the
 	// play started over without the viewer asking for it, so it saves nothing
 	// until it passes this position. Zero holds nothing.
