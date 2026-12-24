@@ -325,6 +325,8 @@ see, the card has the edition's own.
 - Next in Your Series shows the first book after the ones the profile finished that it
   has not opened in any edition and may see. As on cards, a finished play counts without
   progress, and what the profile took out of its history does not count.
+- Recently Released reads books in the order of `idx_media_items_book_release_date`, when
+  the row's types or its libraries say that it holds nothing else.
 - A curated list saved with an edition's ID, or an ID that a book gave up, shows the
   book.
 - Similar titles compare books. Audiobookshelf clients get the audiobooks of the nearest
