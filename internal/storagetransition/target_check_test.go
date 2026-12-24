@@ -123,14 +123,9 @@ func TestNamespaceCheckBlamesOnlyTheTargetItWritesTo(t *testing.T) {
 	if !ok || failure.reason != adminjob.StorageTargetAccessDenied {
 		t.Fatalf("refused destination write carries no reason: %v", failure)
 	}
-	// The same check between the two stores in use isn't about the destination.
-	_, err := namespacesOverlapObserved(t.Context(), source, target)
-	if _, ok := errors.AsType[*targetCheckError](err); ok || err == nil {
-		t.Fatalf("refused write between the stores in use = %v, want an error that does not blame the target", err)
-	}
 	target.putErr = nil
 	source.statErr = refused
-	err = ensureNamespacesDistinct(t.Context(), source, target, "overlap")
+	err := ensureNamespacesDistinct(t.Context(), source, target, "overlap")
 	if _, ok := errors.AsType[*targetCheckError](err); ok || err == nil {
 		t.Fatalf("source read failure = %v, want an error that does not blame the target", err)
 	}
@@ -153,14 +148,18 @@ func TestPublicOnlyMoveDoesNotBlameDestinationForPrivateStorage(t *testing.T) {
 	newStore := func(identity string) *memoryStore {
 		return &memoryStore{identity: identity, objects: map[string][]byte{}}
 	}
-	source, target := newStore("s3|https://old.example|old|"), newStore("s3|https://new.example|shared|")
-	private := &failingTargetStore{memoryStore: newStore("s3|https://private.example|shared|"), putErr: s3client.ErrAccessDenied}
-	stage := stagedTarget{ID: "public-only", Policy: PolicyPreserveUploads, SourceIdentity: source.Identity(), Phase: transitionPhaseStaged, Values: map[string]string{settingArtworkBackend: blobstore.BackendS3, settingPrivateBucket: "shared"}}
-	service := New(nil, stagedSettings(t, stage), nil, source, private)
-	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
-	service.openPrivate = func(map[string]string) blobstore.Store { return private }
-	_, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: stage.Policy}, func(adminjob.StorageTransitionProgress) {})
-	if _, ok := errors.AsType[*targetCheckError](err); ok || !errors.Is(err, s3client.ErrAccessDenied) {
-		t.Fatalf("refusal by the private storage that stays = %v, want it without blaming the destination", err)
+	// The refusal comes from the check of the new public store against the
+	// private one, or first from the check between the two stores in use.
+	for _, sourceBucket := range []string{"old", "shared"} {
+		source, target := newStore("s3|https://old.example|"+sourceBucket+"|"), newStore("s3|https://new.example|shared|")
+		private := &failingTargetStore{memoryStore: newStore("s3|https://private.example|shared|"), putErr: s3client.ErrAccessDenied}
+		stage := stagedTarget{ID: "public-only", Policy: PolicyPreserveUploads, SourceIdentity: source.Identity(), Phase: transitionPhaseStaged, Values: map[string]string{settingArtworkBackend: blobstore.BackendS3, settingPrivateBucket: "shared"}}
+		service := New(nil, stagedSettings(t, stage), nil, source, private)
+		service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
+		service.openPrivate = func(map[string]string) blobstore.Store { return private }
+		_, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: stage.Policy}, func(adminjob.StorageTransitionProgress) {})
+		if _, ok := errors.AsType[*targetCheckError](err); ok || !errors.Is(err, s3client.ErrAccessDenied) {
+			t.Fatalf("source bucket %q: refusal by the private storage that stays = %v, want it without blaming the destination", sourceBucket, err)
+		}
 	}
 }
