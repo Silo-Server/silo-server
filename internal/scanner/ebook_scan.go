@@ -824,7 +824,7 @@ func (s *Scanner) storeEbookInfo(ctx context.Context, folderID int, filePath, co
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID); err != nil {
 			return fmt.Errorf("lock ebook item %s: %w", contentID, err)
 		}
-		return storeBookInfoTx(ctx, tx, folderID, filePath, contentID, read, workIDs, nil)
+		return storeBookInfoTx(ctx, tx, folderID, filePath, contentID, read, workIDs, nil, "")
 	})
 }
 

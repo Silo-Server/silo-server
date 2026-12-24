@@ -186,11 +186,11 @@ JSON
 	lib.scan()
 	lib.want("broken info file", part1, "Tagged Emma / Tagged Author / Tagged overview / OL5W")
 	lib.want("library root", "loose one.mp3", "Tagged Emma / Tagged Author / Tagged overview")
+	var stored string
 	var matched bool
-	if err := pool.QueryRow(t.Context(), `SELECT `+catalog.AudiobookProviderMatchedWhere("mf.content_id")+`
-		FROM media_files mf JOIN media_item_provider_ids p ON p.content_id = mf.content_id AND p.provider = 'isbn' AND p.provider_id = $2
-		WHERE mf.media_folder_id = $1 LIMIT 1`, folder.ID, isbn).Scan(&matched); err != nil || matched {
-		t.Errorf("an ISBN tag: matched %v, error %v; want it stored on an unmatched book", matched, err)
+	if err := pool.QueryRow(t.Context(), `SELECT b.isbn, `+catalog.AudiobookProviderMatchedWhere("b.content_id")+`
+		FROM book_info_files b WHERE b.media_folder_id = $1 AND b.root_path = $2`, folder.ID, filepath.Dir(filepath.Join(root, part1))).Scan(&stored, &matched); err != nil || stored != isbn || matched {
+		t.Errorf("an ISBN tag: stored %q, matched %v, error %v; want %q on an unmatched book", stored, matched, err, isbn)
 	}
 
 	// Only the info file changes from here on, so no audio is probed again.

@@ -314,10 +314,11 @@ func (r *FileRepository) loadBookInfo(ctx context.Context, folderID int, root st
 
 // storeBookInfoTx records a read of the book rooted at root and sets the work
 // id claims of contentID to what its files now name. workIDs are the ids of
-// this book's files, tags what an audiobook's tags said. The caller has
+// this book's files, tags what an audiobook's tags said and isbn the
+// ISBN its files give. The caller has
 // written the book's file rows and holds the item's row lock.
-func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, contentID string, read bookInfoRead, workIDs map[string]string, tags *bookInfo) error {
-	if read.fingerprint == "" && len(workIDs) == 0 {
+func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, contentID string, read bookInfoRead, workIDs map[string]string, tags *bookInfo, isbn string) error {
+	if read.fingerprint == "" && len(workIDs) == 0 && isbn == "" {
 		if _, err := tx.Exec(ctx, `DELETE FROM book_info_files WHERE media_folder_id = $1 AND root_path = $2`, folderID, root); err != nil {
 			return fmt.Errorf("clear book info: %w", err)
 		}
@@ -327,12 +328,12 @@ func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, content
 		workIDs = map[string]string{}
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint, info, tags, work_ids, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
+		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint, info, tags, work_ids, isbn, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), clock_timestamp())
 		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
 			content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint, info = EXCLUDED.info,
-			tags = EXCLUDED.tags, work_ids = EXCLUDED.work_ids, updated_at = EXCLUDED.updated_at
-	`, folderID, root, contentID, read.fingerprint, read.info, tags, workIDs); err != nil {
+			tags = EXCLUDED.tags, work_ids = EXCLUDED.work_ids, isbn = EXCLUDED.isbn, updated_at = EXCLUDED.updated_at
+	`, folderID, root, contentID, read.fingerprint, read.info, tags, workIDs, isbn); err != nil {
 		return fmt.Errorf("store book info: %w", err)
 	}
 	return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)

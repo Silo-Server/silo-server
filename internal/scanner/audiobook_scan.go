@@ -20,7 +20,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/idgen"
@@ -1350,7 +1349,7 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	if err := upsertAudiobookFileIDsTx(ctx, tx, contentID, parsed); err != nil {
 		return outcome, err
 	}
-	if err := storeBookInfoTx(ctx, tx, folder.ID, folderPath, contentID, parsed.info, parsed.WorkIDs, &parsed.tags); err != nil {
+	if err := storeBookInfoTx(ctx, tx, folder.ID, folderPath, contentID, parsed.info, parsed.WorkIDs, &parsed.tags, parsed.ISBN); err != nil {
 		return outcome, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1376,7 +1375,7 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	return outcome, nil
 }
 
-// upsertAudiobookFileIDsTx stores the ASIN and ISBN the book's files give. On a
+// upsertAudiobookFileIDsTx stores the ASIN the book's files give. On a
 // matched book they only fill a missing one. On an unmatched book they replace
 // the stored one, so an ID corrected in a file reaches the next match, and one
 // that came from an info file goes when the file stops giving it. An ID another
@@ -1388,7 +1387,6 @@ func upsertAudiobookFileIDsTx(ctx context.Context, tx pgx.Tx, contentID string, 
 	}
 	for _, id := range []struct{ provider, value, previous string }{
 		{"asin", book.ASIN, book.previousInfo.ASIN},
-		{bookid.ISBNProvider, book.ISBN, book.previousInfo.ISBN},
 	} {
 		switch {
 		case id.value != "":

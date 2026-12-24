@@ -2,8 +2,7 @@ package catalog
 
 // AudiobookProviderMatchedWhere is true when a metadata provider or an admin
 // matched the audiobook. Any one of these marks it:
-//   - a provider ID other than the ASIN and ISBN the scanner reads from the
-//     book's files;
+//   - a provider ID other than the ASIN the scanner reads from tags;
 //   - a last enrichment outcome of success, which covers an automatic match
 //     that stored only the ASIN (a lookup by the tagged ASIN, or a provider
 //     ID another item already owns);
@@ -18,7 +17,7 @@ func AudiobookProviderMatchedWhere(contentIDExpr string) string {
 	return `(EXISTS (
 		SELECT 1 FROM media_item_provider_ids abm
 		WHERE abm.content_id = ` + contentIDExpr + `
-		  AND abm.provider NOT IN ('asin', 'isbn')
+		  AND abm.provider <> 'asin'
 	) OR EXISTS (
 		SELECT 1 FROM audiobook_enrichment_state abm_state
 		WHERE abm_state.content_id = ` + contentIDExpr + `
