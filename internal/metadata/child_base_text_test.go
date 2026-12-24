@@ -224,6 +224,8 @@ func TestFallbackDescriptionOnARowChangingLanguage(t *testing.T) {
 		{"sk", "Búrka", "The harbor closes.", "en", "The harbor closes.", "en"},
 		{"fr", "La tempête", "", "", "The harbor closes.", "en"},
 		{"fr", "La tempête", "Le port ferme.", "", "Le port ferme.", ""},
+		// Bokmål text is a Norwegian library's own.
+		{"no", "Stormen", "Havnen stenger.", "nb", "Havnen stenger.", ""},
 	} {
 		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, tc.language, tc.language, nil,
 			[]EpisodeResult{{SeasonNumber: 3, EpisodeNumber: 3, Title: tc.title, Overview: tc.overview, OverviewLanguage: tc.overviewLanguage}}, MergeReplaceUnlocked); err != nil {

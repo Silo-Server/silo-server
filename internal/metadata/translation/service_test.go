@@ -283,7 +283,7 @@ func (c *upperChat) fn(_ context.Context, _ string, user string) (string, error)
 
 // --- helpers ---
 
-func testService(t *testing.T, repo *fakeRepo, content *fakeContent, locs *fakeLocs, chat *upperChat) *Service {
+func testService(t *testing.T, repo *fakeRepo, content ContentReader, locs *fakeLocs, chat *upperChat) *Service {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -292,7 +292,7 @@ func testService(t *testing.T, repo *fakeRepo, content *fakeContent, locs *fakeL
 }
 
 // newService builds a service with the default config whose AI slot is sem.
-func newService(t *testing.T, repo *fakeRepo, content *fakeContent, locs *fakeLocs, chat aitranslate.ChatFn, sem chan struct{}) *Service {
+func newService(t *testing.T, repo *fakeRepo, content ContentReader, locs *fakeLocs, chat aitranslate.ChatFn, sem chan struct{}) *Service {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -421,6 +421,15 @@ func TestFallbackDescriptionIsTranslatedFromItsOwnLanguage(t *testing.T) {
 	}
 }
 
+// anyItem has the same text for every item.
+type anyItem struct{ *fakeContent }
+
+func (c anyItem) ItemText(_ context.Context, contentID string) (*ItemText, error) {
+	item := *c.item
+	item.ContentID = contentID
+	return &item, nil
+}
+
 // A refresh of a large library queues thousands of automatic jobs. What a viewer
 // asks for goes ahead of them, also when it is one of them, and they stop when
 // the provider keeps failing.
@@ -429,14 +438,12 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 	// the slot and returns the finished jobs in order.
 	run := func(t *testing.T, chat aitranslate.ChatFn, ask func(svc *Service)) (finished []*Job) {
 		synctest.Test(t, func(t *testing.T) {
-			repo, content := newFakeRepo(), seriesContent()
+			repo, content := newFakeRepo(), anyItem{seriesContent()}
 			content.missing = 1
 			sem := jobrunner.NewSemaphore(1)
 			sem <- struct{}{}
 			svc := newService(t, repo, content, &fakeLocs{}, chat, sem)
 			for _, id := range []string{"auto1", "auto2", "auto3", "auto4", "auto5"} {
-				// The fake only knows one item.
-				content.item.ContentID = id
 				svc.AutoEnqueue(t.Context(), id, "fr")
 				synctest.Wait()
 			}
@@ -454,8 +461,8 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 	t.Run("viewers first", func(t *testing.T) {
 		finished := run(t, (&upperChat{}).fn, func(svc *Service) {
 			for _, req := range []JobRequest{
-				{TargetKind: TargetItem, ContentID: "auto4", TargetLanguage: "fr", IncludeChildren: true},
-				{TargetKind: TargetEpisode, ContentID: "viewer", TargetLanguage: "fr"},
+				{ContentID: "auto4", TargetLanguage: "fr", IncludeChildren: true, RequestedBy: new(1)},
+				{ContentID: "viewer", TargetLanguage: "fr", RequestedBy: new(1)},
 			} {
 				if _, err := svc.Enqueue(t.Context(), req); err != nil {
 					t.Error(err)
@@ -465,17 +472,27 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 		})
 		var order []string
 		for _, job := range finished {
-			order = append(order, job.ContentID)
+			if job.Status == jobrunner.StatusCompleted {
+				order = append(order, job.ContentID)
+			}
 		}
 		if want := []string{"auto1", "auto4", "viewer", "auto2", "auto3", "auto5"}; !slices.Equal(order, want) {
 			t.Errorf("jobs ran in order %v, want %v", order, want)
 		}
 	})
 
+	t.Run("turned off", func(t *testing.T) {
+		chat := &upperChat{}
+		run(t, chat.fn, func(svc *Service) { svc.UpdateConfig(Config{}) })
+		if chat.calls != 0 {
+			t.Errorf("the queued jobs called the provider %d times", chat.calls)
+		}
+	})
+
 	t.Run("failing provider", func(t *testing.T) {
 		finished := run(t, func(context.Context, string, string) (string, error) {
 			return "", errors.New("provider down")
-		}, func(svc *Service) { svc.content.(*fakeContent).item.ContentID = "auto1" })
+		}, func(*Service) {})
 		statuses := map[JobStatus]int{}
 		for _, job := range finished {
 			statuses[job.Status]++

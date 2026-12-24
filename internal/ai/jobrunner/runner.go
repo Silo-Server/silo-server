@@ -73,10 +73,7 @@ type Runner struct {
 
 	mu      sync.Mutex
 	cancels map[int64]context.CancelFunc
-	// promotes holds the background jobs still waiting for their turn. Closing
-	// a channel lets its job go ahead.
-	promotes map[int64]chan struct{}
-	wg       sync.WaitGroup
+	wg      sync.WaitGroup
 }
 
 // New wires a runner. A nil appCtx falls back to context.Background(); a nil
@@ -101,7 +98,6 @@ func New(appCtx context.Context, sem chan struct{}, store Store, label string, l
 		cancels: make(map[int64]context.CancelFunc),
 
 		background: make(chan struct{}, 1),
-		promotes:   make(map[int64]chan struct{}),
 	}
 }
 
@@ -155,53 +151,21 @@ func (r *Runner) reapStaleJobs() {
 // receive a context derived from the application context that is cancelled by
 // Cancel(id) or server shutdown.
 func (r *Runner) Dispatch(id int64, run func(ctx context.Context), onAbort func(ctx context.Context)) {
-	r.dispatch(id, nil, run, onAbort)
+	r.dispatch(id, false, run, onAbort)
 }
 
 // DispatchBackground is Dispatch for a job nobody is waiting for. The runner's
 // background jobs queue for a slot one at a time, so however many there are, a
 // job someone asked for waits behind one of them at most.
 func (r *Runner) DispatchBackground(id int64, run func(ctx context.Context), onAbort func(ctx context.Context)) {
-	r.dispatch(id, make(chan struct{}), run, onAbort)
+	r.dispatch(id, true, run, onAbort)
 }
 
-// Promote stops a background job from waiting for the ones before it, because
-// someone asked for it now. It does nothing for any other job.
-func (r *Runner) Promote(id int64) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if promote, ok := r.promotes[id]; ok {
-		close(promote)
-		delete(r.promotes, id)
-	}
-}
-
-// awaitBackgroundTurn returns once a background job may queue for a slot: at
-// its turn, when promoted, or when ctx ends. done gives the turn back.
-func (r *Runner) awaitBackgroundTurn(ctx context.Context, id int64, promote chan struct{}) (done func()) {
-	defer func() {
-		r.mu.Lock()
-		delete(r.promotes, id)
-		r.mu.Unlock()
-	}()
-	select {
-	case r.background <- struct{}{}:
-		return func() { <-r.background }
-	case <-promote:
-	case <-ctx.Done():
-	}
-	return func() {}
-}
-
-// dispatch runs a background job when promote is set.
-func (r *Runner) dispatch(id int64, promote chan struct{}, run func(ctx context.Context), onAbort func(ctx context.Context)) {
+func (r *Runner) dispatch(id int64, background bool, run func(ctx context.Context), onAbort func(ctx context.Context)) {
 	queuedAt := time.Now()
 	runCtx, cancel := context.WithCancel(r.baseCtx)
 	r.mu.Lock()
 	r.cancels[id] = cancel
-	if promote != nil {
-		r.promotes[id] = promote
-	}
 	r.mu.Unlock()
 
 	r.wg.Add(1)
@@ -222,8 +186,13 @@ func (r *Runner) dispatch(id int64, promote chan struct{}, run func(ctx context.
 		defer close(stopHeartbeat)
 		go r.heartbeatLoop(runCtx, id, stopHeartbeat, cancel)
 
-		if promote != nil {
-			defer r.awaitBackgroundTurn(runCtx, id, promote)()
+		if background {
+			select {
+			case r.background <- struct{}{}:
+				defer func() { <-r.background }()
+			case <-runCtx.Done():
+				// The wait for a slot below ends the same way.
+			}
 		}
 		select {
 		case r.sem <- struct{}{}:

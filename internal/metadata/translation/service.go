@@ -64,16 +64,18 @@ type Service struct {
 	chat    aitranslate.ChatFn
 	runner  *jobrunner.Runner
 	logger  *slog.Logger
-	// automaticFailures counts the automatic jobs that failed in a row, and
-	// automaticFailedAt is when the last one did, in Unix nanoseconds.
-	automaticFailures atomic.Int32
-	automaticFailedAt atomic.Int64
+	// failures counts the jobs in a row whose text the provider failed to
+	// translate, and failedAt is when the last one did, in Unix nanoseconds.
+	failures atomic.Int32
+	failedAt atomic.Int64
 }
 
 // UpdateConfig swaps the service config. Safe for concurrent use; running
 // jobs finish with the config they started with.
 func (s *Service) UpdateConfig(cfg Config) {
 	s.cfg.Store(&cfg)
+	// The new settings may be the ones that fix a failing provider.
+	s.failures.Store(0)
 }
 
 // config returns a snapshot of the current service config.
@@ -149,9 +151,6 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 		return nil, err
 	}
 	if existing != nil {
-		if !req.automatic {
-			s.runner.Promote(existing.ID)
-		}
 		return existing, nil
 	}
 	key := idempotencyKey(req.TargetKind, req.ContentID, req.TargetLanguage, model, req.IncludeChildren, req.Force)
@@ -169,7 +168,19 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 		IdempotencyKey:  key,
 		RequestedBy:     req.RequestedBy,
 	}
-	if err := s.repo.InsertJob(ctx, job); err != nil {
+	if !req.automatic {
+		if err := s.dropQueuedAutomatic(ctx, key); err != nil {
+			return nil, err
+		}
+	}
+	err = s.repo.InsertJob(ctx, job)
+	if err != nil && !req.automatic {
+		// An automatic job may have been queued since.
+		if dropErr := s.dropQueuedAutomatic(ctx, key); dropErr == nil {
+			err = s.repo.InsertJob(ctx, job)
+		}
+	}
+	if err != nil {
 		// A racing duplicate trips the partial unique index; return the winner.
 		if existing, lookupErr := s.repo.GetActiveJobByIdempotencyKey(ctx, key); lookupErr == nil && existing != nil {
 			return existing, nil
@@ -179,6 +190,26 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 
 	s.dispatch(*job, req.automatic, textConfig)
 	return job, nil
+}
+
+// queuedAutomatic reports whether job is one a refresh queued that has not
+// started. Such a job can have thousands before it, so a request never joins it.
+func queuedAutomatic(job *Job) bool {
+	return job.RequestedBy == nil && job.TargetKind != TargetLibrary && job.Status == jobrunner.StatusPending
+}
+
+// dropQueuedAutomatic cancels the queued automatic job holding key, on whatever
+// node it waits, so that a request can take its place.
+func (s *Service) dropQueuedAutomatic(ctx context.Context, key string) error {
+	existing, err := s.repo.GetActiveJobByIdempotencyKey(ctx, key)
+	if err != nil || existing == nil || !queuedAutomatic(existing) {
+		return err
+	}
+	if err := s.repo.FailJob(ctx, existing.ID, jobrunner.StatusCancelled, "replaced by a request"); err != nil {
+		return err
+	}
+	s.runner.Cancel(existing.ID)
+	return nil
 }
 
 // AutoEnqueue is the metadata-refresh fallback hook: when the library opted
@@ -287,7 +318,7 @@ func (s *Service) coveringJob(ctx context.Context, req JobRequest, model string)
 	for _, covering := range coveringKeys(req.TargetKind, req.ContentID, req.TargetLanguage, model, req.IncludeChildren, req.Force) {
 		if existing, err := s.repo.GetActiveJobByIdempotencyKey(ctx, covering); err != nil {
 			return req, nil, err
-		} else if existing != nil {
+		} else if existing != nil && (req.automatic || !queuedAutomatic(existing)) {
 			return req, existing, nil
 		}
 	}
@@ -401,57 +432,49 @@ func (s *Service) Cancel(ctx context.Context, id int64) error {
 }
 
 // dispatch queues a job. An automatic one, which a refresh of a large library
-// queues by the thousand, lets requested jobs go first.
+// queues by the thousand, lets requested jobs go first and reads the settings
+// again when it starts.
 func (s *Service) dispatch(job Job, automatic bool, textConfig *llm.Config) {
-	run := func(ctx context.Context) {
+	onAbort := func(ctx context.Context) {
+		_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, "cancelled before start")
+	}
+	run := func(ctx context.Context, textConfig *llm.Config) {
 		if textConfig != nil {
 			ctx = llm.WithTextConfig(ctx, *textConfig)
 		}
 		s.run(ctx, &job)
 	}
-	onAbort := func(ctx context.Context) {
-		_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, "cancelled before start")
-	}
 	if !automatic {
-		s.runner.Dispatch(job.ID, run, onAbort)
+		s.runner.Dispatch(job.ID, func(ctx context.Context) { run(ctx, textConfig) }, onAbort)
 		return
 	}
 	s.runner.DispatchBackground(job.ID, func(ctx context.Context) {
-		if reason := s.automaticStopped(ctx); reason != "" {
+		cfg, textConfig := s.translationConfig(ctx)
+		if reason := s.automaticStopped(ctx, job.ID, cfg); reason != "" {
+			// A job another node already cancelled keeps its message.
 			_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, reason)
+			workmetrics.FinishContext(ctx, string(jobrunner.StatusCancelled))
 			return
 		}
-		run(ctx)
-		s.noteAutomaticResult(ctx, job.ID)
+		run(ctx, textConfig)
 	}, onAbort)
 }
 
-// automaticStopped is why a queued automatic job must not start, or empty: an
-// admin turned translation off, or the provider keeps failing. A dropped job's
-// text is translated on view, by the library's own job or after a refresh.
-func (s *Service) automaticStopped(ctx context.Context) string {
-	if !s.Enabled(ctx) {
+// automaticStopped is why a queued automatic job must not start, or empty: a
+// request replaced it, an admin turned translation off, or the provider keeps
+// failing. The text of a stopped job is translated on view, by the library's
+// own job or after a refresh.
+func (s *Service) automaticStopped(ctx context.Context, jobID int64, cfg Config) string {
+	if job, err := s.repo.GetJob(ctx, jobID); err == nil && (job == nil || job.Status.Terminal()) {
+		return "cancelled before start"
+	}
+	if !cfg.Ready() {
 		return "AI translation was turned off"
 	}
-	if s.automaticFailures.Load() >= libraryMaxFailuresInRow &&
-		time.Since(time.Unix(0, s.automaticFailedAt.Load())) < onViewFailureCooldown {
+	if s.failures.Load() >= libraryMaxFailuresInRow && time.Since(time.Unix(0, s.failedAt.Load())) < onViewFailureCooldown {
 		return "stopped after repeated AI provider failures"
 	}
 	return ""
-}
-
-func (s *Service) noteAutomaticResult(ctx context.Context, jobID int64) {
-	job, err := s.repo.GetJob(context.WithoutCancel(ctx), jobID)
-	if err != nil || job == nil {
-		return
-	}
-	switch job.Status {
-	case jobrunner.StatusCompleted:
-		s.automaticFailures.Store(0)
-	case jobrunner.StatusFailed:
-		s.automaticFailedAt.Store(time.Now().UnixNano())
-		s.automaticFailures.Add(1)
-	}
 }
 
 // field is one translatable unit of a job.
@@ -513,9 +536,15 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		_ = s.repo.UpdateProgress(context.WithoutCancel(ctx), job.ID, jobrunner.StatusRunning, progress, "Translating", done, total)
 	})
 	if err != nil {
+		if ctx.Err() == nil {
+			s.failedAt.Store(time.Now().UnixNano())
+			s.failures.Add(1)
+		}
 		s.finishWithError(ctx, job, err)
 		return
 	}
+
+	s.failures.Store(0)
 
 	if err := s.repo.CompleteJob(context.WithoutCancel(ctx), job.ID, "", done, total); err != nil {
 		s.logger.WarnContext(ctx, "failed to complete metadata translation job", "job", job.ID, "error", err)
