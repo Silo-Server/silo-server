@@ -205,6 +205,46 @@ func checkDateAddedPageForms(t *testing.T, pool *pgxpool.Pool, f episodeCountLib
 			})
 		}
 	}
+
+	// More later episodes of a show that does not pass than a page walks: newest
+	// first none of the fillers is within the walk, and oldest first the last
+	// page meets only some of its rows there.
+	later := id("later")
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series',$1,'released',ARRAY['Later'])`, []any{later}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, []any{later, f.library}},
+		// No page reads what the row triggers keep, and they are slow.
+		{`SET LOCAL session_replication_role = replica`, nil},
+		{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) SELECT $1::text || '-' || n, $1, 1, n, 'later' FROM generate_series(1,$2::int) n`, []any{later, episodeWalkRows + 10}},
+		{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) SELECT content_id, $2::int, TIMESTAMPTZ '2026-02-01 00:00:00+00' + episode_number * INTERVAL '1 second' FROM episodes WHERE series_id = $1`, []any{later, f.library}},
+		{`ANALYZE episodes, episode_libraries`, nil},
+	} {
+		if _, err := tx.Exec(t.Context(), stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, order := range []string{"desc", "asc"} {
+		t.Run("many shows past the walk "+order, func(t *testing.T) {
+			def := QueryDefinition{
+				MediaScope: "episode", LibraryIDs: []int{f.library}, Match: "all", Groups: group(rule("genre", "is", "Filler")),
+				Sort: QuerySort{Field: "added_at", Order: order},
+			}
+			if listed := comparePagesWithGeneral(t, executor, def, viewer); listed != fillers {
+				t.Fatalf("date-added pages listed %d episodes, want %d", listed, fillers)
+			}
+		})
+	}
 }
 
 // comparePagesWithGeneral reads def's cursor pages to the end, requires each to

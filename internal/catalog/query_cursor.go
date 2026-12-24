@@ -407,7 +407,14 @@ func (p previewPagePlan) cursorSQLWithColumns(after *QueryCursor, baseColumns st
 	}
 	args = append(args, queryLimit)
 	if p.shows != nil {
-		return p.shows.sql(p, columns, seek, len(args)), args, nil
+		dateSeek := ""
+		if after != nil {
+			// The date is the first key, so its argument is seek's first.
+			if dateSeek, _, err = cursorSeekSQL(p.cursorTerms[:1], &QueryCursor{Keys: after.Keys[:1]}, p.limitArgIdx); err != nil {
+				return "", nil, err
+			}
+		}
+		return p.shows.sql(p, columns, seek, dateSeek, len(args)), args, nil
 	}
 	from, where := p.fromClausePaged, andWhere(p.whereClause, seek)
 	if len(p.typeWheres) > 0 {

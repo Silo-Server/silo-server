@@ -14,8 +14,10 @@ import (
 //
 //   - shows-first, when every test of which episodes list reads the parent
 //     series: list the shows that pass, count them, then read each show's
-//     episodes when few pass, or walk the library by date when many do. A real
-//     count picks the read, so an estimate cannot.
+//     episodes when few pass, or walk the library by date when many do. The
+//     walk stops after a stretch of the library, and each show is read after
+//     all when it has not filled the page: the shows that pass may all sit at
+//     the far end. Real counts pick the read, so an estimate cannot.
 //   - single, otherwise: the general statement without the episode's
 //     allowed-library test, which the sort join already is.
 //
@@ -134,12 +136,17 @@ func episodeShowsPageFor(
 	return &episodeShowsPage{shows: shows, join: sortPlan.Joins[0], ownLibrary: ownLibrary, episode: episodeTests}
 }
 
+// episodeWalkRows is how many of the library's episodes a shows-first page walks
+// by date before it reads each show instead.
+const episodeWalkRows = 10000
+
 // sql renders the shows-first statement of p. columns, seek and the limit at
-// limitArg are the page's, and their arguments are already bound.
-func (s *episodeShowsPage) sql(p previewPagePlan, columns, seek string, limitArg int) string {
+// limitArg are the page's, and their arguments are already bound. dateSeek is
+// the seek on the date alone, with the same argument.
+func (s *episodeShowsPage) sql(p previewPagePlan, columns, seek, dateSeek string, limitArg int) string {
 	limit := fmt.Sprintf("LIMIT $%d", limitArg)
 	// The sort has one argument, the library.
-	library := fmt.Sprintf("$%d", p.limitArgIdx-len(p.sortArgs))
+	inLibrary := fmt.Sprintf("sort_added.media_folder_id = $%d", p.limitArgIdx-len(p.sortArgs))
 	// The page's rows carry the sort's columns without their aliases.
 	order := strings.NewReplacer("sort_added.", "", "mi.", "").Replace(p.orderBy)
 	where := func(tests ...string) string {
@@ -153,37 +160,51 @@ func (s *episodeShowsPage) sql(p previewPagePlan, columns, seek string, limitArg
 		return fmt.Sprintf(episodeCatalogKeyRelation, strings.Join(append([]string{link}, s.ownLibrary...), " AND "))
 	}
 
-	few := fmt.Sprintf(`(SELECT found.* FROM (SELECT episode_series_id FROM shows LIMIT %d) listed
-	CROSS JOIN LATERAL (
-		SELECT mi.content_id, mi.sort_key, sort_added.first_seen_at FROM %s %s %s %s %s
-	) found
-	WHERE (SELECT yes FROM few) %s %s)`,
-		episodeFewShows,
-		keys("e.series_id = listed.episode_series_id"), s.join,
-		where(append(slices.Clone(s.episode), seek)...), p.orderBy, limit,
-		order, limit)
+	// The walk ends at the date episodeWalkRows past the cursor and takes every
+	// episode of that date, so it holds the first rows of the page's order.
+	// Without such a date it runs to the end of the library.
+	dateOrder, withinEdge := "sort_added.first_seen_at", "sort_added.first_seen_at <= COALESCE((SELECT first_seen_at FROM edge), 'infinity')"
+	if p.cursorTerms[0].descending {
+		dateOrder, withinEdge = "sort_added.first_seen_at DESC", "sort_added.first_seen_at >= COALESCE((SELECT first_seen_at FROM edge), '-infinity')"
+	}
+	edge := fmt.Sprintf(`SELECT sort_added.first_seen_at FROM episode_libraries sort_added
+	%s ORDER BY %s OFFSET %d LIMIT 1`,
+		where(inLibrary, "NOT (SELECT yes FROM few)", dateSeek), dateOrder, episodeWalkRows)
 
 	// NULLIF makes PostgreSQL expect nearly every episode to pass, so it walks
 	// the date index instead of gathering and sorting the matches. OFFSET 0
 	// keeps the episode's tests a per-row probe of the walk.
 	walkTests := append(slices.Clone(s.episode), "NULLIF(mi.series_id IN (SELECT episode_series_id FROM shows), false) IS NOT NULL")
-	walk := fmt.Sprintf(`(SELECT mi.content_id, mi.sort_key, sort_added.first_seen_at FROM episode_libraries sort_added
+	walk := fmt.Sprintf(`SELECT mi.content_id, mi.sort_key, sort_added.first_seen_at FROM episode_libraries sort_added
 	CROSS JOIN LATERAL (SELECT mi.content_id, mi.sort_key FROM %s %s OFFSET 0) mi
-	%s %s %s)`,
+	%s %s %s`,
 		keys("e.content_id = sort_added.episode_id"), where(walkTests...),
-		where("sort_added.media_folder_id = "+library, "NOT (SELECT yes FROM few)", seek), p.orderBy, limit)
+		where(inLibrary, "NOT (SELECT yes FROM few)", withinEdge, seek), p.orderBy, limit)
+
+	byShow := fmt.Sprintf(`SELECT found.* FROM shows listed
+	CROSS JOIN LATERAL (
+		SELECT mi.content_id, mi.sort_key, sort_added.first_seen_at FROM %s %s %s %s %s
+	) found
+	WHERE (SELECT yes FROM by_show)`,
+		keys("e.series_id = listed.episode_series_id"), s.join,
+		where(append(slices.Clone(s.episode), seek)...), p.orderBy, limit)
 
 	return fmt.Sprintf(`WITH shows AS MATERIALIZED (%s),
 few AS MATERIALIZED (SELECT count(*) <= %d AS yes FROM shows),
+edge AS MATERIALIZED (%s),
+walk AS MATERIALIZED (%s),
+by_show AS MATERIALIZED (
+	SELECT (SELECT yes FROM few) OR (EXISTS (SELECT 1 FROM edge) AND (SELECT count(*) FROM walk) < $%d) AS yes
+),
 page AS MATERIALIZED (
 	%s
 	UNION ALL
-	%s
+	SELECT * FROM walk WHERE NOT (SELECT yes FROM by_show)
 	%s %s
 )
 SELECT %s FROM page sort_added
 JOIN LATERAL (SELECT * FROM %s OFFSET 0) mi ON true
 %s`,
-		s.shows, episodeFewShows, few, walk, order, limit,
+		s.shows, episodeFewShows, edge, walk, limitArg, byShow, order, limit,
 		columns, fmt.Sprintf(episodeCatalogSelectBody, "e.content_id = sort_added.content_id"), p.orderBy)
 }
