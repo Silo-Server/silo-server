@@ -380,6 +380,10 @@ function LibrariesPage() {
                   ? libraryCapabilities.trickplay_supported
                   : undefined)
               }
+              trickplaySidecarsSupported={
+                libraryCapabilities?.trickplay_sidecars === true ||
+                editingLib?.trickplay_generate !== undefined
+              }
             />
             <LibraryRefreshDialog
               libraryName={refreshLib?.name ?? null}

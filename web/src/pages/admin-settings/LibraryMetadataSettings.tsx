@@ -35,7 +35,12 @@ import { WORKER_SETTING_DEFAULTS, hasWorkerOverrides } from "./settingsWorkerDef
 
 // Skip markers are on Playback, search on its own Search page, and saving
 // provider artwork on Storage; none of their keys are loaded here.
-const GENERAL_KEYS = ["catalog.scope_versions_to_library", "metadata.fallback_language"];
+const GENERAL_KEYS = [
+  "catalog.scope_versions_to_library",
+  "catalog.show_unavailable_episodes",
+  "metadata.fallback_language",
+  "metadata.localized_titles",
+];
 
 // The server takes two-letter codes; regional variants such as pt-BR are left out.
 function fallbackLanguageOptions(t: Translate) {
@@ -196,6 +201,18 @@ export default function LibraryMetadataSettings() {
             restartRequired={restartKeys.has("catalog.scope_versions_to_library")}
           />
           <SettingField
+            label={t("web.admin.settings.libraryMetadata.general.unavailableEpisodes.label")}
+            type="toggle"
+            description={t(
+              "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description",
+            )}
+            value={
+              form.getValue("catalog.show_unavailable_episodes") === "false" ? "false" : "true"
+            }
+            onChange={(value) => form.setValue("catalog.show_unavailable_episodes", value)}
+            restartRequired={restartKeys.has("catalog.show_unavailable_episodes")}
+          />
+          <SettingField
             label={t("web.admin.settings.libraryMetadata.general.fallbackLanguage.label")}
             type="select"
             description={t(
@@ -205,6 +222,16 @@ export default function LibraryMetadataSettings() {
             onChange={(value) => form.setValue("metadata.fallback_language", value)}
             options={fallbackLanguageOptions(t)}
             restartRequired={restartKeys.has("metadata.fallback_language")}
+          />
+          <SettingField
+            label={t("web.admin.settings.libraryMetadata.general.localizedTitles.label")}
+            type="toggle"
+            description={t(
+              "web.admin.settings.libraryMetadata.general.localizedTitles.description",
+            )}
+            value={form.getValue("metadata.localized_titles") === "true" ? "true" : "false"}
+            onChange={(value) => form.setValue("metadata.localized_titles", value)}
+            restartRequired={restartKeys.has("metadata.localized_titles")}
           />
         </FieldGroup>
 

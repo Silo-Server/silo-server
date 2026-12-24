@@ -346,12 +346,17 @@ type RecipeCategoryView struct {
 }
 
 // Recipes answers the gallery: every visible recipe definition grouped by
-// category, categories in key order, Presets never nil.
-func (h *RecipeHandler) Recipes() []RecipeCategoryView {
+// category, categories in key order, Presets never nil. The request rows are
+// left out while requests are off.
+func (h *RecipeHandler) Recipes(ctx context.Context) []RecipeCategoryView {
+	offerRequestRows := h.offersRequestRows(ctx)
 	groups := map[string][]recipes.RecipeDefinition{}
 	for _, rec := range recipes.List() {
 		def := rec.Definition()
 		if def.Hidden {
+			continue
+		}
+		if !offerRequestRows && isRequestRow(sections.SectionType(def.Type)) {
 			continue
 		}
 		// Guarantee Presets serializes as `[]` rather than `null` so the UI can
@@ -373,6 +378,24 @@ func (h *RecipeHandler) Recipes() []RecipeCategoryView {
 		out = append(out, RecipeCategoryView{Category: k, Recipes: groups[k]})
 	}
 	return out
+}
+
+// offersRequestRows reports whether the gallery offers the request rows: not
+// while requests are off, nor when that cannot be read.
+func (h *RecipeHandler) offersRequestRows(ctx context.Context) bool {
+	if h == nil || h.RequestsEnabled == nil {
+		return true
+	}
+	enabled, err := h.RequestsEnabled(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "recipes: reading whether requests are on failed; leaving out the request rows", "component", "sections", "err", err)
+		return false
+	}
+	return enabled
+}
+
+func isRequestRow(t sections.SectionType) bool {
+	return t == sections.SectionRequestedByYou || t == sections.SectionRecentlyRequested
 }
 
 // RecipeCandidates answers the UI-pickable candidates of a parameterized

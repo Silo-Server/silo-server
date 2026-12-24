@@ -22,6 +22,7 @@ Telemetry turns on when **either** `SILO_OTEL_ENABLED` is truthy **or**
 | `OTEL_SERVICE_VERSION` | `service.version` resource attribute. | unset |
 | `OTEL_TRACES_SAMPLER` | `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off`, or `parentbased_traceidratio`. Unsupported values (e.g. `jaeger_remote`) fall back to the default. | `parentbased_traceidratio` |
 | `OTEL_TRACES_SAMPLER_ARG` | Trace-id ratio for the ratio-based samplers (0–1; clamps >1 to 1). | `0.01` |
+| `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip` or `none`. `OTEL_EXPORTER_OTLP_TRACES_COMPRESSION` and `OTEL_EXPORTER_OTLP_LOGS_COMPRESSION` override it per signal. When neither the signal's variable nor this one is set, Silo passes gzip to that exporter itself (`otlpDefaultGzip`), where the OpenTelemetry SDK alone would send uncompressed. | `gzip` |
 
 The node identity is attached as the `service.instance.id` resource attribute, so
 multiple Silo nodes sharing one `service.name` stay distinguishable in the backend.
@@ -46,13 +47,13 @@ flush timeout so buffered spans/logs drain on exit.
 ### Log handler chain
 
 Logs are bridged, not rerouted. The OTel `otelslog` handler is added to the existing
-`slog` handler chain via **fan-out**, so every record still reaches stderr and the
-`opslog` DB/admin-stream pipeline unchanged:
+`slog` handler chain via **fan-out**, so OTLP receives what stderr does and the `opslog`
+DB/admin-stream pipeline is unchanged:
 
 ```
 slog.<Level>Context(ctx, …)
   → opslog.Handler            (DB capture + admin stream, when level ≥ capture)
-    → logfilter.Handler       (drops quieted subsystem prefixes)
+    → logfilter.Handler       (when level ≥ server log level; drops muted prefixes)
       → slog.MultiHandler
         ├── stderr (json/text)
         └── otelslog → OTLP    (level-gated + best-effort)
@@ -109,8 +110,11 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   goroutine later, and a caller may change a map once the log call returns.
 - A full buffer drops the entry, and a batch that is given up is dropped. Both are
   counted in `silo_log_writer_dropped_total{stream, reason}` (`buffer_full`,
-  `insert_failed`). App records also reach stderr and OTLP. Audit entries have no
-  other copy, so an audit drop is permanent loss.
+  `insert_failed`). The server log level and muted prefixes apply to stderr and
+  configured OTLP export independently of Admin capture. For example, with capture
+  at INFO and console output at ERROR, a dropped INFO record has no fallback copy.
+  Dropped audit entries are also lost. Recovery resumes delivery of queued entries
+  but cannot restore discarded ones.
 - After a batch is inserted, `logstream.Hub` hands each row to local live-tail
   subscribers directly and queues it (1,024 rows) for a goroutine that publishes to
   other nodes through the Redis event bus. The consumer never waits on Redis. While
@@ -120,7 +124,13 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   `publish_failed`). The hub logs when publishing starts failing and when it recovers,
   not for each row.
 - The opslog consumer reports its own failures to stderr and OTLP only, so a failing
-  batch cannot queue records about itself.
+  batch cannot queue records about itself. Both consumers bypass prefix muting
+  for the final error when they discard a batch. Retry warnings still respect muting.
+  If a retry succeeds after the buffer fills, the counter records the overflow
+  but there is no final error to explain the outage.
+- A startup failure in `cmd/silo` exits through `fatalf`, which logs at ERROR and bypasses
+  prefix muting. `log.Fatalf` becomes an INFO record once the handler is installed, so a
+  higher server log level would hide it, and the exit loses the Admin copy.
 - Consumers run past the application context and stop after the HTTP servers drain,
   and the hub then sends its queue before the event bus closes, so graceful-shutdown
   logging is persisted and reaches other nodes. A node that dies loses the entries
@@ -290,6 +300,12 @@ present; responses carry `Cache-Control: no-store`. Loopback binding trusts ever
 process in the network namespace; it does not isolate tenants sharing a host or
 pod.
 
+Heap profile sampling runs only while the listener is on. Go keeps a record of
+every distinct sampled stack for the life of the process, so a process that
+serves no profiles samples nothing. `GODEBUG=memprofilerate=N` changes the rate,
+one sample per `N` bytes allocated. Go reads it at startup, so set it in the
+process environment, not in `.env`.
+
 Captures are bounded per process:
 
 | Profile | Bound |
@@ -363,7 +379,11 @@ claiming coverage. No second waiter or reaper is installed.
 
 `internal/nodemetrics` samples CPU, memory, disk, network and GPU in every
 serving process every five seconds and keeps only the current sample; trends and
-alerts belong to Prometheus. The sample feeds the admin Nodes page, each node's
+alerts belong to Prometheus. After five minutes without a reader, the API
+process samples once a minute. The next read or scrape waits for a new sample,
+whose rates cover half a second, and concurrent readers share it. After two
+seconds they get the old sample with the time it was taken. Proxy and transcode
+nodes keep the five-second pace. The sample feeds the admin Nodes page, each node's
 `/api/v1/health` and `/status`, `GET /api/v2/admin/system/resources`, and
 `streamapp_node_*` gauges. Proxy and transcode nodes serve `/metrics` on their
 application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
@@ -387,10 +407,14 @@ application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
   FFmpeg processes. NVIDIA exposes no fdinfo, so `nvidia-smi` supplies
   whole-GPU utilization, encoder and decoder utilization, and VRAM, including
   other tenants; a missing or repeatedly failing binary reports
-  `source: unavailable`. Whole-GPU Intel sampling would need `intel_gpu_top`
-  with `CAP_PERFMON` and a permissive `kernel.perf_event_paranoid`, which a
-  default container should not get, so Intel `total_busy_pct` is absent rather
-  than zero. Every device reports its `source`.
+  `source: unavailable`. Each sample runs `nvidia-smi` once, except on WSL2
+  (`/dev/dxg`), where one process stays running because the kernel logs an error
+  on every start. There, each GPU's latest reading can be up to two intervals
+  old (under 10 seconds at the five-second pace); readings from GPUs silent that
+  long are omitted. Whole-GPU Intel sampling would need `intel_gpu_top` with
+  `CAP_PERFMON` and a permissive `kernel.perf_event_paranoid`, which a default
+  container should not get, so Intel `total_busy_pct` is absent rather than
+  zero. Every device reports its `source`.
 - **Container scope.** `/proc/stat` and `/proc/meminfo` describe the host, so
   the sampler corrects both against the process's cgroup. Memory is the cgroup
   limit and working set without page cache, the OOM basis. CPU is the cgroup's
@@ -522,9 +546,11 @@ server span named `jellycompat <METHOD> <route>` with `http.request.method`,
 started during the request are its children instead of separate root traces.
 The span carries no path, query, header value or body. A `/socket` span stays
 open for the life of the connection, as the native v2 socket spans do. It holds
-the session check made before the upgrade; the checks the socket repeats while
-connected each start their own trace, so a socket left open all day does not
-grow one trace without bound.
+the session check made before the upgrade. The checks the socket repeats while
+connected run outside that trace: each of their dependency spans starts a trace
+of its own, sampled on its own, so a socket left open all day does not grow one
+trace without bound. The native v2 sockets (events, playback control, admin
+logs and Watch Together) re-check their authority the same way.
 
 ## Trace trust, privacy and cost
 
@@ -541,6 +567,16 @@ S3 operations, notification sends and configured pool roles. They exclude SQL, b
 keys, object names, URLs, request bodies and arbitrary error messages. Workload
 spans use fixed categories. Asynchronous attempts link an initiating trace when
 available and start their own trace; durable job identity is not a metric label.
+One attempt's trace records at most 1,000 dependency spans. Later calls still
+count in the dependency metrics but add no span. The trace context they pass to a
+worker node is marked unsampled, so a node with a parent-based sampler (the
+default) adds none either; `always_on` and `traceidratio` ignore that flag, so
+under those a node keeps adding its own spans. The work span's
+`silo.work.unrecorded_dependency_spans` attribute gives how many calls were left
+out by the time the attempt finished.
+Without that cap, a job that queries once per profile, series or file grows one
+trace past a tracing backend's per-trace limit, and the backend drops the rest of
+the trace, including the work span, which ends last.
 Persisted queues do not currently retain initiating trace context across restarts.
 
 API metric client labels are `web`, `apple`, `android`, `other`, or `none`.
@@ -645,9 +681,21 @@ route event (feature `playback_plan_summary_v1`), which the web, Apple and Andro
 send. Each newly inserted summary with a known buffering mode and action counts
 `silo_playback_buffering_actions_total{mode,action}`, and when it also reports valid played and
 stall times it observes `silo_playback_stall_ratio{client,delivery}` (see
-[buffering quality](playback-protocol-v3.md#buffering-quality-native-v2)). Neither native app
-consumes administrator resource DTOs, so the additive resource response needs no native model
-migration.
+[buffering quality](playback-protocol-v3.md#buffering-quality-native-v2)).
+`silo_playback_first_frame_seconds`, `silo_playback_stall_ratio`,
+`silo_playback_buffering_actions_total` and `silo_playback_routing_decisions_total` export every
+label set they can produce at 0 when an API process starts (proxy and transcode nodes never
+observe them and do not export them), so once Prometheus has scraped the zero, `rate()` and
+`increase()` count the first observation after a restart. Neither native app consumes
+administrator resource DTOs, so the additive resource response needs no native model migration.
+
+`silo_playback_evidence_lost_total{reason}` counts playback evidence the server
+dropped or failed to store, with `reason` one of `queue_full` (the route-event
+queue was full), `event_write_failed` (the raw route-event insert failed),
+`fold_failed` (the plan's outcome row could not be updated) and
+`refusal_write_failed` (a refused start's row could not be written). All four
+series export at 0 when an API process starts. It counts losses, not
+completeness: events still queued when a process exits are not counted.
 
 The API v2 program must coordinate capability-gated first-frame
 reporting with both native apps, including v2 route-event migration and retry/
@@ -729,8 +777,8 @@ tests (the second command, as `make verify-prometheus-rules`) but not the config
 check, so run the first command when changing `prometheus.yml`:
 
 ```sh
-docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
-docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 test rules silo.rules.test.yml
+docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" prom/prometheus:v3.13.7 check config /etc/prometheus/prometheus.yml
+docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.13.7 test rules silo.rules.test.yml
 ```
 
 The rules tests exercise alert logic with synthetic series. Package tests cover

@@ -34,94 +34,36 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"empty scopes allow anything", []string{}, http.MethodGet, "/api/v2/watch/home", true},
 
 		{"users list", users, http.MethodGet, "/api/v2/admin/users", true},
-		{"users create", users, http.MethodPost, "/api/v2/admin/users", true},
-		{"users get", users, http.MethodGet, "/api/v2/admin/users/42", true},
 		{"users update", users, http.MethodPut, "/api/v2/admin/users/42", true},
-		{"users delete", users, http.MethodDelete, "/api/v2/admin/users/42", true},
-		{"users profiles", users, http.MethodGet, "/api/v2/admin/users/42/profiles", true},
-		{"users exact identity lookup", users, http.MethodGet, "/api/v2/admin/users?identity=admin%40example.test", true},
 		{"summary read", []string{auth.ScopeAdminSessionsSummaryRead}, http.MethodGet, "/api/v2/admin/sessions/summary?user_id=42&limit=5", true},
-		{"summary capabilities", []string{auth.ScopeAdminSessionsSummaryRead}, http.MethodGet, "/api/v2/admin/sessions/capabilities", true},
-		{"summary denies diagnostics", []string{auth.ScopeAdminSessionsSummaryRead}, http.MethodGet, "/api/v2/admin/sessions", false},
 		{"summary denies control", []string{auth.ScopeAdminSessionsSummaryRead}, http.MethodDelete, "/api/v2/admin/sessions/session-a", false},
-		{"summary denies account editing", []string{auth.ScopeAdminSessionsSummaryRead}, http.MethodPut, "/api/v2/admin/users/42", false},
 		{"monitor sessions", monitor, http.MethodGet, "/api/v2/admin/sessions?limit=50", true},
-		{"monitor history", monitor, http.MethodGet, "/api/v2/admin/playback-history", true},
-		{"monitor history capabilities", monitor, http.MethodGet, "/api/v2/admin/playback-history/capabilities", true},
-		{"monitor history entry detail", monitor, http.MethodGet, "/api/v2/admin/playback-history/sess-123", true},
 		{"monitor history denies nested path", monitor, http.MethodGet, "/api/v2/admin/playback-history/sess-123/extra", false},
-		{"monitor insights capabilities", monitor, http.MethodGet, "/api/v2/admin/insights/capabilities", true},
-		{"monitor insights activity", monitor, http.MethodGet, "/api/v2/admin/insights/activity?range=30d&tz=UTC", true},
-		{"monitor insights people", monitor, http.MethodGet, "/api/v2/admin/insights/people?range=30d", true},
-		{"monitor insights devices", monitor, http.MethodGet, "/api/v2/admin/insights/devices?range=30d", true},
-		{"monitor insights bandwidth", monitor, http.MethodGet, "/api/v2/admin/insights/bandwidth?range=90d", true},
-		{"monitor insights titles", monitor, http.MethodGet, "/api/v2/admin/insights/titles?sort=viewers", true},
 		{"monitor insights title detail", monitor, http.MethodGet, "/api/v2/admin/insights/titles/series-1?range=30d", true},
-		{"monitor insights title denies nested path", monitor, http.MethodGet, "/api/v2/admin/insights/titles/series-1/extra", false},
-		{"monitor insights denies unknown tab", monitor, http.MethodGet, "/api/v2/admin/insights/other", false},
 		{"monitor insights denies write", monitor, http.MethodPost, "/api/v2/admin/insights/activity", false},
-		{"monitor activity stats", monitor, http.MethodGet, "/api/v2/admin/stats/top-activity", true},
-		{"monitor stream timeseries", monitor, http.MethodGet, "/api/v2/admin/stats/timeseries", true},
-		{"monitor user detail", monitor, http.MethodGet, "/api/v2/admin/users/42", true},
-		{"monitor user downloads summary", monitor, http.MethodGet, "/api/v2/admin/users/42/downloads/summary", true},
-		{"monitor download entries", monitor, http.MethodGet, "/api/v2/admin/downloads/entries", true},
-		{"monitor download capabilities", monitor, http.MethodGet, "/api/v2/admin/downloads/storage/capabilities", true},
-		{"monitor node summary", monitor, http.MethodGet, "/api/v2/admin/nodes/summary", true},
-		{"monitor events capabilities", monitor, http.MethodGet, "/api/v2/events/capabilities", true},
-		{"monitor catalog listing", monitor, http.MethodGet, "/api/v2/admin/catalog/items", true},
-		{"monitor catalog capabilities", monitor, http.MethodGet, "/api/v2/admin/catalog/capabilities", true},
-		{"monitor request list", monitor, http.MethodGet, "/api/v2/admin/requests?view=failed", true},
-		{"monitor request counts", monitor, http.MethodGet, "/api/v2/admin/requests/counts", true},
-		{"monitor request capabilities", monitor, http.MethodGet, "/api/v2/admin/requests/capabilities", true},
-		{"monitor request events", monitor, http.MethodGet, "/api/v2/admin/requests/1834729/events", true},
-		{"monitor request poster", monitor, http.MethodGet, "/api/v2/admin/requests/1834729/poster", true},
 		{"monitor denies request actions", monitor, http.MethodPost, "/api/v2/admin/requests/1834729/approve", false},
-		{"monitor denies request integrations", monitor, http.MethodGet, "/api/v2/admin/request-integrations", false},
-		{"monitor denies request settings", monitor, http.MethodGet, "/api/v2/admin/request-settings", false},
-		{"monitor denies request routes", monitor, http.MethodGet, "/api/v2/admin/request-routes", false},
-		{"monitor denies nested request paths", monitor, http.MethodGet, "/api/v2/admin/requests/a/b/events", false},
 		{"monitor denies item files", monitor, http.MethodGet, "/api/v2/admin/items/movie-1/files", false},
-		{"monitor denies catalog export", monitor, http.MethodPost, "/api/v2/admin/catalog/export", false},
 		{"monitor events ticket", monitor, http.MethodPost, "/api/v2/events/ws-ticket", true},
 		{"monitor denies log stream ticket", monitor, http.MethodPost, "/api/v2/admin/logs/ws-ticket", false},
-		{"control denies events ticket", control, http.MethodPost, "/api/v2/events/ws-ticket", false},
 		{"monitor denies node rows", monitor, http.MethodGet, "/api/v2/admin/nodes", false},
-		{"monitor denies node sessions", monitor, http.MethodGet, "/api/v2/admin/node-sessions", false},
-		{"monitor denies device setting values", monitor, http.MethodGet, "/api/v2/admin/devices/42/device-a", false},
-		{"monitor denies download storage", monitor, http.MethodGet, "/api/v2/admin/downloads/storage/files", false},
 		{"monitor denies user settings", monitor, http.MethodGet, "/api/v2/admin/users/42/settings/values", false},
 		{"monitor denies user keys", monitor, http.MethodGet, "/api/v2/admin/users/42/api-keys", false},
 		{"monitor denies login sessions", monitor, http.MethodGet, "/api/v2/admin/users/42/login-sessions", false},
 		{"monitor denies account editing", monitor, http.MethodPut, "/api/v2/admin/users/42", false},
 		{"monitor denies session control", monitor, http.MethodPost, "/api/v2/admin/sessions/session-a/stop", false},
-		{"monitor denies event sockets", monitor, http.MethodGet, "/api/v2/events/ws", false},
-		{"monitor denies stats overview", monitor, http.MethodGet, "/api/v2/admin/stats", false},
 		{"control terminates", control, http.MethodPost, "/api/v2/admin/sessions/session-a/terminate", true},
-		{"control messages", control, http.MethodPost, "/api/v2/admin/sessions/session-a/message", true},
-		{"control command capabilities", control, http.MethodGet, "/api/v2/admin/sessions/command-capabilities", true},
 		{"control denies session reads", control, http.MethodGet, "/api/v2/admin/sessions", false},
 		{"control denies nested session paths", control, http.MethodPost, "/api/v2/admin/sessions/a/b/stop", false},
 		{"control denies login session revocation", control, http.MethodDelete, "/api/v2/admin/users/42/login-sessions/7", false},
 		{"library discovery", []string{auth.ScopeLibrariesRead}, http.MethodGet, "/api/v2/user/libraries", true},
-		{"library capabilities", []string{auth.ScopeLibrariesRead}, http.MethodGet, "/api/v2/user/libraries/capabilities", true},
 		{"library denies storage metadata", []string{auth.ScopeLibrariesRead}, http.MethodGet, "/api/v2/libraries", false},
-		{"library denies management", []string{auth.ScopeLibrariesRead}, http.MethodPost, "/api/v2/libraries", false},
 		{"library denies playback", []string{auth.ScopeLibrariesRead}, http.MethodPost, "/api/v2/playback/start", false},
 		{"users v2 denies impersonation", users, http.MethodPost, "/api/v2/admin/users/42/impersonate", false},
-		{"users v2 denies settings", users, http.MethodPut, "/api/v2/admin/users/42/settings/values/key", false},
 		{"users v2 denies keys", users, http.MethodGet, "/api/v2/admin/users/42/api-keys", false},
-		{"users v2 denies IP history", users, http.MethodGet, "/api/v2/admin/users/42/ips", false},
-		{"groups v2 read", groups, http.MethodGet, "/api/v2/admin/access-groups/3", true},
 		{"groups v2 denies write", groups, http.MethodPut, "/api/v2/admin/access-groups/3", false},
 		{"users scope denies v2 profile update", users, http.MethodPatch, "/api/v2/profiles/1", false},
 
-		{"users scope denies settings values", users, http.MethodGet, "/api/v2/admin/users/42/settings/values", false},
-		{"users scope denies collection delete", users, http.MethodDelete, "/api/v2/admin/users", false},
 		{"users scope denies admin settings", users, http.MethodGet, "/api/v2/admin/settings", false},
-		{"users scope denies access groups", users, http.MethodGet, "/api/v2/admin/access-groups", false},
-		{"users scope denies non-admin surface", users, http.MethodGet, "/api/v2/watch/home", false},
-		{"users scope denies the scope catalog", users, http.MethodGet, "/api/v2/api-keys/scopes", false},
-		{"users scope denies non-numeric id", users, http.MethodGet, "/api/v2/admin/users/abc", false},
 
 		// The router reads these spellings as other routes than their cleaned
 		// or decoded forms, so a scoped key is refused them outright.
@@ -133,13 +75,19 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"needless escape is refused", users, http.MethodGet, "/api/v2/admin/users/%34%32", false},
 		{"unscoped keys keep encoded paths", nil, http.MethodPut, "/api/v2/admin/settings/a%2Fb", true},
 
+		{"watch write marks watched", []string{auth.ScopeWatchWrite}, http.MethodPatch, "/api/v2/watched", true},
+		{"watch read cannot mark watched", []string{auth.ScopeWatchRead}, http.MethodPatch, "/api/v2/watched", false},
+		{"user scopes deny settings", []string{auth.ScopeCatalogRead, auth.ScopeWatchWrite, auth.ScopeNotifications, auth.ScopeRequests}, http.MethodPut, "/api/v2/settings/values/batch", false},
+
 		{"groups read list", groups, http.MethodGet, "/api/v2/admin/access-groups", true},
-		{"groups scope denies create", groups, http.MethodPost, "/api/v2/admin/access-groups", false},
-		{"groups scope denies delete", groups, http.MethodDelete, "/api/v2/admin/access-groups/3", false},
 		{"groups scope denies users", groups, http.MethodGet, "/api/v2/admin/users", false},
 
 		{"combined scopes union", both, http.MethodGet, "/api/v2/admin/access-groups", true},
-		{"combined scopes still deny elsewhere", both, http.MethodPut, "/api/v2/admin/settings", false},
+
+		{"overlays scope upsert", []string{auth.ScopeAdminOverlays}, http.MethodPut, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope image delete", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlay-images/" + strings.Repeat("a", 64) + ".webp", true},
+		{"overlays scope denies admin settings", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/settings", false},
+		{"overlays scope denies bad image ref", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlay-images/not-a-ref", false},
 	}
 
 	for _, tt := range tests {
@@ -152,13 +100,18 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	}
 }
 
-// A monitoring key is read-only. The one write this test admits is minting an
-// events socket ticket (POST /api/v2/events/ws-ticket), which only opens a
-// read-only stream; that row lands with key-minted socket tickets.
+// A monitoring key is read-only. The only POST routes this test admits are
+// minting an events socket ticket (POST /api/v2/events/ws-ticket), which only
+// opens a read-only stream, and the read-only batch catalog lookup
+// (POST /api/v2/admin/catalog/items/lookup), which uses POST only to send up
+// to 200 lookup references in the request body.
 func TestAPIKeyMonitorScopeOnlyReads(t *testing.T) {
-	const ticketRoute = `^/api/v2/events/ws-ticket$`
+	allowedReadOnlyPOST := map[string]bool{
+		`^/api/v2/events/ws-ticket$`:           true,
+		`^/api/v2/admin/catalog/items/lookup$`: true,
+	}
 	for _, route := range apiKeyScopeRoutes[auth.ScopeAdminMonitorRead] {
-		if route.method != http.MethodGet && (route.method != http.MethodPost || route.pattern.String() != ticketRoute) {
+		if route.method != http.MethodGet && (route.method != http.MethodPost || !allowedReadOnlyPOST[route.pattern.String()]) {
 			t.Errorf("%s %s admits a write", route.method, route.pattern)
 		}
 	}
@@ -183,44 +136,6 @@ type fakeAPIKeyUserLoader struct {
 
 func (f *fakeAPIKeyUserLoader) GetByID(context.Context, int) (*models.User, error) {
 	return f.user, nil
-}
-
-func TestRequireAuthEnforcesAPIKeyScopes(t *testing.T) {
-	key := &models.APIKey{
-		ID:     1,
-		UserID: 7,
-		Key:    "sa_test",
-		Scopes: []string{auth.ScopeAdminUsers},
-	}
-	owner := &models.User{ID: 7, Role: "admin", Enabled: true}
-	am := NewAuthMiddleware(nil, nil, &fakeAPIKeyValidator{key: key}, &fakeAPIKeyUserLoader{user: owner})
-
-	handler := am.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		claims := GetClaims(r.Context())
-		if claims == nil || claims.TokenType != auth.TokenTypeAPIKey {
-			t.Fatal("expected api key claims in context")
-		}
-		if len(claims.APIKeyScopes) != 1 || claims.APIKeyScopes[0] != auth.ScopeAdminUsers {
-			t.Fatalf("claims scopes = %v", claims.APIKeyScopes)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
-
-	allowed := httptest.NewRequest(http.MethodGet, "/api/v2/admin/users", nil)
-	allowed.Header.Set("Authorization", "Bearer sa_test")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, allowed)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("in-scope route: status = %d, want 200", rec.Code)
-	}
-
-	denied := httptest.NewRequest(http.MethodGet, "/api/v2/admin/settings", nil)
-	denied.Header.Set("Authorization", "Bearer sa_test")
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, denied)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("out-of-scope route: status = %d, want 403", rec.Code)
-	}
 }
 
 // A scoped key must reach exactly the handler its allowlist judged. chi

@@ -41,7 +41,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at, locked_fields,
 	sort_title, original_title, tagline,
-	provider_season_number, provider_episode_number`
+	provider_season_number, provider_episode_number, unlisted`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
 // last_air_date_at (newest regular episode aired on or before today) and
@@ -78,11 +78,9 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 // would never reset). The IS DISTINCT FROM guards handle NULL vs non-NULL
 // comparison correctly.
 //
-// MAINTENANCE INVARIANT: The repo has no episode-delete path, and
-// TestNoEpisodeDeletePath_ProtectsLastAirDateDenorm pins that absence.
-// If you add a delete path, also run this for the parent series (or add a
-// DB trigger).
-const refreshSeriesAirDatesSQL = `
+// MAINTENANCE INVARIANT: The repo has no episode-delete path. If you add
+// one, also run this for the parent series (or add a DB trigger).
+var refreshSeriesAirDatesSQL = `
 	UPDATE media_items mi
 	SET last_air_date_at = sub.last_aired,
 		latest_available_episode_air_date_at = sub.last_available,
@@ -91,15 +89,15 @@ const refreshSeriesAirDatesSQL = `
 		SELECT s.series_id,
 			COALESCE(
 				MAX(e.air_date) FILTER (
-					WHERE e.air_date <= CURRENT_DATE AND e.season_number <> 0
+					WHERE e.air_date <= CURRENT_DATE AND e.season_number <> 0 AND ` + episodeShownSQL("e") + `
 				),
-				MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE)
+				MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE AND ` + episodeShownSQL("e") + `)
 			) AS last_aired,
 			MAX(e.air_date) FILTER (
 				WHERE e.air_date <= CURRENT_DATE
 				  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)
 			) AS last_available,
-			MIN(e.air_date) FILTER (WHERE e.air_date > CURRENT_DATE) AS next_airing
+			MIN(e.air_date) FILTER (WHERE e.air_date > CURRENT_DATE AND ` + episodeShownSQL("e") + `) AS next_airing
 		FROM unnest($1::text[]) AS s(series_id)
 		LEFT JOIN episodes e
 			ON e.series_id = s.series_id
@@ -204,6 +202,15 @@ func (r *EpisodeRepository) RefreshDueSeriesAirDates(ctx context.Context, limit 
 	return len(seriesIDs), int(tag.RowsAffected()), nil
 }
 
+// episodeShownSQL is the predicate that episode row e shows on the calendar,
+// in upcoming lists and in its series' air dates: its series' numbering lists
+// it, or a library holds its file. A row only another provider numbers is
+// unlisted and has no file (metadata reconcileDefaultOrderListing), while a
+// file keeps its episode on show however the episode is numbered.
+func episodeShownSQL(e string) string {
+	return `(NOT ` + e + `.unlisted OR EXISTS (SELECT 1 FROM episode_libraries shown_el WHERE shown_el.episode_id = ` + e + `.content_id))`
+}
+
 const episodeAvailabilityPredicate = `EXISTS (
 		SELECT 1
 		FROM episode_libraries el
@@ -254,6 +261,7 @@ func scanEpisode(row pgx.Row) (*models.Episode, error) {
 		&ep.Tagline,
 		&ep.ProviderSeasonNumber,
 		&ep.ProviderEpisodeNumber,
+		&ep.Unlisted,
 	)
 	if seasonID != nil {
 		ep.SeasonID = *seasonID
@@ -343,6 +351,7 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 			&ep.Tagline,
 			&ep.ProviderSeasonNumber,
 			&ep.ProviderEpisodeNumber,
+			&ep.Unlisted,
 		)
 		if seasonID != nil {
 			ep.SeasonID = *seasonID
@@ -918,7 +927,9 @@ func (r *EpisodeRepository) GetBySeriesAndProviderNumber(ctx context.Context, se
 
 // ListBySeriesAndAirDates retrieves provider episode rows for a series keyed by
 // air date. It intentionally does not use episodeAvailabilityPredicate because
-// callers use it to link files before episode_libraries rows exist.
+// callers use it to link files before episode_libraries rows exist. It
+// returns unlisted rows too: the caller prefers a listed row only after the
+// file's title and season had their say.
 func (r *EpisodeRepository) ListBySeriesAndAirDates(ctx context.Context, seriesID string, airDates []string) (map[string][]*models.Episode, error) {
 	result := make(map[string][]*models.Episode, len(airDates))
 	if len(airDates) == 0 {
@@ -1202,6 +1213,64 @@ func (r *EpisodeRepository) PartitionIDsBySeason(ctx context.Context, seasonID s
 	return r.partitionIDs(ctx, "season_id", seasonID)
 }
 
+// ListAvailableByParentsLimited returns available episodes belonging to any of
+// seriesIDs or seasonIDs, bounded inside SQL to at most limit rows. When more
+// than limit episodes exist, truncated is true and no full materialization occurs.
+func (r *EpisodeRepository) ListAvailableByParentsLimited(ctx context.Context, seriesIDs, seasonIDs []string, limit int) ([]*models.Episode, bool, error) {
+	if (len(seriesIDs) == 0 && len(seasonIDs) == 0) || limit < 0 {
+		return nil, false, nil
+	}
+	query := `SELECT ` + episodeColumns + `
+		FROM episodes
+		WHERE (series_id = ANY($1::text[]) OR season_id = ANY($2::text[]))
+		  AND ` + episodeAvailabilityPredicate + `
+		ORDER BY series_id ASC, season_number ASC, episode_number ASC
+		LIMIT $3`
+	rows, err := r.pool.Query(ctx, query, seriesIDs, seasonIDs, limit+1)
+	if err != nil {
+		return nil, false, fmt.Errorf("listing available episodes by parents: %w", err)
+	}
+	defer rows.Close()
+	episodes, err := scanEpisodes(rows)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(episodes) > limit {
+		return nil, true, nil
+	}
+	return episodes, false, nil
+}
+
+// PartitionIDsByParentsLimited classifies the union of the requested
+// parents in a single snapshot. The extra row detects overflow even if
+// none of the episodes have files or watch history.
+func (r *EpisodeRepository) PartitionIDsByParentsLimited(ctx context.Context, seriesIDs, seasonIDs []string, limit int) (withFile, fileless []string, truncated bool, err error) {
+	rows, err := r.pool.Query(ctx, `SELECT content_id, `+episodeAvailabilityPredicate+`
+		FROM episodes
+		WHERE series_id = ANY($1::text[]) OR season_id = ANY($2::text[])
+		LIMIT $3`, seriesIDs, seasonIDs, limit+1)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("listing episode candidates: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if len(withFile)+len(fileless) >= limit {
+			return nil, nil, true, nil
+		}
+		var id string
+		var available bool
+		if err := rows.Scan(&id, &available); err != nil {
+			return nil, nil, false, fmt.Errorf("scanning episode availability: %w", err)
+		}
+		if available {
+			withFile = append(withFile, id)
+		} else {
+			fileless = append(fileless, id)
+		}
+	}
+	return withFile, fileless, false, rows.Err()
+}
+
 func (r *EpisodeRepository) partitionIDs(ctx context.Context, parentColumn, parentID string) (withFile, fileless []string, err error) {
 	// parentColumn comes only from the two fixed-column wrappers above.
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`SELECT content_id, %s FROM episodes
@@ -1406,6 +1475,27 @@ func (r *EpisodeRepository) ListBySeasonID(ctx context.Context, seasonID string)
 	return scanEpisodes(rows)
 }
 
+// ListFilelessBySeasonID returns the season's listed episodes that have an
+// air date and that no library holds a file for, aired or not, in episode
+// order: the episodes still to come and the aired ones still missing.
+func (r *EpisodeRepository) ListFilelessBySeasonID(ctx context.Context, seasonID string) ([]*models.Episode, error) {
+	query := `SELECT ` + episodeColumns + `
+		FROM episodes
+		WHERE season_id = $1
+		  AND NOT unlisted
+		  AND air_date IS NOT NULL
+		  AND NOT ` + episodeAvailabilityPredicate + `
+		ORDER BY episode_number ASC`
+
+	rows, err := r.pool.Query(ctx, query, seasonID)
+	if err != nil {
+		return nil, fmt.Errorf("listing fileless episodes by season_id: %w", err)
+	}
+	defer rows.Close()
+
+	return scanEpisodes(rows)
+}
+
 func (r *EpisodeRepository) ListBySeasonIDs(ctx context.Context, seasonIDs []string) (map[string][]*models.Episode, error) {
 	result := make(map[string][]*models.Episode, len(seasonIDs))
 	if len(seasonIDs) == 0 {
@@ -1555,7 +1645,7 @@ func (r *EpisodeRepository) ListUpcoming(ctx context.Context, since time.Time, s
 		args = append(args, libraryID)
 		index++
 	}
-	where := "air_date >= $1 AND EXISTS (SELECT 1 FROM media_items mi WHERE " + strings.Join(conditions, " AND ") + ")"
+	where := episodeShownSQL("episodes") + " AND air_date >= $1 AND EXISTS (SELECT 1 FROM media_items mi WHERE " + strings.Join(conditions, " AND ") + ")"
 	if seriesID != "" {
 		where += fmt.Sprintf(" AND series_id = $%d", index)
 		args = append(args, seriesID)
@@ -1651,8 +1741,9 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		index++
 	}
 	if filters.NamePrefix != "" {
-		conditions = append(conditions, fmt.Sprintf("LOWER(e.title) LIKE $%d ESCAPE '\\'", index))
-		args = append(args, likePrefixPattern(filters.NamePrefix))
+		condition, arg := namePrefixCondition(episodeTitleKey("e.title"), filters.NamePrefix, index)
+		conditions = append(conditions, condition)
+		args = append(args, arg)
 		index++
 	}
 	if filters.RequireBackdrop {

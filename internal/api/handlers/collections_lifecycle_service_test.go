@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -112,27 +111,4 @@ func TestPersonalCollectionLifecycleProfileAccess(t *testing.T) {
 			}
 		})
 	}
-}
-
-type failingPrefixStore struct{ *blobstoretest.Memory }
-
-func (failingPrefixStore) DeletePrefix(context.Context, string) (int, error) {
-	return 0, errors.New("storage unavailable")
-}
-
-// groupLessStore reports the features of a store without collection groups,
-// as both user stores do since groups were retired.
-type groupLessStore struct{ *lifecycleStore }
-
-func (groupLessStore) CollectionFeatures() userstore.CollectionFeatures {
-	return userstore.CollectionFeatures{Imports: true, Artwork: true, ItemReorder: true, Description: true}
-}
-
-type groupLessProvider struct {
-	userstore.UserStoreProvider
-	store groupLessStore
-}
-
-func (p groupLessProvider) ForUser(context.Context, int) (userstore.UserStore, error) {
-	return p.store, nil
 }

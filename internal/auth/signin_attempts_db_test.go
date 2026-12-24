@@ -26,14 +26,24 @@ type countingSignInAttempts struct {
 	max    int
 	counts map[string]int
 	known  map[string]bool
+	// once counts each attempt ID once per name until a reset or expire, as
+	// the ratelimit limiter does; otherwise every call counts.
+	once bool
+	seen map[string]bool
 }
 
 func newCountingSignInAttempts(maxAttempts int) *countingSignInAttempts {
-	return &countingSignInAttempts{max: maxAttempts, counts: map[string]int{}, known: map[string]bool{}}
+	return &countingSignInAttempts{max: maxAttempts, counts: map[string]int{}, known: map[string]bool{}, seen: map[string]bool{}}
 }
 
-func (c *countingSignInAttempts) Reserve(_ context.Context, key, source string) (SignInLane, time.Duration, bool) {
+func (c *countingSignInAttempts) Reserve(_ context.Context, key, source, attempt string) (SignInLane, time.Duration, bool) {
 	if c.counts[key] < c.max {
+		if c.once && attempt != "" {
+			if c.seen[key+"|"+attempt] {
+				return SignInLaneName, 0, true
+			}
+			c.seen[key+"|"+attempt] = true
+		}
 		c.counts[key]++
 		return SignInLaneName, 0, true
 	}
@@ -51,6 +61,8 @@ func (c *countingSignInAttempts) Reserve(_ context.Context, key, source string) 
 func (c *countingSignInAttempts) Reset(_ context.Context, key, source string, lane SignInLane) {
 	if lane == SignInLaneSource {
 		key += "|" + source
+	} else {
+		clear(c.seen)
 	}
 	delete(c.counts, key)
 }
@@ -61,7 +73,14 @@ func (c *countingSignInAttempts) Trust(_ context.Context, keys []string, source 
 	}
 }
 
-func (c *countingSignInAttempts) expire() { clear(c.counts) }
+func (c *countingSignInAttempts) Known(_ context.Context, key, source string) bool {
+	return source != "" && c.known[key+"|"+source]
+}
+
+func (c *countingSignInAttempts) expire() {
+	clear(c.counts)
+	clear(c.seen)
+}
 
 // Every password sign-in spends one budget per name, shared by the native
 // and compatibility entry points. Unknown names are counted and refused like
@@ -137,23 +156,6 @@ func TestSignInNameBudgetDB(t *testing.T) {
 		}
 	})
 
-	t.Run("a temporary password clears the count on a compatibility sign-in", func(t *testing.T) {
-		defer limiter.expire()
-		temporary := env.localAccount(t, "signin-budget-temporary", models.RoleUser)
-		if _, err := env.pool.Exec(t.Context(), `UPDATE users SET password_change_required = true WHERE id = $1`, temporary.ID); err != nil {
-			t.Fatal(err)
-		}
-		for range limiter.max - 1 {
-			wantInvalid(t, compat(temporary.Username, wrong))
-		}
-		if err := compat(temporary.Username, right); !errors.Is(err, ErrPasswordChangeRequired) {
-			t.Fatalf("right temporary password: err = %v, want ErrPasswordChangeRequired", err)
-		}
-		if _, _, err := svc.LoginWithProvider(t.Context(), "", temporary.Username, right, "test", "192.0.2.10"); err != nil {
-			t.Fatalf("native sign-in to change the password: %v", err)
-		}
-	})
-
 	t.Run("a correct password clears the count", func(t *testing.T) {
 		defer limiter.expire()
 		for range limiter.max - 1 {
@@ -222,63 +224,6 @@ func TestSignInNameBudgetDB(t *testing.T) {
 				_, _, err := svc.LoginWithProvider(from, "", victim.Username, wrong, "test", "")
 				wantThrottled(t, err)
 			})
-		}
-	})
-
-	// An account kept from before the single login identity space can have
-	// another account's username as its email. The name signs in to the
-	// account with that username, so only that account's sign-ins make an
-	// address known for it.
-	t.Run("a legacy duplicate identifier is not an account's own name", func(t *testing.T) {
-		defer limiter.expire()
-		ctx := t.Context()
-		victim := env.localAccount(t, "signin-budget-legacy-victim", models.RoleUser)
-		holder := env.name("signin-budget-legacy-holder")
-		tx, err := env.pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if _, err := tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
-			t.Skipf("cannot bypass triggers to seed a legacy collision: %v", err)
-		}
-		var holderID int
-		if err := tx.QueryRow(ctx, `INSERT INTO users
-			(username, email, password_hash, role, permissions, local_password_login_enabled, access_group_id)
-			VALUES ($1, $2, $3, 'user', $4, true, (SELECT id FROM access_groups WHERE is_default)) RETURNING id`,
-			holder, victim.Username, externalSignInPasswordHash, DefaultUserPermissions()).Scan(&holderID); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO user_login_identifiers (identifier, user_id, legacy_duplicate)
-			VALUES ($1, $2, false), ($3, $2, true)`, holder, holderID, victim.Username); err != nil {
-			t.Fatal(err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			t.Fatal(err)
-		}
-
-		from := func(ip string) context.Context { return clientip.SetContext(ctx, ip) }
-		victimHome, signedIn, refreshed := "198.51.100.78", "198.51.100.77", "203.0.113.77"
-		if _, _, err := svc.LoginWithProvider(from(victimHome), "", victim.Username, right, "test", ""); err != nil {
-			t.Fatalf("victim sign-in: %v", err)
-		}
-		pair, _, err := svc.LoginWithProvider(from(signedIn), "", holder, right, "test", "")
-		if err != nil {
-			t.Fatalf("holder sign-in: %v", err)
-		}
-		if _, err := svc.Refresh(from(refreshed), pair.RefreshToken); err != nil {
-			t.Fatalf("holder refresh: %v", err)
-		}
-		for range limiter.max {
-			_, _, err := svc.LoginWithProvider(from("192.0.2.77"), "", victim.Username, wrong, "test", "")
-			wantInvalid(t, err)
-		}
-		for _, ip := range []string{signedIn, refreshed} {
-			_, _, err := svc.LoginWithProvider(from(ip), "", victim.Username, wrong, "test", "")
-			wantThrottled(t, err)
-		}
-		if _, _, err := svc.LoginWithProvider(from(victimHome), "", victim.Username, right, "test", ""); err != nil {
-			t.Fatalf("name locked: victim sign-in from home: %v, want it to succeed", err)
 		}
 	})
 

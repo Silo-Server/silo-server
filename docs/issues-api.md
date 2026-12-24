@@ -126,9 +126,9 @@ scope: the queue carries reporters' words and tracker errors.
 
 | Operation | |
 |---|---|
-| `GET /api/v2/admin/issues?status=&category=&content_id=&user_id=&tracker_state=&q=&limit=&cursor=` | the queue, newest first |
+| `GET /api/v2/admin/issues?status=&category=&content_id=&user_id=&tracker_state=&q=&limit=&cursor=` | the queue, newest first, including each issue's `poster_url` (when present in the library) and `latest_description` preview |
 | `GET /api/v2/admin/issues/counts` | open, resolved and dismissed counts, and whether reporting is on |
-| `GET /api/v2/admin/issues/{id}` | an issue with every report (description, version, playback context, client observations) and its timeline (the newest 500 entries) |
+| `GET /api/v2/admin/issues/{id}` | an issue with its snapshotted `provider_ids` / `episode_provider_ids`, on-disk `files` (for a reported version, or up to 50 current files of a movie or episode reported for all versions) or `folder_paths` (up to 20 distinct paths for a series or season), every report (description, version, playback context, client observations) and its timeline (the newest 500 entries) |
 | `PATCH /api/v2/admin/issues/{id}` `{"status", "note"}` | resolve, dismiss or reopen. Guarded: `If-Match` required (`428` without it). The `ETag` changes when a report is added or removed too (withdrawn, or its profile or account deleted) |
 | `POST /api/v2/admin/issues/{id}/replies` `{"body", "report_id"}` | reply to every reporter, or to one report |
 | `DELETE /api/v2/admin/issues/{id}` | delete an issue with its reports; guarded. A copy in the tracker stays there |

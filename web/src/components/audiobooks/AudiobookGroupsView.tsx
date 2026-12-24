@@ -218,6 +218,7 @@ export default function AudiobookGroupsView({
   const [sort, setSort] = useState<AudiobookGroupSort>(groupBy === "series" ? "name" : "count");
   const [filter, setFilter] = useState("");
   const debouncedFilter = useDebounce(filter.trim(), 250);
+  const { query, isNextPagePaused } = useAudiobookGroups(libraryId, groupBy, sort, debouncedFilter);
   const {
     data,
     error,
@@ -231,7 +232,7 @@ export default function AudiobookGroupsView({
     isLoading,
     isPaused,
     refetch,
-  } = useAudiobookGroups(libraryId, groupBy, sort, debouncedFilter);
+  } = query;
 
   const groups = useMemo(() => data?.pages.flatMap((page) => page.groups) ?? [], [data?.pages]);
   const firstPage = data?.pages[0];
@@ -244,7 +245,8 @@ export default function AudiobookGroupsView({
   // with a notice that they may be out of date, as on the Library tab.
   const failedWithNothingLoaded =
     (isError || (isPaused && data === undefined)) && groups.length === 0;
-  const refreshFailed = isError && groups.length > 0;
+  const nextPageUnavailable = isFetchNextPageError || isNextPagePaused;
+  const refreshFailed = (isError || isNextPagePaused) && groups.length > 0;
   // After a later page fails, the sentinel would observe again and refetch it
   // at once, over and over while it stays in view. Wait for Try again instead.
   // Hold paging until no fetch is running or paused, too: a background refetch
@@ -311,15 +313,16 @@ export default function AudiobookGroupsView({
 
       {refreshFailed ? (
         <RefreshFailedNotice
+          sticky={nextPageUnavailable ? "library" : undefined}
           message={
-            isFetchNextPageError
+            nextPageUnavailable
               ? t("web.library.browse.someItemsFailed")
               : t("web.library.browse.refreshFailed")
           }
           error={error}
           // A failed later page isn't among the loaded pages, so a refetch
           // would skip it; fetch that page again instead.
-          onRetry={() => void (isFetchNextPageError ? fetchNextPage() : refetch())}
+          onRetry={() => void (nextPageUnavailable ? fetchNextPage() : refetch())}
           retrying={isFetching}
         />
       ) : null}

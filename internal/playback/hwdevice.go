@@ -2,11 +2,12 @@ package playback
 
 import (
 	"log/slog"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // Multi-GPU balancing: playback.hw_device accepts a comma-separated list of
@@ -62,11 +63,8 @@ func (s HWDeviceSet) First() string {
 	return s.devices[0]
 }
 
-// hwDeviceStat reports whether a device path exists; overridable in tests.
-var hwDeviceStat = func(path string) error {
-	_, err := os.Stat(path)
-	return err
-}
+// Tests substitute a host's accessible render nodes.
+var hwDeviceOpenable = deviceOpenable
 
 // hwDeviceLoad tracks active GPU workloads per render device.
 var hwDeviceLoad = struct {
@@ -131,19 +129,53 @@ func hwAccelBalancesRenderDevices(hwAccel string) bool {
 	return hwAccel == "qsv" || hwAccel == "vaapi"
 }
 
-// presentHWDevices filters a device list to the entries that exist, falling
-// back to the first entry when none do so the failure mode stays
-// deterministic (ffmpeg reports the missing device, matching the historical
-// wrong-path behavior of an explicit single value).
-func presentHWDevices(devices []string) []string {
+// defaultHWDevice is the render node a QSV or VAAPI workload runs on when
+// playback.hw_device is empty, or "" when the host has none.
+//
+// It is the device auto-detection verified the backend on, not whatever sorts
+// first under /dev/dri, which on a mixed-vendor host is a different GPU.
+//
+// Nothing verified is not only the cold-process case: an explicitly configured
+// backend short-circuits resolution, so a host running hw_accel=qsv with no
+// hw_device walks its hardware only when something like the admin hardware
+// page asks. Until then it takes the first render node of the backend's vendor,
+// classified as the walk classifies them (Intel for QSV, any non-NVIDIA node
+// for VAAPI). That is the node the walk tries first, so unless it fails its
+// probe, a later walk confirms it rather than moving the workload to another
+// GPU (#5921). With no node of that vendor it keeps the first render node, the
+// one appendHWAccelArgs resolves an empty value to.
+func defaultHWDevice(resolvedHWAccel string) string {
+	if verified := VerifiedHWDevice(resolvedHWAccel); verified != "" {
+		return verified
+	}
+	if devices := collectHWCandidates("").devicesFor(resolvedHWAccel); len(devices) > 0 {
+		return devices[0]
+	}
+	return detectRenderDevice(defaultDRIDir)
+}
+
+// ToneMapProbeDevice returns the hw_device value to probe hardware tone mapping
+// with for a resolved backend: the configured value when there is one, and
+// otherwise, for QSV and VAAPI, the render node a transcode will open
+// (defaultHWDevice).
+//
+// Passing the empty configured value instead leaves the probe on tonemap's
+// fixed /dev/dri/renderD128, so a host whose GPU is at another render node
+// verifies QSV for encoding and still tone maps every HDR transcode in software.
+func ToneMapProbeDevice(configured, resolvedHWAccel string) string {
+	if !ParseHWDeviceSet(configured).Empty() || !hwAccelBalancesRenderDevices(resolvedHWAccel) {
+		return configured
+	}
+	return defaultHWDevice(resolvedHWAccel)
+}
+
+// openableHWDevices filters a device list to the entries this process can open.
+func openableHWDevices(devices []string) []string {
 	present := make([]string, 0, len(devices))
 	for _, device := range devices {
-		if hwDeviceStat(device) == nil {
+		if hwDeviceOpenable(device) {
 			present = append(present, device)
 		}
-	}
-	if len(present) == 0 {
-		return devices[:1]
 	}
 	return present
 }
@@ -205,13 +237,14 @@ var nvencMultiDeviceWarnOnce sync.Once
 // "auto"). The returned release must be called exactly once when the ffmpeg
 // process for this workload has exited; it is idempotent and a no-op for
 // workloads that were not counted (a software accelerator, or a GPU accelerator
-// with no configured device to name).
+// with no device to name).
 //
-//   - Empty value: returns "" so downstream auto-detection applies.
+//   - Empty value with QSV/VAAPI: the render node defaultHWDevice names,
+//     counted, or "" when the host has none, so FFmpeg picks downstream.
 //   - Single value: passes through unchanged for every accelerator, and is
 //     counted for the GPU accelerators, because a node with one GPU is the
 //     common deployment and its sessions have to be reportable too.
-//   - Multi-device value with QSV/VAAPI: reserves the present device with the
+//   - Multi-device value with QSV/VAAPI: reserves the openable device with the
 //     fewest active workloads (ties keep list order) until release.
 //   - NVENC: selection is unchanged — the first entry, or empty for
 //     auto-detection — but the workload is counted against the device it will
@@ -225,7 +258,7 @@ func AcquireHWDevice(configured, resolvedHWAccel string) (string, func()) {
 }
 
 // acquireHWDevice applies the normal allocator while optionally excluding one
-// previously failed render device when another present device is available.
+// previously failed render device when another openable device is available.
 // The selected device is still reserved through the same accounting path.
 //
 // It also returns the key the workload was counted under ("" when it was not
@@ -260,25 +293,11 @@ func acquireHWDevice(configured, resolvedHWAccel, avoidDevice string) (device, w
 		}
 		// No configured device. Resolving it here rather than leaving it to
 		// PickRenderDevice downstream fixes two things at once: the workload
-		// runs on the render node auto-detection actually verified this backend
-		// on — not on whatever sorts first under /dev/dri, which on a
-		// mixed-vendor host is a different GPU — and it becomes countable, so a
-		// default-configured node stops reporting zero sessions beside a busy
-		// engine. With no verified device (nothing probed yet, or a backend
-		// named explicitly and never walked) this falls through unchanged and
-		// ffmpeg picks one downstream exactly as before.
-		if verified := VerifiedHWDevice(resolvedHWAccel); verified != "" {
-			return verified, verified, countHWDeviceWorkload(verified)
-		}
-		// Nothing verified. That is not only the cold-process case: an
-		// explicitly configured backend short-circuits resolution, so a host
-		// running hw_accel=qsv with no hw_device never walks its hardware at all
-		// and would otherwise never name a device here — reporting zero GPU
-		// sessions for every transcode it runs. Fall back to the device
-		// execution is about to pick anyway, which is this same first render
-		// node; appendHWAccelArgs resolves an empty value the same way.
-		if detected := detectRenderDevice(defaultDRIDir); detected != "" {
-			return detected, detected, countHWDeviceWorkload(detected)
+		// runs on the render node defaultHWDevice names, and it becomes
+		// countable, so a default-configured node stops reporting zero sessions
+		// beside a busy engine.
+		if fallback := defaultHWDevice(resolvedHWAccel); fallback != "" {
+			return fallback, fallback, countHWDeviceWorkload(fallback)
 		}
 		return "", "", noop
 	}
@@ -288,7 +307,12 @@ func acquireHWDevice(configured, resolvedHWAccel, avoidDevice string) (device, w
 	// behind it, so nothing past it takes work. Applied to the parsed list in
 	// the order it was configured, which is the order the walk probed, so both
 	// sides keep exactly the same devices.
-	present := verifiedHWDevices(resolvedHWAccel, presentHWDevices(UsableHWDevices(set.List())))
+	present := set.balanceCandidates(resolvedHWAccel)
+	if len(present) == 0 {
+		// As for an explicit single value, let FFmpeg report the device
+		// error. This last resort is not another GPU for a startup retry.
+		present = set.List()[:1]
+	}
 	if len(present) > 1 && avoidDevice != "" {
 		eligible := make([]string, 0, len(present)-1)
 		for _, device := range present {
@@ -308,6 +332,12 @@ func acquireHWDevice(configured, resolvedHWAccel, avoidDevice string) (device, w
 	slog.Info("GPU workload device selected", "device", selected, "active_workloads", count)
 
 	return selected, selected, newHWDeviceRelease(selected)
+}
+
+// balanceCandidates gives the allocator and startup retries the same view
+// of a configured render device list.
+func (set HWDeviceSet) balanceCandidates(accel string) []string {
+	return verifiedHWDevices(accel, openableHWDevices(UsableHWDevices(set.List())))
 }
 
 // verifiedHWDevices narrows a configured device list to the entries whose smoke
@@ -345,10 +375,14 @@ func verifiedHWDevices(resolvedHWAccel string, present []string) []string {
 	return eligible
 }
 
-// hwDeviceActiveCount reports the active workload count for one device; test
-// helper for asserting release boundaries.
+// hwDeviceActiveCount includes jobs using other names for the same render
+// node. Resolve the paths outside the allocator lock.
 func hwDeviceActiveCount(device string) int {
-	hwDeviceLoad.mu.Lock()
-	defer hwDeviceLoad.mu.Unlock()
-	return hwDeviceLoad.counts[device]
+	total := 0
+	for path, count := range HWDeviceLoadSnapshot() {
+		if path == device || tonemap.SameDRMDevice(device, path) {
+			total += count
+		}
+	}
+	return total
 }

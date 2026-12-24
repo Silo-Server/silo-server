@@ -38,17 +38,60 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 	if loc == nil || loc.ContentID == "" || loc.Language == "" {
 		return fmt.Errorf("invalid media item localization")
 	}
+	_, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `VALUES (
+			$1, $2, $3, $4, $5, $6,
+			$7, $8, $9, $10, $11, $12, $13, $14
+		)`), itemLocalizationUpsertArgs(loc)...)
+	if err != nil {
+		return fmt.Errorf("upserting media item localization: %w", err)
+	}
+	return nil
+}
 
-	_, err := r.pool.Exec(ctx, `
+// ItemIdentity is the TMDB, TVDB and IMDb IDs a metadata write stored on an
+// item, as its columns hold them.
+type ItemIdentity struct{ Tmdb, Tvdb, Imdb string }
+
+// UpsertForIdentity is Upsert for a write that fetched the localization under
+// identity. It lands only while the item still holds that identity, and
+// reports whether it did. A correction that committed in between replaced the
+// identity and cleared the rows; the old title's text and artwork stay out.
+// The item row is share-locked first, as the correction's transaction locks
+// it before its localization rows, so the check and the write see one
+// identity: a correction still in flight is waited for and then re-checked.
+func (r *MediaItemLocalizationRepository) UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity ItemIdentity) (bool, error) {
+	if loc == nil || loc.ContentID == "" || loc.Language == "" {
+		return false, errors.New("invalid media item localization")
+	}
+	args := append(itemLocalizationUpsertArgs(loc), identity.Tmdb, identity.Tvdb, identity.Imdb)
+	tag, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `SELECT
+			$1, $2, $3, $4, $5, $6,
+			$7, $8, $9, $10, $11, $12, $13, $14
+		FROM media_items
+		WHERE content_id = $1 AND tmdb_id = $15 AND tvdb_id = $16 AND imdb_id = $17
+		FOR SHARE`), args...)
+	if err != nil {
+		return false, fmt.Errorf("upserting media item localization: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func itemLocalizationUpsertArgs(loc *models.MediaItemLocalization) []any {
+	return []any{loc.ContentID, loc.Language, loc.Title, loc.SortTitle, loc.Overview, loc.Tagline,
+		loc.PosterPath, loc.PosterSourcePath, loc.PosterThumbhash,
+		loc.BackdropPath, loc.BackdropSourcePath, loc.BackdropThumbhash,
+		loc.LogoPath, loc.LogoSourcePath}
+}
+
+// itemLocalizationUpsertSQL takes the row source: a VALUES list, or a SELECT
+// that yields the row only under a condition.
+const itemLocalizationUpsertSQL = `
 		INSERT INTO media_item_localizations (
 			content_id, language, title, sort_title, overview, tagline,
 			poster_path, poster_source_path, poster_thumbhash,
 			backdrop_path, backdrop_source_path, backdrop_thumbhash,
 			logo_path, logo_source_path
-		) VALUES (
-			$1, $2, $3, $4, $5, $6,
-			$7, $8, $9, $10, $11, $12, $13, $14
-		)
+		) %s
 		ON CONFLICT (content_id, language) DO UPDATE SET
 			title = EXCLUDED.title,
 			sort_title = EXCLUDED.sort_title,
@@ -82,36 +125,110 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 			backdrop_thumbhash = EXCLUDED.backdrop_thumbhash,
 			logo_path = EXCLUDED.logo_path,
 			logo_source_path = EXCLUDED.logo_source_path,
+			updated_at = NOW()`
+
+// LocalizedTitle is an item's title in one language. Replace overwrites a
+// stored title; without it only an empty one is filled.
+type LocalizedTitle struct {
+	Language, Title, SortTitle string
+	Replace                    bool
+}
+
+// UpsertTitlesForIdentity stores an item's titles in several languages,
+// leaving each row's other fields alone. Like UpsertForIdentity it lands only
+// while the item still holds identity, and it also stays out while the item's
+// title is locked.
+//
+// A title equal to the item's own is not stored, and empties one that was: the
+// row falls back to the item's title, and most languages share it.
+func (r *MediaItemLocalizationRepository) UpsertTitlesForIdentity(ctx context.Context, contentID string, titles []LocalizedTitle, identity ItemIdentity) error {
+	if len(titles) == 0 {
+		return nil
+	}
+	languages := make([]string, len(titles))
+	names := make([]string, len(titles))
+	sortTitles := make([]string, len(titles))
+	replace := make([]bool, len(titles))
+	for i, title := range titles {
+		languages[i], names[i], sortTitles[i], replace[i] = title.Language, title.Title, title.SortTitle, title.Replace
+	}
+	_, err := r.pool.Exec(ctx, `
+		WITH item AS (
+			SELECT content_id, title
+			FROM media_items
+			WHERE content_id = $1 AND tmdb_id = $6 AND tvdb_id = $7 AND imdb_id = $8
+			  AND NOT `+itemFieldLockedSQL(fieldNameLocked)+`
+			FOR SHARE
+		), incoming AS (
+			SELECT item.content_id, n.language,
+			       CASE WHEN n.title = item.title THEN '' ELSE n.title END AS title,
+			       CASE WHEN n.title = item.title THEN '' ELSE n.sort_title END AS sort_title,
+			       n.replace
+			FROM item, unnest($2::text[], $3::text[], $4::text[], $5::bool[]) AS n(language, title, sort_title, replace)
+		)
+		INSERT INTO media_item_localizations AS loc (
+			content_id, language, title, sort_title, overview, tagline,
+			poster_path, poster_source_path, poster_thumbhash,
+			backdrop_path, backdrop_source_path, backdrop_thumbhash,
+			logo_path, logo_source_path
+		)
+		SELECT i.content_id, i.language, i.title, i.sort_title, '', '', '', '', '', '', '', '', '', ''
+		FROM incoming i
+		LEFT JOIN media_item_localizations stored USING (content_id, language)
+		-- Only rows that change, so an unchanged refresh writes nothing.
+		WHERE COALESCE(stored.title, '') <> i.title
+		  AND (i.replace OR COALESCE(stored.title, '') = '')
+		ORDER BY i.language
+		ON CONFLICT (content_id, language) DO UPDATE SET
+			title = EXCLUDED.title,
+			sort_title = EXCLUDED.sort_title,
 			updated_at = NOW()
-	`, loc.ContentID, loc.Language, loc.Title, loc.SortTitle, loc.Overview, loc.Tagline,
-		loc.PosterPath, loc.PosterSourcePath, loc.PosterThumbhash,
-		loc.BackdropPath, loc.BackdropSourcePath, loc.BackdropThumbhash,
-		loc.LogoPath, loc.LogoSourcePath)
+		WHERE COALESCE(loc.title, '') = ''
+		   OR (SELECT i.replace FROM incoming i WHERE i.language = EXCLUDED.language)
+	`, contentID, languages, names, sortTitles, replace, identity.Tmdb, identity.Tvdb, identity.Imdb)
 	if err != nil {
-		return fmt.Errorf("upserting media item localization: %w", err)
+		return fmt.Errorf("upserting media item localized titles: %w", err)
 	}
 	return nil
 }
 
-// ClearMatchText empties an item's localized text in every language, after a
-// correction of its match: the text describes the previous title. Upsert can't,
-// since an empty value never blanks stored text. keepTitle and keepText hold the
-// fields an admin locked, and manual translations stay, as Upsert keeps them.
-// Artwork stays for the artwork pass to decide.
-func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error {
-	_, err := r.pool.Exec(ctx, `
+// ClearMatchText empties an item's localized text and artwork in every
+// language, and drops its search aliases, after a correction of its match: both describe the previous title.
+// Upsert can't, since an empty value never blanks stored text, and a write
+// rebuilds only the languages it fetched. keepText holds the overview and
+// tagline an admin locked, and manual translations stay, as Upsert keeps them.
+// Localized titles and artwork are always the provider's, and a locked title or
+// slot never serves them, so all of them go. ClearLocalizedMatchTx does the same
+// inside the identity write.
+func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, contentID string, keepText bool) error {
+	return clearLocalizedMatch(ctx, r.pool, contentID, keepText)
+}
+
+// ClearLocalizedMatchTx is ClearMatchText in tx, so the clear commits or rolls
+// back with the corrected identity.
+func ClearLocalizedMatchTx(ctx context.Context, tx pgx.Tx, contentID string, keepText bool) error {
+	return clearLocalizedMatch(ctx, tx, contentID, keepText)
+}
+
+func clearLocalizedMatch(ctx context.Context, db itemExecer, contentID string, keepText bool) error {
+	_, err := db.Exec(ctx, `
+		-- The search aliases name the previous title too, in every language it
+		-- was fetched with. The write that corrects the match stores the new ones.
+		WITH aliases AS (DELETE FROM media_item_aliases WHERE content_id = $1)
 		UPDATE media_item_localizations SET
-			title = CASE WHEN $2 THEN title ELSE '' END,
-			sort_title = CASE WHEN $2 THEN sort_title ELSE '' END,
-			overview = CASE WHEN $3 OR overview_source = 'manual' THEN overview ELSE '' END,
-			overview_source = CASE WHEN $3 OR overview_source = 'manual' THEN overview_source ELSE 'provider' END,
-			tagline = CASE WHEN $3 OR tagline_source = 'manual' THEN tagline ELSE '' END,
-			tagline_source = CASE WHEN $3 OR tagline_source = 'manual' THEN tagline_source ELSE 'provider' END,
+			title = '', sort_title = '',
+			overview = CASE WHEN $2 OR overview_source = 'manual' THEN overview ELSE '' END,
+			overview_source = CASE WHEN $2 OR overview_source = 'manual' THEN overview_source ELSE 'provider' END,
+			tagline = CASE WHEN $2 OR tagline_source = 'manual' THEN tagline ELSE '' END,
+			tagline_source = CASE WHEN $2 OR tagline_source = 'manual' THEN tagline_source ELSE 'provider' END,
+			poster_path = '', poster_source_path = '', poster_thumbhash = '',
+			backdrop_path = '', backdrop_source_path = '', backdrop_thumbhash = '',
+			logo_path = '', logo_source_path = '',
 			updated_at = NOW()
 		WHERE content_id = $1
-	`, contentID, keepTitle, keepText)
+	`, contentID, keepText)
 	if err != nil {
-		return fmt.Errorf("clearing media item localization text: %w", err)
+		return fmt.Errorf("clearing media item localization text and artwork: %w", err)
 	}
 	return nil
 }
@@ -228,6 +345,38 @@ func (r *MediaItemLocalizationRepository) GetByContentIDs(ctx context.Context, c
 			return nil, scanErr
 		}
 		result[loc.ContentID] = loc
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating media item localizations: %w", err)
+	}
+	return result, nil
+}
+
+// ListByContentID returns every stored language's localization of one title,
+// read by the table's primary key.
+func (r *MediaItemLocalizationRepository) ListByContentID(ctx context.Context, contentID string) ([]*models.MediaItemLocalization, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id, language, title, sort_title, overview, tagline,
+		       poster_path, poster_source_path, poster_thumbhash,
+		       backdrop_path, backdrop_source_path, backdrop_thumbhash,
+		       logo_path, logo_source_path,
+		       overview_source, tagline_source,
+		       created_at, updated_at
+		FROM media_item_localizations
+		WHERE content_id = $1
+		ORDER BY language
+	`, contentID)
+	if err != nil {
+		return nil, fmt.Errorf("querying media item localizations: %w", err)
+	}
+	defer rows.Close()
+	var result []*models.MediaItemLocalization
+	for rows.Next() {
+		loc, scanErr := scanMediaItemLocalization(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		result = append(result, loc)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating media item localizations: %w", err)
@@ -445,6 +594,34 @@ func (r *SeasonLocalizationRepository) GetBySeasonIDs(ctx context.Context, seaso
 			return nil, scanErr
 		}
 		result[loc.SeasonContentID] = loc
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating season localizations: %w", err)
+	}
+	return result, nil
+}
+
+// ListBySeasonID returns every stored language's localization of one season,
+// read by the table's primary key.
+func (r *SeasonLocalizationRepository) ListBySeasonID(ctx context.Context, seasonContentID string) ([]*models.SeasonLocalization, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT season_content_id, language, title, overview, poster_path, poster_source_path, poster_thumbhash,
+		       overview_source, created_at, updated_at
+		FROM season_localizations
+		WHERE season_content_id = $1
+		ORDER BY language
+	`, seasonContentID)
+	if err != nil {
+		return nil, fmt.Errorf("querying season localizations: %w", err)
+	}
+	defer rows.Close()
+	var result []*models.SeasonLocalization
+	for rows.Next() {
+		loc, scanErr := scanSeasonLocalization(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		result = append(result, loc)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating season localizations: %w", err)

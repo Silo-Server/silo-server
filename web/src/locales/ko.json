@@ -197,6 +197,12 @@
       "value": "다시 시도"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "에피소드를 불러오지 못했어요."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -305,6 +311,12 @@
       "value": "이미 사용 중인 이메일 주소예요."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "직접 만든 수동 컬렉션만 작품이 바뀌어도 계속 허용할 수 있어요. 대신 이 컬렉션의 작품을 복사하세요."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +381,24 @@
     {
       "type": 0,
       "value": "값이 누락됐어요."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "이 프로필은 이 작품이 있는 라이브러리를 볼 수 없어요."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "이 프로필에는 예외를 적용할 관람 등급이나 연령 제한이 없어요."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "영화와 시리즈만 허용할 수 있어요. 시즌과 에피소드까지 포함하려면 시리즈를 허용하세요."
     }
   ],
   "error.field.out_of_range": [
@@ -515,6 +545,12 @@
       "value": "이 노드는 서버의 배포 구성에서 설정됐어요. 여기에서 관리하려면 배포 구성에서 노드를 제거하고 API 서버를 다시 시작하세요."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "이 페어링은 만료됐거나 취소됐거나 이미 사용됐어요. 관리자 페이지에서 Mac을 다시 페어링하세요."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -639,6 +675,12 @@
     {
       "type": 0,
       "value": "요청이 너무 많아요. 잠시 기다린 후 다시 시도해 주세요."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "다시 로그인한 후 바로 다시 시도해 주세요."
     }
   ],
   "error.request_timeout": [
@@ -1161,6 +1203,30 @@
     {
       "type": 0,
       "value": "신작"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "누군가 요청한 작품 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "최근 요청된 작품"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "내가 요청한 작품 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "내 요청"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2039,10 +2105,22 @@
       "value": "요약 건너뛰기"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "이 동영상 파일이 손상된 것 같아요. 다른 버전을 사용해 보거나 서버 관리자에게 문제를 알려 주세요."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "돌아가기"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "동영상의 손상된 섹션을 건너뛰었어요."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2076,6 +2154,468 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "알파카"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "주황색 히잡을 쓴 아미나"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "동물"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "사과"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "파란 모자를 쓴 아룬"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "헛간"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "빨간 머리띠를 한 비"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "건물"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "당근"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "헛간 고양이"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "옥수수"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "소"
+    }
+  ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "농약 살포기"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "보라색 터번을 쓴 데브"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "당나귀"
+    }
+  ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "갸우뚱하는 농부"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "오리"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "신난 강아지"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "농업용 사륜 오토바이"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "농부"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "농가"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "염소"
+    }
+  ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "온실"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "활짝 웃는 농부"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "심술 난 라마"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "노란 선바이저를 쓴 하나"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "행복한 개구리"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "수확"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "콤바인"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "암탉"
+    }
+  ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "하이랜드 송아지"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "꽥꽥 우는 거위"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "말"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "밀짚모자를 쓴 준"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "청록색 비니를 쓴 킷"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "깔깔 웃는 소"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "깔깔 웃는 농부"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "깔깔 웃는 말"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "스키드 스티어 로더"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "초록색 안경을 쓴 루"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "카우보이모자를 쓴 루이스"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "기계"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "드레드록스 머리를 한 말리크"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "빨간 곱슬머리의 맥스"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "은발의 메이"
+    }
+  ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "우유 운반 탱크로리"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "긴장한 라쿤"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "흰 콧수염을 기른 오티스"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "픽업트럭"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "돼지"
+    }
+  ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "농산물 판매대"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "의기양양한 칠면조"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "호박"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "토끼"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "빨간 트랙터"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "빨간 안경을 쓴 로사"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "회색 턱수염을 기른 사미르"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "양"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "양치기 개"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "곡물 사일로"
+    }
+  ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "의심스러운 표정의 농부"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "의심스러운 표정의 올빼미"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "잠든 양"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "졸린 아기 오리"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "미소 짓는 농부"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "씨익 웃는 여우"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "깜짝 놀란 암탉"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "깜짝 놀란 토끼"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "놀란 농부"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "땋은 머리를 한 탈라"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "트랙터"
+    }
+  ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "급수탑"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "물레방앗간"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "휘파람을 부는 농부"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "풍차"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "윙크하는 농부"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "윙크하는 돼지"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2086,6 +2626,68 @@
     {
       "type": 0,
       "value": "알림 설정을 변경하지 못했어요."
+    }
+  ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "작품의 4K 버전을 요청할 수 있어요."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "4K로 요청"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "다른 사용자의 요청을 승인하거나 거절할 수 있어요."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "요청 승인"
+    }
+  ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "일반 요청 설정과 다를 때만 여기에서 미디어 유형을 설정하세요. 별도 한도가 있는 유형은 따로 집계돼요."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "작품 요청"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "대상 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "폴더 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "라이브러리 폴더"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -2168,10 +2770,16 @@
       "value": "끔"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "밝기는 이 기기에만 저장돼요. 다른 기기에서는 프로필 설정을 사용해요."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "에피소드를 보기 시작할 때까지 썸네일을 흐리게 표시해 이미지로 줄거리가 드러나지 않게 해요."
+      "value": "에피소드를 보기 시작할 때까지 썸네일을 흐리게 표시해요."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2195,7 +2803,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Silo에서 제목, 설명, 아트워크에 우선 사용하는 대체 언어예요."
+      "value": "제목, 설명, 아트워크에 사용할 수 있으면 우선 사용할 언어예요."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2225,7 +2833,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Common Sense Media 같은 권장 연령 서비스에서 제공하는 최소 시청 권장 연령을 항목 상세 화면에 표시해요."
+      "value": "작품 페이지에 권장 시청 연령을 표시해요. 재생은 제한하지 않아요."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2345,7 +2953,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "탐색 메뉴에 오디오북 섹션을 표시해요."
+      "value": "탐색 메뉴에 오디오북 라이브러리를 표시해요."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -2357,7 +2965,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Silo에서 가장 먼저 선택할 음성 언어를 고르세요."
+      "value": "Silo에서 가장 먼저 재생할 음성 언어를 고르세요. 원어를 선택하면 각 작품이 제작된 언어로 재생해요."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2369,7 +2977,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "선호 언어 없음"
+      "value": "원어"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2582,6 +3190,18 @@
       "value": "최대 비트레이트"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "에피소드가 끝날 무렵 다음 에피소드 카드를 표시해요."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "다음 에피소드 표시"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -2688,6 +3308,18 @@
     {
       "type": 0,
       "value": "자막 모양"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR, Dolby Vision 재생 시 자막 밝기를 각각 설정하세요."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "자막 밝기"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3302,6 +3934,30 @@
       "value": "카드 빠른 작업 사용"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "보기 시작하기 전의 시리즈나 시즌 포스터에 에피소드 수를 표시해요."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "보지 않은 시리즈의 에피소드 수"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "서버에서 정의한 사용자 지정 포스터 배지를 프로필별로 재정의해요."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "사용자 지정 포스터 배지"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3699,7 +4355,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "다음 에피소드 재생"
+      "value": "다음 항목 재생"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -3724,6 +4380,84 @@
       "value": "셔플 중지"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 Watch Party에 참여했어요"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 Watch Party에서 나갔어요"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 일시정지했어요"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 재생을 다시 시작했어요"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 지점으로 이동했어요"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 인트로를 건너뛰었어요"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 요약을 건너뛰었어요"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3746,6 +4480,164 @@
     {
       "type": 0,
       "value": "Watch Party 종료"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "에피소드가 끝나면"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "다음 에피소드 자동 재생"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "재생 제어"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "초 후 재생"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "모두"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "내 Watch Party 추천에서 숨겼어요"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "내 목록에서 숨기기"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "호스트만"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "게스트도 재생 및 일시정지 가능"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "호스트만 재생 위치 이동 가능"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "이어서 보기"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "지금 재생"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "다음 에피소드를 준비하는 중…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "명 중 "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "명 준비됨"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "처음부터 시작"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "부터 이어서 재생"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "모두 재생, 일시정지, 위치 이동, 인트로 건너뛰기 가능"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "시작하는 중…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "모두 함께 다음 재생"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "함께 이어서 보기"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "실행 취소"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "호스트 기다리기"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9247,7 +10139,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "라이브러리의 무시 파일이 이 파일을 제외하므로 스캔하지 않았어요."
+      "value": "파일이나 폴더가 숨김 상태이거나 라이브러리 무시 규칙에서 제외되어 스캔에서 이 경로를 건너뛰어요."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -16686,6 +17578,20 @@
       "value": "다시 선택"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "서비스 주소가 변경됐지만 백업에 이 서버에서 해당 서비스에 사용할 수 있는 자격 증명이 없어요. 복원 중에 지우거나 끈 항목: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". 서비스를 사용하려면 다시 설정하세요."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -16888,6 +17794,20 @@
     {
       "type": 0,
       "value": "다시 시작한 후 적용됨: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "복원됨: "
     },
     {
       "type": 1,
@@ -17832,6 +18752,24 @@
     {
       "type": 0,
       "value": "S3 버킷에 백업 보관"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "업그레이드 전 백업"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "새 버전에서 데이터베이스를 변경하기 전에 데이터베이스를 저장해요. 이 사본이 없으면 업그레이드에 실패했을 때 마지막 야간 백업이나 수동 백업으로만 되돌릴 수 있어요."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "야간 백업이 꺼져 있어서 Silo에서 업그레이드 전에도 백업하지 않아요."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -21053,7 +21991,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "이 계정은 비밀번호로 로그인할 수 없어서 비상 접근 계정으로 사용할 수 없어요. 계정의 비밀번호를 설정하세요."
+      "value": "이 계정은 비밀번호로 로그인할 수 없어서 비상 접근 계정으로 사용할 수 없어요."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21492,6 +22430,12 @@
     {
       "type": 0,
       "value": " 계정은 Silo 비밀번호로 로그인할 수 있어요."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "서버 소유자에게 계정의 Silo 비밀번호를 설정해 달라고 요청하세요."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -24155,6 +25099,12 @@
     {
       "type": 0,
       "value": "지금 다시 시도"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "영화의 상영 시간이 동영상 파일 길이와 너무 많이 달라요."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -32308,10 +33258,58 @@
       "value": "일 비활성"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "계정"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "기기"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "기기"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "마지막 활동"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "재정의"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "사용자"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "이 서버를 사용한 기기를 찾아 프로필별 재생 설정을 변경하세요."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "이상"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "기기"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -32324,6 +33322,16 @@
     {
       "type": 0,
       "value": "기기 선택"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "마지막 활동: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -32368,6 +33376,12 @@
       "value": "사용자 열기"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "기기 설정"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -32408,6 +33422,50 @@
       "value": "필터와 일치하는 기기 없음"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "전체 기간"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "최근 24시간"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "최근 "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "일"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "모든 유형"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -32438,6 +33496,34 @@
       "value": "재정의 많음"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "일 이상 전"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "기기 유형"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -32454,6 +33540,22 @@
     {
       "type": 0,
       "value": "없음"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 이상"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -32610,6 +33712,32 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "계정 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -32678,6 +33806,56 @@
                   "value": "대 중)"
                 }
               ]
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "기기를 불러올 수 없어요"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "기기를 더 불러올 수 없어요."
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "사용자를 더 불러올 수 없어요."
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "이 사용자의 기기를 불러올 수 없어요."
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "사용자 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "명"
             }
           ]
         }
@@ -32828,6 +34006,50 @@
     {
       "type": 0,
       "value": "이상: 재정의 패턴이 같은 플랫폼 기기와 다르거나 기기가 비활성 상태예요"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "재정의 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -33000,6 +34222,12 @@
       "value": " 키를 누르세요."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "자막 밝기"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -33010,6 +34238,24 @@
     {
       "type": 0,
       "value": "이름 없는 기기"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "모든 기기"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "보기"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "사용자별"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -40931,6 +42177,12 @@
       "value": "이 항목을 가져오려면 각 사용자가 설정 → 기록 가져오기에서 자신의 Plex 계정으로 가져와야 해요."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41213,6 +42465,12 @@
     {
       "type": 0,
       "value": "일치"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -44785,6 +46043,996 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "시작 실패"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "세션에서 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "문제로 집계하지 않음"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "문제"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "서버에서 거부 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "회"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "거부된 시작 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "회"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "거부된 시작 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "회"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "거부된 시작 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "회"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "확인되지 않은 웹 세션 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "확인되지 않은 웹 세션 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "확인되지 않은 웹 세션 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "기기: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "클라이언트/기기"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "근거"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "유형"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "마지막"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "문제"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "사유"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "횟수"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "제목"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "시간"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "사용자"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "화면 표시됨"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "개에서 화면 표시가 보고됐어요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "개에서 화면 표시가 보고됐어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "개에서 화면 표시가 보고됐어요."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "개는 보고를 보내지 않았어요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "개는 보고를 보내지 않았어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "개는 보고를 보내지 않았어요."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 보고는 "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "부터 기록됐어요."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "이 범위에 문제가 없어요."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "이 세션에는 사용할 수 있는 재생 보고가 없어요. 보고는 이번 업데이트부터 기록되고, Jellyfin 플레이어 등 일부 앱은 보고를 보내지 않아요."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "이 범위에 세션이 없어요."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "시작 후 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 만에 화면 없이 중지됨"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "플레이어 오류: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "서버가 세션을 종료함"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "재생 "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " 중 "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " 멈춤("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "모든 사유"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "변환 없음"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "알 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 확인 안 됨)"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "변환 사유"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "클라이언트"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "기기"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "행을 클릭하면 해당 항목으로 필터링해요"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "그룹 기준"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "재생 방식"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "화면 표시 전 종료"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "시작 실패"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "오류"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "심한 버퍼링"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "지원되지 않음"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "정책"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "정책에 따라 거부됨: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". 문제로 집계하지 않아요."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "모든 경로를 이미 시도함"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "클라이언트가 재생할 수 있는 경로 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "오디오를 변환할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "오디오 트랜스코딩 꺼짐"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "비트레이트 제한 내 경로 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "사용 가능한 용량 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "클라이언트에서 HLS 지원 안 됨"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "변환 도구 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Vision을 변환할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDR을 트랜스코딩할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "서버 오류"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "이 서버의 트랜스코딩 꺼짐"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "재생할 다른 버전 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "서버 정책에 따라 거부됨"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "경로에 용량 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "라우팅 정책에서 허용하는 경로 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "파일을 아직 분석하지 않음"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "파일을 사용할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "파일을 읽을 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "스트림 한도 도달"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "자막 소스에서 번인할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "지원되지 않는 자막 형식"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "자막을 번인할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "유효하지 않은 자막 트랙"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "자막 트랙을 사용할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "이 버전에 자막 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 한도 도달"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "사용 가능한 트랜스코딩 노드 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 시작 실패"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 꺼짐"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "비디오를 변환할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "최근 문제"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "거부된 시작은 90일 동안 보관해요."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "거부된 시작"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션이 가장 많은 그룹 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션이 가장 많은 그룹 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션이 가장 많은 그룹 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 더 보려면 범위나 필터를 좁히세요."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "최신 행 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "최신 행 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "최신 행 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 더 보려면 범위나 필터를 좁히세요."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "이번 업데이트 전에 로드된 Silo Web 플레이어는 차단된 자동 재생을 버퍼링으로 집계할 수 있어요. 페이지를 새로고침할 때까지 해당 버퍼링 수치는 제외돼요."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -44893,6 +47141,12 @@
     {
       "type": 0,
       "value": "사용자"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "문제"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -49875,6 +52129,250 @@
       "value": "매칭 안 됨"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Mac에서 Silo Node 앱을 열고 이 텍스트를 붙여 넣으세요. 1시간 안에 한 번만 사용할 수 있어요."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node 앱"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "페어링 취소"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "사용자 지정 주소"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "리버스 프록시를 사용할 때처럼 두 주소를 직접 입력하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "로컬 네트워크"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "서버와 Mac이 같은 네트워크에 있어요."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "둘 다 같은 tailnet에 있어요. Silo Tailscale 플러그인뿐만 아니라 서버 머신 자체에서도 Tailscale이 실행 중이어야 해요."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "서버와 Mac의 연결 방식"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "이 서버의 주소를 불러올 수 없어서 아직 페어링을 생성할 수 없어요."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "복사됨"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "페어링 생성"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node 다운로드"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac이 네트워크나 Tailscale 밖의 주소를 보고했어요. 사용자 지정 주소를 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "다른 노드에서 이미 Mac의 주소를 사용하고 있어요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "서버가 Mac에 연결했지만 Mac의 기능 정보를 읽을 수 없어요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac의 FFmpeg가 VideoToolbox 검사를 통과하지 못했어요. Mac에서 노드 로그를 확인하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac의 주소에서 다른 서비스가 응답하고 있어요. 포트를 확인하거나 사용자 지정 주소를 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "서버가 Mac에 연결할 수 없어요. Mac의 방화벽이 켜져 있으면 Silo 노드의 수신 연결을 허용하거나 사용자 지정 주소를 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "서버가 Mac에 연결할 때 쓰는 주소"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "공개 주소로 보여요. 이 주소를 쓰면 노드의 비디오가 네트워크 밖으로 나가요. 가능하면 로컬 또는 Tailscale 주소를 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac에는 Apple 실리콘과 로그인 상태를 유지하는 사용자가 필요해요. 디스플레이 없는 Mac mini에서는 자동 로그인을 켜고 잠자기 상태가 되지 않게 하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Mac이 이 서버에 연결할 때 쓰는 주소"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac에서 설치 중이에요. 서버가 Mac에 연결할 수 있는지 확인하고 있어요…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 노드가 준비됐어요. VideoToolbox로 비디오를 변환해요."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "이 페어링이 만료됐어요. 처음부터 다시 시작하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "이 페어링이 만료될 때까지 Mac이 계속 다시 시도해요."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "이 페어링이 취소됐어요."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Mac을 기다리는 중…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Mac에서 터미널을 열고 이 명령을 붙여 넣은 후 Return 키를 누르세요. 1시간 안에 한 번만 사용할 수 있어요."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "터미널"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "이 연결은 암호화되지 않아요. 신뢰할 수 있는 네트워크에서만 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo 컨테이너"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "다른 머신에서 Silo Docker 이미지를 트랜스코딩 노드로 실행해요. 해당 머신의 주소를 입력하세요."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "노드 실행 방식"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple 실리콘 Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node 앱이 Mac을 이 서버와 페어링하고, Mac은 자체 하드웨어로 비디오를 변환해요."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -50205,6 +52703,37 @@
     {
       "type": 0,
       "value": "노드 삭제"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 노드가 읽을 수 없는 라이브러리 폴더 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "노드에서 이 폴더가 보이지만 읽을 수 없어요. 폴더 권한을 수정하거나, Mac에서는 시스템 설정 › 개인정보 보호 및 보안 › 파일 및 폴더에서 노드를 허용하세요. 그때까지 이 폴더에 있는 파일의 작업은 다른 노드나 서버에서 실행돼요."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -50715,6 +53244,68 @@
     {
       "type": 0,
       "value": "트랜스코딩 노드 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "폴더 추가"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "노드가 이 폴더를 읽을 수 없어요. 폴더 권한을 수정하거나, Mac에서는 시스템 설정 › 개인정보 보호 및 보안 › 파일 및 폴더에서 노드를 허용하세요."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "이 노드의 라이브러리 폴더"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "이 노드가 SMB 공유를 /Volumes 아래에 마운트하는 Mac처럼 서버와 다른 경로에 라이브러리를 마운트할 때만 필요해요. 목록에 없는 폴더는 서버의 경로에서 읽어요."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "두 폴더 모두 /로 시작하는 전체 경로로 입력하세요."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "노드에서 이 폴더가 보이지 않아요. 노드에 공유가 마운트되어 있는지 확인하세요."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "이 노드의 같은 폴더"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "폴더 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " 제거"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "서버의 폴더"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -51583,6 +54174,37 @@
     {
       "type": 0,
       "value": "네트워크"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 노드에 없는 라이브러리 폴더 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "없는 폴더에 있는 파일의 작업은 폴더가 이 노드에 다시 생길 때까지 다른 노드나 서버에서 실행돼요."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -52620,6 +55242,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "추가"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 추가"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -52636,6 +55274,46 @@
     {
       "type": 0,
       "value": "저장된 비밀 값 유지"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "새 항목"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "추가된 항목 없음"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "설정 안 됨"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "제거"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "다시 입력할 때까지 플러그인에서 이 설정을 사용하지 않아요."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 연결을 제거할까요?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -55645,6 +58323,12 @@
       "value": "거절"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "실패한 사본 다시 시도"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -55899,6 +58583,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "사본 종료"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo에서 “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”의 이 사본("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": ")만 더 이상 추적하지 않아요. 다시 요청할 수 있어요. 다른 사본과 서버의 주문은 변경되지 않아요."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "이 사본을 종료할까요?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo가 “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”의 미완료 사본을 모두 더 이상 추적하지 않아요. 이 사본은 다시 요청할 수 있어요. 서버에 있는 이용 가능한 사본과 주문은 그대로 유지돼요."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "이 요청을 종료할까요?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -56951,6 +59689,12 @@
       "value": "취소됨"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "사본 종료됨"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -56997,6 +59741,12 @@
     {
       "type": 0,
       "value": "서버로 전송됨"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "요청 종료됨"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -57295,6 +60045,136 @@
       "value": "내역 불러오는 중…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "둘 다"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "기본값 · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "요청의 각 설정을 누가 변경할 수 있는지 선택하세요. 잠긴 설정은 서버 및 라우팅 규칙을 따라요."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "잠김"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "서버 기본값"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "요청 옵션"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "요청 옵션 변경됨"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "제공자가 이 주문을 수락했어요. Silo에서 일치하는 라이브러리 파일을 기다리고 있어요."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "주문 확인"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "주문 확인됨"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "제공자에서 이 주문을 수락하지 않은 것을 직접 확인했어요."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "이 주문을 실패로 표시해요. 주문을 다시 보내지는 않아요."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "주문을 다시 보내지 않고 제공자와 라이브러리를 확인해요."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "거절됨으로 표시"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "거절 확인됨"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "주문 폐기됨"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "기존 항목 재사용됨"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "주문을 아직 보내는 중이에요. 잠시 후 다시 확인하세요."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "이 주문을 거절됨으로 표시하기 전에 서버를 직접 확인하세요."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "요청을 확인할 수 없음"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "서버가 이 요청을 수락했는지 Silo에서 확인하지 못했어요. 다시 시도하기 전에 주문을 확인하세요."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -57319,6 +60199,18 @@
       "value": "미디어 요청을 승인하거나 거절하고 진행 상황을 확인하세요."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "플러그인으로 전환하기 전에 생성된 요청이에요. 아직 진행 중인 요청은 여기에서 완료돼요."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Silo 기본 제공 요청"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -57337,10 +60229,132 @@
       "value": "요청 관리 사용 불가"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "호환되는 모든 프로필"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "이용 가능"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "서버의 기본 대상을 사용해 이용 가능한 프로필을 선택하세요."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "기본 프로필을 선택하세요."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "제한 제거"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "기본값"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "기본값 · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "사용할 수 있는 프로필과 기본으로 적용할 프로필을 선택하세요. 목록을 제한하면 새 프로필은 숨겨진 상태로 유지돼요."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "서버 설정 상속"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": "의 프로필을 이용할 수 없음"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "계획이 일시정지됐어요. 이 프로필을 편집하려면 다시 시작하세요."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "선택한 프로필"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "서버나 서버의 프로필이 변경됐어요. 이 목록을 재설정하고 프로필을 다시 선택하세요."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "이용 가능한 화질 프로필"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "이 규칙의 프로필을 이용할 수 없어요. 서버 설정을 확인하세요."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "관리자 보기"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "처리할 요청 없음"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "개 중 "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "개 이용 가능"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -57357,6 +60371,22 @@
     {
       "type": 0,
       "value": "모든 계정의 요청 표시"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 접기"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "모두 접기"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -57391,6 +60421,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 펼치기"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "모두 펼치기"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -57477,6 +60523,12 @@
       "value": "서버로 보내지 않음"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "선택 사항"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -57491,6 +60543,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "요청한 버전"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "라우팅 규칙"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -57998,6 +61062,12 @@
       "value": "themoviedb.org의 공개 목록을 붙여 넣으세요. Silo가 약 12시간마다 다시 읽어요."
     }
   ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "종료됨"
+    }
+  ],
   "web.admin.requests.target.failed": [
     {
       "type": 0,
@@ -58236,6 +61306,12 @@
     {
       "type": 0,
       "value": "규칙을 삭제했어요."
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "규칙을 저장하지 못했어요"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -60453,6 +63529,141 @@
       "value": "색상"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "삭제"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이와 모든 카드의 배지 지정이 제거돼요. 업로드한 이미지는 이미지 라이브러리에 그대로 남아요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” 오버레이를 삭제할까요?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 삭제"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API 키로 v2 API를 통해 정의한 사용자 지정 포스터 배지를 관리해요. 배지는 명시적인 작품 목록이나 컬렉션을 기반으로 하며, Kometa 같은 외부 도구로 동기화되는 경우가 많아요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "아직 사용자 지정 오버레이가 없어요. v2 API로 정의하거나 admin:overlays API 키로 타사 오버레이 도구를 연결하세요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이를 삭제하지 못했어요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이를 업데이트하지 못했어요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이 불러오는 중…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · 명시적 항목"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "컬렉션"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "연결된 컬렉션이 삭제됐어요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "작품 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -60692,7 +63903,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "이 시간 안에 변경되지 않은 파일이 반복 보고되면 무시해요. 변경되거나 삭제된 파일은 그대로 스캔해요."
+      "value": "크기와 수정 시간이 바뀌지 않은 파일이 이 시간 안에 반복 보고되면 무시해요. 삭제된 파일과 크기나 수정 시간이 바뀐 파일은 그대로 스캔해요."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -60740,7 +63951,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Findroid처럼 로그인 없이 직접 재생 및 다운로드 링크를 여는 앱을 위한 옵션이에요. 같은 IP 주소에서 로그인한 앱이 해당 파일의 재생을 요청한 후 2시간 동안 접근을 허용해요. 같은 IP를 공유하는 누구나(같은 가정 네트워크, 이동통신사 또는 VPN) 해당 파일을 재생할 수 있으므로, 이러한 앱을 사용하는 경우에만 켜세요."
+      "value": "Findroid처럼 로그인 없이 직접 재생 및 다운로드 링크를 여는 앱과, 로그인 없이 자막을 불러오는 이전 버전의 Rivulet을 위한 옵션이에요. 같은 IP 주소에서 로그인한 앱이 해당 파일의 재생을 요청하면 2시간 동안 접근을 허용해요. 같은 IP를 공유하는 누구나(같은 가정 네트워크, 이동통신사 또는 VPN) 해당 파일을 재생할 수 있으므로, 이러한 앱을 사용하는 경우에만 켜세요."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -63229,6 +66440,30 @@
       "value": "일반"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "제공자의 영화 및 시리즈 제목을 모든 언어로 저장해 각 프로필에서 자기 언어로 제목을 보고 검색할 수 있게 해요. 항목 1,000개당 데이터베이스 공간을 약 4 MB 사용해요. 기존 항목은 다음 새로고침 때 업데이트돼요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "모든 언어로 제목 저장"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "콘텐츠 페이지에 방영됐지만 라이브러리에 없는 에피소드와 시즌, 아직 방영되지 않은 에피소드와 시즌을 표시해요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "누락 및 방영 예정 에피소드 표시"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -63747,6 +66982,12 @@
       "value": "설정"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "공유만 함"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,
@@ -64001,6 +67242,94 @@
       "value": "온라인 마커 동기화"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", 항목 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "제거"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "각 주소는 해당 주소를 처음 찾은 소스 아래에 표시돼요. 따라서 직접 입력한 항목이 다른 그룹에 표시될 수 있고, 변경된 주소는 약 5분 동안 두 번 표시될 수 있어요."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "직접 입력한 공개 엔드포인트"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "UDP 포트 "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "에서 도출"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "이 서버에서 감지됨"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "직접 입력"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "호스트 주소"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "라우터 포트 매핑"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "STUN으로 확인한 공개 주소"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "STUN과 포트로 추정"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "이 서버가 기기에 제공하는 주소"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -64039,10 +67368,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "주소 추가"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "기기가 이 서버에 직접 연결을 시도할 수 있는 추가 주소예요. host:port 항목을 최대 8개까지 쉼표로 구분해 IP 주소나 DNS 이름으로 입력하세요. 라우터나 방화벽이 포워딩하는 외부 포트를 사용하세요. 이 포트는 서버 자체의 UDP 포트와 다를 수 있어요."
+      "value": "기기가 시도할 수 있는 추가 주소를 최대 8개까지 입력하세요. 각 주소는 IP 주소나 DNS 이름과 라우터나 방화벽이 포워딩하는 외부 포트로 이루어지며, 이 포트는 서버의 UDP 포트와 다를 수 있어요."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -64085,10 +67420,64 @@
       "value": "이 서버에 직접 연결된 기기가 없어요."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”에 해당하는 기기가 없어요."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "원격 주소"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "기기 또는 계정으로 검색"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "기기 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "대 중 "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "대 표시 중"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -64191,10 +67580,28 @@
       "value": "소켓 송신 버퍼"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "네트워크"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "이 서버"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "호스트 튜닝"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "호스트 튜닝 및 리스너"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -64299,6 +67706,16 @@
       "value": "포트 매핑"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "공개 IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -64320,7 +67737,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "이 설정을 켜면 직접 연결용 UDP 포트를 열고, 포트 매핑이 켜져 있으면 라우터에 포트 포워딩을 요청해요. 확인 실행은 현재 상태만 점검해요."
+      "value": "확인 실행은 STUN 서버에 이 서버의 공개 주소를 요청하고, 포트 매핑이 켜져 있으면 포트를 매핑할 수 있는 라우터를 찾아요. 아무것도 변경하지 않아요."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -64643,16 +68060,48 @@
       "value": "알 수 없음"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "서버 추가"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "host:port 항목을 쉼표로 구분해 최대 8개까지 입력하세요. 비워 두면 기본값을 사용해요."
+      "value": "Silo에 공개 주소를 알려 주는 서버를 최대 8개까지 입력하세요. 비워 두면 Silo의 기본 서버를 사용해요."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN 서버"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "직접 연결된 기기 "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "대"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -67379,6 +70828,18 @@
       "value": "라이브러리에 저장"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "자막의 모양과 표시 시점을 선택하세요. 기존 프로필은 현재 설정을 유지해요."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "새 프로필의 자막"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -67819,6 +71280,36 @@
       "value": "둘 다 있으면 4K 파일 대신 1080p 버전에서 트랜스코딩해요."
     }
   ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 프리셋"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "균형"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 재생 시 인코딩 속도 및 스트림 처리 용량과 화질 사이의 균형을 조절해요."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "화질"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "속도"
+    }
+  ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
     {
       "type": 0,
@@ -67882,13 +71373,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "이어서 보기 표시 기준"
+      "value": "이어서 보기에 표시하는 시점"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "이보다 낮은 진행률은 무시해요."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "단위"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "분 재생 후"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% 재생 후(전체 길이 기준)"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -69306,6 +72827,12 @@
       "value": "규칙 추가"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "대상"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 1,
@@ -69430,6 +72957,16 @@
       "value": "알 수 없는"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 편집"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -69516,6 +73053,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "조건"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -69674,6 +73217,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "일치하는 규칙이 없는 영화"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "일치하는 규칙이 없는 시리즈"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -70340,6 +73895,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "작품이 다음 조건에 맞을 때: "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -70886,6 +74451,154 @@
     {
       "type": 0,
       "value": "이 서버에서는 요청 설정을 사용할 수 없어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "추천 설정 사용"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "추천 설정을 저장하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "추천 권한을 저장했어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "플러그인이 권한 설정 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개를 추가했어요. 직접 켜기 전까지는 꺼져 있어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "관리자: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "관리자는 항상 요청을 승인할 수 있어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "일반 설정 사용"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "모든 사용자에게 적용되는 기본값이에요. 접근 그룹과 계정마다 따로 설정할 수 있어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "권한"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "요청 권한을 불러오지 못했어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "요청 권한 불러오는 중…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "요청 권한을 저장하지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "설정하기 전까지 이 권한은 관리자를 제외한 모든 사용자에게 꺼져 있어요."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "플러그인의 추천 설정으로 시작할까요?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
     }
   ],
   "web.admin.settings.requests.presets.adding": [
@@ -71496,6 +75209,12 @@
       "value": "영화"
     }
   ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "각 버전은 처음으로 일치하는 규칙이 처리해요. 변경 사항은 자동으로 저장돼요."
+    }
+  ],
   "web.admin.settings.requests.routing.series": [
     {
       "type": 0,
@@ -71730,6 +75449,154 @@
       "value": "보낼 위치"
     }
   ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "적용할 설정"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "이 규칙과 일치하는 요청은 다른 규칙과 위의 설정을 따르게 돼요."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "규칙은 위에서 아래로 실행돼요. 옵션을 설정하는 첫 번째 일치 규칙이 해당 옵션을 결정하며, 어떤 규칙도 설정하지 않는 항목은 위의 설정을 따라요. 변경 사항은 자동으로 저장돼요."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "이 규칙과 일치할 요청과 적용할 설정을 선택하세요."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "모든 영화는 위의 설정을 따라요. 애니메이션이나 어린이용 작품처럼 일부 영화에 다른 설정이 필요하면 규칙을 추가하세요."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "모든 시리즈는 위의 설정을 따라요. 애니메이션이나 어린이용 작품처럼 일부 시리즈에 다른 설정이 필요하면 규칙을 추가하세요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "모든 요청은 위의 설정을 따라요. 일부 요청에 다른 설정이 필요하면 규칙을 추가하세요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "이 규칙은 현재 버전의 Silo에서 아직 지원하지 않는 옵션을 사용하므로 여기에서 저장할 수 없어요."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " 플러그인이 응답하지 않아 이 규칙이 적용할 설정을 표시할 수 없어요."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "규칙"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "규칙을 불러올 수 없어요."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " 플러그인은 현재 이 유형의 요청을 처리하지 않아요. 플러그인이 처리하기 전까지는 이 규칙이 사용되지 않아요."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": " 규칙"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " 플러그인이 응답하지 않아 이 작품의 결과를 표시할 수 없어요."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — 일치"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "작품과 일치하는 저장된 규칙과 해당 작품의 요청이 처리되는 방식을 테스트하세요."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " 플러그인이 응답하지 않았어요. 이 규칙과 일치하는 항목만 표시돼요."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.addTitle": [
     {
       "type": 0,
@@ -71820,6 +75687,18 @@
     {
       "type": 0,
       "value": "삭제하지 못했어요."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "이 서버에 아직 진행 중인 요청이 있어요. 요청이 끝날 때까지 기다리거나 먼저 서버를 비활성화하세요. 비활성화된 서버를 삭제하면 요청이 실패로 표시되어 다시 시도할 수 있어요."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "라우팅 규칙이 아직 이 서버로 요청을 보내고 있어요. 서버를 삭제하기 전에 규칙이 다른 곳으로 요청을 보내도록 변경하세요. 표준 라우팅에서는 이 규칙이 일시중지돼요. 규칙을 변경하려면 고급 라우팅으로 전환하세요."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -72179,7 +76058,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarr, Radarr 또는 다른 요청 서버를 연결하려면 먼저 "
+      "value": "요청 서버를 연결하려면 "
     },
     {
       "type": 8,
@@ -72193,7 +76072,7 @@
     },
     {
       "type": 0,
-      "value": "에서 플러그인을 설치하세요."
+      "value": "에서 요청 플러그인을 설치하세요."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -72354,6 +76233,166 @@
     {
       "type": 0,
       "value": "저장 중…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (기본 제공)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "요청 처리 방식"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "플러그인이 요청할 수 있는 항목과 요청이 전달될 곳을 결정해요. 한도와 승인은 Silo에서 계속 관리해요."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "전환"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "새 요청은 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 처리돼요."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "기존 요청은 Silo의 기본 제공 시스템에 남아요. 아직 진행 중인 요청은 그곳에서 완료돼요."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 생성된 요청은 그곳에 그대로 남아요. 다시 전환할 때까지 숨겨지고 보류돼요."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 요청을 처리할까요?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "다른 사용자가 이 설정을 변경했어요. 설정을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "요청 시스템"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (설치되지 않았거나 꺼져 있음)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 아직 요청을 받을 수 없어요. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 아직 요청을 받을 수 없어요."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "플러그인 설정"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "요청 시스템을 변경하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "요청 시스템을 변경했어요."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "요청자 이메일 주소 공유"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "다른 서비스의 계정과 사용자를 연결할 수 있도록 각 요청자의 계정 이메일 주소를 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 보내요."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "이메일 공유 설정을 변경하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "이메일 공유 설정을 변경했어요."
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -73873,7 +77912,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "이어서 보기에 표시하는 시청 비율 (%)"
+      "value": "이어서 보기에 표시하는 시점"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -74085,7 +78124,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "승인, 요청 한도, Sonarr 및 Radarr 서버, 요청 라우팅을 설정해요."
+      "value": "승인, 요청 한도, 서버, 라우팅을 설정해요."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -75094,6 +79133,18 @@
       "value": "포스터 요청"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo 앱 로그인: 챌린지"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo 앱 로그인: 로그인 및 기기 추가"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -75110,6 +79161,12 @@
     {
       "type": 0,
       "value": "비밀번호 변경"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo 앱: 프로필 변경"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -75302,6 +79359,349 @@
     {
       "type": 0,
       "value": "보안"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "의 로그인 링크 만들기"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "사용자는 추가한 기기에서 비밀번호 없이 Silo 앱으로 로그인해요. 여기서 변경한 내용은 확인하는 즉시 적용돼요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo 앱"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 로그인"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "로그인 링크를 만들기 전에 공개 서버 URL을 설정하세요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지 로그인 링크 사용 가능"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "이 계정의 로그인 링크를 만들 수 없어요. 계정의 로그인 설정을 검토하세요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "비밀번호 로그인이 꺼져 있어서 이 계정은 로그인 링크를 사용할 수 없어요. 이 계정에 "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "로그인 제공자 계정을 연결"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "하거나, 비밀번호 로그인을 다시 켜고 비밀번호를 설정하세요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "아직 로그인 방법이 필요한 사용자를 확인할 수 없어요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "아직 로그인 방법이 필요한 사용자를 확인하는 중…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "새 링크 만들기"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "의 새 로그인 링크 만들기"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "유효한 로그인 링크 없음"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "비밀번호 또는 로그인 제공자 계정 없음"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "링크는 24시간 동안 한 번만 사용할 수 있어요. 만료되기 전에 비밀번호를 설정하지 않은 사용자에게는 새 링크를 다시 만들어 줘야 해요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "그동안 일부 사용자의 로그인 상태가 바뀌었어요. 링크가 사용되거나 만료됐거나, 새로운 사용자가 Silo 앱으로만 로그인하고 있어요. 목록을 다시 최신 상태로 업데이트했어요. 링크가 없는 계정에 링크를 만드세요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "끄기"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "이 옵션을 끄면 Silo 앱으로 로그인한 모든 기기가 로그아웃돼요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "위의 모든 계정에 로그인 링크가 있어야 끄기를 사용할 수 있어요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "위의 모든 계정에 로그인 링크나 로그인 제공자 계정이 있어야 끄기를 사용할 수 있어요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로만 로그인하는 계정을 확인할 수 없어서 아직 끌 수 없어요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로만 로그인하는 계정을 확인하는 중…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "모든 계정에 다른 로그인 방법이 있어요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "이 사용자가 Silo 앱 기기에서 승인한 기기(TV, Quick Connect로 페어링한 Jellyfin 앱, 원격 재생 핸드오프)는 자체 세션을 유지해요. 이 기기를 로그아웃하려면 사용자에서 "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "해당 계정의 세션을 종료"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "하세요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "여기서 Silo 앱으로 로그인했기 때문에 이 옵션을 끄면 이 페이지에서도 로그아웃돼요. 다시 로그인하려면 비밀번호나 로그인 제공자가 필요해요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "서버 소유자가 현재 Silo 앱으로 로그인해 있어요. 끄면 소유자가 로그아웃되므로, 소유자가 로그인해 있는 동안에는 소유자만 끌 수 있어요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 계정이 Silo 앱으로만 로그인해요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " 각 계정에서 비밀번호를 설정할 수 있도록 로그인 링크를 만드세요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 계정이 Silo 앱으로만 로그인해요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " 비밀번호 로그인이 꺼져 있어서 긴급 액세스 관리자만 로그인 링크를 사용할 수 있어요. 다른 사용자는 모두 로그인 제공자 계정이 필요해요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 로그인을 끌까요?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "끄는 중…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "켜기"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Silo 앱 키가 있는 기기는 자동으로 다시 로그인돼요. 따로 할 일은 없어요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 로그인을 켤까요?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "켜는 중…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "이 설정을 변경할 수 없어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "이 페이지를 불러온 후 다른 곳에서 설정이 변경됐어요. 이제 페이지에 최신 설정이 표시돼요. 이 페이지에 저장하지 않은 변경 사항이 있다면 먼저 취소한 다음 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "이 계정은 Silo 앱으로만 로그인했어요. 각 계정에는 비밀번호(로그인 링크로 직접 설정 가능)나 로그인 제공자 계정이 필요해요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "이 계정은 Silo 앱으로만 로그인했어요. 비밀번호 로그인이 꺼져 있어서 각 계정에 로그인 제공자 계정이 필요해요. 로그인 링크로 비밀번호를 설정할 수 있는 건 긴급 액세스 관리자뿐이에요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "아직 다시 로그인하지 않은 사용자 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "명"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 로그인을 껐어요. 이 방법을 사용한 기기는 로그아웃됐어요."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 로그인을 켰어요."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -76355,6 +80755,41 @@
       "value": "사용자의 API 키 생성 허용"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "이 계정이 목록에 있는 동안에는 비밀번호 로그인을 끌 수 없어요. 사용자에서 각 계정 페이지를 열어 "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " 계정을 연결하거나, 긴급 액세스 관리자에게 비밀번호를 설정하세요."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 계정은 Silo 앱 키로만 로그인하거나 로그인할 방법이 없게 돼요"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -76373,6 +80808,20 @@
     {
       "type": 0,
       "value": " 제공자로 로그인해요."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "비밀번호 로그인이 꺼져 있는 동안에는 긴급 액세스 관리자만 비밀번호로 로그인할 수 있어요. 다른 계정에도 비밀번호를 설정할 수는 있지만, 비밀번호 로그인을 다시 켠 후에만 사용할 수 있어요. 계속하기 전에 각 계정을 "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " 계정에 연결하세요. 앱 키를 취소하면 로그인할 방법이 없어져요."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -76418,6 +80867,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "제공자 계정 연결"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "의 제공자 계정 연결"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -76500,6 +80965,24 @@
       "value": "이 설정을 바꿔도 모든 계정이 계속 로그인할 수 있어요."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "비밀번호 로그인이 꺼져 있는 동안에는 긴급 액세스 관리자만 비밀번호로 로그인할 수 있어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -76512,10 +80995,22 @@
       "value": "이메일 매칭 꺼짐"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "앱 키로만 로그인 가능"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "이메일 없음"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "로그인할 방법 없음"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -79203,6 +83698,150 @@
     {
       "type": 0,
       "value": "사용자 ID"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "자동"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "음성 인식 및 번역"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "의 자막 작업 취소"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "자막 작업을 취소할 수 없어요."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "완료"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "최근 24시간"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "이 기간에 완료되거나 실패한 작업이 없어요."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "실패"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "파일 "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "자막 작업 기록을 불러올 수 없어요."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "완료된 작업 기준 상위 언어"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "자막 작업을 불러올 수 없어요."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "최근 30일"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "작업 더 보기"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "기간"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "최근 작업"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "요청자: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "AI 자막 작업"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "음성 인식"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "번역"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "알 수 없는 요청자"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "최근 7일"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -82431,6 +87070,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "요청 권한"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -87208,7 +91853,7 @@
     },
     {
       "type": 0,
-      "value": "님의 휴대폰에 동기화를 요청했어요."
+      "value": "님의 기기에 동기화를 요청했어요."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -87236,7 +91881,7 @@
     },
     {
       "type": 0,
-      "value": "님의 휴대폰에 동기화를 요청했어요."
+      "value": "님의 기기에 동기화를 요청했어요."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -90287,6 +94932,38 @@
       "value": "로그인 승인"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "의 "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    }
+  ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "주소 복사됨"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "주소를 복사할 수 없어요. 주소를 선택해 직접 복사하세요."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone, iPad 또는 Mac의 Silo에서 코드로 로그인을 선택하세요. 같은 기기를 사용 중이라면 서버 주소와 코드를 붙여 넣으세요."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -90297,6 +94974,12 @@
     {
       "type": 0,
       "value": "코드를 복사했어요"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "주소 복사"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -90329,6 +95012,24 @@
       "value": "이 기기의 Silo 앱에서 계속하려면 Silo 열기를 누르세요. 앱이 설치되어 있지 않다면 앱을 설치한 후 이 탭으로 돌아와서 Silo 열기를 다시 누르세요."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "코드 직접 입력"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Silo에 서버 주소와 코드를 입력해 계정을 만드세요. 이 코드가 있으면 누구나 대신 가입할 수 있어요. 다른 사람과 공유하지 마세요."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Silo에 서버 주소와 코드를 입력해 로그인하세요. 이 코드가 있으면 누구나 이 계정에 로그인할 수 있어요. 다른 사람과 공유하지 마세요."
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -90339,6 +95040,12 @@
     {
       "type": 0,
       "value": "Silo 열기"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "대신 코드 스캔 또는 입력"
     }
   ],
   "web.auth.appCode.renew": [
@@ -90363,6 +95070,18 @@
     {
       "type": 0,
       "value": "Silo 앱의 스캐너로 이 코드를 스캔하거나, 아래의 서버 주소와 코드를 입력하거나 복사하세요."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 스캔해 계정을 만드세요. 이 코드가 있으면 누구나 대신 참여할 수 있어요. 비공개로 보관하세요."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 스캔해 로그인하세요. 이 코드가 있으면 누구나 이 계정에 로그인할 수 있어요. 비공개로 보관하세요."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -94044,6 +98763,12 @@
     {
       "type": 0,
       "value": "보고 싶은 목록에 있음"
+    }
+  ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "키워드"
     }
   ],
   "web.collections.builder.fieldLastAirDate": [
@@ -101862,6 +106587,30 @@
       "value": "연동 대상"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList 순서"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "사용자 지정 순서"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "사용자 지정 순서는 목록의 MDBList 페이지에서 Custom Order로 직접 정한 순서를 따라요. 아무도 순서를 바꾸지 않은 목록은 MDBList 순위를 유지하세요. 비공개 목록은 항상 MDBList 순위로 가져와요. 이 순서대로 작품을 표시하려면 순서를 목록 순서로 유지하세요."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList 순위"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -105834,6 +110583,12 @@
       "value": "문제 신고"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "요청"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -106589,6 +111344,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -106613,6 +111394,20 @@
       "value": "현재 보는 중"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 1,
@@ -106621,6 +111416,84 @@
     {
       "type": 0,
       "value": "화"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "화"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "에 포함됨"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "이 동영상에 포함된 에피소드"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -106653,6 +111526,70 @@
     {
       "type": 0,
       "value": "화"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "시즌 "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "화부터 "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "화까지"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "시즌 "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "화부터 "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "화까지, "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -107419,6 +112356,255 @@
       "value": "예"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 방영"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", 누락됨, "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 방영"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "에 대한 요청이 이미 있어요. 요청이 완료되면 알림을 받으세요."
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "알림 받기"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "알림 받는 중"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "요청"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "누락된 에피소드가 있는 "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " 전체를 요청해요."
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "요청됨"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "요청 중…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "모두 보기"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " 방영"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "누락된 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "누락된 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "부터 "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "까지. 모두 보기."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "누락된 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". 모두 보기."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "에 대한 요청이 이미 있어요. 요청 전체의 알림을 끄세요."
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "누락"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -107877,6 +113063,194 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", 누락됨. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 방영됨"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 방영됨"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "시즌 "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " 누락"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "시즌 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "시즌 "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "부터 "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "까지 누락됨, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "시즌 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". 모두 보기."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "시즌 "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "누락"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -107935,6 +113309,30 @@
     {
       "type": 0,
       "value": "개"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", 방영 예정. "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 첫 방영."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "방영 예정"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -108305,6 +113703,73 @@
     {
       "type": 0,
       "value": "번역 중…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 방영 예정"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "오늘 방영"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 방영 예정"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일 후"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "방영 예정"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "내일"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -110307,25 +115772,9 @@
       "value": "w",
       "children": [
         {
-          "type": 5,
-          "value": "amount",
+          "type": 6,
+          "value": "count",
           "options": {
-            "exactlyOne": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "라이브러리에서"
-                }
-              ]
-            },
-            "exactlyTwo": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "라이브러리에서"
-                }
-              ]
-            },
             "other": {
               "value": [
                 {
@@ -110334,7 +115783,9 @@
                 }
               ]
             }
-          }
+          },
+          "offset": 0,
+          "pluralType": "cardinal"
         }
       ]
     },
@@ -111981,41 +117432,9 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 5,
-      "value": "amount",
+      "type": 6,
+      "value": "count",
       "options": {
-        "exactlyOne": {
-          "value": [
-            {
-              "type": 0,
-              "value": "모든 사용자의 "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": "에서 이 행이 사라져요. Silo가 이 행만을 위해 컬렉션을 만들었다면, 다른 곳에서 사용하지 않을 때 그 컬렉션도 제거해요."
-            }
-          ]
-        },
-        "exactlyTwo": {
-          "value": [
-            {
-              "type": 0,
-              "value": "모든 사용자의 "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": "에서 행이 사라져요. Silo가 그중 한 행만을 위해 컬렉션을 만들었다면, 다른 곳에서 사용하지 않을 때 그 컬렉션도 제거해요."
-            }
-          ]
-        },
         "other": {
           "value": [
             {
@@ -112032,7 +117451,9 @@
             }
           ]
         }
-      }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.home.rows.deleteMany.title": [
@@ -112701,6 +118122,12 @@
       "value": "시청 기록을 바탕으로 고른 작품"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "내가 요청한 작품 중 라이브러리에 추가된 작품"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -112844,6 +118271,12 @@
       "value": "개봉일 기준 최신순"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "모든 사용자의 요청 중 라이브러리에 추가된 작품"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -112858,6 +118291,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "각 시청자가 직접 요청한 작품 중 라이브러리에 추가된 작품"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -114129,10 +119568,22 @@
       "value": "출시일 기준 최신순으로 정렬한 작품이에요."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "모든 사용자의 요청 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "각 시청자의 시청 기록을 바탕으로 골라요."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "각 시청자가 직접 요청한 작품 중 라이브러리에 추가된 작품이에요."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -114339,10 +119790,22 @@
       "value": "최신 개봉작"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "최근 요청된 작품"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "나를 위한 추천"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "내 요청"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -118136,6 +123599,12 @@
       "value": "국가 추가…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "태그 추가…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -118182,6 +123651,18 @@
     {
       "type": 0,
       "value": "국가"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "사용자 지정 태그"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "직접 붙이는 라벨이에요. 메타데이터를 새로고침해도 바뀌지 않고, 프로필에서 이 태그가 붙은 작품을 숨길 수 있어요."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -123175,6 +128656,36 @@
       "value": "이 인물을 불러올 수 없어요"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "라이브러리 밖에 표시할 작품이 없어요."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "라이브러리에 없는 작품을 불러올 수 없어요."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "요청이 켜져 있는지 확인할 수 없어 지금은 이 작품을 요청할 수 없어요."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "이 서버에서 요청이 꺼져 있어 이 작품을 요청할 수 없어요."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "이 인물이 TMDB에 연결되어 있지 않아 라이브러리에 없는 작품을 표시할 수 없어요."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -123233,6 +128744,18 @@
     {
       "type": 0,
       "value": "이 인물을 볼 수 없어요"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "라이브러리에 있음"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "라이브러리에 없음"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -125080,6 +130603,18 @@
       "value": "원격"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "기기와 이 서버 간의 직접 연결로 미디어를 전송하고 있어요."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -125317,6 +130852,12 @@
     {
       "type": 0,
       "value": "관리자가 이 재생 세션을 종료했어요."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "너무 오래 멈춰 있어서 재생이 중지됐어요."
     }
   ],
   "web.player.session.endedPausedTimeout": [
@@ -125994,6 +131535,12 @@
       "value": "관람 등급이나 권장 연령 제한이 있는 다른 프로필이 없어요."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "선택한 프로필은 제한을 넘는 작품이라도 이 컬렉션의 모든 작품을 볼 수 있어요. 컬렉션이 업데이트되면서 추가되는 작품도 허용돼요."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -126034,6 +131581,12 @@
     {
       "type": 0,
       "value": "컬렉션의 작품을 허용하지 못했어요"
+    }
+  ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "태그로 숨겨짐"
     }
   ],
   "web.profiles.allowances.noLibraryAccess": [
@@ -126180,6 +131733,58 @@
     {
       "type": 0,
       "value": "검색 중…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서버 컬렉션 · 작품 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서버 컬렉션 · 작품 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 · 일시정지됨: 이 서버 컬렉션이 숨겨져 있어요"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -126539,7 +132144,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "DiceBear 스타일을 선택하거나 재미있는 옵션을 셔플하세요. 비워 두면 이니셜이 유지돼요. 직접 업로드한 이미지가 기본 아바타보다 우선해요."
+      "value": "아바타를 선택하세요. 비워 두면 이니셜이 표시돼요."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -126632,6 +132237,12 @@
       "value": "저장 중…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "아바타, 이름, 접근 규칙을 설정하세요. 동기화된 PIN은 계정 소유자만 변경할 수 있어요."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -126654,6 +132265,24 @@
     {
       "type": 0,
       "value": "업로드한 프로필 아바타를 사용하려면 비공개 S3 아바타 저장소를 구성하세요."
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "이 프로필에서는 이 사용자 지정 태그 중 하나라도 붙은 작품을 보거나 재생할 수 없어요."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "태그를 하나 이상 선택하세요."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "태그로 작품 숨기기"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
@@ -126694,6 +132323,32 @@
     {
       "type": 0,
       "value": "모든 화질"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "태그 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 숨김"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -128935,6 +134590,160 @@
       "value": "이 프로필에서 보낸 요청을 다음 진행 단계별로 묶어 보여 줘요."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "승인자"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "이용 가능한 설정이 변경됐어요. 계속하기 전에 다시 선택하세요."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "옵션 선택"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "옵션 편집"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 옵션 편집"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 옵션 편집"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "요청 옵션을 불러올 수 없어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "이 설정은 이 요청에만 적용돼요."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "이 요청에서 변경할 수 있는 설정이 없어요."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "화질 프로필"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "이 설정은 더 이상 이용할 수 없어요. 이 대화상자를 닫고 요청을 다시 확인하세요."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 요청"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "요청자"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 검토"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "이 요청이 변경됐어요. 승인하기 전에 최신 설정을 검토하세요."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "저장된 일부 설정을 더 이상 이용할 수 없어요. 승인하기 전에 현재 선택 항목을 검토하세요. 잠긴 설정에는 구성된 기본값이 사용돼요."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "승인하기 전에 요청된 설정을 검토하세요."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "이 요청을 업데이트할 수 없어요."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "요청 옵션을 저장했어요."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "요청자가 선택함"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "서버 기본값"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "관리자가 설정함"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "승인하려면 먼저 요청자가 내 요청에서 새 설정을 선택해야 해요."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -128943,6 +134752,180 @@
     {
       "type": 0,
       "value": " - 요청"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "접근 권한"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "개 요청 /"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "일"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "한도 적용 기간(일)"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "요청 수를 0 이상의 정수로 입력하세요."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "1일에서 "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "일 사이로 입력하세요."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "다른 사용자가 이 권한을 변경했어요. 새로고침해서 최신 상태를 확인한 후 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "요청 권한"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "내 계정과 동일"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "이 프로필에는 더 엄격한 권한을 설정할 수 있어요. 계정에서 허용하는 것보다 많은 권한을 받을 수는 없어요."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "요청 권한을 불러오지 못했어요."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "요청 권한 불러오는 중…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "새로고침"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "요청 권한을 저장하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "허용됨"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "끔"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "한도"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "사용자 지정 한도"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "한도 없음"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "허용 요청 수"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "NEW"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -129171,6 +135154,30 @@
       "value": "방영 예정 시즌"
     }
   ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "다른 버전 요청"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "자동"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "요청 보기"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "내 요청"
+    }
+  ],
   "web.requests.status.active": [
     {
       "type": 0,
@@ -129367,6 +135374,310 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "승인"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "거절"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "아직 요청이 없어요."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "이 서버의 모든 요청이에요. 최신 요청이 먼저 표시돼요."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "다른 요청하기"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "이 요청에는 이 버전의 Silo에서 아직 지원하지 않는 옵션이 필요해서 여기서 제출할 수 없어요."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "선택…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "옵션을 선택하세요."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "이전 요청"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "이전 요청을 확인할 수 없어요."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "이 서버의 요청 처리 방식이 바뀌기 전에 만든 요청이에요. 아직 진행 중인 요청은 이전과 같은 방식으로 완료돼요."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "이 필드를 입력하세요."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "이 양식이 업데이트됐어요. 선택한 항목을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "요청을 더 불러올 수 없어요."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "요청을 불러오는 중…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "사용할 수 있는 옵션이 없어요."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "지금은 요청할 수 없음"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "지금은 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 플러그인을 사용할 수 없어요. 요청을 볼 수는 있지만 새로 만들거나 변경할 수는 없어요."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "지금은 요청 시스템을 사용할 수 없어요. 요청을 볼 수는 있지만 새로 만들거나 변경할 수는 없어요."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "승인 대기 중"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "확인 필요"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "이용 가능"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "종료됨"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "삭제됨"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "대기 중"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "진행 중"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "대기열"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "승인을 기다리는 요청이 없어요."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "요청을 불러올 수 없어요."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "승인을 기다리는 요청이에요. 최신 요청이 먼저 표시돼요."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "이 요청이 변경됐어요. 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "요청자: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "필수"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "표시할 요청"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "처리됐는지 확인할 수 없어요. 다시 시도해 주세요. 두 번 전송되지 않아요."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "요청을 업데이트했어요"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "양식 업데이트 중…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "모든 요청"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "승인 대기 중"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 승인 필요"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "내 계정의 요청이에요. 최신 요청이 먼저 표시돼요."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "이 프로필의 요청이에요. 최신 요청이 먼저 표시돼요."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -129509,6 +135820,202 @@
     {
       "type": 0,
       "value": "요청 제안"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "요청 허용"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "허용"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "이 요청은 관리자 승인이 필요해요."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "승인"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "두 사본 모두 관리자 승인을 기다려요."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "자동"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "보통 자동으로 승인돼요."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "차단"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "표준 + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "사용 가능한 버전이나 설정이 변경됐어요. 계속하려면 다시 선택하세요."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "버전 선택"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "시즌 선택"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "별도 사본 2개"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "서버에서 함께 포함하는 버전 · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "상속"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "상속은 그룹 또는 서버 설정을 따라요. 버전에 자동을 직접 선택하지 않으면 여기의 수동 승인이 계속 적용돼요. 재생은 바뀌지 않아요."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "필수"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "기본적으로 끔"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "선택한 경우에만"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "라이브러리에 이미 있는 작품에서 빠진 버전을 포함해 버전마다 액세스 권한과 승인을 설정하세요. 라우팅에 따라 표시되는 버전이 정해져요. 재생 제한은 그대로 유지돼요."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "서버의 표준 프로필 사용"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "버전 선택을 더 이상 사용할 수 없어요. 이 대화상자를 닫고 요청을 다시 검토하세요."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "두 버전 모두 요청"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "표준 요청"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4K 요청"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "요청한 버전"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "표준"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "요청 버전"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Ultra HD 사본 1개"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "일반 요청을 사용할 수 없어요. 계속하려면 버전을 선택하세요."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "일반 규칙"
     }
   ],
   "web.search.boxSets": [
@@ -130056,6 +136563,30 @@
       "value": "접근성"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "비밀번호 설정"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "이 계정에는 아직 비밀번호가 없어요. 이 서버의 사이트와 비밀번호를 요구하는 앱에서 로그인하려면 비밀번호를 설정하세요."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "비밀번호를 설정했어요. 이제 이 비밀번호로 로그인할 수 있어요."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "설정 중…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -130096,6 +136627,18 @@
     {
       "type": 0,
       "value": "기본 프로필만 공유 계정 비밀번호를 변경할 수 있어요. 현재 비밀번호가 필요해요."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "비밀번호를 설정하지 못했어요."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "이 계정에는 이미 비밀번호가 있어요. 이 페이지에서 변경할 수 있어요."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -131128,6 +137671,16 @@
       "value": "기기 제거"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 앱을 제거하면 로그아웃되고 이후 다운로드가 중지돼요. 이미 저장된 파일은 기기에 남아 있을 수 있어요. 이 앱을 다시 사용하려면 Silo Sync에서 허용하세요."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 1,
@@ -131359,7 +137912,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "다른 앱"
+      "value": "타사 앱"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -131610,6 +138163,12 @@
       "value": "바로가기를 초기화할 수 없어요"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "이 설정을 저장할 수 없어요"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -131700,6 +138259,12 @@
     {
       "type": 0,
       "value": " 배지가 켜져 있는 동안 숨겨져요."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "이 설정을 불러올 수 없어요. 페이지를 새로고침해 다시 시도해 주세요."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -132286,6 +138851,12 @@
     {
       "type": 0,
       "value": "설정 호환성을 확인할 수 없어요"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "밝기 변경"
     }
   ],
   "web.settings.device.changedCount": [
@@ -133378,6 +139949,12 @@
     {
       "type": 0,
       "value": "진행 상황"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -134797,7 +141374,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex, Jellyfin에서 시청 기록, 보고 싶은 목록, 즐겨찾기를 한 번 복사해요."
+      "value": "Emby, Plex, Jellyfin에서 시청 기록을 한 번 복사하고, 소스에 있는 보고 싶은 목록, 즐겨찾기, 평점도 함께 가져와요."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -136348,6 +142925,12 @@
       "value": "Silo 앱용 코드를 받으려면 기본 프로필의 PIN을 입력하세요."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "이 사이트에서 제공자로 로그인한 다음 Silo에서 열기를 다시 시도하세요."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -136822,6 +143405,12 @@
     {
       "type": 0,
       "value": "연도"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "사용자 지정"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
@@ -139210,7 +145799,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "기기를 관리하려면 다시 로그인하세요"
+      "value": "여기에서 계속 시청하려면 Silo 앱에서 기기를 관리하거나 비공개 브라우저 창에서 이 서버에 로그인하세요."
     }
   ],
   "web.settings.signInAgain.useApp": [
@@ -139277,6 +145866,60 @@
     {
       "type": 0,
       "value": "배경 및 위치"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR, Dolby Vision 재생 시 자막 밝기를 각각 설정하세요. 텍스트, ASS, PGS 자막을 투명하게 만들지 않고 어둡게 해요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10, HDR10+, HLG 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "미리보기 다이내믹 레인지"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "표준 다이내믹 레인지(SDR) 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "밝기"
     }
   ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
@@ -139759,6 +146402,46 @@
     {
       "type": 0,
       "value": "배경 불투명도"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "밝기"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": " 재생 중"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "텍스트, ASS, PGS 자막을 투명하게 만들지 않고 어둡게 해요."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

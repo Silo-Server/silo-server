@@ -8,6 +8,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/envutil"
 )
 
+// ReadSyncEnabled reads the startup flag separately from server settings so
+// it cannot be persisted or surfaced as an administrator setting.
+func ReadSyncEnabled(getenv func(string) string) (bool, error) {
+	const name = "SILO_SYNC_ENABLED"
+	raw := strings.TrimSpace(getenv(name))
+	if raw == "" {
+		return false, nil
+	}
+	return parseSettingBool(name, raw)
+}
+
 // EnvScope says where a setting set by an environment variable applies.
 type EnvScope int
 
@@ -30,9 +41,13 @@ type EnvSettingVar struct {
 	Scope EnvScope
 }
 
-// BackupEnabledEnvVar sets backup.enabled. A migration job reads it alone,
-// for the backup before migrations.
-const BackupEnabledEnvVar = "SILO_BACKUP_ENABLED"
+// BackupEnabledEnvVar sets backup.enabled and BackupBeforeUpgradeEnvVar
+// backup.before_upgrade. A migration job reads these two alone, for the
+// backup before migrations.
+const (
+	BackupEnabledEnvVar       = "SILO_BACKUP_ENABLED"
+	BackupBeforeUpgradeEnvVar = "SILO_BACKUP_BEFORE_UPGRADE"
+)
 
 // envSettingVars is the one list of settings an operator can set from the
 // environment. API servers (integrated and api mode) read it; proxies and
@@ -108,6 +123,7 @@ var envSettingVars = []EnvSettingVar{
 	{"SILO_SCANNER_REALTIME_MONITORING", "scanner.realtime_monitoring", EnvScopeStored},
 
 	{BackupEnabledEnvVar, BackupEnabledSettingKey, EnvScopeStored},
+	{BackupBeforeUpgradeEnvVar, BackupBeforeUpgradeSettingKey, EnvScopeStored},
 	{"SILO_BACKUP_TIME", BackupTimeSettingKey, EnvScopeStored},
 	{"SILO_BACKUP_KEEP", BackupKeepSettingKey, EnvScopeStored},
 	{"SILO_BACKUP_INCLUDE_SUBTITLES", BackupIncludeSubtitlesSettingKey, EnvScopeStored},

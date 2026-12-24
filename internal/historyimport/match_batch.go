@@ -29,6 +29,31 @@ func MatchAllOn(ctx context.Context, q lookupQuerier, records []Record) ([]*Matc
 	return matches, err
 }
 
+// MatchAll matches every record as Match does and says why each unmatched one
+// did not match. On a database repository the catalog is read in batches, as
+// in MatchAllOn, so a long provider history costs a few queries rather than
+// several per record.
+func (m *Matcher) MatchAll(ctx context.Context, records []Record) ([]*Match, []string, error) {
+	if repo, ok := m.repo.(interface{ lookupOn() lookupQuerier }); ok {
+		matches, reasons, err := matchAllWithReasons(ctx, repo.lookupOn(), records)
+		if !errors.Is(err, errMatchUnsettled) {
+			return matches, reasons, err
+		}
+	}
+	matches, reasons := make([]*Match, len(records)), make([]string, len(records))
+	for i, record := range records {
+		var err error
+		if matches[i], reasons[i], err = m.Match(ctx, record); err != nil {
+			return nil, nil, err
+		}
+	}
+	return matches, reasons, nil
+}
+
+func (l catalogLookup) lookupOn() lookupQuerier { return l.q }
+
+func (r *Repository) lookupOn() lookupQuerier { return r.pool }
+
 // errMatchUnsettled reports a batch whose lookups kept asking for more after
 // maxMatchPasses reads. Reading the same records again would not settle it.
 var errMatchUnsettled = errors.New("matching items did not settle")
@@ -260,8 +285,8 @@ func (b *batchLookup) readSeriesEpisodes(ctx context.Context) error {
 			rows, err := b.q.Query(ctx, `
 				SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0), u.value, u.season, u.episode
 				FROM unnest($1::text[], $2::int[], $3::int[]) AS u(value, season, episode)
-				JOIN media_items series ON series.type = 'series' AND series.status = 'matched' AND series.`+column+` = u.value
-				JOIN episodes e ON e.series_id = series.content_id AND `+catalog.EpisodeProviderNumberSQL("e", "u.season", "u.episode")+`
+				JOIN media_items series ON series.type = 'series' AND series.status = 'matched' AND series.`+column+` <> '' AND series.`+column+` = u.value
+				CROSS JOIN LATERAL `+catalog.EpisodesByProviderNumberSQL("series.content_id", "u.season", "u.episode")+` e
 				ORDER BY e.content_id ASC`, values, seasons, numbers)
 			if err != nil {
 				return fmt.Errorf("matching episodes by series %s: %w", column, err)
@@ -300,7 +325,7 @@ func (b *batchLookup) readBySeries(ctx context.Context) error {
 		rows, err := b.q.Query(ctx, `
 			SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0), u.series, u.season, u.episode
 			FROM unnest($1::text[], $2::int[], $3::int[]) AS u(series, season, episode)
-			JOIN episodes e ON e.series_id = u.series AND `+catalog.EpisodeProviderNumberSQL("e", "u.season", "u.episode")+`
+			CROSS JOIN LATERAL `+catalog.EpisodesByProviderNumberSQL("u.series", "u.season", "u.episode")+` e
 			LEFT JOIN media_items series ON series.content_id = e.series_id
 			ORDER BY e.content_id ASC`, series, seasons, numbers)
 		if err != nil {

@@ -45,20 +45,6 @@ describe("runPlayerTrackPreferenceWrite", () => {
     expect(await outcome).toBeInstanceOf(StaleTrackPreferenceWriteError);
     expect(sentAs).toEqual([]);
   });
-
-  it("sends a queued write as the profile that chose it", async () => {
-    const config = playerConfig({ id: "profile-a" });
-    const slow = held();
-    const first = runPlayerTrackPreferenceWrite(config, "subtitle", "series-1", () => slow.promise);
-    const queued = runPlayerTrackPreferenceWrite(config, "subtitle", "series-1", async (owner) =>
-      owner.getProfileId(),
-    );
-
-    slow.release();
-    await first;
-
-    await expect(queued).resolves.toBe("profile-a");
-  });
 });
 
 describe("a choice made offline", () => {

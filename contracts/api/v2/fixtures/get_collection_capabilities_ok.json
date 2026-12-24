@@ -1,5 +1,5 @@
 {
-  "revision": "4554c595f78f8d36d843242212b5e8815dfeff4239b931ff9ad0a47eee247007",
+  "revision": "7b579c7c7c96f77ed6c14d2d4ba112f604ecbc02a0665f4778393f7502e42182",
   "state": "available",
   "allowed": true,
   "groups": false,
@@ -8,6 +8,8 @@
   "import_sources": [],
   "artwork": false,
   "item_reorder": false,
+  "items_batch": true,
+  "max_items_per_patch": 500,
   "display_filter_fields": [
     "type",
     "watched"

@@ -44,15 +44,16 @@ A cluster-wide lock lets one server back up; the others record a skip. See
 by default: processed search index events, activity log, task history, autoscan
 events, expired login sessions, device sign-in requests, OAuth sign-in flows, policy
 decision log, and notifications. The log steps also
-create upcoming partitions, which startup creates as well. Every server fires
-the same trigger, so a PostgreSQL advisory lock lets one server run the steps;
-the others record a completed run that did nothing. Each step keeps its
-own retention settings. A failing step does not stop the later ones; the run
-fails if any step failed. Its history entries carry a `steps` array with each
-step's `key`, `name`, and `status`; error text stays in the server log, like
+create upcoming partitions, which startup and an hourly check on each server
+create as well. Every server fires the same trigger, so a PostgreSQL advisory
+lock lets one server run the steps; the others record a completed run that did
+nothing. Each step keeps its own retention settings. A failing step does not
+stop the later ones; the run fails if any step failed. Its history entries carry
+a `steps` array with each step's `key`, `name`, and `status`; error text stays in the server log, like
 other task failures.
 Operational log and client diagnostics cleanup stay separate tasks because
-their caps need a 15-minute cadence.
+their caps need a 15-minute cadence. The hourly check creates operational log
+partitions too, whatever that task's schedule.
 
 `bulk_metadata_enrichment` looks movies and series up with enrichment-only
 metadata providers that batch their requests, such as MDBList, many titles at a
@@ -127,19 +128,25 @@ expand into a whole-history read. Live last-execution summaries have no saved ID
 persisted history entries have opaque string IDs.
 
 History holds finished runs only. While a run is in progress its server holds
-a lease on it in `task_execution_leases` and renews it every 30 seconds. When a
-lease goes three minutes without renewal by the database clock (the server
-crashed or was killed), any API server records the run as `failed` with the
-message `Interrupted: the server stopped before the task finished`, ending at
-its last renewal. A graceful shutdown cancels runs in progress, records them
-the same way, and waits up to five seconds for those writes. The admin API
+a lease on it in `task_execution_leases` and renews it every 30 seconds. When no
+renewal reaches the database for three minutes by its clock, usually because
+the server crashed or was killed, any API server records the run as `failed`
+with the message `Interrupted: the server stopped before the task finished`,
+ending at its last renewal. A server that only lost database access keeps
+running the task, and its real outcome is recorded too when it finishes, so
+that run has two entries. A graceful shutdown cancels runs in progress and
+records each one that stops on the cancellation the same way; a task that
+returns its own error keeps it. It waits up to five seconds for those writes. The admin API
 reports these as ordinary failures. A task's interval counts from its last run
 that wasn't interrupted, so a run cut off by a restart runs again once due.
-A task that has never run counts from when its schedule was saved (for a
-default schedule, the first start that saw the task), so restarts don't
-postpone its first run. A plugin task without a saved schedule (one running
-its binding's trigger or its manifest default) still counts its first
-interval from each start.
+Plugin tasks and `sync_watch_providers` run each firing on at most one server,
+so an overdue rerun of theirs can wait a full interval after the restart (see
+[one run per firing](architecture/plugin-scheduled-tasks.md#one-run-per-firing)).
+At startup, a task that has never run counts its first interval from when
+its schedule was saved. For an unsaved plugin interval, the current binding
+or manifest interval counts from first registration. Restarting the server
+does not postpone that first run. Daily, weekly and startup triggers follow
+their own schedules.
 
 `GET /api/v2/admin/tasks/refresh_metadata/metrics` returns typed queue counters
 and at most ten entries per sample list. Other tasks return 404. A sample's
@@ -186,7 +193,10 @@ restore report described in [backups-api.md](backups-api.md#restore): each
 chosen item restored, unchanged, left out with a reason, or failed with its
 error, kept when the job is canceled or interrupted. A restore is never
 requeued: a worker that stops heartbeating leaves the job failed with
-`interrupted: true` in its report.
+`interrupted: true` in its report. Library refreshes and deletions, item
+refreshes, catalog imports and exports, and template bundles are requeued, but
+fail once five workers have stopped during the same job, so a job that crashes
+its server does not run forever. Server restarts count too.
 
 The existing `POST /api/v2/library-jobs/{job_id}/cancel` contract remains intact.
 `POST /api/v2/admin/jobs/{id}/cancel` (`cancelAdminJob`) requests cancellation
@@ -210,3 +220,47 @@ The canceled job reports the totals it reached in `library_result`:
 `deleted_prefixes` counts fully deleted prefixes and `deleted_s3_objects` counts
 every deleted object, including any from the prefix the cancel interrupted. A
 cleanup canceled before it deleted anything reports zeros.
+
+## AI subtitle jobs
+
+These operations require an acting administrator. They read the shared job
+store across accounts and nodes. The player continues to use the file access
+rules on `/api/v2/subtitles/ai/jobs`.
+
+- `GET /api/v2/admin/subtitle-jobs/capabilities` reports whether this server
+  supports monitoring and cancellation. History remains useful even when the
+  server no longer accepts new AI requests.
+- `GET /api/v2/admin/subtitle-jobs` lists pending and running work in ascending
+  job ID order. Set `limit` for the page size. Omit `cursor` on the first request
+  and copy `page.next_cursor` into `cursor` for the next page. The first page
+  reports the active job count in `total`, including zero for an empty queue.
+  Later pages omit `total`. Jobs can finish between requests, so an empty
+  continuation can still have active jobs on earlier pages.
+- `GET /api/v2/admin/subtitle-jobs/history?period=day` counts completed and
+  failed jobs by finish time over the last 24 hours (`day`, the default),
+  7 days (`week`) or 30 days (`month`). It returns the five latest outcomes,
+  newest first with descending ID as the tiebreaker, and the five most common
+  languages among completed jobs. Canceled jobs do not count. A transcription
+  uses its language hint or an empty string for automatic detection. A job
+  that transcribes and translates counts once under its translation target.
+  Refresh this report separately from progress.
+- `POST /api/v2/admin/subtitle-jobs/{job_id}/cancel` asks the subtitle service
+  to cancel work. A missing job returns 404. A 204 acknowledges the request.
+  The queue drops all finished jobs. History omits cancellations and lists
+  only five recent completions or failures. Absence from either view cannot
+  confirm cancellation. Reading an individual job through the player API
+  requires access to its media file.
+
+When a worker gets a slot, it checks the shared job status before starting
+work. If cancellation wins while the job is pending, the worker skips the
+provider. If the worker already marked the job running, provider calls may
+still occur and completion can win the race. Existing subtitles remain available.
+
+During an upgrade, drain or upgrade every worker that owns queued jobs before
+relying on this check. An older worker can still call the provider after an
+updated server returns 204. Canceling a queued translation on an updated
+server releases its quota slot only if the worker also enforces the check.
+
+Job and file IDs are opaque strings. Progress is a fraction from 0 to 1.
+Titles and account names can be empty if the file or requester disappeared.
+The monitor omits paths, worker messages and provider diagnostics.

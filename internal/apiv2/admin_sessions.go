@@ -54,6 +54,7 @@ type AdminPlaybackSession struct {
 	StartedAt                Instant                                 `json:"started_at"`
 	UpdatedAt                Instant                                 `json:"updated_at"`
 	PositionSeconds          float64                                 `json:"position_seconds"`
+	PositionUpdatedAt        *Instant                                `json:"position_updated_at,omitempty" doc:"When position_seconds was observed or the pause state last changed. While the session plays, the player is near position_seconds plus the time since this instant, so a client can advance the position between reads. Absent when the server does not know; a client must then show position_seconds as is."`
 	IsPaused                 bool                                    `json:"is_paused"`
 	HasPlaybackControl       bool                                    `json:"has_playback_control"`
 	ClientIP                 string                                  `json:"client_ip,omitempty"`
@@ -97,6 +98,7 @@ type AdminPlaybackSession struct {
 	AdaptationReasons        []string                                `json:"adaptation_reasons,omitempty" doc:"Why the route changes the file instead of playing it as it is, video causes first, from the vocabulary in the capabilities' adaptation_reason_values. Absent for direct play, for a session planned before the server recorded reasons, and for Jellyfin-protocol sessions. Clients ignore values they do not know."`
 	IsJellyfinClient         bool                                    `json:"is_jellyfin_client,omitzero"`
 	RoutingNetworkProvider   *string                                 `json:"routing_network_provider,omitempty" doc:"Access network selected for playback: empty means default; absent means unknown; otherwise the validated provider identifier."`
+	MediaTransport           string                                  `json:"media_transport,omitempty" enum:"regular,direct" doc:"Path the media of the session's current plan uses: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Set when playback is planned and updated by each replan; not a live check of the connection. Absent when unknown, which includes Jellyfin-protocol and Audiobookshelf sessions."`
 	RoutingWorkload          string                                  `json:"routing_workload,omitempty"`
 	RoutingExecution         string                                  `json:"routing_execution,omitempty"`
 	RoutingExecutionNodeID   *ID                                     `json:"routing_execution_node_id,omitempty"`
@@ -157,6 +159,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		StartedAt:                NewInstant(v.StartedAt),
 		UpdatedAt:                NewInstant(v.UpdatedAt),
 		PositionSeconds:          v.PositionSeconds,
+		PositionUpdatedAt:        instantPtr(v.PositionUpdatedAt),
 		IsPaused:                 v.IsPaused,
 		HasPlaybackControl:       v.HasPlaybackControl,
 		ClientIP:                 v.ClientIP,
@@ -200,6 +203,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		AdaptationReasons:        v.AdaptationReasons,
 		IsJellyfinClient:         v.IsJellyfinClient,
 		RoutingNetworkProvider:   v.RoutingNetworkProvider,
+		MediaTransport:           v.MediaTransport,
 		RoutingWorkload:          v.RoutingWorkload,
 		RoutingExecution:         v.RoutingExecution,
 		RoutingExecutionNodeID:   adminSessionNodeID(v.RoutingExecutionNodeID),
@@ -245,10 +249,12 @@ type AdminPlaybackSessionCapabilitiesOutputBody struct {
 	TargetAudioChannels       bool     `json:"target_audio_channels"`
 	NetworkAccessRoute        bool     `json:"network_access_route"`
 	StreamLocation            bool     `json:"stream_location"`
+	MediaTransport            bool     `json:"media_transport,omitempty" doc:"Rows may carry media_transport"`
 	NodeRouting               bool     `json:"node_routing"`
 	OutputFormat              bool     `json:"output_format" doc:"Rows may carry output_container and output_protocol"`
 	SourceVideoHeight         bool     `json:"source_video_height" doc:"Rows may carry source_video_height"`
 	DeviceIdentity            bool     `json:"device_identity" doc:"Rows may carry device_id and device_platform"`
+	PositionUpdatedAt         bool     `json:"position_updated_at" doc:"Rows may carry position_updated_at"`
 	LifecycleEvents           bool     `json:"lifecycle_events" doc:"The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq"`
 	AdaptationReasons         bool     `json:"adaptation_reasons" doc:"Rows may carry adaptation_reasons"`
 	Subtitle                  bool     `json:"subtitle" doc:"Rows and admin playback history entries carry subtitle"`
@@ -285,9 +291,11 @@ func registerAdminPlaybackSessions(reg *Registry) {
 		out.Body.NodeRouting = f.NodeRouting
 		out.Body.NetworkAccessRoute = true
 		out.Body.StreamLocation = true
+		out.Body.MediaTransport = true
 		out.Body.OutputFormat = true
 		out.Body.SourceVideoHeight = true
 		out.Body.DeviceIdentity = true
+		out.Body.PositionUpdatedAt = true
 		out.Body.AdaptationReasons = true
 		out.Body.Subtitle = true
 		out.Body.AdaptationReasonValues = slices.Clone(playback.AdaptationReasons)

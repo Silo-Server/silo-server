@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"sync/atomic"
@@ -47,6 +49,17 @@ type Claims struct {
 	// authority: RequireAuth sets both from it, so a token issued before the
 	// session was bound (by an older release) is restricted the same way.
 	SessionPurpose string `json:"session_purpose,omitempty"`
+	// SessionKind is the kind of login session the request comes from, by
+	// how it was opened (SessionKindGrantedApp), read from the session row by
+	// the same lookup that checks the session is active; empty for every
+	// other session and for API keys. Never serialized: the row is the
+	// authority, not the token.
+	SessionKind SessionKind `json:"-"`
+	// GrantedAppKeyID is, beside SessionKindGrantedApp, the device key that
+	// opened the session, from the same session-row lookup; empty
+	// otherwise. Never serialized.
+	GrantedAppKeyID string `json:"-"`
+	GrantedAppName  string `json:"-"`
 	// SessionEndsAt, when set, caps the expiry of tokens generated from
 	// these claims at the session's absolute end. Never serialized.
 	SessionEndsAt time.Time `json:"-"`
@@ -99,6 +112,13 @@ func (c *Claims) IsOwnLoginSession() bool {
 		!c.IsRemotePlayback()
 }
 
+// IsGrantedApp reports whether the claims are a login session another app's
+// key opened (SessionKindGrantedApp). Only the account's own login sessions
+// carry a kind; claims standing for one playback stream's media carry none.
+func (c *Claims) IsGrantedApp() bool {
+	return c != nil && c.SessionKind == SessionKindGrantedApp && c.IsOwnLoginSession()
+}
+
 // SkipsProfilePIN reports whether the credential may act as a PIN-locked
 // profile without its verification token: an API key or a view-as session.
 // Scopes resolved this way are PINVerificationSkipped; see
@@ -121,13 +141,21 @@ const PluginAccessCookieName = "silo_plugin_access"
 // service lifetime (changing it would invalidate every outstanding token).
 type JWTService struct {
 	secret        []byte
+	grantedAppKey []byte
 	accessExpiry  atomic.Int64 // nanoseconds
 	refreshExpiry atomic.Int64 // nanoseconds
 }
 
+// Older API replicas know only the ordinary signing key and cannot
+// enforce grant origins. They must reject both halves of an app's pair.
+const grantedAppKeyID = "silo/granted-app/jwt/v1"
+
 // NewJWTService creates a new JWTService with the given secret and expiry durations.
 func NewJWTService(secret string, accessExpiry, refreshExpiry time.Duration) *JWTService {
 	j := &JWTService{secret: []byte(secret)}
+	derive := hmac.New(sha256.New, j.secret)
+	derive.Write([]byte(grantedAppKeyID))
+	j.grantedAppKey = derive.Sum(nil)
 	j.SetExpiries(accessExpiry, refreshExpiry)
 	return j
 }
@@ -281,7 +309,12 @@ func (j *JWTService) generateToken(claims Claims, tokenType string, expiry time.
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, &claims)
-	signedToken, err := token.SignedString(j.secret)
+	key := j.secret
+	if claims.SessionKind == SessionKindGrantedApp {
+		token.Header["kid"] = grantedAppKeyID
+		key = j.grantedAppKey
+	}
+	signedToken, err := token.SignedString(key)
 	if err != nil {
 		return "", fmt.Errorf("signing token: %w", err)
 	}
@@ -302,6 +335,11 @@ func (j *JWTService) ValidateToken(tokenStr string) (*Claims, error) {
 		// Reject any signing method other than HMAC.
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		// The header selects a verification key only. The session row
+		// still determines the caller's authority on every request.
+		if token.Header["kid"] == grantedAppKeyID {
+			return j.grantedAppKey, nil
 		}
 		return j.secret, nil
 	})

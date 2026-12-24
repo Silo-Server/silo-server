@@ -9,9 +9,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
-	"github.com/google/uuid"
 )
 
 const (
@@ -36,6 +37,7 @@ type Store interface {
 	CreateEvent(ctx context.Context, event EventCreate) (int64, error)
 	FinishEvent(ctx context.Context, event EventFinish) error
 	CreateWebhookDelivery(ctx context.Context, in ChangeIngest) (WebhookDelivery, error)
+	HasDueWebhookDeliveries(ctx context.Context) (bool, error)
 	ClaimWebhookDeliveries(ctx context.Context, workerID string, limit int) ([]WebhookDelivery, error)
 	CompleteWebhookDelivery(ctx context.Context, id int64, lockedBy string) error
 	RetryWebhookDelivery(ctx context.Context, id int64, lockedBy string, delay time.Duration, msg string) error
@@ -92,7 +94,7 @@ type Service struct {
 	connres  connectionResolver
 	resolver Resolver
 	queue    Queuer
-	suppress Suppressor
+	suppress suppressor
 	lister   ScanSourceLister
 
 	// observe reads a reported path's debounce state (observePathState);
@@ -126,7 +128,7 @@ func NewService(
 	connres connectionResolver,
 	resolver Resolver,
 	queue Queuer,
-	suppress Suppressor,
+	suppress suppressor,
 	lister ScanSourceLister,
 ) *Service {
 	return &Service{
@@ -403,7 +405,6 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 		enqueue, outcomes, eerr := s.enqueueScanTargets(ctx, targets, opts.EventID)
 		result.Enqueue = enqueue
 		if eerr != nil {
-			s.releaseClaims(ctx, claimed)
 			failPending(records)
 			slog.WarnContext(ctx, "autoscan: enqueue failed", "component", "autoscan", "source_id", src.ID, "err", eerr)
 			result.Status = EventStatusError
@@ -417,6 +418,15 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 				MarkerAfter:     opts.Marker,
 			})
 			return result, eerr // do NOT advance marker
+		}
+		if len(claimed) > 0 {
+			// The enqueue committed even if the webhook client disconnected.
+			confirmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			err := s.suppress.Confirm(confirmCtx, claimed)
+			cancel()
+			if err != nil {
+				slog.WarnContext(ctx, "autoscan: confirm debounce claims failed", "component", "autoscan", "err", err)
+			}
 		}
 		applyEnqueueOutcomes(records, targets, outcomes)
 	}
@@ -632,6 +642,12 @@ func (s *Service) IngestChanges(ctx context.Context, in ChangeIngest) (IngestRes
 		return IngestResult{}, err
 	}
 	return s.processWebhookDelivery(ctx, delivery), nil
+}
+
+// HasDueWebhookDeliveries reports whether RetryPendingWebhookDeliveries could
+// have a delivery to claim.
+func (s *Service) HasDueWebhookDeliveries(ctx context.Context) (bool, error) {
+	return s.store.HasDueWebhookDeliveries(ctx)
 }
 
 // RetryPendingWebhookDeliveries claims and consumes a bounded batch of durable
@@ -957,7 +973,7 @@ func rewriteChanges(changes []Change, rewrites []PathRewrite) []Change {
 // changes are left pending until the enqueue reports which run covers them.
 //
 // Every claim is keyed on the path the source reported, not the scan target,
-// together with that path's observed state (see Suppressor). A video file
+// together with that path's observed state (see suppressor). A video file
 // resolves to a scan of its directory, and two different files landing in one
 // directory a few seconds apart are two events that both need serving; the
 // queue coalesces the second into the running scan and owes it a follow-up,
@@ -1019,6 +1035,12 @@ func (s *Service) resolveAndClaim(ctx context.Context, changes []Change, records
 			// media folders still resolve to nothing and are skipped below.
 			target, rerr = s.resolver.ResolveVanishedPath(ctx, dir, scanTrigger)
 			fallbackErr = rerr
+		}
+		if reqErr, ok := errors.AsType[*scantrigger.RequestError](rerr); ok && reqErr.Reason == scantrigger.ReasonPathIgnored {
+			// A deleted hidden folder: scans skip it, so it needs none.
+			resolvedAny = true
+			apply(func(rec *ChangeRecord) { rec.setOutcome(ChangeOutcomeIgnored, string(reqErr.Reason), reqErr.Message) })
+			continue
 		}
 		if rerr != nil {
 			var reqErr *scantrigger.RequestError
@@ -1135,6 +1157,11 @@ func (s *Service) resolveChange(ctx context.Context, change Change, stats *resol
 			primaryErr = err
 			target, err = s.resolver.ResolveVanishedFile(ctx, change.SourcePath, scanTrigger)
 			fallbackErr = err
+			if reqErr, ok := errors.AsType[*scantrigger.RequestError](err); ok && reqErr.Reason == scantrigger.ReasonPathIgnored {
+				// A deleted hidden file, ignored as it was while it existed.
+				rec.setOutcome(ChangeOutcomeIgnored, string(reqErr.Reason), reqErr.Message)
+				return nil, false
+			}
 		}
 	default:
 		target, err = s.resolver.Resolve(ctx, scantrigger.Request{Path: change.SourcePath, Trigger: scanTrigger, SidecarFolder: true})
@@ -1180,17 +1207,18 @@ func (s *Service) claimTarget(
 	if ttl > 0 { // a zero window disables debouncing; skip the stat
 		key := fmt.Sprintf("%d|%s", target.Folder.ID, debouncePath)
 		state, debounce := s.observe(debouncePath)
+		if !debounce {
+			// Invalidate an earlier "absent" claim when a directory reappears.
+			state = stateUnobserved
+		}
+		// Once this batch has work to enqueue, don't wait again for each
+		// remaining path of a potentially large abandoned batch.
+		claim := suppressClaim{key: key, state: state, pending: uuid.NewString(), skipWait: !debounce || len(*claimed) > 0}
+		if !s.suppress.ShouldScan(ctx, claim, ttl) && debounce {
+			return false
+		}
 		if debounce {
-			ok, serr := s.suppress.ShouldScan(ctx, key, state, ttl)
-			if serr != nil || !ok {
-				return false
-			}
-			*claimed = append(*claimed, suppressClaim{key: key, state: state})
-		} else {
-			// This report always scans, but it must still replace an earlier
-			// claim on the path: a stale "absent" claim would otherwise drop
-			// the next delete of a path that was re-created in between.
-			_, _ = s.suppress.ShouldScan(ctx, key, stateUnobserved, ttl)
+			*claimed = append(*claimed, claim)
 		}
 	}
 
@@ -1205,17 +1233,4 @@ func (s *Service) claimTarget(
 	target.Trigger = scanTrigger
 	*targets = append(*targets, target)
 	return true
-}
-
-// suppressClaim is one debounce claim this cycle wrote.
-type suppressClaim struct{ key, state string }
-
-// releaseClaims drops suppression claims (used when the scan enqueue fails so a
-// later cycle can retry the same targets).
-func (s *Service) releaseClaims(ctx context.Context, claimed []suppressClaim) {
-	for _, c := range claimed {
-		if rerr := s.suppress.Release(ctx, c.key, c.state); rerr != nil {
-			slog.WarnContext(ctx, "autoscan: release claim failed", "component", "autoscan", "key", c.key, "err", rerr)
-		}
-	}
 }

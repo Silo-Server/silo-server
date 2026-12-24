@@ -116,8 +116,42 @@ func (h *SectionHandler) GetProfileSectionBaseline(ctx context.Context, userID i
 		return ProfileSectionBaseline{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve section access")
 	}
 
-	tokenFilter := allowedLibrariesFilter(ctx, accessFilter)
+	return profileSectionBaselineOf(storedAll, active, accessFilter, allowedLibrariesFilter(ctx, accessFilter)), nil
+}
 
+// GetAccountProfileSectionBaseline is GetProfileSectionBaseline for a profile
+// of any account, under viewer, that profile's own resolved scope, rather than
+// the caller's: the administrator reads the baseline the profile would read.
+// It answers 404 not_found when the profile does not belong to the account or
+// the library page is one the profile cannot open.
+func (h *SectionHandler) GetAccountProfileSectionBaseline(ctx context.Context, q SectionOverridesQuery, libraryID *int, viewer access.Scope) (ProfileSectionBaseline, error) {
+	if err := h.requireAccountProfile(ctx, q.UserID, q.ProfileID); err != nil {
+		return ProfileSectionBaseline{}, err
+	}
+	if q.Scope == adminSectionScopeLibrary {
+		if libraryID == nil {
+			return ProfileSectionBaseline{}, apiError(http.StatusBadRequest, "bad_request", "Library ID is required")
+		}
+		if !scopeCanAccessLibrary(viewer, *libraryID) {
+			return ProfileSectionBaseline{}, apiError(http.StatusNotFound, "not_found", "Library not found")
+		}
+		if err := requireEnabledLibrary(ctx, h.FolderRepo, *libraryID); err != nil {
+			return ProfileSectionBaseline{}, err
+		}
+	}
+
+	storedAll, active, err := h.pageAdminSections(ctx, q.Scope, libraryID)
+	if err != nil {
+		return ProfileSectionBaseline{}, err
+	}
+	accessFilter := baselineAccessFilterOf(viewer)
+	return profileSectionBaselineOf(storedAll, active, accessFilter, allowedLibrariesFilterOf(accessFilter, viewer.HiddenLibraryIDs)), nil
+}
+
+// profileSectionBaselineOf builds a page's baseline from its stored and
+// active admin sections: the visible rows under accessFilter, and the token
+// ids of the rows tokenFilter allows.
+func profileSectionBaselineOf(storedAll, active []*sections.PageSection, accessFilter, tokenFilter catalog.AccessFilter) ProfileSectionBaseline {
 	resolved := sections.Resolve(active, nil)
 	visible := filterResolvedSectionsByAccess(resolved, accessFilter)
 	if visible == nil {
@@ -127,7 +161,7 @@ func (h *SectionHandler) GetProfileSectionBaseline(ctx context.Context, userID i
 	return ProfileSectionBaseline{
 		SectionIDs:      uniqueSectionIDs(allowedPageSections(storedAll, tokenFilter), allowedPageSections(active, tokenFilter)),
 		VisibleSections: visible,
-	}, nil
+	}
 }
 
 // allowedLibrariesFilter is filter widened back to every library the profile
@@ -137,9 +171,16 @@ func (h *SectionHandler) GetProfileSectionBaseline(ctx context.Context, userID i
 // libraries arrive as DisabledLibraryIDs; a restricted one's were taken out
 // of AllowedLibraryIDs and kept in the scope's HiddenLibraryIDs.
 func allowedLibrariesFilter(ctx context.Context, filter catalog.AccessFilter) catalog.AccessFilter {
+	scope, _ := access.GetScope(ctx)
+	return allowedLibrariesFilterOf(filter, scope.HiddenLibraryIDs)
+}
+
+// allowedLibrariesFilterOf is allowedLibrariesFilter with the scope's hidden
+// libraries passed in.
+func allowedLibrariesFilterOf(filter catalog.AccessFilter, hidden []int) catalog.AccessFilter {
 	filter.DisabledLibraryIDs = nil
-	if scope, ok := access.GetScope(ctx); ok && filter.AllowedLibraryIDs != nil && len(scope.HiddenLibraryIDs) > 0 {
-		filter.AllowedLibraryIDs = append(slices.Clone(filter.AllowedLibraryIDs), scope.HiddenLibraryIDs...)
+	if filter.AllowedLibraryIDs != nil && len(hidden) > 0 {
+		filter.AllowedLibraryIDs = append(slices.Clone(filter.AllowedLibraryIDs), hidden...)
 	}
 	return filter
 }
@@ -158,14 +199,20 @@ func allowedPageSections(rows []*sections.PageSection, filter catalog.AccessFilt
 
 func (h *SectionHandler) sectionBaselineAccessFilter(ctx context.Context, userID int) (catalog.AccessFilter, error) {
 	if scope, ok := access.GetScope(ctx); ok {
-		return catalog.AccessFilter{
-			AllowedLibraryIDs:  scope.AllowedLibraryIDs,
-			DisabledLibraryIDs: scope.DisabledLibraryIDs,
-			MaturityLimits:     scope.MaturityLimits,
-			MaxPlaybackQuality: scope.MaxPlaybackQuality,
-		}, nil
+		return baselineAccessFilterOf(scope), nil
 	}
 	return h.accountAccessFilter(ctx, userID)
+}
+
+// baselineAccessFilterOf is the access a page's baseline applies for a
+// viewer scope: its libraries and limits, with no identity.
+func baselineAccessFilterOf(scope access.Scope) catalog.AccessFilter {
+	return catalog.AccessFilter{
+		AllowedLibraryIDs:  scope.AllowedLibraryIDs,
+		DisabledLibraryIDs: scope.DisabledLibraryIDs,
+		MaturityLimits:     scope.MaturityLimits,
+		MaxPlaybackQuality: scope.MaxPlaybackQuality,
+	}
 }
 
 // accountAccessFilter is the library access of the account's own policy, with

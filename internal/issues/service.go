@@ -458,9 +458,13 @@ func (s *Service) AdminList(ctx context.Context, f AdminFilter) ([]Issue, error)
 // AdminCounts returns the queue's count per status.
 func (s *Service) AdminCounts(ctx context.Context) (Counts, error) { return s.store.counts(ctx) }
 
-// AdminGet returns an issue with its reports and full timeline.
+// AdminGet returns an issue with its files, reports and full timeline.
 func (s *Service) AdminGet(ctx context.Context, id string) (IssueDetail, error) {
-	it, err := s.store.Issue(ctx, id)
+	it, err := s.store.adminIssue(ctx, id)
+	if err != nil {
+		return IssueDetail{}, err
+	}
+	files, folderPaths, err := s.store.issueFiles(ctx, it)
 	if err != nil {
 		return IssueDetail{}, err
 	}
@@ -472,7 +476,7 @@ func (s *Service) AdminGet(ctx context.Context, id string) (IssueDetail, error) 
 	if err != nil {
 		return IssueDetail{}, err
 	}
-	return IssueDetail{Issue: it, Reports: reports, Activity: activity}, nil
+	return IssueDetail{Issue: it, Files: files, FolderPaths: folderPaths, Reports: reports, Activity: activity}, nil
 }
 
 // AdminUpdate changes an issue's status (and note) after guard approves the

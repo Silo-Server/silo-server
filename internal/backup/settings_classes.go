@@ -40,7 +40,7 @@ const (
 var serverSpecificSettings = append(strings.Fields(`
 	server.identity_id server.public_url server.local_url server.web_media_url
 	database. redis. userdb. storage. artwork. s3. backup. setup.
-	auth.jwt_secret audiobooks.abs.jwt_secret
+	auth.jwt_secret auth.stream_signing_keys audiobooks.abs.jwt_secret
 	ratelimit.
 	catalog.search.provider catalog.search.meilisearch.url catalog.search.meilisearch.api_key
 	catalog.search.meilisearch.index
@@ -84,6 +84,7 @@ const (
 var restoredFlagSettings = map[string]string{
 	"allow_4k_transcode":                                   whyCapacity,
 	"catalog.scope_versions_to_library":                    "presentation",
+	"catalog.show_unavailable_episodes":                    "presentation",
 	"catalog.search.meilisearch.binary_quantized":          "search index tuning",
 	"download.local_transcode_fallback":                    "how a permitted download is prepared",
 	"enable_transcode_throttle":                            whyCapacity,
@@ -93,6 +94,7 @@ var restoredFlagSettings = map[string]string{
 	"matcher.enable_tv_series_group_queue":                 "local matching",
 	"matcher.enable_tv_series_root_queue":                  "local matching",
 	"metadata.cache_images":                                "local caching",
+	"metadata.localized_titles":                            "presentation",
 	"notifications.discord.allow_per_episode":              "message granularity on a channel its own switch gates",
 	"notifications.email.allow_per_episode":                "message granularity on a channel its own switch gates",
 	"notifications.server_channels.mention_requesters":     "message content on channels their own switch gates",

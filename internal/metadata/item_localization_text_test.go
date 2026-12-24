@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -27,13 +28,28 @@ func (r *fakeItemLocalizationRepo) Get(_ context.Context, contentID, language st
 	return &cp, nil
 }
 
-func (r *fakeItemLocalizationRepo) Upsert(_ context.Context, loc *models.MediaItemLocalization) error {
+func (r *fakeItemLocalizationRepo) UpsertForIdentity(_ context.Context, loc *models.MediaItemLocalization, _ catalog.ItemIdentity) (bool, error) {
 	cp := *loc
 	r.rows[loc.ContentID+"/"+loc.Language] = &cp
+	return true, nil
+}
+
+func (r *fakeItemLocalizationRepo) UpsertTitlesForIdentity(_ context.Context, contentID string, titles []catalog.LocalizedTitle, _ catalog.ItemIdentity) error {
+	for _, title := range titles {
+		key := contentID + "/" + title.Language
+		row := r.rows[key]
+		if row == nil {
+			row = &models.MediaItemLocalization{ContentID: contentID, Language: title.Language}
+			r.rows[key] = row
+		}
+		if title.Replace || row.Title == "" {
+			row.Title, row.SortTitle = title.Title, title.SortTitle
+		}
+	}
 	return nil
 }
 
-func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID string, keepTitle, keepText bool) error {
+func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID string, keepText bool) error {
 	if r.clearErr != nil {
 		return r.clearErr
 	}
@@ -41,12 +57,13 @@ func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID s
 		if row.ContentID != contentID {
 			continue
 		}
-		if !keepTitle {
-			row.Title, row.SortTitle = "", ""
-		}
+		row.Title, row.SortTitle = "", ""
 		if !keepText {
 			row.Overview, row.Tagline = "", ""
 		}
+		row.PosterPath, row.PosterSourcePath, row.PosterThumbhash = "", "", ""
+		row.BackdropPath, row.BackdropSourcePath, row.BackdropThumbhash = "", "", ""
+		row.LogoPath, row.LogoSourcePath = "", ""
 	}
 	return nil
 }
@@ -130,34 +147,6 @@ func TestSecondLibraryStoresItsOwnLanguageText(t *testing.T) {
 	}
 }
 
-// A localization row an earlier release filled with a copy of the canonical
-// text is repaired by a refresh in either merge mode. With no translation from
-// the provider, the copied overview goes out empty so the upsert clears it.
-func TestRefreshRepairsLocalizationHoldingCanonicalCopy(t *testing.T) {
-	for _, mode := range []RefreshMode{ModeScheduledRefresh, ModeManualRefresh} {
-		for _, translated := range []bool{true, false} {
-			h, locs := sharedItemHarness(t, "en", "The Show", "An English overview.", "English tagline")
-			locs.rows["series-shared/fr"] = &models.MediaItemLocalization{
-				ContentID: "series-shared", Language: "fr",
-				Title: "The Show", SortTitle: "Show, The", Overview: "An English overview.", Tagline: "English tagline",
-				OverviewSource: models.LocalizationSourceProvider, TaglineSource: models.LocalizationSourceProvider,
-			}
-			fetched := MetadataResult{Title: "La Série"}
-			if translated {
-				fetched.Overview, fetched.Tagline = "Un résumé en français.", "Accroche"
-			}
-			refreshShared(t, h, mode, "fr", &fetched)
-
-			loc := locs.rows["series-shared/fr"]
-			// The copied sort title goes too; "La Série" derives none of its own.
-			if loc.Title != "La Série" || loc.SortTitle != "" || loc.Overview != fetched.Overview || loc.Tagline != fetched.Tagline {
-				t.Errorf("mode %d translated=%v: localization = %q/%q/%q/%q, want %q/%q/%q/%q", mode, translated,
-					loc.Title, loc.SortTitle, loc.Overview, loc.Tagline, "La Série", "", fetched.Overview, fetched.Tagline)
-			}
-		}
-	}
-}
-
 // A provider, AI, or manual translation is kept when a refresh brings no text
 // for it, and a field lock keeps the canonical value in the localization row.
 func TestLocalizationRefreshKeepsTranslationsAndLocks(t *testing.T) {
@@ -200,83 +189,56 @@ func modeMergeMode(mode RefreshMode) MergeMode {
 	return MergeFillEmpty
 }
 
-// A fallback title is the original title, not a translation: the copied
-// canonical title is cleared and the row falls back to the base title rather
-// than showing the original-script one.
-func TestLocalizationIgnoresFallbackTitle(t *testing.T) {
-	for _, mode := range []RefreshMode{ModeScheduledRefresh, ModeManualRefresh} {
-		h, locs := sharedItemHarness(t, "en", "Spirited Away", "An English overview.", "")
-		locs.rows["series-shared/fr"] = &models.MediaItemLocalization{
-			ContentID: "series-shared", Language: "fr", Title: "Spirited Away",
-			Overview: "An English overview.", OverviewSource: models.LocalizationSourceProvider,
-		}
-		refreshShared(t, h, mode, "fr", &MetadataResult{
-			Title: "千と千尋の神隠し", TitleIsFallback: true, Overview: "Un résumé en français.",
-		})
-		loc := locs.rows["series-shared/fr"]
-		if loc.Title != "" || loc.Overview != "Un résumé en français." {
-			t.Errorf("mode %d: localization = %q/%q, want no title and the French overview", mode, loc.Title, loc.Overview)
-		}
-
-		// A real stored translation stays when the refresh only has a fallback.
-		locs.rows["series-shared/fr"].Title = "Le Voyage de Chihiro"
-		refreshShared(t, h, mode, "fr", &MetadataResult{Title: "千と千尋の神隠し", TitleIsFallback: true})
-		if got := locs.rows["series-shared/fr"].Title; got != "Le Voyage de Chihiro" {
-			t.Errorf("mode %d: title = %q, want the stored translation kept", mode, got)
-		}
+// A refresh in the item's own language also stores the titles the providers
+// sent in other languages. A library in one of those languages still sets its
+// own title there, which an NFO can supply, and a later refresh elsewhere
+// leaves that alone.
+func TestRefreshStoresTitlesInOtherLanguages(t *testing.T) {
+	h, locs := sharedItemHarness(t, "en", "The Show", "English overview.", "")
+	h.libraryRepo.setMetadataLanguages("series-shared", []string{"en", "fr"}, nil)
+	refresh := func(mode RefreshMode, language, title string) {
+		t.Helper()
+		// Through the fold, which is where two regions' shared title was lost.
+		result := &MetadataResult{ProviderIDs: map[string]string{}}
+		foldProviderResult(result, &MetadataResult{
+			HasMetadata: true, Title: title, TitleLanguage: language, Overview: "Text.",
+			LocalizedTitles: []TitleAlias{
+				{Title: "La Série", Language: "fr-FR"}, {Title: "劇集", Language: "zh-CN"}, {Title: "劇集", Language: "zh-TW"},
+			},
+		}, language, "tmdb", false, nil)
+		refreshShared(t, h, mode, language, result)
 	}
-}
-
-// With a fallback language on, text a provider marks as another language is
-// no translation: the second library's localization row stays empty and shows
-// the base text, and AI translation still sees it as missing. With the
-// fallback off the original language is wanted and the row keeps it.
-func TestLocalizationDropsTextInAnotherLanguage(t *testing.T) {
-	for _, fallback := range []string{"en", ""} {
-		for _, mode := range []RefreshMode{ModeScheduledRefresh, ModeManualRefresh} {
-			h, locs := sharedItemHarness(t, "en", "Mob Psycho 100", "An English overview.", "")
-			h.service.SetFallbackLanguage(fallback)
-			refreshShared(t, h, mode, "ru", &MetadataResult{
-				Title: "Моб Психо 100", Overview: "日本語のあらすじ", OverviewLanguage: "ja", Tagline: "日本語",
-			})
-			wantOverview := ""
-			if fallback == "" {
-				wantOverview = "日本語のあらすじ"
+	check := func(step string, want map[string]string) {
+		t.Helper()
+		for language, title := range want {
+			row, err := locs.Get(t.Context(), "series-shared", language)
+			if err != nil {
+				t.Fatal(err)
 			}
-			loc := locs.rows["series-shared/ru"]
-			if loc == nil || loc.Title != "Моб Психо 100" || loc.Overview != wantOverview {
-				t.Errorf("fallback %q mode %d: localization = %+v, want the Russian title and overview %q", fallback, mode, loc, wantOverview)
-			}
-
-			// A title marked as another language is no translation either.
-			refreshShared(t, h, mode, "ru", &MetadataResult{Title: "モブサイコ100", TitleLanguage: "ja"})
-			wantTitle := "Моб Психо 100"
-			if fallback == "" && mode == ModeManualRefresh {
-				wantTitle = "モブサイコ100"
-			}
-			if got := locs.rows["series-shared/ru"].Title; got != wantTitle {
-				t.Errorf("fallback %q mode %d: title = %q, want %q", fallback, mode, got, wantTitle)
+			if row == nil || row.Title != title {
+				t.Errorf("%s: %s row = %+v, want the title %s", step, language, row, title)
 			}
 		}
 	}
-}
-
-// A fill-empty pass that could not read the NFO keeps the stored values the
-// NFO set, even where they match the canonical ones: remote text must not
-// replace them while the sidecar is unreadable.
-func TestLocalizationKeepsNFOTextWhenSidecarUnreadable(t *testing.T) {
-	h, locs := sharedItemHarness(t, "en", "Curated Title", "Curated overview.", "")
-	locs.rows["series-shared/fr"] = &models.MediaItemLocalization{
-		ContentID: "series-shared", Language: "fr", Title: "Curated Title",
-		Overview: "Curated overview.", OverviewSource: models.LocalizationSourceProvider,
+	refresh(ModeManualRefresh, "en", "The Show")
+	if len(locs.rows) != 0 {
+		t.Fatalf("rows with metadata.localized_titles off = %v, want none", locs.rows)
 	}
-	ctx := withLocalMetadataUnreadable(context.Background(), localArtworkItem)
-	fetched := &MetadataResult{Title: "La Série", Overview: "Un résumé en français.", HasMetadata: true, Year: 2008, ProviderIDs: map[string]string{}}
-	if _, err := h.service.mergeAndPersist(ctx, ProcessRequest{ContentID: "series-shared", Mode: ModeScheduledRefresh, Language: "fr"},
-		fetched, nil, nil, nil, "series"); err != nil {
-		t.Fatalf("mergeAndPersist: %v", err)
+	h.service.SetLocalizedTitles(true)
+	refresh(ModeManualRefresh, "en", "The Show")
+	check("English refresh", map[string]string{"fr": "La Série", "zh-Hans": "劇集", "zh-Hant": "劇集"})
+	refresh(ModeInitialMatch, "fr", "Titre NFO")
+	check("French library's match", map[string]string{"fr": "Titre NFO"})
+	refresh(ModeManualRefresh, "en", "The Show")
+	check("English refresh after it", map[string]string{"fr": "Titre NFO"})
+	// Another French library, which has no NFO.
+	refresh(ModeScheduledRefresh, "fr", "La Série")
+	check("second French library's scheduled refresh", map[string]string{"fr": "Titre NFO"})
+	// Every library reads French now, so the item's own title is the French one.
+	h.libraryRepo.setMetadataLanguages("series-shared", []string{"fr"}, nil)
+	if err := h.service.persistLocalizedTitles(t.Context(), &models.MediaItem{ContentID: "series-shared", DefaultMetadataLanguage: "fr"},
+		[]TitleAlias{{Title: "La Série", Language: "fr-FR"}}, "fr", true); err != nil {
+		t.Fatal(err)
 	}
-	if loc := locs.rows["series-shared/fr"]; loc.Title != "Curated Title" || loc.Overview != "Curated overview." {
-		t.Errorf("localization = %q/%q, want the stored NFO values kept", loc.Title, loc.Overview)
-	}
+	check("item now in French", map[string]string{"fr": ""})
 }

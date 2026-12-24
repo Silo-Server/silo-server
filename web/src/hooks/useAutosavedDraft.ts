@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-type Save<T> = (next: T) => Promise<unknown>;
+type SavePatch<T> = (patch: Partial<T>, next: T) => Promise<T>;
 
 interface Machine<T> {
   /** Shares this machine with a later editor for the same value while it saves. */
@@ -11,7 +11,7 @@ interface Machine<T> {
   sending: Partial<T> | null;
   /** Edits made while a save was in flight, merged, with the save to send them. */
   queued: Partial<T> | null;
-  queuedSave: Save<T> | null;
+  queuedSave: SavePatch<T> | null;
   /** Shows the machine's state in the editor mounted on it, if any. */
   publish: ((m: Machine<T>) => void) | null;
   /** A clear of the stored value waiting for the request in flight (clear). */
@@ -48,12 +48,12 @@ function run<T>(m: Machine<T>, sending: Partial<T>, request: () => Promise<void>
 }
 
 /** Send one patch, built on the last acknowledged value. */
-function send<T>(m: Machine<T>, patch: Partial<T>, save: Save<T>) {
+function send<T>(m: Machine<T>, patch: Partial<T>, save: SavePatch<T>) {
   const next = { ...m.confirmed, ...patch };
   run(m, patch, () =>
-    save(next).then(
-      () => {
-        m.confirmed = next;
+    save(patch, next).then(
+      (confirmed) => {
+        m.confirmed = confirmed;
       },
       () => undefined,
     ),
@@ -120,8 +120,9 @@ export function useAutosavedDraft<T extends object>(initial: T, key?: string) {
     };
   }, [publish]);
 
-  const edit = useCallback(
-    (patch: Partial<T>, save: Save<T>) => {
+  /** Save only the edited fields and confirm the value the caller resolved. */
+  const editPatch = useCallback(
+    (patch: Partial<T>, save: SavePatch<T>) => {
       const m = machine.current;
       if (m.sending) {
         m.queued = { ...m.queued, ...patch };
@@ -132,6 +133,15 @@ export function useAutosavedDraft<T extends object>(initial: T, key?: string) {
       publish(m);
     },
     [publish],
+  );
+
+  const edit = useCallback(
+    (patch: Partial<T>, save: (next: T) => Promise<unknown>) =>
+      editPatch(patch, async (_patch, next) => {
+        await save(next);
+        return next;
+      }),
+    [editPatch],
   );
 
   /** Start from a freshly read server value; pending edits stay on top of it. */
@@ -193,5 +203,5 @@ export function useAutosavedDraft<T extends object>(initial: T, key?: string) {
     [publish],
   );
 
-  return { value: view.value, saving: view.saving, edit, reset, discardQueued, clear };
+  return { value: view.value, saving: view.saving, edit, editPatch, reset, discardQueued, clear };
 }

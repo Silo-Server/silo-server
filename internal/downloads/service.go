@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -1341,7 +1342,7 @@ func (s *Service) ResolveDirectFile(ctx context.Context, userID, fileID int, for
 		}
 		return nil, err
 	}
-	return &FileTarget{Path: file.FilePath, MediaFileID: file.ID, ProxyEligible: proxyDeliveryAllowed(cfg)}, nil
+	return &FileTarget{Path: file.FilePath, MediaFileID: file.ID, ProxyEligible: s.proxyDeliveryAllowed(cfg)}, nil
 }
 
 // ServeFile serves a download's file. Managed entries (device header present)
@@ -1510,7 +1511,7 @@ func (s *Service) ResolveManagedFile(ctx context.Context, userID int, profileID,
 	if err := s.itemAccess.EnsureAccessible(ctx, dl.ContentID, filter); err != nil {
 		return nil, err
 	}
-	proxyEligible := proxyDeliveryAllowed(cfg)
+	proxyEligible := s.proxyDeliveryAllowed(cfg)
 	target, err := s.resolveDownloadBytesTarget(ctx, dl, filter, proxyEligible, proxyEligible)
 	if err != nil {
 		return nil, err
@@ -1754,11 +1755,16 @@ func (s *Service) resolveDownloadBytesTarget(ctx context.Context, dl *Download, 
 	return &FileTarget{Path: file.FilePath, DownloadID: dl.ID, MediaFileID: file.ID, ProxyEligible: sourceProxyEligible}, nil
 }
 
-// Capped transfers remain on the API egress path until proxy capability
-// negotiation can prove every selected worker shares the cluster byte budget.
-// This preserves correctness during rolling upgrades with older workers.
-func proxyDeliveryAllowed(cfg config.DownloadConfig) bool {
-	return cfg.ServerBandwidthBPS <= 0 && cfg.UserBandwidthBPS <= 0
+// proxyDeliveryAllowed reports whether a download may go through a proxy. An
+// uncapped one always may. A capped one may only when the caps are a shared
+// budget that every proxy leases its bytes from (self/proxy/download-budget,
+// which needs Redis); without one each proxy would pace by its own copy of
+// the caps, so capped transfers stay on this server, which enforces them.
+func (s *Service) proxyDeliveryAllowed(cfg config.DownloadConfig) bool {
+	if cfg.ServerBandwidthBPS <= 0 && cfg.UserBandwidthBPS <= 0 {
+		return true
+	}
+	return s.bandwidth.Shared()
 }
 
 // serveLocalFile serves the file at path, saved as name (the file's own name
@@ -1778,12 +1784,24 @@ func (s *Service) serveLocalFile(ctx context.Context, w http.ResponseWriter, r *
 		return fmt.Errorf("stat file: %w", err)
 	}
 
+	etag, err := serveEntityTag(ctx, f, stat)
+	if err != nil {
+		// A file whose tag cannot be computed is still served: only the
+		// validator is lost. The structured log never carries the media path.
+		cause := err
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+			cause = pathErr.Err
+		}
+		slog.WarnContext(ctx, "download entity tag failed", "component", "downloads", "error", cause)
+		etag = ""
+	}
+
 	if name == "" {
 		name = path
 	}
 	w.Header().Set("Content-Disposition", attachmentDisposition(name))
 	w.Header().Set("Content-Type", playback.MimeFromExtension(path))
-	if etag := serveEntityTag(ctx, f, stat); etag != "" {
+	if etag != "" {
 		w.Header().Set("ETag", etag)
 	}
 

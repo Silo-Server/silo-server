@@ -32,7 +32,8 @@ import (
 	"time"
 
 	"github.com/oklog/ulid/v2"
-	"github.com/zishang520/socket.io/v2/socket"
+	"github.com/zishang520/socket.io/servers/socket/v3"
+	"github.com/zishang520/socket.io/v3/pkg/types"
 
 	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
@@ -136,6 +137,11 @@ type client struct {
 	sock      *socket.Socket
 	principal *abs.SocketPrincipal // nil until the socket authenticates
 	closing   bool                 // set under s.mu once recheck claims disconnect
+	// sendMu orders this client's signed-in sends against claimDisconnect: a
+	// send holds it from its check through its Emit, and claimDisconnect sets
+	// closing while holding it. Lock order: sendMu, then Server.mu. Nothing
+	// else is held across a send, and onDisconnect never takes it.
+	sendMu    sync.Mutex
 	clientIP  string
 	peerAddr  string
 	userAgent string
@@ -178,8 +184,23 @@ func New(backend Backend, opts Options) *Server {
 	if maxUnauth <= 0 {
 		maxUnauth = defaultMaxUnauthenticated
 	}
+	// Audiobookshelf clients open the socket from web views on other origins
+	// (http://localhost on Android, capacitor://localhost on iOS), and the
+	// real Audiobookshelf server allows every origin. Sign-in is a token in
+	// an "auth" event, never a cookie, so a page on another origin gains
+	// nothing it could not do with the token alone. The methods and headers
+	// are listed because an unset header list makes the polling preflight
+	// grant whatever the page asks for, including forwarding headers such as
+	// X-Forwarded-For that the native API refuses on purpose; polling needs
+	// only GET and POST with Content-Type and Authorization.
+	ioOpts := socket.DefaultServerOptions()
+	ioOpts.SetCors(&types.Cors{
+		Origin:         "*",
+		Methods:        []string{http.MethodGet, http.MethodPost},
+		AllowedHeaders: []string{"Content-Type", "Authorization"},
+	})
 	s := &Server{
-		io:           socket.NewServer(nil, socket.DefaultServerOptions()),
+		io:           socket.NewServer(nil, ioOpts),
 		backend:      backend,
 		hub:          hub,
 		cancelScan:   opts.CancelLibraryScan,
@@ -420,7 +441,7 @@ func (s *Server) authenticate(sock *socket.Socket, token string) {
 	if p.Admin {
 		init["usersOnline"] = s.usersOnline()
 	}
-	_ = sock.Emit("init", init)
+	s.emitSignedIn(c, "init", init)
 }
 
 func (s *Server) onDisconnect(sock *socket.Socket) {
@@ -635,7 +656,7 @@ func (s *Server) dispatch(m *abs.SocketMessage) {
 	}
 	if len(m.Data) > 0 && len(m.ContentIDs) == 0 {
 		for _, rc := range recipients {
-			_ = rc.sock.Emit(m.Event, m.Data)
+			s.emitSignedIn(rc.c, m.Event, m.Data)
 		}
 		return
 	}
@@ -720,15 +741,36 @@ func (s *Server) deliverBuilt(m *abs.SocketMessage) {
 			continue
 		}
 		for _, rc := range sockets {
-			_ = rc.sock.Emit(m.Event, payload)
+			s.emitSignedIn(rc.c, m.Event, payload)
 		}
 	}
 }
 
-// recipient is an authenticated socket and the user it acts as.
+// recipient is an authenticated client and the user it acts as.
 type recipient struct {
-	sock *socket.Socket
-	p    *abs.SocketPrincipal
+	c *client
+	p *abs.SocketPrincipal
+}
+
+// emitSignedIn sends an event to c only while c is still the registered,
+// signed-in client of its socket and has not been claimed for disconnect.
+// A namespace disconnect (Disconnect(false)) leaves the engine connection
+// open, so the library would still write an event emitted after it; the
+// payload of a built event may be computed across the disconnect, so each
+// send checks again here. c.sendMu holds off claimDisconnect from the check
+// through the Emit, so the event is queued before the revoked client's
+// auth_failed and DISCONNECT, never after. s.mu is not held across the Emit:
+// the Emit can close the transport inline and reach onDisconnect.
+func (s *Server) emitSignedIn(c *client, event string, args ...any) {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	s.mu.Lock()
+	ok := s.clients[c.sock.Id()] == c && c.principal != nil && !c.closing
+	s.mu.Unlock()
+	if !ok {
+		return
+	}
+	_ = c.sock.Emit(event, args...)
 }
 
 // recipients returns this server's authenticated sockets the audience names.
@@ -758,7 +800,7 @@ func (s *Server) recipients(to abs.SocketAudience) []recipient {
 		default:
 			continue
 		}
-		out = append(out, recipient{sock: c.sock, p: p})
+		out = append(out, recipient{c: c, p: p})
 	}
 	return out
 }

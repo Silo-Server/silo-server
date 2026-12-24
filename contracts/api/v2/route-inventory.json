@@ -38,7 +38,7 @@
       "id": "api",
       "entrypoint": "internal/api.NewRouter",
       "description": "Main Silo API listener: the /api/v2 handler, the retained /api/v1 probes and tombstone, and the routes mounted beside them.",
-      "route_count": 92
+      "route_count": 99
     },
     {
       "id": "api_v2",
@@ -50,18 +50,18 @@
       "id": "proxy",
       "entrypoint": "internal/proxy.(*Server).Handler",
       "description": "Proxy node listener: media relay, node control, and its own health/metrics probes.",
-      "route_count": 32
+      "route_count": 28
     },
     {
       "id": "transcode_node",
       "entrypoint": "internal/transcodenode.(*Server).Handler",
       "description": "Transcode node listener: transcode/remux session control, artifacts, and probes.",
-      "route_count": 24
+      "route_count": 25
     }
   ],
   "totals": {
-    "routes": 278,
-    "conditional_routes": 10,
+    "routes": 282,
+    "conditional_routes": 17,
     "streaming_routes": 27,
     "websocket_routes": 0
   },
@@ -74,7 +74,7 @@
       "id": 1,
       "middleware": [
         "clientip.Middleware(s.clientIP) [when s.clientIP != nil]",
-        "netaccess.Middleware(s.ingressTokens) [when s.ingressTokens != nil]",
+        "netaccess.Middleware(netaccess.NewRegistry())",
         "cors.Handler(cors.Options{ AllowedOrigins: []string{\"*\"}, AllowedMethods: []string{\"GET\", \"HEAD\", \"OPTIONS\"}, AllowedHeaders: []string{ \"Accept\", \"Authorization\", \"Content-Type\", proxyRangeHeader, \"X-Silo-Device-Name\", \"X-Silo-Device-Platform\", \"X-Silo-Client-Family\", \"X-Profile-Token\", \"X-Silo-Device-Id\", \"X-Silo-Client\", \"X-Silo-Client-Version\", \"X-Profile-Id\", \"X-Silo-Client-Build\", \"X-Silo-Client-Channel\", \"If-Match\", \"If-Modified-Since\", \"If-None-Match\", \"If-Range\", \"If-Unmodified-Since\", }, ExposedHeaders: []string{ \"Accept-Ranges\", \"Content-Encoding\", \"Content-Length\", \"Content-Range\", \"ETag\", \"Last-Modified\", \"Retry-After\", }, MaxAge: 86400, })"
       ]
     },
@@ -82,69 +82,40 @@
       "id": 2,
       "middleware": [
         "clientip.Middleware(s.clientIP) [when s.clientIP != nil]",
-        "netaccess.Middleware(s.ingressTokens) [when s.ingressTokens != nil]",
+        "netaccess.Middleware(netaccess.NewRegistry())",
         "cors.Handler(cors.Options{ AllowedOrigins: []string{\"*\"}, AllowedMethods: []string{\"GET\", \"HEAD\", \"OPTIONS\"}, AllowedHeaders: []string{ \"Accept\", \"Authorization\", \"Content-Type\", proxyRangeHeader, \"X-Silo-Device-Name\", \"X-Silo-Device-Platform\", \"X-Silo-Client-Family\", \"X-Profile-Token\", \"X-Silo-Device-Id\", \"X-Silo-Client\", \"X-Silo-Client-Version\", \"X-Profile-Id\", \"X-Silo-Client-Build\", \"X-Silo-Client-Channel\", \"If-Match\", \"If-Modified-Since\", \"If-None-Match\", \"If-Range\", \"If-Unmodified-Since\", }, ExposedHeaders: []string{ \"Accept-Ranges\", \"Content-Encoding\", \"Content-Length\", \"Content-Range\", \"ETag\", \"Last-Modified\", \"Retry-After\", }, MaxAge: 86400, })",
-        "s.meterEgress"
+        "s.meterEgress",
+        "httpstream.CompressWithExclusions(skipProxyMediaCompression, playback.KeepSubtitleLength, proxyCompressibleTypes...)"
       ]
     },
     {
       "id": 3,
       "middleware": [
         "clientip.Middleware(s.clientIP) [when s.clientIP != nil]",
-        "netaccess.Middleware(s.ingressTokens) [when s.ingressTokens != nil]",
+        "netaccess.Middleware(netaccess.NewRegistry())",
         "cors.Handler(cors.Options{ AllowedOrigins: []string{\"*\"}, AllowedMethods: []string{\"GET\", \"HEAD\", \"OPTIONS\"}, AllowedHeaders: []string{ \"Accept\", \"Authorization\", \"Content-Type\", proxyRangeHeader, \"X-Silo-Device-Name\", \"X-Silo-Device-Platform\", \"X-Silo-Client-Family\", \"X-Profile-Token\", \"X-Silo-Device-Id\", \"X-Silo-Client\", \"X-Silo-Client-Version\", \"X-Profile-Id\", \"X-Silo-Client-Build\", \"X-Silo-Client-Channel\", \"If-Match\", \"If-Modified-Since\", \"If-None-Match\", \"If-Range\", \"If-Unmodified-Since\", }, ExposedHeaders: []string{ \"Accept-Ranges\", \"Content-Encoding\", \"Content-Length\", \"Content-Range\", \"ETag\", \"Last-Modified\", \"Retry-After\", }, MaxAge: 86400, })",
-        "s.requireBearer"
+        "s.requireBearer",
+        "httpstream.CompressExcept(nil)"
       ]
     },
     {
       "id": 4,
       "middleware": [
-        "httpstream.NoSniff",
-        "apimw.RequestID",
-        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
-        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
-        "apimw.RequestLogger(deps.NodeID)",
-        "middleware.Recoverer",
-        "apimw.Metrics",
-        "httpstream.CompressWithExclusions(skipNativeMediaCompression, apiv2.IdentityEncoded)",
-        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
-        "apimw.Recoverer",
-        "apimw.ProvideActingAdmin(actingAdmin)"
+        "httpstream.CompressExcept(skipTranscodeNodeMediaCompression)"
       ]
     },
     {
       "id": 5,
       "middleware": [
-        "httpstream.NoSniff",
-        "apimw.RequestID",
-        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
-        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
-        "apimw.RequestLogger(deps.NodeID)",
-        "middleware.Recoverer",
-        "apimw.Metrics",
-        "httpstream.CompressWithExclusions(skipNativeMediaCompression, apiv2.IdentityEncoded)",
-        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
-        "apimw.Recoverer",
-        "apimw.ProvideActingAdmin(actingAdmin)",
-        "nodecontrol.RequireNode(deps.NodeKeyRegistry)"
+        "httpstream.CompressExcept(skipTranscodeNodeMediaCompression)",
+        "s.requireBearer"
       ]
     },
     {
       "id": 6,
       "middleware": [
-        "httpstream.NoSniff",
-        "apimw.RequestID",
-        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
-        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
-        "apimw.RequestLogger(deps.NodeID)",
-        "middleware.Recoverer",
-        "apimw.Metrics",
-        "httpstream.CompressWithExclusions(skipNativeMediaCompression, apiv2.IdentityEncoded)",
-        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
-        "apimw.Recoverer",
-        "apimw.ProvideActingAdmin(actingAdmin)",
-        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
-        "nodeControl.LimitNode"
+        "httpstream.CompressExcept(skipTranscodeNodeMediaCompression)",
+        "s.requireBearerOrRelayPermit"
       ]
     },
     {
@@ -157,12 +128,11 @@
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
         "apimw.Metrics",
-        "httpstream.CompressWithExclusions(skipNativeMediaCompression, apiv2.IdentityEncoded)",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
         "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
         "apimw.Recoverer",
-        "apimw.ProvideActingAdmin(actingAdmin)",
-        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
-        "nodeControl.LimitNodePlayback"
+        "apimw.ProvideActingAdmin(actingAdmin)"
       ]
     },
     {
@@ -175,8 +145,28 @@
         "apimw.RequestLogger(deps.NodeID)",
         "middleware.Recoverer",
         "apimw.Metrics",
-        "httpstream.CompressWithExclusions(skipNativeMediaCompression, apiv2.IdentityEncoded)",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
         "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodeControl.LimitNode"
+      ]
+    },
+    {
+      "id": 9,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
         "apimw.Recoverer",
         "apimw.ProvideActingAdmin(actingAdmin)",
         "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
@@ -184,9 +174,182 @@
       ]
     },
     {
-      "id": 9,
+      "id": 10,
       "middleware": [
-        "s.requireBearer"
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy)",
+        "nodeControl.LimitNode"
+      ]
+    },
+    {
+      "id": 11,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy)",
+        "nodeControl.LimitNodePlayback"
+      ]
+    },
+    {
+      "id": 12,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy)",
+        "nodeControl.LimitProxyAuthorize"
+      ]
+    },
+    {
+      "id": 13,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy)",
+        "nodeControl.LimitProxyDownloadBudget"
+      ]
+    },
+    {
+      "id": 14,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy)",
+        "nodeControl.LimitProxySync"
+      ]
+    },
+    {
+      "id": 15,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)"
+      ]
+    },
+    {
+      "id": 16,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)",
+        "nodeControl.LimitNode"
+      ]
+    },
+    {
+      "id": 17,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)",
+        "nodeControl.LimitNodePlayback"
+      ]
+    },
+    {
+      "id": 18,
+      "middleware": [
+        "httpstream.NoSniff",
+        "apimw.RequestID",
+        "clientip.Middleware(deps.ClientIPResolver) [when deps.ClientIPResolver != nil]",
+        "netaccess.Middleware(deps.NetworkAccess.Registry) [when deps.NetworkAccess != nil]",
+        "apimw.RequestLogger(deps.NodeID)",
+        "middleware.Recoverer",
+        "apimw.Metrics",
+        "httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...)",
+        "activitylog.NewMiddleware(deps.ActivityLogWriter, deps.NodeID, deps.LogStreamHub) [when deps.ActivityLogWriter != nil]",
+        "profileedits.Middleware(deps.ProfileEditsWaker)",
+        "apimw.Recoverer",
+        "apimw.ProvideActingAdmin(actingAdmin)",
+        "nodecontrol.RequireNode(deps.NodeKeyRegistry)",
+        "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)",
+        "nodeControl.LimitNodeRegistration"
       ]
     }
   ],
@@ -3464,6 +3627,37 @@
     {
       "listener": "api",
       "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/address",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleAddress",
+      "handler_expr": "nodeControl.HandleAddress",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 18,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "rate_limited",
+        "transcode_node_only"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
       "method": "GET",
       "path": "/api/internal/nodes/self/config",
       "route_group": "/api/internal/nodes/self",
@@ -3471,7 +3665,7 @@
       "handler_expr": "nodeControl.HandleConfig",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 6,
+      "middleware_chain": 8,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3501,11 +3695,12 @@
       "handler_expr": "nodeControl.HandleHealthChanged",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 6,
+      "middleware_chain": 16,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3531,11 +3726,197 @@
       "handler_expr": "nodeControl.HandleLogs",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 6,
+      "middleware_chain": 8,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
         "rate_limited"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "GET",
+      "path": "/api/internal/nodes/self/pairing",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandlePairing",
+      "handler_expr": "nodeControl.HandlePairing",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 16,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "rate_limited",
+        "transcode_node_only"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/proxy/artifact-missing",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleProxyArtifactMissing",
+      "handler_expr": "nodeControl.HandleProxyArtifactMissing",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 10,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "proxy_node_only",
+        "rate_limited"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/proxy/authorize",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleProxyAuthorize",
+      "handler_expr": "nodeControl.HandleProxyAuthorize",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 12,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "proxy_node_only",
+        "unclassified_middleware"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/proxy/download-budget",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleProxyDownloadBudget",
+      "handler_expr": "nodeControl.HandleProxyDownloadBudget",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 13,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "proxy_node_only",
+        "unclassified_middleware"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/proxy/relay-permits",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleProxyRelayPermit",
+      "handler_expr": "nodeControl.HandleProxyRelayPermit",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 11,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "proxy_node_only",
+        "rate_limited"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/proxy/sync",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleProxySync",
+      "handler_expr": "nodeControl.HandleProxySync",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 14,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "proxy_node_only",
+        "unclassified_middleware"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3561,7 +3942,7 @@
       "handler_expr": "nodeControl.HandleRegistration",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 8,
+      "middleware_chain": 9,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3591,7 +3972,7 @@
       "handler_expr": "nodeControl.HandleReport",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 6,
+      "middleware_chain": 8,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -3621,11 +4002,12 @@
       "handler_expr": "nodeControl.HandleResolve",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 7,
+      "middleware_chain": 17,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3651,11 +4033,12 @@
       "handler_expr": "nodeControl.HandleRevokeRecipes",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 6,
+      "middleware_chain": 16,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3681,11 +4064,12 @@
       "handler_expr": "nodeControl.HandleSourceOpen",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 7,
+      "middleware_chain": 17,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3711,10 +4095,11 @@
       "handler_expr": "nodeControl.HandleSource",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 5,
+      "middleware_chain": 15,
       "auth_class": "node_signed",
       "auth_traits": [
-        "node_signed"
+        "node_signed",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3740,10 +4125,11 @@
       "handler_expr": "nodeControl.HandleSource",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 5,
+      "middleware_chain": 15,
       "auth_class": "node_signed",
       "auth_traits": [
-        "node_signed"
+        "node_signed",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3769,7 +4155,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3794,7 +4180,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3819,7 +4205,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3844,7 +4230,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3869,7 +4255,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3894,7 +4280,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3919,7 +4305,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3944,7 +4330,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3969,7 +4355,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -3994,7 +4380,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4019,7 +4405,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4044,7 +4430,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4069,7 +4455,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4094,7 +4480,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4119,7 +4505,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4144,7 +4530,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4169,7 +4555,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4194,7 +4580,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4219,7 +4605,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4244,7 +4630,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4269,7 +4655,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4294,7 +4680,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4319,7 +4705,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4344,7 +4730,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4369,7 +4755,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4394,7 +4780,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4419,7 +4805,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4444,7 +4830,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4469,7 +4855,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4494,7 +4880,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4519,7 +4905,7 @@
       "handler_expr": "healthHandler.ServeHTTP",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4544,7 +4930,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4569,7 +4955,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4594,7 +4980,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4619,7 +5005,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4644,7 +5030,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4669,7 +5055,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4694,7 +5080,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4719,7 +5105,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4744,7 +5130,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4769,7 +5155,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4794,7 +5180,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4819,7 +5205,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4844,7 +5230,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4869,7 +5255,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4894,7 +5280,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4919,7 +5305,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4944,7 +5330,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4969,7 +5355,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -4994,7 +5380,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5019,7 +5405,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5044,7 +5430,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5069,7 +5455,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5094,7 +5480,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5119,7 +5505,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5144,7 +5530,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5169,7 +5555,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5194,7 +5580,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5219,7 +5605,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5244,7 +5630,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5269,7 +5655,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5294,7 +5680,7 @@
       "handler_expr": "readyHandler.ServeHTTP",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5319,7 +5705,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5344,7 +5730,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5369,7 +5755,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5394,7 +5780,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5419,7 +5805,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5444,7 +5830,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5469,7 +5855,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5494,7 +5880,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5519,7 +5905,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5544,7 +5930,7 @@
       "handler_expr": "v1Tombstone",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -5569,7 +5955,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5596,7 +5982,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5623,7 +6009,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5650,7 +6036,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5677,7 +6063,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5704,7 +6090,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5731,7 +6117,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5758,7 +6144,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5785,7 +6171,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -5812,7 +6198,7 @@
       "handler_expr": "apiv2.NewHandler(v2deps)",
       "handler_kind": "delegation",
       "handler_resolved": true,
-      "middleware_chain": 4,
+      "middleware_chain": 7,
       "auth_class": "delegated",
       "auth_traits": [
         "delegated"
@@ -6043,118 +6429,6 @@
       "conditional": false,
       "request_kind": "unknown",
       "response_media_kind": "unknown",
-      "delegates_to": "",
-      "streams": false,
-      "upgrades_websocket": false,
-      "method_origin": "explicit",
-      "success_statuses": null,
-      "error_codes": null,
-      "source_file": "internal/proxy/server.go"
-    },
-    {
-      "listener": "proxy",
-      "namespace": "legacy_unversioned",
-      "method": "GET",
-      "path": "/network-access/status",
-      "route_group": "/",
-      "handler": "(*internal/proxy.Server).handleNetworkAccessStatus",
-      "handler_expr": "s.handleNetworkAccessStatus",
-      "handler_kind": "method",
-      "handler_resolved": true,
-      "middleware_chain": 3,
-      "auth_class": "node_bearer",
-      "auth_traits": [
-        "cors",
-        "node_bearer"
-      ],
-      "conditions": [],
-      "conditional": false,
-      "request_kind": "none",
-      "response_media_kind": "json",
-      "delegates_to": "",
-      "streams": false,
-      "upgrades_websocket": false,
-      "method_origin": "explicit",
-      "success_statuses": null,
-      "error_codes": null,
-      "source_file": "internal/proxy/server.go"
-    },
-    {
-      "listener": "proxy",
-      "namespace": "legacy_unversioned",
-      "method": "POST",
-      "path": "/network-access/{provider}/connect",
-      "route_group": "/",
-      "handler": "(*internal/proxy.Server).handleNetworkAccessConnect",
-      "handler_expr": "s.handleNetworkAccessConnect",
-      "handler_kind": "method",
-      "handler_resolved": true,
-      "middleware_chain": 3,
-      "auth_class": "node_bearer",
-      "auth_traits": [
-        "cors",
-        "node_bearer"
-      ],
-      "conditions": [],
-      "conditional": false,
-      "request_kind": "unknown",
-      "response_media_kind": "json",
-      "delegates_to": "",
-      "streams": false,
-      "upgrades_websocket": false,
-      "method_origin": "explicit",
-      "success_statuses": null,
-      "error_codes": null,
-      "source_file": "internal/proxy/server.go"
-    },
-    {
-      "listener": "proxy",
-      "namespace": "legacy_unversioned",
-      "method": "POST",
-      "path": "/network-access/{provider}/disconnect",
-      "route_group": "/",
-      "handler": "(*internal/proxy.Server).handleNetworkAccessDisconnect",
-      "handler_expr": "s.handleNetworkAccessDisconnect",
-      "handler_kind": "method",
-      "handler_resolved": true,
-      "middleware_chain": 3,
-      "auth_class": "node_bearer",
-      "auth_traits": [
-        "cors",
-        "node_bearer"
-      ],
-      "conditions": [],
-      "conditional": false,
-      "request_kind": "unknown",
-      "response_media_kind": "json",
-      "delegates_to": "",
-      "streams": false,
-      "upgrades_websocket": false,
-      "method_origin": "explicit",
-      "success_statuses": null,
-      "error_codes": null,
-      "source_file": "internal/proxy/server.go"
-    },
-    {
-      "listener": "proxy",
-      "namespace": "legacy_unversioned",
-      "method": "GET",
-      "path": "/network-access/{provider}/status",
-      "route_group": "/",
-      "handler": "(*internal/proxy.Server).handleNetworkAccessProviderStatus",
-      "handler_expr": "s.handleNetworkAccessProviderStatus",
-      "handler_kind": "method",
-      "handler_resolved": true,
-      "middleware_chain": 3,
-      "auth_class": "node_bearer",
-      "auth_traits": [
-        "cors",
-        "node_bearer"
-      ],
-      "conditions": [],
-      "conditional": false,
-      "request_kind": "none",
-      "response_media_kind": "json",
       "delegates_to": "",
       "streams": false,
       "upgrades_websocket": false,
@@ -6733,7 +7007,7 @@
       "handler_expr": "s.handleForceReload",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -6760,7 +7034,7 @@
       "handler_expr": "s.handleReloadConfig",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -6787,7 +7061,7 @@
       "handler_expr": "s.handleReprobeCapabilities",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -6814,7 +7088,7 @@
       "handler_expr": "s.handleHealth",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 0,
+      "middleware_chain": 4,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -6839,7 +7113,7 @@
       "handler_expr": "s.handleChapterThumbnailExtract",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -6866,7 +7140,7 @@
       "handler_expr": "s.handleListDownloadArtifacts",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -6893,7 +7167,7 @@
       "handler_expr": "s.handleDeleteDownloadArtifact",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -6920,10 +7194,11 @@
       "handler_expr": "observeNode(s.telemetry, http.MethodGet, \"/downloads/artifacts/{artifact_id}\", s.handleDownloadArtifact)",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 6,
       "auth_class": "node_bearer",
       "auth_traits": [
-        "node_bearer"
+        "node_bearer",
+        "relay_permit"
       ],
       "conditions": [],
       "conditional": false,
@@ -6947,10 +7222,11 @@
       "handler_expr": "observeNode(s.telemetry, http.MethodHead, \"/downloads/artifacts/{artifact_id}\", s.handleDownloadArtifact)",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 6,
       "auth_class": "node_bearer",
       "auth_traits": [
-        "node_bearer"
+        "node_bearer",
+        "relay_permit"
       ],
       "conditions": [],
       "conditional": false,
@@ -6974,7 +7250,7 @@
       "handler_expr": "s.handleDownloadPrepare",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -7001,7 +7277,7 @@
       "handler_expr": "s.handleDownloadPrepareProgress",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -7028,7 +7304,34 @@
       "handler_expr": "s.handleHWCapabilities",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
+      "auth_class": "node_bearer",
+      "auth_traits": [
+        "node_bearer"
+      ],
+      "conditions": [],
+      "conditional": false,
+      "request_kind": "none",
+      "response_media_kind": "json",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/transcodenode/server.go"
+    },
+    {
+      "listener": "transcode_node",
+      "namespace": "legacy_unversioned",
+      "method": "GET",
+      "path": "/identify",
+      "route_group": "/",
+      "handler": "(*internal/transcodenode.Server).handleIdentify",
+      "handler_expr": "s.handleIdentify",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -7055,7 +7358,7 @@
       "handler_expr": "s.handleMediaSample",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -7082,7 +7385,7 @@
       "handler_expr": "promhttp.Handler()",
       "handler_kind": "expression",
       "handler_resolved": false,
-      "middleware_chain": 0,
+      "middleware_chain": 4,
       "auth_class": "public",
       "auth_traits": [],
       "conditions": [],
@@ -7107,10 +7410,11 @@
       "handler_expr": "observeNode(s.telemetry, http.MethodGet, \"/remux/{session_id}\", s.handleRemux)",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 6,
       "auth_class": "node_bearer",
       "auth_traits": [
-        "node_bearer"
+        "node_bearer",
+        "relay_permit"
       ],
       "conditions": [],
       "conditional": false,
@@ -7134,10 +7438,11 @@
       "handler_expr": "observeNode(s.telemetry, http.MethodHead, \"/remux/{session_id}\", s.handleRemux)",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 6,
       "auth_class": "node_bearer",
       "auth_traits": [
-        "node_bearer"
+        "node_bearer",
+        "relay_permit"
       ],
       "conditions": [],
       "conditional": false,
@@ -7161,7 +7466,7 @@
       "handler_expr": "s.handleStatus",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -7188,7 +7493,7 @@
       "handler_expr": "s.handleStart",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -7215,7 +7520,7 @@
       "handler_expr": "s.handleStop",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -7242,10 +7547,11 @@
       "handler_expr": "observeNode(s.telemetry, http.MethodGet, \"/transcode/{session_id}/master.m3u8\", s.handleManifest)",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 6,
       "auth_class": "node_bearer",
       "auth_traits": [
-        "node_bearer"
+        "node_bearer",
+        "relay_permit"
       ],
       "conditions": [],
       "conditional": false,
@@ -7269,7 +7575,7 @@
       "handler_expr": "s.handleOutputBound",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"
@@ -7296,10 +7602,11 @@
       "handler_expr": "observeNode(s.telemetry, http.MethodGet, \"/transcode/{session_id}/segment/{name}\", s.handleSegment)",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 6,
       "auth_class": "node_bearer",
       "auth_traits": [
-        "node_bearer"
+        "node_bearer",
+        "relay_permit"
       ],
       "conditions": [],
       "conditional": false,
@@ -7323,10 +7630,11 @@
       "handler_expr": "s.handleSegmentDownloaded",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 6,
       "auth_class": "node_bearer",
       "auth_traits": [
-        "node_bearer"
+        "node_bearer",
+        "relay_permit"
       ],
       "conditions": [],
       "conditional": false,
@@ -7350,7 +7658,7 @@
       "handler_expr": "s.handleTrickplayExtract",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 9,
+      "middleware_chain": 5,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"

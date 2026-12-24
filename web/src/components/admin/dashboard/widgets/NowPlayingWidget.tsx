@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
+import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { Pause, Play } from "lucide-react";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -13,6 +15,7 @@ import {
   getPlaybackSessionSubtitle,
   getSessionClientLabel,
   isEpisodeSession,
+  isSiloDirectSession,
 } from "@/pages/adminActivityPresentation";
 import type { AdminSession } from "@/api/types";
 import { formatRelativeTime } from "@/lib/date";
@@ -221,6 +224,11 @@ function useFittedCardCount(cardCount: number) {
   return { setViewport, setGrid, observeCard, visibleCount: Math.min(visibleCount, cardCount) };
 }
 
+// Its own component so the once-a-second live tick re-renders only the text.
+function LivePosition({ session }: { session: AdminSession }) {
+  return formatPlaybackPosition(session, useLivePlaybackPosition(session));
+}
+
 // A hidden card skips its poster request (the placeholder icon stands in); the
 // poster box has a fixed aspect ratio, so the card keeps the height the fit
 // measures either way.
@@ -242,7 +250,6 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
     rounding: "floor",
     justNowLabel: t("web.admin.dashboard.widgets.nowPlaying.justNow"),
   });
-  const position = formatPlaybackPosition(session);
   const clientLabel = getSessionClientLabel(session);
   const method = classifyActivityMethod(session);
   const methodMeta = activityMethodMeta(method);
@@ -309,6 +316,9 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             {methodMeta.label}
           </span>
           <JellyfinSessionPill session={session} />
+          {/* Ahead of the client, so a narrow card's one line keeps it; the
+              route badges below then leave the network out. */}
+          <SiloDirectBadge session={session} />
           {clientLabel ? (
             <span
               title={session.client_user_agent || clientLabel}
@@ -319,7 +329,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
               </span>
             </span>
           ) : null}
-          <PlaybackRouteBadges session={session} />
+          <PlaybackRouteBadges session={session} showNetwork={!isSiloDirectSession(session)} />
           {(session.profile_name || session.profile_id) && (
             <SessionProfilePill label={session.profile_name || session.profile_id} />
           )}
@@ -348,7 +358,9 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             </span>
           </Link>
           <span className="text-muted-foreground ms-auto shrink-0 text-[0.625rem] whitespace-nowrap">
-            <span className="tabular-nums">{position}</span>
+            <span className="tabular-nums">
+              <LivePosition session={session} />
+            </span>
             {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- punctuation separating two already-formatted times */}
             <span> · {elapsed}</span>
           </span>

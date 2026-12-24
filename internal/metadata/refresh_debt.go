@@ -6,7 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/titleutil"
 )
 
 const (
@@ -29,6 +32,9 @@ const (
 	// trailers_requested it carries no priority case and nothing recomputes
 	// it: the next successful refresh clears it.
 	RefreshDebtReasonProviderArtwork int64 = 64
+	// A saved match can share a queue row with ordinary refresh work.
+	// Keep its reason distinct so losing the library cancels only the match.
+	refreshDebtReasonSavedMatch int64 = 128
 )
 
 const (
@@ -36,6 +42,18 @@ const (
 	RefreshTargetSeason  = "season"
 	RefreshTargetEpisode = "episode"
 )
+
+type matchRefreshKey struct{}
+
+// WithNewMatchRefresh ties Identify and its immediate retry to the marker
+// written by this split. Older refreshes have no key or a different one.
+func WithNewMatchRefresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, matchRefreshKey{}, uuid.NewString())
+}
+
+func matchRefreshID(ctx context.Context) any {
+	return ctx.Value(matchRefreshKey{})
+}
 
 func NormalizeRefreshTargetType(targetType string) string {
 	switch strings.ToLower(strings.TrimSpace(targetType)) {
@@ -106,7 +124,7 @@ func effectiveRefreshDebtPriority(reasonMask int64, attemptCount int) int {
 
 func refreshDebtPriority(reasonMask int64) int {
 	switch {
-	case hasRefreshDebtReason(reasonMask, RefreshDebtReasonEpisodeIncomplete):
+	case hasRefreshDebtReason(reasonMask, RefreshDebtReasonEpisodeIncomplete|refreshDebtReasonSavedMatch):
 		return 300
 	case hasRefreshDebtReason(reasonMask, RefreshDebtReasonStaleProviderID):
 		return 250
@@ -177,6 +195,38 @@ func nextRefreshAtForEpisodeDebt(reasonMask int64, attemptCount int, now time.Ti
 		windowEnd := ep.AirDate.Add(EpisodeRecentStillWindow + time.Minute)
 		if windowEnd.After(now) && windowEnd.Before(next) {
 			next = windowEnd
+		}
+	}
+	return next
+}
+
+// provisionalTitleChecks are how long after its air date an episode with
+// parked debt that is still titled TBA/TBD is looked up again.
+//
+// Air dates are stored as midnight UTC with no time or time zone, and an
+// evening show in the Americas airs after the following midnight UTC, so the
+// first check waits two days. The later ones avoid the days a weekly show's
+// next file arrives, because linking it re-syncs this row.
+var provisionalTitleChecks = [...]time.Duration{2 * 24 * time.Hour, 4 * 24 * time.Hour, 11 * 24 * time.Hour, 18 * 24 * time.Hour}
+
+// nextRefreshAtForEpisode is nextRefreshAtForEpisodeDebt for an episode's own
+// row. Once parked, a TBA/TBD title is also due at its next
+// provisionalTitleChecks time instead of only when the recent window closes.
+// Season and series rows don't need these checks: a series sweep gives every
+// episode with debt a row of its own.
+//
+// Only a check still ahead counts, so one that ran is not due again. A re-sync
+// that comes after a check is due but before the scheduled refresh claims it
+// moves the row to the next check.
+func nextRefreshAtForEpisode(reasonMask int64, attemptCount int, now time.Time, episode *models.Episode) time.Time {
+	next := nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now, episode)
+	if !isParkedEpisodeDebt(reasonMask, attemptCount) || episode == nil || episode.AirDate == nil ||
+		!titleutil.IsProvisionalEpisodeTitle(episode.Title) {
+		return next
+	}
+	for _, wait := range provisionalTitleChecks {
+		if check := episode.AirDate.Add(wait); check.After(now) && check.Before(next) {
+			return check
 		}
 	}
 	return next

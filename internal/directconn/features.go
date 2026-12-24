@@ -11,6 +11,7 @@ const (
 	featureDirect       = "direct"
 	featureIPv6         = "ipv6"
 	featureReachability = "reachability"
+	featureNATMapping   = "nat_mapping"
 	kindLocal           = "local"
 	stateOn             = "on"
 	stateOff            = "off"
@@ -19,6 +20,7 @@ const (
 	reasonDisabled      = "disabled"
 	reasonNotMeasured   = "not_measured"
 	reasonProbeFailed   = "probe_failed"
+	reasonMappingVaries = "mapping_varies"
 )
 
 func featureStates(cfg settings, heldAtStart bool, caps engine.CapabilityReport, capErr error, nat engine.NATReport, natErr error, mapping engine.PortMappingReport, mappingErr error) []Feature {
@@ -93,7 +95,7 @@ func localFeatureStates(cfg settings, heldAtStart bool, caps engine.CapabilityRe
 
 func networkFeatureStates(cfg settings, nat engine.NATReport, natErr error, mapping engine.PortMappingReport, mappingErr error) []Feature {
 	rows := make([]Feature, 0, 6)
-	for _, name := range []string{"nat_mapping", "ipv4", featureIPv6, "nat_hairpin", "port_mapping", featureReachability} {
+	for _, name := range []string{featureNATMapping, "ipv4", featureIPv6, "nat_hairpin", "port_mapping", featureReachability} {
 		f := Feature{Feature: name, Kind: "network", State: stateOff, Reason: reasonDisabled}
 		if !cfg.enabled {
 			rows = append(rows, f)
@@ -102,7 +104,7 @@ func networkFeatureStates(cfg settings, nat engine.NATReport, natErr error, mapp
 		f.State = stateUnknown
 		f.Reason = reasonNotMeasured
 		switch name {
-		case "nat_mapping":
+		case featureNATMapping:
 			f.Detail = observedAddress(nat)
 			switch {
 			case natErr != nil:
@@ -116,16 +118,16 @@ func networkFeatureStates(cfg settings, nat engine.NATReport, natErr error, mapp
 				f.Reason = ""
 			case nat.MappingVariesByDest == engine.TriYes:
 				f.State = stateDegraded
-				f.Reason = "mapping_varies"
+				f.Reason = reasonMappingVaries
 			}
 		case "ipv4", featureIPv6:
 			// The row says only what the probe measured for its family: a reply, a
 			// send that got none, or that nothing was sent because the host has no
 			// address in the family. A family the probe did not try stays unknown
 			// when the host could have used it.
-			reply, addr, sent, have := nat.IPv4, nat.GlobalV4, nat.IPv4Sent, nat.HaveV4
+			reply, addr, sent, have := nat.IPv4Reply, nat.GlobalIPv4, nat.IPv4Probed, nat.HasIPv4Address
 			if name == featureIPv6 {
-				reply, addr, sent, have = nat.IPv6, nat.GlobalV6, nat.IPv6Sent, nat.HaveV6
+				reply, addr, sent, have = nat.IPv6Reply, nat.GlobalIPv6, nat.IPv6Probed, nat.HasIPv6Address
 			}
 			switch {
 			case natErr != nil:
@@ -189,11 +191,11 @@ func networkFeatureStates(cfg settings, nat engine.NATReport, natErr error, mapp
 }
 
 func observedAddress(nat engine.NATReport) string {
-	if nat.GlobalV4.IsValid() {
-		return nat.GlobalV4.String()
+	if nat.GlobalIPv4.IsValid() {
+		return nat.GlobalIPv4.String()
 	}
-	if nat.GlobalV6.IsValid() {
-		return nat.GlobalV6.String()
+	if nat.GlobalIPv6.IsValid() {
+		return nat.GlobalIPv6.String()
 	}
 	return ""
 }
