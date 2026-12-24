@@ -35,9 +35,9 @@ const (
 	// probed before Silo read that disposition.
 	matroskaTrackMatcherVersion = 3
 	// hearingImpairedProbeMigration is the first migration to reach main after
-	// scans began to record hearing_impaired (#5290). A file probed since this
-	// deployment applied it already has the flag its container sets, so only
-	// older probes are read for it. See hearingImpairedProbedSince.
+	// scans began to record hearing_impaired (#5290). Only files probed before
+	// this deployment applied it, or within the hour after, are read for the
+	// flag. See hearingImpairedProbedSince.
 	hearingImpairedProbeMigration = 20261122142104
 )
 
@@ -92,9 +92,10 @@ type MatroskaTrackBackfillResult struct {
 	// Unmatched files had a readable Tracks element that did not match the
 	// probed streams with certainty.
 	Unmatched int `json:"unmatched"`
-	// Changed files differ on disk from their stored probe, their row changed
-	// during the pass, or a prepared download is using it. The next scan reprobes them and rewrites the
-	// row, which the next pass then checks.
+	// Changed files differ on disk from their stored probe, or their row
+	// changed during the pass: the next scan rewrites the row, which the next
+	// pass then checks. A file held by an unfinished prepared download counts
+	// here too, and the next pass checks it again.
 	Changed int `json:"changed"`
 	// Failed files could not be read: storage failed to open or read them, or
 	// they are not Matroska or their Tracks element cannot be decoded. Only
@@ -377,7 +378,7 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 
 	// Each element's patch: the fields the match sets, or none.
 	patches := make([]map[string]any, len(c.subtitleTracks))
-	changed := false
+	changed, setsFlag := false, false
 	for i, track := range c.subtitleTracks {
 		patches[i] = map[string]any{}
 		if track.ContainerTrackID == "" && matches[i].ID != "" {
@@ -388,6 +389,7 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 		}
 		if !track.HearingImpaired && matches[i].HearingImpaired {
 			patches[i]["hearing_impaired"] = true
+			setsFlag = true
 		}
 		changed = changed || len(patches[i]) > 0
 	}
@@ -404,8 +406,8 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 	// row in the meantime already recorded its own IDs. The check is recorded
 	// against the row as written, so a track left without an ID, such as a
 	// legacy S_ASS one, does not bring the file back. A prepared download not
-	// yet finished froze these tracks in its recipe and fails if they change,
-	// so its file waits for the next pass.
+	// yet finished froze hearing_impaired in its recipe and fails if it
+	// changes, so a file about to gain the flag waits for the next pass.
 	tag, err := b.pool.Exec(ctx, `
 		WITH updated AS (
 			UPDATE media_files
@@ -416,15 +418,15 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 			    updated_at = NOW()
 			WHERE `+matroskaTrackRowAsRead+`
 			  AND jsonb_array_length(subtitle_tracks) = jsonb_array_length($6::jsonb)
-			  AND NOT EXISTS (
+			  AND NOT ($8::boolean AND EXISTS (
 				SELECT 1 FROM download_artifacts a
 				WHERE a.media_file_id = media_files.id
-				  AND a.status IN ('tracks_v1_queued', 'tracks_v1_running'))
+				  AND a.status IN ('tracks_v1_queued', 'tracks_v1_running')))
 			RETURNING id, file_size, file_modified_at, video_tracks, audio_tracks, subtitle_tracks
 		)`+matroskaTrackCheckInsert+`
 		SELECT id, $7::int, file_size, file_modified_at, `+matroskaTrackProbeMD5+` FROM updated`+
 		matroskaTrackCheckConflict,
-		c.id, c.size, normalizedStoredModifiedAt(c.modifiedAt), c.subtitleJSON, c.probeMD5, patchJSON, matroskaTrackMatcherVersion)
+		c.id, c.size, normalizedStoredModifiedAt(c.modifiedAt), c.subtitleJSON, c.probeMD5, patchJSON, matroskaTrackMatcherVersion, setsFlag)
 	if err != nil {
 		return 0, fmt.Errorf("updating subtitle_tracks for file %d: %w", c.id, err)
 	}
