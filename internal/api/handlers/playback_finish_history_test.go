@@ -528,29 +528,34 @@ func TestReconstructedSessionRestoresItsClient(t *testing.T) {
 // A transcode a node runs keeps its encoder when this server restarts and
 // rebuilds the session from the stream token, which leaves the encoder out
 // (#6889). A crash leaves the live row, which names its plan. A clean shutdown
-// leaves only the start row, and a replan since then can have moved the
-// transcode to another encoder: its name is then unknown.
+// leaves only the start row. When a later plan can have moved the transcode to
+// another encoder, the name is unknown.
 func TestReconstructedNodeTranscodeKeepsItsEncoder(t *testing.T) {
 	for name, tc := range map[string]struct {
-		replanned   string
+		plan        string
 		fromLiveRow bool
 		want        string
 	}{
-		"start plan":                   {want: "qsv"},
-		"replanned, start row":         {replanned: "replan-1"},
-		"replanned, live row after it": {replanned: "replan-1", fromLiveRow: true, want: "qsv"},
+		"start row, first plan": {plan: "plan-1", want: "qsv"},
+		"start row, replanned":  {plan: "plan-2"},
+		"live row, its plan":    {plan: "plan-2", fromLiveRow: true, want: "qsv"},
+		"live row, older plan":  {plan: "plan-3", fromLiveRow: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sessions := playback.NewSessionManager(0, 0)
 			h := newKeyedPlaybackHandler(sessions)
 			h.AdminStore = &originAdminStore{fromLiveRow: tc.fromLiveRow, liveRowAdminStore: liveRowAdminStore{live: &playback.Session{
-				ID: "token-session", UserID: 7, ProfileID: "profile", PlanID: "plan-1", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
+				ID: "token-session", UserID: 7, ProfileID: "profile", PlanID: "plan-2", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
 			}}}
+			replan := ""
+			if tc.plan != "plan-1" {
+				replan = "replan-of-" + tc.plan
+			}
 			plans := playback.NewMemoryPlanStoreV3()
 			h.PlanStoreV3 = plans
 			if err := plans.SaveAttempt(t.Context(), playback.AttemptRecordV3{
 				PlaybackAttemptID: "attempt-1", SessionID: "token-session", UserID: 7, ProfileID: "profile",
-				CurrentPlanID: "plan-1", CurrentReplanRequestID: tc.replanned, ExpiresAt: time.Now().Add(time.Hour),
+				CurrentPlanID: tc.plan, CurrentReplanRequestID: replan, ExpiresAt: time.Now().Add(time.Hour),
 			}); err != nil {
 				t.Fatal(err)
 			}

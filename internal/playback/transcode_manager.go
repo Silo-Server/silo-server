@@ -707,6 +707,11 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 	// authorize this reconstruction to publish stale facts onto its successor.
 	expected, revision := atomicSessions.CaptureReconstructedExecution(sessionID)
 	session, err := getSession(sessionID)
+	if err == nil && expected == nil {
+		// Another request registered it between the two reads.
+		expected, revision = atomicSessions.CaptureReconstructedExecution(sessionID)
+		session, err = getSession(sessionID)
+	}
 	var inserted *Session
 	if err != nil {
 		if !errors.Is(err, ErrSessionNotFound) {
