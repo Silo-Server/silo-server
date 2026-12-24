@@ -348,6 +348,20 @@ each card, and is absent for a title with none. This differs from
 [history ordering](#history-ordering), which uses the latest visible event whether
 or not it was a finished watch.
 
+The catalog's `progress` sort orders titles by how far the profile is into them,
+and `sort_metrics.progress_ratio` reports that share, 0 to 1. A movie, episode, or
+audiobook uses its resume point over its runtime, and an ebook its reading
+progress. A series uses its watched episodes over its available ones, counted as
+for `user_state.watched_count` and `user_state.unplayed_count`: specials count,
+episodes without a file do not, and an episode part way through starts the series
+without adding to the share, so a series with no episode finished yet is at 0. A
+title that is finished or never started has no progress: it sorts last in both
+directions and has no `progress_ratio`. A finished movie, episode, or audiobook
+that is being played again still sorts by its resume point, but its card has no
+`progress_ratio` while its progress is marked finished. An ebook sorts by its reading progress only when `type` is
+`ebook`; in a catalog that mixes types it sorts last, though its card still
+reports the ratio.
+
 ## Feature detection
 
 `GET /api/v2/collections/capabilities` (`getCollectionCapabilities`) returns a
@@ -916,7 +930,10 @@ Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's
 group, so a chain of imports stays one group even when it spans longer than 2
 hours. A group with one episode returns an `episode` card; a larger group
-returns the `series` card, ordered by its newest arrival. Grouping ignores
+returns the `series` card, ordered by its newest arrival. When several groups
+produce the same series card, Home and the section catalog keep the newest
+group and its playback target before counting and paging. Single episodes
+keep their own cards. Grouping ignores
 how the files were scanned: one scan per imported episode, as arr webhooks
 produce, groups the same way as one library scan. On the home row, the
 section's `total_count` is a lower bound: it exceeds `item_limit` when more
@@ -1139,8 +1156,13 @@ such as a digit, a symbol, or another script.
 
 Recently added TV matches either the series sort key or the episode title.
 For example, `name_prefix=#` can return the episode "Alpha" from the series
-"1923". PostgreSQL cursor searches with `q` and no rule groups currently
-ignore `name_prefix` for every prefix, including `#`.
+"1923".
+
+With `q`, the search finds the same titles as without `name_prefix` and keeps
+only those that match the prefix. This holds whether PostgreSQL or Meilisearch
+serves the search. As in browse, `query_limit` and `group=work` apply after the
+prefix, so `group=work` can choose a different edition for a work than in the
+unprefixed search, one that matches the prefix.
 
 Jellyfin item and episode browses also treat `NameStartsWith=#` as the
 `#` group. An Episode browse matches the episode's own title. Genre,
@@ -1727,6 +1749,25 @@ those servers wrote, does the same for the collections it creates. Rules that na
 outside the collection's own matched nothing on those servers; they now draw from the libraries
 they name, as the admin preview always showed.
 
+## Server collections that hide watched titles
+
+A server collection with `hide_watched` (`createAdminCollection`, `updateAdminCollection`) keeps
+one set of members for everyone, and each profile reads it without the members that profile has
+watched. That applies to every viewer read: the catalog `library_collection` source,
+`getLibraryCollectionItems`, play and shuffle of the collection, its Home and library rows, and the
+`item_count` user surfaces show (Collections tabs, rows of collections, `listServerCollections`).
+A series counts as watched once every episode is. A smart collection with a `limit` picks its
+members first and then hides, so a viewer can see fewer titles than the limit. Its row is read per
+profile and never shared through the row cache. Admin reads (`getAdminCollection`,
+`previewAdminCollection`, the editor's counts), posters, and Jellyfin BoxSets (children and
+counts) show every member. A `getLibraryCollectionItems` page of a manual or synced collection
+reads past members the viewer has watched the way it reads past members outside the viewer's
+access, and continues from the last title it lists. A page can list fewer titles than its limit
+or none at all, so keep paging until `next` is absent.
+A read without a profile, or through a user store whose watch state PostgreSQL cannot read, also
+shows every member. `getAdminCollectionCapabilities` reports `hide_watched: true` when the field
+is accepted. `/api/v1` neither takes nor answers it.
+
 ## Admin template list
 
 `listAdminCollectionTemplates` (`GET /api/v2/admin/collections/templates`) lists only the
@@ -2163,6 +2204,31 @@ issue #937. They need V2 discovery and fixtures, settings, playback, and lifecyc
 support before enabling it. Provider downloads, theme videos, uploads, remote
 URLs, and HLS theme transcoding are outside this local-file capability. No V1
 route or V1 item-detail shape changes.
+
+## Localized titles
+
+When `metadata.localized_titles` (default `false`) is on, a refresh of a movie
+or series stores the title its providers supply for every language, so a
+profile whose metadata language differs from the library's gets the title in
+its own language. When it is off, libraries store titles only in their own
+language, and any titles already stored stay visible and searchable. Titles
+are never translated by AI. The localized title arrives in the ordinary
+`title` field wherever that field is localized.
+
+- A regional language a profile can pick, such as `pt-BR` or `fr-CA`, uses its
+  own title, or falls back to the base language's when it has none. Traditional
+  Chinese (`zh-Hant`) never falls back to the Simplified title.
+- The original title is used for its own language when no provider has a
+  localized one.
+- If there is no title for the profile's language, or an administrator locked
+  the item's title, `title` is the item's own title.
+- An item refreshed before the setting is turned on gains its titles on its
+  next refresh. A scheduled refresh fills missing titles. A manual refresh also
+  replaces existing titles, except in a language used by another library
+  holding the item: that library's own refresh sets the title there. A title
+  the providers no longer send is kept.
+
+Seasons and episodes have titles only in the languages of their libraries.
 
 ## Description translation
 

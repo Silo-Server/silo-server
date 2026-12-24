@@ -25,11 +25,13 @@ type Repository struct {
 	// refresh.
 	prepMu       sync.Mutex
 	preparations *preparationSnapshot
+
+	quota *quotaLocks
 }
 
 // NewRepository creates a new Repository backed by the given pool.
 func NewRepository(pool *pgxpool.Pool) *Repository {
-	return &Repository{pool: pool}
+	return &Repository{pool: pool, quota: newQuotaLocks(pool)}
 }
 
 // managedQueryer lets subscription registration use its monitor transaction.
@@ -44,50 +46,6 @@ type managedRegistrationRepository interface {
 	MonitorEntriesToRegister(context.Context, *Subscription, []ManagedEntryKey) (map[ManagedEntryKey]bool, error)
 	CreateManagedEntriesBatch(context.Context, []*Download) ([]*Download, error)
 	SumManagedFileSize(context.Context, int, string, string) (int64, error)
-}
-
-// downloadQuotaLockClassID is the advisory-lock classid for per-user download
-// quota serialization (arbitrary but stable; the second key is the user ID).
-const downloadQuotaLockClassID = 0x646c6f61 // "dloa"
-
-// WithUserQuotaLock runs fn while holding a cross-node advisory lock for the
-// user, serializing download quota check + row creation. Without it the
-// check-then-insert pair races: concurrent creates can all observe free quota
-// before any of them inserts a row. The lock lives on a dedicated transaction
-// used only as its holder — fn's own statements run through the pool and
-// commit before the lock releases, so the next holder sees them.
-func (r *Repository) WithUserQuotaLock(ctx context.Context, userID int, fn func(ctx context.Context) error) error {
-	// Do not wait on pg_advisory_xact_lock while holding a pool connection.
-	// Concurrent callers would each occupy a connection while waiting, leaving
-	// the callback unable to acquire one from a small pool and deadlocking the
-	// quota path. Polling with pg_try_advisory_xact_lock releases the connection
-	// between attempts while preserving the transaction-scoped lock once won.
-	for {
-		tx, err := r.pool.Begin(ctx)
-		if err != nil {
-			return fmt.Errorf("begin download quota lock: %w", err)
-		}
-
-		var acquired bool
-		err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1, $2)`, downloadQuotaLockClassID, userID).Scan(&acquired)
-		if err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("acquiring download quota lock for user %d: %w", userID, err)
-		}
-		if acquired {
-			defer func() { _ = tx.Rollback(ctx) }() //nolint:gocritic,revive // returns next; the lock transaction must outlive fn
-			return fn(ctx)
-		}
-		_ = tx.Rollback(ctx)
-
-		timer := time.NewTimer(10 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-		}
-	}
 }
 
 // scanInto scans a single download row's columns (in downloadColumns order)
@@ -729,11 +687,13 @@ func (r *Repository) MarkLinkedDownloadsReady(ctx context.Context, artifactID st
 }
 
 // MarkLinkedDownloadsFailed flips every preparing download linked to a failed
-// artifact to failed, returning the affected rows for client notification.
+// artifact to failed, returning the affected rows for client notification. It
+// changes nothing once a new request has queued the artifact again.
 func (r *Repository) MarkLinkedDownloadsFailed(ctx context.Context, artifactID, errMsg string) ([]*Download, error) {
 	rows, err := r.pool.Query(ctx,
 		`UPDATE downloads SET status = 'failed', error_message = $2, updated_at = now()
 		 WHERE artifact_id = $1 AND status = 'preparing'
+		   AND EXISTS (SELECT 1 FROM download_artifacts a WHERE a.id = $1 AND a.status = 'failed')
 		 RETURNING `+downloadColumns,
 		artifactID, errMsg,
 	)
@@ -751,13 +711,14 @@ func (r *Repository) MarkLinkedDownloadsFailed(ctx context.Context, artifactID, 
 // reset by the requeue, so the caller's copy is stale either way. The row
 // lock waits for an in-flight requeue to commit, so either this read sees the
 // queued artifact or the requeue's linked-download reset sees this row. It is
-// FOR NO KEY UPDATE, not FOR SHARE, because the expired case below updates
-// the row: two confirms sharing the lock would each wait on the other. The
+// FOR NO KEY UPDATE, not FOR SHARE, because the expired or failed case below
+// updates the row: two confirms sharing the lock would each wait on the other. The
 // reset is fenced on the artifact so a concurrent create that relinked the
 // row elsewhere is left alone. A preparing row whose artifact is gone was
 // linked to a job an administrator canceled meanwhile; it fails as the
 // cancel's own downloads did, since no job will ever finish it. A preparing
-// row whose job was retired as abandoned meanwhile queues that job again;
+// row whose job was retired as abandoned or failed meanwhile queues that job
+// again, as Ensure does for a create that reads it afterwards;
 // requeued reports it, so the caller can start preparation.
 func (r *Repository) ConfirmArtifactLink(ctx context.Context, d *Download) (*Download, bool, error) {
 	if d == nil || d.ArtifactID == "" {
@@ -784,17 +745,17 @@ func (r *Repository) ConfirmArtifactLink(ctx context.Context, d *Download) (*Dow
 	}
 	requeued := false
 	switch artifactStatus {
-	case ArtifactExpired:
-		// The job was retired as abandoned after the create read it. This
-		// download needs it, so prepare it again.
+	case ArtifactExpired, ArtifactFailed:
+		// The job was retired as abandoned, or failed, after the create read
+		// it. This download needs it, so prepare it again.
 		tag, err := tx.Exec(ctx,
 			`UPDATE download_artifacts a SET `+requeueArtifactAssignment+`, last_used_at = now()
-			 WHERE a.id = $2 AND a.status = 'expired'
+			 WHERE a.id = $2 AND a.status IN ('expired', 'failed')
 			   AND EXISTS (SELECT 1 FROM downloads d WHERE d.id = $1 AND d.artifact_id = a.id AND d.status = 'preparing')`,
 			d.ID, d.ArtifactID,
 		)
 		if err != nil {
-			return nil, false, fmt.Errorf("requeuing expired artifact of a new download: %w", err)
+			return nil, false, fmt.Errorf("requeuing artifact of a new download: %w", err)
 		}
 		requeued = tag.RowsAffected() > 0
 	case "queued", "tone_map_queued", "audio_v2_queued", "tracks_v1_queued", "running", "tone_map_running", "audio_v2_running", "tracks_v1_running":

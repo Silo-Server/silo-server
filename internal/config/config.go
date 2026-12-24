@@ -452,6 +452,9 @@ type MetadataConfig struct {
 	// original language (metadata.fallback_language). Empty means none: the
 	// setting's "original" value. An empty stored setting is the default, en.
 	FallbackLanguage string `yaml:"-"`
+	// LocalizedTitles stores providers' titles in every language
+	// (metadata.localized_titles).
+	LocalizedTitles bool `yaml:"-"`
 }
 
 // ClientIPConfig holds client IP resolution settings.

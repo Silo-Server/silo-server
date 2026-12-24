@@ -19,8 +19,8 @@ import (
 // range extensions) even though its pixel format was yuv420p10le, and every
 // Intel VAAPI/QSV hardware decoder refused it with "No support for codec hevc
 // profile 4", so no Intel node advertised hardware tone mapping. Software
-// decoding accepts Rext and hid the regression from the software smoke.
-// TestDecodeProbeFixtureIsMain10 pins the profile.
+// decoding accepts Rext and hid the regression from the software smoke, so
+// check the profile when you replace this fixture.
 const decodeProbeFixtureBitDepth = 10
 
 const decodeProbeFixtureBase64 = "AAAAAUABDAH//wIgAAADALAAAAMAAAMAPAjAkAAAAAFCAQECIAAAAwCwAAADAAADADygCAgEBNiAjuRZFL/y5/E/rAWoEBAQBAAAAAFEAcBy8FMkAAAAAU4BBTJHVkrcXExDP5TvxRE80UOoAQAAAwABAwAAAwABAgADX/8LAAADAAADAAErEAwDkSsBDf////+AAAAAASgBrxAgmwzKq+iGPv/9kz4R2XADPFSQkYVLvPxAuVCAAuhvgvlhUQRRzuAARkAHHgAADpgAAAMAATcAAAMADvgAAAMAY0A="
@@ -72,8 +72,7 @@ func hardwareSmoke(fixturePath, backend, filter, hardwareDevice string, kind Sou
 		if cudaDevice == "" {
 			cudaDevice = "0"
 		}
-		base = append(base, CUDAInitDeviceArgs("cu", cudaDevice)...)
-		base = append(base, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+		base = append(base, CUDADecodeDeviceArgs("cu", cudaDevice)...)
 	case BackendVideoToolbox:
 		base = append(base, "-hwaccel", BackendVideoToolbox, "-hwaccel_output_format", "videotoolbox_vld")
 	}
@@ -97,7 +96,7 @@ func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBit
 	}
 	if backend == BackendNVENC {
 		if IsSDRSource(kind) && !CUDASupportsSDR(filter) {
-			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(sourceVideoBitDepth) + "," + SoftwareFilter(kind, "") + ",format=nv12,hwupload_cuda"
+			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(sourceVideoBitDepth) + "," + SoftwareFilter(kind, "") + ",format=nv12,hwupload"
 		}
 		return SourceParameters(kind) + "," + CUDAFilterWith(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
 	}

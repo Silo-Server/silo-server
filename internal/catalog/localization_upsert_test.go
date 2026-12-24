@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"maps"
 	"os"
 	"testing"
 
@@ -30,63 +31,6 @@ func localizationTestPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// A provider refresh with no translated text keeps stored translations, but
-// clears a provider value that is only a copy of the base item's text, so the
-// field falls back to the base and AI translation can fill it.
-func TestProviderUpsertClearsCopiedBaseTextOnly(t *testing.T) {
-	pool := localizationTestPool(t)
-	if _, err := pool.Exec(t.Context(), `
-		CREATE TEMP TABLE media_items (content_id text PRIMARY KEY, overview text, tagline text);
-		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
-		INSERT INTO media_items (content_id, overview, tagline)
-		VALUES ('copy', 'English overview.', 'English tagline'),
-		       ('kept', 'English overview.', 'English tagline'),
-		       ('manual', 'English overview.', 'English tagline');
-		INSERT INTO media_item_localizations (content_id, language, title, sort_title, overview, tagline, poster_path, poster_thumbhash,
-			backdrop_path, backdrop_thumbhash, logo_path, overview_source, tagline_source)
-		VALUES ('copy', 'fr', 'The Show', '', 'English overview.', 'English tagline', '', '', '', '', '', 'provider', 'provider'),
-		       ('kept', 'fr', 'La Série', '', 'Résumé fournisseur.', 'Accroche IA', '', '', '', '', '', 'provider', 'ai'),
-		       ('manual', 'fr', 'La Série', '', 'English overview.', 'English tagline', '', '', '', '', '', 'manual', 'manual');
-	`); err != nil {
-		t.Fatal(err)
-	}
-	repo := NewMediaItemLocalizationRepository(pool)
-	for _, id := range []string{"copy", "kept", "manual"} {
-		if err := repo.Upsert(t.Context(), &models.MediaItemLocalization{ContentID: id, Language: "fr", Title: "La Série"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	want := map[string][4]string{
-		"copy":   {"", "provider", "", "provider"},
-		"kept":   {"Résumé fournisseur.", "provider", "Accroche IA", "ai"},
-		"manual": {"English overview.", "manual", "English tagline", "manual"},
-	}
-	for id, w := range want {
-		got, err := repo.Get(t.Context(), id, "fr")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if g := [4]string{got.Overview, got.OverviewSource, got.Tagline, got.TaglineSource}; g != w {
-			t.Errorf("%s: overview/source/tagline/source = %q, want %q", id, g, w)
-		}
-	}
-
-	// Provider text replaces the copy as usual.
-	if err := repo.Upsert(t.Context(), &models.MediaItemLocalization{
-		ContentID: "copy", Language: "fr", Title: "La Série", Overview: "Un résumé.", Tagline: "Accroche",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := repo.Get(t.Context(), "copy", "fr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Overview != "Un résumé." || got.Tagline != "Accroche" || got.OverviewSource != "provider" {
-		t.Errorf("copy after provider text = %+v", got)
-	}
-}
-
 // A correction empties provider and AI text in every language of the corrected
 // item only. A manual translation and a locked field stay, and a cleared AI
 // field goes back to provider provenance, open to the next provider text.
@@ -94,29 +38,32 @@ func TestClearMatchTextDB(t *testing.T) {
 	pool := localizationTestPool(t)
 	if _, err := pool.Exec(t.Context(), `
 		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
+		CREATE TEMP TABLE media_item_aliases (LIKE public.media_item_aliases INCLUDING ALL);
+		INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language)
+		VALUES ('fixed', 'Mauvais', 'fr', 'localized', 'tmdb', 'en'), ('other', 'Autre', 'fr', 'localized', 'tmdb', 'en');
 		INSERT INTO media_item_localizations (content_id, language, title, sort_title, overview, tagline, poster_path, poster_thumbhash,
 			backdrop_path, backdrop_thumbhash, logo_path, overview_source, tagline_source)
 		VALUES ('fixed', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
 		       ('fixed', 'de', 'Falsch', 'falsch', 'Manuell', 'Maschine', 'poster.jpg', '', '', '', 'poster.jpg', 'manual', 'ai'),
-		       ('locked', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
-		       ('titlelock', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
 		       ('textlock', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
 		       ('other', 'fr', 'Autre', 'autre', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'provider');
 	`); err != nil {
 		t.Fatal(err)
 	}
 	repo := NewMediaItemLocalizationRepository(pool)
-	if err := repo.ClearMatchText(t.Context(), "fixed", false, false); err != nil {
+	if err := repo.ClearMatchText(t.Context(), "fixed", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.ClearMatchText(t.Context(), "locked", true, true); err != nil {
+	if err := repo.ClearMatchText(t.Context(), "textlock", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.ClearMatchText(t.Context(), "titlelock", true, false); err != nil {
+
+	aliases, err := NewItemAliasRepository(pool).ListByContentIDs(t.Context(), []string{"fixed", "other"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.ClearMatchText(t.Context(), "textlock", false, true); err != nil {
-		t.Fatal(err)
+	if len(aliases["fixed"]) != 0 || len(aliases["other"]) != 1 {
+		t.Errorf("search aliases = %+v, want only the other item's", aliases)
 	}
 
 	for _, tc := range []struct {
@@ -125,8 +72,6 @@ func TestClearMatchTextDB(t *testing.T) {
 	}{
 		{"fixed", "fr", [6]string{"", "", "", "provider", "", "provider"}},
 		{"fixed", "de", [6]string{"", "", "Manuell", "manual", "", "provider"}},
-		{"locked", "fr", [6]string{"Mauvais", "mauvais", "Résumé", "provider", "Accroche", "ai"}},
-		{"titlelock", "fr", [6]string{"Mauvais", "mauvais", "", "provider", "", "provider"}},
 		{"textlock", "fr", [6]string{"", "", "Résumé", "provider", "Accroche", "ai"}},
 		{"other", "fr", [6]string{"Autre", "autre", "Résumé", "provider", "Accroche", "provider"}},
 	} {
@@ -145,5 +90,95 @@ func TestClearMatchTextDB(t *testing.T) {
 		if got.PosterPath != wantArt || got.LogoPath != wantArt {
 			t.Errorf("%s/%s: poster = %q, logo = %q, want %q", tc.id, tc.language, got.PosterPath, got.LogoPath, wantArt)
 		}
+	}
+}
+
+// Titles the providers sent in other languages fill the item's rows without
+// touching what else a row holds, and never against a locked title or for a
+// match the item no longer has. A title locked later shows in every language.
+func TestUpsertTitlesForIdentityDB(t *testing.T) {
+	pool := localizationTestPool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING DEFAULTS);
+		CREATE TEMP TABLE media_item_aliases (LIKE public.media_item_aliases INCLUDING ALL);
+		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
+		INSERT INTO media_items (content_id, type, title, status, genres, tmdb_id, locked_fields)
+		VALUES ('open', 'movie', 'The Godfather', 'matched', '{}', '238', '{}'),
+		       ('locked', 'movie', 'My Title', 'matched', '{}', '238', ARRAY[0]);
+		INSERT INTO media_item_localizations (content_id, language, title, sort_title, overview, tagline, overview_source,
+			poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path)
+		VALUES ('open', 'de', '', '', 'KI-Text.', '', 'ai', '', '', '', '', ''),
+		       ('open', 'it', 'Vecchio', 'Vecchio', '', '', 'provider', '', '', '', '', ''),
+		       ('open', 'nl', 'Oud', 'Oud', '', '', 'provider', '', '', '', '', '');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewMediaItemLocalizationRepository(pool)
+	titles := []LocalizedTitle{
+		{Language: "fr", Title: "Le Parrain", SortTitle: "Parrain"}, {Language: "de", Title: "Der Pate", SortTitle: "Pate"}, {Language: "it", Title: "Il padrino", SortTitle: "padrino"},
+		{Language: "nl", Title: "The Godfather", SortTitle: "Godfather"}, {Language: "sv", Title: "The Godfather", SortTitle: "Godfather"},
+	}
+	held := ItemIdentity{Tmdb: "238"}
+	for _, step := range []struct {
+		name     string
+		id       string
+		identity ItemIdentity
+		replace  bool
+		want     map[string]string
+	}{
+		{"another identity", "open", ItemIdentity{Tmdb: "1"}, true, map[string]string{"de": "", "it": "Vecchio", "nl": "Oud"}},
+		{"locked title", "locked", held, true, map[string]string{}},
+		{"fill", "open", held, false, map[string]string{"fr": "Le Parrain", "de": "Der Pate", "it": "Vecchio", "nl": "Oud"}},
+		// Dutch and Swedish share the item's title, so neither stores it.
+		{"replace", "open", held, true, map[string]string{"fr": "Le Parrain", "de": "Der Pate", "it": "Il padrino", "nl": ""}},
+	} {
+		for i := range titles {
+			titles[i].Replace = step.replace
+		}
+		if err := repo.UpsertTitlesForIdentity(ctx, step.id, titles, step.identity); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		rows, err := repo.ListByContentID(ctx, step.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, row := range rows {
+			got[row.Language] = row.Title
+		}
+		if !maps.Equal(got, step.want) {
+			t.Errorf("%s: titles = %v, want %v", step.name, got, step.want)
+		}
+	}
+
+	// A refresh that no longer sends the titles, as with the setting off, drops
+	// the search aliases but not one of a title viewers still see.
+	aliases := NewItemAliasRepository(pool)
+	for _, sent := range [][]models.MediaItemAlias{
+		{{Title: "Le Parrain", Language: "fr", Kind: "localized"}, {Title: "Ristiisä", Language: "fi", Kind: "localized"}}, nil,
+	} {
+		if err := aliases.RefreshProviderLanguage(ctx, "open", "tmdb", "en", sent, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, err := aliases.ListByContentIDs(ctx, []string{"open"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left["open"]) != 1 || left["open"][0].Title != "Le Parrain" {
+		t.Errorf("search aliases = %+v, want only the shown French title", left["open"])
+	}
+
+	german, err := repo.Get(ctx, "open", "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if german.Overview != "KI-Text." || german.OverviewSource != "ai" {
+		t.Errorf("German overview = %q from %q, want the AI text kept", german.Overview, german.OverviewSource)
+	}
+	shown := applyItemLocalization(&models.MediaItem{Title: "My Title", LockedFields: []int{fieldNameLocked}}, german)
+	if shown.Title != "My Title" || shown.Overview != "KI-Text." {
+		t.Errorf("locked item shows title %q, overview %q, want its own title and the German overview", shown.Title, shown.Overview)
 	}
 }

@@ -33,7 +33,7 @@ const MAX_LONG_TERM_REF_PICS = 32;
  * NAL length-field size from an `hvcC` record (byte 21, low two bits plus
  * one), or null when the record is too short to hold it.
  */
-export function hevcLengthSize(hvcC: Uint8Array | null | undefined): number | null {
+function hevcLengthSize(hvcC: Uint8Array | null | undefined): number | null {
   if (!hvcC || hvcC.byteLength < 23) return null;
   return (hvcC[21]! & 0x03) + 1;
 }

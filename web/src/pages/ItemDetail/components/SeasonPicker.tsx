@@ -101,7 +101,11 @@ export default function SeasonPicker({
           <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
         </Button>
       )}
-      <div ref={emblaRef} className="embla__viewport -mx-1 min-w-0 flex-1 overflow-hidden px-1">
+      <div
+        ref={emblaRef}
+        data-nav-group
+        className="embla__viewport -mx-1 min-w-0 flex-1 overflow-hidden px-1"
+      >
         <div
           className={cn(
             "embla__container flex touch-pan-y gap-1.5 py-1",

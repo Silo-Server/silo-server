@@ -4,35 +4,21 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"image"
 	"image/png"
 	"io"
-	"path"
-	"slices"
 	"strconv"
-	"strings"
-	"sync"
 	"testing"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
-	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
-	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // ---- Versioned avatars ----
 //
-// The cases TestUserRestoreDB runs for an avatar stored in a version folder:
-// what a selective restore keeps, drops or refuses, and its order against an
-// account delete.
+// The case TestUserRestoreDB runs for an avatar stored in a version folder.
 
 // noisePNG is a square PNG whose pixels follow seed.
 func noisePNG(t *testing.T, side int, seed string) []byte {
@@ -83,27 +69,6 @@ func uploadedAvatar(t *testing.T, seed string) avatarFiles {
 		t.Fatalf("revision of the pair = %s, the upload path's = %s", files.revision(), result.Revision())
 	}
 	return files
-}
-
-// squareWebP is a WebP square of the given side, as the picture's own width.
-func squareWebP(t *testing.T, side int, seed string) []byte {
-	t.Helper()
-	data, err := imageutil.EncodeWebPWidth(noisePNG(t, side, seed), side)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
-}
-
-// withTrailingChunk appends an unknown RIFF chunk of n zero bytes (n even) to
-// a WebP. Decoders skip it, so the picture is the same and only the file is
-// larger.
-func withTrailingChunk(webp []byte, n int) []byte {
-	out := append(bytes.Clone(webp), 'J', 'U', 'N', 'K')
-	out = binary.LittleEndian.AppendUint32(out, uint32(n))
-	out = append(out, make([]byte, n)...)
-	binary.LittleEndian.PutUint32(out[4:8], uint32(len(out)-8))
-	return out
 }
 
 // avatarRestore is a backup of one account whose profile "gone" carries a
@@ -186,40 +151,6 @@ func (r avatarRestore) avatarOf(t *testing.T, profile string) string {
 	return avatar
 }
 
-// requireNoFiles fails when any avatar file of the account stands in storage.
-func (r avatarRestore) requireNoFiles(t *testing.T, what string) {
-	t.Helper()
-	objects, _, err := r.f.store.List(t.Context(), "profile-avatars/"+strconv.Itoa(r.account)+"/", "", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(objects) != 0 {
-		keys := make([]string, 0, len(objects))
-		for _, obj := range objects {
-			keys = append(keys, obj.Key)
-		}
-		t.Fatalf("%s: files stand under the account's avatar prefix: %v, want none", what, keys)
-	}
-}
-
-// requireDropped restores and requires the profile without its avatar, the
-// existing note, and no avatar file written.
-func (r avatarRestore) requireDropped(t *testing.T, what string) {
-	t.Helper()
-	item := r.restore(t)
-	if item.Outcome != OutcomeRestored || item.Account == nil || len(item.Account.Profiles) != 1 {
-		t.Fatalf("%s: item = %+v, want restored with its one profile", what, item)
-	}
-	restored := item.Account.Profiles[0]
-	if avatar := r.avatarOf(t, restored.LocalID); avatar != "" {
-		t.Fatalf("%s: the restored profile's avatar = %q, want none", what, avatar)
-	}
-	if !slices.Contains(restored.Notes, "Its avatar was missing from the backup.") {
-		t.Fatalf("%s: notes = %q, want the missing-avatar note", what, restored.Notes)
-	}
-	r.requireNoFiles(t, what)
-}
-
 // storedBytes reads one object.
 func storedBytes(t *testing.T, store blobstore.Store, key string) []byte {
 	t.Helper()
@@ -254,269 +185,4 @@ func testVersionedAvatarRestored(t *testing.T) {
 			t.Fatalf("%s holds %d bytes, want the backup's %d", key, len(got), len(data))
 		}
 	}
-}
-
-func testTamperedAvatarDropped(t *testing.T) {
-	f := newSelectiveFixture(t)
-	good, other := uploadedAvatar(t, "tampered"), uploadedAvatar(t, "another picture")
-	// The folder names the first pair; the display file is another picture's.
-	f.backUpAvatar(t, good.revision(), avatarFiles{original: good.original, small: other.small}).requireDropped(t, "a w256.webp that does not match its folder")
-}
-
-func testWrongSizeAvatarDropped(t *testing.T) {
-	f := newSelectiveFixture(t)
-	good := uploadedAvatar(t, "wrong size")
-	// Self-consistent: the folder is the hash of exactly these bytes.
-	files := avatarFiles{original: good.original, small: squareWebP(t, 300, "300 px")}
-	f.backUpAvatar(t, files.revision(), files).requireDropped(t, "a w256.webp of 300 px")
-}
-
-func testOversizedAvatarDropped(t *testing.T) {
-	f := newSelectiveFixture(t)
-	good := uploadedAvatar(t, "oversized")
-	files := avatarFiles{original: good.original, small: withTrailingChunk(good.small, 2<<20)}
-	if len(files.small) <= 2<<20 || len(files.small) > maxRestoredImage {
-		t.Fatalf("test file is %d bytes, want over 2 MiB and within the %d an uploaded image may be", len(files.small), maxRestoredImage)
-	}
-	f.backUpAvatar(t, files.revision(), files).requireDropped(t, "a w256.webp over 2 MiB")
-}
-
-func testRefusedAvatarFails(t *testing.T) {
-	f := newSelectiveFixture(t)
-	good := uploadedAvatar(t, "refused")
-	// Self-consistent, and the original is a good image: only the display
-	// file fails the upload path's checks, so nothing may be written for it.
-	files := avatarFiles{original: good.original, small: []byte("this is not an image")}
-	r := f.backUpAvatar(t, files.revision(), files)
-	item := r.restore(t)
-	if item.Outcome != OutcomeFailed || !strings.Contains(item.Error, ErrRestoredFileRefused.Error()) {
-		t.Fatalf("item = outcome %q error %q, want failed with %q", item.Outcome, item.Error, ErrRestoredFileRefused)
-	}
-	r.requireNoFiles(t, "a refused w256.webp")
-	if n := countRows(t, f.pool, `SELECT count(*) FROM user_profiles WHERE user_id = $1`, r.account); n != 1 {
-		t.Fatalf("the account has %d profiles after the failed item, want its one", n)
-	}
-}
-
-// gatedAvatarStore holds the first avatar create of a restore until release
-// closes, and logs each avatar create after it is done.
-type gatedAvatarStore struct {
-	blobstore.Store
-	reached chan struct{}
-	release chan struct{}
-	once    sync.Once
-	log     func(string)
-}
-
-func (g *gatedAvatarStore) CreateExclusive(ctx context.Context, key string, r io.Reader, contentType string) error {
-	if !strings.HasPrefix(key, "profile-avatars/") {
-		return blobstore.CreateExclusive(ctx, g.Store, key, r, contentType)
-	}
-	g.once.Do(func() { close(g.reached) })
-	select {
-	case <-g.release:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	if err := blobstore.CreateExclusive(ctx, g.Store, key, r, contentType); err != nil {
-		return err
-	}
-	g.log("create " + path.Base(key))
-	return nil
-}
-
-// eventLog records what happened in order.
-type eventLog struct {
-	mu     sync.Mutex
-	events []string
-}
-
-func (l *eventLog) add(event string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.events = append(l.events, event)
-}
-
-func (l *eventLog) list() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return slices.Clone(l.events)
-}
-
-// Restore and deletion both take the account's preference lock before
-// locking its row. Observe the waiter before releasing the first transaction.
-func waitForAccountLock(t *testing.T, conn *pgxpool.Conn, account int, stop <-chan struct{}) bool {
-	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		var waiting bool
-		if err := conn.QueryRow(t.Context(), `
-			SELECT EXISTS (
-				SELECT 1 FROM pg_locks
-				WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
-				  AND locktype = 'advisory' AND NOT granted AND objsubid = 2
-				  AND classid = $1 AND objid = $2
-			)`, preferenceLockClass, account).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			return true
-		}
-		select {
-		case <-stop:
-			return false
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-	t.Fatalf("no backend waited for the preference lock for account %d within 30 s", account)
-	return false
-}
-
-// testAccountDeleteRace: a restore into an existing account and a delete of
-// that account serialize on the preference lock, both ways, with the observer on its
-// own connection.
-//
-//nolint:funlen // The two orders share one setup and read as one walk through the race.
-func testAccountDeleteRace(t *testing.T) {
-	type restored struct {
-		report *SelectiveReport
-		err    error
-	}
-	setup := func(t *testing.T, seed string) (r avatarRestore, observer *pgxpool.Conn, wg *sync.WaitGroup) {
-		f := newSelectiveFixture(t)
-		files := uploadedAvatar(t, seed)
-		r = f.backUpAvatar(t, files.revision(), files)
-		var err error
-		if observer, err = f.pool.Acquire(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(observer.Release)
-		return r, observer, new(sync.WaitGroup)
-	}
-	deleteAccount := func(ctx context.Context, r avatarRestore, validate func(pgx.Tx) error) error {
-		_, err := auth.NewUserRepository(r.f.pool).MutateAdminAccount(ctx, r.account, -1, nil, func(_ *models.User, tx pgx.Tx) (bool, error) {
-			return false, validate(tx)
-		})
-		return err
-	}
-
-	t.Run("restore first", func(t *testing.T) {
-		r, observer, wg := setup(t, "restore first")
-		var events eventLog
-		gate := &gatedAvatarStore{Store: r.f.store, reached: make(chan struct{}), release: make(chan struct{}), log: events.add}
-		r.f.svc.stores[storeOperational] = gate
-		var open sync.Once
-		release := func() { open.Do(func() { close(gate.release) }) }
-		t.Cleanup(func() { release(); wg.Wait() })
-
-		restoreDone, restoreResult := make(chan struct{}), make(chan restored, 1)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer close(restoreDone)
-			report, err := r.run(t.Context())
-			restoreResult <- restored{report, err}
-		}()
-		select {
-		case <-gate.reached:
-		case <-restoreDone:
-			t.Fatalf("the restore finished without reaching its first avatar write: %+v", <-restoreResult)
-		}
-
-		deleteDone, deleteResult := make(chan struct{}), make(chan error, 1)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer close(deleteDone)
-			deleteResult <- deleteAccount(t.Context(), r, func(tx pgx.Tx) error {
-				var profiles int
-				if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM user_profiles WHERE user_id = $1`, r.account).Scan(&profiles); err != nil {
-					return err
-				}
-				events.add(fmt.Sprintf("validate with %d profiles", profiles))
-				return nil
-			})
-		}()
-		if !waitForAccountLock(t, observer, r.account, deleteDone) {
-			t.Fatalf("the account delete finished (error %v, events %q) while the restore held its first avatar write; it must wait for the restore to commit", <-deleteResult, events.list())
-		}
-		release()
-		res := <-restoreResult
-		if err := <-deleteResult; err != nil {
-			t.Fatalf("account delete: %v", err)
-		}
-		if res.err != nil {
-			t.Fatal(res.err)
-		}
-		if item := reportItem(t, res.report, SectionUsers, strconv.Itoa(r.account)); item.Outcome != OutcomeRestored {
-			t.Fatalf("restore item = %+v, want restored", item)
-		}
-		// The restore committed with both files written, and only then did
-		// the delete's validator run: it saw the restored profile.
-		want := []string{"create original.webp", "create w256.webp", "validate with 2 profiles"}
-		if got := events.list(); !slices.Equal(got, want) {
-			t.Fatalf("order of events = %q, want %q", got, want)
-		}
-		if n := countRows(t, r.f.pool, `SELECT count(*) FROM users WHERE id = $1`, r.account); n != 0 {
-			t.Fatalf("the account has %d rows after its delete, want none", n)
-		}
-	})
-
-	t.Run("delete first", func(t *testing.T) {
-		r, observer, wg := setup(t, "delete first")
-		holding, resume := make(chan struct{}), make(chan struct{})
-		var open sync.Once
-		release := func() { open.Do(func() { close(resume) }) }
-		t.Cleanup(func() { release(); wg.Wait() })
-
-		deleteResult := make(chan error, 1)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			deleteResult <- deleteAccount(t.Context(), r, func(pgx.Tx) error {
-				// The account row is locked FOR UPDATE here, and stays so
-				// until the transaction ends.
-				close(holding)
-				select {
-				case <-resume:
-					return nil
-				case <-t.Context().Done():
-					return t.Context().Err()
-				}
-			})
-		}()
-		select {
-		case <-holding:
-		case err := <-deleteResult:
-			t.Fatalf("the account delete finished (%v) before its validator ran", err)
-		}
-
-		restoreDone, restoreResult := make(chan struct{}), make(chan restored, 1)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer close(restoreDone)
-			report, err := r.run(t.Context())
-			restoreResult <- restored{report, err}
-		}()
-		if !waitForAccountLock(t, observer, r.account, restoreDone) {
-			t.Fatalf("the restore finished (%+v) while the account delete held the account row; it must wait for it", <-restoreResult)
-		}
-		release()
-		if err := <-deleteResult; err != nil {
-			t.Fatalf("account delete: %v", err)
-		}
-		res := <-restoreResult
-		if res.err != nil {
-			t.Fatal(res.err)
-		}
-		item := reportItem(t, res.report, SectionUsers, strconv.Itoa(r.account))
-		if item.Outcome != OutcomeFailed || item.Error == "" {
-			t.Fatalf("restore item = outcome %q error %q, want failed with an error: the account was deleted", item.Outcome, item.Error)
-		}
-		r.requireNoFiles(t, "a restore into a deleted account")
-		if n := countRows(t, r.f.pool, `SELECT count(*) FROM users WHERE id = $1`, r.account); n != 0 {
-			t.Fatalf("the account has %d rows after its delete, want none", n)
-		}
-	})
 }

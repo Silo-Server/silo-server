@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,11 +19,7 @@ import (
 // caller may see, for the collection, playlist, author and search routes.
 type catalogStub struct {
 	noopMediaStore
-	mu          sync.Mutex
-	books       map[string]*models.MediaItem
-	searchLimit int
-	series      []SeriesSummary
-	author      Author
+	books map[string]*models.MediaItem
 }
 
 func newCatalogStub(titles ...string) *catalogStub {
@@ -64,30 +59,6 @@ func (s *catalogStub) AudiobooksInLibrary(_ context.Context, libraryID int64, id
 		}
 	}
 	return out, nil
-}
-
-func (s *catalogStub) SearchAudiobooks(_ context.Context, _ int64, q string, limit int, _ catalog.AccessFilter) ([]*models.MediaItem, error) {
-	s.mu.Lock()
-	s.searchLimit = limit
-	s.mu.Unlock()
-	var out []*models.MediaItem
-	for _, id := range []string{"b1", "b2", "b3", "b4"} {
-		if b := s.books[id]; b != nil && strings.Contains(strings.ToLower(b.Title), strings.ToLower(q)) {
-			out = append(out, b)
-		}
-	}
-	return out, nil
-}
-
-func (s *catalogStub) SearchLibrarySeries(context.Context, int64, string, int, catalog.AccessFilter) ([]SeriesSummary, error) {
-	return s.series, nil
-}
-
-func (s *catalogStub) GetAuthorByID(_ context.Context, id string, _ catalog.AccessFilter) (Author, error) {
-	if id != s.author.ID {
-		return Author{}, ErrNotFound
-	}
-	return s.author, nil
 }
 
 // libraryContentHarness serves the ABS router with in-memory stores. User "1"
