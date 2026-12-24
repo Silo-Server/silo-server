@@ -1,4 +1,5 @@
 import {
+  lazy,
   startTransition,
   Suspense,
   useCallback,
@@ -10,7 +11,6 @@ import {
 import { Link, useLocation } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Menu, Search, X } from "lucide-react";
-import { Direction } from "radix-ui";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Sheet,
@@ -23,14 +23,16 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
-import AdminActivityIndicator from "@/components/AdminActivityIndicator";
 import AppSidebar from "@/components/AppSidebar";
-import { getSidebarContentSide } from "@/components/AppSidebar.logic";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { SiloBrand } from "@/components/SiloBrand";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
-import { buildQueryCatalogHref, parseCatalogSearchParams } from "@/pages/catalogSearchParams";
+import {
+  buildQueryCatalogHref,
+  isCatalogSearchLanding,
+  parseCatalogSearchParams,
+} from "@/pages/catalogSearchParams";
 import { prefetchCatalog } from "@/pages/catalogRoute";
 import type { ReactNode, TransitionEvent as ReactTransitionEvent } from "react";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
@@ -53,8 +55,13 @@ import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/start
 import { useSettingsReturnPath } from "@/hooks/useSettingsReturnPath";
 import { lazyWithExtraMessages, useT } from "@/i18n";
 import { useSidebarSwap } from "@/hooks/useSidebarSwap";
+import { ShellGlow } from "@/components/ShellGlow";
+import { cn } from "@/lib/utils";
+import { publishActivityButton } from "@/lib/activityButton";
 import { getInitial } from "@/lib/text";
 
+// Only admins see the activity indicator, so everyone else skips downloading it.
+const ServerActivity = lazy(() => import("@/components/ServerActivity"));
 // Settings swap the app sidebar for their own; it loads with the settings pages.
 const UserSettingsSidebar = lazyWithExtraMessages(
   () => import("@/components/settings/UserSettingsSidebar"),
@@ -62,6 +69,26 @@ const UserSettingsSidebar = lazyWithExtraMessages(
 
 // Tailwind's `lg`: the desktop sidebar shows and the phone header hides.
 const DESKTOP_MEDIA_QUERY = "(min-width: 64rem)";
+
+/**
+ * The lazily loaded activity indicator. Layout wraps every page, so a chunk
+ * that fails to load leaves the indicator out instead of breaking the page.
+ */
+function AdminActivityIndicator({
+  className,
+  onVisibleChange,
+}: {
+  className?: string;
+  onVisibleChange?: (visible: boolean) => void;
+}) {
+  return (
+    <LocalErrorBoundary>
+      <Suspense fallback={null}>
+        <ServerActivity hideWhenEmpty className={className} onVisibleChange={onVisibleChange} />
+      </Suspense>
+    </LocalErrorBoundary>
+  );
+}
 
 interface LayoutProps {
   children: ReactNode;
@@ -89,7 +116,6 @@ export default function Layout({ children }: LayoutProps) {
       window.removeEventListener("resize", measureHeader);
     };
   }, []);
-  const dir = Direction.useDirection();
   const location = useLocation();
   const navigate = useViewTransitionNavigate();
   const queryClient = useQueryClient();
@@ -126,10 +152,7 @@ export default function Layout({ children }: LayoutProps) {
   const hasDesktopSidebar = window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
   const isSearchLandingRoute =
     location.pathname === "/catalog" &&
-    (() => {
-      const state = parseCatalogSearchParams(new URLSearchParams(location.search));
-      return state.source === "query" && !state.q;
-    })();
+    isCatalogSearchLanding(parseCatalogSearchParams(new URLSearchParams(location.search)));
   const isRecommendationsRoute = location.pathname === "/recommendations";
   const isCalendarRoute = location.pathname === "/calendar";
   // The Requests hub, its Discover row pages, and its studio/network/genre
@@ -414,7 +437,7 @@ export default function Layout({ children }: LayoutProps) {
           {t("web.shell.layout.skipToContent")}
         </a>
         <GlobalSearch />
-        <div className="from-primary/8 pointer-events-none fixed inset-x-0 top-0 z-0 h-40 bg-gradient-to-b to-transparent blur-3xl" />
+        <ShellGlow className="from-primary/8" />
         {/* Desktop sidebar — hidden below lg. Its box stays 260px wide in both
           states; `collapsed` only drives the moving frame that hides everything
           past the 64px rail, so entering a detail page never resizes it. */}
@@ -425,42 +448,18 @@ export default function Layout({ children }: LayoutProps) {
             // while the chunk loads; if it fails to load, the app sidebar
             // stands in so the page stays usable.
             <LocalErrorBoundary
-              fallback={
-                <AppSidebar
-                  collapsed={visualDetailImmersion}
-                  swap={sidebarSwap}
-                  showActivity={showAdminActivity}
-                />
-              }
+              fallback={<AppSidebar collapsed={visualDetailImmersion} swap={sidebarSwap} />}
             >
               <Suspense
                 fallback={
                   <div className="border-sidebar-border/70 bg-sidebar/92 fixed start-0 top-0 bottom-0 z-40 w-[260px] border-e" />
                 }
               >
-                <UserSettingsSidebar
-                  backTo={settingsReturnPath}
-                  swap={sidebarSwap}
-                  activity={
-                    showAdminActivity ? (
-                      // The trigger ends 12px inside the 260px sidebar; the
-                      // panel opens 8px past its edge, level with the trigger.
-                      <AdminActivityIndicator
-                        side={getSidebarContentSide(dir)}
-                        align="start"
-                        sideOffset={20}
-                      />
-                    ) : null
-                  }
-                />
+                <UserSettingsSidebar backTo={settingsReturnPath} swap={sidebarSwap} />
               </Suspense>
             </LocalErrorBoundary>
           ) : (
-            <AppSidebar
-              collapsed={visualDetailImmersion}
-              swap={sidebarSwap}
-              showActivity={showAdminActivity}
-            />
+            <AppSidebar collapsed={visualDetailImmersion} swap={sidebarSwap} />
           )}
         </div>
 
@@ -469,15 +468,18 @@ export default function Layout({ children }: LayoutProps) {
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           {/* Mobile header — visible below lg, pinned below any impersonation
           banner. Slides up on scroll-down within the Calendar route to free
-          vertical space; pulling up reveals it. */}
+          vertical space; pulling up reveals it.
+          The buttons grow with Text Size, so the row tightens by the space it
+          has rather than the window's width: smaller gaps and wordmark under
+          18rem, and the mark in place of the wordmark under 15rem. */}
           <div
             ref={mobileHeaderRef}
             data-sticky-header
-            className={`mobile-header glass-dark border-border/70 sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
+            className={`mobile-header glass-dark border-border/70 @container sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
               mobileHeaderHidden ? "-translate-y-[140%]" : "translate-y-0"
             }`}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 @max-[18rem]:-ms-2 @max-[18rem]:gap-1">
               <SheetTrigger asChild>
                 <button
                   className="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-[0.98]"
@@ -487,10 +489,11 @@ export default function Layout({ children }: LayoutProps) {
                 </button>
               </SheetTrigger>
               <ViewTransitionLink to="/" className="flex items-center gap-2.5">
-                <SiloBrand className="h-10 w-[94px]" />
+                <SiloBrand className="h-10 w-[94px] @max-[18rem]:w-20 @max-[15rem]:hidden" />
+                <SiloBrand variant="mark" className="hidden h-10 w-6 @max-[15rem]:block" />
               </ViewTransitionLink>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 @max-[18rem]:-me-2 @max-[18rem]:gap-1">
               <ViewTransitionLink
                 to={buildQueryCatalogHref()}
                 onPointerDown={prefetchCatalog}
@@ -500,7 +503,7 @@ export default function Layout({ children }: LayoutProps) {
               >
                 <Search className="h-5 w-5" />
               </ViewTransitionLink>
-              {showAdminActivity && <AdminActivityIndicator />}
+              {showAdminActivity && <AdminActivityIndicator className="me-1" />}
               <Link
                 to="/settings"
                 aria-label={t("web.shell.layout.profileSettings", {
@@ -560,6 +563,20 @@ export default function Layout({ children }: LayoutProps) {
           </SheetContent>
         </Sheet>
 
+        {/* Desktop admin activity indicator (top-right below any impersonation
+            banner, hidden on mobile) */}
+        {showAdminActivity && (
+          <div
+            className={cn(
+              "fixed end-5 top-[calc(1.25rem+var(--impersonation-banner-height))] z-40 hidden lg:block",
+              // Level with the room's own bar, which is shorter than a page header.
+              isWatchPartyRoomRoute && "top-[calc(0.5rem+var(--impersonation-banner-height))]",
+            )}
+          >
+            <AdminActivityIndicator onVisibleChange={publishActivityButton} />
+          </div>
+        )}
+
         {/* Main content — offset by sidebar width on desktop. `scroll-mt-24`
           keeps Skip to content's jump clear of the pinned phone header. */}
         <main
@@ -567,7 +584,7 @@ export default function Layout({ children }: LayoutProps) {
           tabIndex={-1}
           data-sidebar-target-collapsed={targetDetailImmersion ? "true" : undefined}
           data-sidebar-visual-collapsed={visualDetailImmersion ? "true" : undefined}
-          className={`sidebar-main-stage relative min-h-screen scroll-mt-24 outline-none lg:scroll-mt-0 ${
+          className={`sidebar-main-stage relative min-h-screen scroll-mt-24 outline-none [--shell-sidebar:260px] lg:scroll-mt-0 ${
             targetDetailImmersion ? "lg:ms-16" : "lg:ms-[260px]"
           } ${hasBackgroundBar ? "pb-32 sm:pb-36" : ""}`}
           style={{ viewTransitionName: "main-content" }}

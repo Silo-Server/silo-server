@@ -161,33 +161,6 @@ export interface JellyfinCompatOperationStatus {
   error?: string;
 }
 
-/** Account-facing compat connection details from GET /compat/connect-info. */
-export interface CompatConnectInfo {
-  jellyfin: {
-    /** Whether a listener is accepting connections now, not what is configured. */
-    enabled: boolean;
-    /** An admin changed the enabled setting; it applies on the next restart. */
-    pending_restart: boolean;
-    public_url: string;
-    server_name: string;
-  };
-  account: {
-    /**
-     * False when the account's own Silo password can't sign in: SSO/plugin-provisioned
-     * accounts, accounts that aren't break-glass while the server turns
-     * password sign-in off, and accounts a network provider refuses.
-     */
-    password_login_available: boolean;
-    /**
-     * True when a password sign-in without a provider (a Jellyfin app's) goes
-     * to the server's directory (LDAP) for this account. Absent on older servers.
-     */
-    directory_login_available?: boolean;
-    /** The account's username at that directory, when one is linked. */
-    directory_username?: string;
-  };
-}
-
 export interface JellyfinCompatStatus {
   enabled: boolean;
   api_state: "disabled" | "enabled" | "error";
@@ -1701,6 +1674,8 @@ export interface LibraryCollection {
   sort_order: number;
   group_id?: string | null;
   featured: boolean;
+  /** Each profile sees the collection without the titles it has watched. */
+  hide_watched?: boolean;
   poster_url: string;
   backdrop_url: string;
   poster_thumbhash?: string;
@@ -1771,6 +1746,8 @@ export interface CreateLibraryCollectionRequest {
   sort_order?: number;
   group_id?: string | null;
   featured?: boolean;
+  /** Each profile sees the collection without the titles it has watched (/api/v2 only). */
+  hide_watched?: boolean;
   poster_url?: string;
   backdrop_url?: string;
   poster_source_url?: string;
@@ -2935,6 +2912,9 @@ export interface AdminSession {
    * executor). */
   /** Empty means default network; absent means unknown (older session). */
   routing_network_provider?: string;
+  /** Path the current plan's media uses: `direct` is Silo Direct, not direct
+   * play. Absent when unknown. */
+  media_transport?: "regular" | "direct";
   routing_workload?: string;
   routing_execution?: string;
   routing_execution_node_id?: number;
@@ -3514,6 +3494,8 @@ export interface AdminPlaybackHistoryItem {
   adaptation_reasons?: string[];
   reporting_node?: string | null;
   stream_location?: "local" | "remote" | null;
+  /** `direct` is Silo Direct, not direct play. Absent when unknown. */
+  media_transport?: "regular" | "direct" | null;
   compat_origin?: boolean | null;
   is_jellyfin_client?: boolean;
   routing_execution?: string | null;

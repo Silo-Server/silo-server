@@ -220,6 +220,7 @@ func (p *PluginProvider) GetMetadata(ctx context.Context, req MetadataRequest) (
 		OriginalTitle:        response.GetItem().GetOriginalTitle(),
 		TitleAliases:         titleAliasesFromPlugin(response.GetItem().GetTitleAliases(), p.Slug()),
 		TitleAliasesComplete: response.GetItem().GetTitleAliasesComplete(),
+		LocalizedTitles:      localizedTitlesFromPlugin(response.GetItem().GetLocalizedTitles()),
 		TitleLanguage:        response.GetItem().GetTitleLanguage(),
 		TitleIsFallback:      response.GetItem().GetTitleIsFallback(),
 		SortTitle:            response.GetItem().GetSortTitle(),
@@ -278,6 +279,16 @@ func titleAliasesFromPlugin(aliases []*pluginv1.TitleAlias, provider string) []T
 		out = append(out, TitleAlias{
 			Title: alias.GetTitle(), Language: alias.GetLanguage(), Kind: alias.GetKind(), Provider: provider,
 		})
+	}
+	return out
+}
+
+func localizedTitlesFromPlugin(titles []*pluginv1.LocalizedTitle) []TitleAlias {
+	out := make([]TitleAlias, 0, len(titles))
+	for _, title := range titles {
+		if strings.TrimSpace(title.GetTitle()) != "" {
+			out = append(out, TitleAlias{Title: title.GetTitle(), Language: title.GetLanguage(), Kind: titleAliasKindLocalized})
+		}
 	}
 	return out
 }

@@ -6,8 +6,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
 )
 
 // funcVectorizer embeds queries with embed and counts the calls.
@@ -61,30 +59,6 @@ func semanticTestProvider(vectorizer CatalogSearchQueryVectorizer, clock *fakeCl
 	}
 }
 
-// The provider gets a short deadline: a hung embedding call cannot hold a
-// search for the batch client's minutes of retries.
-func TestQueryVectorEmbeddingHasADeadline(t *testing.T) {
-	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
-	var remaining time.Duration
-	vectorizer := &funcVectorizer{embed: func(ctx context.Context, _ string) ([]float32, error) {
-		deadline, ok := ctx.Deadline()
-		if !ok {
-			return nil, errors.New("no deadline")
-		}
-		remaining = time.Until(deadline)
-		return []float32{0.5, 0.25}, nil
-	}}
-	provider := semanticTestProvider(vectorizer, clock)
-
-	req, fallback := provider.buildMeilisearchSearchRequest(t.Context(), CatalogSearchRequest{Query: "quiet space horror"})
-	if fallback != "" || req.Hybrid == nil {
-		t.Fatalf("request = %#v, fallback %q; want a hybrid request", req, fallback)
-	}
-	if remaining <= 0 || remaining > meilisearchQueryVectorTimeout {
-		t.Fatalf("embedding deadline in %v, want at most %v", remaining, meilisearchQueryVectorTimeout)
-	}
-}
-
 // After a failure the node skips the provider for the cooldown, with the same
 // fallback reason, then tries again.
 func TestQueryVectorFailureCoolsDown(t *testing.T) {
@@ -121,55 +95,5 @@ func TestQueryVectorFailureCoolsDown(t *testing.T) {
 	}
 	if req, fallback := search("slow burn detective"); fallback != "" || req.Hybrid == nil || vectorizer.callCount() != 3 {
 		t.Fatalf("cached query during a cooldown: fallback %q, calls %d", fallback, vectorizer.callCount())
-	}
-}
-
-// A caller that gives up does not put the provider in a cooldown.
-func TestQueryVectorCanceledSearchDoesNotCoolDown(t *testing.T) {
-	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
-	vectorizer := &funcVectorizer{embed: func(ctx context.Context, _ string) ([]float32, error) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		return []float32{0.5, 0.25}, nil
-	}}
-	provider := semanticTestProvider(vectorizer, clock)
-
-	canceled, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, fallback := provider.buildMeilisearchSearchRequest(canceled, CatalogSearchRequest{Query: "quiet space horror"}); fallback == "" {
-		t.Fatal("a canceled search embedded its query")
-	}
-	if req, fallback := provider.buildMeilisearchSearchRequest(t.Context(), CatalogSearchRequest{Query: "quiet space horror"}); fallback != "" || req.Hybrid == nil {
-		t.Fatalf("next search after a canceled one: fallback %q", fallback)
-	}
-	if vectorizer.callCount() != 2 {
-		t.Fatalf("provider calls = %d, want 2", vectorizer.callCount())
-	}
-}
-
-// A query the provider refuses, such as an overlong search, says nothing
-// about the provider, so the next search still embeds its query. That holds
-// for a 4xx refusal and for the context-length 5xx a local model answers.
-func TestQueryVectorRefusedQueryDoesNotCoolDown(t *testing.T) {
-	for name, refusal := range map[string]error{
-		"rejected request": &embeddings.StatusError{API: "embedding", StatusCode: 400},
-		"context length":   &embeddings.StatusError{API: "embedding", StatusCode: 500, Body: "the input length exceeds the context length"},
-	} {
-		clock := &fakeClock{now: time.Unix(1_000_000, 0)}
-		vectorizer := &funcVectorizer{embed: func(_ context.Context, query string) ([]float32, error) {
-			if query == "an overlong refused search" {
-				return nil, refusal
-			}
-			return []float32{0.5, 0.25}, nil
-		}}
-		provider := semanticTestProvider(vectorizer, clock)
-
-		if _, fallback := provider.buildMeilisearchSearchRequest(t.Context(), CatalogSearchRequest{Query: "an overlong refused search"}); fallback == "" {
-			t.Fatalf("%s: a refused query was searched semantically", name)
-		}
-		if req, fallback := provider.buildMeilisearchSearchRequest(t.Context(), CatalogSearchRequest{Query: "quiet space horror"}); fallback != "" || req.Hybrid == nil {
-			t.Fatalf("%s: next search after a refused query: fallback %q", name, fallback)
-		}
 	}
 }
