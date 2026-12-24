@@ -2621,8 +2621,8 @@ sibling must:
 
 When a version chosen this way can't start, the conversion is tried next. If
 the conversion is refused too, for example at the account's transcode limit, the
-server searches the lower originals within the route's budget once more, without
-those that failed. It takes the first of these that is left:
+server searches the lower originals within the route's budget once more. It takes
+the first of these that is left:
 
 1. a version that keeps the tracks as above;
 2. a version that keeps the selected audio track and subtitle but lacks an
@@ -2636,6 +2636,13 @@ if it plays without converting the video, so an English AAC track beside an
 unplayable English TrueHD one comes before any French version. A track that the
 viewer picked or saved is the only one tried.
 
+A failed start rules out one route: that version's delivery with that audio
+track. The original file is one route for all its tracks. The search goes on with
+the version's remaining deliveries and tracks, after the versions that haven't
+failed, so an English track that a remux can carry still comes before a French
+version. A route that failed on a proxy is tried once more if the policy also
+lets the API host serve it. No route is tried again otherwise.
+
 If none is left, the start returns the conversion's refusal. A stop that lands
 while any transport is prepared ends the start with `session_expired`, even when
 the route itself was refused.
@@ -2644,16 +2651,18 @@ A bare language tag matches a regional one (`en` and `en-US`), but two regions
 differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.
 
 When the server chose the audio track, the sibling's other main tracks in that
-language are tried too. Siblings are tried in the fallback order above. The
-requested file already plays, so this search plans direct play only. It checks
-no encoder, tone-mapping or node capability and reads no media data. A sibling
+language are tried too. One that needs a remux or has too few channels doesn't
+rule out the rest. Siblings are tried in the fallback order above. The requested
+file already plays, so this search plans direct play only. It checks no encoder,
+tone-mapping or node capability and reads no media data. A sibling
 whose metadata needs repair is left out. Siblings that pass the part, runtime,
 quality and bandwidth checks are looked for on disk. Their file checks share a
 two-second deadline with the selected sidecar checks, including when a proxy
 budget triggers another search. The sidecar is checked after the server cap,
 direct-play support, audio channels, tracks and route have passed. The searches
 for a lower original above end with the same deadline, whether the selected
-subtitle is a sidecar, embedded or off.
+subtitle is a sidecar, embedded or off. They can repair a version's metadata, but
+only until then.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before

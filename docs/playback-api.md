@@ -758,10 +758,10 @@ connection budget can pick another sibling that meets the same checks and fits
 the proxy's capacity. If none does and the conversion needs that proxy, a lower
 version within the budget that keeps the same tracks is used before converting.
 If the conversion is refused too, a lower version within the budget can still
-play. It keeps the selected subtitle, and any audio track the viewer picked or
-saved. Another audio language is used only when the server chose the track and
-nothing else plays. The response identifies the chosen version in
-`effective_media_file_id`.
+play, by a route that hasn't failed. It keeps the selected subtitle, and any
+audio track the viewer picked or saved. Another audio language is used only when
+the server chose the track and nothing else plays. The response identifies the
+chosen version in `effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

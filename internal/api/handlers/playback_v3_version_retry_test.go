@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -165,6 +166,59 @@ func TestLowerBufferedVersionChecksRetriedStart(t *testing.T) {
 	}
 }
 
+type probeEnsurerFuncV3 func(context.Context, *models.MediaFile) (*models.MediaFile, error)
+
+func (repair probeEnsurerFuncV3) EnsureProbeOnly(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	return repair(ctx, file)
+}
+
+func (repair probeEnsurerFuncV3) EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	return repair(ctx, file)
+}
+
+// The conversion is ready to be tried, so a retried start repairs a version's
+// metadata only while its file checks have time left.
+func TestLowerBufferedVersionEndsRepairWithFileChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		left    time.Duration
+		hangs   bool
+		repairs int
+		fileID  int
+	}{
+		{name: "in time", left: time.Minute, repairs: 1, fileID: 84},
+		{name: "deadline passed", left: -time.Second, fileID: 42},
+		{name: "deadline passes during the repair", left: 50 * time.Millisecond, hangs: true, repairs: 1, fileID: 42},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, lower := videoConversionVersionsV3(t)
+			handler, req := videoConversionStartV3(t, source, lower)
+			req.AllowAlternateVersions, req.BandwidthCapKbps = new(false), new(9_500)
+			ctx := withSourceReachV3(t.Context())
+			conversion := planVideoConversionStartV3(t, ctx, handler, req, source)
+			stored := *lower
+			lower.Duration = 0
+			repairs := 0
+			handler.ProbeEnsurer = probeEnsurerFuncV3(func(ctx context.Context, _ *models.MediaFile) (*models.MediaFile, error) {
+				repairs++
+				if _, bounded := ctx.Deadline(); tc.hangs && bounded {
+					<-ctx.Done()
+				} else if tc.hangs {
+					t.Error("the repair has no deadline")
+				}
+				return &stored, nil
+			})
+			sourceReachFromContext(ctx).deadline = time.Now().Add(tc.left)
+			planning := videoConversionPlanningV3(source)
+			planning.sameTracksAs = &conversion
+			file, _, _ := handler.lowerBufferedVersion(httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx), req, source, source, 0, &planning)
+			if file.ID != tc.fileID || repairs != tc.repairs {
+				t.Fatalf("chose file %d after %d repairs, want file %d after %d", file.ID, repairs, tc.fileID, tc.repairs)
+			}
+		})
+	}
+}
+
 // failingGrantStoreV3 refuses the grants of some files.
 type failingGrantStoreV3 struct {
 	recordingRecipeCardStoreV3
@@ -196,22 +250,63 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 		file.AudioTracks = append([]models.AudioTrack{trueHD}, file.AudioTracks...)
 		file.CodecVideo, file.VideoTracks[0].Codec, file.VideoTracks[0].Profile = "hevc", "hevc", "main"
 	}
+	// beforeAC3 adds an English AC-3 track to an HEVC file. An API remux can
+	// carry only that one, since it takes no AAC and HLS takes no HEVC.
+	beforeAC3 := func(file *models.MediaFile) {
+		file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Language: "en", Codec: "ac3", Channels: 2, Layout: "stereo"})
+		file.CodecVideo, file.VideoTracks[0].Codec, file.VideoTracks[0].Profile = "hevc", "hevc", "main"
+	}
 	for _, tc := range []struct {
 		name string
 		// change edits files 42, 85 and 86.
-		change       func(source, high, low *models.MediaFile)
-		failGrants   []int
-		atLimit      bool
-		workerFails  bool
-		pickedAudio  bool
-		fileID       int // 0 when the start is refused
-		audio        int
+		change      func(source, high, low *models.MediaFile)
+		failGrants  []int
+		atLimit     bool
+		workerFails bool
+		pickedAudio bool
+		// apiRemux has the API host run remuxes, which these audio codecs suit.
+		apiRemux []string
+		// directEgress and remuxEgress replace proxy_only.
+		directEgress, remuxEgress config.PlaybackEgressPreference
+		fileID                    int // 0 when the start is refused
+		audio                     int
+		// delivery is empty for a direct play, or the conversion of file 42.
+		delivery     playback.DeliveryV3
 		refusal      string
 		workerStarts int32
 	}{
 		{name: "lower version's grant fails", failGrants: []int{85}, fileID: 42, workerStarts: 1},
 		{name: "lower version's grant fails at the transcode limit", failGrants: []int{85}, atLimit: true, fileID: 86},
-		{name: "every grant fails at the transcode limit", failGrants: []int{85, 86}, atLimit: true, refusal: transcodeLimitReachedReasonV3},
+		// The worker also remuxes each file, whose proxy grant fails again.
+		{name: "every grant fails at the transcode limit", failGrants: []int{85, 86}, atLimit: true, refusal: transcodeLimitReachedReasonV3, workerStarts: 2},
+		{name: "same track by another route before another language", failGrants: []int{85}, workerFails: true, apiRemux: []string{"aac"}, change: func(_, _, low *models.MediaFile) {
+			french(low)
+		}, fileID: 85, delivery: playback.DeliveryRemuxProgressiveV3, workerStarts: 1},
+		// The first commit is pinned to the proxy. The policy also allows the API host.
+		{name: "same track from the API host before another language", failGrants: []int{85, 85}, workerFails: true, directEgress: config.PlaybackEgressPreferProxy, change: func(_, _, low *models.MediaFile) {
+			french(low)
+		}, fileID: 85, workerStarts: 1},
+		{name: "remux relayed by the API host before another language", failGrants: []int{85}, atLimit: true, remuxEgress: config.PlaybackEgressPreferProxy, change: func(_, _, low *models.MediaFile) {
+			french(low)
+		}, fileID: 85, delivery: playback.DeliveryRemuxHLSV3, workerStarts: 2},
+		{name: "another track by another route before another language", failGrants: []int{85}, workerFails: true, apiRemux: []string{"ac3"}, change: func(_, high, low *models.MediaFile) {
+			beforeAC3(high)
+			french(low)
+		}, fileID: 85, audio: 1, delivery: playback.DeliveryRemuxProgressiveV3, workerStarts: 1},
+		{name: "another version before a failed one's other route", failGrants: []int{85}, workerFails: true, apiRemux: []string{"aac"}, fileID: 86, workerStarts: 1},
+		{name: "picked track by another route", failGrants: []int{85}, workerFails: true, pickedAudio: true, apiRemux: []string{"aac"}, change: func(_, _, low *models.MediaFile) {
+			french(low)
+		}, fileID: 85, delivery: playback.DeliveryRemuxProgressiveV3, workerStarts: 1},
+		{name: "picked track without another route", failGrants: []int{85}, workerFails: true, pickedAudio: true, apiRemux: []string{"ac3"}, change: func(source, high, low *models.MediaFile) {
+			source.AudioTracks[0].Title, high.AudioTracks[0].Title = "Original mix", "Original mix"
+			beforeAC3(high)
+			french(low)
+		}, refusal: transcodeStartFailedReasonV3, workerStarts: 1},
+		// The worker is asked for the conversion, then for each English track.
+		{name: "another language after every route of the selected one", failGrants: []int{85}, workerFails: true, change: func(_, high, low *models.MediaFile) {
+			high.AudioTracks = append(high.AudioTracks, high.AudioTracks[0])
+			french(low)
+		}, fileID: 86, workerStarts: 3},
 		{name: "another language while the conversion plays", change: func(_, high, low *models.MediaFile) {
 			french(high)
 			french(low)
@@ -238,7 +333,7 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 		}, fileID: 86},
 		{name: "selected language that cannot start before another one", failGrants: []int{86}, atLimit: true, change: func(_, high, _ *models.MediaFile) {
 			french(high)
-		}, fileID: 85},
+		}, fileID: 85, workerStarts: 1},
 		{name: "another track in the selected language before another language", atLimit: true, change: func(source, high, low *models.MediaFile) {
 			french(high)
 			behindTrueHD(source, low)
@@ -314,6 +409,24 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 			req.Capabilities.CodecsVideo = append(req.Capabilities.CodecsVideo, "hevc")
 			req.Capabilities.CodecsVideoHardware = append(req.Capabilities.CodecsVideoHardware, "hevc")
 			req.SubtitleTrackIndex = new(0)
+			if tc.apiRemux != nil {
+				req.Capabilities.CodecsAudio = append(req.Capabilities.CodecsAudio, "ac3")
+				req.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{
+					Enabled: true, SupportedOnDevice: true, Containers: []string{"mp4"},
+					VideoCodecs: []string{"h264", "hevc"}, AudioDecodeCodecs: tc.apiRemux,
+					Subtitles: playback.DeliverySubtitleCapabilitiesV3{SidecarText: true},
+				}
+			}
+			workerConfig := handler.PlaybackConfig
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				cfg := workerConfig()
+				cfg.Routing.DirectPlayEgress = cmp.Or(tc.directEgress, config.PlaybackEgressProxyOnly)
+				cfg.Routing.RemuxEgress = cmp.Or(tc.remuxEgress, config.PlaybackEgressProxyOnly)
+				if tc.apiRemux != nil {
+					cfg.Routing.RemuxExecution, cfg.Routing.RemuxEgress = config.PlaybackExecutionAPIOnly, config.PlaybackEgressAPIOnly
+				}
+				return cfg
+			}
 			if tc.pickedAudio {
 				req.AudioTrackID = playback.TrackIDV3(source.ID, "audio", 0)
 			}
@@ -349,7 +462,7 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 			if err != nil || started.PlaybackPlan == nil {
 				t.Fatalf("start failed: %v, terminal %+v", err, started.Terminal)
 			}
-			delivery := playback.DeliveryOriginalHTTPV3
+			delivery := cmp.Or(tc.delivery, playback.DeliveryOriginalHTTPV3)
 			if tc.fileID == source.ID {
 				delivery = playback.DeliveryTranscodeHLSV3
 			}

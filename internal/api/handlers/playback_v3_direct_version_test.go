@@ -139,6 +139,55 @@ func TestPlanStartV3PrefersDirectVersionKeepingTracks(t *testing.T) {
 	})
 }
 
+// When the server chose the audio, a sibling's track that can't stand in for the
+// conversion doesn't rule out its other tracks in the language.
+func TestPlanStartV3PrefersDirectVersionByEveryTrack(t *testing.T) {
+	const theatrical, home = "Theatrical", "Home video"
+	track := func(title string, channels int, layout string) models.AudioTrack {
+		return models.AudioTrack{Language: "en", Codec: "aac", Title: title, Channels: channels, Layout: layout}
+	}
+	for _, tc := range []struct {
+		name    string
+		source  models.AudioTrack
+		sibling []models.AudioTrack
+		// clientSelects lets the client play any track of the original file.
+		clientSelects bool
+		fileID, audio int
+	}{
+		{name: "closest track has too few channels", source: track(theatrical, 6, "5.1"),
+			sibling: []models.AudioTrack{track(theatrical, 2, "stereo"), track(home, 6, "5.1")}, clientSelects: true, fileID: 84, audio: 1},
+		{name: "every track has too few channels", source: track(theatrical, 6, "5.1"),
+			sibling: []models.AudioTrack{track(theatrical, 2, "stereo"), track(home, 2, "stereo")}, clientSelects: true, fileID: 42},
+		{name: "closest track needs a remux", source: track(theatrical, 2, "stereo"),
+			sibling: []models.AudioTrack{track(home, 2, "stereo"), track(theatrical, 2, "stereo")}, fileID: 84},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, sibling := videoConversionVersionsV3(t)
+			source.AudioTracks, sibling.AudioTracks = []models.AudioTrack{tc.source}, tc.sibling
+			source.AudioTracks[0].Default, sibling.AudioTracks[0].Default = true, true
+			handler, req := videoConversionStartV3(t, source, sibling)
+			deliveries := req.ClientPlaybackContext.Deliveries
+			if original := deliveries[playback.DeliveryClassOriginalHTTPV3]; tc.clientSelects {
+				original.ValidatedClaims = []string{playback.ClaimClientSelectedAudioTrackV3}
+				deliveries[playback.DeliveryClassOriginalHTTPV3] = original
+			}
+			deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{
+				Enabled: true, SupportedOnDevice: true, Containers: []string{"mp4"}, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+			}
+			planning := videoConversionPlanningV3(source)
+			planning.serverAudio = true
+			r := httptest.NewRequest(http.MethodPost, "/", nil).WithContext(withSourceReachV3(t.Context()))
+			planned, _ := handler.planStartV3(r, planning, req, source, source, 0)
+			if planned.file.ID != tc.fileID || planned.audioIndex != tc.audio {
+				t.Fatalf("planned track %d of file %d by %s, want track %d of file %d", planned.audioIndex, planned.file.ID, planned.result.PlayMethod, tc.audio, tc.fileID)
+			}
+			if tc.fileID == sibling.ID && planned.result.PlayMethod != playback.PlayDirect {
+				t.Fatalf("the sibling plays by %s, want %s", planned.result.PlayMethod, playback.PlayDirect)
+			}
+		})
+	}
+}
+
 // Subtitles alike in language and flags can hold different text, so the
 // sibling must have the selected one and not just one like it.
 func TestPlanStartV3PrefersDirectVersionKeepingSubtitle(t *testing.T) {

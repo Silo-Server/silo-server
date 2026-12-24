@@ -1817,7 +1817,8 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 	if h.SubtitleTrackFacts != nil {
 		input.SubtitleTrackFacts = h.SubtitleTrackFacts.SubtitleTrackFacts(ctx, input.EffectiveFile)
 	}
-	result := playback.PlanPlaybackV3(input)
+	retry := keyRetryFromContext(ctx)
+	result := retry.plan(&input)
 	// A progressive copy with no executor cannot make a sibling playable.
 	// Try the remaining routes before choosing a version. On the requested
 	// file, keep the usual routing error unless audio permission blocked HLS.
@@ -1825,7 +1826,7 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 		result.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 && !h.progressiveRemuxRouteAvailableV3(ctx, mode) {
 		input.AttemptedKeys = append(slices.Clone(input.AttemptedKeys),
 			playback.PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
-		alternative := playback.PlanPlaybackV3(input)
+		alternative := retry.plan(&input)
 		sibling := input.EffectiveFile != nil && input.EffectiveFile.ID != input.RequestedFile.ID
 		if sibling || alternative.Terminal == nil || alternative.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
 			result = alternative
@@ -1842,7 +1843,7 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 		// advertise. Marking the rendition attempted plans the next shape.
 		input.AttemptedKeys = append(slices.Clone(input.AttemptedKeys),
 			playback.PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
-		result = playback.PlanPlaybackV3(input)
+		result = retry.plan(&input)
 	}
 	if result.ToneMapDependentRefusal() {
 		policy := tonemap.NewPolicy(input.Settings.HardwareToneMapEnabled, input.Settings.SoftwareToneMapEnabled)
@@ -2149,8 +2150,6 @@ type planningV3 struct {
 	// bandwidth search runs whatever the request allows, and takes only a
 	// version that surely has the conversion's tracks.
 	sameTracksAs *alternateCandidateV3
-	// failedVersions are left out of that search: they could not start.
-	failedVersions map[int]struct{}
 	// lastResort marks that search once the conversion was refused too. It then
 	// settles for a version that only keeps the selected tracks.
 	// otherAudioLanguage lets it change even the audio, when nothing else is left.
@@ -2241,7 +2240,9 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	}
 	pass.learnedLimit = learnedLimit
 	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, desired: resumeTracks, serverAudio: refineAudio}
-	keyRetryFromContext(r.Context()).planLowerVersions(&pass.planning)
+	retry := keyRetryFromContext(r.Context())
+	retry.noteBudget(req)
+	retry.planLowerVersions(&pass.planning)
 	// The search of a retried start settles the audio of each version it tries.
 	refinedBySearch := settings.ViewerAudioTranscodeDisabled || pass.planning.sameTracksAs != nil
 	if refineAudio && (refinedBySearch || sourceOutOfReachV3(r.Context(), effectiveFile)) {
@@ -2400,7 +2401,13 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 		}
 		if p.serverAudio {
 			candidate.audioIndex = startAudioAmongV3(file, candidate.audioIndex, func(index int) playback.StartAudioOutcomeV3 {
-				return playback.StartAudioOutcomeFromResultV3(plan(index))
+				// A track that can't stand in for the conversion leaves the
+				// version's others in play.
+				result := plan(index)
+				if outcome := playback.StartAudioOutcomeFromResultV3(result); result.PlayMethod == playback.PlayDirect && outcome.Channels >= channels {
+					return outcome
+				}
+				return playback.StartAudioOutcomeV3{}
 			}, func(index int) bool {
 				return keepsSelectedAudioV3(planned, alternateCandidateV3{file: file, audioIndex: index}, false)
 			})
@@ -2636,14 +2643,10 @@ func audioMixTitleV3(track models.AudioTrack) string {
 }
 
 // cannotReplaceConversion reports whether file is out of the search for a
-// lower original to play instead of a retried conversion: it could not start,
-// or ends before the start position. An unknown runtime counts as too short.
+// lower original to play instead of a retried conversion: it ends before the
+// start position. An unknown runtime counts as too short.
 func (p planningV3) cannotReplaceConversion(file *models.MediaFile, position *float64) bool {
-	if p.sameTracksAs == nil {
-		return false
-	}
-	_, failed := p.failedVersions[file.ID]
-	return failed || position != nil && *position > 0 && *position >= float64(file.Duration)
+	return p.sameTracksAs != nil && position != nil && *position > 0 && *position >= float64(file.Duration)
 }
 
 // languageTagsAgreeV3 matches a bare tag to any region of its language, but not
@@ -2801,7 +2804,8 @@ var errPreferredDirectVersionUnavailableV3 = errors.New("no suitable direct-play
 
 // startPlaybackWithRetryV3 replans when a pinned proxy disappears, which is
 // allowed once, or when an optional version or the conversion it was to replace
-// cannot start. Each of those leaves one version fewer to try, so this ends.
+// cannot start. Each of those leaves one route fewer to try, so this ends. The
+// search for a version also ends with the request's file-check deadline.
 func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte) (playback.DecisionResponseV3, error) {
 	ctx, retry := withKeyRetryV3(withSourceReachV3(r.Context()))
 	r = r.WithContext(ctx)
@@ -2809,7 +2813,7 @@ func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte)
 		response, err := h.startPlaybackApplicationV3(r, body)
 		switch {
 		case errors.Is(err, errPreferredDirectVersionUnavailableV3):
-			retry.pinned = false
+			retry.pinned, retry.unkeyed = false, retry.unkeyed || retry.apiHostLeft()
 		case errors.Is(err, errPinnedRouteLostV3) && !retry.unkeyed:
 			retry.unkeyed = true
 		default:
@@ -3051,6 +3055,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	// Every planning pass of this start shares one bound on reading indexes.
 	r = r.WithContext(withCueIndexReadsV3(r.Context()))
 	var replacedConversion *alternateCandidateV3
+	policy := h.playbackRoutingPolicyForContextV3(r.Context())
 	pass, r := planUnderKeysV3(h, r, h.connectionKeyV3(r.Context(), mediaHostAPI),
 		func(keys keyPassV3) startPassV3 {
 			if replacedConversion != nil && keys.unkeyed {
@@ -3156,6 +3161,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	appendStartWarningsV3(&result, warnings)
 	var response playback.DecisionResponseV3
 	var statusErr *transportErrorV3
+	tried := []*playback.PlanV3{result.Plan}
 	if playsConversion && retry.conversionRefusal != nil {
 		// Nothing can replace the conversion, which was refused already.
 		statusErr = retry.conversionRefusal
@@ -3165,21 +3171,20 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			return h.plannerInputV3(r.Context(), planning, req, effectiveFile, audioIndex), true
 		}, result, statusErr); ok {
 			appendStartWarningsV3(&fallback, warnings)
-			result = fallback
+			result, tried = fallback, append(tried, fallback.Plan)
 			response, statusErr = h.startPlannedPlaybackV3(r, userID, profileID, req, requestDigests, requestedFile, effectiveFile, audioIndex, intent, result, clientInfo)
 		}
 	}
 	timings.mark("session_transport_commit")
 	if statusErr != nil {
 		anotherMayStart := intent.anotherVersionMayStart && statusErr.leavesOtherRoutes() && r.Context().Err() == nil
-		if anotherMayStart && !playsConversion {
-			retry.versionFailed(effectiveFile.ID, pass.replacedConversion)
+		if anotherMayStart && !playsConversion && retry.versionFailed(pass.replacedConversion, policy, audioIndex, tried...) {
 			return playback.DecisionResponseV3{}, errPreferredDirectVersionUnavailableV3
 		}
 		if retry.lost(statusErr) {
 			return playback.DecisionResponseV3{}, errPinnedRouteLostV3
 		}
-		if anotherMayStart && retry.conversionRefusal == nil {
+		if anotherMayStart && playsConversion && retry.conversionRefusal == nil {
 			retry.conversionRefusal = statusErr
 			return playback.DecisionResponseV3{}, errPreferredDirectVersionUnavailableV3
 		}

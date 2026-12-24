@@ -320,7 +320,10 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 	if req.QualityPreference != playback.QualityAutoV3 || !req.AllowsAlternateVersions() && p.sameTracksAs == nil {
 		return base, req, audio
 	}
-	budget := bufferedVersionBudgetV3(req)
+	budget, retry := bufferedVersionBudgetV3(req), keyRetryFromContext(r.Context())
+	if budget <= 0 && p.lastResort && retry != nil {
+		budget = retry.budgetKbps
+	}
 	if budget <= 0 {
 		return base, req, audio
 	}
@@ -341,6 +344,14 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		// The mounted alias no longer shares the requested timeline.
 		return base, req, audio
 	}
+	// In a retried start, metadata repair and file checks end with the
+	// request's other missing-file checks.
+	checkCtx := r.Context()
+	if p.sameTracksAs != nil {
+		var cancel context.CancelFunc
+		checkCtx, cancel = missingFileCheckContext(checkCtx)
+		defer cancel()
+	}
 	type fittingVersion struct {
 		file       *models.MediaFile
 		keepsRange bool
@@ -351,7 +362,10 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		if candidate.PresentationPartIndex != base.PresentationPartIndex {
 			continue
 		}
-		candidate = h.ensurePlaybackProbe(r.Context(), candidate)
+		if checkCtx.Err() != nil {
+			return base, req, audio
+		}
+		candidate = h.ensurePlaybackProbe(checkCtx, candidate)
 		if multipartSeekPastEnd(candidate, req.StartPosition) || p.cannotReplaceConversion(candidate, req.StartPosition) {
 			continue
 		}
@@ -363,6 +377,13 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		fitting = append(fitting, fittingVersion{file: candidate, keepsRange: keepsRange, bitrate: descriptor.BitrateKbps})
 	}
 	slices.SortStableFunc(fitting, func(a, b fittingVersion) int {
+		// What is left of a version that failed comes after the others.
+		if tried := retry.versionTried(a.file.ID); tried != retry.versionTried(b.file.ID) {
+			if tried {
+				return 1
+			}
+			return -1
+		}
 		if a.keepsRange != b.keepsRange {
 			if a.keepsRange {
 				return -1
@@ -381,11 +402,11 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		}
 		if p.sameTracksAs != nil {
 			next.SubtitleTrackIndex, next.SubtitleTrackID = req.SubtitleTrackIndex, req.SubtitleTrackID
-			if !selectSameSubtitleV3(base, candidate, &next) || !reachableSelectedSidecarV3(r.Context(), candidate, next.SubtitleTrackIndex) {
+			if !selectSameSubtitleV3(base, candidate, &next) || !reachableSelectedSidecarV3(checkCtx, candidate, next.SubtitleTrackIndex) {
 				continue
 			}
 		}
-		if err := h.preflightLowerVersionV3(r.Context(), candidate, p.sameTracksAs != nil); err != nil {
+		if err := preflightPlaybackFile(checkCtx, candidate, h.MissingMarker, h.EventsHub); err != nil {
 			continue
 		}
 		switch {
@@ -399,7 +420,14 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		if p.audioLanguage != "" && fallbackAudioLanguageV3(candidate, nextAudio) != p.audioLanguage {
 			continue
 		}
-		result, _ := h.planPlaybackWithCapabilitiesV3(r.Context(), h.plannerInputV3(r.Context(), planningV3{plannerRequestedFile: base, settings: p.settings}, next, candidate, nextAudio))
+		input := h.plannerInputV3(r.Context(), planningV3{plannerRequestedFile: base, settings: p.settings}, next, candidate, nextAudio)
+		var result playback.PlannerResultV3
+		if p.sameTracksAs != nil {
+			// Settle the route that will run, since a failed one isn't tried again.
+			result = h.planStartAudioV3(r.Context(), input, nextAudio)
+		} else {
+			result, _ = h.planPlaybackWithCapabilitiesV3(r.Context(), input)
+		}
 		if result.Terminal != nil && result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
 			// As in ordinary fallback, a smaller copy must keep the selected
 			// language when it replaces a route that cannot convert audio.
@@ -427,20 +455,6 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		return held.file, held.request, held.audioIndex
 	}
 	return base, req, audio
-}
-
-// preflightLowerVersionV3 looks for a lower original on disk. In a retried
-// start the look ends with the request's other missing-file checks.
-func (h *PlaybackHandler) preflightLowerVersionV3(ctx context.Context, file *models.MediaFile, retried bool) error {
-	if retried {
-		checkCtx, cancel := missingFileCheckContext(ctx)
-		defer cancel()
-		if err := checkCtx.Err(); err != nil {
-			return err
-		}
-		ctx = checkCtx
-	}
-	return preflightPlaybackFile(ctx, file, h.MissingMarker, h.EventsHub)
 }
 
 // retriedStartAudioV3 picks the track of candidate, a lower original, that may
