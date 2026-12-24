@@ -12172,6 +12172,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/libraries/{id}/combine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Preview combining another books library into this one: what each holds, and everything that changes for people, books, pages and settings. Changes nothing. */
+    get: operations["previewLibraryCombine"];
+    put?: never;
+    /** Queue the job that moves another books library into this one and then deletes that library. No media file is changed or read again. Answers 202 with the job, or 409 when something changed since the preview. */
+    post: operations["combineLibraries"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/libraries/{id}/confirm-empty-root-cleanup": {
     parameters: {
       query?: never;
@@ -12542,7 +12560,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Request best-effort cancellation of metadata refresh. Completed metadata changes remain. Deletion cannot be canceled. */
+    /** Request best-effort cancellation of metadata refresh. Completed metadata changes remain. Deleting and combining libraries cannot be canceled. */
     post: operations["cancelLibraryJob"];
     delete?: never;
     options?: never;
@@ -25125,6 +25143,7 @@ export interface components {
     };
     AdminJob: {
       cancelable: boolean;
+      combine_result?: components["schemas"]["LibraryCombineJobResult"];
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -29996,6 +30015,7 @@ export interface components {
       backup_restore_source?: components["schemas"]["AdminBackupRestoreSource"];
       cancelable: boolean;
       catalog_result?: components["schemas"]["AdminTaskJobCatalogResult"];
+      combine_result?: components["schemas"]["LibraryCombineJobResult"];
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -37717,6 +37737,8 @@ export interface components {
        * @example true
        */
       chapter_thumbnails_supported: boolean;
+      /** @description Only on listLibraries, while the library is being combined with another. Scans of it wait, and it cannot be edited, refreshed or deleted */
+      combining?: components["schemas"]["LibraryCombining"];
       /** @example true */
       enabled: boolean;
       /**
@@ -37825,6 +37847,11 @@ export interface components {
        */
       box_sets: boolean;
       /**
+       * @description This server can combine two books libraries into one (previewLibraryCombine, combineLibraries)
+       * @example true
+       */
+      combine_books?: boolean;
+      /**
        * @description This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)
        * @example true
        */
@@ -37932,6 +37959,142 @@ export interface components {
        * @example 9999
        */
       sort_order: number;
+    };
+    LibraryCombineConsequence: {
+      /**
+       * Format: int64
+       * @description How many accounts, books, rows and so on, always 1 or more
+       * @example 3
+       */
+      count: number;
+      /**
+       * @description The book format that it concerns: audiobook or ebook
+       * @example ebook
+       */
+      format?: string;
+      /**
+       * @description The one of the two libraries that it concerns. For a loss of access, the one they can see now
+       * @example source
+       * @enum {string}
+       */
+      library?: "source" | "target";
+      /**
+       * @description Why books become visible or hidden: format_switched_on (the library hides the format, and the other one shows it) or library_disabled (one of the libraries is switched off). Open vocabulary
+       * @example format_switched_on
+       */
+      reason?: string;
+      /**
+       * @description For library_settings_removed, the settings of the source that differ from the target's: metadata_language, auto_translate_metadata, realtime_monitoring or poster. Open vocabulary
+       * @example [
+       *       "metadata_language"
+       *     ]
+       */
+      settings?: string[];
+      /**
+       * @description What it is about: accounts_lose_access, groups_lose_access, profiles_lose_access, invitations_lose_access (they can see only one of the two libraries now, and will see neither until an administrator adds the combined one), profiles_hide_library, policies_to_review, books_in_both, books_become_visible, books_become_hidden, books_stay_hidden, home_rows_updated, home_rows_removed, library_rows_moved, library_rows_removed, collections_moved, collections_removed, personal_collections_updated, rules_widened, providers_moved, providers_removed, library_settings_removed, profile_settings_moved or profile_settings_removed. Open vocabulary; docs/libraries-api.md explains each. Show an unknown type by its count
+       * @example accounts_lose_access
+       */
+      type: string;
+    };
+    LibraryCombineInputBody: {
+      /** @description The revision of the preview that the administrator agreed to */
+      revision: string;
+      /**
+       * @description The library that goes
+       * @example 1
+       */
+      source_library_id: string;
+    };
+    LibraryCombineJobResult: {
+      /**
+       * @description The library that stayed
+       * @example 1
+       */
+      library_id: string;
+      /**
+       * Format: int64
+       * @description The audiobooks and ebooks that the job moved. A job that went on after an interruption counts its own
+       */
+      moved_items: number;
+      /**
+       * @description The library that is gone
+       * @example 1
+       */
+      source_library_id: string;
+    };
+    LibraryCombinePreview: {
+      /**
+       * @description The formats that the combined library shows: those that either of the two shows
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats: string[];
+      /** @description Empty, never null */
+      consequences: components["schemas"]["LibraryCombineConsequence"][];
+      /** @description These two libraries were being combined and the job stopped. The preview is the one it started with, and combineLibraries goes on from there */
+      interrupted: boolean;
+      /**
+       * @description Names exactly this preview. combineLibraries requires it
+       * @example 9f86d081884c7d659a2feaa0c55ad015
+       */
+      revision: string;
+      /** @description The library that goes once its folders and books are in the other */
+      source: components["schemas"]["LibraryCombineSide"];
+      /** @description The library that stays, with its ID, name, settings and rows */
+      target: components["schemas"]["LibraryCombineSide"];
+    };
+    LibraryCombineSide: {
+      /**
+       * Format: int64
+       * @description The audiobooks it shows
+       * @example 1200
+       */
+      audiobooks: number;
+      /**
+       * @description The formats it shows: audiobook, ebook or both
+       * @example [
+       *       "audiobook"
+       *     ]
+       */
+      book_formats: string[];
+      /**
+       * Format: int64
+       * @description The books it shows, each counted once however many editions it has
+       * @example 1200
+       */
+      books: number;
+      /**
+       * Format: int64
+       * @description The ebooks it shows
+       * @example 0
+       */
+      ebooks: number;
+      enabled: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /** @example Audiobooks */
+      name: string;
+      /** @description Its folders. The combined library has those of both */
+      paths: string[];
+    };
+    LibraryCombining: {
+      /** @description The job stopped before it was done. Both libraries wait, unscanned, until previewLibraryCombine and combineLibraries with these two IDs go on */
+      interrupted: boolean;
+      /**
+       * @description The library that goes
+       * @example 1
+       */
+      source_library_id: string;
+      /**
+       * @description The library that stays
+       * @example 1
+       */
+      target_library_id: string;
     };
     LibraryCreate: {
       /**
@@ -155637,6 +155800,279 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  previewLibraryCombine: {
+    parameters: {
+      query: {
+        /** @description The library that goes */
+        source_library_id: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The library that stays */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LibraryCombinePreview"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  combineLibraries: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The library that stays */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LibraryCombineInputBody"];
+      };
+    };
+    responses: {
+      /** @description Accepted */
+      202: {
+        headers: {
+          Location?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminJob"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };

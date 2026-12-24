@@ -238,6 +238,7 @@ var restoredFlagColumns = map[string]string{
 	"library_collections.hide_watched":                        whyShown,
 	"library_collections.poster_auto_generated":               whyShown,
 	"library_collections.poster_from_template":                whyShown,
+	"library_combines.access_done":                            "says that the access lists, restored from the same backup, were tightened",
 	"library_provider_chains.enabled":                         "orders metadata providers; each provider's plugin switch and credentials gate it",
 	"local_metadata_default_on_chain_backup.enabled":          whyMigration,
 	"local_metadata_default_on_chain_backup.up_enabled":       whyMigration,

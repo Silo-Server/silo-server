@@ -307,6 +307,9 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		return LibraryView{}, fieldError("trickplay_enabled", "Seek previews require configured artwork storage")
 	}
 
+	if err := h.refuseWhileCombining(ctx, id); err != nil {
+		return LibraryView{}, err
+	}
 	// Fetch the folder before updating so we can detect path changes.
 	oldFolder, err := h.folderRepo.GetByID(ctx, id)
 	if err != nil {
@@ -662,6 +665,9 @@ func (h *LibraryHandler) DeleteLibrary(ctx context.Context, id, userID int) (*mo
 	}
 	job, err := creator.CreateLibraryDeletion(ctx, userID, adminjob.DeleteLibraryRequest{LibraryID: folder.ID, LibraryName: folder.Name})
 	if err != nil {
+		if errors.Is(err, catalog.ErrLibraryCombining) {
+			return nil, errLibraryCombining
+		}
 		if errors.Is(err, adminjob.ErrJobNotFound) {
 			return nil, apiError(http.StatusNotFound, "not_found", "Library not found")
 		}
@@ -1704,6 +1710,9 @@ func (h *LibraryHandler) CancelMetadataMatchQueue(ctx context.Context, id int) (
 func (h *LibraryHandler) RefreshLibraryMetadata(ctx context.Context, id, userID int, mode adminjob.LibraryRefreshMode) (*models.AdminJob, error) {
 	if h.JobRepo == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Library refresh jobs are not configured")
+	}
+	if err := h.refuseWhileCombining(ctx, id); err != nil {
+		return nil, err
 	}
 	folder, err := h.folderRepo.GetByID(ctx, id)
 	if err != nil {

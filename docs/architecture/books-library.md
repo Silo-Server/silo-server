@@ -127,6 +127,65 @@ because the book and video scanners do not clean up after each other.
 and for a catalog import that overwrites the library. A library that becomes a
 books library without naming formats holds both.
 
+## Combining two libraries
+
+`internal/librarycombine` moves the source library into the target and deletes the
+source. It works for two libraries of type `books`, whatever formats they hold.
+[libraries-api.md](../libraries-api.md#combining-two-books-libraries) has the API.
+
+**Every reference has a rule.** `references.go` lists each column that can hold a
+library ID, with what happens to it. A test compares the list with the schema, so
+a new table with a library ID fails it until someone decides. Stored definitions,
+menus and other JSON are mapped in `definitions.go`.
+
+**The rules:**
+
+- The stricter reading of access wins. A list with one of the two libraries loses
+  it, and becomes empty, not unlimited. A list with both keeps the target.
+- The combined library shows the formats that either library shows. A hidden book
+  that this shows is counted in the preview. A format that both hide stays hidden.
+- The target's settings, rows and choices win over the source's.
+- A book in both libraries keeps the earlier added date.
+
+**The order** matters, because the job can stop anywhere and both libraries stay in
+use:
+
+1. Access lists are tightened before any book moves.
+2. The target gets the formats, the metadata providers of a new format, and the
+   record of which books were announced.
+3. Books move in batches of up to 100 editions and 300 files. One transaction moves
+   an edition's files, memberships, root claims and info file record, so every
+   edition is in exactly one library. A book with editions in both libraries is in
+   both until then, and lists show it once.
+4. Files without a book, and what scans remember, move.
+5. What profiles chose moves, through the user store.
+6. One transaction moves the folders, rows and collections and deletes the source. It
+   locks the source first and starts over when something was added to it.
+
+Every step works on what is still in the source, so a run needs no other record of
+its progress. `library_combines` holds the plan, which step 2 needs, and whether
+step 1 is done, so that a later decision of an administrator is not undone.
+
+**What waits.** `catalog.CombiningSQL` is true for both libraries until the row has
+`finished_at`. The scan queue does not claim their scans, a direct scan does not
+start, and edits, refreshes and deletes are refused. Waiting scans of the source
+move to the target. The job holds the refresh lock of both libraries, which also
+keeps a second server from running the same combine.
+
+**Folders move last.** Until then a moved book's file is outside the folders of its
+library. `LibraryRootsForContent` therefore adds the source's folders for a target
+that is being combined. Two readers do without until the job is done: an issue
+report names no library folder for such a file, and Audiobookshelf clients get the
+item without its folder.
+
+**The next scan reads nothing.** Files keep their row, size and time, and the info
+file records and root claims move with them, so every file counts as unchanged. A
+missing file keeps the time it was lost and the added date it holds.
+
+**Nothing is announced.** `item_availability` says which books a library has
+announced. Moved books get a row in the target, and the target takes over that the
+source had announced a format before. Caches and clients are told once, at the end.
+
 ## Compatibility APIs
 
 Audiobookshelf clients see the books libraries that hold audiobooks. The files

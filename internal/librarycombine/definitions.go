@@ -1,0 +1,215 @@
+package librarycombine
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// mapping is what stored JSON has to say after the combine: the library that
+// stays in place of the one that goes, and what took the place of collections
+// and rows that both libraries had.
+type mapping struct {
+	source, target int
+	targetName     string
+	collections    map[string]string
+	sections       map[string]string
+}
+
+// definitionKeysSQL matches the text of a stored definition that can name a
+// library.
+const definitionKeysSQL = `'"(library_ids|filter_library_ids|filter_library_id|library_id|generated_library_id)"'`
+
+// decode returns nil for text that is no JSON. What nobody can read names no
+// library, and must not keep the rest from moving.
+func decode(raw []byte) (v any) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if d.Decode(&v) != nil {
+		return nil
+	}
+	return v
+}
+
+func encode(v any) []byte {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		panic(err) // v came out of decode
+	}
+	return raw
+}
+
+// library returns the library that takes the place of a stored ID.
+func (m mapping) library(v any) any {
+	if n, ok := v.(json.Number); ok && n.String() == strconv.Itoa(m.source) {
+		return json.Number(strconv.Itoa(m.target))
+	}
+	return v
+}
+
+// replace gives a member the ID that took the place of its own, if one did.
+func replace(entry map[string]any, member string, twins map[string]string) {
+	if id, ok := entry[member].(string); ok && twins[id] != "" {
+		entry[member] = twins[id]
+	}
+}
+
+// list maps a stored list of libraries and names each one once.
+func (m mapping) list(ids []any) []any {
+	out := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if id = m.library(id); !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// names tells which of the two libraries a stored list has.
+func (m mapping) names(ids []any) (source, target bool) {
+	return slices.Contains(ids, any(json.Number(strconv.Itoa(m.source)))), slices.Contains(ids, any(json.Number(strconv.Itoa(m.target))))
+}
+
+// definition maps a query definition or a row's or collection's configuration.
+// widened reports that it was limited to one of the two libraries, so it will
+// show the books of the other as well.
+func (m mapping) definition(raw string) (out string, changed, widened bool) {
+	doc, ok := decode([]byte(raw)).(map[string]any)
+	if !ok {
+		return raw, false, false
+	}
+	before := encode(doc)
+	var filter []any
+	for _, key := range []string{"library_ids", "filter_library_ids"} {
+		if ids, ok := doc[key].([]any); ok {
+			filter = append(filter, ids...)
+			doc[key] = m.list(ids)
+		}
+	}
+	if id, ok := doc["filter_library_id"]; ok {
+		filter = append(filter, id)
+	}
+	for _, key := range []string{"filter_library_id", "library_id", "generated_library_id"} {
+		if id, ok := doc[key]; ok {
+			doc[key] = m.library(id)
+		}
+	}
+	replace(doc, "library_collection_id", m.collections)
+	source, target := m.names(filter)
+	after := encode(doc)
+	return string(after), !bytes.Equal(before, after), source != target
+}
+
+// managementKey maps the libraries that the key of a managed collection names,
+// as in "trakt:trending:movie:library:1".
+func (m mapping) managementKey(key string) string {
+	parts := strings.Split(key, ":")
+	for i := 1; i < len(parts); i++ {
+		if parts[i-1] == "library" && parts[i] == strconv.Itoa(m.source) {
+			parts[i] = strconv.Itoa(m.target)
+		}
+	}
+	return strings.Join(parts, ":")
+}
+
+// Settings whose values name libraries.
+const (
+	settingHiddenLibraries = "ui.disabled_library_ids"
+	settingLibraryOrder    = "ui.library_order"
+	settingPageState       = "ui.library_page_state"
+	settingSidebarPins     = "ui.sidebar_pins"
+	settingShortcuts       = "nav.shortcuts"
+	settingPrimaryMenu     = "nav.primary_menu"
+)
+
+var librarySettings = []string{settingHiddenLibraries, settingLibraryOrder, settingPageState, settingSidebarPins, settingShortcuts, settingPrimaryMenu}
+
+// setting maps the value of one of librarySettings.
+func (m mapping) setting(key string, raw []byte) (out []byte, changed bool) {
+	v := decode(raw)
+	before := encode(v)
+	switch value := v.(type) {
+	case []any: // the list settings
+		v = m.list(value)
+	case map[string]any:
+		switch key {
+		case settingPageState:
+			libraries, _ := value["libraries"].(map[string]any)
+			m.rename(libraries, func(_, target any) any { return target })
+		case settingSidebarPins:
+			for _, group := range value {
+				pins, _ := group.([]any)
+				for _, pin := range pins {
+					if pin, ok := pin.(map[string]any); ok {
+						replace(pin, "id", map[string]map[string]string{"section": m.sections, "collection": m.collections}[fmt.Sprint(pin["type"])])
+					}
+				}
+			}
+			m.rename(value, func(source, target any) any {
+				pins, _ := target.([]any)
+				more, _ := source.([]any)
+				for _, pin := range more {
+					if !slices.ContainsFunc(pins, func(has any) bool { return reflect.DeepEqual(has, pin) }) {
+						pins = append(pins, pin)
+					}
+				}
+				return pins
+			})
+		default:
+			if items, ok := value["items"].([]any); ok {
+				value["items"] = m.menu(items)
+			}
+		}
+	}
+	after := encode(v)
+	return after, !bytes.Equal(before, after)
+}
+
+// rename moves the entry of the source to the target. When both have one, both
+// says what is left.
+func (m mapping) rename(entries map[string]any, both func(source, target any) any) {
+	from, to := strconv.Itoa(m.source), strconv.Itoa(m.target)
+	source, ok := entries[from]
+	if !ok {
+		return
+	}
+	delete(entries, from)
+	if target, ok := entries[to]; ok {
+		source = both(source, target)
+	}
+	entries[to] = source
+}
+
+// menu maps the entries of a menu. An entry for a library, row or collection
+// that both libraries had is kept once, where the first of them was.
+func (m mapping) menu(items []any) []any {
+	type destination struct{ kind, library, section, collection any }
+	seen := make(map[destination]bool)
+	out := make([]any, 0, len(items))
+	for _, item := range items {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			out = append(out, item)
+			continue
+		}
+		if id, ok := entry["library_id"]; ok {
+			mapped := m.library(id)
+			if mapped != id && entry["type"] == "library" {
+				entry["label"] = m.targetName
+			}
+			entry["library_id"] = mapped
+		}
+		replace(entry, "section_id", m.sections)
+		replace(entry, "collection_id", m.collections)
+		to := destination{entry["type"], entry["library_id"], entry["section_id"], entry["collection_id"]}
+		if entry["type"] == "builtin" || !seen[to] {
+			out = append(out, entry)
+		}
+		seen[to] = true
+	}
+	return out
+}

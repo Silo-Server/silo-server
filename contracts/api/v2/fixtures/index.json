@@ -10815,6 +10815,106 @@
       "body_file": "invitation_lookup_not_found.json"
     },
     {
+      "name": "library_combine_accepted",
+      "operation_id": "combineLibraries",
+      "scenario": "Combining is queued as a library job.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/libraries/2/combine",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"source_library_id\":\"3\",\"revision\":\"9f86d081884c7d659a2feaa0c55ad015\"}"
+      },
+      "expected_status": 202,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "Location": "/api/v2/library-jobs/01J00000000000000000000009",
+        "Retry-After": "5"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminJob",
+      "body_file": "library_combine_accepted.json"
+    },
+    {
+      "name": "library_combine_outdated",
+      "operation_id": "combineLibraries",
+      "scenario": "Something changed since the preview, so the administrator has to look again.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/libraries/2/combine",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"source_library_id\":\"3\",\"revision\":\"another\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "library_combine_outdated.json"
+    },
+    {
+      "name": "library_combine_preview",
+      "operation_id": "previewLibraryCombine",
+      "scenario": "What combining a library of ebooks into one of audiobooks changes, as typed consequences.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/2/combine?source_library_id=3",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/LibraryCombinePreview",
+      "body_file": "library_combine_preview.json"
+    },
+    {
+      "name": "library_combine_preview_not_books",
+      "operation_id": "previewLibraryCombine",
+      "scenario": "Only books libraries can be combined.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/2/combine?source_library_id=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "library_combine_preview_not_books.json"
+    },
+    {
+      "name": "library_combine_preview_scanning",
+      "operation_id": "previewLibraryCombine",
+      "scenario": "A library that is being scanned cannot be combined now. The code of the error is the reason.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/2/combine?source_library_id=4",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "library_combine_preview_scanning.json"
+    },
+    {
       "name": "link_account_identity_with_credentials_directory_refused",
       "operation_id": "linkAccountIdentityWithCredentials",
       "scenario": "Directory credentials the directory refuses are a validation problem at the directory password member.",
@@ -12257,7 +12357,7 @@
     {
       "name": "list_libraries_ok",
       "operation_id": "listLibraries",
-      "scenario": "Every library in sort order with its presigned poster URL and scan warning.",
+      "scenario": "Every library in sort order with its presigned poster URL and scan warning. The second was being combined with another when the job stopped.",
       "request": {
         "method": "GET",
         "path": "/api/v2/libraries",

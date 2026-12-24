@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/conflict",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "One of the libraries is being scanned. Try again when the scan is finished.",
+  "instance": "urn:silo:request:0000000000000000000001f9",
+  "errors": [
+    {
+      "location": "query.source_library_id",
+      "code": "library_scanning",
+      "detail": "One of the libraries is being scanned. Try again when the scan is finished."
+    }
+  ]
+}

@@ -34,6 +34,69 @@ formats the library holds; saving it keeps the chain of a format that is off.
 `getUserLibraryCapabilities` reports `supports_book_formats`. The rules are in
 [architecture/books-library.md](architecture/books-library.md).
 
+## Combining two books libraries
+
+An administrator with one library of audiobooks and one of ebooks can make them
+one. `combine_books` in `getLibraryCapabilities` says that the server can.
+
+`GET /api/v2/libraries/{id}/combine?source_library_id={other}` previews it.
+`{id}` is the library that stays, the target. `source_library_id` is the one that
+goes, the source. The answer has both libraries with their folders, formats and
+numbers of books, the formats of the combined library, `consequences`, and a
+`revision`. It changes nothing.
+
+`POST /api/v2/libraries/{id}/combine` with `source_library_id` and that `revision`
+starts it and returns `202` with a library job of kind `combine_libraries`. When
+anything in the preview is different by now, it returns `409` with the code
+`preview_outdated`, and the client shows the new preview. The job reports progress
+in items and cannot be canceled. Its result is `combine_result`.
+
+A refusal of either operation has one entry in `errors`, whose `code` is the reason:
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `422` | `same_library` | Both IDs name the same library |
+| `422` | `not_a_books_library` | One of them is not of type `books` |
+| `409` | `folders_overlap` | A folder of one is, or is inside, a folder of the other |
+| `409` | `library_scanning` | A scan is running. A scan that waits in the queue is no obstacle |
+| `409` | `library_refreshing` | A metadata refresh of the library is queued or running |
+| `409` | `library_deleting` | The library is being deleted |
+| `409` | `library_combining` | The library is being combined already |
+| `409` | `preview_outdated` | Only for the start: the revision is not the current one |
+
+Each consequence has a `type` and a `count`, and no text. `library` is `source` or
+`target`, `format` is a book format, and `reason` says why books appear or go.
+Clients word the types they know and show the count of any other.
+
+| Type | Meaning |
+| --- | --- |
+| `accounts_lose_access` | Accounts that can see only one of the libraries, `library`, by their own list or their access group's. They will see neither until an administrator adds the combined one |
+| `groups_lose_access`, `profiles_lose_access`, `invitations_lose_access` | The same for access groups, limited profiles, and invitations that nobody has accepted yet |
+| `profiles_hide_library` | Profiles that hid one of the two from themselves. The combined library is hidden for them |
+| `policies_to_review` | Active custom access policies that may name one of the libraries. They stay as they are |
+| `books_in_both` | Books that both libraries have. Each is there once afterwards, with the earlier added date |
+| `books_become_visible` | Hidden books that people will see. `reason` is `format_switched_on` when one library hides a format that the other shows, and `library_disabled` when the source is switched off and the target is not |
+| `books_become_hidden` | Books that nobody will see, because the target is switched off |
+| `books_stay_hidden` | Books of a format that both libraries hide |
+| `home_rows_updated`, `home_rows_removed` | Home rows that name the source, and the ones Silo made for it |
+| `library_rows_moved`, `library_rows_removed` | Rows of the source's page. Those that the target's page has too are removed, and the others go to its end |
+| `collections_moved`, `collections_removed` | Collections shown in the source, and those that Silo keeps for each library, of which the target's stay |
+| `personal_collections_updated` | Personal collections whose rules or source name the source |
+| `rules_widened` | Rows and smart collections limited to one of the two libraries. They will take books of the other too |
+| `providers_moved`, `providers_removed` | The metadata providers for `format` come from the source, because the target did not show it, or the target's stay and the source's differ |
+| `library_settings_removed` | `settings` names those of the source that differ from the target's |
+| `profile_settings_moved`, `profile_settings_removed` | What profiles chose for the source: playback languages and changes to its page. Where a profile chose something for both, its choice for the target stays |
+
+From the start until the job is done, both libraries can be used, and scans of either
+wait. Editing, refreshing and deleting either returns `409`. No media file is changed
+or read again.
+
+A job that fails or stops leaves books in both libraries. `listLibraries` then has
+`combining` on both, with the two IDs and `interrupted: true`. While a job works on
+them, `interrupted` is `false`. The preview for these IDs returns what the
+administrator agreed to, and starting it again with that revision goes on from there. How it works is in
+[architecture/books-library.md](architecture/books-library.md#combining-two-libraries).
+
 ## Listings
 
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
@@ -220,8 +283,8 @@ and can be cancelled.
 
 The job contains `id`, `kind`, `state`, `terminal`, `cancelable`, `created_at`, optional
 `started_at` and `finished_at`, and optional progress measured in items for metadata
-refresh. Deletion stages have no honest shared work denominator and omit progress.
-Successful work exposes a named `refresh_result` or `deletion_result`. A failed job
+refresh and for combining libraries. Deletion stages have no honest shared work denominator and omit progress.
+Successful work exposes a named `refresh_result`, `deletion_result` or `combine_result`. A failed job
 exposes safe `JobFailure` data in `failure`; polling itself still returns `200`.
 Internal request documents, storage details, operator messages, and raw errors are
 never included. Clients use `terminal` rather than an exhaustive state list.
@@ -238,7 +301,7 @@ precedes conditional evaluation. Unknown jobs and jobs hidden from the caller re
 the primary-profile requirement when a profile is supplied; gate denials return `403`.
 After that gate, hidden or unknown jobs return `404`. It accepts refresh cancellation with `202`
 and `state: canceling`. Pending retries coalesce, an already canceled job returns
-`200`, and succeeded, failed, or noncancelable deletion jobs return
+`200`, and succeeded, failed, deletion and combine jobs return
 `409 job_not_cancelable`. Cancellation is best-effort: already refreshed metadata
 remains. Intent is persisted in the job row, is observed by remote workers at their
 heartbeat interval, and survives worker restart. Queued intent is acknowledged by the

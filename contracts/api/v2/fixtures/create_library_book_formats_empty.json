@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected array length >= 1",
-  "instance": "urn:silo:request:000000000000000000000367",
+  "instance": "urn:silo:request:00000000000000000000036c",
   "errors": [
     {
       "location": "body.book_formats",

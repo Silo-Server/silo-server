@@ -633,6 +633,7 @@ func registerAll(reg *Registry) {
 	registerDeviceSettings(reg)
 	registerLibraries(reg)
 	registerLibraryMonitoring(reg)
+	registerLibraryCombine(reg)
 	registerLibraryJobs(reg)
 	registerLibraryViews(reg)
 	registerPersonalCollections(reg)
