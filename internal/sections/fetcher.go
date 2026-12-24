@@ -1376,6 +1376,11 @@ type userAgnosticSectionFetch func(ctx context.Context, s ResolvedSection, libra
 //     isCacheableSectionType (dispatch stays in fetchSection's switch);
 //   - SectionCollection — user vs library collections are decided by config,
 //     handled dynamically in isCacheableSectionType.
+//
+// The web app relies on this too: SHARED_ROW_TYPES in
+// web/src/hooks/queries/homeRowRefresh.ts lists types whose Home rows it keeps
+// when the viewer plays, saves or marks a title the row lacks. Take a type off
+// that list when it leaves this table.
 func (f *Fetcher) userAgnosticSectionFetcher(t SectionType) userAgnosticSectionFetch {
 	switch t {
 	case SectionRecentlyAdded:

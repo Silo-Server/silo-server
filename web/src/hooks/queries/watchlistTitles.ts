@@ -241,7 +241,10 @@ export function useToggleWatchlistTitle() {
       // item's entry too, so the library surfaces (the home watchlist row,
       // the item's user state) refresh as for a library watchlist toggle.
       if (entry?.item_id) {
-        scheduleMediaSurfaceInvalidation(queryClient, { itemId: entry.item_id });
+        scheduleMediaSurfaceInvalidation(queryClient, {
+          itemId: entry.item_id,
+          homeTitles: new Set([entry.item_id]),
+        });
       } else if (input.inWatchlist) {
         scheduleMediaSurfaceInvalidation(queryClient);
       }

@@ -25,6 +25,7 @@ import {
   watchlistKeys,
 } from "./keys";
 import { sectionShowsWholeList } from "./homeRowLimit";
+import { mayHaveChanged, mergeChangedTitles, type ChangedTitles } from "./homeRowRefresh";
 import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
 import {
   activeCatalogQueryMatchesLibrary,
@@ -50,6 +51,9 @@ interface InvalidateMediaSurfaceOptions {
   skipSimilarItems?: boolean;
   // Progress has a separate Home refresh and does not change favorites.
   progressOnly?: boolean;
+  // Limits the Home rows read again to those this change can alter. Leave it
+  // out for any change that can add a title to a row.
+  homeTitles?: ChangedTitles;
   // Items already found related to itemId, such as through a watch detail
   // dropped since (dropInactiveWatchDetail), which was the only link from an
   // episode to its series.
@@ -182,21 +186,23 @@ export function removeItemFromHomeSectionCaches(
         query.queryKey[1] === sectionKeys.homeItemsRoot()[1] &&
         query.queryKey[2] === sectionKeys.homeItemsRoot()[2],
     },
+    // Returning undefined leaves a row alone. Returning its own data would count
+    // as a write and mark a stale row fresh.
     (current) => {
       if (!current?.section) {
-        return current;
+        return undefined;
       }
       if (
         typeof sectionType === "string"
           ? current.section.section_type !== sectionType
           : sectionType && !sectionType.has(current.section.section_type)
       ) {
-        return current;
+        return undefined;
       }
       const kept = (item: SectionItem) => item.content_id !== itemId;
       const nextItems = current.section.items.filter(kept);
       if (nextItems.length === current.section.items.length) {
-        return current;
+        return undefined;
       }
       const section = {
         ...current.section,
@@ -535,7 +541,8 @@ export async function invalidateMediaSurfaceQueries(
       ? { ...options, refreshItemKeyedLists: true, listOwnerIds: itemKeyedListOwners(queryClient) }
       : options;
   const matches = (query: Query) =>
-    shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds);
+    shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds) &&
+    mayHaveChanged(query, options.homeTitles);
   const runningLetterIndexes = refetchLetterIndexesWhenDone(queryClient, matches);
   const holdsCatalogLists =
     !options.skipFirstReadHold && holdCatalogListsForFirstReads(queryClient, matches);
@@ -755,6 +762,9 @@ export function scheduleMediaSurfaceInvalidation(
     progressOnly: existing
       ? Boolean(existing.options.progressOnly && options.progressOnly)
       : options.progressOnly,
+    homeTitles: existing
+      ? mergeChangedTitles(existing.options.homeTitles, options.homeTitles)
+      : options.homeTitles,
     watchedKeys: [...(existing?.options.watchedKeys ?? []), ...(options.watchedKeys ?? [])],
     // A later event without a series (one whose lookup failed, say) mustn't
     // drop the series an earlier event for the same item named.

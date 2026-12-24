@@ -554,6 +554,115 @@ describe("RealtimeEventsProvider", () => {
     expect(queryClient.getQueryState(picker)?.isInvalidated).toBe(false);
   });
 
+  // A row left out here keeps showing what it held before the event.
+  it("rereads the Home rows an event can change, and every row when that is unknown", async () => {
+    setProfileId("profile-1");
+    mockState.profile = { id: "profile-1", has_pin: false };
+    const queryClient = new QueryClient();
+    const card = (type: string, content_id: string, series_id?: string) => ({
+      type,
+      content_id,
+      series_id,
+    });
+    const rows = {
+      resume: ["continue_watching", []],
+      rules: ["custom_filter", []],
+      added_by_a_later_server: ["a_new_type", []],
+      movies: ["recently_added", [card("movie", "movie-1")]],
+      shows: ["trending_discover", [card("series", "show-1")]],
+      episodes: ["recently_released", [card("episode", "episode-9", "show-1")]],
+      others: ["critically_acclaimed", [card("movie", "movie-9")]],
+    } as const;
+    const all = Object.keys(rows).sort();
+    const always = ["added_by_a_later_server", "resume", "rules"];
+    const { rerender } = await renderProvider(queryClient);
+    const open = (pathname: string) => {
+      mockState.pathname = pathname;
+      rerender();
+    };
+    const reread = async (cause: () => void) => {
+      for (const [id, [section_type, items]] of Object.entries(rows)) {
+        queryClient.setQueryData(sectionKeys.homeItems(id), { section: { section_type, items } });
+      }
+      await act(async () => {
+        cause();
+        await vi.advanceTimersByTimeAsync(4_000);
+      });
+      return all.filter(
+        (id) => queryClient.getQueryState(sectionKeys.homeItems(id))?.isInvalidated,
+      );
+    };
+    const events =
+      (...changes: object[]) =>
+      () =>
+        changes.forEach((change) =>
+          FakeWebSocket.instances.at(-1)!.emitMessage({
+            type: "event",
+            channel: "user_state",
+            event: "user_state.changed",
+            data: { profile_id: "profile-1", ...change },
+          }),
+        );
+    const stop = (content_id: string, series_id?: string) => ({
+      content_id,
+      series_id,
+      change: "progress",
+      playback_stopped: true,
+    });
+
+    const favorite = { content_id: "movie-1", change: "favorite", is_favorite: true };
+    expect(await reread(events(favorite))).toEqual([...always, "movies"].sort());
+    const showRows = [...always, "shows", "episodes"].sort();
+    expect(await reread(events(stop("episode-1", "show-1")))).toEqual(showRows);
+    // The cached card names the series the event left out.
+    expect(await reread(events(stop("episode-9")))).toEqual(showRows);
+    // Both stops share one refresh, which covers the titles of both.
+    expect(await reread(events(stop("episode-1", "show-1"), stop("movie-1")))).toEqual(
+      [...showRows, "movies"].sort(),
+    );
+
+    // An open player holds both back, the second while the first is due.
+    open("/watch/movie-2");
+    expect(await reread(events(stop("movie-1")))).toEqual([]);
+    expect(
+      await reread(() => {
+        events(stop("episode-1", "show-1"))();
+        open("/");
+      }),
+    ).toEqual([...showRows, "movies"].sort());
+
+    // An episode nothing identifies, and changes that can bring a title back to
+    // a row that lacks it. Playing a finished audiobook again un-finishes it.
+    queryClient.setQueryData(catalogKeys.itemDetail("book-1"), { type: "audiobook" });
+    for (const change of [
+      stop("episode-1"),
+      stop("book-1"),
+      { content_id: "movie-1", change: "watched", played: false },
+      { content_id: "movie-1", change: "not_interested", not_interested: false },
+      { content_id: "movie-1", change: "history" },
+    ]) {
+      expect(await reread(events(change)), JSON.stringify(change)).toEqual(all);
+    }
+
+    // A stop still waiting when the socket drops doesn't narrow the catch-up.
+    expect(
+      await reread(() => {
+        events(stop("movie-1"))();
+        FakeWebSocket.instances.at(-1)!.emitClose();
+      }),
+    ).toEqual([...always, "movies"].sort());
+    expect(FakeWebSocket.instances.length).toBeGreaterThan(1);
+    expect(
+      await reread(() => {
+        events(stop("movie-1"))();
+        FakeWebSocket.instances.at(-1)!.emitMessage({
+          type: "subscribed",
+          channels: ["user_state"],
+        });
+      }),
+    ).toEqual(all);
+  });
+
   it("applies import progress only to the current authority's known run", async () => {
     setProfileId("primary");
     mockState.profile = { id: "primary", has_pin: false };

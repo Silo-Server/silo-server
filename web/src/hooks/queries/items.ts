@@ -53,6 +53,7 @@ import {
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "./mediaSurfaceRefresh";
+import { titlesChangedByPlay } from "./homeRowRefresh";
 import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 
@@ -606,7 +607,7 @@ export function useWatchedStateMutation(item: WatchedMutationItem) {
     onSuccess: (_data, nextPlayed) => {
       toast.success(getWatchedToastMessage(item, nextPlayed));
     },
-    onSettled: (_data, error) => {
+    onSettled: (_data, error, nextPlayed) => {
       // The detail query has to be refreshed: marking watched also zeroes
       // `position_seconds` and moves season/series counts server-side, and the
       // optimistic patch above only carries `played`. A mark that landed also
@@ -620,6 +621,7 @@ export function useWatchedStateMutation(item: WatchedMutationItem) {
         watchedKeys: getCachedWatchedInvalidationKeys(queryClient, item),
         skipSimilarItems: true,
         knownRelatedIds,
+        homeTitles: nextPlayed ? titlesChangedByPlay(queryClient, item) : undefined,
       });
     },
   });

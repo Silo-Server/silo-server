@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act } from "react";
+import { act, useEffect } from "react";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -13,7 +13,7 @@ import {
   CATALOG_INVALIDATION_WINDOW_MS,
   createCatalogInvalidationScheduler,
 } from "@/components/realtimeCatalogInvalidation";
-import { CATALOG_SECTION_REFRESH_GAP_MS } from "./homeSurfaceRefresh";
+import { bumpHomeRefreshSignal, CATALOG_SECTION_REFRESH_GAP_MS } from "./homeSurfaceRefresh";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -47,20 +47,26 @@ vi.mock("@/components/HeroBanner", () => ({
 }));
 
 vi.mock("@/components/SectionRow", () => ({
-  default: ({
+  default: function SectionRow({
     section,
     priority,
+    onNearEnd,
   }: {
     section: { id: string; items: Array<{ title: string }> };
     priority?: boolean;
-  }) => (
-    <div
-      data-kind="section-row"
-      data-section-id={section.id}
-      data-first-item={section.items[0]?.title}
-      data-priority={String(Boolean(priority))}
-    />
-  ),
+    onNearEnd?: (sectionId: string) => void;
+  }) {
+    // A carousel scrolled to its end, which reports it once per set of cards.
+    useEffect(() => onNearEnd?.(section.id), [onNearEnd, section]);
+    return (
+      <div
+        data-kind="section-row"
+        data-section-id={section.id}
+        data-first-item={section.items[0]?.title}
+        data-priority={String(Boolean(priority))}
+      />
+    );
+  },
 }));
 
 describe("Home rows", () => {
@@ -175,6 +181,24 @@ describe("Home rows", () => {
     expect(requests).toHaveLength(18);
     await advance(CATALOG_SECTION_REFRESH_GAP_MS);
     expect(requests).toHaveLength(23);
+  });
+
+  it("asks again for the rest of a row when a refresh that spares the row cancels it", async () => {
+    const layout = [homeLayout("recent")];
+    showLayout(layout);
+    const requests = deferSectionRequests();
+    const queryClient = new QueryClient();
+    await renderHome(queryClient);
+    await waitForRequestCount(requests, 1);
+    requests[0]!.respond({ ...sectionWith(layout[0]!, ["First"]), partial: true });
+    await waitForRequestCount(requests, 2);
+
+    // Nothing marked the row stale: the change was to a title it lacks.
+    await act(async () => bumpHomeRefreshSignal(queryClient));
+    await waitForRequestCount(requests, 3);
+    expect(requests[1]!.signal.aborted).toBe(true);
+    requests[2]!.respond({ ...sectionWith(layout[0]!, ["First"]), partial: true });
+    await waitForRequestCount(requests, 4);
   });
 
   async function renderHome(queryClient: QueryClient) {

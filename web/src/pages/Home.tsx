@@ -168,6 +168,7 @@ export default function Home() {
       setsHaveSameEntries(current, nextCompletedIds) ? current : nextCompletedIds,
     );
 
+    const completingIds = completingIdsRef.current;
     return () => {
       // Cancelling settles each in-flight request with the data last written
       // to the cache, which keeps an edit made while it ran (a dismissal), or
@@ -175,7 +176,13 @@ export default function Home() {
       // generation, which re-requests these sections itself.
       loadGenerationRef.current += 1;
       activeIds.forEach((sectionId) => {
-        void queryClient.cancelQueries({ queryKey: sectionKeys.homeItems(sectionId) });
+        const queryKey = sectionKeys.homeItems(sectionId);
+        void queryClient.cancelQueries({ queryKey });
+        // A refresh that spares a row still cancels the read of its remaining
+        // cards. Read the row again, so its carousel asks for them again.
+        if (completingIds.has(sectionId)) {
+          void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+        }
       });
     };
   }, [cacheResetKey, layout, queryClient]);

@@ -51,6 +51,11 @@ import {
   invalidatePlaybackSurfaceQueries,
   refreshPlaybackSurfaceQueries,
 } from "@/hooks/queries/playbackSurfaceRefresh";
+import {
+  mergeChangedTitles,
+  titlesChangedByPlay,
+  type ChangedTitles,
+} from "@/hooks/queries/homeRowRefresh";
 import { useAuth } from "@/hooks/useAuth";
 import { lastBufferingMode, rememberBufferingMode } from "@/player/buffering-mode-memory";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -775,20 +780,30 @@ function WatchPlaybackHostContent() {
   const isForeground = activeRequest != null && state.mode === "foreground";
   const requestKey = activeRequest?.requestKey ?? null;
 
-  // Leaving the player marks these surfaces stale at once (below), but the
-  // stop is still in flight then. Read them again once it lands.
+  // Every title played here, since a stop can land after the next one started.
+  const playedTitlesRef = useRef<ChangedTitles>(new Set());
+  useEffect(() => {
+    if (!item) return;
+    playedTitlesRef.current = mergeChangedTitles(
+      playedTitlesRef.current,
+      titlesChangedByPlay(queryClient, item),
+    );
+  }, [item, queryClient]);
+
+  // Leaving the player marks these surfaces stale at once, but the stop is
+  // still in flight then. Read them again once it lands.
+  const handlePlayerLeft = useCallback(
+    () => void invalidatePlaybackSurfaceQueries(queryClient, playedTitlesRef.current),
+    [queryClient],
+  );
   const handleSessionStopped = useCallback(
-    () => void refreshPlaybackSurfaceQueries(queryClient),
+    () => void refreshPlaybackSurfaceQueries(queryClient, playedTitlesRef.current),
     [queryClient],
   );
 
   useEffect(() => {
-    if (!requestKey) return;
-
-    return () => {
-      void invalidatePlaybackSurfaceQueries(queryClient);
-    };
-  }, [queryClient, requestKey]);
+    if (requestKey) return handlePlayerLeft;
+  }, [handlePlayerLeft, requestKey]);
 
   useEffect(() => {
     if (!request || state.pendingReturnNavigation !== request.requestKey) {
