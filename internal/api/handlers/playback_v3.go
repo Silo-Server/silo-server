@@ -2144,6 +2144,10 @@ type planningV3 struct {
 	desired *playback.DesiredTracksV3
 	// Set once an audio refusal rules out a version in this pass.
 	audioLanguage string
+	// sameTracksAs is the conversion a retried start keeps. While set, the
+	// bandwidth search runs whatever the request allows, and takes only a
+	// version that surely has the conversion's tracks.
+	sameTracksAs *alternateCandidateV3
 }
 
 // plannerInputV3 assembles the planner input for one pass of file. The HLS
@@ -2230,6 +2234,9 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	}
 	pass.learnedLimit = learnedLimit
 	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, desired: resumeTracks, serverAudio: refineAudio}
+	if retry := keyRetryFromContext(r.Context()); retry != nil {
+		pass.planning.sameTracksAs = retry.replacedConversion
+	}
 	if refineAudio && (settings.ViewerAudioTranscodeDisabled || sourceOutOfReachV3(r.Context(), effectiveFile)) {
 		pass.planning.preferredAudio = &preferredAudio
 	}
@@ -2954,7 +2961,8 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	viewerAllowsAlternateVersions := req.AllowAlternateVersions
 	if retry := keyRetryFromContext(r.Context()); retry != nil && retry.keepRequestedVersion {
 		// Keep the original through both hosts' bandwidth passes, including
-		// when the conversion itself needs a proxy.
+		// when the conversion itself needs a proxy. Only a lower original
+		// with the same tracks can replace it (planningV3.sameTracksAs).
 		baseReq.AllowAlternateVersions = new(false)
 	}
 	// Every planning pass of this start shares one bound on reading indexes.
@@ -2981,6 +2989,9 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	if replacedConversion != nil && pass.replacedConversion == nil {
 		if err := r.Context().Err(); err != nil {
 			return playback.DecisionResponseV3{}, err
+		}
+		if retry := keyRetryFromContext(r.Context()); retry != nil {
+			retry.replacedConversion = replacedConversion
 		}
 		return playback.DecisionResponseV3{}, errPreferredDirectVersionUnavailableV3
 	}
@@ -3071,7 +3082,10 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	timings.mark("session_transport_commit")
 	if statusErr != nil {
-		if intent.preferredDirectVersion && statusErr.routePreparation && !statusErr.attemptPersisted && r.Context().Err() == nil {
+		// A session that ended while its route was prepared was stopped, and
+		// that is final.
+		if intent.preferredDirectVersion && statusErr.routePreparation && statusErr.reason != terminalSessionExpiredV3 &&
+			!statusErr.attemptPersisted && r.Context().Err() == nil {
 			return playback.DecisionResponseV3{}, errPreferredDirectVersionUnavailableV3
 		}
 		if keyRetryFromContext(r.Context()).lost(statusErr) {

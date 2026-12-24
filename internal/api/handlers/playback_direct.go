@@ -503,6 +503,11 @@ type keyRetryV3 struct {
 	// The optional version failed before commit. Plan the requested file
 	// under its route's key without recording the observations again.
 	keepRequestedVersion bool
+	// The conversion the optional version was to replace, when no optional
+	// version suited the chosen route. A lower original within that route's
+	// budget can still replace it, with the same tracks. Nil after a
+	// transport failure, which leaves only the requested file.
+	replacedConversion *alternateCandidateV3
 	// A lost proxy can change the route, but the same source is still
 	// unavailable on workers that refused it during the pinned commit.
 	refusedFileID int

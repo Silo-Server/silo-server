@@ -572,50 +572,141 @@ func TestStartPlaybackV2RechecksDirectVersionOnProxyDB(t *testing.T) {
 	}
 }
 
-func TestStartPlaybackV2KeepsRequestedVersionWhenConversionUsesProxyDB(t *testing.T) {
-	source, first := videoConversionVersionsV3(t)
-	first.Bitrate, first.VideoTracks[0].Bitrate = 14_000, 14_000
-	lower := lowerAlternateFileV3(source)
-	lower.ID, lower.AudioTracks = 85, first.AudioTracks
-	embeddedTitlesV3(source, "Full Dialog")
-	embeddedTitlesV3(first, "Full Dialog")
-	embeddedTitlesV3(lower, "Signs & Songs")
+// A stop that lands while the direct version's route is prepared is final: it
+// must not start the conversion instead.
+func TestStartPlaybackV2StopEndsDirectVersionStart(t *testing.T) {
+	source, sibling := videoConversionVersionsV3(t)
 	_, req := videoConversionStartV3(t, source)
-	req.SubtitleTrackIndex = new(0)
-
-	grants := &recordingRecipeCardStoreV3{}
-	handler := proxyGrantVersionHandlerV3(t, grants, source, first, lower)
-	node := remoteTranscodeNodeStubV3(t)
-	proxies := nodepool.NewProxyPool()
-	proxy := &nodepool.Node{ID: 52, URL: "http://proxy-1.example", Enabled: true, Healthy: true}
-	proxies.SetNodes([]*nodepool.Node{proxy})
-	workers := nodepooltest.NewTranscodePool()
-	workers.SetNodes([]*nodepool.Node{{ID: 53, URL: node.URL, Enabled: true, Healthy: true}})
-	handler.NodePlanner = nodepool.NewPlanner(proxies, workers)
-	initialConfig := handler.PlaybackConfig
-	handler.PlaybackConfig = func() config.PlaybackConfig {
-		cfg := initialConfig()
-		cfg.Routing.VideoTranscodeEgress = config.PlaybackEgressProxyOnly
-		return cfg
+	req.ClientFeatures = append(req.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3, playback.FeatureAuthorizedMediaOriginsV3)
+	handler := proxyGrantVersionHandlerV3(t, &recordingRecipeCardStoreV3{}, source, sibling)
+	sessions, stopped := handler.sessionMgr.(*playback.SessionManager), 0
+	handler.beforeIdentityLifecycleLockV3 = func() {
+		for _, session := range sessions.GetUserSessions(1) {
+			if session.MediaFileID != sibling.ID {
+				t.Errorf("preparing file %d, want %d", session.MediaFileID, sibling.ID)
+			}
+			if err := handler.stopPlaybackSessionByID(t.Context(), session.ID, ""); err != nil {
+				t.Error(err)
+			}
+			stopped++
+		}
 	}
-	ctx, caller := prepareVersionProxyStartV3(t, handler, &req)
-	started, err := handler.StartPlaybackV2(ctx, caller, req)
+	started, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, req)
 	if started.SessionID != "" {
-		t.Cleanup(func() { _ = handler.dropLiveSession(context.WithoutCancel(t.Context()), started.SessionID, false) })
+		t.Cleanup(func() { handler.tm.CloseTranscodeSession(started.SessionID, "") })
 	}
-	if err != nil || started.PlaybackPlan == nil {
-		t.Fatalf("start failed: %v, terminal %+v", err, started.Terminal)
+	if stopped != 1 {
+		t.Fatalf("stopped %d sessions, want 1", stopped)
 	}
-	plan := started.PlaybackPlan
-	if plan.EffectiveMediaFileID != source.ID || plan.Delivery != playback.DeliveryTranscodeHLSV3 || urlOriginV3(plan.Stream.URL) != proxy.URL {
-		t.Fatalf("played file %d by %s via %q, want conversion of %d via %q", plan.EffectiveMediaFileID, plan.Delivery, urlOriginV3(plan.Stream.URL), source.ID, proxy.URL)
+	if err != nil || started.PlaybackPlan != nil || started.Terminal == nil || started.Terminal.Reason != terminalSessionExpiredV3 {
+		t.Fatalf("stopped start returned plan %+v, terminal %+v, error %v; want %s", started.PlaybackPlan, started.Terminal, err, terminalSessionExpiredV3)
 	}
-	if track := plan.SelectedTracks.Subtitle; track == nil || track.ID != playback.TrackIDV3(source.ID, "subtitle", 0) {
-		t.Fatalf("selected subtitle %+v, want the original track", track)
+	if live := sessions.GetUserSessions(1); len(live) != 0 {
+		t.Fatalf("%d sessions live after the stop", len(live))
 	}
-	record, err := handler.PlanStoreV3.GetAttemptByPlaybackAttemptID(t.Context(), req.PlaybackAttemptID)
-	if err != nil || !record.NormalizedRequest.AllowsAlternateVersions() {
-		t.Fatalf("the attempt should retain the viewer's version preference for future replans: %v", err)
+}
+
+// When no direct version fits the proxy the conversion needs, a lower original
+// within the proxy's budget still replaces the conversion, but only with the
+// same tracks.
+func TestStartPlaybackV2KeepsTracksWhenConversionUsesProxyDB(t *testing.T) {
+	const full, signs = "Full Dialog", "Signs & Songs"
+	lowerResolution := func(lower *models.MediaFile) {
+		lower.Resolution, lower.VideoTracks[0].Width, lower.VideoTracks[0].Height = "720p", 1280, 720
+	}
+	for _, tc := range []struct {
+		name     string
+		atLimit  bool
+		change   func(lower *models.MediaFile)
+		fileID   int // 0 when the start is refused at the transcode limit
+		subtitle int
+	}{
+		{name: "wrong subtitle", fileID: 42, change: func(lower *models.MediaFile) { embeddedTitlesV3(lower, signs) }},
+		{name: "wrong subtitle at a lower resolution", fileID: 42, change: func(lower *models.MediaFile) {
+			lowerResolution(lower)
+			embeddedTitlesV3(lower, signs)
+		}},
+		{name: "wrong subtitle at the transcode limit", atLimit: true, change: func(lower *models.MediaFile) {
+			lowerResolution(lower)
+			embeddedTitlesV3(lower, signs)
+		}},
+		{name: "missing sidecar at a lower resolution", fileID: 42, change: func(lower *models.MediaFile) {
+			lowerResolution(lower)
+			fullDialogSidecarV3(t, lower, false)
+		}},
+		{name: "other audio language at a lower resolution", fileID: 42, change: func(lower *models.MediaFile) {
+			lowerResolution(lower)
+			embeddedTitlesV3(lower, full)
+			lower.AudioTracks = []models.AudioTrack{{Language: "fr", Codec: "aac", Channels: 2, Layout: "stereo", Default: true}}
+		}},
+		{name: "same tracks at the transcode limit", atLimit: true, fileID: 85, subtitle: 1, change: func(lower *models.MediaFile) {
+			lowerResolution(lower)
+			embeddedTitlesV3(lower, signs, full)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, first := videoConversionVersionsV3(t)
+			first.Bitrate, first.VideoTracks[0].Bitrate = 14_000, 14_000
+			lower := lowerAlternateFileV3(source)
+			lower.ID, lower.AudioTracks = 85, first.AudioTracks
+			embeddedTitlesV3(source, full)
+			embeddedTitlesV3(first, full)
+			tc.change(lower)
+			_, req := videoConversionStartV3(t, source)
+			req.SubtitleTrackIndex = new(0)
+
+			handler := proxyGrantVersionHandlerV3(t, &recordingRecipeCardStoreV3{}, source, first, lower)
+			node := remoteTranscodeNodeStubV3(t)
+			proxies := nodepool.NewProxyPool()
+			proxy := &nodepool.Node{ID: 52, URL: "http://proxy-1.example", Enabled: true, Healthy: true}
+			proxies.SetNodes([]*nodepool.Node{proxy})
+			workers := nodepooltest.NewTranscodePool()
+			workers.SetNodes([]*nodepool.Node{{ID: 53, URL: node.URL, Enabled: true, Healthy: true}})
+			handler.NodePlanner = nodepool.NewPlanner(proxies, workers)
+			initialConfig := handler.PlaybackConfig
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				cfg := initialConfig()
+				cfg.Routing.VideoTranscodeEgress = config.PlaybackEgressProxyOnly
+				return cfg
+			}
+			ctx, caller := prepareVersionProxyStartV3(t, handler, &req)
+			if tc.atLimit {
+				handler.sessionMgr.(*playback.SessionManager).SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) {
+					return playback.SessionLimits{MaxStreams: 2, MaxTranscodes: 1}, nil
+				})
+				if _, err := handler.sessionMgr.StartSession(caller.UserID, caller.ProfileID, 999, playback.PlayTranscode, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			started, err := handler.StartPlaybackV2(ctx, caller, req)
+			if started.SessionID != "" {
+				t.Cleanup(func() { _ = handler.dropLiveSession(context.WithoutCancel(t.Context()), started.SessionID, false) })
+			}
+			if tc.fileID == 0 {
+				if err != nil || started.Terminal == nil || started.Terminal.Reason != transcodeLimitReachedReasonV3 {
+					t.Fatalf("got plan %+v, terminal %+v, error %v; want %s", started.PlaybackPlan, started.Terminal, err, transcodeLimitReachedReasonV3)
+				}
+				return
+			}
+			if err != nil || started.PlaybackPlan == nil {
+				t.Fatalf("start failed: %v, terminal %+v", err, started.Terminal)
+			}
+			delivery := playback.DeliveryTranscodeHLSV3
+			if tc.fileID == lower.ID {
+				delivery = playback.DeliveryOriginalHTTPV3
+			}
+			plan := started.PlaybackPlan
+			if plan.EffectiveMediaFileID != tc.fileID || plan.Delivery != delivery || urlOriginV3(plan.Stream.URL) != proxy.URL {
+				t.Fatalf("played file %d by %s via %q, want file %d by %s via %q", plan.EffectiveMediaFileID, plan.Delivery, urlOriginV3(plan.Stream.URL), tc.fileID, delivery, proxy.URL)
+			}
+			if track := plan.SelectedTracks.Subtitle; track == nil || track.ID != playback.TrackIDV3(tc.fileID, "subtitle", tc.subtitle) {
+				t.Fatalf("selected subtitle %+v, want track %d of file %d", track, tc.subtitle, tc.fileID)
+			}
+			record, err := handler.PlanStoreV3.GetAttemptByPlaybackAttemptID(t.Context(), req.PlaybackAttemptID)
+			if err != nil || !record.NormalizedRequest.AllowsAlternateVersions() {
+				t.Fatalf("the attempt should retain the viewer's version preference for future replans: %v", err)
+			}
+		})
 	}
 }
 

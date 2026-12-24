@@ -317,7 +317,7 @@ func bufferedVersionBudgetV3(req playback.StartRequestV3) int {
 // the same pass.
 func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, p *planningV3) (*models.MediaFile, playback.StartRequestV3, int) {
 	p.audioLanguage = ""
-	if req.QualityPreference != playback.QualityAutoV3 || !req.AllowsAlternateVersions() {
+	if req.QualityPreference != playback.QualityAutoV3 || !req.AllowsAlternateVersions() && p.sameTracksAs == nil {
 		return base, req, audio
 	}
 	budget := bufferedVersionBudgetV3(req)
@@ -377,6 +377,12 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		if !ok {
 			continue
 		}
+		if p.sameTracksAs != nil {
+			next.SubtitleTrackIndex, next.SubtitleTrackID = req.SubtitleTrackIndex, req.SubtitleTrackID
+			if !selectSameSubtitleV3(base, candidate, &next) || !reachableSelectedSidecarV3(r.Context(), candidate, next.SubtitleTrackIndex) {
+				continue
+			}
+		}
 		if err := preflightPlaybackFile(r.Context(), candidate, h.MissingMarker, h.EventsHub); err != nil {
 			continue
 		}
@@ -392,7 +398,8 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 			// language when it replaces a route that cannot convert audio.
 			p.audioLanguage = p.selectedAudioLanguage(base, audio)
 		}
-		if result.Plan != nil && result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 {
+		if result.Plan != nil && result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 &&
+			(p.sameTracksAs == nil || keepsTracksV3(*p.sameTracksAs, alternateCandidateV3{file: candidate, audioIndex: nextAudio, result: result})) {
 			return candidate, next, nextAudio
 		}
 	}

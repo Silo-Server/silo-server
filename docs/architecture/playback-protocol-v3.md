@@ -2608,7 +2608,11 @@ sibling must:
   each eligible sibling against that budget, proxy capacity and the original
   conversion's quality and track requirements. If no sibling passes or the
   chosen transport fails to prepare, the server retries the conversion of
-  the requested file with its selected tracks on an allowed route.
+  the requested file with its selected tracks on an allowed route. When no
+  sibling passed and the conversion would exceed its route's budget, a lower
+  original within that budget replaces the conversion if it keeps the tracks
+  as above; it can be below the conversion's quality. A stop that lands while
+  the transport is prepared ends the start with `session_expired`.
 
 A bare language tag matches a regional one (`en` and `en-US`), but two regions
 differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.
