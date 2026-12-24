@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
+	"github.com/Silo-Server/silo-server/internal/requests/titlelock"
 )
 
 // lifecycleTestRepository gives each test its own schema holding copies of the
@@ -406,7 +407,7 @@ func whileTitleLocked(t *testing.T, pool *pgxpool.Pool, mediaType MediaType, tmd
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := lockRequestTitle(ctx, tx, mediaType, tmdbID); err != nil {
+	if err := titlelock.Lock(ctx, tx, string(mediaType), []int{tmdbID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := change(ctx, tx); err != nil {

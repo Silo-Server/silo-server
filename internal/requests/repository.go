@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/requests/titlelock"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -320,29 +321,23 @@ func (r *Repository) ListProfileWatchlistRequests(ctx context.Context, userID in
 // arbitrary; what matters is that it is stable.
 const quotaLockNamespace = 139
 
-// Opens and reopens for a title serialize before checking which requests
-// cover it. The unique index also protects the open-request invariant.
-func lockRequestTitle(ctx context.Context, tx pgx.Tx, mediaType MediaType, tmdbID int) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(
-		hashtextextended('request-title:' || $1::text || ':' || $2::int::text, 0))`, mediaType, tmdbID); err != nil {
-		return fmt.Errorf("acquire request title lock: %w", err)
-	}
-	return nil
-}
-
 // maxTitleLockAttempts bounds how often lockRequestTitles starts over because
 // the title gained a TMDB ID while it waited.
 const maxTitleLockAttempts = 5
 
 // lockRequestTitles locks every TMDB ID the title is known under and returns
-// them. The caller's IDs can be older than a replacement TMDB made since, so
-// the stored ones are read again once the locks are held. A replacement keeps
-// the old ID as an alias: a create that knows the new ID also locks the old
-// one, so two creates for the title always share a lock.
+// them. Opens and reopens for a title serialize here before checking which
+// requests cover it; the unique index also protects the open-request
+// invariant.
 //
-// IDs are locked in ascending order, which keeps creates from deadlocking. An
-// ID found late can sort before one already locked, so the attempt's locks are
-// released by rolling back to its savepoint before the full set is locked.
+// The caller's IDs can be older than a replacement TMDB made since, so the
+// stored ones are read again once the locks are held. The watchlist takes the
+// same locks to add an ID to a title, so the returned set cannot grow before
+// tx ends.
+//
+// An ID found late can sort before one already locked, so the attempt's locks
+// are released by rolling back to its savepoint before the full set is locked
+// in order.
 func lockRequestTitles(ctx context.Context, tx pgx.Tx, mediaType MediaType, ids []int) ([]int, error) {
 	ids, err := titleTMDBIDs(ctx, tx, mediaType, ids)
 	if err != nil {
@@ -353,10 +348,8 @@ func lockRequestTitles(ctx context.Context, tx pgx.Tx, mediaType MediaType, ids 
 		if err != nil {
 			return nil, fmt.Errorf("begin request title locks: %w", err)
 		}
-		for _, id := range ids {
-			if err := lockRequestTitle(ctx, attempt, mediaType, id); err != nil {
-				return nil, err
-			}
+		if err := titlelock.Lock(ctx, attempt, string(mediaType), ids); err != nil {
+			return nil, err
 		}
 		current, err := titleTMDBIDs(ctx, attempt, mediaType, ids)
 		if err != nil {

@@ -25,6 +25,13 @@ import (
 // titles in id order. So an add never attaches to a title a concurrent remove
 // is deleting. The orphan check runs as its own statement after the lock, so
 // it reads a snapshot taken after any add it waited on had committed.
+//
+// A repoint and a merge give a title another TMDB ID, which changes which
+// requests cover it. They take the request locks of all its TMDB IDs
+// (titlelock) before the title rows, so the change commits either before a
+// request create reads the IDs or after it has finished. No other write needs
+// those locks: a new title starts with the one TMDB ID it was added under, and
+// a refresh records only the ID the title already has.
 type titlesRepo struct {
 	pool *pgxpool.Pool
 }
@@ -857,14 +864,23 @@ func (r *titlesRepo) repoint(ctx context.Context, titleID int64, oldTMDBID, newT
 	return 0, fmt.Errorf("repointing watchlist title: alias kept changing")
 }
 
+// tryRepoint is one attempt of repoint. It reports false when the title's
+// aliases changed under it, and the caller looks at them again.
 func (r *titlesRepo) tryRepoint(ctx context.Context, titleID int64, mediaType string, oldTMDBID, newTMDBID int, now time.Time) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("beginning watchlist title repoint: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	held, err := lockRequestIDs(ctx, tx, mediaType, []int64{titleID}, newTMDBID)
+	if err != nil {
+		return false, err
+	}
 	if locked, err := lockTitleByID(ctx, tx, titleID); err != nil || !locked {
 		return true, err
+	}
+	if ok, err := holdsRequestIDs(ctx, tx, held, titleID); err != nil || !ok {
+		return false, err
 	}
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id)
@@ -894,14 +910,19 @@ func (r *titlesRepo) tryRepoint(ctx context.Context, titleID int64, mediaType st
 
 // merge folds the loser title into the survivor: entries move keeping the
 // earliest added_at, aliases move, and the loser is deleted. Both rows are
-// locked in id order. retry is true when the alias that justified the merge
-// no longer belongs to the survivor.
+// locked in id order, after the request locks of both titles' TMDB IDs. retry
+// is true when the alias that justified the merge no longer belongs to the
+// survivor, or a title gained a TMDB ID before the rows were locked.
 func (r *titlesRepo) merge(ctx context.Context, loser, survivor int64, mediaType, sharedTMDBAlias string) (int64, bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return 0, false, fmt.Errorf("beginning watchlist title merge: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	held, err := lockRequestIDs(ctx, tx, mediaType, []int64{loser, survivor})
+	if err != nil {
+		return 0, false, err
+	}
 	rows, err := tx.Query(ctx, `SELECT id FROM watchlist_titles WHERE id = ANY($1) ORDER BY id FOR UPDATE`, []int64{loser, survivor})
 	if err != nil {
 		return 0, false, fmt.Errorf("locking merged watchlist titles: %w", err)
@@ -921,6 +942,9 @@ func (r *titlesRepo) merge(ctx context.Context, loser, survivor int64, mediaType
 	}
 	if owner != survivor {
 		return 0, true, nil
+	}
+	if ok, err := holdsRequestIDs(ctx, tx, held, loser, survivor); err != nil || !ok {
+		return 0, true, err
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO user_watchlist_titles (user_id, profile_id, title_id, added_at)

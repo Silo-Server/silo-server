@@ -715,10 +715,16 @@ of the IDs takes precedence over a completed one.
 Those IDs can be out of date by the time a request is created, so creation and
 admin retry read the stored aliases (`watchlist_title_aliases`) themselves. They
 lock every ID in ascending order, then read the aliases again. If an ID was
-added meanwhile, they release the locks and start over with the larger set. A
-replacement keeps the old ID as an alias, so any two creates that know the title
-share a lock, and the later one sees the earlier request. The watchlist's title
-rows are not locked. A title no watchlist holds has no stored aliases, and its
+added meanwhile, they release the locks and start over with the larger set. The
+watchlist takes the same locks (`internal/requests/titlelock`) for every ID
+involved when it gives a title another TMDB ID, by replacing a dead one or by
+merging two titles. So a title's IDs cannot grow between the duplicate check and
+the commit, and the replacement waits for a create that is under way.
+
+Every transaction takes these title locks first, before the quota lock and
+before any row, including the watchlist's title rows, which request creation
+never locks. A transaction waiting for a title lock therefore holds nothing
+another one waits for. A title no watchlist holds has no stored aliases, and its
 detail and search state check only the ID they were given.
 
 ## What a requester sees
