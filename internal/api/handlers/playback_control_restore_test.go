@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -149,30 +150,17 @@ func TestControlTicketRestoreRefusals(t *testing.T) {
 		{name: "another installation", identity: controlRestartIdentity(1, "profile-1"), install: controlOtherInstallation, want: ErrPlaybackControlSocketInstallation},
 		{name: "ended while the server was down", identity: controlRestartIdentity(1, "profile-1"), want: ErrPlaybackControlSocketSessionEnded,
 			mutate: func(t *testing.T, f *controlRestartFixture, _ *PlaybackHandler) { stop(t, f) }},
-		{name: "ended while it was rebuilt", identity: controlRestartIdentity(1, "profile-1"), want: ErrPlaybackControlSocketSessionResuming,
-			mutate: func(_ *testing.T, f *controlRestartFixture, h *PlaybackHandler) {
-				// The stop lands after the card was checked and before the copy
-				// exists, so it finds nothing here to drop.
-				h.PlanStoreV3 = &rereadStore{MemoryPlanStoreV3: f.attempts, reread: func(record *playback.AttemptRecordV3) error {
-					record.StoppedAt = new(time.Now())
-					return nil
-				}}
-			}},
-		{name: "replanned while it was rebuilt", identity: controlRestartIdentity(1, "profile-1"), want: ErrPlaybackControlSocketSessionResuming,
-			mutate: func(_ *testing.T, f *controlRestartFixture, h *PlaybackHandler) {
-				h.PlanStoreV3 = &rereadStore{MemoryPlanStoreV3: f.attempts, reread: func(record *playback.AttemptRecordV3) error {
-					record.CurrentPlanID = "plan:successor"
-					return nil
-				}}
-			}},
 		{name: "denied", identity: controlRestartIdentity(1, "profile-1"), want: ErrPlaybackControlSocketSessionResuming,
 			mutate: func(t *testing.T, f *controlRestartFixture, h *PlaybackHandler) {
 				h.StreamDeny = relayStreamDeny(t)
 				h.StreamDeny.Deny(t.Context(), f.sessionID)
 			}},
 		{name: "recipe of a superseded plan", identity: controlRestartIdentity(1, "profile-1"), want: ErrPlaybackControlSocketSessionResuming,
-			mutate: func(_ *testing.T, f *controlRestartFixture, _ *PlaybackHandler) {
-				card := f.recipes.cards[f.sessionID]
+			mutate: func(t *testing.T, f *controlRestartFixture, _ *PlaybackHandler) {
+				card, stored := f.recipes.cards[f.sessionID]
+				if !stored {
+					t.Fatal("no recipe was stored")
+				}
 				card.PlanID = "plan:superseded"
 				f.recipes.cards[f.sessionID] = card
 			}},
@@ -201,25 +189,6 @@ func TestControlTicketRestoreRefusals(t *testing.T) {
 	}
 }
 
-// rereadStore changes what the attempt says from its second full read on.
-type rereadStore struct {
-	*playback.MemoryPlanStoreV3
-	reads  int
-	reread func(*playback.AttemptRecordV3) error
-}
-
-func (s *rereadStore) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
-	record, err := s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
-	if s.reads++; err != nil || s.reads == 1 {
-		return record, err
-	}
-	changed := *record
-	if err := s.reread(&changed); err != nil {
-		return nil, err
-	}
-	return &changed, nil
-}
-
 // A load balancer can send the handshake to a server other than the one that
 // minted the ticket, which holds no copy of the session either.
 func TestControlHandshakeRestoresTheSessionOnAnotherServer(t *testing.T) {
@@ -243,85 +212,259 @@ func TestControlHandshakeRestoresTheSessionOnAnotherServer(t *testing.T) {
 	base.hello(t, conn)
 }
 
-// Another server, or a proxy, can be sending the play's media while the copy a
-// control request restored here hears nothing. Its idle expiry must not end the
-// play for the viewer.
-func TestIdleCopyRestoredForControlDoesNotEndThePlay(t *testing.T) {
-	f := newControlRestartFixture(t, false)
+// blockedAttemptStore holds the first attempt read made while ready reports
+// true until release is closed.
+type blockedAttemptStore struct {
+	*playback.MemoryPlanStoreV3
+	ready            func() bool
+	held             atomic.Bool
+	reached, release chan struct{}
+}
+
+func newBlockedAttemptStore(store *playback.MemoryPlanStoreV3, ready func() bool) *blockedAttemptStore {
+	return &blockedAttemptStore{MemoryPlanStoreV3: store, ready: ready, reached: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (s *blockedAttemptStore) hold() {
+	if s.ready() && s.held.CompareAndSwap(false, true) {
+		close(s.reached)
+		<-s.release
+	}
+}
+
+func (s *blockedAttemptStore) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
+	s.hold()
+	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
+}
+
+func (s *blockedAttemptStore) GetAttemptIdentity(ctx context.Context, sessionID string) (*playback.AttemptIdentityV3, error) {
+	s.hold()
+	return s.MemoryPlanStoreV3.GetAttemptIdentity(ctx, sessionID)
+}
+
+func waitClosed(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("timed out waiting for %s", what)
+	}
+}
+
+// Another server can stop a play whose copy here was restored for control. Until
+// the deny marker arrives only the attempt says so, and no ticket or handshake
+// may be admitted: not the request that restored the copy, not a later one, and
+// not a ticket minted before the stop.
+func TestStoppedPlayIsNotAdmittedThroughItsControlCopy(t *testing.T) {
+	base := newControlSocketFixture(t)
+	f := newControlRestartFixture(t, true)
 	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
-	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
-		t.Fatal(err)
+	mint := func() (string, error) {
+		ticket, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil)
+		return ticket, err
 	}
-	// A HEAD opens and closes a transport without delivering any media.
-	if err := manager.BeginTransport(f.sessionID); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.EndTransport(f.sessionID); err != nil {
-		t.Fatal(err)
-	}
-	expired := manager.CleanInactive(time.Nanosecond, time.Nanosecond)
-	if len(expired) != 1 {
-		t.Fatalf("idle sweep expired %d sessions, want the restored copy", len(expired))
-	}
-	restarted.Playback.expireSessionCopy(t.Context(), expired[0])
-	attempt, err := f.attempts.GetAttempt(t.Context(), f.sessionID)
+	early, err := mint()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if attempt.StoppedAt != nil {
-		t.Fatal("an idle copy restored for control ended the play")
-	}
-	if len(f.recipes.deleted) != 0 {
-		t.Fatal("an idle copy restored for control dropped the play's recipe")
-	}
-}
-
-// A server's restored copy outlives a stop another server handled until its
-// idle sweep. It must not admit control of the ended session meanwhile.
-func TestControlTicketAfterAStopOnAnotherServer(t *testing.T) {
-	f := newControlRestartFixture(t, true)
-	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
-	restarted.Playback.StreamDeny = relayStreamDeny(t)
-	mint := func() error {
-		_, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil)
-		return err
-	}
-	if err := mint(); err != nil {
+	if err := manager.StopSession(f.sessionID); err != nil { // forget the copy, as an idle sweep does
 		t.Fatal(err)
 	}
+	held := func() bool { _, err := manager.GetSession(f.sessionID); return err == nil }
+	blocked := newBlockedAttemptStore(f.attempts, held)
+	restarted.Playback.PlanStoreV3 = blocked
+	first := make(chan error, 1)
+	go func() { _, err := mint(); first <- err }()
+	waitClosed(t, blocked.reached, "the restored copy")
 	if _, _, err := f.attempts.StopAttempt(t.Context(), f.sessionID, uuid.NewString(), nil); err != nil {
 		t.Fatal(err)
 	}
-	// The copy still here must not refuse the viewer's next play either.
+
+	if _, err := mint(); !errors.Is(err, ErrPlaybackControlSocketSessionEnded) {
+		t.Errorf("a later ticket = %v, want the session ended", err)
+	}
+	close(blocked.release)
+	if err := <-first; !errors.Is(err, ErrPlaybackControlSocketSessionEnded) {
+		t.Errorf("the restoring ticket = %v, want the session ended", err)
+	}
+	server := httptest.NewServer(restarted)
+	t.Cleanup(server.Close)
+	base.server, base.session = server, &playback.Session{ID: f.sessionID}
+	if _, resp, err := base.dial(t, early, nil); err == nil || resp == nil || resp.StatusCode != http.StatusNotFound { //nolint:bodyclose // dial registers t.Cleanup to close the response body
+		t.Errorf("handshake with a ticket minted before the stop: err %v, response %v; want 404", err, resp)
+	}
+
+	// Nor may the copy refuse the viewer's next play until it is dropped.
 	manager.SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) {
 		return playback.SessionLimits{MaxStreams: 1}, nil
 	})
-	manager.SetSharedAdmission(func(context.Context, playback.Session, playback.SessionLimits, bool) (playback.SharedClaim, error) {
-		return playback.SharedClaim{}, nil // the shared count leaves out the stopped play
-	}, nil)
 	if _, err := manager.StartSession(1, "profile-1", 42, playback.PlayDirect, false); err != nil {
-		t.Fatalf("next play after the stop: %v", err)
-	}
-	restarted.Playback.StreamDeny.Deny(t.Context(), f.sessionID)
-	if err := mint(); !errors.Is(err, ErrPlaybackControlSocketSessionEnded) {
-		t.Fatalf("mint after the stop = %v, want the session ended", err)
+		t.Errorf("next play after the stop: %v", err)
 	}
 }
 
-// A media request without a stream token cannot rebuild a session whose attempt
-// negotiated tokens, and a proxy's media is not the API's to serve, although a
-// recipe is now stored for both.
-func TestStoredRecipeDoesNotRebuildTokenMedia(t *testing.T) {
-	for name, f := range map[string]*controlRestartFixture{
-		"token stream":           newControlRestartFixture(t, false),
-		"header stream on proxy": newControlRestartFixture(t, true, playback.FeatureHeaderAuthenticatedMediaV3, playback.FeatureAuthorizedMediaOriginsV3),
-	} {
-		if _, stored := f.recipes.cards[f.sessionID]; !stored {
-			t.Fatalf("%s: no recipe was stored", name)
-		}
-		card, err := storedSessionRecipeV3(newAuthorizedPlaybackContext(), f.recipes, f.attempts, f.sessionID, 1)
-		if err != nil || card != nil {
-			t.Errorf("%s: a media request without a token was offered card %v (err %v)", name, card, err)
-		}
+// hlsRestartFixture is a started header-authenticated HLS play the API encodes
+// itself, and a restarted server that can rebuild and replan it.
+func hlsRestartFixture(t *testing.T) (*controlRestartFixture, *PlaybackControlSocketV2, *playback.SessionManager, playback.StartRequestV3, playback.DecisionResponseV3) {
+	t.Helper()
+	file := v3HandlerFixtureFile(t)
+	ffmpeg := writePlaybackTestFFmpegSleep(t, "30")
+	f := &controlRestartFixture{attempts: playback.NewMemoryPlanStoreV3(), recipes: &recordingRecipeCardStoreV3{}}
+	f.configure = func(h *PlaybackHandler) {
+		h.fileResolver = testPlaybackFileResolver{file: file}
+		h.PlaybackConfig = playbackTestConfig(ffmpeg, t.TempDir())
+		presetLocalRegistryV3(h, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+			{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+			{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+		}))
+		h.ItemAccess = allowAllPlaybackItemAccess{}
+		h.PlanStoreV3 = f.attempts
+		h.SessionRecipeStore = f.recipes
+		h.RealtimeHub = playback.NewRealtimeHub()
+		h.InstallationID = serviceInstallation
+		stubCopySeekAnchorV3(h)
+	}
+	first := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	f.configure(first)
+	start := v3HandlerStartRequest()
+	start.ClientFeatures = append(start.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3)
+	start.ClientPlaybackContext.Deliveries = map[string]playback.DeliveryCapabilityV3{playback.DeliveryClassHLSV3: {
+		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"}, Features: []string{playback.FeatureHLSTransportMarkerV3},
+	}}
+	started := startPlayableDecisionV2(t, first, marshalV3StartRequest(t, start))
+	first.tm.CloseTranscodeSession(started.SessionID, "")
+	f.sessionID = started.SessionID
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	t.Cleanup(func() { restarted.Playback.tm.CloseTranscodeSession(f.sessionID, "") })
+	return f, restarted, manager, start, started
+}
+
+func (f *controlRestartFixture) requestManifest(t *testing.T, h *PlaybackHandler) {
+	t.Helper()
+	rr := httptest.NewRecorder()
+	h.HandleGetTranscodeManifest(rr, transcodeServeRequestV3(newAuthorizedPlaybackContext(), f.sessionID, ""))
+	if rr.Code != http.StatusOK || h.tm.GetTranscodeSession(f.sessionID) == nil {
+		t.Fatalf("manifest = %d (%s), want the rebuilt transcode", rr.Code, rr.Body.String())
+	}
+}
+
+// A control request that restored a session must leave alone what a media
+// request and a replan made of it while the control request was still running.
+func TestControlRestoreKeepsAConcurrentReplan(t *testing.T) {
+	f, restarted, manager, start, started := hlsRestartFixture(t)
+	h := restarted.Playback
+	blocked := newBlockedAttemptStore(f.attempts, func() bool { _, err := manager.GetSession(f.sessionID); return err == nil })
+	h.PlanStoreV3 = blocked
+	minted := make(chan error, 1)
+	go func() {
+		_, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, serviceInstallation, nil)
+		minted <- err
+	}()
+	waitClosed(t, blocked.reached, "the restored copy")
+
+	f.requestManifest(t, h)
+	replanned := replanPlaybackDecisionV2(t, h, f.sessionID, playback.ReplanRequestV3{
+		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationQualityChangeV3, QualityPreference: "720p-medium",
+		PlaybackAttemptID: start.PlaybackAttemptID, ReplanRequestID: "control-restore-replan-0001", FailedPlanID: started.PlaybackPlan.PlanID,
+		PlanAttemptID: "control-restore-attempt-0001", PlanAttemptKey: started.PlaybackPlan.PlanAttemptKey, AttemptCount: 1, PositionSeconds: 12,
+		SelectedTracks: started.PlaybackPlan.SelectedTracks, Capabilities: start.Capabilities, ClientPlaybackContext: start.ClientPlaybackContext,
+	})
+	if replanned.PlaybackPlan == nil {
+		t.Fatalf("replan terminal = %#v", replanned.Terminal)
+	}
+	encoder := h.tm.GetTranscodeSession(f.sessionID)
+	close(blocked.release)
+	if err := <-minted; err != nil {
+		t.Errorf("control ticket beside the replan: %v", err)
+	}
+
+	session, err := manager.GetSession(f.sessionID)
+	if err != nil || session.PlanID != replanned.PlaybackPlan.PlanID {
+		t.Fatalf("session after the control request = %+v (err %v), want the replanned one", session, err)
+	}
+	if encoder == nil || h.tm.GetTranscodeSession(f.sessionID) != encoder {
+		t.Fatal("the control request removed the replan's encoder")
+	}
+}
+
+// The cleanup of an idle copy runs after the copy is gone. A media request can
+// have rebuilt the session by then, and its encoder is not the cleanup's.
+func TestIdleCopyCleanupKeepsARebuiltEncoder(t *testing.T) {
+	for _, controlOnly := range []bool{true, false} {
+		t.Run(map[bool]string{true: "control-only copy", false: "copy of a play active on another server"}[controlOnly], func(t *testing.T) {
+			f, restarted, manager, _, _ := hlsRestartFixture(t)
+			h := restarted.Playback
+			if controlOnly {
+				if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, serviceInstallation, nil); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				f.requestManifest(t, h)
+			}
+			copied, err := manager.GetSession(f.sessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := manager.StopSession(f.sessionID); err != nil {
+				t.Fatal(err)
+			}
+			h.tm.CloseTranscodeSession(f.sessionID, "")
+			f.saveSample(t, playback.ProgressSampleV3{Sequence: 9, Position: 40}) // newer than the copy's last activity
+
+			blocked := newBlockedAttemptStore(f.attempts, func() bool { return true })
+			h.PlanStoreV3 = blocked
+			cleaned := make(chan struct{})
+			go func() { h.expireSessionCopy(context.Background(), copied); close(cleaned) }()
+			select {
+			case <-blocked.reached:
+			case <-cleaned: // a control-only copy has nothing to clean up
+			case <-time.After(10 * time.Second):
+				t.Fatal("cleanup neither read the attempt nor finished")
+			}
+			h.PlanStoreV3 = f.attempts
+			f.requestManifest(t, h)
+			encoder := h.tm.GetTranscodeSession(f.sessionID)
+			close(blocked.release)
+			waitClosed(t, cleaned, "the cleanup")
+			if h.tm.GetTranscodeSession(f.sessionID) != encoder {
+				t.Fatal("cleaning up the idle copy closed the rebuilt encoder")
+			}
+			attempt, err := f.attempts.GetAttempt(t.Context(), f.sessionID)
+			if err != nil || attempt.StoppedAt != nil {
+				t.Fatalf("cleaning up the idle copy ended the play: %+v, %v", attempt, err)
+			}
+		})
+	}
+}
+
+// A control-only copy must not answer for media: an attempt that negotiated
+// stream tokens still has to present one, as when this server held no copy. The
+// player's control connection and pause state survive the rebuild that replaces it.
+func TestControlCopyDoesNotServeMedia(t *testing.T) {
+	f := newControlRestartFixture(t, false)
+	f.saveSample(t, playback.ProgressSampleV3{Sequence: 3, Position: 321, IsPaused: true})
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetRealtimeConnection(f.sessionID, true); err != nil {
+		t.Fatal(err)
+	}
+	card, err := storedSessionRecipeV3(newAuthorizedPlaybackContext(), f.recipes, f.attempts, f.sessionID, 1)
+	if err != nil || card != nil {
+		t.Fatalf("a media request without a token was offered card %v (err %v)", card, err)
+	}
+	if _, status := h.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, nil); status != playback.SessionMissing {
+		t.Fatalf("media without a token through the control copy = status %v, want a missing session", status)
+	}
+	token := f.recipes.cards[f.sessionID] // what the plan URL's token carries
+	rebuilt, status := h.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, &token)
+	if status != playback.SessionLoaded || rebuilt.ControlOnly {
+		t.Fatalf("media with its token = status %v, session %+v", status, rebuilt)
+	}
+	if !rebuilt.HasRealtimeConnection || !rebuilt.IsPaused || rebuilt.Position != 321 {
+		t.Fatalf("rebuilt session lost its control copy's state: %+v", rebuilt)
 	}
 }

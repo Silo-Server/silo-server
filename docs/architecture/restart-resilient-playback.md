@@ -272,23 +272,28 @@ on the native path).
 stream token, and it can be the only request that reaches the API when a proxy
 serves the media or the player already holds the whole file. To recover those
 sessions, the API stores a session recipe in Redis for every native session when
-its plan commits (`playback_session_recipe.go`) and rebuilds the owner's session
-from it. The rebuild runs the same checks as a media-request rebuild: the deny
-marker, a live attempt for the same account and profile that still names the
-recipe's plan, and the account's stream limits. The rebuilt session takes its
-position and pause state from the attempt's last accepted sample, so a paused
-play keeps the paused grace and a proxy-served play keeps the longer grace of a
-remote transport.
+its plan commits (`playback_session_recipe.go`) and restores a **control-only
+copy** (`Session.ControlOnly`) of the owner's session from it. The deny marker must
+be absent, and a live attempt of the same account and profile must still name the
+recipe's plan. The copy takes its position and pause state from the attempt's last
+accepted sample.
 
-A session rebuilt this way may never see the play's media, which a proxy or
-another API server may be serving. It holds no stream slot of its own, since the
-shared count already includes the play. When it goes idle, the server drops its copy
-without ending the play, and the [lifecycle sweep](playback-lifecycle.md) decides
-whether to end the play from the activity every server and node recorded. The stored
-recipe does not replace a stream token: a media request that finds no session still
-needs a stream token, or a header-authenticated session, to rebuild it. Without
-Redis, no recipe is stored, and control requests still rely on a media request to
-rebuild the session.
+A control-only copy serves control requests, progress reports and the admin views.
+It is not a session this server plays (`playback.PlayingSession`):
+
+- Media requests, replans and start replays do not see it. They recover or answer
+  `404` as they would without the copy, so a media request still needs a stream
+  token, or a header-authenticated session, to rebuild the play. That rebuild
+  replaces the copy and keeps its control connection, position and pause state.
+- It holds no stream slot and runs no transcode. When it goes idle, the server drops
+  it without ending the play, and the [lifecycle sweep](playback-lifecycle.md)
+  decides whether to end the play from the activity every server and node recorded.
+- It does not follow a stop on another server. Every control ticket and handshake
+  admitted through one reads the durable attempt last, and the sweep drops the copy
+  once the attempt has stopped.
+
+Without Redis, no recipe is stored, and control requests still rely on a media
+request to rebuild the session.
 
 **Revocation (session-deny marker).**
 

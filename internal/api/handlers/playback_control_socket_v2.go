@@ -78,9 +78,9 @@ var (
 	// ErrPlaybackControlSocketSessionEnded.
 	ErrPlaybackControlSocketPausedTimeout = errors.New("playback session was paused for too long")
 	// ErrPlaybackControlSocketSessionResuming: the attempt is still live but
-	// this replica could not rebuild its session: no recipe is stored for its
-	// current plan, or the account's limits refuse it. The player's next media
-	// request may still rebuild it, so the client should retry.
+	// this replica could not restore its session: no recipe is stored for its
+	// current plan. The player's next media request may still rebuild it, so the
+	// client should retry.
 	ErrPlaybackControlSocketSessionResuming = errors.New("playback session is not active on this replica yet")
 )
 
@@ -307,35 +307,47 @@ func (h *PlaybackControlSocketV2) startedBy(ctx context.Context, playbackSession
 }
 
 // admitOrRestore is admit for a session this replica may have lost its copy
-// of. It rebuilds a live one before admitting it, because no other request may
-// ever do so: a proxy can serve the media, or the player can already hold the
-// whole file.
+// of. It restores a control-only copy of a live one, because no other request
+// may ever rebuild it: a proxy can serve the media, or the player can already
+// hold the whole file.
+//
+// Such a copy does not follow a stop on another server, so the durable attempt
+// has the last word on every ticket and handshake it admits.
 func (h *PlaybackControlSocketV2) admitOrRestore(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (PlaybackControlBinding, error) {
 	binding, err := h.admit(ctx, identity, playbackSessionID, installationID, expected)
-	if !errors.Is(err, playback.ErrSessionNotFound) {
+	if errors.Is(err, playback.ErrSessionNotFound) {
+		state := h.missingSessionError(ctx, identity, playbackSessionID)
+		if !errors.Is(state, ErrPlaybackControlSocketSessionResuming) {
+			return PlaybackControlBinding{}, state
+		}
+		// A request the installation check would refuse must not restore anything.
+		if installationID != "" && installationID != h.Playback.InstallationID {
+			return PlaybackControlBinding{}, ErrPlaybackControlSocketInstallation
+		}
+		restored, restoreErr := h.Playback.restoreForControlV3(ctx, playbackSessionID, identity.UserID)
+		if restoreErr != nil {
+			return PlaybackControlBinding{}, ErrPlaybackControlSocketUnavailable
+		}
+		if !restored {
+			return PlaybackControlBinding{}, state
+		}
+		binding, err = h.admit(ctx, identity, playbackSessionID, installationID, expected)
+		if errors.Is(err, playback.ErrSessionNotFound) {
+			err = state
+		}
+	}
+	if err != nil || h.Playback.playsSession(playbackSessionID) {
 		return binding, err
 	}
-	err = h.missingSessionError(ctx, identity, playbackSessionID)
-	if !errors.Is(err, ErrPlaybackControlSocketSessionResuming) {
-		return PlaybackControlBinding{}, err
+	if state := h.missingSessionError(ctx, identity, playbackSessionID); !errors.Is(state, ErrPlaybackControlSocketSessionResuming) {
+		return PlaybackControlBinding{}, state
 	}
-	// A request the installation check would refuse must not rebuild anything.
-	if installationID != "" && installationID != h.Playback.InstallationID {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketInstallation
-	}
-	restored, restoreErr := h.Playback.restoreControlledSessionV3(ctx, playbackSessionID, identity.UserID)
-	if restoreErr != nil {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketUnavailable
-	}
-	if !restored {
-		return PlaybackControlBinding{}, err
-	}
-	return h.admit(ctx, identity, playbackSessionID, installationID, expected)
+	return binding, nil
 }
 
 // missingSessionError tells a session that ended from a live one this replica
-// has no copy of, using the durable attempt the progress route also reads. A
-// restart empties the in-memory map; a live session is rebuilt under the same
+// does not play, using the durable attempt the progress route also reads. A
+// restart empties the in-memory map; a live session is restored under the same
 // id (admitOrRestore), and an ended one never returns. Only
 // the owner learns which case applies: any other caller, an absent attempt,
 // and a store with no attempt service all get the not-found they got before.

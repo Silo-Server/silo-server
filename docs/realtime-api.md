@@ -450,8 +450,8 @@ caller's account and profile (`403 permission_denied` when it belongs to someone
 else); and that a presented `installation_id` matches the server's
 (`409 conflict`). A session the manager does not hold is read from its durable
 playback attempt, because a restart empties the manager. If the caller's attempt
-is still live, this replica tries to rebuild the session under the same id from
-its stored recipe and mint the ticket (see
+is still live, this replica tries to restore the session for control under the
+same id from its stored recipe and mint the ticket (see
 [restart-resilient playback](architecture/restart-resilient-playback.md#control-requests-after-a-restart)).
 Otherwise, for the session's owner, the error response covers three cases:
 
@@ -461,9 +461,9 @@ Otherwise, for the session's owner, the error response covers three cases:
   attempt that listed client feature `paused_timeout_v1`
   ([protocol v3 §6.3](architecture/playback-protocol-v3.md)). The session is
   gone for good, so the client stops minting and does not retry;
-- the attempt is still live and this replica cannot rebuild the session (no
-  recipe is stored for its current plan, for example without Redis, or the
-  account's stream limits refuse it): `503 dependency_unavailable` with
+- the attempt is still live and this replica cannot restore the session (no
+  recipe is stored for its current plan, for example without Redis):
+  `503 dependency_unavailable` with
   `Retry-After`. Retry the mint later; the player's next media request may
   rebuild the session;
 - no attempt exists, or it has expired: `404 not_found`.
@@ -488,8 +488,8 @@ Redis), login authority is re-validated, and ownership and installation are
 re-admitted against the credential's captured binding: a binding that moved
 since minting is `409` and the credential is spent. A credential presented for
 another session is `403`. If this replica does not hold the session, it tries to
-rebuild it the same way as during minting; an ended or unknown session is `404`,
-and one it cannot rebuild is `503`.
+restore it the same way as during minting; an ended or unknown session is `404`,
+and one it cannot restore is `503`.
 
 The connection is the session's single realtime lane. A reconnect resumes the
 lane only for the same account, profile and installation: it takes the lane

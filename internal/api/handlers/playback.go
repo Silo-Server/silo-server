@@ -552,17 +552,7 @@ func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sess
 	if card == nil {
 		return nil, nil
 	}
-	runtime, err := h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
-	if runtime == nil {
-		return nil, err
-	}
-	// The session can have ended or been rolled back since the request loaded
-	// it. Nothing would then count this transcode or stop it.
-	if _, sessionErr := h.sessionMgr.GetSession(sessionID); errors.Is(sessionErr, playback.ErrSessionNotFound) {
-		h.tm.CloseTranscodeSessionIf(sessionID, runtime, "")
-		return nil, nil
-	}
-	return runtime, err
+	return h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
 }
 
 // ensurePlaybackProbe repairs probe metadata and stamps the H.264 copy-safety
@@ -687,7 +677,7 @@ func (h *PlaybackHandler) loadTranscodeServeSession(r *http.Request, sessionID s
 	if h.StreamDeny.Denied(r.Context(), sessionID) {
 		return nil, playback.SessionUnavailable, nil, nil, errPlaybackSessionEnded
 	}
-	session, err := h.sessionMgr.GetSession(sessionID)
+	session, err := playback.PlayingSession(h.sessionMgr.GetSession)(sessionID)
 	if err == nil {
 		// Defense in depth: LoadOrReconstructSession enforces the same rule for
 		// every serve handler, but this fast path never reaches it.
@@ -1887,6 +1877,12 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	slog.InfoContext(ctx, "expired inactive playback session", append([]any{
 		"session", session.ID, "playback_session_id", session.ID,
 	}, session.ClientInfo().LogAttrs()...)...)
+	// A control-only copy plays nothing here and owns no transcode, so its idle
+	// end says nothing about the play. The lifecycle sweep, which reads every
+	// server's and node's activity, ends the play if it was abandoned.
+	if session.ControlOnly && !session.ExpiredStalled {
+		return
+	}
 	// Another replica may own the live copy: its progress and media
 	// requests never touch this replica's activity clock. A row that saw
 	// progress after this copy went idle, or that is already stopped,
@@ -1907,15 +1903,16 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	}
 	// For a stalled copy that was settled before it was reaped, by every
 	// server's progress: its own contact, which is fresh, cannot tell.
-	// A copy restored for a control request may never see the play's media, so
-	// its silence settles nothing either: the lifecycle sweep, which reads
-	// every server's and node's activity, ends the play if it is over.
-	if !stopped && !session.ExpiredStalled && (session.RestoredForControl || h.attemptActiveElsewhere(ctx, session)) {
+	if !stopped && !session.ExpiredStalled && h.attemptActiveElsewhere(ctx, session) {
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		// Only this replica's own transcode goes. The remote transport is the
 		// other replica's to keep or stop: a stop here would kill the job it is
-		// serving, and the node then refuses to rebuild that transport.
-		h.tm.CloseTranscodeSession(session.ID, "")
+		// serving, and the node then refuses to rebuild that transport. A
+		// request can have rebuilt the session here since the reap, and its
+		// transcode is not this copy's to close.
+		h.tm.CloseTranscodeSessionIfSessionGone(session.ID, h.tm.GetTranscodeSession(session.ID), func() bool {
+			return h.playsSession(session.ID)
+		})
 		return
 	}
 	if session.IsJellyfinCompat && h.playEndedElsewhere(ctx, session.ID) {
@@ -1964,6 +1961,13 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	if result.WatchStateErr == nil {
 		claim.finish(ctx, session.ID, result.HistoryID)
 	}
+}
+
+// playsSession reports whether this server plays the session: it holds a copy
+// that is more than control-only.
+func (h *PlaybackHandler) playsSession(sessionID string) bool {
+	_, err := playback.PlayingSession(h.sessionMgr.GetSession)(sessionID)
+	return err == nil
 }
 
 // historyEndReader reads the end reason the admin log recorded for a session.

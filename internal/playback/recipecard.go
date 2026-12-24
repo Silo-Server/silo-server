@@ -24,10 +24,7 @@ import (
 type RecipeCard struct {
 	// Read from the current attempt during recovery. This state can change
 	// after the card is issued, so never freeze it into a token or recipe.
-	PreparingParty bool `json:"-"`
-	// These are set for one rebuild; see RestoreForControl.
-	restoredForControl   bool
-	restoredSample       *ProgressSampleV3
+	PreparingParty       bool      `json:"-"`
 	SessionID            string    `json:"session_id"`
 	UserID               int       `json:"user_id"`
 	ProfileID            string    `json:"profile_id"`
@@ -98,9 +95,9 @@ type RecipeCard struct {
 	// These fields exist only on that stored copy and are never projected into
 	// stream-token claims. PlanID binds the card to the v3 plan it was committed
 	// under, so a card a later replan failed to overwrite cannot rebuild a
-	// superseded transport. RequireMediaAuthorization is set for the header mode and
-	// carries it onto the rebuilt session, whose UUID must stay a route identifier rather than a
-	// bearer. RequestedMediaFileID and DisableProgressPersistence are the live
+	// superseded transport. RequireMediaAuthorization, set for the header mode,
+	// carries it onto the rebuilt session, whose UUID must stay a route
+	// identifier rather than a bearer. RequestedMediaFileID and DisableProgressPersistence are the live
 	// session's when the card is written, so the rebuilt session keeps them.
 	PlanID                     string `json:"plan_id,omitempty"`
 	RequireMediaAuthorization  bool   `json:"require_media_authorization,omitempty"`

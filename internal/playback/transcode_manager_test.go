@@ -60,7 +60,7 @@ func (f *fakeSessionRegistry) RegisterReconstructedWithLimits(_ context.Context,
 	return s, nil
 }
 
-func (f *fakeSessionRegistry) RollbackReconstructed(expected *Session) bool {
+func (f *fakeSessionRegistry) RollbackReconstructedToneMap(expected *Session) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if expected == nil || f.sessions[expected.ID] != expected {
@@ -188,13 +188,6 @@ func TestLoadOrReconstructSession(t *testing.T) {
 }
 
 func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie(t *testing.T) {
-	t.Run("media request first", func(t *testing.T) { testExecutorFailureLeavesNoZombie(t, false) })
-	// A control ticket can restore the session before the first media request.
-	t.Run("control request first", func(t *testing.T) { testExecutorFailureLeavesNoZombie(t, true) })
-}
-
-func testExecutorFailureLeavesNoZombie(t *testing.T, controlFirst bool) {
-	t.Helper()
 	ctx := context.Background()
 	sessions := NewSessionManager(0, 0)
 	m := NewTranscodeManager()
@@ -233,11 +226,6 @@ func testExecutorFailureLeavesNoZombie(t *testing.T, controlFirst bool) {
 		return &TranscodeSession{opts: opts}, nil
 	}
 
-	if controlFirst {
-		if restored, inserted := m.RestoreForControl(ctx, card, 5, nil); restored == nil || !inserted {
-			t.Fatal("the control request did not restore the session")
-		}
-	}
 	got, runtime, status := m.LoadOrReconstructTranscode(ctx, sessions.GetSession, "s", 5, -1, &card)
 	if status != SessionUnavailable || got != nil || runtime != nil {
 		t.Fatalf("first attempt = status %v session %v runtime %v, want retryable unavailable", status, got, runtime)

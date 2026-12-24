@@ -164,7 +164,7 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 	if rawToken := r.URL.Query().Get(streamTokenParam); rawToken != "" && h.JWTSecret != "" {
 		_, claims = h.verifiedStreamCard(rawToken, sessionID)
 	}
-	if liveSession, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil {
+	if liveSession, getErr := playback.PlayingSession(h.sessionMgr.GetSession)(sessionID); getErr == nil {
 		var ok bool
 		session, file, fileErr, ok = h.resolveLiveStreamSession(w, r, liveSession, sessionID, userID)
 		if !ok {
@@ -307,7 +307,7 @@ func (h *StreamHandler) loadSidecarSession(ctx context.Context, reference, sessi
 	}
 	card, claims := h.verifiedStreamCard(reference, sessionID)
 	loadCard := card
-	if _, err := h.sessionMgr.GetSession(sessionID); err == nil {
+	if _, err := playback.PlayingSession(h.sessionMgr.GetSession)(sessionID); err == nil {
 		loadCard = nil
 	} else if !errors.Is(err, playback.ErrSessionNotFound) {
 		loadCard = nil

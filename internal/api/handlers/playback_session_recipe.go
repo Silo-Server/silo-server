@@ -21,7 +21,7 @@ import (
 //     other attempt's media request carries the card in its token.
 //   - A control ticket or handshake, which carries no token for any attempt. It
 //     can be the only request that reaches the API: a proxy serves the media, or
-//     the player already holds the whole file (restoreControlledSessionV3).
+//     the player already holds the whole file (restoreForControlV3).
 //
 // The durable v3 attempt row stays the authority on whether the card may still
 // be used: it must name the same plan, belong to the caller and selected
@@ -40,9 +40,8 @@ type sessionRecipeStoreV3 interface {
 }
 
 // recordSessionRecipeV3 stores the recovery card of a transport that has just
-// committed under planID. The builders attach the base
-// card; the routing comes from the live session the commit produced, read under
-// its lifecycle lock, so a stop or an executor move that lands between the
+// committed under planID. The builders attach the base card; the routing comes
+// from the live session the commit produced, read under its lifecycle lock, so a stop or an executor move that lands between the
 // commit and this write is not overwritten with the transport's earlier view.
 //
 // Best effort, like the node recipe: a failed write only costs this session its
@@ -275,60 +274,19 @@ func (h *StreamHandler) storedSessionRecipeV3(ctx context.Context, sessionID str
 	return storedSessionRecipeV3(ctx, h.SessionRecipeStore, h.PlanStoreV3, sessionID, userID)
 }
 
-// restoreControlledSessionV3 rebuilds this server's copy of a live session for
-// its owner's control ticket or handshake and reports whether there is one now.
-// The caller has checked that the attempt is live and the owner's. The checks a
-// media request's rebuild makes apply here too: the deny marker, the attempt
-// and its current plan, and the account's stream limits.
-func (h *PlaybackHandler) restoreControlledSessionV3(ctx context.Context, sessionID string, userID int) (bool, error) {
+// restoreForControlV3 registers a control-only copy of a live session for its
+// owner's control ticket or handshake and reports whether this server now holds
+// one. It changes nothing a media request or a replan relies on, so nothing has
+// to undo it: the caller checks the attempt again before it admits anyone.
+func (h *PlaybackHandler) restoreForControlV3(ctx context.Context, sessionID string, userID int) (bool, error) {
 	if h.StreamDeny.Denied(ctx, sessionID) {
 		return false, nil
 	}
 	card, record, err := ownedSessionRecipeV3(ctx, h.SessionRecipeStore, h.PlanStoreV3, sessionID, userID)
-	if err != nil || card == nil {
+	// A Watch Party episode still being prepared is not playing yet.
+	if err != nil || card == nil || card.PreparingParty {
 		return false, err
 	}
-	session, inserted := h.tm.RestoreForControl(ctx, *card, userID, record.LastSample)
-	if !inserted {
-		return session != nil, nil
-	}
-	// A card has no mark for media a proxy serves. Without it, a gap in the
-	// player's reports would drop a copy whose media is still flowing.
-	h.applyRemoteTransportMarkV3(ctx, sessionID, card.RoutingEgress == string(noderouting.EgressProxy))
-	if !h.confirmRestoredSessionV3(ctx, sessionID, card.PlanID, record.LastSample) {
-		h.tm.RollbackRestored(session)
-		return false, nil
-	}
-	return true, nil
-}
-
-// confirmRestoredSessionV3 reads the attempt again now that its copy is
-// registered. It reports false when a stop or a replan on another server landed
-// since the first read: that server found no copy here to end or update. It
-// also applies progress accepted since restored. A failed read keeps the copy,
-// which passed every check a moment ago.
-func (h *PlaybackHandler) confirmRestoredSessionV3(ctx context.Context, sessionID, planID string, restored *playback.ProgressSampleV3) bool {
-	// Progress writes its copy under this lock after committing the row, so a
-	// newer sample than the one read here is applied after it.
-	unlock := h.progressSideEffectLock(sessionID)
-	defer unlock()
-	record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID)
-	if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-		slog.WarnContext(ctx, "could not confirm a restored playback session",
-			"component", "api", "playback_session_id", sessionID, "error", err)
-		return true
-	}
-	if err != nil || record == nil || record.StoppedAt != nil || record.CurrentPlanID != planID {
-		return false
-	}
-	latest := record.LastSample
-	if latest == nil || record.PartyPreparationRevision != 0 || restored != nil && latest.Sequence <= restored.Sequence {
-		return true
-	}
-	if mgr, ok := h.sessionMgr.(interface {
-		UpdateProgressSample(string, playback.ProgressSampleV3) error
-	}); ok {
-		return mgr.UpdateProgressSample(sessionID, *latest) == nil
-	}
-	return true
+	proxied := card.RoutingEgress == string(noderouting.EgressProxy)
+	return h.tm.RestoreForControl(ctx, *card, userID, record.LastSample, proxied) != nil, nil
 }

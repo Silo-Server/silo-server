@@ -2908,15 +2908,10 @@ func (h *PlaybackHandler) replayExistingStartAttemptV3(ctx context.Context, user
 	if existing.StoppedAt != nil {
 		return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), nil
 	}
-	if !h.hasLiveSessionV3(existing.SessionID) {
+	if !h.playsSession(existing.SessionID) {
 		return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), nil
 	}
 	return h.gateReplayV3(ctx, userID, response)
-}
-
-func (h *PlaybackHandler) hasLiveSessionV3(sessionID string) bool {
-	_, err := h.sessionMgr.GetSession(sessionID)
-	return err == nil
 }
 
 // startPlannedPlaybackV3 creates a session and transport for an accepted plan.
@@ -3122,7 +3117,7 @@ func (h *PlaybackHandler) replayDuplicateStartV3(ctx context.Context, userID int
 	// Replaying a concurrent duplicate is only valid while its session is
 	// alive; otherwise tell the client to mint a new attempt rather than hand
 	// it a plan it can never stream.
-	if _, sessionErr := h.sessionMgr.GetSession(existing.SessionID); sessionErr != nil {
+	if !h.playsSession(existing.SessionID) {
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: terminalSessionExpiredV3, message: "The playback session for this attempt has ended.", retryable: true}
 	}
 	replay, gateErr := h.gateReplayV3(ctx, userID, decisionResponseFromAttemptV3(existing))
@@ -6090,7 +6085,7 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 	if err := req.Validate(); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid replan request")
 	}
-	if _, err := h.sessionMgr.GetSession(sessionID); err != nil {
+	if !h.playsSession(sessionID) {
 		return playback.DecisionResponseV3{}, replanSessionNotFoundV3()
 	}
 	return h.reserveReplanV3(r, sessionID, body, record, req)
@@ -6125,7 +6120,7 @@ func (h *PlaybackHandler) reserveReplanV3(r *http.Request, sessionID string, bod
 		if record.CurrentReplanRequestID != req.ReplanRequestID || !completedReplanResponseMatchesAttemptV3(lease.Response, record) {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "stale_playback_plan", "A newer replacement plan is already active")
 		}
-		if _, err := h.sessionMgr.GetSession(sessionID); err != nil {
+		if !h.playsSession(sessionID) {
 			return playback.DecisionResponseV3{}, replanSessionNotFoundV3()
 		}
 		var replay playback.DecisionResponseV3
@@ -7130,7 +7125,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	// contract: silently swapping audio to the default or turning subtitles
 	// off mid-session is worse than the refusal this replaced.
 	appendReplanDegradationWarningsV3(result.Plan, audioDegraded, subtitleDegraded, subtitleNotShown)
-	session, err := h.sessionMgr.GetSession(record.SessionID)
+	session, err := playback.PlayingSession(h.sessionMgr.GetSession)(record.SessionID)
 	if err != nil {
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{reason: terminalSessionExpiredV3, message: "The playback session has expired.", retryable: true}
 	}
@@ -8852,8 +8847,8 @@ func (h *PlaybackHandler) persistTerminalStartDecisionV3(ctx context.Context, us
 	// A publication failure can leave a durable attempt whose session was
 	// aborted. A terminal-save collision must not resurrect that playable plan.
 	if existing.SessionID != "" {
-		if _, err := h.sessionMgr.GetSession(existing.SessionID); err != nil {
-			return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), nil //nolint:nilerr // Expiration is a successful terminal protocol response.
+		if !h.playsSession(existing.SessionID) {
+			return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), nil
 		}
 	}
 	return h.gateReplayV3(ctx, userID, decisionResponseFromAttemptV3(existing))

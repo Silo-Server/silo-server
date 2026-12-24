@@ -50,8 +50,13 @@ type sessionReconstructor interface {
 	RegisterReconstructedWithLimits(ctx context.Context, s *Session) (*Session, error)
 }
 
+// controlOnlyRegistrar is the SessionManager capability RestoreForControl uses.
+type controlOnlyRegistrar interface {
+	RegisterControlOnly(s *Session) *Session
+}
+
 type atomicSessionReconstructor interface {
-	RollbackReconstructed(expected *Session) bool
+	RollbackReconstructedToneMap(expected *Session) bool
 	CaptureReconstructedExecution(sessionID string) (*Session, uint64)
 	ConfirmReconstructedExecution(expected *Session, revision uint64, mode tonemap.Mode, encoderHWAccel string) *Session
 }
@@ -593,7 +598,7 @@ func (m *TranscodeManager) LoadOrReconstructSession(ctx context.Context, getSess
 // whatever withdrew it, while a reconstruction replays the recipe verbatim and
 // has to re-check it. See the copy-safety refusal on the stream serve path.
 func (m *TranscodeManager) LoadOrReconstructSessionDetail(ctx context.Context, getSession func(string) (*Session, error), sessionID string, requestUserID int, card *RecipeCard) (*Session, SessionLoadStatus, bool) {
-	session, err := getSession(sessionID)
+	session, err := PlayingSession(getSession)(sessionID)
 	if err != nil {
 		if !errors.Is(err, ErrSessionNotFound) {
 			return nil, SessionLoadFailed, false
@@ -684,7 +689,7 @@ func (m *TranscodeManager) LoadOrReconstructTranscodeWithError(
 	// waiter must re-check the playback Session after the prior attempt finishes.
 	unlock := m.LockSessionLifecycle("tone-map-reconstruct\x00" + sessionID)
 	defer unlock()
-	result := m.doLoadOrReconstructTranscode(ctx, getSession, sessionID, requestUserID, requestedSegment, card)
+	result := m.doLoadOrReconstructTranscode(ctx, PlayingSession(getSession), sessionID, requestUserID, requestedSegment, card)
 	if result.session != nil && requestUserID != 0 && result.session.UserID != requestUserID {
 		return nil, nil, SessionForbidden, nil
 	}
@@ -755,13 +760,8 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 
 	runtime, reconstructErr := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
 	if runtime == nil {
-		if inserted == nil && expected != nil && session.RestoredForControl {
-			// A control request rebuilt the session first. It holds a slot
-			// for a stream that cannot run, like one inserted here.
-			inserted = expected
-		}
 		if inserted != nil {
-			atomicSessions.RollbackReconstructed(inserted)
+			atomicSessions.RollbackReconstructedToneMap(inserted)
 		}
 		return transcodeLoadResult{status: SessionUnavailable, err: reconstructErr}
 	}
@@ -809,47 +809,74 @@ func (m *TranscodeManager) ReconstructSessionWithError(ctx context.Context, sess
 	return session, err
 }
 
-// RestoreForControl rebuilds a playback session for a control request of its
-// owner, which no media request may follow (Session.RestoredForControl). It
-// returns nil when the session cannot be rebuilt, and inserted is false when
-// another request rebuilt it first. RollbackRestored undoes an inserted one.
-//
-// latest is the attempt's last accepted progress, or nil. A card has neither
-// position nor pause state, and other requests use the session as soon as it is
-// registered: a paused play taken for a playing one would expire early.
-func (m *TranscodeManager) RestoreForControl(ctx context.Context, card RecipeCard, requestUserID int, latest *ProgressSampleV3) (session *Session, inserted bool) {
-	card.restoredForControl, card.restoredSample = true, latest
-	// A local transcode has no executor until a media request rebuilds it, so
-	// its tone-map mode is confirmed then.
-	session, added, _ := m.reconstructSession(ctx, card.SessionID, requestUserID, card, card.TranscodeNodeURL == "")
-	return session, added != nil
-}
-
-// RollbackRestored removes the copy RestoreForControl inserted, while it is
-// still the registered one, and gives back its stream slot. A media request can
-// have started a local transcode for it meanwhile; that goes too, and one still
-// starting finds the session gone (completeTranscodeLoad).
-func (m *TranscodeManager) RollbackRestored(session *Session) {
-	if sessions, ok := m.Sessions.(atomicSessionReconstructor); ok && sessions.RollbackReconstructed(session) {
-		m.CloseTranscodeSession(session.ID, "")
-	}
-}
-
 // reconstructSession returns a nil session when it cannot rebuild, with the
 // admission error when the user's limits refused it.
 func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID string, requestUserID int, card RecipeCard, deferToneMapConfirmation bool) (*Session, *Session, error) {
-	if m == nil || m.Sessions == nil {
+	s := m.rebuiltSession(ctx, sessionID, requestUserID, card, deferToneMapConfirmation)
+	if s == nil {
 		return nil, nil, nil
+	}
+	session, err := m.registerReconstructedSession(ctx, s)
+	if err != nil {
+		return nil, nil, err
+	}
+	slog.InfoContext(ctx, "playback session reconstructed from recipe card", "component", "playback",
+		"session", sessionID, "playback_session_id", sessionID, "user", card.UserID, "method", s.PlayMethod)
+	var inserted *Session
+	if session == s {
+		inserted = s
+		if card.PreparingParty && m.TrackPartyPreparation != nil {
+			m.TrackPartyPreparation(sessionID)
+		}
+	}
+	return session, inserted, nil
+}
+
+// RestoreForControl registers a control-only copy (Session.ControlOnly) of the
+// session card describes, for a control request of its owner, or returns the
+// copy this server already holds. It returns nil when card or requestUserID
+// does not match the session. A card has neither position nor pause state nor a
+// mark for media a proxy serves: latest is the attempt's last accepted progress,
+// or nil, and proxied gives the copy the idle grace SetRemoteTransport does.
+func (m *TranscodeManager) RestoreForControl(ctx context.Context, card RecipeCard, requestUserID int, latest *ProgressSampleV3, proxied bool) *Session {
+	if m == nil {
+		return nil
+	}
+	sessions, ok := m.Sessions.(controlOnlyRegistrar)
+	if !ok || requestUserID == 0 {
+		return nil
+	}
+	s := m.rebuiltSession(ctx, card.SessionID, requestUserID, card, false)
+	if s == nil {
+		return nil
+	}
+	if latest != nil {
+		s.Position, s.IsPaused, s.positionSequence = latest.Position, latest.IsPaused, latest.Sequence
+	}
+	s.remoteTransport = proxied
+	registered := sessions.RegisterControlOnly(s)
+	if registered == s {
+		slog.InfoContext(ctx, "playback session restored for control", "component", "playback",
+			"session", s.ID, "playback_session_id", s.ID, "user", s.UserID, "method", s.PlayMethod)
+	}
+	return registered
+}
+
+// rebuiltSession returns the unregistered playback Session a recipe card
+// describes, or nil when the card is unusable for sessionID and the caller.
+func (m *TranscodeManager) rebuiltSession(ctx context.Context, sessionID string, requestUserID int, card RecipeCard, deferToneMapConfirmation bool) *Session {
+	if m == nil || m.Sessions == nil {
+		return nil
 	}
 	if card.SessionID == "" || card.SessionID != sessionID {
 		// The token's recipe must be for the session id in the URL; a mismatch is
 		// a forged or stale request.
-		return nil, nil, nil
+		return nil
 	}
 	if err := ValidateCopyFMP4RecipeCard(card); err != nil {
 		slog.WarnContext(ctx, "transcode reconstruct copy recipe rejected", "component", "playback",
 			"session", sessionID, "playback_session_id", sessionID, "error", err)
-		return nil, nil, nil
+		return nil
 	}
 	// Re-bind ownership to the card owner. A zero caller is allowed (the authless
 	// transcode delivery routes — HLS master.m3u8 / segment — treat the session
@@ -860,7 +887,7 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		slog.WarnContext(ctx, "transcode reconstruct ownership rejected", "component", "playback",
 			"session", sessionID, "playback_session_id", sessionID,
 			"request_user", requestUserID, "card_user", card.UserID)
-		return nil, nil, nil
+		return nil
 	}
 
 	// An empty PlayMethod is a card written before direct/remux were
@@ -878,7 +905,6 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		m.RestoreReconstructedClient(ctx, &card)
 	}
 	s := &Session{
-		RestoredForControl:            card.restoredForControl,
 		PreparingParty:                card.PreparingParty,
 		IsPaused:                      card.PreparingParty,
 		ID:                            card.SessionID,
@@ -939,9 +965,6 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		RequestedMediaFileID:       card.RequestedMediaFileID,
 		DisableProgressPersistence: card.DisableProgressPersistence,
 	}
-	if sample := card.restoredSample; sample != nil && !card.PreparingParty {
-		s.Position, s.IsPaused, s.positionSequence = sample.Position, sample.IsPaused, sample.Sequence
-	}
 	if card.VideoStreamCopy() {
 		// A copy applies neither target; the card keeps them only to match and
 		// rebuild the negotiated stream, so the admin views must not show them.
@@ -963,20 +986,7 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 	}); ok {
 		s.LastPlaybackAt = shared.SharedProgressAt(ctx, sessionID)
 	}
-	session, err := m.registerReconstructedSession(ctx, s)
-	if err != nil {
-		return nil, nil, err
-	}
-	slog.InfoContext(ctx, "playback session reconstructed from recipe card", "component", "playback",
-		"session", sessionID, "playback_session_id", sessionID, "user", card.UserID, "method", method)
-	var inserted *Session
-	if session == s {
-		inserted = s
-		if card.PreparingParty && m.TrackPartyPreparation != nil {
-			m.TrackPartyPreparation(sessionID)
-		}
-	}
-	return session, inserted, nil
+	return s
 }
 
 // registerReconstructedSession enforces the same per-user concurrency caps a

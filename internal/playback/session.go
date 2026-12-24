@@ -167,13 +167,13 @@ type Session struct {
 	// positionSequence is the latest accepted progress sequence the live
 	// position reflects or supersedes (a sample, or a seek planned after it).
 	positionSequence int64
-	// RestoredForControl marks a copy rebuilt for a control request, on a
-	// server that may never see the play's media: another server or a proxy can
-	// be sending it. Such a copy going idle says nothing about the play, so its
-	// expiry drops the copy and leaves the play's end to the lifecycle sweep,
-	// and shared admission counts the play without it. Media delivered from here
-	// clears it: this server then runs the play.
-	RestoredForControl bool
+	// ControlOnly marks a copy rebuilt for a control request (RestoreForControl)
+	// on a server that may never see the play's media: a proxy or another
+	// server can be sending it. It serves control requests, reports and the
+	// admin views, and proves nothing else. Media, replans and start replays do
+	// not see it (PlayingSession), it holds no stream slot, runs no transcode,
+	// and going idle does not end the play. A media rebuild replaces it.
+	ControlOnly bool
 	// remoteTransport marks a session whose media bytes are served by another
 	// node, so this server never sees the transport request that would
 	// otherwise keep it alive. See SetRemoteTransport.
@@ -827,18 +827,54 @@ func admissionDenyError(reasonCode string) error {
 //
 // The caller is responsible for having re-bound s.UserID to the live
 // authenticated request before calling this — RegisterReconstructed performs
-// no authorization itself.
+// no authorization itself. It replaces a control-only copy.
 func (m *SessionManager) RegisterReconstructed(s *Session) *Session {
 	if s == nil || s.ID == "" {
 		return s
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if existing, ok := m.sessions[s.ID]; ok {
+	if existing := m.playingLocked(s.ID); existing != nil {
 		return existing
 	}
 	m.registerRebuiltLocked(s)
 	return s
+}
+
+// RegisterControlOnly registers s as a control-only copy unless this server
+// already holds a copy of the session, which it returns instead. No stream
+// limit applies: the copy holds no slot and serves no media.
+func (m *SessionManager) RegisterControlOnly(s *Session) *Session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if existing := m.sessions[s.ID]; existing != nil {
+		return existing
+	}
+	s.ControlOnly = true
+	m.registerRebuiltLocked(s)
+	return s
+}
+
+// playingLocked returns the session this server plays under id, or nil. A
+// control-only copy is not one.
+func (m *SessionManager) playingLocked(id string) *Session {
+	if s := m.sessions[id]; s != nil && !s.ControlOnly {
+		return s
+	}
+	return nil
+}
+
+// PlayingSession narrows a session lookup to sessions this server plays: a
+// control-only copy is reported as ErrSessionNotFound, so its caller recovers
+// or refuses as it would without the copy.
+func PlayingSession(getSession func(string) (*Session, error)) func(string) (*Session, error) {
+	return func(sessionID string) (*Session, error) {
+		s, err := getSession(sessionID)
+		if err == nil && s != nil && s.ControlOnly {
+			return nil, ErrSessionNotFound
+		}
+		return s, err
+	}
 }
 
 // RegisterReconstructedWithLimits is RegisterReconstructed plus the same per-user
@@ -870,7 +906,7 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	// Check a missing replica copy against the same account reservations
 	// as a new start. Rebuilding the same session keeps its original slot.
 	m.mu.RLock()
-	existing, admit := m.sessions[s.ID], m.sharedAdmission
+	existing, admit := m.playingLocked(s.ID), m.sharedAdmission
 	m.mu.RUnlock()
 	if existing != nil {
 		return existing, nil
@@ -893,7 +929,7 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	}
 
 	m.mu.Lock()
-	if existing := m.sessions[s.ID]; existing != nil {
+	if existing := m.playingLocked(s.ID); existing != nil {
 		m.mu.Unlock()
 		return existing, nil
 	}
@@ -934,14 +970,29 @@ func (m *SessionManager) registerRebuiltLocked(s *Session) {
 		s.recentSegments = u.segments
 	}
 	s.PlanCommittedAt = now
+	if control := m.sessions[s.ID]; control != nil && !s.PreparingParty {
+		s.adoptControlOnly(control)
+	}
 	m.sessions[s.ID] = s
 }
 
-// RollbackReconstructed removes a failed or superseded reconstruction only
+// adoptControlOnly carries over what a control-only copy learned from its
+// player before s replaces it: the open control connection and the progress.
+func (s *Session) adoptControlOnly(control *Session) {
+	s.HasWebSocket, s.HasRealtimeConnection = control.HasWebSocket, control.HasRealtimeConnection
+	s.Position, s.PositionAt, s.IsPaused = control.Position, control.PositionAt, control.IsPaused
+	s.positionSequence, s.confirmedPauseSequence = control.positionSequence, control.confirmedPauseSequence
+	s.Watch, s.position, s.progress = control.Watch, control.position, control.progress
+	if control.LastPlaybackAt.After(s.LastPlaybackAt) {
+		s.LastPlaybackAt = control.LastPlaybackAt
+	}
+}
+
+// RollbackReconstructedToneMap removes a failed tone-map reconstruction only
 // while expected is still the exact session registered by that attempt. A
 // concurrently started or reconstructed successor under the same ID is left
 // untouched.
-func (m *SessionManager) RollbackReconstructed(expected *Session) bool {
+func (m *SessionManager) RollbackReconstructedToneMap(expected *Session) bool {
 	if expected == nil || expected.ID == "" {
 		return false
 	}
@@ -982,9 +1033,6 @@ func (m *SessionManager) ConfirmReconstructedExecution(expected *Session, revisi
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	current := m.sessions[expected.ID]
-	if current == expected {
-		current.RestoredForControl = false
-	}
 	if current == expected && current.streamRevision == revision {
 		if current.ToneMapMode != mode || current.TranscodeHWAccel != encoderHWAccel {
 			current.ToneMapMode = mode
@@ -1049,8 +1097,8 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 	const maxAdmissionRetries = 8
 	for attempt := 0; attempt < maxAdmissionRetries; attempt++ {
 		m.mu.Lock()
-		current, ok := m.sessions[sessionID]
-		if !ok {
+		current := m.playingLocked(sessionID)
+		if current == nil {
 			m.mu.Unlock()
 			return ErrSessionNotFound
 		}
@@ -1559,8 +1607,8 @@ func (m *SessionManager) ApplyReplacement(sessionID string, replacement SessionR
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.playingLocked(sessionID)
+	if s == nil {
 		return SessionReplacementRollback{}, ErrSessionNotFound
 	}
 	return m.applyReplacementLocked(s, sessionID, replacement)
@@ -1577,8 +1625,8 @@ func (m *SessionManager) ApplyReplacementIfRoute(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.playingLocked(sessionID)
+	if s == nil {
 		return SessionReplacementRollback{}, false, ErrSessionNotFound
 	}
 	if s.TranscodeNodeURL != expected.NodeURL || s.TranscodeTransportID != expected.TransportID {
@@ -1801,8 +1849,8 @@ func (m *SessionManager) MoveTranscodeExecutor(sessionID string, expected Transc
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.playingLocked(sessionID)
+	if s == nil {
 		return false, ErrSessionNotFound
 	}
 	if s.TranscodeNodeURL != expected.NodeURL || s.TranscodeTransportID != expected.TransportID {
@@ -1914,7 +1962,6 @@ func (m *SessionManager) TouchPlayback(sessionID string, segment int) {
 
 	now := time.Now()
 	if s, ok := m.sessions[sessionID]; ok {
-		s.RestoredForControl = false
 		if s.recentSegments.Progress(segment) {
 			s.progressLocked(now)
 		}
@@ -2461,15 +2508,13 @@ func (m *SessionManager) countsTowardLimitsLocked(s *Session, now time.Time, pau
 	if s == nil {
 		return false
 	}
+	if s.ControlOnly {
+		return false
+	}
 	// A session without playback progress frees its stream slot even while its
 	// client keeps reporting, Jellyfin sessions included. The sweep refreshes
 	// this copy from shared progress before the slot is due for release.
 	if pausedSlotGrace > 0 && playbackStalled(s, now, NoProgressSlotGrace) {
-		return false
-	}
-	// Shared admission counts the play from its attempt. After a stop on another
-	// server this copy lingers, and must not refuse the viewer's next play.
-	if s.RestoredForControl && m.sharedAdmission != nil {
 		return false
 	}
 	// Shared compatibility activity may be newer than this replica's snapshot.

@@ -64,7 +64,7 @@ func TestReplacementCapacityRollbackDB(t *testing.T) {
 		ID: source.ID, UserID: user, ProfileID: source.ProfileID, MediaFileID: file, PlayMethod: playback.PlayTranscode,
 	})
 	must(err)
-	if !recovered.RollbackReconstructed(rebuilt) {
+	if !recovered.RollbackReconstructedToneMap(rebuilt) {
 		t.Fatal("failed reconstruction did not roll back")
 	}
 	other, err = startEncoder()
