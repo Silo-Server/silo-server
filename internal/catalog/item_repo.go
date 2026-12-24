@@ -2714,28 +2714,6 @@ func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, liste
 	return fmt.Sprintf("SELECT mi.content_id FROM media_items mi WHERE %s", strings.Join(conditions, " AND ")), args
 }
 
-// PresentationFilter is the filter a read of contentID uses. It keeps the
-// presentation library when the viewer can open that library and it holds the
-// title; otherwise the read is as if no library were named, so it neither uses
-// nor reveals what another library holds. Access is unchanged either way.
-func (r *ItemRepository) PresentationFilter(ctx context.Context, contentID string, filter AccessFilter) (AccessFilter, error) {
-	if filter.PresentationLibraryID == nil {
-		return filter, nil
-	}
-	libraryID := *filter.PresentationLibraryID
-	if _, none := filter.LibraryScope([]int{libraryID}); none {
-		return filter.WithoutPresentationLibrary(), nil
-	}
-	holds, err := r.GetItemsInLibrary(ctx, []string{contentID}, libraryID)
-	if err != nil {
-		return AccessFilter{}, err
-	}
-	if !holds[contentID] {
-		return filter.WithoutPresentationLibrary(), nil
-	}
-	return filter, nil
-}
-
 // GetItemsInLibrary returns a membership map for the provided content IDs within
 // a single library. Episode content IDs are matched directly against
 // episode_libraries so compat callers can filter mixed item/episode batches.

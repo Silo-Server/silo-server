@@ -49,7 +49,7 @@ const itemCollectionPreviewSize = 6
 
 // MovieBoxSetResolver finds the box set a movie's page shows.
 type MovieBoxSetResolver interface {
-	MovieBoxSet(ctx context.Context, contentID string, libraryID int, access catalog.AccessFilter) (catalog.MovieBoxSet, bool, error)
+	MovieBoxSet(ctx context.Context, contentID string, access catalog.AccessFilter) (catalog.MovieBoxSet, bool, error)
 }
 
 // ItemCollections returns the cards for contentID: the server collections
@@ -216,15 +216,7 @@ func (s *ItemCollections) shownBoxSet(ctx context.Context, v ItemViewer, content
 	if s.BoxSets == nil {
 		return 0, nil
 	}
-	filter, err := s.Items.PresentationFilter(ctx, contentID, v.Access)
-	if err != nil {
-		return 0, fmt.Errorf("checking the title's library: %w", err)
-	}
-	libraryID := 0
-	if filter.PresentationLibraryID != nil {
-		libraryID = *filter.PresentationLibraryID
-	}
-	found, ok, err := s.BoxSets.MovieBoxSet(ctx, contentID, libraryID, filter)
+	found, ok, err := s.BoxSets.MovieBoxSet(ctx, contentID, v.Access)
 	if err != nil {
 		return 0, fmt.Errorf("finding the title's box set: %w", err)
 	}

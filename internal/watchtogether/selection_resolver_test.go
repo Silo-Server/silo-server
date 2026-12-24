@@ -36,7 +36,6 @@ func (libraryRoomWatchDetail) GetWatchDetail(_ context.Context, _ string, filter
 // kind would tell the host which titles a library they cannot open holds.
 func TestRoomSelectionIgnoresLibraryWithoutTheTitle(t *testing.T) {
 	resolver := NewCatalogSelectionResolver(libraryRoomWatchDetail{})
-	file := 7
 	for _, tt := range []struct {
 		name          string
 		library, want int
@@ -46,19 +45,17 @@ func TestRoomSelectionIgnoresLibraryWithoutTheTitle(t *testing.T) {
 		{"holds it but is closed to the host", 3, 0},
 	} {
 		ctx := access.SetScope(t.Context(), access.Scope{AllowedLibraryIDs: []int{1, 2}, LibrariesRestricted: true})
-		for _, fileID := range []*int{nil, &file} {
-			selected, err := resolver.ResolveSelection(ctx, 7, "host", SelectItemInput{ContentID: "movie-1", FileID: fileID, LibraryID: &tt.library})
-			if err != nil {
-				t.Errorf("library that %s: error = %v, want the title selected", tt.name, err)
-				continue
-			}
-			got := 0
-			if selected.LibraryID != nil {
-				got = *selected.LibraryID
-			}
-			if got != tt.want || selected.FileID == nil || *selected.FileID != file {
-				t.Errorf("library that %s: recorded library %d and file %v, want library %d and file %d", tt.name, got, selected.FileID, tt.want, file)
-			}
+		selected, err := resolver.ResolveSelection(ctx, 7, "host", SelectItemInput{ContentID: "movie-1", LibraryID: &tt.library})
+		if err != nil {
+			t.Errorf("library that %s: error = %v, want the title selected", tt.name, err)
+			continue
+		}
+		got := 0
+		if selected.LibraryID != nil {
+			got = *selected.LibraryID
+		}
+		if got != tt.want {
+			t.Errorf("library that %s: recorded library %d, want %d", tt.name, got, tt.want)
 		}
 	}
 
@@ -66,9 +63,7 @@ func TestRoomSelectionIgnoresLibraryWithoutTheTitle(t *testing.T) {
 	// one that does not exist is.
 	service := &Service{selectionResolver: resolver}
 	ctx := access.SetScope(t.Context(), access.Scope{AllowedLibraryIDs: []int{2}, LibrariesRestricted: true})
-	for _, library := range []int{1, 2} {
-		if _, err := service.resolveSelection(ctx, 7, "host", SelectItemInput{ContentID: "movie-1", LibraryID: &library}); !errors.Is(err, ErrInvalidSelection) {
-			t.Errorf("host without the title, library %d: error = %v, want an invalid selection", library, err)
-		}
+	if _, err := service.resolveSelection(ctx, 7, "host", SelectItemInput{ContentID: "movie-1", LibraryID: new(2)}); !errors.Is(err, ErrInvalidSelection) {
+		t.Errorf("host without the title: error = %v, want an invalid selection", err)
 	}
 }

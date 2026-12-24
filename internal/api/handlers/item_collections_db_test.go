@@ -266,7 +266,7 @@ func TestBoxSetReadsIgnoreLibraryWithoutTheMovieDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if shown != (boxSet != nil && boxSet.LibraryID == f.shown && len(boxSet.Items) == 2) || !shown && boxSet != nil {
+		if (boxSet != nil) != shown || shown && (boxSet.LibraryID != f.shown || len(boxSet.Items) != 2) {
 			t.Errorf("box set under %s = %+v, want shown %v", library, boxSet, shown)
 		}
 		alsoIn, err := svc.ItemCollections(ctx, v, f.account, f.title)

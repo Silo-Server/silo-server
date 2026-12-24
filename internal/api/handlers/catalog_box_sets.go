@@ -182,15 +182,7 @@ func (h *CatalogHandler) ItemBoxSet(ctx context.Context, v ItemViewer, contentID
 		}
 		return nil, boxSetError(ctx, err)
 	}
-	var err error
-	if v.Access, err = h.itemsH.itemRepo.PresentationFilter(ctx, contentID, v.Access); err != nil {
-		return nil, boxSetError(ctx, err)
-	}
-	libraryID := 0
-	if v.Access.PresentationLibraryID != nil {
-		libraryID = *v.Access.PresentationLibraryID
-	}
-	found, ok, err := h.resolver.MovieBoxSet(ctx, contentID, libraryID, v.Access)
+	found, ok, err := h.resolver.MovieBoxSet(ctx, contentID, v.Access)
 	if err != nil {
 		return nil, boxSetError(ctx, err)
 	}
@@ -199,7 +191,8 @@ func (h *CatalogHandler) ItemBoxSet(ctx context.Context, v ItemViewer, contentID
 	}
 	// The movies read as in the box set's library, as getCatalogBoxSet
 	// shows them there, even when the page named none or one that is ignored.
-	if v.Access.PresentationLibraryID == nil {
+	if named := v.Access.PresentationLibraryID; named == nil || *named != found.LibraryID {
+		v.Access = v.Access.WithoutPresentationLibrary()
 		v.Access.PresentationLibraryID = &found.LibraryID
 	}
 	detail, err := h.boxSetDetail(ctx, v, found.LibraryID, found.BoxSetGroup)
