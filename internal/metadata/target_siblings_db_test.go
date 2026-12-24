@@ -134,6 +134,18 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 	if foreign != 0 {
 		t.Error("S1E8 took French text the numbering provider doesn't list")
 	}
+
+	// The English answer has the next episode but not the target, so nothing
+	// of it is written. The French one, which fills in for it, adds the episode.
+	f.service.SetFallbackLanguage("fr")
+	tvdb.seasons["en"], tmdb.seasons["en"], tmdb.episodes["en"] = nil, nil, nil
+	next := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 9, Title: "Next", AirDate: "2099-01-26", ProviderIDs: id("tvdb", "t9")}
+	tvdb.episodes["en"] = []EpisodeResult{next}
+	tvdb.episodes["fr"] = []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ép 1", ProviderIDs: id("tvdb", "t1")}, next}
+	refresh()
+	if got := numbers(); !slices.Contains(got, 9) {
+		t.Errorf("season 1 episodes = %v, want the French answer to add 9", got)
+	}
 }
 
 // afterPrefetchEpisodeRepo runs a hook once, after a refresh's child write has

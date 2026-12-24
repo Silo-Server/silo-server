@@ -5808,6 +5808,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		}
 		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
 		if len(seasons) == 0 && !listsEpisode(episodes, episodeNumber) {
+			// Nothing of this answer is written, so a later language can still
+			// add its new episodes.
+			siblings.keepStored(seriesChildWrites{})
 			continue
 		}
 		if canonical {
