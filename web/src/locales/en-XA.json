@@ -42146,6 +42146,12 @@
       "value": "⟦Ñö đéṽîçé ĥöļđš đöŵñļöåđš.~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "⟦Ñö šîĝñéđ-öûţ đéṽîçéš ĥöļđ đöŵñļöåđš.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -42378,6 +42384,78 @@
     {
       "type": 0,
       "value": "⟦Öŕîĝîñåļ~~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé…~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽîñĝ ţĥîš šîĝñéđ-öûţ đéṽîçé đéļéţéš öñļý ţĥé šéŕṽéŕ'š ŕéçöŕđš öƒ îţš đöŵñļöåđš. Åñý ƒîļéš šţîļļ öñ ţĥé đéṽîçé šţåý ţĥéŕé, éṽéñ åƒţéŕ šöɱéöñé šîĝñš îñ åĝåîñ. Ţĥåţ îñçļûđéš đöŵñļöåđš ýöû ŕéṽöķéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé đéṽîçé çöûļđ ñöţ ƀé ŕéɱöṽéđ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽéđ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽîñĝ…~~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?~~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ƒŕöɱ ţĥé ļîšţ~~~~~~~~~⟧"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -43074,6 +43152,12 @@
     {
       "type": 0,
       "value": "⟦Šĥöŵ ɱöŕé~~~~⟧"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñéđ öûţ~~~~⟧"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
@@ -60049,6 +60133,12 @@
       "value": "⟦Çöñƒîđéñçé~~~~⟧"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļé þåţĥ~~~~⟧"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -61545,6 +61635,126 @@
       "value": "⟦Ƒåîļéđ ţö ûñđö~~~~~~⟧"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé ƒîļéš ƀéļöñĝ ţö å šéŕîéš ƀûţ åŕéñ'ţ ļîñķéđ ţö åñ éþîšöđé, šö ţĥéý đöñ'ţ åþþéåŕ îñ åñý šéåšöñ. Ŕéñåɱé å ƒîļé ţö îñçļûđé å šéåšöñ åñđ éþîšöđé ñûɱƀéŕ šûçĥ åš "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "Š01É02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", öŕ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "Š00É05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ƒöŕ å šþéçîåļ ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "É00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " îšñ'ţ šûþþöŕţéđ), ţĥéñ šçåñ ţĥé ļîƀŕåŕý. Îƒ ţĥé ƒîļé ñåɱé îš åļŕéåđý çöŕŕéçţ, ûšé Ŕéƒŕéšĥ Ṁéţåđåţå öñ ţĥé šéŕîéš þåĝé îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ûñļîñķéđ éþîšöđé ƒîļéš.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļţéŕ ƀý ţîţļé, þåţĥ, öŕ ļîƀŕåŕý...~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ļöåđ ûñļîñķéđ éþîšöđé ƒîļéš.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ûñļîñķéđ éþîšöđé ƒîļéš ɱåţçĥ ýöûŕ ƒîļţéŕ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šĥöŵîñĝ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ƒîļé~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šĥöŵîñĝ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ƒîļéš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļîñķéđ Éþîšöđé Ƒîļéš~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -61693,6 +61903,60 @@
     {
       "type": 0,
       "value": ")~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñš ļéåṽé öûţ đîšç îɱåĝéš, ĐṼĐ åñđ Ɓļû-ŕåý ƒöļđéŕš, åñđ ŔéåļṀéđîå ƒîļéš. Ţö åđđ å ţîţļé, ûšé åñöţĥéŕ åþþ ţö šåṽé îţ åš å šîñĝļé ṽîđéö ƒîļé, šûçĥ åš åñ ṀĶṼ öŕ ṀÞ4, ţĥéñ šçåñ ţĥé ļîƀŕåŕý. Ţĥé öŕîĝîñåļ šţåýš öñ ţĥîš ļîšţ ŵĥîļé îţ'š îñ ţĥé ļîƀŕåŕý ƒöļđéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "⟦Ñö šķîþþéđ ƒîļéš ŕéçöŕđéđ. Šçåñ å ļîƀŕåŕý ţö ûþđåţé ţĥîš ļîšţ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļţéŕ ƀý þåţĥ öŕ ļîƀŕåŕý...~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ƒîļéš ɱåţçĥ ýöûŕ ƒîļţéŕ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "⟦Đîšç îɱåĝé (ÎŠÖ)~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "⟦Ɓļû-ŕåý öŕ ÅṼÇĤĐ ƒöļđéŕ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "⟦ĐṼĐ ƒîļéš (ṼÖƁ)~~~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "⟦ŔéåļṀéđîå~~~~⟧"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļéš Ñöţ Çåţåļöĝéđ~~~~~~~~⟧"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -62479,6 +62743,12 @@
     {
       "type": 0,
       "value": "⟦Çļéåŕéđ~~~⟧"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšéţ~~⟧"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -96950,10 +97220,46 @@
       "value": "⟦Çöûļđñ’ţ þŕéþåŕé ţĥé šţöŕåĝé ɱîĝŕåţîöñ.~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Š3 šţöŕåĝé ŕéƒûšéđ åççéšš. Çĥéçķ ţĥé ƀûçķéţ ñåɱé, åççéšš ķéý, åñđ šéçŕéţ ķéý. Ţĥé ķéýš ñééđ þéŕɱîššîöñ ţö ļîšţ ţĥé ƒîļéš îñ ţĥé ƀûçķéţ, åñđ ţö ŕéåđ, ŵŕîţé, åñđ đéļéţé ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ƒîñđ ţĥé Š3 ƀûçķéţ. Çĥéçķ ţĥé ƀûçķéţ ñåɱé åñđ ţĥé éñđþöîñţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "⟦Çöûļđñ’ţ ṽéŕîƒý ţĥé đéšţîñåţîöñ šţöŕåĝé.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çåñ’ţ ŵŕîţé ţö ţĥé ñéŵ ƒöļđéŕ. Ĝîṽé ŵŕîţé åççéšš ţö ţĥé šýšţéɱ ûšéŕ ţĥåţ ŕûñš Šîļö. Îñ Đöçķéŕ, åļšö çĥéçķ ţĥåţ ţĥé ƒöļđéŕ îš ɱöûñţéđ îñţö ţĥé çöñţåîñéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ñéŵ ƒöļđéŕ îš ŕéåđ-öñļý. Ṁöûñţ îţ ŵîţĥ ŵŕîţé åççéšš, ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéŕé îšñ’ţ éñöûĝĥ ƒŕéé šþåçé ƒöŕ ţĥé ñéŵ ƒöļđéŕ. Ƒŕéé ûþ šþåçé, ŕåîšé åñý šţöŕåĝé ǫûöţå, öŕ çĥööšé åñöţĥéŕ đîšķ, ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ŕéåçĥ ţĥé Š3 šţöŕåĝé. Çĥéçķ ţĥé éñđþöîñţ åñđ ţĥåţ ţĥîš šéŕṽéŕ çåñ çöññéçţ ţö îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -129799,6 +130105,18 @@
       "value": "⟦Çöûļđ ñöţ ŕéšéţ ýöûŕ ŕöŵš~~~~~~~~~~⟧"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåñûåļ ɱåŕķéŕš ŕéɱöṽéđ. Đéţéçţîöñ åñđ ɱåŕķéŕ þŕöṽîđéŕš çåñ þļåçé ţĥéɱ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåîļéđ ţö ŕéšéţ ɱåŕķéŕš~~~~~~~~~~⟧"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -150391,6 +150709,24 @@
       "value": "⟦šţåŕţ~~⟧"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé åûţöɱåţîç ɱåŕķéŕš~~~~~~~~~⟧"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš đîšçåŕđš éṽéŕý ɱåŕķéŕ çĥåñĝé ɱåđé ƀý ĥåñđ öñ ţĥîš ṽéŕšîöñ. Ţĥöšé ɱåŕķéŕš šţåý ɱîššîñĝ ûñţîļ đéţéçţîöñ öŕ å ɱåŕķéŕ þŕöṽîđéŕ ƒîñđš ţĥéɱ, ŵĥîçĥ ɱåý ñöţ ĥåþþéñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé åûţöɱåţîç ɱåŕķéŕš?~~~~~~~~~⟧"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -150443,6 +150779,20 @@
     {
       "type": 0,
       "value": "⟦ñöñé~~⟧"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšéţ "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " ţö åûţöɱåţîç~~~~~~~~⟧"
     }
   ],
   "web.markers.history.set": [
