@@ -16,7 +16,22 @@ import (
 // deleted. A favorite, rating or collection entry of a book sits on the book,
 // not on the edition, and would be left on an ID that goes away with its last
 // edition. An item that is not linked to a book is left alone.
+//
+// Every writer but EnsureWork goes from an edition and its library memberships
+// to its book, as the triggers do. So this locks the two items and their
+// memberships, which the merge is about to change, before the books.
 func MoveBookLinksTx(ctx context.Context, tx pgx.Tx, fromID, toID string) error {
+	items := []string{fromID, toID}
+	for _, sql := range []string{
+		`SELECT 1 FROM media_items WHERE content_id = ANY($1::text[]) AND type IN ('audiobook', 'ebook') ORDER BY content_id FOR UPDATE`,
+		`SELECT 1 FROM media_item_libraries mil WHERE content_id = ANY($1::text[])
+			AND EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = mil.content_id AND mi.type IN ('audiobook', 'ebook'))
+			ORDER BY content_id, media_folder_id FOR UPDATE OF mil`,
+	} {
+		if _, err := tx.Exec(ctx, sql, items); err != nil {
+			return fmt.Errorf("locking %s and %s for a merge: %w", fromID, toID, err)
+		}
+	}
 	var fromBook, toBook string
 	var onlyEdition bool
 	// Lock the books before counting editions: another merge may be taking the

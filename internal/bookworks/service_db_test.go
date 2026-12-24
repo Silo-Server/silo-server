@@ -2,6 +2,7 @@ package bookworks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -777,6 +778,39 @@ func TestEnsureWorkGivesWayToOtherWritersDB(t *testing.T) {
 	}
 	if got := s.ensure(fresh); got != workID {
 		t.Fatalf("work = %s once the writers were gone, want %s", got, workID)
+	}
+}
+
+// A scan removes an edition, or takes it out of a library, while Match merges
+// that edition. The scan goes from there to the book, so the merge must too, or
+// PostgreSQL aborts one of them.
+func TestItemMergeAndRemovalDoNotDeadlockDB(t *testing.T) {
+	s := newShelf(t)
+	from := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	to := s.add(book{title: "Harbor", author: "Ada Marsh"})
+	s.ensure(from)
+	s.ensure(to)
+	ctx := context.Background()
+	for _, sql := range []string{
+		`DELETE FROM media_item_libraries WHERE content_id = $1`,
+		`DELETE FROM media_items WHERE content_id = $1`,
+	} {
+		for _, id := range []string{from, to} {
+			merge, removal := s.begin(), s.begin()
+			if err := catalog.MoveBookLinksTx(ctx, merge, from, to); err != nil {
+				t.Fatal(err)
+			}
+			removed := removal.blocks(func() error {
+				_, err := removal.Exec(ctx, sql, id)
+				return err
+			})
+			_, mergeErr := merge.Exec(ctx, sql, id)
+			_ = merge.Rollback(ctx)
+			if err := errors.Join(mergeErr, removed()); err != nil {
+				t.Fatalf("%s: %v", sql, err)
+			}
+			_ = removal.Rollback(ctx)
+		}
 	}
 }
 

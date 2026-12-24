@@ -6,6 +6,8 @@
 ./internal/bookworks TestEnsureWorkGivesWayToOtherWritersDB
 ./internal/bookworks TestEnsureWorkJoinsEditionsOfOneBookDB
 ./internal/bookworks TestEnsureWorkKeepsAdminEditsDB
+# A book's favorites end on another book that names the same ID.
+./internal/bookworks TestEnsureWorkKeepsBooksWithTheirEditionsDB
 ./internal/bookworks TestEnsureWorkKeepsDifferentBooksApartDB
 ./internal/bookworks TestEnsureWorkLinksTitleFolderPairDB
 # A copied rating would open or hide every edition of a book at once.
@@ -15,6 +17,8 @@
 ./internal/bookworks TestEnsureWorkReevaluatesLinksDB
 # A book splits and joins again on every scan, and its ID changes each time.
 ./internal/bookworks TestEnsureWorkSettlesDB
+# A scan or a match fails because the other one is changing the same book.
+./internal/bookworks TestItemMergeAndRemovalDoNotDeadlockDB
 # Merging two items loses a book's favorites.
 ./internal/bookworks TestItemMergeKeepsTheBookDB
 # A book stays in a library, or keeps a cover, that its editions left.
