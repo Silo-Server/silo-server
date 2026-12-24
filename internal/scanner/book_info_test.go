@@ -82,6 +82,7 @@ func TestParseBookInfo(t *testing.T) {
 		{"year zero", "metadata.json", `{"title":"Emma","authors":["Unknown","Jane Austen"],"publishedYear":"0000","language":"und"}`,
 			bookInfo{Title: "Emma", Authors: []string{"Jane Austen"}}},
 		{"language names", "metadata.json", `{"title":"Emma","language":"English"}`, bookInfo{Title: "Emma", Language: "en"}},
+		{"language too long to parse", "metadata.json", `{"title":"Emma","language":"en-abcde-fghij-klmno-pqrst-uvwxy-bcdef-ghijk-lmnop-qrstu-vwxyz-cdefg"}`, bookInfo{Title: "Emma"}},
 		{"no language", "metadata.json", `{"title":"Emma","language":"Unabridged"}`, bookInfo{Title: "Emma"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

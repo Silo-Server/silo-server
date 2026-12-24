@@ -37,6 +37,9 @@ const (
 	// maxBookTextLen bounds, in bytes, a title, name or key: these are
 	// indexed, and a PostgreSQL B-tree entry holds about 2,700 bytes.
 	maxBookTextLen = 2000
+	// maxBookLanguageLen is more than any language name or tag needs. Parsing a
+	// tag of a megabyte takes seconds.
+	maxBookLanguageLen = 64
 	// maxBookDescriptionLen keeps a description within what the full-text
 	// index takes.
 	maxBookDescriptionLen = 200_000
@@ -116,6 +119,9 @@ func fillWorkIDs(ids, other map[string]string) map[string]string {
 // that is none, as well as each value PostgreSQL would refuse. The next source
 // supplies an emptied field, and the book is not lost.
 func (i *bookInfo) normalize() {
+	if len(i.Language) > maxBookLanguageLen {
+		i.Language = ""
+	}
 	i.Language = lang.PrimaryLanguage(lang.RegisteredTag(i.Language))
 	storable := func(value string, limit int) string {
 		value = strings.ToValidUTF8(strings.ReplaceAll(value, "\x00", ""), "")
