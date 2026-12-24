@@ -20,14 +20,14 @@ import (
 
 func scanWatchProgress(scanner interface {
 	Scan(dest ...any) error
-}, extra ...any) (*userstore.WatchProgress, error) {
+}) (*userstore.WatchProgress, error) {
 	var wp userstore.WatchProgress
 	var updatedAt time.Time
-	err := scanner.Scan(append([]any{
+	err := scanner.Scan(
 		&wp.ProfileID, &wp.MediaItemID, &wp.PositionSeconds,
 		&wp.DurationSeconds, &wp.Completed, &updatedAt,
 		&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey, &wp.FilePositionSeconds,
-	}, extra...)...)
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1100,8 +1100,7 @@ func (s *PostgresUserStore) GetProgress(ctx context.Context, profileID, mediaIte
 // $3 media item.
 const progressSQL = `
 		SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
-		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds,
-		       COALESCE(resume_session_id, '')
+		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 		FROM user_watch_progress
 		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
 		  AND NOT EXISTS (
@@ -1115,16 +1114,11 @@ const progressSQL = `
 
 // scanProgressRow reads the row progressSQL selects, nil when there is none.
 func scanProgressRow(row pgx.Row) (*userstore.WatchProgress, error) {
-	var resumeSessionID string
-	wp, err := scanWatchProgress(row, &resumeSessionID)
+	wp, err := scanWatchProgress(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	wp.ResumeSessionID = resumeSessionID
-	return wp, nil
+	return wp, err
 }
 
 // progressVisibleFrom is the profile scope and hidden-item exclusion every

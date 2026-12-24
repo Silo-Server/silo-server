@@ -187,9 +187,6 @@ type WatchProgress struct {
 	DurationSeconds float64
 	Completed       bool
 	UpdatedAt       string
-	// ResumeSessionID is the playback session whose report set the position.
-	// Empty for any other writer. Only GetProgress sets it.
-	ResumeSessionID string
 	// UpdatedAtTime is UpdatedAt at the store's full precision, which
 	// UpdatedAt's whole seconds can lose. Zero when the store sets only
 	// UpdatedAt.

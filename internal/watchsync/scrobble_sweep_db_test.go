@@ -9,9 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/Silo-Server/silo-server/internal/userdb"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // sweepDBFixture is a connection to a provider no other test uses: the sweep
@@ -59,17 +56,6 @@ func (f sweepDBFixture) addPlay(t *testing.T, item, action, state string, endedA
 			id, state, f.conn.UserID, f.conn.ProfileID, endedAgo)
 	}
 	return id
-}
-
-// saveProgress stores the resume point that the play id reported.
-func (f sweepDBFixture) saveProgress(t *testing.T, store *userdb.SQLiteUserStore, id string, position, duration float64) {
-	t.Helper()
-	if _, err := store.WritePlaybackReport(t.Context(), userstore.PlaybackReport{
-		ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID, Position: position, Duration: duration,
-		Session: userstore.PlaybackSample{SessionID: id},
-	}); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // moveViewing hands the play id over to another screen, whose own play is in
@@ -301,8 +287,7 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 			if tt.mirror {
 				provider = f.mirror(onStop)
 			}
-			store := userdb.NewSQLiteUserStore(openUserDB(t))
-			service := NewService(f.repo, registryWith(t, provider)).WithUserStoreProvider(staticStoreProvider{store: store})
+			service := NewService(f.repo, registryWith(t, provider))
 			finished := f.addPlay(t, testMovieMediaID, "start", "stopped", 5*time.Hour)
 			if err := service.ScrobbleStop(ctx, ScrobbleEvent{
 				PlaybackSessionID: finished, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID,
@@ -320,9 +305,6 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 			// The viewer then watched ten minutes of it again.
 			f.addPlay(t, testMovieMediaID, "stop", "stopped", 20*time.Minute)
 			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=updated_at WHERE connection_id=$1 AND playback_session_id<>$2`, f.conn.ID, finished)
-			if err := store.SetProgressAt(ctx, f.conn.ProfileID, testMovieMediaID, 600, 7200, false, time.Now()); err != nil {
-				t.Fatal(err)
-			}
 			failure = nil
 			if err := service.SweepOpenScrobbles(ctx); err != nil {
 				t.Fatal(err)
@@ -372,34 +354,55 @@ func TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB(t *testing.T) {
 
 // A provider that keys by title would end its current session, or go back to
 // an old position, on the stop of an earlier play. That stop waits for the
-// newer play and then carries the position the viewer reached. It is still
-// sent, for a provider that keys by session.
-func TestScrobbleSweepWaitsForANewerPlayDB(t *testing.T) {
-	ctx := t.Context()
-	f := newSweepDBFixture(t)
-	old := f.addPlay(t, testMovieMediaID, "stop", "stopped", 5*time.Hour)
-	newer := f.addPlay(t, testMovieMediaID, "start", "playing", time.Hour)
-	store := userdb.NewSQLiteUserStore(openUserDB(t))
-	f.saveProgress(t, store, newer, 4000, 9000)
-	var sent []ScrobbleEvent
-	service := NewService(f.repo, registryWith(t, f.mirror(func(event ScrobbleEvent) error {
-		sent = append(sent, event)
-		return nil
-	}))).WithUserStoreProvider(staticStoreProvider{store: store})
-	if err := service.SweepOpenScrobbles(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if len(sent) != 0 {
-		t.Fatalf("sent %+v while a newer play of the title was live", sent)
-	}
-	f.exec(t, `UPDATE playback_session_lifecycle SET state='stopped',end_reason='stopped',updated_at=now()-interval '10 minutes'
-		WHERE session_id=$1::uuid`, newer)
-	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET last_action='stop',stop_sent_at=updated_at WHERE playback_session_id=$1`, newer)
-	if err := service.SweepOpenScrobbles(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if len(sent) != 1 || sent[0].PlaybackSessionID != old || sent[0].PositionSeconds != 4000 || sent[0].DurationSeconds != 9000 {
-		t.Fatalf("sent %+v, want one stop of the old play at the saved position and its duration", sent)
+// other play and then carries the position the provider got last. It is still
+// sent, for a provider that keys by session. The viewer may have gone back to
+// a play that started first, and a failed attempt must not store the borrowed
+// position: a Watch Party play belongs to one provider account.
+func TestScrobbleSweepWaitsForAnotherPlayDB(t *testing.T) {
+	for _, resumed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("resumed=%v", resumed), func(t *testing.T) {
+			ctx := t.Context()
+			f := newSweepDBFixture(t)
+			swept := f.addPlay(t, testMovieMediaID, "stop", "stopped", 5*time.Hour)
+			other := f.addPlay(t, testMovieMediaID, "start", "playing", time.Hour)
+			if resumed {
+				f.exec(t, `UPDATE watch_provider_scrobble_sessions SET started_at=started_at-interval '1 day' WHERE playback_session_id=$1`, other)
+			}
+			var sent []ScrobbleEvent
+			failure := errors.New("provider is down")
+			service := NewService(f.repo, registryWith(t, f.mirror(func(event ScrobbleEvent) error {
+				sent = append(sent, event)
+				return failure
+			})))
+			sweep := func() {
+				t.Helper()
+				if err := service.SweepOpenScrobbles(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sweep()
+			if len(sent) != 0 {
+				t.Fatalf("sent %+v while another play of the title was live", sent)
+			}
+			f.exec(t, `UPDATE playback_session_lifecycle SET state='stopped',end_reason='stopped',updated_at=now()-interval '10 minutes'
+				WHERE session_id=$1::uuid`, other)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET last_action='stop',stop_sent_at=updated_at,last_progress=4000,duration_seconds=9000,
+				party_provider_account_id='account' WHERE playback_session_id=$1`, other)
+			sweep()
+			f.exec(t, `UPDATE watch_provider_connections SET provider_account_id='replacement' WHERE id=$1`, f.conn.ID)
+			failure = nil
+			sweep()
+			var positions, durations []float64
+			for _, event := range sent {
+				if event.PlaybackSessionID != swept {
+					t.Fatalf("sent %+v, want only %s", event, swept)
+				}
+				positions, durations = append(positions, event.PositionSeconds), append(durations, event.DurationSeconds)
+			}
+			if !slices.Equal(positions, []float64{4000, 1000}) || !slices.Equal(durations, []float64{9000, 7200}) {
+				t.Fatalf("sent positions %v of %v, want the other play's to its own account and then the play's own", positions, durations)
+			}
+		})
 	}
 }
 
@@ -418,10 +421,10 @@ func TestScrobbleSweepRunsOnOneServerDB(t *testing.T) {
 	sent := 0
 	first := NewService(f.repo, registryWith(t, f.mirror(func(ScrobbleEvent) error {
 		sent++
-		waiting, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		waiting, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 		defer cancel()
-		if err := second.SweepOpenScrobbles(waiting); err == nil {
-			t.Error("a second server swept while the first was sending")
+		if err := second.SweepOpenScrobbles(waiting); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("a second server did not wait while the first was sending: %v", err)
 		}
 		return nil
 	})))
@@ -438,16 +441,15 @@ func TestScrobbleSweepRunsOnOneServerDB(t *testing.T) {
 
 // A viewing that moved to another screen keeps the first screen's session ID,
 // whose own play has ended. The provider must not hear that the viewing ended
-// until the last screen stops, and then at the position that screen reached.
+// until the last screen stops.
 func TestScrobbleSweepFollowsAMovedViewingDB(t *testing.T) {
 	for _, mirror := range []bool{false, true} {
 		t.Run(fmt.Sprintf("mirror=%v", mirror), func(t *testing.T) {
 			ctx := t.Context()
 			f := newSweepDBFixture(t)
-			first := f.addPlay(t, testMovieMediaID, "start", "stopped", 2*time.Hour)
+			first := f.addPlay(t, testMovieMediaID, "pause", "stopped", 2*time.Hour)
 			second := f.moveViewing(t, first, "playing")
-			store := userdb.NewSQLiteUserStore(openUserDB(t))
-			f.saveProgress(t, store, second, 5000, 7200)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET last_error='offline' WHERE playback_session_id=$1`, first)
 			var sent []ScrobbleEvent
 			onEvent := func(event ScrobbleEvent) error {
 				sent = append(sent, event)
@@ -457,7 +459,7 @@ func TestScrobbleSweepFollowsAMovedViewingDB(t *testing.T) {
 			if mirror {
 				provider = f.mirror(onEvent)
 			}
-			service := NewService(f.repo, registryWith(t, provider)).WithUserStoreProvider(staticStoreProvider{store: store})
+			service := NewService(f.repo, registryWith(t, provider))
 			if err := service.SweepOpenScrobbles(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -472,59 +474,8 @@ func TestScrobbleSweepFollowsAMovedViewingDB(t *testing.T) {
 			if err := service.SweepOpenScrobbles(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if len(sent) != 1 || sent[0].PlaybackSessionID != first || sent[0].PositionSeconds != 5000 || !sent[0].OccurredAt.Equal(ended) {
-				t.Fatalf("sent %+v, want one event of %s at 5000, dated %v", sent, first, ended)
-			}
-		})
-	}
-}
-
-// A viewer who turns scrobbling off, plays the title again and turns it back on
-// has kept that play from the provider. Its position must not reach the
-// provider with the end of the earlier play.
-func TestScrobbleSweepKeepsAPrivatePlayPrivateDB(t *testing.T) {
-	privatePlay := func(*testing.T, sweepDBFixture, string) string { return uuid.NewString() }
-	for _, tt := range []struct {
-		name   string
-		mirror bool
-		// savedBy returns the play that saved the position, given the swept one.
-		savedBy func(t *testing.T, f sweepDBFixture, id string) string
-		want    []float64
-	}{
-		{name: "provider that mirrors sessions", mirror: true, savedBy: privatePlay, want: []float64{1000}},
-		{name: "provider that keeps the pause", savedBy: privatePlay},
-		{name: "position of the play itself", mirror: true, savedBy: func(_ *testing.T, _ sweepDBFixture, id string) string { return id }, want: []float64{5000}},
-		{name: "position of a Jellyfin client's play", savedBy: func(t *testing.T, f sweepDBFixture, id string) string {
-			play := uuid.NewString()
-			f.exec(t, `INSERT INTO jellycompat_playback_sessions(id,data,expires_at) VALUES($1,jsonb_build_object('UpstreamSessionID',$2::text),now()+interval '1 hour')`, play, id)
-			return play
-		}, want: []float64{5000}},
-		{name: "party play of an account linked in between", mirror: true, savedBy: func(t *testing.T, f sweepDBFixture, _ string) string {
-			party := f.addPlay(t, testMovieMediaID, "stop", "stopped", 5*time.Minute)
-			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=updated_at,started_at=now()-interval '9 minutes',party_provider_account_id='other' WHERE playback_session_id=$1`, party)
-			return party
-		}, want: []float64{1000}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newSweepDBFixture(t)
-			id := f.addPlay(t, testMovieMediaID, "start", "stopped", 10*time.Minute)
-			store := userdb.NewSQLiteUserStore(openUserDB(t))
-			f.saveProgress(t, store, tt.savedBy(t, f, id), 5000, 7200)
-			var sent []float64
-			onEvent := func(event ScrobbleEvent) error {
-				sent = append(sent, event.PositionSeconds)
-				return nil
-			}
-			var provider Provider = f.keeper(onEvent)
-			if tt.mirror {
-				provider = f.mirror(onEvent)
-			}
-			service := NewService(f.repo, registryWith(t, provider)).WithUserStoreProvider(staticStoreProvider{store: store})
-			if err := service.SweepOpenScrobbles(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(sent, tt.want) {
-				t.Fatalf("sent positions %v, want %v", sent, tt.want)
+			if len(sent) != 1 || sent[0].PlaybackSessionID != first || sent[0].PositionSeconds != 1000 || !sent[0].OccurredAt.Equal(ended) {
+				t.Fatalf("sent %+v, want one event of %s at 1000, dated %v", sent, first, ended)
 			}
 		})
 	}

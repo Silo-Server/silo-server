@@ -974,8 +974,8 @@ func (r *serviceFakeRepo) recordSweptScrobble(ctx context.Context, session Scrob
 	return r.UpdateScrobbleSession(ctx, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, session.Completed, session.HistoryID, lastError, stopSentAt)
 }
 
-func (r *serviceFakeRepo) latestReport(_ context.Context, session ScrobbleSession, _ string) (ScrobbleSession, bool, error) {
-	return session, true, nil
+func (r *serviceFakeRepo) latestReport(_ context.Context, session ScrobbleSession) (ScrobbleSession, error) {
+	return session, nil
 }
 
 func (r *serviceFakeRepo) dateConfirmedScrobble(context.Context, ScrobbleSession) error { return nil }
@@ -1943,26 +1943,19 @@ func TestServiceSweepOpenScrobblesSendsWhatTheProviderLacks(t *testing.T) {
 		name       string
 		lastAction string
 		lastError  string
-		position   float64 // saved progress
-		completed  bool
-		superseded bool
+		endedAgo   time.Duration
 		disabled   bool
 		want       string
 		wantMirror string
 	}{
-		{name: "delivered pause", lastAction: "pause", position: 5000, wantMirror: "stop 1000"},
-		{name: "failed pause", lastAction: "pause", lastError: "offline", position: 5000, want: "pause 1000", wantMirror: "stop 1000"},
-		{name: "cut off while playing", lastAction: "start", position: 5000, want: "pause 5000", wantMirror: "stop 5000"},
-		{name: "cut off after finishing", lastAction: "start", completed: true, wantMirror: "stop 0"},
-		{name: "undelivered stop", lastAction: "stop", position: 5000, want: "stop 1000", wantMirror: "stop 1000"},
-		{name: "title finished by a later play", lastAction: "stop", completed: true, superseded: true, want: "stop 0", wantMirror: "stop 0"},
+		{name: "delivered pause", lastAction: "pause", wantMirror: "stop 1000"},
+		{name: "failed pause", lastAction: "pause", lastError: "offline", want: "pause 1000", wantMirror: "stop 1000"},
+		{name: "pause that got too old during the sweep", lastAction: "pause", lastError: "offline", endedAgo: endedScrobbleWindow + time.Minute, wantMirror: "stop 1000"},
+		{name: "cut off while playing", lastAction: "start", wantMirror: "stop 1000"},
+		{name: "undelivered stop", lastAction: "stop", want: "stop 1000", wantMirror: "stop 1000"},
 		{name: "scrobbling turned off", lastAction: "stop", disabled: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			store := userdb.NewSQLiteUserStore(openUserDB(t))
-			if err := store.SetProgressAt(t.Context(), "profile-1", testMovieMediaID, tt.position, 7200, tt.completed, time.Now()); err != nil {
-				t.Fatal(err)
-			}
 			for _, mirror := range []bool{false, true} {
 				repo := newServiceFakeRepo()
 				repo.connections[connectionKey("trakt", 7, "profile-1")] = Connection{
@@ -1971,7 +1964,7 @@ func TestServiceSweepOpenScrobblesSendsWhatTheProviderLacks(t *testing.T) {
 				repo.scrobbleSessions = []ScrobbleSession{{
 					PlaybackSessionID: "playback-1", ConnectionID: "conn-1", MediaItemID: testMovieMediaID,
 					LastAction: tt.lastAction, LastError: tt.lastError, LastProgress: 1000, DurationSeconds: 7200,
-					EndedAt: time.Now().Add(-10 * time.Minute), Superseded: tt.superseded,
+					EndedAt: time.Now().Add(-tt.endedAgo),
 				}}
 				var sent []string
 				want := tt.want
@@ -1980,8 +1973,7 @@ func TestServiceSweepOpenScrobblesSendsWhatTheProviderLacks(t *testing.T) {
 					want = tt.wantMirror
 					provider = sweepMirrorStub{sweepScrobblerStub{sent: &sent}}
 				}
-				service := NewService(repo, registryWith(t, provider)).WithUserStoreProvider(staticStoreProvider{store: store})
-				if err := service.SweepOpenScrobbles(t.Context()); err != nil {
+				if err := NewService(repo, registryWith(t, provider)).SweepOpenScrobbles(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				if got := strings.Join(sent, ","); got != want {

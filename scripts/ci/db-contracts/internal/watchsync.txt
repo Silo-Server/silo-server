@@ -5,8 +5,7 @@
 ./internal/watchsync TestScrobbleSweepDeliversAFinishedPlayDB
 ./internal/watchsync TestScrobbleSweepFollowsAMovedViewingDB
 ./internal/watchsync TestScrobbleSweepKeepsAPartyPlaysDateDB
-./internal/watchsync TestScrobbleSweepKeepsAPrivatePlayPrivateDB
 ./internal/watchsync TestScrobbleSweepKeepsThePlaysDateDB
 ./internal/watchsync TestScrobbleSweepRunsOnOneServerDB
 ./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
-./internal/watchsync TestScrobbleSweepWaitsForANewerPlayDB
+./internal/watchsync TestScrobbleSweepWaitsForAnotherPlayDB

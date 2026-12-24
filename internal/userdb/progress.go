@@ -653,8 +653,7 @@ func UpdateProgressHints(ctx context.Context, db *sql.DB, profileID, mediaItemID
 func GetProgress(db *sql.DB, profileID, mediaItemID string) (*WatchProgress, error) {
 	query := `
 		SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
-		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds,
-		       COALESCE(resume_session_id, '')
+		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 		FROM watch_progress
 		WHERE profile_id = ? AND media_item_id = ?
 		  AND NOT EXISTS (
@@ -670,7 +669,6 @@ func GetProgress(db *sql.DB, profileID, mediaItemID string) (*WatchProgress, err
 		&wp.ProfileID, &wp.MediaItemID, &wp.PositionSeconds,
 		&wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt,
 		&wp.LastFileID, &wp.LastResolution, &wp.LastHDR, &wp.LastCodecVideo, &wp.LastEditionKey, &wp.FilePositionSeconds,
-		&wp.ResumeSessionID,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil
