@@ -41,8 +41,7 @@ type SearchCursorPage struct {
 	Scope      *SearchCursor
 }
 type SearchCursorOptions struct {
-	Definition  QueryDefinition
-	GroupByWork bool
+	Definition QueryDefinition
 }
 
 type searchCursorSQL struct {
@@ -100,24 +99,6 @@ func (r *ItemRepository) searchCursorPage(ctx context.Context, query string, ite
 	if after == nil && eligibleForFuzzy(parsed) {
 		probeLimit = max(probeLimit, fuzzyFallbackThreshold)
 	}
-	// Grouping and the alphabetical jump both shrink the page, so the raw
-	// match family decides whether it is sparse enough for fuzzy.
-	rawProbe := func() (*searchFTSBlock, error) {
-		probeOptions := searchOptions(request)
-		probeOptions.GroupByWork = false
-		probe, probeKeys, _, err := r.searchFTSCursorRows(ctx, parsed, itemTypes, fuzzyFallbackThreshold, nil, withoutNamePrefix(filter), false, false, 0, probeOptions)
-		return &searchFTSBlock{items: probe, keys: probeKeys}, err
-	}
-	if after == nil && searchOptions(request).GroupByWork && eligibleForFuzzy(parsed) {
-		probe, err := rawProbe()
-		if err != nil {
-			return SearchCursorPage{}, err
-		}
-		if len(probe.items) < fuzzyFallbackThreshold {
-			return r.searchCombinedCursorPageWithFTS(ctx, parsed, itemTypes, limit, nil, filter, includeTotal, probe, request...)
-		}
-		after = &SearchCursor{Mode: searchCursorFTS}
-	}
 	items, keys, total, err := r.searchFTSCursorRows(ctx, parsed, itemTypes, probeLimit, after, filter, includeTotal, false, 0, request...)
 	if err != nil {
 		return SearchCursorPage{}, err
@@ -125,11 +106,14 @@ func (r *ItemRepository) searchCursorPage(ctx context.Context, query string, ite
 	if after == nil && eligibleForFuzzy(parsed) && len(items) < fuzzyFallbackThreshold {
 		block := &searchFTSBlock{items: items, keys: keys}
 		if strings.TrimSpace(filter.NamePrefix) != "" {
-			// A full prefixed page already proves the raw family is not
-			// sparse, so the probe runs only when the prefix left a short one.
-			if block, err = rawProbe(); err != nil {
+			// The alphabetical jump shrinks the page, so the raw match family
+			// decides whether it is sparse enough for fuzzy. A full prefixed
+			// page already proves that it is not.
+			probe, probeKeys, _, err := r.searchFTSCursorRows(ctx, parsed, itemTypes, fuzzyFallbackThreshold, nil, withoutNamePrefix(filter), false, false, 0, request...)
+			if err != nil {
 				return SearchCursorPage{}, err
 			}
+			block = &searchFTSBlock{items: probe, keys: probeKeys}
 		}
 		if len(block.items) < fuzzyFallbackThreshold {
 			return r.searchCombinedCursorPageWithFTS(ctx, parsed, itemTypes, limit, nil, filter, includeTotal, block, request...)
@@ -313,9 +297,7 @@ func (r *ItemRepository) combinedSearchCandidates(ctx context.Context, parsed pa
 func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, parsed parsedSearchQuery, itemTypes []string, filter AccessFilter, block *searchFTSBlock, request ...SearchCursorOptions) ([]searchCandidate, bool, error) {
 	var err error
 	if block == nil {
-		rawOptions := searchOptions(request)
-		rawOptions.GroupByWork = false
-		fts, keys, _, fetchErr := r.searchFTSCursorRows(ctx, parsed, itemTypes, fuzzyFallbackThreshold, nil, withoutNamePrefix(filter), false, false, 0, rawOptions)
+		fts, keys, _, fetchErr := r.searchFTSCursorRows(ctx, parsed, itemTypes, fuzzyFallbackThreshold, nil, withoutNamePrefix(filter), false, false, 0, request...)
 		if fetchErr != nil {
 			return nil, false, fetchErr
 		}
@@ -331,8 +313,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 	}
 	if searchBlockHasExactTitle(fts, parsed.ExactTitleHint) {
 		candidates = filterSearchCandidatesNamePrefix(candidates, filter.NamePrefix)
-		candidates, err = r.groupSearchCandidates(ctx, candidates, searchOptions(request).GroupByWork, searchOptions(request).Definition.Limit)
-		return candidates, false, err
+		return candidates, false, nil
 	}
 	floor := 0.0
 	if len(fts) > 0 {
@@ -372,7 +353,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 	if truncated {
 		fuzzy = fuzzy[:fuzzyCandidatePool]
 	}
-	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchTextFromParsed(parsed), fuzzy)
+	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchTextFromParsed(parsed), fuzzy, filter)
 	if err != nil {
 		return nil, false, err
 	}
@@ -398,8 +379,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 		candidates = append(candidates, searchCandidate{item: rank.item, cursor: &SearchCursor{Mode: searchCursorCombined, Phase: searchCursorFuzzy, Keys: keys}})
 	}
 	candidates = filterSearchCandidatesNamePrefix(candidates, filter.NamePrefix)
-	candidates, err = r.groupSearchCandidates(ctx, candidates, searchOptions(request).GroupByWork, searchOptions(request).Definition.Limit)
-	return candidates, truncated, err
+	return candidates, truncated, nil
 }
 
 // withoutNamePrefix returns the filter that decides a search's match family.
@@ -586,52 +566,10 @@ func (r *ItemRepository) appendSearchCursorDefinition(cursor *searchCursorSQL, e
 	*index += len(values)
 }
 
-func (r *ItemRepository) groupSearchCandidates(ctx context.Context, candidates []searchCandidate, grouped bool, cap *int) ([]searchCandidate, error) {
-	if grouped && cap != nil {
-		candidates = candidates[:min(len(candidates), max(0, *cap))]
-	}
-	if !grouped || len(candidates) == 0 {
-		return candidates, nil
-	}
-	ids := make([]string, 0, len(candidates))
-	for _, candidate := range candidates {
-		if candidate.item.Type == searchTypeEbook || candidate.item.Type == searchTypeAudiobook {
-			ids = append(ids, candidate.item.ContentID)
-		}
-	}
-	rows, err := r.pool.Query(ctx, "SELECT content_id,work_id FROM literary_work_items WHERE content_id=ANY($1)", ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	works := map[string]string{}
-	for rows.Next() {
-		var id, work string
-		if err := rows.Scan(&id, &work); err != nil {
-			return nil, err
-		}
-		works[id] = work
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	seen := map[string]bool{}
-	result := make([]searchCandidate, 0, len(candidates))
-	for _, candidate := range candidates {
-		key := "item:" + candidate.item.ContentID
-		if work := works[candidate.item.ContentID]; work != "" {
-			key = "work:" + work
-		}
-		if !seen[key] {
-			seen[key] = true
-			result = append(result, candidate)
-		}
-	}
-	return result, nil
-}
-
-// searchCandidatesExecutor accepts a trusted candidate-ID relation. Each media
-// branch applies the definition and access rules before the shared sort runs.
+// searchCandidatesExecutor accepts a trusted candidate-ID relation, of titles
+// the viewer may see. Each media branch applies the definition and access rules
+// before the shared sort runs, except that a definition without rules or a scope
+// adds none, so there the relation alone has decided access.
 func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access AccessFilter, sourceSQL string, sourceArgs []any) (*QueryExecutor, QueryDefinition, AccessFilter, error) {
 	if def.MediaScope != "" {
 		executor := &QueryExecutor{Pool: r.pool, Scope: def.MediaScope, SourceWhere: "mi.content_id IN (" + sourceSQL + ")", SourceArgs: sourceArgs}
@@ -657,7 +595,7 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 		}
 		branches = append(branches, "SELECT "+qualifiedItemColumns("mi")+", mi.last_air_date_at, mi."+latestAvailableAirDateColumn+", mi."+latestEpisodeAddedColumn+", mi.content_rating_age FROM "+relation+" WHERE "+condition)
 	}
-	executor := &QueryExecutor{Pool: r.pool, BaseRelationSQL: "(" + strings.Join(branches, " UNION ALL ") + ") mi"}
+	executor := &QueryExecutor{Pool: r.pool, BaseRelationSQL: "(" + strings.Join(branches, " UNION ALL ") + ") mi", EditionAccess: &access}
 	// The full access/definition predicate has already been applied in the
 	// mixed relation; repeating a media_items library join would drop episodes.
 	// Only the name prefix is left to the outer query, whose title key is the
@@ -682,6 +620,7 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 	// Source arguments normally bind SourceWhere, while our trusted relation
 	// references them as well. No additional filter args may precede them.
 	outer := QueryDefinition{Sort: def.Sort, Limit: def.Limit}
+	// Access was applied below this query, which only sorts and pages.
 	outerAccess := access
 	outerAccess.AllowedLibraryIDs = nil
 	outerAccess.DisabledLibraryIDs = nil
@@ -694,7 +633,6 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 func (r *ItemRepository) orderedSearchExecutor(ctx context.Context, parsed parsedSearchQuery, itemTypes []string, after *SearchCursor, access AccessFilter, request SearchCursorOptions) (*QueryExecutor, QueryDefinition, AccessFilter, string, bool, error) {
 	relevance := request
 	relevance.Definition.Sort = QuerySort{}
-	relevance.GroupByWork = false
 	// searchCandidatesExecutor narrows the candidates by the name prefix.
 	matching := withoutNamePrefix(access)
 	mode := ""
@@ -743,7 +681,6 @@ func (r *ItemRepository) orderedSearchExecutor(ctx context.Context, parsed parse
 	if err != nil {
 		return nil, def, filter, "", false, err
 	}
-	executor.GroupByWork = request.GroupByWork
 	return executor, def, filter, mode, truncated, nil
 }
 

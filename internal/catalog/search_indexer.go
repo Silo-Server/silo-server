@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -81,11 +82,12 @@ const meilisearchMaxDocumentPayloadBytes = 80 * 1024 * 1024
 // fallback latency at the same time.
 const meilisearchIndexingTimeout = 2 * time.Minute
 
-// catalogSearchExcludeMangaChaptersSQL excludes per-chapter manga rows from
-// catalog search documents and semantic coverage counts; chapters are reached
-// through their parent series and would otherwise flood the index. The
-// predicate expects media_items to be aliased as `mi`.
-const catalogSearchExcludeMangaChaptersSQL = `NOT EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = mi.content_id)`
+// catalogSearchListedSQL leaves out of the search documents and the semantic
+// coverage counts the rows that search never returns by themselves: a manga's
+// chapters, reached through their series, which would otherwise flood the index,
+// and an edition that has a book. An edition's document is deleted when it gets
+// one. The predicate expects media_items to be aliased as `mi`.
+var catalogSearchListedSQL = MangaChapterExclusionWhere("mi") + " AND " + LinkedEditionExclusionWhere("mi")
 
 type CatalogSearchIndexer struct {
 	pool          *pgxpool.Pool
@@ -391,6 +393,17 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 	return ids, compactNonEmptyStrings(titles), nil
 }
 
+// withBooksOfTitles is titles and the book of each edition among them. A book's
+// document holds the titles of its editions, and an edition that has a book has
+// no document of its own.
+func (i *CatalogSearchIndexer) withBooksOfTitles(ctx context.Context, titles []string) ([]string, error) {
+	books, err := BooksOfEditions(ctx, i.pool, titles)
+	if err != nil {
+		return nil, err
+	}
+	return compactNonEmptyStrings(slices.AppendSeq(slices.Clone(titles), maps.Values(books))), nil
+}
+
 // reconcileTitles loads titles from PostgreSQL, compares them with what the
 // active index holds, writes the titles that differ (a title with no document
 // is deleted, the rest are upserted), and returns the index's document count. It
@@ -401,6 +414,10 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 // Silo has not seen finish is always sent in full (planSearchWrites).
 func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, titles []string, stats *CatalogSearchIndexSyncStats) (int, error) {
 	reportSearchIndexProgress(progress, 20, "Building changed catalog search documents")
+	titles, err := i.withBooksOfTitles(ctx, titles)
+	if err != nil {
+		return 0, err
+	}
 	docs, err := i.LoadDocumentsByIDs(ctx, titles, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
 	if err != nil {
 		return 0, err
@@ -1391,10 +1408,18 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				COALESCE(popularity.votes, 0)
 			FROM candidates c
 			JOIN media_items mi ON c.type <> 'episode' AND mi.content_id = c.content_id
+			-- A book is found by the titles of its editions too. A change of an
+			-- edition reindexes its book (withBooksOfTitles).
 			LEFT JOIN LATERAL (
-				SELECT array_agg(DISTINCT mia.title ORDER BY mia.title) FILTER (WHERE btrim(mia.title) <> '') AS titles
-				FROM media_item_aliases mia
-				WHERE mia.content_id = mi.content_id
+				SELECT array_agg(DISTINCT named.title ORDER BY named.title) FILTER (WHERE btrim(named.title) <> '') AS titles
+				FROM (
+					SELECT mia.title FROM media_item_aliases mia
+					WHERE mia.content_id = mi.content_id
+					UNION ALL
+					SELECT edition.title FROM book_editions be
+					JOIN media_items edition ON edition.content_id = be.edition_content_id
+					WHERE be.work_content_id = mi.content_id AND mi.type = 'book'
+				) named
 			) aliases ON true
 			-- People are listed in billing order: each person's best credit
 			-- position, with the lead actor, director and writer of an item
@@ -1451,7 +1476,7 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 			) libraries ON true
 		) documents
 		ORDER BY content_id ASC`,
-		mediaPredicate, catalogSearchExcludeMangaChaptersSQL, mediaTypePredicate,
+		mediaPredicate, catalogSearchListedSQL, mediaTypePredicate,
 		episodePredicate, episodeTypePredicate, limitClause)
 }
 
@@ -1649,7 +1674,7 @@ func countCatalogSearchVectorDocuments(ctx context.Context, q coverageQuerier, i
 		SELECT COUNT(*)
 		FROM media_item_embeddings e
 		JOIN media_items mi ON mi.content_id = e.media_item_id
-		WHERE `+catalogSearchExcludeMangaChaptersSQL+`
+		WHERE `+catalogSearchListedSQL+`
 		  AND ($1::text[] IS NULL OR mi.type = ANY($1))
 		  AND `+embeddingEligibleSQL+`
 		  AND ($2 = '' OR e.model = $2)
@@ -1677,7 +1702,7 @@ func countCatalogSearchEligibleDocuments(ctx context.Context, q *pgxpool.Pool, i
 		SELECT
 			(SELECT COUNT(*)
 			 FROM media_items mi
-			 WHERE `+catalogSearchExcludeMangaChaptersSQL+`
+			 WHERE `+catalogSearchListedSQL+`
 			   AND ($1::text[] IS NULL OR mi.type = ANY($1)))
 			+
 			(SELECT COUNT(*)

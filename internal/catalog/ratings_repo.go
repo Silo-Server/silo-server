@@ -201,8 +201,7 @@ func ratingsPageSQL(userID int, profileID string, filter AccessFilter, after *Ra
 		args = append(args, after.RatedAt, after.MediaItemID)
 		argIdx += 2
 	}
-	appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{ByKey: true, OnePerBook: true}, filter, &conditions, &args, &argIdx)
 	args = append(args, limit)
 	return fmt.Sprintf(`
 		SELECT ur.user_id, ur.profile_id, ur.media_item_id, ur.rating, ur.rated_at

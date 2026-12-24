@@ -14,6 +14,8 @@ const (
 	fieldOverviewLocked      = 1
 	fieldGenresLocked        = 2
 	fieldStudiosLocked       = 3
+	fieldCastLocked          = 4
+	fieldCrewLocked          = 5
 	fieldRatingLocked        = 6
 	fieldRuntimeLocked       = 7
 	fieldTagsLocked          = 8
@@ -27,6 +29,8 @@ const (
 	fieldBackdropLocked = 15
 	fieldLogoLocked     = 16
 	fieldStillLocked    = 17
+
+	fieldSeriesLocked = 18
 )
 
 // artworkSlotLocked reports whether a row's locked_fields keep slotField's

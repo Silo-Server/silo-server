@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,6 @@ var ErrSearchProviderFallback = errors.New("catalog search provider fallback")
 
 type CatalogSearchRequest struct {
 	Definition   QueryDefinition
-	GroupByWork  bool
 	CursorPaging bool
 	Continuation *CatalogSearchCursor
 	Seek         *int
@@ -92,6 +92,12 @@ type CatalogSearchRequest struct {
 	// SessionAccount is the account whose retained search sessions store
 	// this search's ranking; zero uses Access.UserID.
 	SessionAccount int
+}
+
+// hitAccess is the viewer's access for a read of the hits by ID, which does not
+// name the item types that the search keeps to.
+func (r CatalogSearchRequest) hitAccess() AccessFilter {
+	return r.Access.inFormatOf(compactNonEmptyStrings(r.ItemTypes))
 }
 
 // sessionAccount is the account whose search sessions hold the ranking.
@@ -369,8 +375,15 @@ func NormalizeCatalogSearchIndexTypesValue(value string) ([]string, error) {
 	return out, nil
 }
 
+// FormatCatalogSearchIndexTypesValue writes the types so that
+// NormalizeCatalogSearchIndexTypesValue reads the same ones back. A scope of
+// books stands for the book type beside it, which would read as every format.
 func FormatCatalogSearchIndexTypesValue(itemTypes []string) string {
-	return strings.Join(normalizeCatalogSearchItemTypes(itemTypes), ",")
+	itemTypes = normalizeCatalogSearchItemTypes(itemTypes)
+	if slices.ContainsFunc(itemTypes, func(itemType string) bool { return slices.Contains(editionItemTypes, itemType) }) {
+		itemTypes = slices.DeleteFunc(itemTypes, func(itemType string) bool { return itemType == bookItemType })
+	}
+	return strings.Join(itemTypes, ",")
 }
 
 func normalizeCatalogSearchProvider(value string) string {

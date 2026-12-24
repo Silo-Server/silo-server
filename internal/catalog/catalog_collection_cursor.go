@@ -140,9 +140,6 @@ func (r *CatalogResolver) resolveUserCollectionCursor(ctx context.Context, req C
 	result, err := r.resolveCollectionWithEffectiveSort(ctx, req, access, userstore.CollectionKindUser, collection.ID, []byte(collection.SortConfig), collectionOwnSort(collection.CollectionType, []byte(collection.QueryDefinition)), func(effective CatalogRequest) (*CatalogResult, error) {
 		sqlState := userstore.HasCatalogSQLState(store)
 		if !sqlState {
-			if effective.GroupByWork {
-				return nil, ErrCatalogStorageUnsupported
-			}
 			var display QueryDefinition
 			if collection.DisplayQueryDefinition != "" {
 				if err := json.Unmarshal([]byte(collection.DisplayQueryDefinition), &display); err != nil {
@@ -196,7 +193,7 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 		if after != nil && len(after.Keys) == 0 {
 			after = nil
 		}
-		return r.resolveQuerySource(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: req.Limit, CursorPaging: true, GroupByWork: req.GroupByWork, After: after, Seek: req.Seek, SkipTotal: req.SkipTotal, SnapshotAt: req.SnapshotAt}, baseAccess)
+		return r.resolveQuerySource(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: req.Limit, CursorPaging: true, After: after, Seek: req.Seek, SkipTotal: req.SkipTotal, SnapshotAt: req.SnapshotAt}, baseAccess)
 	}
 	base := r.queryExecutorForScope(def.MediaScope, req.SnapshotAt)
 	predicate, args, err := collectionDefinitionPredicate(base, def, baseAccess)
@@ -396,7 +393,6 @@ func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Contex
 const libraryMembershipSourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
 
 func resolveCollectionExecutorCursor(ctx context.Context, executor *QueryExecutor, req CatalogRequest, def QueryDefinition, access AccessFilter) (*CatalogResult, error) {
-	executor.GroupByWork = req.GroupByWork
 	applyCollectionSearchPredicate(executor, req.SearchQuery)
 	access.NamePrefix = req.NamePrefix
 	after := req.After

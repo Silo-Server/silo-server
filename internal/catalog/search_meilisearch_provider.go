@@ -425,9 +425,8 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 	}
 
 	var accessible []*models.MediaItem
-	meiliOffset := 0
+	// scanned counts the ranking's hits looked at so far, hidden ones included.
 	scanned := 0
-	estimatedTotalHits := 0
 	exhausted := false
 	baseSearchReq, semanticFallback := p.buildIndexSearchRequest(ctx, req, state, keywordOnly)
 	// semanticRanked counts meaning hits in the latest hybrid merge; the
@@ -447,7 +446,7 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 		semanticFallback = reason
 		baseSearchReq.Vector = nil
 		baseSearchReq.Hybrid = nil
-		accessible, meiliOffset, scanned, semanticRanked = nil, 0, 0, 0
+		accessible, scanned, semanticRanked = nil, 0, 0
 		keywordBest = nil
 		clear(seen)
 	}
@@ -467,9 +466,9 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 			nextLimit = remaining
 		}
 		var batch []string
-		var batchHits int
+		var more bool
 		if _, withPeople := peopleSearchRequest(baseSearchReq); baseSearchReq.Hybrid != nil || withPeople {
-			ids, ranked, err := p.rankFromFirstHit(ctx, indexUID, req, baseSearchReq, meiliOffset+nextLimit)
+			ranking, err := p.rankFromFirstHit(ctx, indexUID, req, baseSearchReq, scanned+nextLimit)
 			switch {
 			case err != nil && baseSearchReq.Hybrid != nil:
 				p.warnHybridFallback(ctx, err)
@@ -478,24 +477,22 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 			case err != nil:
 				return nil, err
 			}
-			semanticRanked, estimatedTotalHits = ranked, len(ids)
-			batch, batchHits = ids[min(meiliOffset, len(ids)):], max(len(ids)-meiliOffset, 0)
+			// It holds the earlier batches too, which seen leaves out below.
+			batch, more, semanticRanked = ranking.IDs, ranking.More, ranking.SemanticRanked
 		} else {
 			searchReq := baseSearchReq
-			searchReq.Offset, searchReq.Limit = meiliOffset, nextLimit
-			keyword, err := p.keywordSearch(ctx, indexUID, searchReq, keywordBest)
+			searchReq.Offset, searchReq.Limit = scanned, nextLimit
+			keyword, err := p.keywordSearch(ctx, indexUID, req, searchReq, keywordBest)
 			if err != nil {
 				return nil, err
 			}
-			keywordBest, estimatedTotalHits = keyword.Best, keyword.EstimatedTotalHits
-			batch, batchHits = meilisearchHitIDs(keyword.Kept), len(keyword.Kept)
+			keywordBest = keyword.Best
+			batch, more = meilisearchHitIDs(keyword.Kept), keyword.More
 		}
-		if batchHits == 0 {
-			exhausted = true
-			break
-		}
-		scanned += batchHits
-		meiliOffset += batchHits
+		scanned += nextLimit
+		// estimatedTotalHits is an estimate and may undercount, so only a ranking
+		// that ran out, or whose rest matches worse, ends the scan.
+		exhausted = !more
 
 		ids := make([]string, 0, len(batch))
 		position := make(map[string]int, len(batch))
@@ -507,21 +504,11 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 			position[id] = i
 			ids = append(ids, id)
 		}
-		hydrated, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, ids, req.Access)
+		hydrated, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, ids, req.hitAccess())
 		if err != nil {
 			return nil, err
 		}
 		accessible = append(accessible, orderItemsByIDPosition(hydrated, position)...)
-
-		// A short page is the only reliable end-of-results signal.
-		// estimatedTotalHits is an estimate and may undercount; treating it as
-		// authoritative could stop pagination early and drop real results. A
-		// keyword batch is also short when keywordSearch cut it, which means
-		// the rest matches worse. A batch ranked from the first hit is short
-		// only when that ranking is, which means the kept hits ran out.
-		if batchHits < nextLimit {
-			exhausted = true
-		}
 	}
 
 	if len(accessible) < target && !exhausted {
@@ -534,26 +521,24 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 	if baseSearchReq.Hybrid != nil && semanticRanked > 0 {
 		mode, semanticUsed = searchModeHybrid, true
 	}
-	return meilisearchResultPage(req, accessible, estimatedTotalHits, mode, semanticUsed, semanticFallback), nil
+	return meilisearchResultPage(req, accessible, mode, semanticUsed, semanticFallback), nil
 }
 
 // rankFromFirstHit returns up to limit IDs of a ranking that is merged in Go
 // and so has no offset in Meilisearch: a hybrid search (hybridSearch), or a
 // keyword search with its people query (keywordRanking). A caller paging
-// through one asks each round for everything up to the end of its batch and
-// takes the batch. ranked counts the IDs the meaning half placed.
-func (p *MeilisearchSearchProvider) rankFromFirstHit(ctx context.Context, indexUID string, req CatalogSearchRequest, base meilisearchSearchRequest, limit int) (ids []string, ranked int, err error) {
+// through one asks each round for everything up to the end of its batch.
+func (p *MeilisearchSearchProvider) rankFromFirstHit(ctx context.Context, indexUID string, req CatalogSearchRequest, base meilisearchSearchRequest, limit int) (meilisearchHybridMerge, error) {
 	if base.Hybrid != nil {
-		merged, err := p.hybridSearch(ctx, indexUID, req, base, limit)
-		return merged.IDs, merged.SemanticRanked, err
+		return p.hybridSearch(ctx, indexUID, req, base, limit)
 	}
-	ids, _, err = p.keywordRanking(ctx, indexUID, base, limit)
-	return ids, 0, err
+	combined, _, err := p.keywordRanking(ctx, indexUID, req, base, limit)
+	return meilisearchHybridMerge{IDs: meilisearchHitIDs(combined.Hits), More: combined.More}, err
 }
 
 // meilisearchResultPage cuts the requested page from the accessible items of
-// a search's scan.
-func meilisearchResultPage(req CatalogSearchRequest, accessible []*models.MediaItem, estimatedTotalHits int, mode string, semanticUsed bool, fallbackReason string) *CatalogSearchResult {
+// a search's scan, which stopped one item past the page or at the last item.
+func meilisearchResultPage(req CatalogSearchRequest, accessible []*models.MediaItem, mode string, semanticUsed bool, fallbackReason string) *CatalogSearchResult {
 	page := []*models.MediaItem{}
 	if req.Offset < len(accessible) {
 		end := req.Offset + req.Limit
@@ -563,11 +548,9 @@ func meilisearchResultPage(req CatalogSearchRequest, accessible []*models.MediaI
 		page = accessible[req.Offset:end]
 	}
 	hasMore := len(accessible) > req.Offset+len(page)
-	total := req.Offset + len(page)
+	total := len(accessible)
 	if hasMore {
-		total++
-	} else if estimatedTotalHits == 0 {
-		total = 0
+		total = req.Offset + len(page) + 1
 	}
 	return &CatalogSearchResult{
 		Items:          page,
@@ -681,6 +664,8 @@ type meilisearchHybridMerge struct {
 	SemanticKept int
 	// SemanticRanked counts IDs that the meaning half placed in IDs.
 	SemanticRanked int
+	// More reports that a larger limit may find further IDs.
+	More bool
 }
 
 // hybridSearch runs a hybrid search as separate keyword and meaning-only
@@ -700,7 +685,7 @@ func (p *MeilisearchSearchProvider) hybridSearch(
 	limit int,
 ) (meilisearchHybridMerge, error) {
 	queries := p.buildHybridSearchQueries(indexUID, req, base, limit)
-	responses, err := p.client.MultiSearch(ctx, queries.all())
+	responses, err := p.visibleMultiSearch(ctx, req, queries.all())
 	if err != nil {
 		return meilisearchHybridMerge{}, err
 	}
@@ -709,11 +694,13 @@ func (p *MeilisearchSearchProvider) hybridSearch(
 	// media search's.
 	var keywordHits, meaningHits []meilisearchSearchHit
 	var keywordFetched, keywordKept, peopleFetched, peopleKept int
+	keywordMore := false
 	next := 0
 	for _, search := range queries.Keyword {
 		group := responses[next : next+len(search)]
 		next += len(search)
 		combined := combineMeilisearchKeywordResponses(group, limit)
+		keywordMore = keywordMore || combined.More
 		keywordFetched += len(group[0].Hits)
 		keywordKept += combined.OtherKept
 		if len(group) > 1 {
@@ -727,6 +714,7 @@ func (p *MeilisearchSearchProvider) hybridSearch(
 	}
 	floor := meilisearchSemanticScoreFloor(base.Vector, p.config.BinaryQuantized)
 	merged := mergeMeilisearchHybridHits(keywordHits, meaningHits, queries.Ratio, floor, limit)
+	merged.More = keywordMore || len(merged.IDs) >= limit
 
 	var top, last float64
 	if len(meaningHits) > 0 {
@@ -981,6 +969,8 @@ type meilisearchKeywordHits struct {
 	// OtherKept and PeopleKept count each query's hits that survived the cut,
 	// before repeats and the limit are dropped.
 	OtherKept, PeopleKept int
+	// More reports that a larger limit may find further hits.
+	More bool
 }
 
 // combineMeilisearchKeywordHits combines the hits of a keyword query (other,
@@ -1072,27 +1062,30 @@ func combineMeilisearchKeywordResponses(responses []meilisearchSearchResponse, l
 	if len(responses) > 1 {
 		people = responses[1].Hits
 	}
-	return combineMeilisearchKeywordHits(responses[0].Hits, people, limit)
+	combined := combineMeilisearchKeywordHits(responses[0].Hits, people, limit)
+	combined.More = len(combined.Hits) >= limit || responses[0].more(combined.OtherKept, limit) ||
+		len(responses) > 1 && responses[1].more(combined.PeopleKept, limit)
+	return combined
 }
 
 // keywordRanking runs a keyword search and its people query in one
 // multi-search from the first hit and returns their combined ranking, at most
-// limit IDs, and the most hits either query returned. A caller paging through
+// limit hits, and the most hits either query returned. A caller paging through
 // it asks again with a larger limit, as the hybrid path does, because the
 // combined order puts every kept keyword hit ahead of every people hit.
-func (p *MeilisearchSearchProvider) keywordRanking(ctx context.Context, indexUID string, base meilisearchSearchRequest, limit int) ([]string, int, error) {
+func (p *MeilisearchSearchProvider) keywordRanking(ctx context.Context, indexUID string, req CatalogSearchRequest, base meilisearchSearchRequest, limit int) (meilisearchKeywordHits, int, error) {
 	base.Offset, base.Limit = 0, limit
 	base.Vector, base.Hybrid = nil, nil
 	base.ShowRankingScoreDetails = true
 	queries := meilisearchKeywordQueries(indexUID, base)
-	responses, err := p.client.MultiSearch(ctx, queries)
+	responses, err := p.visibleMultiSearch(ctx, req, queries)
 	if err != nil {
-		return nil, 0, err
+		return meilisearchKeywordHits{}, 0, err
 	}
 	combined := combineMeilisearchKeywordResponses(responses, limit)
 	fetched := 0
 	for _, response := range responses {
-		fetched = max(fetched, len(response.Hits))
+		fetched = max(fetched, response.Fetched)
 	}
 	var peopleFetched int
 	if len(responses) > 1 {
@@ -1106,7 +1099,7 @@ func (p *MeilisearchSearchProvider) keywordRanking(ctx context.Context, indexUID
 		"people_hits", peopleFetched,
 		"people_kept", combined.PeopleKept,
 	)
-	return meilisearchHitIDs(combined.Hits), fetched, nil
+	return combined, fetched, nil
 }
 
 // meilisearchKeywordPage is one page of a keyword-only search, cut by
@@ -1118,22 +1111,26 @@ type meilisearchKeywordPage struct {
 	Kept []meilisearchSearchHit
 	// Best is the ranking's first hit, nil while it has none.
 	Best *meilisearchSearchHit
-	// EstimatedTotalHits is Meilisearch's estimate, or the hits kept up to
-	// this page's end when the page was cut, since nothing after that is kept.
-	EstimatedTotalHits int
+	// More reports that the next page may hold further hits to keep.
+	More bool
 }
 
 // keywordSearch runs a keyword-only catalog search with ranking details and
 // keeps the hits that match as well as best, or as well as the page's first
 // hit when best is nil. A caller paging through one ranking passes the
 // previous page's Best for later pages.
-func (p *MeilisearchSearchProvider) keywordSearch(ctx context.Context, indexUID string, request meilisearchSearchRequest, best *meilisearchSearchHit) (meilisearchKeywordPage, error) {
+func (p *MeilisearchSearchProvider) keywordSearch(ctx context.Context, indexUID string, req CatalogSearchRequest, request meilisearchSearchRequest, best *meilisearchSearchHit) (meilisearchKeywordPage, error) {
 	request.ShowRankingScoreDetails = true
 	response, err := p.client.Search(ctx, indexUID, request)
 	if err != nil {
 		return meilisearchKeywordPage{}, err
 	}
-	page := meilisearchKeywordPage{Fetched: len(response.Hits), Kept: response.Hits, Best: best, EstimatedTotalHits: response.EstimatedTotalHits}
+	responses := []meilisearchSearchResponse{response}
+	if err := p.dropHiddenHits(ctx, req, responses); err != nil {
+		return meilisearchKeywordPage{}, err
+	}
+	response = responses[0]
+	page := meilisearchKeywordPage{Fetched: response.Fetched, Kept: response.Hits, Best: best}
 	if page.Best == nil && len(response.Hits) > 0 {
 		first := response.Hits[0]
 		page.Best = &first
@@ -1141,9 +1138,7 @@ func (p *MeilisearchSearchProvider) keywordSearch(ctx context.Context, indexUID 
 	if page.Best != nil {
 		page.Kept = response.Hits[:meilisearchKeywordMatchCount(*page.Best, response.Hits)]
 	}
-	if len(page.Kept) < page.Fetched {
-		page.EstimatedTotalHits = request.Offset + len(page.Kept)
-	}
+	page.More = response.more(len(page.Kept), request.Limit)
 	slog.DebugContext(ctx, "catalog search: keyword search",
 		"component", "catalog",
 		"offset", request.Offset,
@@ -1661,7 +1656,48 @@ func meilisearchTypeFilter(itemTypes []string) string {
 	return "(" + strings.Join(parts, " OR ") + ")"
 }
 
+// visibleMultiSearch runs queries of req's search and leaves out the hits its
+// viewer may not see.
+func (p *MeilisearchSearchProvider) visibleMultiSearch(ctx context.Context, req CatalogSearchRequest, queries []meilisearchMultiSearchQuery) ([]meilisearchSearchResponse, error) {
+	responses, err := p.client.MultiSearch(ctx, queries)
+	if err != nil {
+		return nil, err
+	}
+	return responses, p.dropHiddenHits(ctx, req, responses)
+}
+
+// dropHiddenHits removes the hits that req's viewer may not see, on the
+// database's word. The index filter leaves out most of them, but the index
+// knows no rating, advisory age or tag, nor which edition of a book passes every
+// limit, and it may lag behind the catalog.
+//
+// It must run before anything else reads the hits. The first hit sets how well
+// the others must match, and the number of hits sets the total and the next
+// page, so a hidden title that stayed among them would show that it exists.
+func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req CatalogSearchRequest, responses []meilisearchSearchResponse) error {
+	var hits []meilisearchSearchHit
+	for i := range responses {
+		responses[i].Fetched = len(responses[i].Hits)
+		hits = append(hits, responses[i].Hits...)
+	}
+	hitAccess := req.hitAccess()
+	if len(hits) == 0 || !hitAccess.NarrowsCatalog() {
+		return nil
+	}
+	visible, err := p.itemRepo.FilterAccessibleSearchIDs(ctx, meilisearchHitIDs(hits), hitAccess)
+	if err != nil {
+		return err
+	}
+	for i := range responses {
+		responses[i].Hits = slices.DeleteFunc(responses[i].Hits, func(hit meilisearchSearchHit) bool {
+			return !visible[strings.TrimSpace(hit.ContentID)]
+		})
+	}
+	return nil
+}
+
 func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
+	access = access.withoutAbsentBooks(compactNonEmptyStrings(itemTypes))
 	parts := make([]string, 0, 4)
 	if typeFilter := meilisearchTypeFilter(itemTypes); typeFilter != "" {
 		parts = append(parts, typeFilter)
@@ -1673,7 +1709,19 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 		if access.AllowedLibraryIDs == nil {
 			parts = append(parts, "library_ids IS NOT EMPTY")
 		}
-		parts = append(parts, "library_ids NOT IN ["+joinMeilisearchIntFilterValues(access.DisabledLibraryIDs)+"]")
+		// A book in a disabled library may have an edition in another one, so the
+		// database decides (dropHiddenHits), as it does for the rating limits.
+		outside := "library_ids NOT IN [" + joinMeilisearchIntFilterValues(access.DisabledLibraryIDs) + "]"
+		if rowsJudgedAmong(compactNonEmptyStrings(itemTypes), access) != everyRow {
+			outside = "(" + outside + ` OR type = "` + bookItemType + `")`
+		}
+		parts = append(parts, outside)
+	}
+	if excluded := compactNonEmptyStrings(access.ExcludedMediaTypes); len(excluded) > 0 {
+		for i, itemType := range excluded {
+			excluded[i] = strconv.Quote(itemType)
+		}
+		parts = append(parts, "type NOT IN ["+strings.Join(excluded, ", ")+"]")
 	}
 	return strings.Join(parts, " AND ")
 }

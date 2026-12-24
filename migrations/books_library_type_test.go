@@ -36,6 +36,8 @@ func TestBooksLibraryTypeConversionPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A later migration made this view read the column that goes.
+	exec(`DROP MATERIALIZED VIEW audiobook_group_stats`)
 	exec(down)
 
 	spellings := []string{

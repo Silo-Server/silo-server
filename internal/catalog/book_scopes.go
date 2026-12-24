@@ -1,0 +1,71 @@
+package catalog
+
+import (
+	"slices"
+	"strings"
+)
+
+// inFormatOf is the filter for a read that keeps to items of types. Types with
+// books and only one of audiobook and ebook, as MediaScopeItemTypes gives for the
+// scopes audiobook and ebook, mean the books with an edition in that format. The
+// viewer must be allowed to see that edition, and not just another one of the
+// book, so the other format is left out of what a book is judged by.
+func (f AccessFilter) inFormatOf(types []string) AccessFilter {
+	if rowsJudgedAmong(types, f) == everyRow || !slices.Contains(types, bookItemType) {
+		return f
+	}
+	for i, format := range editionItemTypes {
+		other := editionItemTypes[1-i]
+		if slices.Contains(types, format) && !slices.Contains(types, other) && !slices.Contains(f.ExcludedMediaTypes, other) {
+			f.ExcludedMediaTypes = append(slices.Clone(f.ExcludedMediaTypes), other)
+		}
+	}
+	return f
+}
+
+// bookTypeOf returns the value of a type rule that names books by format:
+// audiobook, ebook, or book for either.
+func bookTypeOf(value any) (string, bool) {
+	text, _ := value.(string)
+	text = strings.ToLower(strings.TrimSpace(text))
+	return text, text == bookItemType || slices.Contains(editionItemTypes, text)
+}
+
+// namesBookType reports whether a rule tells books by their format.
+func (q QueryDefinition) namesBookType() bool {
+	return slices.ContainsFunc(q.Groups, func(group QueryGroup) bool {
+		return slices.ContainsFunc(group.Rules, func(rule QueryRule) bool {
+			_, named := bookTypeOf(rule.Value)
+			return named && rule.Field == "type"
+		})
+	})
+}
+
+// scopedByType is the definition with a media scope in place of a rule that every
+// match must be a book of some format, as in a stored smart collection. The scope
+// means the same, and PostgreSQL reads a scope by an index. ok is false when def
+// has a scope or no such rule, or when a rule beside it does not go with the
+// scope.
+func (q QueryDefinition) scopedByType() (scoped QueryDefinition, ok bool) {
+	all := func(match string) bool { return match == "" || match == "all" }
+	if q.MediaScope != "" || !all(q.Match) && len(q.Groups) > 1 {
+		return q, false
+	}
+	for g, group := range q.Groups {
+		if !all(group.Match) && len(group.Rules) > 1 {
+			continue
+		}
+		for r, rule := range group.Rules {
+			format, named := bookTypeOf(rule.Value)
+			if rule.Field != "type" || rule.Op != queryOpIs || !named {
+				continue
+			}
+			scoped = q
+			scoped.MediaScope = format
+			scoped.Groups = slices.Clone(q.Groups)
+			scoped.Groups[g].Rules = slices.Delete(slices.Clone(group.Rules), r, r+1)
+			return scoped, scoped.Validate() == nil
+		}
+	}
+	return q, false
+}

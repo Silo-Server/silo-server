@@ -107,11 +107,12 @@ func NewPlayableTargetResolverForItems(repo *ItemRepository) *PlayableTargetReso
 }
 
 // Resolve returns one accessible, currently available target for each
-// playable movie/TV card, keyed by PlayableTargetInput.Key so that two cards
+// playable movie, TV and book card, keyed by PlayableTargetInput.Key so that two cards
 // displaying the same item resolve independently. A card's PreferredContentID
 // hint wins when it still satisfies this profile's file conditions; otherwise
 // series and seasons prefer the newest in-progress episode, then the first
-// unwatched episode, then the first available episode.
+// unwatched episode, then the first available episode. A book plays the edition
+// PlayEdition picks.
 // MaxContentRating and AllowedContentIDs are intentionally not reapplied to
 // candidate episodes: the displayed item has already passed those content
 // access filters, and episodes inherit the parent series rating. File-library
@@ -141,6 +142,10 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	}
 	if q.Access.AllowedLibraryIDs != nil && len(q.Access.AllowedLibraryIDs) == 0 {
 		return result, nil
+	}
+
+	if err := r.resolveBooks(ctx, q, result); err != nil {
+		return nil, err
 	}
 
 	ids := make([]string, 0, len(q.Items))
@@ -205,7 +210,9 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	if store, ok := q.ProgressStore.(userstore.CatalogProgressRelationStore); ok &&
 		(slices.Contains(types, playableTypeSeries) || slices.Contains(types, playableTypeSeason)) {
 		if progress, progressArgs, ok := store.CatalogProgressRelation(r.pool, q.UserID, q.ProfileID, len(args)+1); ok {
-			return r.resolvePostgresTargets(ctx, append(args, progressArgs...), fileConditions, keysByOrd, progress)
+			targets, err := r.resolvePostgresTargets(ctx, append(args, progressArgs...), fileConditions, keysByOrd, progress)
+			maps.Copy(result, targets)
+			return result, err
 		}
 	}
 

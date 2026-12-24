@@ -14,7 +14,8 @@ import (
 // Switching a format off moves the library memberships of its books from
 // media_item_libraries to book_format_hidden_items; switching it on moves them
 // back. Every catalog list reads media_item_libraries, so the books leave the
-// lists, search and counts at once. Reads by ID apply notHiddenByBookFormatSQL.
+// lists, search and counts at once. Reads by ID apply notHiddenByBookFormatSQL,
+// through ApplyItemAccess.
 // No file, item or progress row changes, and no file is read. A database
 // trigger diverts memberships that a scan in progress still inserts.
 
@@ -109,14 +110,34 @@ func ApplyBookFormatsTx(ctx context.Context, tx pgx.Tx, folderID int) error {
 }
 
 // notHiddenByBookFormatSQL is false for an item that every library holding it
-// hides because its format is switched off. A viewer with library limits needs
-// no such check, since those already demand a visible membership; for everyone
-// else a read by ID would otherwise still open the book.
+// hides because its format is switched off, and for a book whose editions are
+// all hidden so. A viewer with library limits needs no such check, since those
+// already demand a visible membership; for everyone else a read by ID would
+// otherwise still open the book.
 func notHiddenByBookFormatSQL(contentIDExpr string) string {
+	return itemShownByFormatSQL(contentIDExpr) + " AND " + bookShownByFormatSQL(contentIDExpr)
+}
+
+// itemShownByFormatSQL is notHiddenByBookFormatSQL for an item that is not a
+// book: an edition has hidden memberships of its own.
+func itemShownByFormatSQL(contentIDExpr string) string {
 	return `NOT EXISTS (
 		SELECT 1 FROM book_format_hidden_items hidden
 		WHERE hidden.content_id = ` + contentIDExpr + `
 		  AND NOT EXISTS (SELECT 1 FROM media_item_libraries shown WHERE shown.content_id = hidden.content_id)
+	)`
+}
+
+// bookShownByFormatSQL is notHiddenByBookFormatSQL for a book, and true for any
+// other item. It starts from the hidden editions, of which most servers have
+// none.
+func bookShownByFormatSQL(contentIDExpr string) string {
+	return `NOT EXISTS (
+		SELECT 1 FROM book_editions be
+		JOIN book_format_hidden_items hidden_edition ON hidden_edition.content_id = be.edition_content_id
+		WHERE be.work_content_id = ` + contentIDExpr + `
+		  AND NOT EXISTS (SELECT 1 FROM book_editions other
+			WHERE other.work_content_id = be.work_content_id AND ` + itemShownByFormatSQL("other.edition_content_id") + `)
 	)`
 }
 

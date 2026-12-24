@@ -34,6 +34,11 @@ func (d *ItemDetail) HideFileIdentity() {
 	sidecars := sidecarPositions(d.Versions)
 	HideFileIdentity(d.Versions, d.Type)
 	hideVariantFileIdentity(d.PlaybackVariants, d.Type)
+	if d.Book != nil {
+		for _, edition := range d.Book.Editions {
+			HideFileIdentity(edition.Versions, edition.Format)
+		}
+	}
 	d.FolderPaths = nil
 	d.EffectiveSubtitleTrackSignature = relabelSavedSidecarChoice(d.EffectiveSubtitleTrackSignature, d.Versions, sidecars)
 }

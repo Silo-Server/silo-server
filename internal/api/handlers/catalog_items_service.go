@@ -59,8 +59,8 @@ type SeasonView = seasonResponse
 const specialsSeasonTitle = "Specials"
 
 // Browse answers one page of the catalog: the resolver's page enriched
-// into cards, grouped by work when asked.
-func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.CatalogRequest, groupedByWork bool) (CatalogBrowseView, error) {
+// into cards.
+func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.CatalogRequest) (CatalogBrowseView, error) {
 	if h == nil || h.resolver == nil || h.itemsH == nil {
 		return CatalogBrowseView{}, apiError(http.StatusInternalServerError, "internal_error", "Catalog is not configured")
 	}
@@ -80,23 +80,9 @@ func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.C
 		// its behalf must not evict the ones its profiles are paging.
 		req.SearchSessionAccount = apimw.GetUserID(ctx)
 	}
-	if groupedByWork {
-		result, entries, err := h.resolveGroupedCatalogByWork(ctx, req, v.Access)
-		if err != nil {
-			return CatalogBrowseView{}, catalogResolveError(ctx, err, true)
-		}
-		resultItems := groupedCatalogItems(entries)
-		items := h.catalogItemResponses(ctx, v, resultItems, catalogSortMetricField(req, result), playableTargetLibraryIDs(req), v.Access)
-		for i := range items {
-			if i < len(entries) && entries[i].summary != nil {
-				applyWorkSummaryToCatalogItem(&items[i], entries[i].summary)
-			}
-		}
-		return catalogBrowseView(result, items), nil
-	}
 	result, err := h.resolver.Resolve(ctx, req, v.Access)
 	if err != nil {
-		return CatalogBrowseView{}, catalogResolveError(ctx, err, false)
+		return CatalogBrowseView{}, catalogResolveError(ctx, err)
 	}
 	items := h.catalogItemResponses(ctx, v, result.Items, catalogSortMetricField(req, result), playableTargetLibraryIDs(req), v.Access)
 	return catalogBrowseView(result, items), nil
@@ -114,18 +100,16 @@ func (h *CatalogHandler) LetterIndex(ctx context.Context, v ItemViewer, req cata
 	defer cancel()
 	index, err := h.resolver.LetterIndex(ctx, req, v.Access)
 	if err != nil {
-		return catalog.LetterIndex{}, catalogResolveError(ctx, err, false)
+		return catalog.LetterIndex{}, catalogResolveError(ctx, err)
 	}
 	return index, nil
 }
 
-// catalogResolveError keeps grouped and ordinary catalog resolution on the
-// same error contract. A grouped search still runs through the bounded
-// PostgreSQL path and must report search_timeout rather than hiding a
-// deadline behind the generic 500. Superseded live queries cancel their
-// request context: there is no client left, so the error passes through
-// untouched and the caller writes nothing.
-func catalogResolveError(ctx context.Context, err error, groupedByWork bool) error {
+// catalogResolveError maps a failed catalog read to the API's error. A search
+// past its deadline reports search_timeout rather than the generic 500.
+// Superseded live queries cancel their request context: there is no client
+// left, so the error passes through untouched and the caller writes nothing.
+func catalogResolveError(ctx context.Context, err error) error {
 	if errors.Is(err, catalog.ErrSearchWindowUnsupported) {
 		return apiError(http.StatusNotImplemented, "search_window_unsupported", "The configured search index result window is unsupported")
 	}
@@ -152,7 +136,7 @@ func catalogResolveError(ctx context.Context, err error, groupedByWork bool) err
 		slog.WarnContext(ctx, "catalog: search deadline exceeded", "component", "api")
 		return apiError(http.StatusGatewayTimeout, "search_timeout", "Search took too long and was stopped")
 	}
-	slog.ErrorContext(ctx, "catalog: resolve failed", "component", "api", "grouped_by_work", groupedByWork, "err_msg", err.Error())
+	slog.ErrorContext(ctx, "catalog: resolve failed", "component", "api", "err_msg", err.Error())
 	return apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve catalog")
 }
 
@@ -248,20 +232,20 @@ func (h *CatalogHandler) AudiobookGroups(ctx context.Context, v ItemViewer, quer
 	}
 	if query.CursorPaging {
 		if h.itemsH.storeProvider == nil {
-			return AudiobookGroupsView{}, catalogResolveError(ctx, catalog.ErrCatalogStorageUnsupported, false)
+			return AudiobookGroupsView{}, catalogResolveError(ctx, catalog.ErrCatalogStorageUnsupported)
 		}
 		store, err := h.itemsH.storeProvider.ForUser(ctx, v.Access.UserID)
 		if err != nil {
-			return AudiobookGroupsView{}, catalogResolveError(ctx, err, false)
+			return AudiobookGroupsView{}, catalogResolveError(ctx, err)
 		}
 		if !userstore.HasCatalogSQLState(store) {
-			return AudiobookGroupsView{}, catalogResolveError(ctx, catalog.ErrCatalogStorageUnsupported, false)
+			return AudiobookGroupsView{}, catalogResolveError(ctx, catalog.ErrCatalogStorageUnsupported)
 		}
 	}
 	result, err := catalog.ListAudiobookGroups(ctx, h.itemsH.browseRepo.Pool(), query, v.Access)
 	if err != nil {
 		if query.CursorPaging {
-			return AudiobookGroupsView{}, catalogResolveError(ctx, err, false)
+			return AudiobookGroupsView{}, catalogResolveError(ctx, err)
 		}
 		return AudiobookGroupsView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to list audiobook groups")
 	}
@@ -689,7 +673,7 @@ func (h *CatalogHandler) SearchContinuationCapabilities(ctx context.Context) (ca
 	}
 	result, err := h.resolver.SearchContinuationCapabilities(ctx)
 	if err != nil {
-		return result, catalogResolveError(ctx, err, false)
+		return result, catalogResolveError(ctx, err)
 	}
 	return result, nil
 }

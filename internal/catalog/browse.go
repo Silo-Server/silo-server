@@ -47,8 +47,9 @@ type BrowseFilters struct {
 	LibraryID          int      // filter by specific library
 	LibraryIDs         []int    // accessible library IDs (nil = all)
 	DisabledLibraryIDs []int    // libraries whose membership globally hides an item
-	// MaturityLimits mirrors AccessFilter.MaturityLimits.
+	// MaturityLimits and ExcludedMediaTypes mirror AccessFilter's.
 	access.MaturityLimits
+	ExcludedMediaTypes []string
 	YearMin            int      // minimum year (inclusive)
 	YearMax            int      // maximum year (inclusive)
 	ContentRating      []string // comma-separated content ratings (e.g., PG-13, TV-MA)
@@ -496,15 +497,16 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	argIdx := 1
 
 	// Type filter (supports comma-separated multi-type, e.g. "movie,series").
+	var browseTypes []string
 	if filters.Type != "" {
-		types := splitTypes(filters.Type)
-		if len(types) == 1 {
+		browseTypes = splitTypes(filters.Type)
+		if len(browseTypes) == 1 {
 			conditions = append(conditions, fmt.Sprintf("mi.type = $%d", argIdx))
-			args = append(args, types[0])
+			args = append(args, browseTypes[0])
 			argIdx++
 		} else {
 			conditions = append(conditions, fmt.Sprintf("mi.type = ANY($%d)", argIdx))
-			args = append(args, types)
+			args = append(args, browseTypes)
 			argIdx++
 		}
 	}
@@ -610,7 +612,8 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 			conditions = append(conditions, fmt.Sprintf("mil.media_folder_id = ANY($%d)", argIdx))
 		} else {
 			allowedArgIdx = argIdx
-			conditions = append(conditions, libraryAccessConditions("mi.content_id", allowedArgIdx, 0)...)
+			conditions = append(conditions, fmt.Sprintf(
+				"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = ANY($%d))", allowedArgIdx))
 		}
 		args = append(args, scopeLibraryIDs)
 		argIdx++
@@ -621,16 +624,16 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	if !needsLibJoin && allowedArgIdx == 0 {
 		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
 	}
-	if len(filters.DisabledLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(
-			"NOT EXISTS (SELECT 1 FROM media_item_libraries mil_scope_out WHERE mil_scope_out.content_id = mi.content_id AND mil_scope_out.media_folder_id = ANY($%d))",
-			argIdx,
-		))
-		args = append(args, filters.DisabledLibraryIDs)
-		argIdx++
+	// The conditions above keep the item itself to these libraries; a book also
+	// needs an edition the viewer may see in one of them.
+	viewer := AccessFilter{
+		AllowedLibraryIDs: scopeLibraryIDs, DisabledLibraryIDs: filters.DisabledLibraryIDs,
+		MaturityLimits: filters.MaturityLimits, ExcludedMediaTypes: filters.ExcludedMediaTypes,
 	}
-
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
+	if filters.LibraryID > 0 {
+		viewer.AllowedLibraryIDs = []int{filters.LibraryID}
+	}
+	ApplyItemAccess("mi", ItemRead{InLibrary: true, OnePerBook: true, ByKey: filters.namesItems(), Types: browseTypes}, viewer, &conditions, &args, &argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone catalog items.
@@ -736,6 +739,12 @@ func (f *BrowseFilters) RestrictToLibraryCollection(collectionID string) {
 	f.contentSourceArgs = []any{collectionID}
 }
 
+// namesItems reports whether the filters start from a list of items, such as a
+// collection's, a history's or a person's, rather than from a library.
+func (f BrowseFilters) namesItems() bool {
+	return f.ContentIDs != nil || f.contentSourceSQL != "" || f.PersonID > 0
+}
+
 func appendBrowseContentSource(filters BrowseFilters, conditions *[]string, args *[]any, argIdx *int) {
 	if filters.contentSourceSQL == "" {
 		return
@@ -753,14 +762,34 @@ func filterWhereClause(filters BrowseFilters) (fromClause, whereClause string, a
 	return filterWhereClauseForSource(filters, "media_items mi", "")
 }
 
+// facetViewer is the viewer's access in the libraries whose items
+// filterWhereClauseForSource keeps to.
+func (f BrowseFilters) facetViewer() AccessFilter {
+	viewer := AccessFilter{
+		AllowedLibraryIDs: f.LibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs,
+		MaturityLimits: f.MaturityLimits, ExcludedMediaTypes: f.ExcludedMediaTypes,
+	}
+	if f.LibraryID > 0 {
+		viewer.AllowedLibraryIDs = []int{f.LibraryID}
+	}
+	return viewer
+}
+
+// returnsBooks reports whether books can be among the items that a facet reads.
+func (f BrowseFilters) returnsBooks(mediaScope string) bool {
+	types := splitTypes(f.Type)
+	return !isEpisodeCatalogScope(mediaScope) && rowsJudgedAmong(types, f.facetViewer().withoutAbsentBooks(types)) != everyRow
+}
+
 func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, mediaScope string) (fromClause, whereClause string, args []any, earlyEmpty bool) {
 	var conditions []string
 	argIdx := 1
 	libraryContentExpr := catalogLibraryContentExprForScope(mediaScope, "mi")
 	membershipTable, membershipKey := catalogLibraryMembershipTableAndKeyForScope(mediaScope)
 
+	var types []string
 	if filters.Type != "" {
-		types := splitTypes(filters.Type)
+		types = splitTypes(filters.Type)
 		if len(types) == 1 {
 			conditions = append(conditions, fmt.Sprintf("mi.type = $%d", argIdx))
 			args = append(args, types[0])
@@ -833,19 +862,19 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 			libraryContentExpr,
 		))
 	}
-	if len(filters.DisabledLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(
-			"NOT EXISTS (SELECT 1 FROM %s mil_scope_out WHERE mil_scope_out.%s = %s AND mil_scope_out.media_folder_id = ANY($%d))",
-			membershipTable,
-			membershipKey,
-			libraryContentExpr,
-			argIdx,
-		))
-		args = append(args, filters.DisabledLibraryIDs)
-		argIdx++
-	}
 
 	if isEpisodeCatalogScope(mediaScope) {
+		if len(filters.DisabledLibraryIDs) > 0 {
+			conditions = append(conditions, fmt.Sprintf(
+				"NOT EXISTS (SELECT 1 FROM %s mil_scope_out WHERE mil_scope_out.%s = %s AND mil_scope_out.media_folder_id = ANY($%d))",
+				membershipTable,
+				membershipKey,
+				libraryContentExpr,
+				argIdx,
+			))
+			args = append(args, filters.DisabledLibraryIDs)
+			argIdx++
+		}
 		parentAccess := AccessFilter{DisabledLibraryIDs: filters.DisabledLibraryIDs}
 		if filters.LibraryIDs != nil {
 			parentAccess.AllowedLibraryIDs = filters.LibraryIDs
@@ -855,7 +884,9 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		appendEpisodeParentLibraryAccessByEpisodeID(libraryContentExpr, parentAccess, &conditions, &args, &argIdx)
 		applyEpisodeRelationAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
 	} else {
-		applyAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
+		// The conditions above keep the item itself to these libraries; a book
+		// also needs an edition the viewer may see in one of them.
+		ApplyItemAccess("mi", ItemRead{InLibrary: true, OnePerBook: true, ByKey: filters.namesItems(), Types: types}, filters.facetViewer(), &conditions, &args, &argIdx)
 	}
 
 	fromClause = baseRelation
@@ -1257,7 +1288,7 @@ func listDistinctAudiobookSeriesWithSource(
 		) names
 		ORDER BY LOWER(name) ASC
 		LIMIT %d
-	`, fromClause, bookSeriesTableForMediaScope(mediaScope), browseFilterPrefix(whereClause), catalogFacetMaxValues)
+	`, fromClause, bookSeriesSQL(mediaScope, filters.returnsBooks(mediaScope)), browseFilterPrefix(whereClause), catalogFacetMaxValues)
 	return queryDistinctStrings(ctx, pool, query, args)
 }
 
@@ -1338,15 +1369,8 @@ func searchDistinctAudiobookSeriesWithSource(
 		) names
 		ORDER BY LOWER(name), name
 		LIMIT %d
-	`, fromClause, bookSeriesTableForMediaScope(mediaScope), browseFilterPrefix(whereClause), patternIdx, limit+1)
+	`, fromClause, bookSeriesSQL(mediaScope, filters.returnsBooks(mediaScope)), browseFilterPrefix(whereClause), patternIdx, limit+1)
 	return searchFacetValues(ctx, pool, query, args, limit)
-}
-
-func bookSeriesTableForMediaScope(mediaScope string) string {
-	if mediaScope == "ebook" {
-		return "ebook_series"
-	}
-	return "audiobook_series"
 }
 
 func listDistinctJSONBLanguageWithSource(
@@ -1371,18 +1395,29 @@ func listDistinctJSONBLanguageWithSource(
 	// (audit 2026-05-01 §2.5b).
 	arrayColumn := generatedLanguageColumnFor(column)
 	if arrayColumn != "" {
-		query := fmt.Sprintf(`
+		languagesOf := func(fileJoins string) string {
+			return fmt.Sprintf(`
 			SELECT DISTINCT lang AS value
 			FROM %s
-			JOIN media_files mf ON %s
+			%s
 			CROSS JOIN LATERAL UNNEST(mf.%s) AS lang
 			%s
 			  AND mf.missing_since IS NULL%s
 			  AND lang IS NOT NULL
-			  AND lang <> ''
+			  AND lang <> ''`, fromClause, fileJoins, arrayColumn, browseFilterPrefix(whereClause), fileAccess)
+		}
+		query := languagesOf("JOIN media_files mf ON " + mediaFileJoin)
+		if column == "audio_tracks" && filters.returnsBooks(mediaScope) {
+			// A book has the languages of its editions' files.
+			argIdx := len(args) + 1
+			viewer := filters.facetViewer().inFormatOf(splitTypes(filters.Type))
+			query += "\n\t\t\tUNION" + languagesOf("JOIN ("+editionsSQL(viewer, &args, &argIdx)+
+				") le ON le.work_content_id = mi.content_id JOIN media_files mf ON mf.content_id = le.edition_content_id")
+		}
+		query += fmt.Sprintf(`
 			ORDER BY value ASC
 			LIMIT %d
-		`, fromClause, mediaFileJoin, arrayColumn, browseFilterPrefix(whereClause), fileAccess, catalogFacetMaxValues)
+		`, catalogFacetMaxValues)
 		return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 			return queryDistinctStrings(ctx, pool, query, args)
 		})

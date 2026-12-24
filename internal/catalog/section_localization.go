@@ -13,8 +13,11 @@ import (
 // clones in input order, because section items can come from a
 // process-global cache and must never carry one profile's text, plus the
 // language each card's description is still missing (the detail document's
-// pending_translation_language rule), keyed by content ID.
+// pending_translation_language rule), keyed by content ID. Books are as
+// ShowBooksTo shows them, their covers too. A lookup that fails is logged and
+// leaves its cards untranslated, for the reason LocalizeItemModels gives.
 func (s *DetailService) LocalizeSectionItems(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, map[string]string, error) {
+	items = s.ShowBooksTo(ctx, items, filter)
 	localized := make([]*models.MediaItem, len(items))
 	pending := make(map[string]string)
 	var media []*models.MediaItem
@@ -34,7 +37,7 @@ func (s *DetailService) LocalizeSectionItems(ctx context.Context, items []*model
 	if len(media) > 0 && s.itemLocRepo != nil {
 		targets, locs, err := s.loadItemLocalizations(ctx, media, filter)
 		if err != nil {
-			return localized, pending, err
+			logUntranslated(ctx, "section items", err)
 		}
 		for i, item := range items {
 			if item == nil || item.Type == recentTVTypeEpisode {
@@ -51,11 +54,13 @@ func (s *DetailService) LocalizeSectionItems(ctx context.Context, items []*model
 	if len(episodeIDs) > 0 && s.episodeRepo != nil && s.episodeLocRepo != nil {
 		episodes, err := s.episodeRepo.GetByIDs(ctx, episodeIDs)
 		if err != nil {
-			return localized, pending, err
+			logUntranslated(ctx, "section episodes", err)
+			return localized, pending, nil
 		}
 		localizedEpisodes, err := s.LocalizeEpisodeModels(ctx, episodes, filter)
 		if err != nil {
-			return localized, pending, err
+			logUntranslated(ctx, "section episodes", err)
+			return localized, pending, nil
 		}
 		byID := make(map[string]*models.Episode, len(localizedEpisodes))
 		for _, episode := range localizedEpisodes {

@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -205,23 +204,7 @@ func checkAudiobookGroups(t *testing.T, f audiobookGroupsFixture, precomputed bo
 		if want := precomputed && viewSees; served != want {
 			t.Fatalf("view answered %v, want %v", served, want)
 		}
-		result := f.list(t, q, filter)
-		if served {
-			// A viewer with a long progress history has the page's books
-			// looked up one by one; the answer must not change.
-			plan, err := buildAudiobookGroupStatsSQL(q, filter, audiobookGroupsPageCap, true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			probed, err := runAudiobookGroupsPlan(t.Context(), f.pool, q, plan)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(probed, result) {
-				t.Fatalf("progress looked up per book gave %+v, want %+v", probed, result)
-			}
-		}
-		return result
+		return f.list(t, q, filter)
 	}
 
 	t.Run("count-sorted cursor pages", func(t *testing.T) {

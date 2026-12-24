@@ -22,7 +22,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/lang"
-	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
@@ -962,12 +961,10 @@ func (r *ItemRepository) buildGetByIDsWithAccessSQL(contentIDs []string, access 
 }
 
 // itemAccessConditions are the predicates over media_items mi that decide
-// whether the viewer may see an item addressed by ID: library access, the
-// maturity limits, and excluded media types.
+// whether the viewer may see an item addressed by ID (ApplyItemAccess).
 func itemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
 	var conditions []string
-	appendLibraryAccessConditions("mi.content_id", access, &conditions, args, argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: access.MaturityLimits, ExcludedMediaTypes: access.ExcludedMediaTypes}, &conditions, args, argIdx)
+	ApplyItemAccess("mi", ItemRead{ByKey: true}, access, &conditions, args, argIdx)
 	return conditions
 }
 
@@ -976,10 +973,8 @@ func itemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []strin
 // library, so an item held only by the scanner's file removal grace is left
 // out (see InSomeLibraryWhere).
 func listedItemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
-	conditions := itemAccessConditions(access, args, argIdx)
-	if access.AllowedLibraryIDs == nil && len(access.DisabledLibraryIDs) == 0 {
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
-	}
+	var conditions []string
+	ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, OnePerBook: true}, access, &conditions, args, argIdx)
 	return conditions
 }
 
@@ -1565,7 +1560,7 @@ func (r *ItemRepository) searchWithFuzzyFallback(
 		fuzzySQL, _, fuzzyArgs := r.buildFuzzySearchFromParsed(parsed, itemTypes, fuzzyCandidatePool+1, 0, filter, false, contentIDsFromMediaItems(ftsBlock), minSimilarity)
 		if fuzzySQL != "" {
 			var err error
-			fuzzyBlock, fuzzyTruncated, err = r.execFuzzyBlock(ctx, searchTextFromParsed(parsed), fuzzySQL, fuzzyArgs, fuzzyLimit, len(ftsBlock) > 0)
+			fuzzyBlock, fuzzyTruncated, err = r.execFuzzyBlock(ctx, searchTextFromParsed(parsed), filter, fuzzySQL, fuzzyArgs, fuzzyLimit, len(ftsBlock) > 0)
 			if err != nil {
 				return nil, 0, false, includeTotal, err
 			}
@@ -1633,7 +1628,7 @@ func searchBlockHasExactTitle(items []*models.MediaItem, normalizedTitle string)
 // ordinary typos outright). The query was built with LIMIT fuzzyCandidatePool+1;
 // the extra row only signals truncation. The admitted candidates are trimmed to
 // fuzzyLimit. exactHits reports whether the FTS block found any results.
-func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL string, args []any, fuzzyLimit int, exactHits bool) ([]*models.MediaItem, bool, error) {
+func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText string, filter AccessFilter, dataSQL string, args []any, fuzzyLimit int, exactHits bool) ([]*models.MediaItem, bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, false, fmt.Errorf("beginning fuzzy search tx: %w", err)
@@ -1651,7 +1646,7 @@ func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL
 	if err != nil {
 		return nil, false, err
 	}
-	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchText, block)
+	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchText, block, filter)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1678,11 +1673,13 @@ func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL
 // order nor extra words lower. Similarity alone ranked "Harbor" and three
 // other short aliases above "Tales from the Lantern Keeper's Distant Northern
 // Harbor" for "lantrn harbor".
-func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText string, items []*models.MediaItem) (map[string][]string, error) {
+func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText string, items []*models.MediaItem, filter AccessFilter) (map[string][]string, error) {
 	contentIDs := contentIDsFromMediaItems(items)
 	if len(contentIDs) == 0 {
 		return nil, nil
 	}
+	args := []any{contentIDs, fuzzyCandidateText(searchText), fuzzyRerankAliasesPerOrder}
+	argIdx := len(args) + 1
 	rows, err := q.Query(ctx, `
 		WITH matched AS (
 			SELECT
@@ -1699,17 +1696,26 @@ func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText str
 					PARTITION BY mia.content_id
 					ORDER BY coverage.score DESC, mia.normalized_title ASC
 				) AS coverage_rank
-			FROM media_item_aliases mia
+			FROM (
+				SELECT content_id, normalized_title FROM media_item_aliases WHERE content_id = ANY($1)
+				UNION
+				-- A book is found by the titles of its editions too, those the viewer
+				-- may see.
+				SELECT be.work_content_id, edition.title_normalized
+				FROM book_editions be
+				JOIN media_items edition ON edition.content_id = be.edition_content_id
+				WHERE be.work_content_id = ANY($1)
+				  AND `+editionConditions(filter, true, &args, &argIdx)+`
+			) mia
 			CROSS JOIN LATERAL (
 				SELECT sum(strict_word_similarity(word, mia.normalized_title)) AS score
 				FROM unnest(string_to_array($2, ' ')) AS word
 			) coverage
-			WHERE mia.content_id = ANY($1)
-			  AND $2 <<% mia.normalized_title
+			WHERE $2 <<% mia.normalized_title
 		)
 		SELECT content_id, normalized_title
 		FROM matched
-		WHERE similarity_rank <= $3 OR coverage_rank <= $3`, contentIDs, fuzzyCandidateText(searchText), fuzzyRerankAliasesPerOrder)
+		WHERE similarity_rank <= $3 OR coverage_rank <= $3`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("loading bounded fuzzy aliases: %w", err)
 	}
@@ -2327,14 +2333,16 @@ func (r *ItemRepository) buildSearchSQLFromParsed(parsed parsedSearchQuery, item
 func appendSearchScopeFilters(itemTypes []string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) (fromClause string) {
 	fromClause = "media_items mi"
 
+	var typed []string // the types the condition below keeps to
 	if len(itemTypes) > 0 {
 		placeholders := make([]string, 0, len(itemTypes))
 		for _, itemType := range itemTypes {
 			if strings.TrimSpace(itemType) == "" {
 				continue
 			}
+			typed = append(typed, strings.ToLower(strings.TrimSpace(itemType)))
 			placeholders = append(placeholders, fmt.Sprintf("$%d", *argIdx))
-			*args = append(*args, strings.ToLower(strings.TrimSpace(itemType)))
+			*args = append(*args, typed[len(typed)-1])
 			*argIdx++
 		}
 		if len(placeholders) > 0 {
@@ -2342,16 +2350,7 @@ func appendSearchScopeFilters(itemTypes []string, filter AccessFilter, condition
 		}
 	}
 
-	// Library allow/deny via the shared leak-safe helper: an item linked to both a
-	// passing and a disabled library must not slip through. The old JOIN +
-	// NOT(mil.media_folder_id = ANY(...)) form let the passing membership row
-	// satisfy the deny check (audit 2026-05-01 §3.3), so both the FTS search and
-	// the fuzzy fallback that share this helper used it. The helper emits
-	// independent EXISTS/NOT EXISTS subqueries keyed on mi.content_id and needs
-	// no JOIN, and as a listing it leaves out an item in no library.
-	appendListedLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
-
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, OnePerBook: true, Types: typed}, filter, conditions, args, argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone search results.
@@ -2460,6 +2459,22 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 	// prefers a Harry Potter title over "Miss Potter"). The whole-title score
 	// remains the deterministic first tie-break. Both signals are computed only
 	// over the indexed candidate set, never the full catalog.
+	//
+	// The title of an edition is one more candidate for its book.
+	editionCandidates := ""
+	if searchesEditionTitles(compactNonEmptyStrings(itemTypes), filter) {
+		editionCandidates = `
+			UNION ALL
+			SELECT
+				be.work_content_id,
+				0.65 * similarity($2, edition.title_normalized)
+					+ 0.35 * strict_word_similarity($2, edition.title_normalized),
+				similarity(public.normalize_search_text($1), edition.title_normalized)
+			FROM media_items edition
+			JOIN book_editions be ON be.edition_content_id = edition.content_id
+			WHERE $2 <<% edition.title_normalized
+			  AND ` + editionConditions(filter, true, &args, &argIdx)
+	}
 	scoredCTE := fmt.Sprintf(`
 		WITH alias_candidates AS MATERIALIZED (
 			SELECT
@@ -2482,7 +2497,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			WHERE $2 <<%% mi.title_normalized
 			UNION ALL
 			SELECT content_id, fuzzy_rank, fuzzy_full_rank
-			FROM alias_candidates
+			FROM alias_candidates%s
 		), candidate_scores AS (
 			SELECT content_id, MAX(fuzzy_rank) AS fuzzy_rank, MAX(fuzzy_full_rank) AS fuzzy_full_rank
 			FROM candidates
@@ -2496,7 +2511,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			JOIN candidate_scores cs ON cs.content_id = mi.content_id
 			%s
 		)
-	`, qualifiedCols, fromClause, whereClause)
+	`, editionCandidates, qualifiedCols, fromClause, whereClause)
 
 	totalColumn := ""
 	if includeTotal {
@@ -2580,10 +2595,7 @@ func (r *ItemRepository) ListUnmatchedByFolderAndPathPrefix(ctx context.Context,
 
 // EnsureAccessible returns ErrItemNotFound when the item falls outside the effective scope.
 //
-// Library restrictions are enforced with the same independent EXISTS /
-// NOT EXISTS predicates as GetByIDsWithAccess (see libraryAccessConditions):
-// an item linked to both a passing and a disabled library must not leak
-// through the passing link.
+// ApplyItemAccess is the rule, as it is for GetByIDsWithAccess.
 func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string, filter AccessFilter) error {
 	// An empty (non-nil) allowlist means "no libraries allowed".
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
@@ -2601,26 +2613,15 @@ func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string,
 	return nil
 }
 
-// appendItemAccessConditions adds what a viewer's access demands of item mi.
-func appendItemAccessConditions(filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	appendLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
-}
-
 // EnsureLoadedAccessible is EnsureAccessible for an item the caller has just
 // read, whose existence needs no second read: a viewer who may see every item
-// costs no query. A book costs one even then, since its library can hide its
-// format.
+// costs no query. A book and an edition cost one even then, since a library can
+// hide their format.
 func (r *ItemRepository) EnsureLoadedAccessible(ctx context.Context, item *models.MediaItem, filter AccessFilter) error {
-	book := item.Type == librarykind.FormatAudiobook || item.Type == librarykind.FormatEbook
-	if filter.seesEveryLibrary() && !book {
-		var conditions []string
-		var args []any
-		argIdx := 1
-		applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
-		if len(conditions) == 0 {
-			return nil
-		}
+	hideable := item.Type == bookItemType || slices.Contains(editionItemTypes, item.Type)
+	limited := filter.Active() || len(filter.ExcludedMediaTypes) > 0 || !filter.seesEveryLibrary()
+	if !hideable && !limited {
+		return nil
 	}
 	return r.EnsureAccessible(ctx, item.ContentID, filter)
 }
@@ -2634,15 +2635,14 @@ func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []
 	args = append(args, contentID)
 	argIdx++
 
-	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{ByKey: true}, filter, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT 1 FROM media_items mi WHERE %s LIMIT 1", strings.Join(conditions, " AND ")), args
 }
 
 // EnsureAccessibleIDs is the batch form of EnsureAccessible: it returns the set
 // of content IDs from the input that the viewer may access, applying the exact
-// same predicates (per-item library allow/deny via EXISTS / NOT EXISTS, max
-// content rating, excluded media types). IDs absent from the returned map are
+// same predicates (ApplyItemAccess). IDs absent from the returned map are
 // not accessible (mirrors EnsureAccessible returning ErrItemNotFound). Used by
 // GetItemDetailsByIDs to avoid a per-item EnsureAccessible fan-out.
 func (r *ItemRepository) EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]bool, error) {
@@ -2695,12 +2695,7 @@ func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, liste
 	args = append(args, contentIDs)
 	argIdx++
 
-	if listed {
-		appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	} else {
-		appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	}
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: listed, ByKey: true, OnePerBook: listed}, filter, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT mi.content_id FROM media_items mi WHERE %s", strings.Join(conditions, " AND ")), args
 }
@@ -2748,6 +2743,35 @@ func (r *ItemRepository) GetItemsInLibrary(ctx context.Context, contentIDs []str
 	}
 
 	return result, nil
+}
+
+// booksShownInLibrary returns which of the books the viewer sees in the library:
+// those with an edition there that they may see.
+func (r *ItemRepository) booksShownInLibrary(ctx context.Context, bookIDs []string, libraryID int, filter AccessFilter) (map[string]bool, error) {
+	if len(bookIDs) == 0 {
+		return nil, nil
+	}
+	conditions := []string{
+		"mi.content_id = ANY($1)", "mi.type = '" + bookItemType + "'",
+		"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $2)",
+	}
+	args := []any{bookIDs, libraryID}
+	argIdx := 3
+	read, viewer := ItemRead{ByKey: true, Types: []string{bookItemType}}.inLibrary(libraryID, filter)
+	ApplyItemAccess("mi", read, viewer, &conditions, &args, &argIdx)
+	rows, err := r.pool.Query(ctx, "SELECT mi.content_id FROM media_items mi WHERE "+strings.Join(conditions, " AND "), args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading the books a library shows: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading the books a library shows: %w", err)
+	}
+	shown := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		shown[id] = true
+	}
+	return shown, nil
 }
 
 // ReplacePeople replaces all item_people rows for the given content_id with

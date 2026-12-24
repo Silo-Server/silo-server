@@ -138,18 +138,10 @@ type expiringImageResolver interface {
 	ResolveImageURLsWithExpiry(ctx context.Context, paths []string, variant string) map[string]ResolvedImageURL
 }
 
-type WorkSummaryProvider interface {
-	GetSummaryForContentID(ctx context.Context, contentID string, filter AccessFilter) (*WorkSummary, error)
-}
-
 // LiteraryWorkLinker links an audiobook or ebook to its book and refreshes the
 // book. *bookworks.Service implements it.
 type LiteraryWorkLinker interface {
 	EnsureWork(ctx context.Context, editionContentID string) (string, error)
-}
-
-type WorkSummaryBatchProvider interface {
-	ListSummariesForContentIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]*WorkSummary, error)
 }
 
 type WorkSummary struct {
@@ -308,7 +300,7 @@ type ItemDetail struct {
 	LogoPath     string    `json:"-"`
 	UpdatedAt    time.Time `json:"-"`
 
-	// Literary work linkage. Present for linked ebook/audiobook items.
+	// WorkID is the book that an audiobook or ebook is an edition of.
 	WorkID      string              `json:"work_id,omitempty"`
 	WorkTitle   string              `json:"work_title,omitempty"`
 	WorkFormats []WorkFormatSummary `json:"work_formats,omitempty"`
@@ -399,6 +391,9 @@ type ItemDetail struct {
 	EffectiveVersionCodecVideo *string        `json:"effective_version_codec_video,omitempty"`
 	EffectiveVersionEditionKey *string        `json:"effective_version_edition_key,omitempty"`
 	EditionAliases             EditionAliases `json:"-"`
+
+	// Book is set only when Type == "book". Not part of the frozen v1 contract.
+	Book *BookDetailExtension `json:"-"`
 
 	// Audiobook-specific detail. Present only when Type == "audiobook".
 	Audiobook *AudiobookDetailExtension `json:"audiobook,omitempty"`
@@ -941,7 +936,6 @@ type DetailService struct {
 	groupClaimRepo    *GroupClaimRepository
 	imageResolver     ImageResolver
 	userStoreProvider userstore.UserStoreProvider
-	workSummary       WorkSummaryProvider
 	workLinker        LiteraryWorkLinker
 	originalLangFn    func(context.Context, string) string
 	probeEnsurer      PlaybackProbeEnsurer
@@ -987,12 +981,6 @@ func (s *DetailService) SetImageResolver(resolver ImageResolver) {
 // SetUserStoreProvider wires in optional per-user preference lookups.
 func (s *DetailService) SetUserStoreProvider(provider userstore.UserStoreProvider) {
 	s.userStoreProvider = provider
-}
-
-func (s *DetailService) SetWorkSummaryProvider(provider WorkSummaryProvider) {
-	if s != nil {
-		s.workSummary = provider
-	}
 }
 
 func (s *DetailService) SetLiteraryWorkLinker(linker LiteraryWorkLinker) {
@@ -1298,7 +1286,9 @@ func (s *DetailService) PendingTranslationLanguageChecked(ctx context.Context, i
 // yields an identical result to the per-item method.
 func pendingTranslationLanguageWith(item *models.MediaItem, language string, loc *models.MediaItemLocalization) string {
 	language = lang.TranslationTag(language)
-	if item == nil || strings.TrimSpace(item.Overview) == "" || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) {
+	// A translation is stored for the item, and the text of a book that shows
+	// another edition's (TextFrom) is not the item's.
+	if item == nil || item.TextFrom != "" || strings.TrimSpace(item.Overview) == "" || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) {
 		return ""
 	}
 	if loc != nil && loc.Overview != "" && overviewApplies(item.LockedFields, loc.OverviewSource) {
@@ -1456,6 +1446,31 @@ func (s *DetailService) validatePresentationItemAccess(ctx context.Context, filt
 	return ErrItemNotFound
 }
 
+// presentedItems reports which of items the presentation library holds, all of
+// them without one. It holds a book for an edition the viewer may see there.
+func (s *DetailService) presentedItems(ctx context.Context, items []*models.MediaItem, filter AccessFilter) (func(contentID string) bool, error) {
+	if filter.PresentationLibraryID == nil {
+		return func(string) bool { return true }, nil
+	}
+	var books, others []string
+	for _, item := range items {
+		if item.Type == bookItemType && filter.NarrowsCatalog() {
+			books = append(books, item.ContentID)
+		} else {
+			others = append(others, item.ContentID)
+		}
+	}
+	presented, err := s.itemRepo.GetItemsInLibrary(ctx, others, *filter.PresentationLibraryID)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := s.itemRepo.booksShownInLibrary(ctx, books, *filter.PresentationLibraryID, filter)
+	if err != nil {
+		return nil, err
+	}
+	return func(contentID string) bool { return presented[contentID] || shown[contentID] }, nil
+}
+
 // validatePresentationEpisodeAccess accepts the series' library for opted-in
 // native reads, matching the series' episode lists. File access is checked
 // separately; this does not grant access to files in another library.
@@ -1475,11 +1490,16 @@ func (s *DetailService) LocalizeItemModel(ctx context.Context, item *models.Medi
 	if item == nil {
 		return nil, nil
 	}
+	shown, err := s.booksShownTo(ctx, []*models.MediaItem{item}, filter)
+	item = shown[0]
+	if err != nil {
+		return item, err
+	}
 	language, err := s.resolvePresentationLanguage(ctx, filter, item.OriginalLanguage)
 	if err != nil || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) || s.itemLocRepo == nil {
 		return cloneMediaItem(item), err
 	}
-	loc, err := s.itemLocRepo.Get(ctx, item.ContentID, language)
+	loc, err := s.itemLocRepo.Get(ctx, textID(item), language)
 	if err != nil {
 		return cloneMediaItem(item), err
 	}
@@ -1519,11 +1539,12 @@ func (s *DetailService) loadItemLocalizations(
 		if seenByLanguage[target] == nil {
 			seenByLanguage[target] = make(map[string]struct{})
 		}
-		if _, seen := seenByLanguage[target][item.ContentID]; seen {
+		id := textID(item)
+		if _, seen := seenByLanguage[target][id]; seen {
 			continue
 		}
-		seenByLanguage[target][item.ContentID] = struct{}{}
-		idsByLanguage[target] = append(idsByLanguage[target], item.ContentID)
+		seenByLanguage[target][id] = struct{}{}
+		idsByLanguage[target] = append(idsByLanguage[target], id)
 	}
 
 	languages := make([]string, 0, len(idsByLanguage))
@@ -1539,6 +1560,11 @@ func (s *DetailService) loadItemLocalizations(
 		}
 		for contentID, localization := range rows {
 			localizations[contentID] = localization
+		}
+	}
+	for _, item := range items {
+		if item != nil && item.TextFrom != "" {
+			localizations[item.ContentID] = localizations[item.TextFrom]
 		}
 	}
 	return targets, localizations, nil
@@ -1557,19 +1583,23 @@ func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language s
 }
 
 // LocalizeItemModels applies presentation-language localization to a batch of
-// media items with a single lookup. Items without a localization row are
-// returned unchanged; the result preserves input order and length.
+// media items with a single lookup, after ShowBooksTo. Items without a
+// localization row are returned unchanged; the result preserves input order and
+// length. A lookup that fails is logged and leaves the items untranslated: callers
+// answer an error with their own items, which may have the text of an edition the
+// viewer may not see.
 func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
 	}
+	items = s.ShowBooksTo(ctx, items, filter)
 	localized := make([]*models.MediaItem, len(items))
 	for i, item := range items {
 		localized[i] = cloneMediaItem(item)
 	}
 	targets, locs, err := s.loadItemLocalizations(ctx, items, filter)
-	if err != nil || s.itemLocRepo == nil {
-		return localized, err
+	if err != nil {
+		logUntranslated(ctx, "items", err)
 	}
 	for i, item := range items {
 		if item == nil {
@@ -1580,6 +1610,10 @@ func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.
 		}
 	}
 	return localized, nil
+}
+
+func logUntranslated(ctx context.Context, what string, err error) {
+	slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "shown without translation", "component", "catalog", "what", what, "error", err)
 }
 
 func (s *DetailService) LocalizeSeasonModel(ctx context.Context, season *models.Season, filter AccessFilter) (*models.Season, error) {
@@ -1940,10 +1974,18 @@ func (s *DetailService) resolveDetailTarget(ctx context.Context, contentID strin
 		if err := s.itemRepo.EnsureLoadedAccessible(ctx, item, filter); err != nil {
 			return nil, err
 		}
-		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
+		presented, err := s.presentedItems(ctx, []*models.MediaItem{item}, filter)
+		if err != nil {
 			return nil, err
 		}
-		return &detailTarget{item: item}, nil
+		if !presented(contentID) {
+			return nil, ErrItemNotFound
+		}
+		shown, err := s.booksShownTo(ctx, []*models.MediaItem{item}, filter)
+		if err != nil {
+			return nil, err
+		}
+		return &detailTarget{item: shown[0]}, nil
 	case !errors.Is(err, ErrItemNotFound):
 		return nil, err
 	}
@@ -2226,8 +2268,8 @@ type fileVersionBatchFetcher interface {
 // GetItemDetailsByIDs returns full item details for the given content IDs,
 // batching the shared per-item lookups that GetItemDetail otherwise issues
 // one-at-a-time: row load (GetByIDs), access checks (EnsureAccessibleIDs +
-// presentation-library membership), localization, credits, media files, and
-// work summaries. The detail produced for each id matches calling
+// presentation-library membership), localization, credits, media files, and the
+// books of editions. The detail produced for each id matches calling
 // GetItemDetail(id): the same builder (buildMediaItemDetail) assembles it, only
 // fed pre-resolved inputs via itemDetailPrefetch. Any input building block
 // missing a batch form falls back to its inline per-item lookup, so the output
@@ -2256,14 +2298,10 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 	}
 	visibleIDs := make([]string, 0, len(visible))
 	nonSeriesIDs := make([]string, 0, len(visible))
-	var workIDs []string
 	for _, item := range visible {
 		visibleIDs = append(visibleIDs, item.ContentID)
 		if item.Type != "series" {
 			nonSeriesIDs = append(nonSeriesIDs, item.ContentID)
-		}
-		if typeHasLiteraryWork(item.Type) {
-			workIDs = append(workIDs, item.ContentID)
 		}
 	}
 
@@ -2307,16 +2345,9 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 		audioResolvers = s.prefetchAudioResolvers(ctx, visible, filesByID, filter)
 	}
 
-	// Work summaries for the whole page in one query, when the provider supports
-	// batching (ListSummariesForContentIDs is the documented batch equivalent of
-	// GetSummaryForContentID). Only book items can have one.
-	var workSummaries map[string]*WorkSummary
-	batchSummary, haveWorkSummaryBatch := s.workSummary.(WorkSummaryBatchProvider)
-	if haveWorkSummaryBatch && len(workIDs) > 0 {
-		workSummaries, err = batchSummary.ListSummariesForContentIDs(ctx, workIDs, filter)
-		if err != nil {
-			return nil, err
-		}
+	books, err := s.booksOfItems(ctx, visible, filter)
+	if err != nil {
+		return nil, err
 	}
 
 	for _, item := range visible {
@@ -2340,6 +2371,10 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 			skipChapters:         opts.SkipChapters,
 			skipMarkers:          opts.SkipMarkers,
 			skipAudioPreferences: opts.SkipAudioPreferences,
+			skipCredits:          opts.SkipCredits,
+			skipRelatedBooks:     opts.skipRelatedBooks,
+			haveBook:             true,
+			book:                 books[id],
 			audioResolver:        audioResolvers[id],
 			trickplay:            trickplay,
 		}
@@ -2349,10 +2384,6 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 		if item.Type != "series" && haveFileBatch {
 			pf.haveFiles = true
 			pf.files = filesByID[id]
-		}
-		if haveWorkSummaryBatch {
-			pf.haveWorkSummary = true
-			pf.workSummary = workSummaries[id]
 		}
 		sideTables.apply(pf, item)
 		detail, err := s.buildMediaItemDetail(ctx, item, id, filter, pf)
@@ -2387,13 +2418,9 @@ func (s *DetailService) visibleDetailItems(ctx context.Context, contentIDs []str
 	if err != nil {
 		return nil, err
 	}
-	presentationOK := func(string) bool { return true }
-	if filter.PresentationLibraryID != nil {
-		membership, err := s.itemRepo.GetItemsInLibrary(ctx, foundIDs, *filter.PresentationLibraryID)
-		if err != nil {
-			return nil, err
-		}
-		presentationOK = func(id string) bool { return membership[id] }
+	presentationOK, err := s.presentedItems(ctx, items, filter)
+	if err != nil {
+		return nil, err
 	}
 	visible := make([]*models.MediaItem, 0, len(items))
 	for _, item := range items {
@@ -2401,7 +2428,7 @@ func (s *DetailService) visibleDetailItems(ctx context.Context, contentIDs []str
 			visible = append(visible, item)
 		}
 	}
-	return visible, nil
+	return s.booksShownTo(ctx, visible, filter)
 }
 
 // fetchItemVideos returns the item's remote videos in API shape, honoring a
@@ -2534,8 +2561,8 @@ type itemDetailPrefetch struct {
 	crewCredits        []CrewCredit
 	haveFiles          bool
 	files              []*models.MediaFile
-	haveWorkSummary    bool
-	workSummary        *WorkSummary
+	haveBook           bool
+	book               string // the book an edition belongs to
 	haveVideos         bool
 	videos             []models.ItemVideo
 	haveRatingSources  bool
@@ -2551,12 +2578,15 @@ type itemDetailPrefetch struct {
 	skipChapters         bool
 	skipMarkers          bool
 	skipAudioPreferences bool
+	skipCredits          bool
+	skipRelatedBooks     bool
 	// audioResolver, when set, carries the item's audio-preference lookups
 	// already resolved for the page (see prefetchAudioResolvers).
 	audioResolver *audioPrefResolver
 }
 
 func (s *DetailService) buildMediaItemDetail(ctx context.Context, item *models.MediaItem, contentID string, filter AccessFilter, pf *itemDetailPrefetch) (*ItemDetail, error) {
+	base := item
 	var pendingTranslation string
 	if pf != nil && pf.haveLocalization {
 		pendingTranslation = pf.pendingTranslation
@@ -2663,17 +2693,38 @@ func (s *DetailService) buildMediaItemDetail(ctx context.Context, item *models.M
 		detail.Extras = s.fetchItemExtras(ctx, contentID, filter, pf)
 	}
 
+	switch {
+	case item.Type == bookItemType:
+		if err := s.attachBook(ctx, base, item, detail, filter, pf); err != nil {
+			return nil, err
+		}
+	case pf != nil && pf.haveBook:
+		detail.WorkID = pf.book
+	default:
+		books, err := s.booksOfItems(ctx, []*models.MediaItem{item}, filter)
+		if err != nil {
+			return nil, err
+		}
+		detail.WorkID = books[item.ContentID]
+	}
+	var related relatedBooks
+	if slices.Contains(editionItemTypes, item.Type) && (pf == nil || !pf.skipRelatedBooks) {
+		related = s.relatedBooks(ctx, base, detail.WorkID, filter)
+	}
 	if item.Type == detailTypeAudiobook {
-		detail.Audiobook = s.buildAudiobookExtension(ctx, item, detail.Versions, crewCredits, filter)
+		detail.Audiobook = buildAudiobookExtension(item, detail, related)
 	}
 	if item.Type == "ebook" {
-		detail.Ebook = s.buildEbookExtension(ctx, item, crewCredits, filter)
+		detail.Ebook = buildEbookExtension(item, detail, related)
 		// A manga chapter is an ebook item linked to its series; exposing the
 		// linkage lets the reader navigate back/next within the series and
 		// continue-reading cards show the series instead of the chapter.
-		if seriesID, seriesTitle, ok := s.lookupMangaSeriesForChapter(ctx, item.ContentID); ok {
-			detail.SeriesID = seriesID
-			detail.SeriesTitle = seriesTitle
+		// The edition of a book is no chapter.
+		if detail.WorkID == "" {
+			if seriesID, seriesTitle, ok := s.lookupMangaSeriesForChapter(ctx, item.ContentID); ok {
+				detail.SeriesID = seriesID
+				detail.SeriesTitle = seriesTitle
+			}
 		}
 	}
 	if item.Type == "manga" {
@@ -2682,12 +2733,6 @@ func (s *DetailService) buildMediaItemDetail(ctx context.Context, item *models.M
 
 	if item.Type == "series" && (pf == nil || !pf.skipFolderPaths) {
 		detail.FolderPaths = s.seriesFolderPaths(ctx, item, contentID)
-	}
-
-	if pf != nil && pf.haveWorkSummary {
-		applyWorkSummaryValue(detail, pf.workSummary)
-	} else {
-		applyWorkSummary(ctx, detail, s.workSummary, filter)
 	}
 	return detail, nil
 }
@@ -2741,40 +2786,6 @@ func (s *DetailService) claimedSeriesFolderPaths(ctx context.Context, contentID 
 		paths[i] = root.CanonicalRootPath
 	}
 	return paths
-}
-
-// typeHasLiteraryWork reports whether items of itemType can belong to a
-// literary work. A work links an item under its own type, and the
-// literary_work_items format_type CHECK admits only these.
-func typeHasLiteraryWork(itemType string) bool {
-	switch itemType {
-	case detailTypeAudiobook, "ebook", "comic", "manga":
-		return true
-	}
-	return false
-}
-
-func applyWorkSummary(ctx context.Context, detail *ItemDetail, provider WorkSummaryProvider, filter AccessFilter) {
-	if detail == nil || provider == nil || detail.ContentID == "" || !typeHasLiteraryWork(detail.Type) {
-		return
-	}
-	summary, err := provider.GetSummaryForContentID(ctx, detail.ContentID, filter)
-	if err != nil {
-		return
-	}
-	applyWorkSummaryValue(detail, summary)
-}
-
-// applyWorkSummaryValue copies a resolved work summary onto the detail. Shared by
-// the per-item (applyWorkSummary) and batched (GetItemDetailsByIDs) paths so a
-// summary fetched in bulk applies identically. A nil summary is a no-op.
-func applyWorkSummaryValue(detail *ItemDetail, summary *WorkSummary) {
-	if detail == nil || summary == nil {
-		return
-	}
-	detail.WorkID = summary.WorkID
-	detail.WorkTitle = summary.Title
-	detail.WorkFormats = summary.Formats
 }
 
 // personCredits converts ItemPerson slice to PersonCredit slice with presigned URLs.
@@ -2879,88 +2890,36 @@ func splitCastCrew(credits []PersonCredit) ([]CastCredit, []CrewCredit) {
 	return cast, crew
 }
 
-func (s *DetailService) buildAudiobookExtension(
-	ctx context.Context,
-	item *models.MediaItem,
-	versions []FileVersion,
-	crew []CrewCredit,
-	filter AccessFilter,
-) *AudiobookDetailExtension {
-	if item == nil {
-		return nil
-	}
-	totalDuration := 0
-	for _, version := range versions {
-		if version.Duration > 0 {
-			totalDuration += version.Duration
-		}
-	}
-
-	// The four related-content lookups are independent read-only queries;
-	// run them concurrently so detail latency is the slowest one, not their sum.
-	var (
-		series       *AudiobookSeriesGroup
-		otherNarr    []AudiobookNarration
-		alsoByAuthor []AudiobookRelatedItem
-		similar      []AudiobookRelatedItem
-		wg           sync.WaitGroup
-	)
-	wg.Add(4)
-	go func() { defer wg.Done(); series = s.fetchAudiobookSeries(ctx, item.ContentID, filter) }()
-	go func() { defer wg.Done(); otherNarr = s.fetchAudiobookOtherNarrations(ctx, item.ContentID, filter) }()
-	go func() { defer wg.Done(); alsoByAuthor = s.fetchAudiobookAlsoByAuthor(ctx, item.ContentID, filter) }()
-	go func() { defer wg.Done(); similar = s.fetchAudiobookSimilarByGenres(ctx, item.ContentID, filter) }()
-	wg.Wait()
-	s.applyRelatedBookStates(ctx, detailTypeAudiobook, filter, series, alsoByAuthor, similar)
-
+func buildAudiobookExtension(item *models.MediaItem, detail *ItemDetail, related relatedBooks) *AudiobookDetailExtension {
 	return &AudiobookDetailExtension{
-		Authors:              audiobookPeopleFromCrew(crew, models.PersonKindAuthor.String()),
-		Narrators:            audiobookPeopleFromCrew(crew, models.PersonKindNarrator.String()),
+		Authors:              audiobookPeopleFromCrew(detail.Crew, models.PersonKindAuthor.String()),
+		Narrators:            audiobookPeopleFromCrew(detail.Crew, models.PersonKindNarrator.String()),
 		Publisher:            firstNonEmptyString(item.Studios),
-		TotalDurationSeconds: totalDuration,
-		Series:               series,
-		OtherNarrations:      otherNarr,
-		Related: AudiobookRelatedContent{
-			AlsoByAuthor: alsoByAuthor,
-			Similar:      similar,
-		},
+		TotalDurationSeconds: totalVersionDuration(detail.Versions),
+		Series:               related.series,
+		// The other recordings are editions of the same book.
+		OtherNarrations: []AudiobookNarration{},
+		Related:         related.content(),
 	}
 }
 
-func (s *DetailService) buildEbookExtension(
-	ctx context.Context,
-	item *models.MediaItem,
-	crew []CrewCredit,
-	filter AccessFilter,
-) *EbookDetailExtension {
-	if item == nil {
-		return nil
-	}
-	// The three related-content lookups are independent read-only queries; run
-	// them concurrently so detail latency is the slowest one, not their sum
-	// (mirrors buildAudiobookExtension).
-	var (
-		series       *AudiobookSeriesGroup
-		alsoByAuthor []AudiobookRelatedItem
-		similar      []AudiobookRelatedItem
-		wg           sync.WaitGroup
-	)
-	wg.Add(3)
-	go func() { defer wg.Done(); series = s.fetchEbookSeries(ctx, item.ContentID, filter) }()
-	go func() { defer wg.Done(); alsoByAuthor = s.fetchEbookAlsoByAuthor(ctx, item.ContentID, filter) }()
-	go func() { defer wg.Done(); similar = s.fetchEbookSimilarByGenres(ctx, item.ContentID, filter) }()
-	wg.Wait()
-	s.applyRelatedBookStates(ctx, detailTypeEbook, filter, series, alsoByAuthor, similar)
-
+func buildEbookExtension(item *models.MediaItem, detail *ItemDetail, related relatedBooks) *EbookDetailExtension {
 	return &EbookDetailExtension{
-		Authors:   audiobookPeopleFromCrew(crew, models.PersonKindAuthor.String()),
+		Authors:   audiobookPeopleFromCrew(detail.Crew, models.PersonKindAuthor.String()),
 		Publisher: firstNonEmptyString(item.Studios),
-		Series:    series,
-		Related: AudiobookRelatedContent{
-			AlsoByAuthor: alsoByAuthor,
-			Similar:      similar,
-		},
+		Series:    related.series,
+		Related:   related.content(),
 	}
+}
+
+// totalVersionDuration is the listening time of an audiobook, whose files are
+// its parts.
+func totalVersionDuration(versions []FileVersion) int {
+	total := 0
+	for _, version := range versions {
+		total += max(version.Duration, 0)
+	}
+	return total
 }
 
 // buildMangaExtension assembles the manga-series detail payload by listing the
@@ -3071,504 +3030,6 @@ func firstNonEmptyString(values []string) string {
 		}
 	}
 	return ""
-}
-
-func (s *DetailService) presignAudiobookPosterURL(ctx context.Context, posterPath string, filter AccessFilter) string {
-	return s.PresignImageURL(ctx, posterPath, "poster", string(filter.ImageSizeFor(imagesize.SlotPoster)))
-}
-
-func appendAudiobookItemAccessConditions(
-	alias string,
-	filter AccessFilter,
-	conditions *[]string,
-	args *[]any,
-	argIdx *int,
-) bool {
-	return appendLibraryAudiobookAccessConditions(alias, 0, filter, conditions, args, argIdx)
-}
-
-// appendLibraryAudiobookAccessConditions is appendAudiobookItemAccessConditions
-// for a query whose every row is joined to the item's media_item_libraries row
-// in libraryID (0 when the query joins none). That row already proves the item
-// sits in a library, and in an allowed one when libraryID is allowed, so those
-// EXISTS checks are left out. The disabled-library and rating checks stay.
-func appendLibraryAudiobookAccessConditions(
-	alias string,
-	libraryID int,
-	filter AccessFilter,
-	conditions *[]string,
-	args *[]any,
-	argIdx *int,
-) bool {
-	joined := libraryID > 0
-	switch {
-	case filter.AllowedLibraryIDs == nil:
-		if !joined {
-			*conditions = append(*conditions, InSomeLibraryWhere(alias+".content_id"))
-		}
-	case len(filter.AllowedLibraryIDs) == 0:
-		return false
-	case !joined || !slices.Contains(filter.AllowedLibraryIDs, libraryID):
-		*conditions = append(*conditions, fmt.Sprintf(`
-			EXISTS (
-				SELECT 1 FROM media_item_libraries mil_allowed
-				WHERE mil_allowed.content_id = %s.content_id
-				  AND mil_allowed.media_folder_id = ANY($%d)
-			)`, alias, *argIdx))
-		*args = append(*args, filter.AllowedLibraryIDs)
-		*argIdx = *argIdx + 1
-	}
-	if len(filter.DisabledLibraryIDs) > 0 {
-		*conditions = append(*conditions, fmt.Sprintf(`
-			NOT EXISTS (
-				SELECT 1 FROM media_item_libraries mil_disabled
-				WHERE mil_disabled.content_id = %s.content_id
-				  AND mil_disabled.media_folder_id = ANY($%d)
-			)`, alias, *argIdx))
-		*args = append(*args, filter.DisabledLibraryIDs)
-		*argIdx = *argIdx + 1
-	}
-	ApplySectionAccessFilter(alias, AccessFilter{MaturityLimits: filter.MaturityLimits}, conditions, args, argIdx)
-	return true
-}
-
-// relatedBookDurationSQL selects the total listening time of the audiobook at
-// alias: the durations of its present files the viewer may play, summed as
-// total_duration_seconds is. MediaFileAccessSQL is the SQL form of the access
-// rule the detail page filters those files by; like every SQL caller it leaves
-// out the Go-only presentation-library scope, which belongs to the opened
-// book, not to the books beside it. Ebooks have no listening time and select 0.
-func relatedBookDurationSQL(alias, mediaType string, filter AccessFilter, args *[]any, argIdx *int) string {
-	if mediaType != detailTypeAudiobook {
-		return "0"
-	}
-	conditions := []string{
-		"mf.content_id = " + alias + ".content_id",
-		playableFileExists,
-		"mf.duration > 0",
-	}
-	conditions = append(conditions, mediaFileAccessConditions("mf", filter, func(value any) int {
-		*args = append(*args, value)
-		*argIdx = len(*args) + 1
-		return len(*args)
-	})...)
-	return "(SELECT COALESCE(SUM(mf.duration), 0) FROM media_files mf WHERE " + strings.Join(conditions, " AND ") + ")"
-}
-
-// relatedBookState is the profile's state on one related book.
-type relatedBookState struct {
-	played bool
-	ratio  *float64
-}
-
-// applyRelatedBookStates sets Played and ProgressRatio on the related books of
-// a book page, the series entries and the related rows, with one lookup for
-// all of them. Without a profile they stay unset.
-func (s *DetailService) applyRelatedBookStates(ctx context.Context, mediaType string, filter AccessFilter, series *AudiobookSeriesGroup, lists ...[]AudiobookRelatedItem) {
-	if s == nil || filter.UserID == 0 || filter.ProfileID == "" {
-		return
-	}
-	if series != nil {
-		lists = append(lists, series.Entries)
-	}
-	ids := make([]string, 0, 54)
-	seen := make(map[string]struct{}, 54)
-	for _, list := range lists {
-		for _, item := range list {
-			if _, ok := seen[item.ContentID]; !ok {
-				seen[item.ContentID] = struct{}{}
-				ids = append(ids, item.ContentID)
-			}
-		}
-	}
-	if len(ids) == 0 {
-		return
-	}
-	var states map[string]relatedBookState
-	switch mediaType {
-	case detailTypeAudiobook:
-		states = s.audiobookListeningStates(ctx, filter, ids)
-	case detailTypeEbook:
-		states = s.ebookReadingStates(ctx, filter, ids)
-	}
-	for _, list := range lists {
-		for i := range list {
-			state := states[list[i].ContentID]
-			list[i].Played, list[i].ProgressRatio = state.played, state.ratio
-		}
-	}
-}
-
-// audiobookListeningStates reads the profile's audiobook state through
-// ListProgressWithCompletedHistory, the read a catalog card's
-// user_state.played follows: played on visible completed progress or a
-// visible completed history row, in progress on a visible unfinished
-// position. A failed read leaves every book unset; the rows are decoration.
-func (s *DetailService) audiobookListeningStates(ctx context.Context, filter AccessFilter, ids []string) map[string]relatedBookState {
-	if s.userStoreProvider == nil {
-		return nil
-	}
-	store, err := s.userStoreProvider.ForUser(ctx, filter.UserID)
-	if err != nil || store == nil {
-		return nil
-	}
-	progress, err := userstore.ListProgressWithCompletedHistory(ctx, store, filter.ProfileID, ids)
-	if err != nil {
-		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "related audiobooks: listening state", "component", "catalog", "error", err)
-		return nil
-	}
-	states := make(map[string]relatedBookState, len(progress))
-	for id, p := range progress {
-		switch {
-		case p.Completed:
-			states[id] = relatedBookState{played: true}
-		case p.PositionSeconds > 0 && p.DurationSeconds > 0:
-			states[id] = relatedBookState{ratio: new(min(p.PositionSeconds/p.DurationSeconds, 1))}
-		}
-	}
-	return states
-}
-
-// ebookReadingStates reads the profile's ebook reading progress, finished at
-// the threshold every ebook surface uses (see mangaChaptersQuery). A row the
-// profile hid from history stays out until reading moves it past the hide,
-// as in the ebook progress store's ListByContentIDs.
-func (s *DetailService) ebookReadingStates(ctx context.Context, filter AccessFilter, ids []string) map[string]relatedBookState {
-	if s.itemRepo == nil || s.itemRepo.pool == nil {
-		return nil
-	}
-	rows, err := s.itemRepo.pool.Query(ctx, `
-		SELECT erp.content_id, erp.progress
-		FROM ebook_reader_progress erp
-		WHERE erp.user_id = $1 AND erp.profile_id = $2 AND erp.content_id = ANY($3::text[])
-		  AND NOT EXISTS (
-			SELECT 1
-			FROM user_history_hidden_items hhi
-			WHERE hhi.user_id = erp.user_id
-			  AND hhi.profile_id = erp.profile_id
-			  AND hhi.media_item_id = erp.content_id
-			  AND erp.updated_at <= hhi.hidden_before
-		  )`,
-		filter.UserID, filter.ProfileID, ids)
-	if err != nil {
-		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "related ebooks: reading state", "component", "catalog", "error", err)
-		return nil
-	}
-	defer rows.Close()
-	states := make(map[string]relatedBookState, len(ids))
-	for rows.Next() {
-		var id string
-		var progress float64
-		if err := rows.Scan(&id, &progress); err != nil {
-			return nil
-		}
-		switch {
-		case progress >= models.EbookFinishedProgressThreshold:
-			states[id] = relatedBookState{played: true}
-		case progress > 0:
-			states[id] = relatedBookState{ratio: new(progress)}
-		}
-	}
-	if rows.Err() != nil {
-		return nil
-	}
-	return states
-}
-
-func (s *DetailService) fetchAudiobookAlsoByAuthor(ctx context.Context, contentID string, filter AccessFilter) []AudiobookRelatedItem {
-	return s.fetchBookAlsoByAuthor(ctx, contentID, "audiobook", filter)
-}
-
-func (s *DetailService) fetchEbookAlsoByAuthor(ctx context.Context, contentID string, filter AccessFilter) []AudiobookRelatedItem {
-	return s.fetchBookAlsoByAuthor(ctx, contentID, "ebook", filter)
-}
-
-func (s *DetailService) fetchBookAlsoByAuthor(ctx context.Context, contentID string, mediaType string, filter AccessFilter) []AudiobookRelatedItem {
-	if s == nil || s.itemRepo == nil || s.itemRepo.pool == nil {
-		return []AudiobookRelatedItem{}
-	}
-	args := []any{contentID, models.PersonKindAuthor, mediaType}
-	argIdx := 4
-	conditions := []string{
-		"ip1.content_id = $1",
-		"ip1.kind = $2",
-		"m2.type = $3",
-	}
-	if !appendAudiobookItemAccessConditions("m2", filter, &conditions, &args, &argIdx) {
-		return []AudiobookRelatedItem{}
-	}
-	duration := relatedBookDurationSQL("m2", mediaType, filter, &args, &argIdx)
-	query := fmt.Sprintf(`
-		SELECT m2.content_id, m2.title, COALESCE(m2.year, 0), COALESCE(m2.poster_path, ''),
-			COALESCE(m2.poster_thumbhash, ''), %s
-		FROM item_people ip1
-		JOIN item_people ip2
-		  ON ip2.person_id = ip1.person_id
-		 AND ip2.kind = ip1.kind
-		 AND ip2.content_id <> ip1.content_id
-		JOIN media_items m2 ON m2.content_id = ip2.content_id
-		WHERE %s
-		ORDER BY m2.year DESC NULLS LAST, LOWER(m2.sort_title)
-		LIMIT 12
-	`, duration, strings.Join(conditions, " AND "))
-	rows, err := s.itemRepo.pool.Query(ctx, query, args...)
-	if err != nil {
-		return []AudiobookRelatedItem{}
-	}
-	defer rows.Close()
-
-	out := make([]AudiobookRelatedItem, 0, 12)
-	seen := make(map[string]struct{})
-	for rows.Next() {
-		var item AudiobookRelatedItem
-		var posterPath string
-		if err := rows.Scan(&item.ContentID, &item.Title, &item.Year, &posterPath, &item.PosterThumbhash, &item.DurationSeconds); err != nil {
-			return []AudiobookRelatedItem{}
-		}
-		if _, ok := seen[item.ContentID]; ok {
-			continue
-		}
-		seen[item.ContentID] = struct{}{}
-		item.PosterURL = s.presignAudiobookPosterURL(ctx, posterPath, filter)
-		out = append(out, item)
-	}
-	if rows.Err() != nil {
-		return []AudiobookRelatedItem{}
-	}
-	return out
-}
-
-func (s *DetailService) fetchAudiobookSimilarByGenres(ctx context.Context, contentID string, filter AccessFilter) []AudiobookRelatedItem {
-	return s.fetchBookSimilarByGenres(ctx, contentID, "audiobook", filter)
-}
-
-func (s *DetailService) fetchEbookSimilarByGenres(ctx context.Context, contentID string, filter AccessFilter) []AudiobookRelatedItem {
-	return s.fetchBookSimilarByGenres(ctx, contentID, "ebook", filter)
-}
-
-func (s *DetailService) fetchBookSimilarByGenres(ctx context.Context, contentID string, mediaType string, filter AccessFilter) []AudiobookRelatedItem {
-	if s == nil || s.itemRepo == nil || s.itemRepo.pool == nil {
-		return []AudiobookRelatedItem{}
-	}
-	args := []any{contentID, models.PersonKindAuthor, mediaType}
-	argIdx := 4
-	conditions := []string{
-		"m.type = $3",
-		"m.content_id <> $1",
-		"m.genres && (SELECT array_agg(g) FROM this_genres)",
-		`NOT EXISTS (
-			SELECT 1 FROM item_people ip
-			WHERE ip.content_id = m.content_id
-			  AND ip.kind = $2
-			  AND ip.person_id IN (SELECT person_id FROM this_author)
-		)`,
-	}
-	if !appendAudiobookItemAccessConditions("m", filter, &conditions, &args, &argIdx) {
-		return []AudiobookRelatedItem{}
-	}
-	duration := relatedBookDurationSQL("m", mediaType, filter, &args, &argIdx)
-	query := fmt.Sprintf(`
-		WITH this_genres AS (
-			SELECT unnest(genres) AS g FROM media_items WHERE content_id = $1
-		),
-		this_author AS (
-			SELECT person_id FROM item_people WHERE content_id = $1 AND kind = $2
-		)
-		SELECT m.content_id, m.title, COALESCE(m.year, 0), COALESCE(m.poster_path, ''),
-			COALESCE(m.poster_thumbhash, ''), %s
-		FROM media_items m
-		WHERE %s
-		ORDER BY
-			(
-				SELECT COUNT(*)
-				FROM unnest(m.genres) AS genre(value)
-				WHERE genre.value IN (SELECT g FROM this_genres)
-			) DESC,
-			COALESCE(m.year, 0) DESC,
-			LOWER(m.sort_title)
-		LIMIT 12
-	`, duration, strings.Join(conditions, " AND "))
-	rows, err := s.itemRepo.pool.Query(ctx, query, args...)
-	if err != nil {
-		return []AudiobookRelatedItem{}
-	}
-	defer rows.Close()
-
-	out := make([]AudiobookRelatedItem, 0, 12)
-	for rows.Next() {
-		var item AudiobookRelatedItem
-		var posterPath string
-		if err := rows.Scan(&item.ContentID, &item.Title, &item.Year, &posterPath, &item.PosterThumbhash, &item.DurationSeconds); err != nil {
-			return []AudiobookRelatedItem{}
-		}
-		item.PosterURL = s.presignAudiobookPosterURL(ctx, posterPath, filter)
-		out = append(out, item)
-	}
-	if rows.Err() != nil {
-		return []AudiobookRelatedItem{}
-	}
-	return out
-}
-
-func (s *DetailService) fetchAudiobookSeries(ctx context.Context, contentID string, filter AccessFilter) *AudiobookSeriesGroup {
-	return s.fetchBookSeries(ctx, contentID, "audiobook", "audiobook_series", filter)
-}
-
-func (s *DetailService) fetchEbookSeries(ctx context.Context, contentID string, filter AccessFilter) *AudiobookSeriesGroup {
-	return s.fetchBookSeries(ctx, contentID, "ebook", "ebook_series", filter)
-}
-
-func (s *DetailService) fetchBookSeries(ctx context.Context, contentID string, mediaType string, tableName string, filter AccessFilter) *AudiobookSeriesGroup {
-	if s == nil || s.itemRepo == nil || s.itemRepo.pool == nil {
-		return nil
-	}
-	switch tableName {
-	case "audiobook_series", "ebook_series":
-	default:
-		return nil
-	}
-	args := []any{contentID, mediaType}
-	argIdx := 3
-	conditions := []string{
-		"root.content_id = $1",
-		"m.type = $2",
-	}
-	if !appendAudiobookItemAccessConditions("m", filter, &conditions, &args, &argIdx) {
-		return nil
-	}
-	duration := relatedBookDurationSQL("m", mediaType, filter, &args, &argIdx)
-	query := fmt.Sprintf(`
-		SELECT
-			m.content_id,
-			m.title,
-			COALESCE(m.year, 0),
-			COALESCE(m.poster_path, ''),
-			COALESCE(m.poster_thumbhash, ''),
-			%s,
-			s.series_name,
-			s.series_index
-		FROM %s root
-		JOIN %s s ON LOWER(s.series_name) = LOWER(root.series_name)
-		JOIN media_items m ON m.content_id = s.content_id
-		WHERE %s
-		ORDER BY s.series_index NULLS LAST, LOWER(m.sort_title)
-		LIMIT 30
-	`, duration, tableName, tableName, strings.Join(conditions, " AND "))
-	rows, err := s.itemRepo.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-
-	var seriesName string
-	entries := make([]AudiobookRelatedItem, 0, 16)
-	for rows.Next() {
-		var (
-			item   AudiobookRelatedItem
-			poster string
-			name   string
-			index  *float64
-		)
-		if err := rows.Scan(&item.ContentID, &item.Title, &item.Year, &poster, &item.PosterThumbhash, &item.DurationSeconds, &name, &index); err != nil {
-			return nil
-		}
-		if seriesName == "" {
-			seriesName = name
-		}
-		if index != nil {
-			n := int(*index)
-			if float64(n) == *index {
-				item.SeriesIndex = &n
-			}
-		}
-		item.PosterURL = s.presignAudiobookPosterURL(ctx, poster, filter)
-		entries = append(entries, item)
-	}
-	if rows.Err() != nil {
-		return nil
-	}
-	if len(entries) < 2 {
-		return nil
-	}
-	return &AudiobookSeriesGroup{Name: seriesName, Entries: entries}
-}
-
-func (s *DetailService) fetchAudiobookOtherNarrations(ctx context.Context, contentID string, filter AccessFilter) []AudiobookNarration {
-	if s == nil || s.itemRepo == nil || s.itemRepo.pool == nil {
-		return []AudiobookNarration{}
-	}
-	const stripRE = `\s*\(?\s*[-:,]?\s*(UK Version:?|US Version:?)?\s*[Rr]ead [Bb]y [^()]+\)?\s*$`
-	args := []any{stripRE, contentID, models.PersonKindAuthor, models.PersonKindNarrator}
-	argIdx := 5
-	conditions := []string{
-		"m.type = 'audiobook'",
-		"m.content_id <> $2",
-		"trim(regexp_replace(m.title, $1, '', 'g')) = (SELECT norm_title FROM this_book)",
-		`EXISTS (
-			SELECT 1 FROM item_people ip
-			WHERE ip.content_id = m.content_id
-			  AND ip.kind = $3
-			  AND ip.person_id IN (SELECT person_id FROM this_author)
-		)`,
-	}
-	if !appendAudiobookItemAccessConditions("m", filter, &conditions, &args, &argIdx) {
-		return []AudiobookNarration{}
-	}
-	query := fmt.Sprintf(`
-		WITH this_book AS (
-			SELECT trim(regexp_replace(title, $1, '', 'g')) AS norm_title
-			FROM media_items WHERE content_id = $2
-		),
-		this_author AS (
-			SELECT person_id FROM item_people WHERE content_id = $2 AND kind = $3
-		)
-		SELECT
-			m.content_id,
-			m.title,
-			COALESCE(m.year, 0),
-			COALESCE(string_agg(DISTINCT NULLIF(BTRIM(p.name), ''), '|||'), '') AS narrators
-		FROM media_items m
-		LEFT JOIN item_people ipn ON ipn.content_id = m.content_id AND ipn.kind = $4
-		LEFT JOIN people p ON p.id = ipn.person_id
-		WHERE %s
-		GROUP BY m.content_id, m.title, m.year
-		ORDER BY m.year DESC NULLS LAST, m.title
-		LIMIT 8
-	`, strings.Join(conditions, " AND "))
-	rows, err := s.itemRepo.pool.Query(ctx, query, args...)
-	if err != nil {
-		return []AudiobookNarration{}
-	}
-	defer rows.Close()
-
-	out := make([]AudiobookNarration, 0, 4)
-	for rows.Next() {
-		var item AudiobookNarration
-		var narrators string
-		if err := rows.Scan(&item.ContentID, &item.Title, &item.Year, &narrators); err != nil {
-			return []AudiobookNarration{}
-		}
-		item.Narrators = splitDelimitedNames(narrators)
-		out = append(out, item)
-	}
-	if rows.Err() != nil {
-		return []AudiobookNarration{}
-	}
-	return out
-}
-
-func splitDelimitedNames(raw string) []string {
-	if strings.TrimSpace(raw) == "" {
-		return []string{}
-	}
-	parts := strings.Split(raw, "|||")
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if value := strings.TrimSpace(part); value != "" {
-			out = append(out, value)
-		}
-	}
-	return out
 }
 
 func seriesFolderPathsFromFiles(files []*models.MediaFile) []string {
@@ -3883,7 +3344,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 		if err != nil {
 			return nil, fmt.Errorf("localizing watch item: %w", err)
 		}
-		if item.Type == "series" {
+		if item.Type == playableTypeSeries || item.Type == bookItemType {
 			return nil, ErrWatchTargetNotPlayable
 		}
 

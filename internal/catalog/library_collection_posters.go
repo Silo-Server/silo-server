@@ -73,14 +73,15 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 	args := []any{collectionIDs, CollectionCollageSourceLimit}
 	argIdx := 3
 	var memberWhere strings.Builder
-	for _, condition := range itemAccessConditions(access, &args, &argIdx) {
+	for _, condition := range listedItemAccessConditions(access, &args, &argIdx) {
 		memberWhere.WriteString("\n\t\t\t  AND " + condition)
 	}
+	poster := shownPosterSQL("mi", access, &args, &argIdx)
 	return `
 		SELECT c.id, src.poster_path
 		FROM unnest($1::text[]) WITH ORDINALITY AS c(id, ord)
 		CROSS JOIN LATERAL (
-			SELECT mi.poster_path, lci.position, lci.source_rank, lci.media_item_id
+			SELECT ` + poster + ` AS poster_path, lci.position, lci.source_rank, lci.media_item_id
 			FROM library_collection_items lci
 			JOIN media_items mi ON mi.content_id = lci.media_item_id
 			WHERE lci.collection_id = c.id
@@ -88,6 +89,7 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 			ORDER BY lci.position, lci.source_rank, lci.media_item_id
 			LIMIT $2
 		) src
+		WHERE src.poster_path <> ''
 		ORDER BY c.ord, src.position, src.source_rank, src.media_item_id`, args
 }
 
@@ -308,7 +310,7 @@ func (s *LibraryCollectionService) smartCollection(c *models.LibraryCollection, 
 			if err != nil {
 				return nil, fmt.Errorf("reading smart collection matches: %w", err)
 			}
-			return firstPosters(items), nil
+			return firstPosters(ctx, s.collections.pool, items, access)
 		},
 	}
 }

@@ -145,25 +145,13 @@ func CanAccessLibraryCollection(collection *models.LibraryCollection, filter Acc
 	return !none
 }
 
-func applyAccessFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	applyAccessFilterKeyed(alias, alias+".content_id", filter, conditions, args, argIdx)
-}
-
-// applyEpisodeRelationAccessFilter is applyAccessFilter for rows of
-// episodeCatalogBaseRelation, whose content_id is the episode's and whose
-// ratings are its series': an episode passes through its series' allowance
-// (episode_series_id).
+// applyEpisodeRelationAccessFilter applies the maturity limits and excluded
+// types to rows of episodeCatalogBaseRelation, whose content_id is the
+// episode's and whose ratings are its series': an episode passes through its
+// series' allowance (episode_series_id).
 func applyEpisodeRelationAccessFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	applyAccessFilterKeyed(alias, alias+".episode_series_id", filter, conditions, args, argIdx)
-}
-
-func applyAccessFilterKeyed(alias, allowedKey string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	applyMaturityLimits(alias, allowedKey, filter.MaturityLimits, conditions, args, argIdx)
-	if len(filter.ExcludedMediaTypes) > 0 {
-		*conditions = append(*conditions, fmt.Sprintf("NOT (%s.type = ANY($%d))", alias, *argIdx))
-		*args = append(*args, filter.ExcludedMediaTypes)
-		*argIdx = *argIdx + 1
-	}
+	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
+	*conditions = append(*conditions, binds.limitConditions(alias, alias+".episode_series_id", everyRow)...)
 }
 
 // contentRatingCeilingSQL renders a maturity ceiling as a SQL condition over
@@ -203,28 +191,42 @@ func advisoryAgeLimitSQL(alias string, hideUnadvised bool, argIdx int) string {
 	return fmt.Sprintf("(%s IS NULL OR %s <= $%d)", column, column, argIdx)
 }
 
-// ApplyMaturityLimits appends the filter's maturity limits for alias — the
-// content-rating ceiling and the advisory-age limit, ANDed — binding each limit
-// as an argument. It is the single place those limits become SQL, so every
-// catalog read, including query builders outside this package, enforces the
-// same predicates. alias must expose content_rating_age and advisory_age, and
-// content_id for the profile's allowed titles (media_items). A filter with no
-// limits appends nothing.
+// ApplyMaturityLimits appends the filter's maturity limits for the media_items
+// row alias: the content-rating ceiling, the advisory-age limit and the
+// excluded tags, ANDed, each limit bound as an argument. A filter with no
+// limits appends nothing. It is for a query that applies library limits of its
+// own; prefer ApplyItemAccess, which applies all of them.
 //
-// A title in AllowedTitleIDs passes the limits whatever its rating:
+// It hides every book from a viewer with such limits, or with a type of books or
+// editions excluded, which this function does not apply otherwise. A book passes
+// when one edition passes every limit, the library limits too, which it cannot
+// know, and the book's own empty rating would show it to everyone.
+//
+// A title in AllowedTitleIDs passes the rating limits whatever its rating:
 // "(limits) OR alias.content_id = ANY(allowed)". Episode rows pass through
 // their series' allowance instead: the episode_catalog_entries read model
 // uses ApplyEpisodeMaturityLimits, and episodeCatalogBaseRelation rows use
 // applyEpisodeRelationAccessFilter.
 func ApplyMaturityLimits(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	applyMaturityLimits(alias, alias+".content_id", filter.MaturityLimits, conditions, args, argIdx)
+	excluded := filter.ExcludedMediaTypes
+	filter.ExcludedMediaTypes = nil
+	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
+	*conditions = append(*conditions, binds.limitConditions(alias, alias+".content_id", everyRow)...)
+	filter.ExcludedMediaTypes = excluded
+	if slices.Contains(excluded, bookItemType) || (&accessBinds{filter: filter}).limitsEditions() {
+		*conditions = append(*conditions, alias+".type <> '"+bookItemType+"'")
+	}
 }
 
 // ApplyEpisodeMaturityLimits is ApplyMaturityLimits for episode rows that
 // carry their own copy of the series' rating and a series_id
 // (episode_catalog_entries): an episode passes through its series' allowance.
+// Like it, it leaves the excluded types to the caller. The rows are episodes, so
+// no book needs them here.
 func ApplyEpisodeMaturityLimits(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	applyMaturityLimits(alias, alias+".series_id", filter.MaturityLimits, conditions, args, argIdx)
+	filter.ExcludedMediaTypes = nil
+	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
+	*conditions = append(*conditions, binds.limitConditions(alias, alias+".series_id", everyRow)...)
 }
 
 // excludedTagsSQL hides the title whose media_items row is titleKey (the
@@ -247,116 +249,6 @@ func excludedTagsSQL(titleKey string, argIdx int) string {
 // matchNothingSQL is the predicate an unusable maturity ceiling renders.
 const matchNothingSQL = "1 = 0"
 
-func applyMaturityLimits(alias, allowedKey string, limits access.MaturityLimits, conditions *[]string, args *[]any, argIdx *int) {
-	// Outside the allowance below: a title allowance lifts rating limits,
-	// never an excluded tag.
-	if len(limits.ExcludedTags) > 0 {
-		*conditions = append(*conditions, excludedTagsSQL(allowedKey, *argIdx))
-		*args = append(*args, limits.ExcludedTags)
-		*argIdx = *argIdx + 1
-	}
-	limitConds := maturityLimitConditions(alias, limits, args, argIdx)
-	if len(limitConds) == 0 {
-		return
-	}
-	if len(limits.AllowedTitleIDs) == 0 {
-		*conditions = append(*conditions, limitConds...)
-		return
-	}
-	*conditions = append(*conditions, fmt.Sprintf("((%s) OR %s = ANY($%d))",
-		strings.Join(limitConds, " AND "), allowedKey, *argIdx))
-	*args = append(*args, limits.AllowedTitleIDs)
-	*argIdx = *argIdx + 1
-}
-
-// maturityLimitConditions renders the content-rating ceiling and the
-// advisory-age limit for alias, binding each as an argument; together they
-// are ANDed. An unusable ceiling renders matchNothingSQL alone and binds
-// nothing.
-func maturityLimitConditions(alias string, limits access.MaturityLimits, args *[]any, argIdx *int) []string {
-	var conds []string
-	// access.HasCeiling, not a trimmed emptiness test: a stored " " is a set
-	// ceiling nothing resolves under, so it falls through to the fail-closed
-	// branch below instead of silently lifting the ceiling.
-	if access.HasCeiling(limits.MaxContentRating) {
-		ceilingAge, ok := access.AgeForCeiling(limits.MaxContentRating)
-		if !ok {
-			// A ceiling that resolves to no age (unrated, or unrecognized) is
-			// unusable, and an unusable parental control fails closed.
-			return []string{matchNothingSQL}
-		}
-		conds = append(conds, contentRatingCeilingSQL(alias, limits.AllowUnratedContent, *argIdx))
-		*args = append(*args, *ceilingAge)
-		*argIdx = *argIdx + 1
-	}
-	if limits.MaxAdvisoryAge > 0 {
-		conds = append(conds, advisoryAgeLimitSQL(alias, limits.HidesUnadvised(), *argIdx))
-		*args = append(*args, limits.MaxAdvisoryAge)
-		*argIdx = *argIdx + 1
-	}
-	return conds
-}
-
-// libraryAccessConditions returns the per-item library allow/deny predicates
-// gating keyColumn's membership rows in media_item_libraries (e.g.
-// "mi.content_id", or "e.series_id" for episode access resolved through the
-// parent series). allowedIdx and disabledIdx are 1-based SQL placeholder
-// positions for the allowed/disabled folder-ID arrays; 0 means that restriction
-// is not active.
-//
-// The predicates are independent EXISTS / NOT EXISTS subqueries — never
-// allow/deny checks against one joined membership row. The single-join form
-// leaks: an item linked to BOTH a passing library and a disabled one satisfies
-// the predicates via the passing row (audit 2026-05-01 §3.3; review finding C3).
-//
-// When only a disabled list is active, positive membership is still required:
-// orphan items (no media_item_libraries link — mid-scan, stale rows from a
-// removed library, or metadata-refresh inserts not yet linked) must not become
-// visible to a restricted viewer through a vacuous NOT EXISTS. When an allowed
-// list is active it already implies membership, so no extra EXISTS is added.
-func libraryAccessConditions(keyColumn string, allowedIdx, disabledIdx int) []string {
-	var conditions []string
-	if allowedIdx > 0 {
-		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = ANY($%d))",
-			keyColumn, allowedIdx))
-	}
-	if disabledIdx > 0 {
-		if allowedIdx == 0 {
-			conditions = append(conditions, fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s)",
-				keyColumn))
-		}
-		conditions = append(conditions, fmt.Sprintf(
-			"NOT EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = %s AND mil.media_folder_id = ANY($%d))",
-			keyColumn, disabledIdx))
-	}
-	return conditions
-}
-
-// appendLibraryAccessConditions binds the filter's library restrictions as args
-// and appends the matching libraryAccessConditions predicates for keyColumn.
-// Those demand a visible membership. Without restrictions, only a book its
-// libraries hide (notHiddenByBookFormatSQL) is left out.
-func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	var allowedIdx, disabledIdx int
-	if filter.AllowedLibraryIDs != nil {
-		*args = append(*args, filter.AllowedLibraryIDs)
-		allowedIdx = *argIdx
-		*argIdx = *argIdx + 1
-	}
-	if len(filter.DisabledLibraryIDs) > 0 {
-		*args = append(*args, filter.DisabledLibraryIDs)
-		disabledIdx = *argIdx
-		*argIdx = *argIdx + 1
-	}
-	if allowedIdx == 0 && disabledIdx == 0 {
-		*conditions = append(*conditions, notHiddenByBookFormatSQL(keyColumn))
-		return
-	}
-	*conditions = append(*conditions, libraryAccessConditions(keyColumn, allowedIdx, disabledIdx)...)
-}
-
 // InSomeLibraryWhere requires the media item whose content ID is
 // contentIDExpr to belong to at least one library. Listings that name no
 // library apply it for every viewer, an unrestricted administrator included:
@@ -368,22 +260,15 @@ func InSomeLibraryWhere(contentIDExpr string) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr + ")"
 }
 
-// appendListedLibraryAccessConditions is appendLibraryAccessConditions for
-// listings such as search: with no library restriction it still applies
-// InSomeLibraryWhere. Reads by ID keep using appendLibraryAccessConditions.
-func appendListedLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	if filter.seesEveryLibrary() {
-		*conditions = append(*conditions, InSomeLibraryWhere(keyColumn))
-		return
-	}
-	appendLibraryAccessConditions(keyColumn, filter, conditions, args, argIdx)
-}
-
-// ApplyLibraryAccessFilter appends the canonical item-level library allow/deny
-// predicates for keyColumn. It is exported for query builders outside the
-// catalog package that must enforce the same dual-membership invariant.
+// ApplyLibraryAccessFilter appends the library limits of the item keyColumn, for
+// a query that cannot use ApplyItemAccess. It sees no item type, so it fails
+// closed for a book: one edition in a disabled library hides the whole book.
 func ApplyLibraryAccessFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	appendLibraryAccessConditions(keyColumn, filter, conditions, args, argIdx)
+	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
+	*conditions = append(*conditions, binds.libraryConditions("", keyColumn, ItemRead{}, everyRow)...)
+	if filter.seesEveryLibrary() {
+		*conditions = append(*conditions, bookShownByFormatSQL(keyColumn))
+	}
 }
 
 // episodeParentSeriesIDExpr resolves an episode row to its parent series for
@@ -401,16 +286,22 @@ func episodeParentSeriesIDExpr(episodeIDExpr string) string {
 // Callers that already join episodes or a read model should pass the projected
 // series ID directly to avoid a redundant correlated lookup.
 func appendEpisodeParentLibraryAccess(seriesIDExpr string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	appendLibraryAccessConditions(seriesIDExpr, filter, conditions, args, argIdx)
+	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
+	*conditions = append(*conditions, binds.libraryConditions("", seriesIDExpr, ItemRead{}, everyRow)...)
 }
 
 func appendEpisodeParentLibraryAccessByEpisodeID(episodeIDExpr string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	appendEpisodeParentLibraryAccess(episodeParentSeriesIDExpr(episodeIDExpr), filter, conditions, args, argIdx)
 }
 
-// ApplySectionAccessFilter applies non-library access constraints to section queries.
+// ApplySectionAccessFilter is ApplyMaturityLimits plus the filter's excluded
+// media types, for section queries with library conditions of their own.
 func ApplySectionAccessFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	applyAccessFilter(alias, filter, conditions, args, argIdx)
+	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
+	*conditions = append(*conditions, binds.limitConditions(alias, alias+".content_id", everyRow)...)
+	if rowsJudgedAmong(nil, filter) != everyRow && binds.limitsEditions() {
+		*conditions = append(*conditions, alias+".type <> '"+bookItemType+"'")
+	}
 }
 
 // FileAllowedByAccess reports whether a media file fits within the viewer's

@@ -15,7 +15,7 @@ func TestApplyMaturityLimitsAdvisoryAge(t *testing.T) {
 		var conditions []string
 		var args []any
 		argIdx := 3
-		ApplyMaturityLimits("ece", AccessFilter{MaturityLimits: limits}, &conditions, &args, &argIdx)
+		ApplyEpisodeMaturityLimits("ece", AccessFilter{MaturityLimits: limits}, &conditions, &args, &argIdx)
 		return conditions, args, argIdx
 	}
 
@@ -71,7 +71,7 @@ func TestApplyMaturityLimitsAllowedTitles(t *testing.T) {
 		if episode {
 			ApplyEpisodeMaturityLimits("ece", AccessFilter{MaturityLimits: limits}, &conditions, &args, &argIdx)
 		} else {
-			ApplyMaturityLimits("mi", AccessFilter{MaturityLimits: limits}, &conditions, &args, &argIdx)
+			ApplyItemAccess("mi", ItemRead{InLibrary: true, Types: []string{"movie"}}, AccessFilter{MaturityLimits: limits}, &conditions, &args, &argIdx)
 		}
 		return conditions, args, argIdx
 	}

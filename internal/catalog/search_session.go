@@ -232,8 +232,7 @@ func searchScopeDigest(req CatalogSearchRequest) string {
 		Types      []string
 		Access     AccessFilter
 		Definition QueryDefinition
-		Grouped    bool
-	}{req.Query, req.ItemTypes, req.Access, req.Definition, req.GroupByWork})
+	}{req.Query, req.ItemTypes, req.Access, req.Definition})
 	digest := sha256.Sum256(value)
 	return hex.EncodeToString(digest[:])
 }

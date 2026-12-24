@@ -3,6 +3,8 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -27,26 +29,42 @@ var bookAuthorsSQL = `
 	) author
 	ORDER BY target.ord, author.sort_order, author.person_id`
 
-// ListBookAuthors returns at most limit author names for each of contentIDs,
-// in credit order: the first names a book's detail page lists under its
-// authors. One query covers every ID, so callers pass one page of cards;
-// repeated and empty IDs are dropped first. An ID with no author credit is
-// absent.
-func ListBookAuthors(ctx context.Context, pool *pgxpool.Pool, contentIDs []string, limit int) (map[string][]string, error) {
-	ids := make([]string, 0, len(contentIDs))
-	seen := make(map[string]struct{}, len(contentIDs))
-	for _, id := range contentIDs {
-		if _, dup := seen[id]; id == "" || dup {
-			continue
-		}
-		seen[id] = struct{}{}
-		ids = append(ids, id)
-	}
-	authors := make(map[string][]string, len(ids))
-	if pool == nil || len(ids) == 0 || limit <= 0 {
+// ListBookAuthors returns at most limit author names for each book, audiobook
+// and ebook among items, in credit order: the first names its detail page lists
+// under its authors for this viewer. One query covers every item, so callers
+// pass one page of cards. An item with no author credit is absent, and a page
+// without books costs nothing.
+func ListBookAuthors(ctx context.Context, pool *pgxpool.Pool, items []*models.MediaItem, limit int, filter AccessFilter) (map[string][]string, error) {
+	authors := make(map[string][]string, len(items))
+	if pool == nil || limit <= 0 {
 		return authors, nil
 	}
-	rows, err := pool.Query(ctx, bookAuthorsSQL, ids, int(models.PersonKindAuthor), limit)
+	// credited is the item to show the authors of an ID's own under.
+	credited := make(map[string]string, len(items))
+	var bookIDs []string
+	for _, item := range items {
+		if item == nil || item.ContentID == "" || item.Type != bookItemType && !slices.Contains(editionItemTypes, item.Type) {
+			continue
+		}
+		credited[item.ContentID] = item.ContentID
+		if item.Type == bookItemType && !creditsLocked(item) {
+			bookIDs = append(bookIDs, item.ContentID)
+		}
+	}
+	if len(credited) == 0 {
+		return authors, nil
+	}
+	instead, err := editionsShownInstead(ctx, pool, bookIDs, filter)
+	if err != nil {
+		return nil, fmt.Errorf("listing book authors: %w", err)
+	}
+	for book, edition := range instead {
+		delete(credited, book)
+		if edition != "" {
+			credited[edition] = book
+		}
+	}
+	rows, err := pool.Query(ctx, bookAuthorsSQL, slices.Collect(maps.Keys(credited)), int(models.PersonKindAuthor), limit)
 	if err != nil {
 		return nil, fmt.Errorf("listing book authors: %w", err)
 	}
@@ -56,7 +74,8 @@ func ListBookAuthors(ctx context.Context, pool *pgxpool.Pool, contentIDs []strin
 		if err := rows.Scan(&contentID, &name); err != nil {
 			return nil, fmt.Errorf("scanning book author: %w", err)
 		}
-		authors[contentID] = append(authors[contentID], name)
+		shownUnder := credited[contentID]
+		authors[shownUnder] = append(authors[shownUnder], name)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating book authors: %w", err)

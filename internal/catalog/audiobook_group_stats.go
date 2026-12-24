@@ -16,91 +16,69 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 )
 
-// audiobook_group_stats (migration 20261115202419_audiobook_group_stats.sql)
-// holds every library's author, narrator and series groups with their book
-// counts, listening time and member books, so a page of groups is an indexed
-// read instead of a grouping of every credit in the library. It counts every
-// audiobook of a library as of its last refresh, so it answers only a viewer
-// without library or maturity limits; the live query answers everyone else.
-// The viewer's progress counts and the cover posters are read per request.
+// audiobook_group_stats (migration
+// 20261224081038_group_books_by_author_and_series.sql) holds every books
+// library's author, narrator and series groups with their book counts,
+// listening time and member books, so a page of groups is an indexed read
+// instead of a grouping of every credit in the library. It counts every book of
+// a library as of its last refresh, so it answers only a viewer without library
+// or maturity limits; the live query answers everyone else. The viewer's
+// progress counts and the cover posters are read per request.
 
 // listAudiobookGroupsFromStats answers a cursor page from
 // audiobook_group_stats. served is false when the live query must answer
-// instead: the viewer has library or maturity limits, the library does not
-// show audiobooks, whose groups the view keeps until its next refresh, or the
-// view has not reached the library yet.
+// instead: the viewer has library or maturity limits, the view has not reached
+// the library yet, or it holds the library's groups from before an admin
+// changed which formats the library shows.
 func listAudiobookGroupsFromStats(ctx context.Context, pool *pgxpool.Pool, q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (result AudiobookGroupsResult, served bool, err error) {
 	if !audiobookGroupStatsServe(q.LibraryID, filter) {
 		return AudiobookGroupsResult{}, false, nil
 	}
-	if shown, err := librariesHoldAudiobooks(ctx, pool, []int{q.LibraryID}); err != nil || !shown {
-		return AudiobookGroupsResult{}, false, err
-	}
-	probeProgress, err := viewerHasLongProgressHistory(ctx, pool, filter)
+	plan, err := buildAudiobookGroupStatsSQL(q, filter, maxLimit)
 	if err != nil {
 		return AudiobookGroupsResult{}, false, err
 	}
-	plan, err := buildAudiobookGroupStatsSQL(q, filter, maxLimit, probeProgress)
-	if err != nil {
-		return AudiobookGroupsResult{}, false, err
-	}
-	result, err = runAudiobookGroupsPlan(ctx, pool, q, plan)
-	if err != nil || len(result.Groups) > 0 {
-		return result, err == nil, err
-	}
-	// An empty page is the answer once the view holds the library's groups.
-	// A library the view has none for may be new since the last refresh, so
-	// the live query answers it, including the pages after one it answered.
-	var reached bool
+	var current bool
 	if err := pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM audiobook_group_stats WHERE library_id = $1 AND group_by = $2)`,
-		q.LibraryID, string(q.GroupBy)).Scan(&reached); err != nil {
+		SELECT EXISTS (
+			SELECT 1 FROM media_folders folder
+			WHERE folder.id = $1 AND folder.type = 'books'
+			  AND folder.book_formats = (
+				SELECT stats.book_formats FROM audiobook_group_stats stats
+				WHERE stats.library_id = $1 AND stats.group_by = $2 LIMIT 1
+			  )
+		)`, q.LibraryID, string(q.GroupBy)).Scan(&current); err != nil {
 		return AudiobookGroupsResult{}, false, fmt.Errorf("checking audiobook group stats: %w", err)
 	}
-	return result, reached, nil
+	if !current {
+		return AudiobookGroupsResult{}, false, nil
+	}
+	result, err = runAudiobookGroupsPlan(ctx, pool, q, plan)
+	return result, err == nil, err
 }
 
 // audiobookGroupStatsServe reports whether audiobook_group_stats is exact for
 // the viewer. Until the next refresh the view keeps a book in a library's
 // groups after it leaves the library, possibly for one the viewer may not
-// see, so it serves only a viewer without library limits for whom the
-// library's access conditions add nothing. Any condition a new access rule
-// adds sends its viewers to the live query.
+// see, so it serves only a viewer without library limits whose access
+// conditions on the library's books are those of any viewer. Any condition a new
+// access rule adds sends its viewers to the live query.
 func audiobookGroupStatsServe(libraryID int, filter AccessFilter) bool {
 	if filter.AllowedLibraryIDs != nil || len(filter.DisabledLibraryIDs) > 0 {
 		return false
 	}
-	var conditions []string
-	var args []any
-	argIdx := 1
-	return appendLibraryAudiobookAccessConditions("mi", libraryID, filter, &conditions, &args, &argIdx) && len(conditions) == 0
-}
-
-// audiobookGroupProgressHashRows is the most progress rows a viewer may have
-// for a group page to read them all and hash them. Hashing costs one row per
-// progress row, probing one index search per book on the page. A page of the
-// largest groups holds tens of thousands of books, more than all but a
-// history import's worth of progress rows.
-const audiobookGroupProgressHashRows = 10_000
-
-// viewerHasLongProgressHistory reports whether the viewer has more than
-// audiobookGroupProgressHashRows progress rows. It reads at most one more.
-func viewerHasLongProgressHistory(ctx context.Context, pool *pgxpool.Pool, filter AccessFilter) (bool, error) {
-	var long bool
-	if err := pool.QueryRow(ctx, `
-		SELECT COUNT(*) > $3 FROM (
-			SELECT 1 FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2 LIMIT $3 + 1
-		) rows`, filter.UserID, filter.ProfileID, audiobookGroupProgressHashRows).Scan(&long); err != nil {
-		return false, fmt.Errorf("counting viewer progress: %w", err)
+	conditions := func(filter AccessFilter) (conditions []string) {
+		var args []any
+		argIdx := 1
+		appendAudiobookGroupAccess(libraryID, filter, &conditions, &args, &argIdx)
+		return conditions
 	}
-	return long, nil
+	return slices.Equal(conditions(filter), conditions(AccessFilter{}))
 }
 
 // buildAudiobookGroupStatsSQL is buildAudiobookGroupsSQLWithLimit for a
 // cursor page read from audiobook_group_stats. It selects the same columns.
-// probeProgress looks up the viewer's progress per book of the page instead
-// of hashing all of it (viewerHasLongProgressHistory).
-func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, maxLimit int, probeProgress bool) (audiobookGroupsSQLPlan, error) {
+func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (audiobookGroupsSQLPlan, error) {
 	if q.LibraryID <= 0 {
 		return audiobookGroupsSQLPlan{}, errors.New("audiobook groups: library id is required")
 	}
@@ -131,9 +109,10 @@ func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, ma
 		totalColumn = ",\n\t\t\t(" + countSQL + ") AS total_groups"
 	}
 
-	userArg, profileArg := argIdx, argIdx+1
-	args = append(args, filter.UserID, filter.ProfileID)
-	argIdx += 2
+	progress := audiobookGroupProgressSQL(filter, &args, &argIdx)
+	// content_ids repeats a book once per credit and orders the books with a
+	// poster first.
+	covers := audiobookGroupCoversSQL("pg.content_ids[1:8]", filter, &args, &argIdx)
 	order, seek := audiobookGroupSeek(q, &args, &argIdx)
 	if seek != "" {
 		statsWhere += " AND " + seek
@@ -141,11 +120,6 @@ func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, ma
 	limitArg := argIdx
 	args = append(args, fetchLimit)
 
-	viewerProgress, progressJoin := audiobookGroupProgressSQL(userArg, profileArg, probeProgress)
-
-	// content_ids repeats a book once per credit and orders the books with a
-	// poster first, so the first four with a poster when the view was built
-	// are the cover stack; eight leave room for posters removed since.
 	query := fmt.Sprintf(`
 		WITH page AS (
 			SELECT group_key, name, item_count, total_duration_seconds, content_ids
@@ -153,7 +127,11 @@ func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, ma
 			WHERE %s
 			ORDER BY %s
 			LIMIT $%d
-		),%s
+		),
+		page_books AS MATERIALIZED (
+			SELECT DISTINCT m.content_id FROM page pg CROSS JOIN LATERAL unnest(pg.content_ids) AS m(content_id)
+		),
+		viewer_progress AS MATERIALIZED (%s),
 		progress AS (
 			SELECT
 				pg.group_key,
@@ -161,7 +139,7 @@ func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, ma
 				COUNT(*) FILTER (WHERE vp.completed)::int AS finished_count
 			FROM page pg
 			CROSS JOIN LATERAL unnest(pg.content_ids) AS m(content_id)
-			%s
+			JOIN viewer_progress vp ON vp.content_id = m.content_id
 			GROUP BY pg.group_key
 		)
 		SELECT
@@ -174,19 +152,9 @@ func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, ma
 			pg.group_key
 		FROM page pg
 		LEFT JOIN progress USING (group_key)
-		CROSS JOIN LATERAL (
-			SELECT array_agg(c.poster_path ORDER BY c.ord) AS poster_paths
-			FROM (
-				SELECT mi.poster_path, m.ord
-				FROM unnest(pg.content_ids[1:8]) WITH ORDINALITY AS m(content_id, ord)
-				JOIN media_items mi ON mi.content_id = m.content_id
-				WHERE NULLIF(mi.poster_path, '') IS NOT NULL
-				ORDER BY m.ord
-				LIMIT 4
-			) c
-		) covers
+		%s
 		ORDER BY %s`,
-		statsWhere, order, limitArg, viewerProgress, progressJoin, totalColumn, order,
+		statsWhere, order, limitArg, progress, totalColumn, covers, order,
 	)
 
 	return audiobookGroupsSQLPlan{
@@ -198,25 +166,6 @@ func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, ma
 		FetchLimit:   fetchLimit,
 		IncludeTotal: q.IncludeTotal,
 	}, nil
-}
-
-// audiobookGroupProgressSQL returns the CTE that reads the viewer's progress,
-// if any, and the join that matches it to a page's books (m.content_id): a
-// hash of all the viewer's progress rows, or with probeProgress a lookup per
-// book.
-func audiobookGroupProgressSQL(userArg, profileArg int, probeProgress bool) (cte, join string) {
-	if probeProgress {
-		return "", fmt.Sprintf(`JOIN user_watch_progress vp
-			  ON vp.user_id = $%d
-			 AND vp.profile_id = $%d
-			 AND vp.media_item_id = m.content_id`, userArg, profileArg)
-	}
-	return fmt.Sprintf(`
-		viewer_progress AS MATERIALIZED (
-			SELECT media_item_id, completed
-			FROM user_watch_progress
-			WHERE user_id = $%d AND profile_id = $%d
-		),`, userArg, profileArg), "JOIN viewer_progress vp ON vp.media_item_id = m.content_id"
 }
 
 // audiobookGroupStatsRefreshLock serializes refreshes of
@@ -287,7 +236,7 @@ func RefreshAudiobookGroupStats(ctx context.Context, pool *pgxpool.Pool, skipWit
 
 // AudiobookGroupStatsRefresher keeps audiobook_group_stats current: once the
 // last refresh by any server is interval old, which catches metadata
-// enrichment and edits, and soon after a scan of an audiobook library, on the
+// enrichment and edits, and soon after a scan of a books library, on the
 // server that ran it.
 type AudiobookGroupStatsRefresher struct {
 	interval time.Duration
@@ -298,9 +247,8 @@ type AudiobookGroupStatsRefresher struct {
 	// time, into one refresh.
 	delay   time.Duration
 	refresh func(ctx context.Context, skipWithin time.Duration) (busy bool, err error)
-	// holdAudiobooks reports whether any of the libraries is an audiobook
-	// library.
-	holdAudiobooks func(ctx context.Context, libraryIDs []int) (bool, error)
+	// holdBooks reports whether any of the libraries is a books library.
+	holdBooks func(ctx context.Context, libraryIDs []int) (bool, error)
 
 	mu      sync.Mutex
 	pending map[int]struct{}
@@ -317,23 +265,23 @@ func NewAudiobookGroupStatsRefresher(pool *pgxpool.Pool, interval, poll, delay t
 			return RefreshAudiobookGroupStats(ctx, pool, skipWithin)
 		},
 		func(ctx context.Context, libraryIDs []int) (bool, error) {
-			return librariesHoldAudiobooks(ctx, pool, libraryIDs)
+			return librariesHoldBooks(ctx, pool, libraryIDs)
 		})
 }
 
 func newAudiobookGroupStatsRefresher(
 	interval, poll, delay time.Duration,
 	refresh func(context.Context, time.Duration) (bool, error),
-	holdAudiobooks func(context.Context, []int) (bool, error),
+	holdBooks func(context.Context, []int) (bool, error),
 ) *AudiobookGroupStatsRefresher {
 	return &AudiobookGroupStatsRefresher{
-		interval:       interval,
-		poll:           poll,
-		delay:          delay,
-		refresh:        refresh,
-		holdAudiobooks: holdAudiobooks,
-		pending:        map[int]struct{}{},
-		wake:           make(chan struct{}, 1),
+		interval:  interval,
+		poll:      poll,
+		delay:     delay,
+		refresh:   refresh,
+		holdBooks: holdBooks,
+		pending:   map[int]struct{}{},
+		wake:      make(chan struct{}, 1),
 	}
 }
 
@@ -389,7 +337,7 @@ func (r *AudiobookGroupStatsRefresher) Run(ctx context.Context) {
 				due = time.After(wait)
 				continue
 			}
-			if changed, at := r.changedAudiobooks(ctx); changed {
+			if changed, at := r.changedBooks(ctx); changed {
 				scannedAt = at
 			} else if !retry {
 				continue
@@ -424,11 +372,11 @@ func (r *AudiobookGroupStatsRefresher) run(ctx context.Context, skipWithin time.
 	return busy, false
 }
 
-// changedAudiobooks takes the libraries changed since the last call and
-// reports whether one is an audiobook library, and when the latest change
+// changedBooks takes the libraries changed since the last call and
+// reports whether one is a books library, and when the latest change
 // arrived. It reports true when that cannot be read, so a scan's refresh is
 // not lost.
-func (r *AudiobookGroupStatsRefresher) changedAudiobooks(ctx context.Context) (bool, time.Time) {
+func (r *AudiobookGroupStatsRefresher) changedBooks(ctx context.Context) (bool, time.Time) {
 	r.mu.Lock()
 	libraryIDs := slices.Collect(maps.Keys(r.pending))
 	clear(r.pending)
@@ -437,7 +385,7 @@ func (r *AudiobookGroupStatsRefresher) changedAudiobooks(ctx context.Context) (b
 	if len(libraryIDs) == 0 {
 		return false, at
 	}
-	holds, err := r.holdAudiobooks(ctx, libraryIDs)
+	holds, err := r.holdBooks(ctx, libraryIDs)
 	if err != nil {
 		slog.WarnContext(ctx, "audiobook group stats: reading changed libraries failed", "component", "catalog", "err", err)
 		return true, at
@@ -445,12 +393,11 @@ func (r *AudiobookGroupStatsRefresher) changedAudiobooks(ctx context.Context) (b
 	return holds, at
 }
 
-// librariesHoldAudiobooks reports whether any of the libraries is a books
-// library that holds audiobooks.
-func librariesHoldAudiobooks(ctx context.Context, pool *pgxpool.Pool, libraryIDs []int) (bool, error) {
+// librariesHoldBooks reports whether any of the libraries is a books library.
+func librariesHoldBooks(ctx context.Context, pool *pgxpool.Pool, libraryIDs []int) (bool, error) {
 	var holds bool
 	err := pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM media_folders
-			WHERE id = ANY($1) AND type = 'books' AND 'audiobook' = ANY(book_formats))`, libraryIDs).Scan(&holds)
+			WHERE id = ANY($1) AND type = 'books')`, libraryIDs).Scan(&holds)
 	return holds, err
 }
