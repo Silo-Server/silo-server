@@ -235,8 +235,8 @@ func (s *progressWrites) SetProgressIfNewer(ctx context.Context, profileID, item
 	return s.PostgresUserStore.SetProgressIfNewer(ctx, profileID, itemID, position, duration, completed, at)
 }
 
-// Importing a source again skips the plays Silo holds. Skipping one it lacks
-// would lose it: a rewatch, or a play whose history row is gone.
+// Importing a source again skips the plays Silo holds. Skipping one that lost
+// its history row or its progress would leave it missing on every later import.
 func TestReimportWritesOnlyPlaysSiloLacks(t *testing.T) {
 	repo := limitsRepository(t)
 	ctx := t.Context()
@@ -267,10 +267,9 @@ func TestReimportWritesOnlyPlaysSiloLacks(t *testing.T) {
 	run("first import", 2, 2, 2, 0)
 	run("unchanged", 0, 0, 0, 2)
 
-	if _, err := repo.pool.Exec(ctx, `DELETE FROM user_watch_history WHERE media_item_id='movie'`); err != nil {
+	if _, err := repo.pool.Exec(ctx, `DELETE FROM user_watch_history WHERE media_item_id='movie';
+ DELETE FROM user_watch_progress WHERE media_item_id='episode'`); err != nil {
 		t.Fatal(err)
 	}
-	rewatched := records[2].UpdatedAt.Add(time.Hour)
-	records[2].UpdatedAt, records[2].LastPlayedAt = rewatched, &rewatched
-	run("lost play and rewatch", 2, 1, 2, 1)
+	run("lost history and lost progress", 2, 1, 1, 1)
 }
