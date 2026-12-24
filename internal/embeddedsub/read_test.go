@@ -110,8 +110,9 @@ type wantPacket struct {
 	data          string
 }
 
-// FFmpeg reads a laced frame's text on into the next one, and doesn't see a
-// duration the block leaves out, so neither packet can be converted without it.
+// FFmpeg reads a laced frame's text on into the next one, and can end a packet
+// at another time when its block leaves the duration out, so neither packet can
+// be converted without it.
 func TestStandalonePackets(t *testing.T) {
 	path, idx := readFixture(t, libraryFixture(t))
 	for number, want := range map[uint64]bool{textTrack: true, lacedTrack: false, defaultTrack: false} {
