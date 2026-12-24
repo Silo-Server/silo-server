@@ -783,8 +783,12 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 		}
 	}
 
+	accessibleItems = h.books.shownTo(ctx, accessibleItems, filter)
+
 	userStates := map[string]*itemUserStateResponse{}
+	progress := editionProgressStore{userID: viewer.UserID, profileID: viewer.ProfileID, ebooks: h.ebookProgressStore}
 	if store, profileID, ok := h.userStoreFor(ctx, viewer.UserID, viewer.ProfileID); ok {
+		progress.audiobooks = store
 		if resolvedStates, err := resolveItemUserStatesWithOptions(ctx, store, profileID, h.episodeRepo, accessibleItems, itemUserStateOptions{
 			UserID:             viewer.UserID,
 			EbookProgressStore: h.ebookProgressStore,
@@ -794,6 +798,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 		}
 	}
 
+	books := h.books.bookCards(ctx, accessibleItems, nil, filter, progress)
 	// Card images resolve together once every card is built, in one batch per
 	// hint, rather than one lookup each.
 	var images listCardImages
@@ -817,6 +822,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 			EpisodeLabels:     mi.EpisodeLabels,
 			UserState:         userStates[mi.ContentID],
 		}
+		resp.applyBookCard(books[mi.ContentID])
 		images.add(&resp.PosterURL, sizedPosterPath(mi.PosterPath, art.For(imagesize.SlotPoster)), posterHint)
 		images.add(&resp.BackdropURL, sizedCardBackdropPath(mi.BackdropPath, art.For(imagesize.SlotBackdrop)), cardHint)
 		byID[mi.ContentID] = &resp

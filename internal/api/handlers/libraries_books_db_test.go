@@ -314,15 +314,24 @@ func TestHiddenBookStillCountsForCurationDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	bookID, err := bookworks.NewService(pool).EnsureWork(ctx, contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.UpdateLibrary(ctx, ids[1], 0, LibraryUpdateRequest{BookFormats: &[]string{"audiobook"}}); err != nil {
 		t.Fatal(err)
 	}
-	for name, resolve := range map[string]func(context.Context, string) ([]int, error){
-		"route": middleware.NewPGMetadataTargetLibraryResolver(pool).ResolveMetadataTargetLibraryIDs,
-		"match": (&PoolFolderLookup{Pool: pool}).GetFolderIDsForItem,
+	route := middleware.NewPGMetadataTargetLibraryResolver(pool).ResolveMetadataTargetLibraryIDs
+	for _, tc := range []struct {
+		name, id string
+		resolve  func(context.Context, string) ([]int, error)
+	}{
+		{"route", contentID, route},
+		{"route of its book", bookID, route},
+		{"match", contentID, (&PoolFolderLookup{Pool: pool}).GetFolderIDsForItem},
 	} {
-		if got, err := resolve(ctx, contentID); err != nil || !slices.Equal(got, ids) {
-			t.Errorf("%s: libraries %v, error %v; want %v, the hiding one included", name, got, err, ids)
+		if got, err := tc.resolve(ctx, tc.id); err != nil || !slices.Equal(got, ids) {
+			t.Errorf("%s: libraries %v, error %v; want %v, the hiding one included", tc.name, got, err, ids)
 		}
 	}
 	tx, err := pool.Begin(ctx)
@@ -335,8 +344,10 @@ func TestHiddenBookStillCountsForCurationDB(t *testing.T) {
 		guarded = libraries
 		return nil
 	})
-	if err := catalog.GuardMetadataCurationItems(curator, tx, contentID); err != nil || !slices.Equal(guarded, ids) {
-		t.Errorf("write guard: libraries %v, error %v; want %v", guarded, err, ids)
+	for _, id := range []string{contentID, bookID} {
+		if err := catalog.GuardMetadataCurationItems(curator, tx, id); err != nil || !slices.Equal(guarded, ids) {
+			t.Errorf("write guard of %s: libraries %v, error %v; want %v", id, guarded, err, ids)
+		}
 	}
 }
 

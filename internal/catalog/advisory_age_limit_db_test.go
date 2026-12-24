@@ -7,10 +7,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 )
 
-// TestApplyMaturityLimitsAdvisoryAge pins the advisory predicate: it admits a
+// TestApplyEpisodeMaturityLimitsAdvisoryAge pins the advisory predicate: it admits a
 // title with no advisory age, binds after the ceiling, and never binds when an
 // unusable ceiling already blocks everything.
-func TestApplyMaturityLimitsAdvisoryAge(t *testing.T) {
+func TestApplyEpisodeMaturityLimitsAdvisoryAge(t *testing.T) {
 	apply := func(limits access.MaturityLimits) ([]string, []any, int) {
 		var conditions []string
 		var args []any
@@ -58,11 +58,11 @@ func TestApplyMaturityLimitsAdvisoryAge(t *testing.T) {
 	}
 }
 
-// TestApplyMaturityLimitsAllowedTitles pins the allowance shape: allowed
+// TestMaturityLimitsAllowedTitles pins the allowance shape: allowed
 // titles pass every limit, including a blocked ceiling, keyed by content_id
 // for items and by series_id for episode rows; with no limit they bind
 // nothing.
-func TestApplyMaturityLimitsAllowedTitles(t *testing.T) {
+func TestMaturityLimitsAllowedTitles(t *testing.T) {
 	allowed := []string{"m1", "s1"}
 	apply := func(episode bool, limits access.MaturityLimits) ([]string, []any, int) {
 		var conditions []string

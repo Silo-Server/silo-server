@@ -87,10 +87,9 @@ func (h *ItemsHandler) loadCompatItemsByContentIDs(ctx context.Context, session 
 	conditions := []string{"mi.content_id = ANY($1)"}
 	args := []any{normalized}
 	argIdx := 2
-	if !applyCompatLibraryAccess(&access, libraryID, "mi.content_id", &conditions, &args, &argIdx) {
+	if !applyCompatAccess("mi", catalog.ItemRead{ByKey: true}, access, libraryID, &conditions, &args, &argIdx) {
 		return nil, nil
 	}
-	catalog.ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
 
 	query := fmt.Sprintf(
 		`SELECT %s FROM %s WHERE %s`,
@@ -151,21 +150,24 @@ func narrowAccessToLibrary(access *catalog.AccessFilter, libraryID int) bool {
 	return true
 }
 
-func applyCompatLibraryAccess(
-	access *catalog.AccessFilter,
+// applyCompatAccess limits the media_items row alias to what the viewer may see,
+// in libraryID when it is set. It reports false when that is nothing.
+func applyCompatAccess(
+	alias string,
+	read catalog.ItemRead,
+	access catalog.AccessFilter,
 	libraryID *int,
-	keyColumn string,
 	conditions *[]string,
 	args *[]any,
 	argIdx *int,
 ) bool {
-	if libraryID != nil && !narrowAccessToLibrary(access, *libraryID) {
+	if libraryID != nil && !narrowAccessToLibrary(&access, *libraryID) {
 		return false
 	}
 	if access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0 {
 		return false
 	}
-	catalog.ApplyLibraryAccessFilter(keyColumn, *access, conditions, args, argIdx)
+	catalog.ApplyItemAccess(alias, read, access, conditions, args, argIdx)
 	return true
 }
 
@@ -189,10 +191,9 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 	conditions := []string{"e.content_id = ANY($1)"}
 	args := []any{normalized}
 	argIdx := 2
-	if !applyCompatLibraryAccess(&access, libraryID, "si.content_id", &conditions, &args, &argIdx) {
+	if !applyCompatAccess("si", catalog.ItemRead{ByKey: true, Types: []string{"series"}}, access, libraryID, &conditions, &args, &argIdx) {
 		return map[string]compatEpisodeTarget{}, nil
 	}
-	catalog.ApplySectionAccessFilter("si", access, &conditions, &args, &argIdx)
 
 	query := fmt.Sprintf(`
 		SELECT

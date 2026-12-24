@@ -3,6 +3,8 @@
 ./migrations TestBooksLibraryTypeConversionPostgres
 # Books an admin linked by hand come apart with the update, or ones they kept apart are joined.
 ./migrations TestManualBookLinksBecomeConfirmedPostgres
+# A server with ebooks keeps a Home where a book someone reads has no place.
+./migrations TestHomeContinueReadingPostgres
 # Profile 10 Dolby Vision tracks scanned before profile 10 was mapped get the
 # range type a fresh scan stores; other tracks keep their values and order.
 ./migrations TestProfile10RangeTypeBackfillPostgres

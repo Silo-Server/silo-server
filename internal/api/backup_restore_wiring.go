@@ -57,7 +57,7 @@ func wireBackupRestore(deps Dependencies, admin *handlers.AdminHandler, librarie
 		targets.CheckLibrary = libraries.CheckRestoredLibrary
 	}
 	if images != nil {
-		targets.ArtworkChanged = images.ArtworkRestored
+		targets.ArtworkChanged = images.ArtworkChanged
 	}
 	if tracker := catalog.NewArtworkRevisionTracker(deps.DB); tracker != nil {
 		targets.TrackArtwork = tracker.TrackArtworkRevision

@@ -2,7 +2,13 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // The lookups between a book (type 'book') and its editions, the audiobook and
@@ -58,6 +64,22 @@ func MovedBookIDs(ctx context.Context, q rowQuerier, ids []string) (map[string]s
 	return moved, nil
 }
 
+// PresentItemIDs returns ids with the item that stands for each now, in order and
+// once: the book of an edition, the present ID of a book that has another one by
+// now, and any other ID unchanged. It is for lists of IDs that were saved.
+func PresentItemIDs(ctx context.Context, q rowQuerier, ids []string) ([]string, error) {
+	items, err := queryIDPairs(ctx, q, `
+		SELECT saved.id, COALESCE(be.work_content_id, public.book_state_item(saved.id))
+		FROM unnest($1::text[]) AS saved(id)
+		LEFT JOIN media_items mi ON mi.content_id = saved.id
+		LEFT JOIN book_editions be ON be.edition_content_id = saved.id
+		WHERE be.work_content_id IS NOT NULL OR mi.content_id IS NULL`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("following saved item IDs: %w", err)
+	}
+	return userstore.BookState(items).All(ids), nil
+}
+
 // queryIDPairs reads the rows of a query that takes ids and returns two IDs, the
 // first as the key.
 func queryIDPairs(ctx context.Context, q rowQuerier, sql string, ids []string) (map[string]string, error) {
@@ -93,6 +115,50 @@ func BooksOfEditions(ctx context.Context, q rowQuerier, ids []string) (map[strin
 		return nil, fmt.Errorf("reading the books of editions: %w", err)
 	}
 	return books, nil
+}
+
+// BookCreatedAt returns when a book was created, the zero time when there is none
+// with this ID. A book that takes another ID keeps the time, so it tells the book
+// from another one that it was merged into.
+func (r *ItemRepository) BookCreatedAt(ctx context.Context, bookID string) (created time.Time, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT created_at FROM book_works WHERE work_content_id = $1`, bookID).Scan(&created)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, fmt.Errorf("reading the age of book %s: %w", bookID, err)
+	}
+	return created, nil
+}
+
+// UnlockBook drops an admin's locks on the book that was created at the given
+// time, if bookID is still that one, and reports whether it is. A curator needs
+// access to every library of the book.
+func (r *ItemRepository) UnlockBook(ctx context.Context, bookID string, created time.Time) (bool, error) {
+	tx, err := r.pool.BeginTx(ctx, MetadataCurationTxOptions(ctx))
+	if err != nil {
+		return false, fmt.Errorf("unlocking book %s: %w", bookID, err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op once committed
+	tag, err := tx.Exec(ctx, `
+		SELECT 1 FROM media_items mi JOIN book_works bw ON bw.work_content_id = mi.content_id
+		WHERE mi.content_id = $1 AND bw.created_at = $2
+		FOR UPDATE OF mi`, bookID, created)
+	if err != nil {
+		return false, fmt.Errorf("unlocking book %s: %w", bookID, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	if err := GuardMetadataCurationItems(ctx, tx, bookID); err != nil {
+		return false, err
+	}
+	if err := r.UpdateMetadataTx(ctx, tx, bookID, &MetadataUpdate{LockedFields: &[]int{}}); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
+// EditionsOfBooks is the package's EditionsOfBooks on the repository's pool.
+func (r *ItemRepository) EditionsOfBooks(ctx context.Context, ids []string) (map[string][]BookEdition, error) {
+	return EditionsOfBooks(ctx, r.pool, ids)
 }
 
 // EditionsOfBooks returns the editions of each book in ids, in the order they

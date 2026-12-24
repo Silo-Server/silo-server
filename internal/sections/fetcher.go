@@ -52,10 +52,13 @@ type SectionItemMeta struct {
 	// EpisodeAirDate (YYYY-MM-DD) and RatingTMDB reach the v2 episode card
 	// only. They stay off the item because frozen v1 responses serialize it
 	// (the admin section preview) or its rating_tmdb (section cards).
-	EpisodeAirDate  *string
-	RatingTMDB      *float64
-	SeriesID        *string
-	SeriesTitle     string
+	EpisodeAirDate *string
+	RatingTMDB     *float64
+	SeriesID       *string
+	SeriesTitle    string
+	// WorkID is the book of an edition on a Continue card, and TextID is the same
+	// when the item has the title and cover of the book instead of its own.
+	WorkID, TextID  string
 	SeasonNumber    *int
 	EpisodeNumber   *int
 	Badges          []string
@@ -571,7 +574,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// the next-up handling below. In-progress chapters of one manga collapse
 	// to one card while paging, as episodes do.
 	if continueType == ContinueTypeReading {
-		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
+		orderedItems, err = f.collectContinueProgressItems(ctx, store, userID, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
 			func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, pageLimit, offset)
 				if err != nil {
@@ -602,7 +605,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	if ContinueTypeMatchesItem(continueType, "episode") {
 		dropped = f.activeDroppedSeries(ctx, userID, profileID)
 	}
-	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
+	orderedItems, err = f.collectContinueProgressItems(ctx, store, userID, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
 		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 			entries, err := store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
 			if err != nil {
@@ -669,6 +672,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 func (f *Fetcher) collectContinueProgressItems(
 	ctx context.Context,
 	store userstore.UserStore,
+	userID int,
 	profileID string,
 	dismissals catalog.HomeDismissalIndex,
 	dropped catalog.DroppedSeriesSet,
@@ -711,7 +715,7 @@ func (f *Fetcher) collectContinueProgressItems(
 			progressEntries = filtered
 		}
 
-		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, continueType, libraryID, libraryIDs, filter, completedCache)
+		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, userID, profileID, progressEntries, continueType, libraryID, libraryIDs, filter, completedCache)
 		if err != nil {
 			return nil, err
 		}
@@ -776,17 +780,16 @@ func continueNextUpCutoff(items []*models.MediaItem, meta map[string]SectionItem
 	return &oldest
 }
 
-// ebookContinueWatchingProgressQuery lists in-progress ebook resume points for
-// Continue Reading. Like the video path (pgstore ListProgress "in_progress"),
-// rows the user hid via user_history_hidden_items are excluded while reading
-// activity after hidden_before counts again.
-var ebookContinueWatchingProgressQuery = fmt.Sprintf(`
+// visibleEbookProgressSQL selects a profile's ebook resume points. Like the video
+// path (pgstore ListProgress "in_progress"), rows the user hid via
+// user_history_hidden_items are excluded while reading activity after
+// hidden_before counts again.
+const visibleEbookProgressSQL = `
 	SELECT content_id, progress::double precision, updated_at
 	FROM ebook_reader_progress
 	WHERE user_id = $1
 		AND profile_id = $2
 		AND progress > 0
-		AND progress < %s
 		AND NOT EXISTS (
 			SELECT 1
 			FROM user_history_hidden_items hhi
@@ -794,17 +797,31 @@ var ebookContinueWatchingProgressQuery = fmt.Sprintf(`
 				AND hhi.profile_id = ebook_reader_progress.profile_id
 				AND hhi.media_item_id = ebook_reader_progress.content_id
 				AND ebook_reader_progress.updated_at <= hhi.hidden_before
-		)
+		)`
+
+// ebookContinueWatchingProgressQuery lists in-progress ebook resume points for
+// Continue Reading.
+var ebookContinueWatchingProgressQuery = visibleEbookProgressSQL + `
+		AND progress < ` + catalog.EbookFinishedProgressThresholdSQL + `
 	ORDER BY updated_at DESC, content_id ASC
-	LIMIT $3 OFFSET $4
-`, catalog.EbookFinishedProgressThresholdSQL)
+	LIMIT $3 OFFSET $4`
+
+// ebookProgressOfItemsQuery lists the resume points of the ebooks $3, finished
+// ones too.
+const ebookProgressOfItemsQuery = visibleEbookProgressSQL + `
+		AND content_id = ANY($3::text[])`
 
 func (f *Fetcher) listEbookContinueWatchingProgress(ctx context.Context, userID int, profileID string, limit, offset int) ([]userstore.WatchProgress, error) {
 	if f.pool == nil || userID <= 0 || profileID == "" || limit <= 0 {
 		return nil, nil
 	}
+	return f.queryEbookProgress(ctx, ebookContinueWatchingProgressQuery, userID, profileID, limit, offset)
+}
 
-	rows, err := f.pool.Query(ctx, ebookContinueWatchingProgressQuery, userID, profileID, limit, offset)
+// queryEbookProgress runs a query on visibleEbookProgressSQL. A position is the
+// share read, of a length of 1.
+func (f *Fetcher) queryEbookProgress(ctx context.Context, query string, args ...any) ([]userstore.WatchProgress, error) {
+	rows, err := f.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -836,7 +853,7 @@ const (
 	continueProgressMaxScanned = 1000
 )
 
-func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, profileID string, entries []userstore.WatchProgress, continueType ContinueType, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, completedCache *catalog.CompletedProgressCache) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, userID int, profileID string, entries []userstore.WatchProgress, continueType ContinueType, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, completedCache *catalog.CompletedProgressCache) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	if len(entries) == 0 {
 		return nil, map[string]SectionItemMeta{}, nil
 	}
@@ -907,6 +924,10 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		orderedItems = append(orderedItems, item)
 	}
 
+	orderedItems, err = f.continueBookCards(ctx, store, userID, profileID, orderedItems, itemMeta, filter, rowAccess(filter, libraryID, libraryIDs, nil))
+	if err != nil {
+		return nil, nil, err
+	}
 	return orderedItems, itemMeta, nil
 }
 
@@ -1037,13 +1058,10 @@ func (f *Fetcher) fetchNextUpItems(ctx context.Context, userID int, profileID st
 	return orderedItems, meta, nil
 }
 
-// fetchNextInSeriesSection surfaces the next unstarted audiobook per series
-// the profile has finished a book of. Candidates come from AudiobookNextRepo
-// with library scoping pushed into the SQL — otherwise finished series whose
-// next book lives in another library would consume the candidate limit and
-// starve a library-scoped section. Content-rating access filtering happens
-// while resolving candidate IDs to items, so the candidate query still
-// over-fetches to compensate for that post-resolution trim.
+// fetchNextInSeriesSection surfaces the next unstarted book per series the
+// profile has finished a book of. Candidates come from AudiobookNextRepo, which applies
+// the row's libraries and the viewer's limits, so a series whose next book is out
+// of reach neither ends there nor takes a card from another.
 func (f *Fetcher) fetchNextInSeriesSection(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) (SectionWithItems, error) {
 	emptyResult := SectionWithItems{
 		ResolvedSection: resolved,
@@ -1060,18 +1078,12 @@ func (f *Fetcher) fetchNextInSeriesSection(ctx context.Context, resolved Resolve
 	if limit <= 0 {
 		limit = 20
 	}
-	candidateLimit := limit * 3
-	if candidateLimit > 100 {
-		candidateLimit = 100
-	}
 
 	results, err := f.AudiobookNextRepo.ListNextInSeries(ctx, catalog.NextInSeriesQuery{
-		UserID:             userID,
-		ProfileID:          profileID,
-		Limit:              candidateLimit,
-		LibraryID:          libraryID,
-		LibraryIDs:         effectiveFetchLibraryIDs(libraryIDs, filter),
-		DisabledLibraryIDs: filter.DisabledLibraryIDs,
+		UserID:    userID,
+		ProfileID: profileID,
+		Limit:     limit,
+		Access:    rowAccess(filter, libraryID, libraryIDs, nil),
 	})
 	if err != nil {
 		return SectionWithItems{}, err
@@ -1098,9 +1110,6 @@ func (f *Fetcher) fetchNextInSeriesSection(ctx context.Context, resolved Resolve
 	meta := make(map[string]SectionItemMeta, len(results))
 	ordered := make([]*models.MediaItem, 0, limit)
 	for _, res := range results {
-		if len(ordered) >= limit {
-			break
-		}
 		item, ok := itemByID[res.ContentID]
 		if !ok {
 			continue
@@ -2187,13 +2196,7 @@ func (f *Fetcher) fetchFormatShowcase(ctx context.Context, s ResolvedSection, li
 
 	conditions = append(conditions, formatCond)
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
-
-	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
+	applyRowItems(catalog.ItemRead{}, rowAccess(filter, libraryID, libraryIDs, nil), &conditions, &args, &argIdx)
 
 	whereClause := "WHERE " + strings.Join(conditions, " AND ")
 
@@ -2208,20 +2211,14 @@ func (f *Fetcher) fetchFormatShowcase(ctx context.Context, s ResolvedSection, li
 	}
 
 	query := fmt.Sprintf(
-		`SELECT %s FROM %s %s ORDER BY %s LIMIT $%d`,
-		itemColumns("mi"), fromClause, whereClause, orderBy, argIdx,
+		`SELECT %s FROM media_items mi %s ORDER BY %s LIMIT $%d`,
+		itemColumns("mi"), whereClause, orderBy, argIdx,
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	items, err := f.queryTitles(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching format showcase: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -2235,39 +2232,36 @@ func (f *Fetcher) fetchAdminCuratedList(ctx context.Context, s ResolvedSection, 
 		return []*models.MediaItem{}, 0, nil
 	}
 
+	// The row was saved with the IDs of its day. An audiobook or ebook in it
+	// stands for its book, and a book may have another ID by now.
+	itemIDs, err := catalog.PresentItemIDs(ctx, f.pool, p.ItemIDs)
+	if err != nil {
+		return nil, 0, fmt.Errorf("fetching admin curated list: %w", err)
+	}
+
 	// Build conditions: content_id IN curated set + library scope + access filter.
 	var conditions []string
 	var args []any
 	argIdx := 1
 
 	conditions = append(conditions, fmt.Sprintf("mi.content_id = ANY($%d)", argIdx))
-	args = append(args, p.ItemIDs)
+	args = append(args, itemIDs)
 	argIdx++
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, OnePerBook: true, ByKey: true}, rowAccess(filter, libraryID, libraryIDs, nil), &conditions, &args, &argIdx)
 
 	whereClause := "WHERE " + strings.Join(conditions, " AND ")
 
 	// Order by position in the curated array. Reuse the item-IDs parameter
 	// index (1) for array_position; do NOT pass the slice twice.
 	query := fmt.Sprintf(
-		`SELECT %s FROM %s %s ORDER BY array_position($1::text[], mi.content_id)`,
-		itemColumns("mi"), fromClause, whereClause,
+		`SELECT %s FROM media_items mi %s ORDER BY array_position($1::text[], mi.content_id)`,
+		itemColumns("mi"), whereClause,
 	)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	items, err := f.queryTitles(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching admin curated list: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -2441,17 +2435,23 @@ func (f *Fetcher) editorialCandidates(ctx context.Context, subjectType string, l
 
 const editorialCandidateLimit = 50
 
-// topPersonCandidates returns the top N person names by item count for the given kind.
+// applyEditorialItems limits media_items mi to the titles that a subject of an
+// editorial row is counted by: movies and series. Books credit no director or
+// actor and have no studio. An audiobook can name its publisher as one, but a row
+// of that studio finds no book.
+func applyEditorialItems(access catalog.AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	types := applySectionTypeFilter("mi", SectionConfigFilters{MediaScope: catalog.MediaScopeVideo}, conditions, args, argIdx)
+	applyRowItems(catalog.ItemRead{Types: types}, access, conditions, args, argIdx)
+}
+
+// topPersonCandidates returns the top N person names by item count for the given
+// kind, director or actor.
 func (f *Fetcher) topPersonCandidates(ctx context.Context, kind int, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]string, error) {
 	var conditions []string
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	applyEditorialItems(rowAccess(filter, libraryID, libraryIDs, nil), &conditions, &args, &argIdx)
 
 	whereClause := "WHERE 1=1"
 	if len(conditions) > 0 {
@@ -2466,13 +2466,13 @@ func (f *Fetcher) topPersonCandidates(ctx context.Context, kind int, libraryID *
 		SELECT p.name
 		FROM people p
 		JOIN item_people ip ON ip.person_id = p.id AND ip.kind = $%d
-		JOIN %s ON mi.content_id = ip.content_id
+		JOIN media_items mi ON mi.content_id = ip.content_id
 		%s
 		GROUP BY p.name
 		HAVING MIN(ip.sort_order) <= 5
 		ORDER BY SUM(1.0 / (ip.sort_order + 1)) DESC, COUNT(*) DESC
 		LIMIT $%d
-	`, argIdx, fromClause, whereClause, argIdx+1)
+	`, argIdx, whereClause, argIdx+1)
 
 	rows, err := f.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -2497,11 +2497,7 @@ func (f *Fetcher) topStudioCandidates(ctx context.Context, libraryID *int, libra
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	applyEditorialItems(rowAccess(filter, libraryID, libraryIDs, nil), &conditions, &args, &argIdx)
 
 	whereClause := ""
 	if len(conditions) > 0 {
@@ -2513,14 +2509,14 @@ func (f *Fetcher) topStudioCandidates(ctx context.Context, libraryID *int, libra
 		SELECT studio
 		FROM (
 			SELECT unnest(mi.studios) AS studio
-			FROM %s
+			FROM media_items mi
 			WHERE mi.studios IS NOT NULL
 			%s
 		) sub
 		GROUP BY studio
 		ORDER BY COUNT(*) DESC
 		LIMIT $%d
-	`, fromClause, whereClause, argIdx)
+	`, whereClause, argIdx)
 
 	rows, err := f.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -2596,13 +2592,7 @@ func (f *Fetcher) fetchRecentlyAdded(ctx context.Context, s ResolvedSection, lib
 		return items, total, err
 	}
 	query, args := buildRecentlyAddedQuery(s, libraryID, libraryIDs, filter)
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
+	items, err := f.queryTitles(ctx, query, args...)
 	return items, len(items), err
 }
 
@@ -2705,12 +2695,7 @@ func (f *Fetcher) fetchMixedRecentlyAdded(
 		otherSection := s
 		otherSection.ItemLimit = limit + 1
 		query, args := buildRecentlyAddedMultiLibraryQuery(otherSection, otherFilters, nil, libraryIDs, filter)
-		rows, err := f.pool.Query(ctx, query, args...)
-		if err != nil {
-			return nil, 0, true, err
-		}
-		otherItems, err = scanMediaItems(rows)
-		rows.Close()
+		otherItems, err = f.queryTitles(ctx, query, args...)
 		if err != nil {
 			return nil, 0, true, err
 		}
@@ -2857,15 +2842,8 @@ func buildRecentlyAddedMultiLibraryQuery(s ResolvedSection, cfgFilters SectionCo
 	var args []any
 	argIdx := 1
 
-	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
-
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
-
-	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
+	types := applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
+	applyRowItems(catalog.ItemRead{Types: types}, rowAccess(filter, libraryID, libraryIDs, cfgFilters.LibraryIDs()), &conditions, &args, &argIdx)
 
 	whereClause := ""
 	if len(conditions) > 0 {
@@ -2873,8 +2851,8 @@ func buildRecentlyAddedMultiLibraryQuery(s ResolvedSection, cfgFilters SectionCo
 	}
 
 	query := fmt.Sprintf(
-		`SELECT %s FROM %s %s ORDER BY mi.created_at DESC, mi.content_id ASC LIMIT $%d`,
-		itemColumnsLatestMangaPoster("mi"), fromClause, whereClause, argIdx,
+		`SELECT %s FROM media_items mi %s ORDER BY mi.created_at DESC, mi.content_id ASC LIMIT $%d`,
+		itemColumnsLatestMangaPoster("mi"), whereClause, argIdx,
 	)
 	args = append(args, s.ItemLimit)
 	return query, args
@@ -2918,33 +2896,12 @@ func buildRecentlyAddedSingleLibraryQuery(s ResolvedSection, cfgFilters SectionC
 	args = append(args, singleLibraryID)
 	argIdx++
 
-	if libraryIDs != nil {
-		if len(libraryIDs) == 0 {
-			conditions = append(conditions, "1 = 0")
-		} else {
-			placeholders := make([]string, len(libraryIDs))
-			for i, id := range libraryIDs {
-				placeholders[i] = fmt.Sprintf("$%d", argIdx)
-				args = append(args, id)
-				argIdx++
-			}
-			conditions = append(conditions, fmt.Sprintf("mil.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
-		}
+	access := rowAccess(filter, &singleLibraryID, libraryIDs, nil)
+	if len(access.AllowedLibraryIDs) == 0 {
+		conditions = append(conditions, "1 = 0")
 	}
-
-	if len(filter.DisabledLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(
-			"NOT EXISTS (SELECT 1 FROM media_item_libraries mil_scope_out WHERE mil_scope_out.content_id = mi.content_id AND mil_scope_out.media_folder_id = ANY($%d))",
-			argIdx,
-		))
-		args = append(args, append([]int(nil), filter.DisabledLibraryIDs...))
-		argIdx++
-	}
-
-	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
-
-	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
+	types := applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
+	applyRowItems(catalog.ItemRead{InLibrary: true, Types: types}, access, &conditions, &args, &argIdx)
 
 	whereClause := "WHERE " + strings.Join(conditions, " AND ")
 	query := fmt.Sprintf(
@@ -2962,15 +2919,8 @@ func buildRecentlyReleasedQuery(s ResolvedSection, libraryID *int, libraryIDs []
 	var args []any
 	argIdx := 1
 
-	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
-
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
-
-	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
+	types := applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
+	applyRowItems(catalog.ItemRead{Types: types}, rowAccess(filter, libraryID, libraryIDs, cfgFilters.LibraryIDs()), &conditions, &args, &argIdx)
 
 	whereClause := ""
 	if len(conditions) > 0 {
@@ -2985,8 +2935,8 @@ func buildRecentlyReleasedQuery(s ResolvedSection, libraryID *int, libraryIDs []
 		releaseDate = "mi.release_date"
 	}
 	query := fmt.Sprintf(
-		`SELECT %s FROM %s %s ORDER BY %s DESC NULLS LAST, mi.content_id ASC LIMIT $%d`,
-		itemColumnsLatestMangaPoster("mi"), fromClause, whereClause, releaseDate, argIdx,
+		`SELECT %s FROM media_items mi %s ORDER BY %s DESC NULLS LAST, mi.content_id ASC LIMIT $%d`,
+		itemColumnsLatestMangaPoster("mi"), whereClause, releaseDate, argIdx,
 	)
 	args = append(args, s.ItemLimit)
 	return query, args
@@ -2998,13 +2948,7 @@ func (f *Fetcher) fetchRecentlyReleased(ctx context.Context, s ResolvedSection, 
 	}
 	query, args := buildRecentlyReleasedQuery(s, libraryID, libraryIDs, filter)
 
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
+	items, err := f.queryTitles(ctx, query, args...)
 	return items, len(items), err
 }
 
@@ -3100,43 +3044,39 @@ func applySectionLibraryScopeToQuery(def catalog.QueryDefinition, libraryID *int
 func buildRandomQuery(s ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) (string, []any, int) {
 	cfgFilters := ParseConfigFilters(s.Config)
 
-	var conditions []string
+	access := rowAccess(filter, libraryID, libraryIDs, cfgFilters.LibraryIDs())
+	var shuffled, conditions []string
 	var args []any
 	argIdx := 1
 
-	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
-
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, cfgFilters.LibraryIDs(), filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
-
-	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
-
-	whereClause := ""
-	if len(conditions) > 0 {
-		whereClause = "WHERE " + strings.Join(conditions, " AND ")
+	types := applySectionTypeFilter("mi", cfgFilters, &shuffled, &args, &argIdx)
+	member := "mil.content_id = mi.content_id"
+	if access.AllowedLibraryIDs != nil {
+		member += fmt.Sprintf(" AND mil.media_folder_id = ANY($%d)", argIdx)
+		args = append(args, access.AllowedLibraryIDs)
+		argIdx++
 	}
+	shuffled = append(shuffled, "EXISTS (SELECT 1 FROM media_item_libraries mil WHERE "+member+")")
+	applyRowItems(catalog.ItemRead{ByKey: true, Fenced: true, Types: types}, access, &conditions, &args, &argIdx)
 
 	limit := s.ItemLimit
 	if limit <= 0 {
 		limit = 20
 	}
-	queryLimit := limit + 1
 
+	// Every title of the type in the libraries is shuffled by ID alone. Whether the
+	// viewer may see one is then checked only until the row is full, for which the
+	// limit is in the text, where a generic plan sees it.
 	query := fmt.Sprintf(
-		`SELECT candidate.content_id
+		`SELECT mi.content_id
 		FROM (
-			SELECT DISTINCT mi.content_id
-			FROM %s
-			%s
+			SELECT mi.content_id FROM media_items mi WHERE %s ORDER BY RANDOM()
 		) candidate
-		ORDER BY RANDOM()
-		LIMIT $%d`,
-		fromClause, whereClause, argIdx,
+		JOIN media_items mi ON mi.content_id = candidate.content_id
+		WHERE %s
+		LIMIT %d`,
+		strings.Join(shuffled, " AND "), strings.Join(conditions, " AND "), limit+1,
 	)
-	args = append(args, queryLimit)
 	return query, args, limit
 }
 
@@ -3218,21 +3158,15 @@ func (f *Fetcher) fetchItemsByContentIDsFiltered(ctx context.Context, contentIDs
 
 	// One array parameter keeps one statement shape for every list size; a
 	// placeholder per ID made each count new SQL to prepare.
-	conditions, args, fromClause := contentIDScopeConditions(contentIDs, libraryID, libraryIDs, cfgFilters, filter)
+	conditions, args := contentIDScopeConditions(contentIDs, libraryID, libraryIDs, cfgFilters, filter)
 	conditions = append([]string{"mi.content_id = ANY($1::text[])"}, conditions...)
 
 	query := fmt.Sprintf(
-		`SELECT %s FROM %s WHERE %s`,
-		itemColumns("mi"), fromClause, strings.Join(conditions, " AND "),
+		`SELECT %s FROM media_items mi WHERE %s`,
+		itemColumns("mi"), strings.Join(conditions, " AND "),
 	)
 
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	return scanMediaItems(rows)
+	return f.queryTitles(ctx, query, args...)
 }
 
 // fetchItemsInListOrder returns the first limit items of contentIDs, in list
@@ -3244,45 +3178,32 @@ func (f *Fetcher) fetchItemsInListOrder(ctx context.Context, contentIDs []string
 		return []*models.MediaItem{}, nil
 	}
 
-	conditions, args, fromClause := contentIDScopeConditions(contentIDs, libraryID, libraryIDs, SectionConfigFilters{}, filter)
-	fromClause = "unnest($1::text[]) WITH ORDINALITY AS member(content_id, position) JOIN " +
-		fromClause + " ON mi.content_id = member.content_id"
-	where := "TRUE"
-	if len(conditions) > 0 {
-		where = strings.Join(conditions, " AND ")
-	}
-	query := fmt.Sprintf(`SELECT %s FROM %s WHERE %s ORDER BY member.position`, itemColumns("mi"), fromClause, where)
+	conditions, args := contentIDScopeConditions(contentIDs, libraryID, libraryIDs, SectionConfigFilters{}, filter)
+	query := fmt.Sprintf(`
+		SELECT %s FROM unnest($1::text[]) WITH ORDINALITY AS member(content_id, position)
+		JOIN media_items mi ON mi.content_id = member.content_id
+		WHERE %s ORDER BY member.position`, itemColumns("mi"), strings.Join(conditions, " AND "))
 	if limit > 0 {
 		args = append(args, limit)
 		query += fmt.Sprintf(" LIMIT $%d", len(args))
 	}
 
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	return scanMediaItems(rows)
+	return f.queryTitles(ctx, query, args...)
 }
 
 // contentIDScopeConditions builds the section config, library scope and access
 // conditions for a read of contentIDs, which it binds as $1. The caller adds
-// how $1 selects rows from media_items mi.
-func contentIDScopeConditions(contentIDs []string, libraryID *int, libraryIDs []int, cfgFilters SectionConfigFilters, filter catalog.AccessFilter) ([]string, []any, string) {
+// how $1 selects rows from media_items mi. It keeps whatever the IDs name, an
+// edition too: lists of titles hold books, and Continue rows hold editions.
+func contentIDScopeConditions(contentIDs []string, libraryID *int, libraryIDs []int, cfgFilters SectionConfigFilters, filter catalog.AccessFilter) ([]string, []any) {
 	var conditions []string
 	args := []any{contentIDs}
 	argIdx := 2
 
-	applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
-
-	effectiveLibraryIDs := effectiveFetchLibraryIDs(libraryIDs, filter)
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, effectiveLibraryIDs, cfgFilters.LibraryIDs(), filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
-	return conditions, args, fromClause
+	types := applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
+	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: types},
+		rowAccess(filter, libraryID, libraryIDs, cfgFilters.LibraryIDs()), &conditions, &args, &argIdx)
+	return conditions, args
 }
 
 // markEpisodeStillProvenance records whether the artwork the episode query
@@ -3321,11 +3242,10 @@ func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []i
 	conditions = []string{"e.content_id = ANY($1::text[])"}
 	args = []any{contentIDs}
 	argIdx := 2
-	if !applyEpisodeTargetLibraryAccess(filter, libraryID, libraryIDs, &conditions, &args, &argIdx) {
+	if !applyEpisodeTargetAccess(filter, libraryID, libraryIDs, &conditions, &args, &argIdx) {
 		return nil, nil, false
 	}
 
-	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
 	bind := func(value any) int {
 		args = append(args, value)
 		return len(args)
@@ -3521,7 +3441,10 @@ func narrowLibraryScope(scope, allowed []int) []int {
 	return narrowed
 }
 
-func applyEpisodeTargetLibraryAccess(
+// applyEpisodeTargetAccess limits the series si of an episode-target read to what
+// the viewer may see in the section's libraries. It reports false when they may
+// see none.
+func applyEpisodeTargetAccess(
 	filter catalog.AccessFilter,
 	libraryID *int,
 	libraryIDs []int,
@@ -3533,7 +3456,7 @@ func applyEpisodeTargetLibraryAccess(
 	if scoped.AllowedLibraryIDs != nil && len(scoped.AllowedLibraryIDs) == 0 {
 		return false
 	}
-	catalog.ApplyLibraryAccessFilter("si.content_id", scoped, conditions, args, argIdx)
+	catalog.ApplyItemAccess("si", catalog.ItemRead{ByKey: true, Types: []string{mediaScopeSeries}}, scoped, conditions, args, argIdx)
 	return true
 }
 
@@ -3655,6 +3578,16 @@ func mangaLatestVolumePosterExpr(alias, col string) string {
 		"WHERE mc.series_content_id = " + alias + ".content_id " +
 		"ORDER BY c.created_at DESC, c.content_id DESC LIMIT 1), ''), " +
 		"NULLIF(" + alias + "." + col + ", ''), '') ELSE " + alias + "." + col + " END AS " + col
+}
+
+// queryTitles runs a query for itemColumns.
+func (f *Fetcher) queryTitles(ctx context.Context, query string, args ...any) ([]*models.MediaItem, error) {
+	rows, err := f.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanMediaItems(rows)
 }
 
 // scanMediaItems scans rows into MediaItem slices. Must match itemColumns order.
@@ -3824,51 +3757,48 @@ func (f *Fetcher) fetchTrending(ctx context.Context, s ResolvedSection, libraryI
 		interval: interval,
 		rank:     rankByViewers,
 	})
-	return f.queryWatchActivity(ctx, "trending", query, args)
+	items, err := f.queryTitles(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("fetching trending: %w", err)
+	}
+	return items, len(items), nil
 }
 
 // watchActivityQuery ranks titles by watch history inside interval. Watch
 // history records an episode play against the episode, which has no
 // media_items row, so plays are rolled up to their series first: every episode
-// of a show counts toward the show. The library and access predicates apply to
-// the resolved title before GROUP BY, so plays of titles outside the scope
-// never enter the aggregate. A series is in scope by its own library
+// of a show counts toward the show. A play of an edition counts toward its book in
+// the same way. A series is in scope by its own library
 // membership, as for episode access elsewhere, so every play of its episodes
 // counts. scope.rank picks the aggregate and its order; content ID breaks ties
 // so the order is stable.
+//
+// The library and access predicates apply to the ranked titles. A row is short,
+// so PostgreSQL checks titles in their order until it is full, where a check
+// before the aggregate would run for every play. For that the order is the inner
+// query's too, the checks are fenced, since joins would read whole libraries, and
+// the limit is in the text, where a generic plan sees it.
 func watchActivityQuery(s ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, scope watchActivityScope) (string, []any) {
-	var conditions []string
-	var args []any
-	argIdx := 1
-
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
-
-	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
-
-	conditions = append(conditions, fmt.Sprintf("uwh.watched_at > NOW() - $%d::interval", argIdx))
-	args = append(args, scope.interval)
-	argIdx++
-	conditions = append(conditions, catalog.HistoryCountsAsWatchedSQL("uwh"))
-
-	if scope.userID > 0 {
-		conditions = append(conditions, fmt.Sprintf("uwh.user_id = $%d", argIdx))
-		args = append(args, scope.userID)
-		argIdx++
+	args := []any{scope.interval}
+	bind := func(value any) int {
+		args = append(args, value)
+		return len(args)
 	}
-
+	plays := []string{"uwh.watched_at > NOW() - $1::interval", catalog.HistoryCountsAsWatchedSQL("uwh")}
+	if scope.userID > 0 {
+		plays = append(plays, fmt.Sprintf("uwh.user_id = $%d", bind(scope.userID)))
+	}
 	if scope.profileID != "" {
 		op := "="
 		if scope.excludeProfile {
 			op = "<>"
 		}
-		conditions = append(conditions, fmt.Sprintf("uwh.profile_id %s $%d", op, argIdx))
-		args = append(args, scope.profileID)
-		argIdx++
+		plays = append(plays, fmt.Sprintf("uwh.profile_id %s $%d", op, bind(scope.profileID)))
 	}
+
+	var titles []string
+	argIdx := len(args) + 1
+	applyRowItems(catalog.ItemRead{ByKey: true, Fenced: true}, rowAccess(filter, libraryID, libraryIDs, nil), &titles, &args, &argIdx)
 
 	aggregate, orderBy := scope.rank.sql()
 
@@ -3877,22 +3807,21 @@ func watchActivityQuery(s ResolvedSection, libraryID *int, libraryIDs []int, fil
 		limit = 20
 	}
 
-	whereClause := "WHERE " + strings.Join(conditions, " AND ")
-
 	query := fmt.Sprintf(
 		`WITH wa AS (
-			SELECT mi.content_id, %s
+			SELECT COALESCE(ep.series_id, be.work_content_id, uwh.media_item_id) AS title_id, %[1]s
 			FROM user_watch_history uwh
 			LEFT JOIN episodes ep ON ep.content_id = uwh.media_item_id
-			JOIN %s ON mi.content_id = COALESCE(ep.series_id, uwh.media_item_id)
-			%s
-			GROUP BY mi.content_id
+			LEFT JOIN book_editions be ON be.edition_content_id = uwh.media_item_id
+			WHERE %[2]s
+			GROUP BY 1
+			ORDER BY %[3]s, 1
 		)
-		SELECT %s FROM media_items mi JOIN wa ON wa.content_id = mi.content_id
-		ORDER BY %s, mi.content_id LIMIT $%d`,
-		aggregate, fromClause, whereClause, itemColumns("mi"), orderBy, argIdx,
+		SELECT %[4]s FROM wa JOIN media_items mi ON mi.content_id = wa.title_id
+		WHERE %[5]s
+		ORDER BY %[3]s, wa.title_id LIMIT %[6]d`,
+		aggregate, strings.Join(plays, " AND "), orderBy, itemColumns("mi"), strings.Join(titles, " AND "), limit,
 	)
-	args = append(args, limit)
 	return query, args
 }
 
@@ -3929,25 +3858,12 @@ const (
 func (r watchActivityRank) sql() (aggregate, orderBy string) {
 	switch r {
 	case rankByPlays:
-		return "COUNT(*) AS plays", "wa.plays DESC"
+		return "COUNT(*) AS plays", "plays DESC"
 	case rankByLatest:
-		return "MAX(uwh.watched_at) AS latest", "wa.latest DESC"
+		return "MAX(uwh.watched_at) AS latest", "latest DESC"
 	default:
-		return "COUNT(DISTINCT uwh.profile_id) AS viewers, COUNT(*) AS plays", "wa.viewers DESC, wa.plays DESC"
+		return "COUNT(DISTINCT uwh.profile_id) AS viewers, COUNT(*) AS plays", "viewers DESC, plays DESC"
 	}
-}
-
-func (f *Fetcher) queryWatchActivity(ctx context.Context, rail, query string, args []any) ([]*models.MediaItem, int, error) {
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, 0, fmt.Errorf("fetching %s: %w", rail, err)
-	}
-	defer rows.Close()
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
-	}
-	return items, len(items), nil
 }
 
 // fetchProfileActivityFeed lists recent watches by every other profile on the
@@ -3978,7 +3894,11 @@ func (f *Fetcher) fetchProfileActivityFeed(ctx context.Context, s ResolvedSectio
 		scope = watchActivityScope{interval: "30 days", rank: rankByLatest, userID: userID, profileID: target}
 	}
 	query, args := watchActivityQuery(s, libraryID, libraryIDs, filter, scope)
-	return f.queryWatchActivity(ctx, "profile activity feed", query, args)
+	items, err := f.queryTitles(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("fetching profile activity feed: %w", err)
+	}
+	return items, len(items), nil
 }
 
 func (f *Fetcher) fetchNewToLibrary(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
@@ -3995,13 +3915,7 @@ func (f *Fetcher) fetchNewToLibrary(ctx context.Context, s ResolvedSection, libr
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
-
-	conditions = append(conditions, catalog.MangaChapterExclusionWhere("mi"))
+	applyRowItems(catalog.ItemRead{}, rowAccess(filter, libraryID, libraryIDs, nil), &conditions, &args, &argIdx)
 
 	conditions = append(conditions, fmt.Sprintf("mi.created_at > NOW() - make_interval(days => $%d)", argIdx))
 	args = append(args, days)
@@ -4015,19 +3929,14 @@ func (f *Fetcher) fetchNewToLibrary(ctx context.Context, s ResolvedSection, libr
 	whereClause := "WHERE " + strings.Join(conditions, " AND ")
 
 	query := fmt.Sprintf(
-		`SELECT %s FROM %s %s ORDER BY mi.created_at DESC, mi.content_id ASC LIMIT $%d`,
-		itemColumns("mi"), fromClause, whereClause, argIdx,
+		`SELECT %s FROM media_items mi %s ORDER BY mi.created_at DESC, mi.content_id ASC LIMIT $%d`,
+		itemColumns("mi"), whereClause, argIdx,
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	items, err := f.queryTitles(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching new to library: %w", err)
-	}
-	defer rows.Close()
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -4045,98 +3954,61 @@ func (f *Fetcher) fetchMostWatched(ctx context.Context, s ResolvedSection, libra
 		interval: interval,
 		rank:     rankByPlays,
 	})
-	return f.queryWatchActivity(ctx, "most watched", query, args)
+	items, err := f.queryTitles(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("fetching most watched: %w", err)
+	}
+	return items, len(items), nil
 }
 
-// buildLibraryScope returns the FROM clause and membership predicates that
-// constrain a section query to the requested library scope. Membership is
-// checked with EXISTS / NOT EXISTS semi-joins rather than a row join: an item
-// present in several in-scope libraries must produce exactly ONE result row
-// (rails without a GROUP BY would otherwise return duplicates that eat limit
-// slots), and the deny check must be item-level — with a row join, an item
-// linked to both an allowed and a disabled library passes via the allowed
-// membership row (see catalog audit 2026-05-01 §3 Pattern D, the same reason
-// catalog's buildLibraryScopeJoin uses semi-joins). With no library named, the
-// item must still belong to some library, so a stale or provisional
-// media_items row left without memberships (its files removed) never shows on
-// Home while its library pages already leave it out.
-func buildLibraryScope(libraryID *int, libraryIDs []int, configLibraryIDs []int, disabledLibraryIDs []int, argIdx int) (string, []string, []any, int) {
-	fromClause := "media_items mi"
-	var conditions []string
-	var args []any
-
-	memberOfAny := func(ids []int) {
-		conditions = append(conditions, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM media_item_libraries mil_scope_in WHERE mil_scope_in.content_id = mi.content_id AND mil_scope_in.media_folder_id = ANY($%d))",
-			argIdx,
-		))
-		args = append(args, append([]int(nil), ids...))
-		argIdx++
-	}
-
+// rowAccess is the viewer's access within a row's libraries: the page's library,
+// or else those its config names, and of them the ones in libraryIDs, the
+// caller's scope (nil for every library). The list of allowed libraries is empty
+// and not nil when none is left, which allows nothing.
+//
+// A row that names several libraries shows a title that is in one the viewer may
+// open. Being in one of the row's and in another one they may open is not
+// enough, as on the row's See All page.
+func rowAccess(filter catalog.AccessFilter, libraryID *int, libraryIDs, configLibraryIDs []int) catalog.AccessFilter {
+	filter.AllowedLibraryIDs = narrowLibraryScope(libraryIDs, filter.AllowedLibraryIDs)
 	if libraryID != nil {
-		memberOfAny([]int{*libraryID})
+		configLibraryIDs = []int{*libraryID}
 	}
-
-	if len(configLibraryIDs) > 0 && libraryID == nil {
-		memberOfAny(configLibraryIDs)
+	if len(configLibraryIDs) > 0 {
+		filter.AllowedLibraryIDs = narrowLibraryScope(configLibraryIDs, filter.AllowedLibraryIDs)
 	}
-
-	if libraryIDs != nil {
-		if len(libraryIDs) == 0 {
-			conditions = append(conditions, "1 = 0")
-			return fromClause, conditions, args, argIdx
-		}
-		memberOfAny(libraryIDs)
-	}
-
-	if libraryID == nil && libraryIDs == nil && len(configLibraryIDs) == 0 {
-		conditions = append(conditions,
-			"EXISTS (SELECT 1 FROM media_item_libraries mil_scope_any WHERE mil_scope_any.content_id = mi.content_id)",
-		)
-	}
-
-	if len(disabledLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(
-			"NOT EXISTS (SELECT 1 FROM media_item_libraries mil_scope_out WHERE mil_scope_out.content_id = mi.content_id AND mil_scope_out.media_folder_id = ANY($%d))",
-			argIdx,
-		))
-		args = append(args, append([]int(nil), disabledLibraryIDs...))
-		argIdx++
-	}
-
-	return fromClause, conditions, args, argIdx
+	return filter
 }
 
-// applyConfigTypeFilter adds a WHERE condition for the config's filter_type.
-func applyConfigTypeFilter(alias string, filterType string, conditions *[]string, args *[]any, argIdx *int) {
-	if filterType == "" {
-		return
-	}
-	*conditions = append(*conditions, fmt.Sprintf("%s.type = $%d", alias, *argIdx))
-	*args = append(*args, filterType)
-	*argIdx++
+// applyRowItems limits media_items mi to what a row of titles may show the
+// viewer (rowAccess). An item must be in some library: a stale or provisional row
+// whose files were removed never shows on Home, as it does not on its library's
+// pages. A book shows once, in place of its editions, and a manga in place of its
+// chapters.
+func applyRowItems(read catalog.ItemRead, access catalog.AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	read.Listed, read.OnePerBook = true, true
+	catalog.ApplyItemAccess("mi", read, access, conditions, args, argIdx)
+	*conditions = append(*conditions, catalog.MangaChapterExclusionWhere("mi"))
 }
 
 // applySectionTypeFilter limits alias to the item types the section config
-// keeps to; an unscoped config adds no condition.
-func applySectionTypeFilter(alias string, cfgFilters SectionConfigFilters, conditions *[]string, args *[]any, argIdx *int) {
-	if cfgFilters.FilterType != "" {
-		applyConfigTypeFilter(alias, cfgFilters.FilterType, conditions, args, argIdx)
-		return
+// keeps to, and returns them; an unscoped config adds no condition. A scope of
+// one book format takes in every book, so the access rule must get the types too
+// (catalog.ItemRead.Types): it knows which books have the format.
+func applySectionTypeFilter(alias string, cfgFilters SectionConfigFilters, conditions *[]string, args *[]any, argIdx *int) []string {
+	types := cfgFilters.itemTypes()
+	switch len(types) {
+	case 0:
+		return nil
+	case 1:
+		*conditions = append(*conditions, fmt.Sprintf("%s.type = $%d", alias, *argIdx))
+		*args = append(*args, types[0])
+	default:
+		*conditions = append(*conditions, fmt.Sprintf("%s.type = ANY($%d)", alias, *argIdx))
+		*args = append(*args, types)
 	}
-	applyMediaTypesFilter(alias, cfgFilters.GroupItemTypes(), conditions, args, argIdx)
-}
-
-// applyMediaTypesFilter limits alias to the given item types; nil adds no
-// condition.
-func applyMediaTypesFilter(alias string, types []string, conditions *[]string, args *[]any, argIdx *int) {
-	if len(types) == 0 {
-		return
-	}
-	*conditions = append(*conditions, fmt.Sprintf("%s.type = ANY($%d)", alias, *argIdx))
-	*args = append(*args, types)
 	*argIdx++
+	return types
 }
 
 const (
@@ -4327,11 +4199,7 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 		argIdx += 2
 	}
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	applyRowItems(catalog.ItemRead{Types: []string{mediaScopeMovie}}, rowAccess(filter, libraryID, libraryIDs, nil), &conditions, &args, &argIdx)
 
 	limit := s.ItemLimit
 	if limit <= 0 {
@@ -4339,20 +4207,14 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 	}
 
 	query := fmt.Sprintf(
-		`SELECT %s FROM %s WHERE %s ORDER BY %s LIMIT $%d`,
-		itemColumns("mi"), fromClause, strings.Join(conditions, " AND "), catalog.RatedOrder, argIdx,
+		`SELECT %s FROM media_items mi WHERE %s ORDER BY %s LIMIT $%d`,
+		itemColumns("mi"), strings.Join(conditions, " AND "), catalog.RatedOrder, argIdx,
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	items, err := f.queryTitles(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching anniversaries: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -4427,11 +4289,7 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		)`, fileScopeCond),
 	)
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	applyRowItems(catalog.ItemRead{Types: []string{mediaScopeSeries}}, rowAccess(filter, libraryID, libraryIDs, nil), &conditions, &args, &argIdx)
 
 	limit := s.ItemLimit
 	if limit <= 0 {
@@ -4453,7 +4311,7 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 			  AND `+catalog.HistoryCountsAsWatchedSQL("uwh")+`
 			GROUP BY we.series_id
 		)
-		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id WHERE %s
+		SELECT %s FROM media_items mi JOIN watched w ON w.series_id = mi.content_id WHERE %s
 		ORDER BY (
 			SELECT MAX(ord.created_at)
 			FROM episodes ord
@@ -4461,21 +4319,15 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 			  AND ord.created_at > NOW() - make_interval(days => $3)
 		) DESC NULLS LAST, mi.content_id ASC
 		LIMIT $%d`,
-		itemColumns("mi"), fromClause, strings.Join(conditions, " AND "), argIdx,
+		itemColumns("mi"), strings.Join(conditions, " AND "), argIdx,
 	)
 	args = append(args, limit)
 
 	// A cached statement's generic plan assumes the average history: it reads
 	// the whole catalog for a short one and probes every play of a long one.
-	rows, err := f.pool.Query(ctx, query, database.PlanPerRunArgs(f.pool, args)...)
+	items, err := f.queryTitles(ctx, query, database.PlanPerRunArgs(f.pool, args)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching returning shows: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -4586,11 +4438,7 @@ func genreRouletteCandidatesQuery(minRating float64, libraryID *int, libraryIDs 
 	var args []any
 	argIdx := 1
 
-	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
-	conditions = append(conditions, libConditions...)
-	args = append(args, libArgs...)
-	argIdx = newArgIdx
-	catalog.ApplySectionAccessFilter("mi", filter, &conditions, &args, &argIdx)
+	applyRowItems(catalog.ItemRead{Types: genreRouletteTypes}, rowAccess(filter, libraryID, libraryIDs, nil), &conditions, &args, &argIdx)
 	catalog.AppendContentScope(&conditions, &args, &argIdx, filter)
 	catalog.AppendTMDBRatingFloor(&conditions, &args, &argIdx, minRating, recipes.DiscoveryMinVotes)
 	conditions = append(conditions, fmt.Sprintf("mi.type = ANY($%d)", argIdx))
@@ -4602,14 +4450,14 @@ func genreRouletteCandidatesQuery(minRating float64, libraryID *int, libraryIDs 
 		SELECT genre
 		FROM (
 			SELECT unnest(mi.genres) AS genre
-			FROM %s
+			FROM media_items mi
 			WHERE mi.genres IS NOT NULL
 			  AND %s
 		) sub
 		GROUP BY genre
 		ORDER BY COUNT(*) DESC
 		LIMIT $%d
-	`, fromClause, strings.Join(conditions, " AND "), argIdx)
+	`, strings.Join(conditions, " AND "), argIdx)
 	return query, args
 }
 

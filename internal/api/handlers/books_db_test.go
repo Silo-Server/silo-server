@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,11 +15,17 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/imagesize"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
@@ -536,3 +543,303 @@ func TestServerCollectionsHoldBooksDB(t *testing.T) {
 	}
 	want("after a patch added the old ID", f.movie, now)
 }
+
+// A Continue card is an edition with its book's title, in the profile's language
+// when the book has it. When that title comes from an edition the viewer may not
+// see, the card has its own, and says nothing of the other.
+func TestContinueCardShowsItsBookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	f.exec(`UPDATE media_items SET title = CASE content_id WHEN $1 THEN 'The Book' ELSE 'A Recording' END WHERE content_id IN ($1, $2)`, f.book, f.audiobook)
+	for id, title := range map[string]string{f.book: "Das Buch", f.audiobook: "Eine Aufnahme"} {
+		if err := catalog.NewMediaItemLocalizationRepository(f.pool).Upsert(ctx, &models.MediaItemLocalization{ContentID: id, Language: "de", Title: title}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.store.SetProgressAt(ctx, f.profile, f.audiobook, 60, 600, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	fetcher := sections.NewFetcher(f.pool)
+	fetcher.StoreProvider = pgstore.NewPostgresProvider(f.pool)
+	h := NewSectionHandler(nil, fetcher)
+	h.DetailSvc = catalog.NewDetailService(catalog.NewItemRepository(f.pool), nil, nil, nil, nil)
+	for shown, want := range map[string]struct{ english, german string }{
+		f.ebook: {"The Book", "Das Buch"},
+		f.away:  {"A Recording", "Eine Aufnahme"},
+	} {
+		f.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, f.book, shown)
+		for language, title := range map[string]string{"en": want.english, "de": want.german} {
+			viewer := f.viewer
+			viewer.ProfilePreferredLanguage = language
+			row, err := fetcher.FetchOne(ctx, sections.ResolvedSection{ID: "row", SectionType: sections.SectionContinueWatching, ItemLimit: 10, Config: sections.ContinueTypeConfig(sections.ContinueTypeListening)},
+				nil, viewer.AllowedLibraryIDs, f.user, f.profile, viewer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cards := h.buildSections(ctx, []sections.SectionWithItems{row}, nil, viewer, imagesize.Request{}, false).Sections[0].Items
+			if len(cards) != 1 || cards[0].ContentID != f.audiobook || cards[0].WorkID != f.book || cards[0].Title != title {
+				t.Fatalf("with the title of %s in %s, cards = %+v; want the recording as %q", shown, language, cards, title)
+			}
+		}
+	}
+}
+
+// A book is matched through its editions. Its own type is one no provider
+// knows, so a search would find nothing and a match would write to the wrong
+// item.
+func TestMatchRefusesBooksDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	provider := &fakeMatchMetadataService{processResult: &metadata.ProcessResult{ContentID: f.ebook, Updated: true}}
+	h := NewAdminMatchHandler(catalog.NewItemRepository(f.pool), &PoolFolderLookup{Pool: f.pool}, provider)
+	actions := map[string]func(id string) error{
+		"hints": func(id string) error { _, err := h.AdminItemMatchHints(ctx, id, nil); return err },
+		"search": func(id string) error {
+			_, err := h.SearchAdminItemMatches(ctx, id, AdminMatchSearchRequest{})
+			return err
+		},
+		"apply": func(id string) error {
+			_, err := h.ApplyAdminItemMatch(ctx, id, AdminMatchApplyRequest{ProviderIDs: map[string]string{"isbn": "9780441172719"}})
+			return err
+		},
+	}
+	for action, run := range actions {
+		var refused *APIError
+		if err := run(f.book); !errors.As(err, &refused) || refused.Status != http.StatusBadRequest || !strings.Contains(refused.Message, "ebook") {
+			t.Errorf("%s of a book answered %v, want a refusal that names its editions", action, err)
+		}
+		if err := run(f.ebook); err != nil {
+			t.Errorf("%s of an edition: %v", action, err)
+		}
+	}
+	if provider.lastProcess.ContentID != f.ebook {
+		t.Errorf("the match went to %q, want the edition", provider.lastProcess.ContentID)
+	}
+}
+
+// Editing an edition's credits or text changes its book, which shows them. Both
+// are announced, so that cached rows drop the book's card.
+func TestEditingAnEditionUpdatesItsBookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	f.exec(`UPDATE book_works SET chosen_edition_id = $2 WHERE work_content_id = $1`, f.book, f.audiobook)
+	bus := &changedItemsBus{}
+	h := &AdminHandler{pool: f.pool, EventBus: bus}
+	h.DetailSvc = catalog.NewDetailService(catalog.NewItemRepository(f.pool), nil, nil, nil, bookFiles{f.pool})
+	h.DetailSvc.SetLiteraryWorkLinker(bookworks.NewService(f.pool))
+	want := []string{f.audiobook, f.book}
+
+	narrator := f.profile + " Narrator"
+	f.t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM people WHERE name = $1`, narrator) })
+	if err := h.ReplaceItemCredits(ctx, f.audiobook, models.PersonKindNarrator, []string{narrator}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var credited int
+	f.scan(&credited, `SELECT COUNT(*) FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.content_id = $1 AND p.name = $2`, f.book, narrator)
+	if credited != 1 || !slices.Equal(bus.changed, want) {
+		t.Fatalf("after its edition's narrator was replaced, the book credits them %d times and %q changed; want once and %q", credited, bus.changed, want)
+	}
+
+	bus.changed = nil
+	title := "The Longer Road"
+	if _, err := h.UpdateCatalogItemMetadata(ctx, f.audiobook, UpdateItemMetadataRequest{Title: &title}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var shown string
+	f.scan(&shown, `SELECT title FROM media_items WHERE content_id = $1`, f.book)
+	if shown != title || !slices.Equal(bus.changed, want) {
+		t.Fatalf("after its edition's title was edited, the book is %q and %q changed; want %q and %q", shown, bus.changed, title, want)
+	}
+}
+
+// The card of a book says which formats the viewer can open and describes the
+// edition the profile used last, the same on a browse page, in a row and in a
+// personal list. It says nothing of an edition the viewer may not see.
+func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	f.personal.SetEbookReaderProgressStore(f.items.ebookProgressStore)
+	f.exec(`UPDATE media_files SET duration = 474 WHERE content_id = $1`, f.ebook)
+	f.exec(`UPDATE media_items SET runtime = 612 WHERE content_id = $1`, f.audiobook)
+	used := time.Now().Add(-time.Hour)
+	listen := func(id string, position float64) {
+		t.Helper()
+		used = used.Add(time.Minute)
+		if err := f.store.SetProgressAt(ctx, f.profile, id, position, 36720, false, used); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(progress float64) {
+		t.Helper()
+		used = used.Add(time.Minute)
+		f.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+			SELECT $1, $2, content_id, id, 'here', $4, $5 FROM media_files WHERE content_id = $3
+			ON CONFLICT (user_id, profile_id, content_id) DO UPDATE SET progress = EXCLUDED.progress, updated_at = EXCLUDED.updated_at`,
+			f.user, f.profile, f.ebook, progress, used)
+	}
+
+	rows := NewSectionHandler(nil, sections.NewFetcher(f.pool))
+	rows.StoreProvider, rows.EbookProgress, rows.Books = pgstore.NewPostgresProvider(f.pool), f.items.ebookProgressStore, f.items.books
+	browse := &CatalogHandler{itemsH: f.items}
+	asProfile := apimw.SetProfileID(apimw.SetClaims(ctx, &auth.Claims{UserID: f.user}), f.profile)
+	check := func(when, want string) {
+		t.Helper()
+		describe := func(card *BookCardView, position, duration *float64) string {
+			if card == nil {
+				return "nothing"
+			}
+			out := fmt.Sprintf("%v %s %ds %dp", card.Formats, card.Format, card.DurationSeconds, card.PageCount)
+			if card.ProgressRatio != nil {
+				out += fmt.Sprintf(" at %.0f%%", *card.ProgressRatio*100)
+			}
+			if position != nil {
+				out += fmt.Sprintf(" %.0f of %.0f", *position, *duration)
+			}
+			return out
+		}
+		got := map[string]string{}
+		for _, card := range browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}, "", nil, f.viewer) {
+			got["browse"] = describe(card.Book, card.PositionSeconds, card.DurationSeconds)
+		}
+		row := sections.SectionWithItems{Items: []*models.MediaItem{{ContentID: f.movie, Type: itemTypeMovie}, {ContentID: f.book, Type: itemTypeBook}}}
+		for _, card := range rows.buildSections(asProfile, []sections.SectionWithItems{row}, nil, f.viewer, imagesize.Request{}, false).Sections[0].Items {
+			if card.ContentID == f.book {
+				got["row"] = describe(card.Book, card.PositionSeconds, card.DurationSeconds)
+			} else if card.Book != nil {
+				t.Errorf("%s, the card of a movie has editions: %+v", when, card.Book)
+			}
+		}
+		list, err := resolveItemsByIDs(f.personal, ctx, PersonalListViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []string{f.book})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%s, the list = %+v, %v", when, list, err)
+		}
+		got["list"] = describe(list[0].Book, list[0].PositionSeconds, list[0].DurationSeconds)
+		for _, where := range []string{"browse", "row", "list"} {
+			if got[where] != want {
+				t.Errorf("%s, the %s card says %q, want %q", when, where, got[where], want)
+			}
+		}
+	}
+
+	check("before it is opened", "[audiobook ebook] audiobook 36720s 0p")
+	read(0.71)
+	check("after reading", "[audiobook ebook] ebook 0s 474p at 71%")
+	listen(f.audiobook, 14688)
+	check("after listening", "[audiobook ebook] audiobook 36720s 0p at 40% 14688 of 36720")
+	listen(f.away, 30000)
+	check("after listening to a hidden recording", "[audiobook ebook] audiobook 36720s 0p at 40% 14688 of 36720")
+	read(1)
+	check("after finishing the ebook", "[audiobook ebook] ebook 0s 474p")
+	listen(f.audiobook, 20000)
+	check("after listening to a finished book", "[audiobook ebook] audiobook 36720s 0p")
+}
+
+// A book whose title and cover come from an edition the viewer may not see is
+// shown to them as the best one they may see, in every list of cards. That is also
+// the edition its card describes and a mark finishes.
+func TestCardsSayNothingOfAHiddenEditionDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	f.exec(`UPDATE media_items SET title = CASE content_id WHEN $1 THEN 'The Ebook' WHEN $2 THEN 'The Recording' ELSE 'Hidden' END,
+		poster_path = 'local/' || content_id WHERE type <> 'movie' AND content_id LIKE $3 || '%'`, f.ebook, f.audiobook, f.profile)
+	f.exec(`UPDATE media_items SET status = 'unmatched' WHERE content_id = $1`, f.audiobook)
+
+	fetcher := sections.NewFetcher(f.pool)
+	posters := &fakeItemPosters{}
+	rows := NewSectionHandler(nil, fetcher)
+	rows.Books = f.items.books
+	recommended := &RecommendationsHandler{Fetcher: fetcher, Books: f.items.books}
+	server := &LibraryCollectionHandler{Books: f.items.books}
+	personal := &CollectionHandler{Executor: &catalog.QueryExecutor{Pool: f.pool}, ItemPosters: posters, Books: f.items.books}
+	library := f.viewer.AllowedLibraryIDs[0]
+	definition := json.RawMessage(fmt.Sprintf(`{"library_ids":[%d],"match":"all","groups":[]}`, library))
+	titles := map[string]func(viewer catalog.AccessFilter) (title string, card *BookCardView){
+		"row": func(viewer catalog.AccessFilter) (string, *BookCardView) {
+			row := sections.SectionWithItems{Items: []*models.MediaItem{f.item(f.book)}, ItemMeta: map[string]sections.SectionItemMeta{
+				f.book: {SeriesTitle: "Series of the hidden edition", Badges: []string{"Book 3"}},
+			}}
+			card := rows.buildSections(ctx, []sections.SectionWithItems{row}, nil, viewer, imagesize.Request{}, false).Sections[0].Items[0]
+			if hidden := viewer.AllowedLibraryIDs != nil; hidden != (card.SeriesTitle == "" && card.Badges == nil) {
+				t.Errorf("the row names the series %q %q to a viewer limited = %v", card.SeriesTitle, card.Badges, hidden)
+			}
+			return card.Title, card.Book
+		},
+		"personal list": func(viewer catalog.AccessFilter) (string, *BookCardView) {
+			list, err := resolveItemsByIDs(f.personal, ctx, PersonalListViewer{UserID: f.user, ProfileID: f.profile, Access: viewer}, []string{f.book})
+			if err != nil || len(list) != 1 {
+				t.Fatalf("the list = %+v, %v", list, err)
+			}
+			return list[0].Title, list[0].Book
+		},
+		"server collection": func(viewer catalog.AccessFilter) (string, *BookCardView) {
+			card := server.itemListResponsesOf(ctx, []*models.MediaItem{f.item(f.book)}, viewer)[0]
+			return card.Title, card.Book
+		},
+		"recommendation": func(viewer catalog.AccessFilter) (string, *BookCardView) {
+			found, err := recommended.loadItemEnrichment(ctx, f.user, f.profile, viewer, []string{f.book})
+			if err != nil || found.items[f.book] == nil {
+				t.Fatalf("the recommendation = %+v, %v", found, err)
+			}
+			return found.items[f.book].Title, found.books[f.book]
+		},
+		"preview of a personal collection": func(viewer catalog.AccessFilter) (string, *BookCardView) {
+			preview, err := personal.PreviewPersonalCollection(ctx, PersonalCollectionPreviewRequest{QueryDefinition: definition, WithPosters: true}, viewer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range preview.Items {
+				if item.ContentID == f.book {
+					return item.Title, nil
+				}
+			}
+			return "no book", nil
+		},
+	}
+	for where, read := range titles {
+		if title, _ := read(catalog.AccessFilter{}); title != "Hidden" {
+			t.Errorf("%s: a viewer without limits reads %q", where, title)
+		}
+		posters.asked = nil
+		title, card := read(f.viewer)
+		if title != "The Ebook" || card != nil && (card.Format != itemTypeEbook || len(card.Formats) != 2) {
+			t.Errorf("%s: a viewer of one library reads %q with the card %+v, want the matched ebook", where, title, card)
+		}
+		if slices.Contains(posters.asked, "local/"+f.book) {
+			t.Errorf("%s: the cover of the hidden recording was signed", where)
+		}
+	}
+
+	f.mark(f.book, true)
+	f.wantFinished("after marking the book", f.ebook)
+}
+
+// fakeItemPosters records the posters it is asked for.
+type fakeItemPosters struct{ asked []string }
+
+func (p *fakeItemPosters) PresignImageURLs(_ context.Context, paths []string, _, _ string) map[string]string {
+	p.asked = append(p.asked, paths...)
+	return nil
+}
+
+func (f *bookFixture) item(id string) *models.MediaItem {
+	f.t.Helper()
+	item, err := catalog.NewItemRepository(f.pool).GetByID(context.Background(), id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return item
+}
+
+// changedItemsBus records the items announced as changed.
+type changedItemsBus struct{ changed []string }
+
+func (b *changedItemsBus) Publish(_ context.Context, _ string, event cache.Event) error {
+	if event.Type == cache.EventCatalogItemChanged {
+		b.changed = append(b.changed, event.Payload)
+	}
+	return nil
+}
+
+func (*changedItemsBus) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
+
+func (*changedItemsBus) Close() error { return nil }

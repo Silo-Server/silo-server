@@ -179,6 +179,9 @@ finish out of order.
   30 days counts in proportion to its episodes watched with a positive
   weight: in full from 5, and at least a quarter. A series being watched now
   is not scaled, and neither is a negative series score.
+- Audiobooks and ebooks roll up to their book. Of several editions the one that says
+  most in the book's favor counts, so a book both heard and read counts once, and
+  switching from one edition to another is not abandoning the book.
 - Progress below 15% counts as abandonment only after 14 days.
 - The taste vector and clusters average the titles with a positive weight
   only. Dislikes and abandoned titles still count in `signal_counts`, but do
@@ -580,8 +583,9 @@ library sections, which scope the whole row to their libraries.
   they already run, so rows cached before a type left the list stop
   showing it at once. Books still shape the taste vector. An item's own
   "More like this" list keeps to the item's type, co-watch neighbors
-  included, so an audiobook's page can still list audiobooks. See Rows for
-  how each row ranks.
+  included, so a book's page lists books. An edition's list is its book's,
+  except in Audiobookshelf clients, which get the audiobooks of those books.
+  See Rows for how each row ranks.
 
 ## Reads
 

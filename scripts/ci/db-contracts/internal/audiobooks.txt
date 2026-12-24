@@ -4,3 +4,5 @@
 ./internal/audiobooks TestABSFilesOfHiddenBooksDB
 # Audiobookshelf clients keep their audiobook libraries and see no ebook one.
 ./internal/audiobooks TestListAudiobookLibrariesByFormatDB
+# Audiobookshelf's similar list is empty, because books have the embeddings.
+./internal/audiobooks TestSimilarAudiobooksAreRecordingsDB

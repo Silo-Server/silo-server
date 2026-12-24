@@ -190,17 +190,11 @@ func (f *Fetcher) staleListLibraryAccessCheck(resolved ResolvedSection, libraryI
 			}
 			ids = append(ids, item.ContentID)
 		}
-		cfg := ParseConfigFilters(resolved.Config)
-		scope := libraryIDs
-		if libraryID == nil && (resolved.SectionType == SectionGenre || resolved.SectionType == SectionCustomFilter) {
-			// The query executor requires a single membership common to
-			// the viewer and the row.
-			scope = narrowLibraryScope(scope, cfg.LibraryIDs())
-			cfg.FilterLibraryID, cfg.FilterLibraryIDs = nil, nil
-		}
-		conditions, args, from := contentIDScopeConditions(ids, libraryID, scope, cfg, filter)
+		conditions, args := contentIDScopeConditions(ids, libraryID, libraryIDs, ParseConfigFilters(resolved.Config), filter)
+		// An edition leaves the row when its book takes its place.
+		conditions = append(conditions, catalog.LinkedEditionExclusionWhere("mi"))
 		query := `SELECT count(*) FROM unnest($1::text[]) AS req(content_id)
-			JOIN ` + from + ` ON mi.content_id = req.content_id
+			JOIN media_items mi ON mi.content_id = req.content_id
 			WHERE ` + strings.Join(conditions, " AND ")
 		var count int
 		if err := f.pool.QueryRow(ctx, query, args...).Scan(&count); err != nil {
