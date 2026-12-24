@@ -574,11 +574,23 @@ read or write, or a playback start). They are absent when it reported none.
 The list preserves descending activity order, followed by username, device name,
 and device ID; account ID resolves ties. Signed cursors bind this position to the
 actor, selected profile and page size. This is a live list: registration or
-settings changes can reorder entries between pages. Each page still enumerates
-all account stores using the existing concurrency limit of eight. Response paging
-does not imply a database-bounded query or a snapshot. The web collects up to
-100 pages of 100 records and rejects missing/repeated continuations or overflow
-without publishing a partial list.
+settings changes can reorder entries between pages. Each page reads every
+account's devices: with the Postgres user store in a fixed number of statements,
+with SQLite from each account's store, eight at a time. Response paging does not
+imply a database-bounded query or a snapshot. The web collects up to 100 pages of
+200 records and rejects missing/repeated continuations or overflow without
+publishing a partial list.
+
+`GET /api/v2/admin/devices/accounts` lists the accounts that have a device, by
+username (or email) without regard to case, with each account's device, profile,
+override and flagged-device counts. It takes `limit` and `cursor`. With
+`summary=true` the response also counts every device by override count, family and
+last activity, whatever the page. It reads every account's devices for each page,
+as the device list does. Admin › Devices opens on this list, reads one account's
+devices from `GET /api/v2/admin/users/{id}/devices` when its group opens, and
+collects the full device list only for a search, a filter or another grouping.
+The server's flag rule and device families must match the web's `detectAnomalies`
+and `classifyPlatform`, which the page uses once it has the devices.
 
 Device summaries merge registrations, legacy settings and canonical settings,
 deduplicating mirrored keys. Detail's `settings` array retains legacy compatibility
@@ -588,8 +600,8 @@ values. Metadata reads capture account/profile authority and discard stale
 responses. No playback-session control, login revocation, push registration or
 settings mutation is added by these reads.
 
-`GET /api/v2/admin/devices/capabilities` returns `available` and `client_version`
-(devices carry the two app fields) for the same administrator authority. Missing account/store dependencies produce
+`GET /api/v2/admin/devices/capabilities` returns `available`, `client_version`
+(devices carry the two app fields) and `accounts` (the account list exists) for the same administrator authority. Missing account/store dependencies produce
 `dependency_unavailable` from the metadata reads. No Apple, Android or Jellyfin
 administrator-device metadata consumer was found.
 
@@ -1103,6 +1115,20 @@ English, language-neutral, then any other language. This applies to English
 libraries too, where a textless poster now beats one titled in another
 language. With it off, a poster in any language still beats a textless one.
 The setting applies without a restart.
+
+`metadata.saved_languages` (default empty) is a server-wide setting listing the
+languages in which refreshes save movie and series titles, descriptions and
+taglines from metadata providers (TMDB, TVDB). The value is empty for none,
+`all` for every language the providers supply, or comma-separated language tags
+such as `ar,es,pt-BR`. Profiles using a saved language as their metadata
+language see items in that language, and search finds their titles. Existing
+items get text for newly listed languages on their next scheduled or manual
+refresh. Each language uses about 0.5 MB of database space per 1,000 movies and
+series, and `all` uses about 10 MB. Libraries always save text in their own
+language. Removing a language stops refreshes from saving new text in it; text
+already saved stays visible and titles stay searchable. Seasons and episodes
+are not covered. See "Localized titles and descriptions" in
+[catalog-api.md](catalog-api.md).
 
 `metadata.cache_images` defaults to `true` on fresh installations. It no longer
 requires a public S3 bucket because local artwork storage is available. With it

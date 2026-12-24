@@ -94,3 +94,4 @@ docker-compose.local.yml
 output/
 /settingsgen
 /playbackfixtures
+__pycache__/

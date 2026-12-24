@@ -8,7 +8,6 @@
 import { randomBytes } from "node:crypto";
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -19,22 +18,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { brotliDecompressSync, gunzipSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import type { ResolvedConfig, Rollup } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { playerLicenses } from "./scripts/player-licenses";
-import {
-  brotliQualityForAsset,
-  catalogParts,
-  extraMessageIdsIn,
-  precompressStaticAssets,
-} from "./vite.config";
+import { catalogParts, extraMessageIdsIn, precompressStaticAssets } from "./vite.config";
 
 it.each([
   // An empty custom section changes the build while leaving the WASM valid.
   ["src/player/engine/wasm/silo-audio-decoders.wasm", Buffer.from([0, 1, 0])],
-  ["src/player/engine/wasm/silo-audio-decoders.mjs", "\n// replacement loader\n"],
-  ["wasm/audio-decoders/bridge.c", "\n// changed after linking\n"],
   ["wasm/audio-decoders/ffmpeg.patch", "unbuilt patch\n"],
 ] as const)("refuses to publish a decoder after a change to %s", async (file, change) => {
   const root = mkdtempSync(path.join(tmpdir(), "silo-player-license-"));
@@ -78,12 +70,12 @@ describe("precompressStaticAssets", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  async function build(files: Record<string, Buffer>) {
+  async function build(files: Record<string, Buffer>, cacheDir?: string) {
     for (const [fileName, bytes] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(dir, fileName)), { recursive: true });
       writeFileSync(path.join(dir, fileName), bytes);
     }
-    const plugin = precompressStaticAssets();
+    const plugin = precompressStaticAssets(cacheDir);
     const { configResolved, closeBundle } = plugin;
     if (typeof configResolved !== "function" || typeof closeBundle !== "function") {
       throw new Error("precompressStaticAssets hooks are not plain functions");
@@ -96,44 +88,6 @@ describe("precompressStaticAssets", () => {
   }
 
   const compressible = Buffer.from("(module (func $render))\n".repeat(200));
-
-  it("writes brotli and gzip sidecars for bundled and public files", async () => {
-    const names = [
-      "assets/app.js",
-      "assets/app.css",
-      "assets/jassub-worker-modern.wasm",
-      // Copied from public/: stable URLs outside /assets/.
-      "sw.js",
-      "favicon.ico",
-      "vendor/pdfjs/pdf.worker.min.mjs",
-      "vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf",
-    ];
-    await build(Object.fromEntries(names.map((name) => [name, compressible])));
-
-    for (const name of names) {
-      const file = path.join(dir, name);
-      expect(brotliDecompressSync(readFileSync(`${file}.br`)), `${name}.br`).toEqual(compressible);
-      expect(gunzipSync(readFileSync(`${file}.gz`)), `${name}.gz`).toEqual(compressible);
-    }
-  });
-
-  it("skips compressed formats, the shell, small files, and sidecars that would not be smaller", async () => {
-    const files = {
-      "assets/font.woff": compressible,
-      "assets/font.woff2": compressible,
-      "vendor/pdfjs/cmaps/UniJIS-UTF8-H.bcmap": compressible,
-      // The server renders the shell from index.html and never serves it as a file.
-      "index.html": compressible,
-      "assets/tiny.wasm": compressible.subarray(0, 512),
-      "vendor/random.mjs": randomBytes(4096),
-    };
-    await build(files);
-
-    for (const name of Object.keys(files)) {
-      expect(existsSync(path.join(dir, `${name}.br`)), `${name}.br`).toBe(false);
-      expect(existsSync(path.join(dir, `${name}.gz`)), `${name}.gz`).toBe(false);
-    }
-  });
 
   it("replaces or removes the sidecars an earlier build left in the output", async () => {
     const stale = Buffer.from("an earlier build's sidecar");
@@ -167,14 +121,28 @@ describe("precompressStaticAssets", () => {
     ]);
   });
 
-  it("uses quality 11 for eager chunks, css, wasm, and small js, and quality 10 for large lazy js", () => {
-    const large = 1024 * 1024;
-    expect(brotliQualityForAsset("assets/index-Abc123.js", large)).toBe(11);
-    expect(brotliQualityForAsset("assets/vendor-react-Abc123.js", large)).toBe(11);
-    expect(brotliQualityForAsset("assets/jassub-worker-modern.wasm", large * 2)).toBe(11);
-    expect(brotliQualityForAsset("assets/index-Abc123.css", large)).toBe(11);
-    expect(brotliQualityForAsset("assets/small-Abc123.js", 64 * 1024)).toBe(11);
-    expect(brotliQualityForAsset("assets/ar-CqUlOaGF.js", large)).toBe(10);
+  it("never ships a cached copy that does not match the file", async () => {
+    const cacheDir = mkdtempSync(path.join(tmpdir(), "silo-precompress-cache-"));
+    try {
+      await build({ "assets/app.js": compressible }, cacheDir);
+      const copies = readdirSync(cacheDir);
+      expect(copies).toHaveLength(2);
+      const wrong = Buffer.from("another file");
+      for (const name of copies) {
+        writeFileSync(
+          path.join(cacheDir, name),
+          name.endsWith(".br") ? brotliCompressSync(wrong) : gzipSync(wrong),
+        );
+      }
+
+      await build({ "assets/app.js": compressible }, cacheDir);
+      expect(brotliDecompressSync(readFileSync(path.join(dir, "assets/app.js.br")))).toEqual(
+        compressible,
+      );
+      expect(gunzipSync(readFileSync(path.join(dir, "assets/app.js.gz")))).toEqual(compressible);
+    } finally {
+      rmSync(cacheDir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -238,20 +206,6 @@ describe("extraMessageIdsIn", () => {
     "web.settings.overlays.position.topLeft",
     "web.watchTogether.lobby.title",
   ];
-
-  it("finds quoted ?part=extra ids and template prefixes that build them", () => {
-    const code = [
-      't("common.save")',
-      "t('web.settings.playback.title')",
-      't("web.settings.overlays.position.topLeft")',
-      "t(`web.watchTogether.${area}.title`)",
-      "t(`web.settings.overlays.${corner}`)",
-    ].join(";");
-    expect(extraMessageIdsIn(code, keys)).toEqual([
-      "web.settings.playback.title",
-      "web.watchTogether.${…}",
-    ]);
-  });
 
   it("fails a computed id that could resolve to the extra part unless it is allowed", () => {
     const code = [

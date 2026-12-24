@@ -345,7 +345,9 @@ func copyStagedTrack(ctx context.Context, src stagedSubtitleSource) ([]embeddeds
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, stagedSubtitleTrackName)
-	args := append([]string{ffmpegHideBannerArg, ffmpegFlagNoStdin, ffmpegLogLevelArg, ffmpegErrorLogLevel, "-y"}, localMediaInputRestrictions()...)
+	// Without -xerror a read that fails partway ends the copy early and FFmpeg
+	// still exits 0.
+	args := append([]string{ffmpegHideBannerArg, ffmpegFlagNoStdin, ffmpegLogLevelArg, ffmpegErrorLogLevel, "-xerror", "-y"}, localMediaInputRestrictions()...)
 	// -copyts keeps the source's timestamps, which are the index's.
 	args = append(args, "-copyts", "-i", src.path, "-map", fmt.Sprintf("0:s:%d", src.ordinal), "-c", "copy",
 		"-avoid_negative_ts", "disabled", "-fs", strconv.Itoa(stageSubtitleMaxBytes), "-f", "matroska", "file:"+path)

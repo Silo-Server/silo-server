@@ -25,7 +25,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
-	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
@@ -397,14 +396,6 @@ type itemListImageURLs struct {
 	backdropURL string
 	logoURL     string
 	parents     episodeParentImageURLs
-}
-
-// browseResponse is the paginated response for the /items endpoint.
-type browseResponse struct {
-	Total      int                `json:"total"`
-	TotalExact bool               `json:"total_exact"`
-	HasMore    bool               `json:"has_more"`
-	Items      []itemListResponse `json:"items"`
 }
 
 // seasonResponse is the shape of a season in API responses.
@@ -2187,13 +2178,6 @@ func (h *ItemsHandler) presignURLCtx(ctx context.Context, path string, variant s
 	return ""
 }
 
-type filterItemsRequest struct {
-	sections.FilterConfig
-	LibraryID int `json:"library_id"`
-	Limit     int `json:"limit"`
-	Offset    int `json:"offset"`
-}
-
 // AccessFilterOptions is what a caller adds to the viewer identity on the
 // context when it resolves an access filter through ContextAccessFilter.
 type AccessFilterOptions struct {
@@ -2685,6 +2669,11 @@ func (h *ItemsHandler) CanViewFilePaths(ctx context.Context) bool {
 func (h *ItemsHandler) accountCuratesMetadata(ctx context.Context, userID int) bool {
 	if h == nil || h.UserRepo == nil {
 		return false
+	}
+	// The viewer gate read the same account and group for this request.
+	if account, ok := access.GetResolvedAccount(ctx, userID); ok {
+		return account.Enabled && slices.Contains(account.Permissions, string(auth.PermissionMetadataCuration)) &&
+			slices.Contains(auth.PolicyPermissions(account.Policy), string(auth.PermissionMetadataCuration))
 	}
 	user, err := h.UserRepo.GetByID(ctx, userID)
 	if err != nil {

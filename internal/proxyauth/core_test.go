@@ -61,37 +61,6 @@ func TestProxyAuthorizeAnswersTheDecisionTable(t *testing.T) {
 	}
 }
 
-// An allowed answer names the login, the token's expiry, and a relay proof
-// scoped to the calling proxy and the session.
-func TestProxyAuthorizeAnswersWhatTheProxyServesAndCachesFrom(t *testing.T) {
-	core, _ := newCore()
-	before := time.Now()
-	answer := authorize(t, core, proxyauthtest.ProxyID, proxyauthtest.SessionAllowed, proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid))
-	if answer.UserID != proxyauthtest.UserID || answer.LoginSessionID != proxyauthtest.LoginValid {
-		t.Fatalf("login = %d %q", answer.UserID, answer.LoginSessionID)
-	}
-	if answer.Grant.InputPath != "/media/movie.mp4" || answer.Grant.SessionID != proxyauthtest.SessionAllowed {
-		t.Fatalf("grant = %+v", answer.Grant)
-	}
-	if expires := time.Unix(answer.ExpiresAt, 0); expires.Before(before.Add(59*time.Minute)) || expires.After(before.Add(61*time.Minute)) {
-		t.Fatalf("expires_at = %v, want the token's hour", expires)
-	}
-	proofs := proxyauth.NewRelayProofs(func() string { return proxyauthtest.Secret })
-	claims, err := proofs.Verify(answer.RelayProof, proxyauthtest.ProxyID, proxyauthtest.SessionAllowed)
-	if err != nil {
-		t.Fatalf("relay proof: %v", err)
-	}
-	if claims.TransportID != proxyauthtest.SessionAllowed || claims.LoginSessionID != proxyauthtest.LoginValid || claims.UserID != proxyauthtest.UserID || claims.ExpiresAt != answer.ExpiresAt {
-		t.Fatalf("relay proof claims = %+v", claims)
-	}
-	if _, err := proofs.Verify(answer.RelayProof, proxyauthtest.OtherProxyID, proxyauthtest.SessionAllowed); !errors.Is(err, proxyauth.ErrRelayProofScope) {
-		t.Fatalf("relay proof for another proxy: %v, want a scope error", err)
-	}
-	if _, err := proofs.Verify(answer.RelayProof, proxyauthtest.ProxyID, proxyauthtest.SessionDenied); !errors.Is(err, proxyauth.ErrRelayProofScope) {
-		t.Fatalf("relay proof for another session: %v, want a scope error", err)
-	}
-}
-
 // The core does not hand one proxy the grant of a session planned through
 // another, nor a grant that names no route, even though the proxy would
 // check its egress again.
@@ -158,6 +127,12 @@ func TestRelayProofRefusesTamperingExpiryAndARotatedSecret(t *testing.T) {
 	}
 	if _, err := proofs.Verify(proof, 3, "play"); err != nil {
 		t.Fatalf("valid proof: %v", err)
+	}
+	if _, err := proofs.Verify(proof, 4, "play"); !errors.Is(err, proxyauth.ErrRelayProofScope) {
+		t.Fatalf("proof for another proxy: %v", err)
+	}
+	if _, err := proofs.Verify(proof, 3, "other"); !errors.Is(err, proxyauth.ErrRelayProofScope) {
+		t.Fatalf("proof for another session: %v", err)
 	}
 	if _, err := proofs.Verify(proof[:len(proof)-2]+"AA", 3, "play"); !errors.Is(err, proxyauth.ErrRelayProofInvalid) {
 		t.Fatalf("tampered proof: %v", err)

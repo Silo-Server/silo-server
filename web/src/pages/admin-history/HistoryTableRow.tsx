@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import type { AdminPlaybackHistoryItem } from "@/api/types";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { useT, type Translate } from "@/i18n";
@@ -120,14 +121,17 @@ export function HistoryTableRow({
         </div>
       </TableCell>
       <TableCell>
-        <span
-          className={cn(
-            "inline-flex items-center rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold",
-            methodMeta.badgeClass,
-          )}
-        >
-          {formatDecisionLabel(row.play_method)}
-        </span>
+        <div className="flex flex-col items-start gap-1">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold",
+              methodMeta.badgeClass,
+            )}
+          >
+            {formatDecisionLabel(row.play_method)}
+          </span>
+          <SiloDirectBadge session={row} className="rounded-md px-2 text-[0.6875rem]" />
+        </div>
       </TableCell>
       <TableCell>
         <div className="space-y-1 tabular-nums">

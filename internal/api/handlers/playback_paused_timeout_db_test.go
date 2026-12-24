@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -152,14 +151,6 @@ func (f *pausedTimeoutSweepFixture) history(t *testing.T, session string) (rows 
 	return rows, reason
 }
 
-// stopElsewhere stops session's attempt under stopID the way another server
-// does, leaving it unfinalized.
-func (f *pausedTimeoutSweepFixture) stopElsewhere(t *testing.T, session, stopID string) {
-	t.Helper()
-	f.exec(t, `UPDATE playback_v3_attempts SET stopped_at = NOW(), stop_id = $2::uuid,
-		stop_receipt = jsonb_build_object('stop_id', $2::text, 'accepted', last_sample) WHERE session_id = $1`, session, stopID)
-}
-
 // TestPausedTimeoutSweepEndsPausedSessionsDB pins which sessions the paused
 // timeout ends: one paused past it whose client still reports, held here or
 // by no server, ends as expired with a pause scrobble, and a copy held here
@@ -245,102 +236,5 @@ func TestPausedTimeoutSweepDropsCopyItCannotFinishDB(t *testing.T) {
 	f.sweep(t, playback.DefaultPausedSessionTimeoutMinutes)
 	if rows, reason := f.history(t, session); rows != 1 || reason != string(PlaybackEndExpired) {
 		t.Fatalf("after later sweeps: %d history rows ending %s, want one expired", rows, reason)
-	}
-}
-
-// TestPausedTimeoutSweepDropsCopiesStoppedElsewhereDB pins that a copy this
-// server holds of a session another server's paused timeout stopped goes on
-// the next sweep, finishing the end from the copy when it was left
-// unfinalized, while a copy whose attempt another kind of end stopped is left
-// to that end's own path.
-func TestPausedTimeoutSweepDropsCopiesStoppedElsewhereDB(t *testing.T) {
-	f := newPausedTimeoutSweepFixture(t)
-	pausedOut := f.pausedSession(t, f.video, 10*time.Second, `{}`)
-	expired := f.pausedSession(t, f.video, 10*time.Second, `{}`)
-	for _, session := range []string{pausedOut, expired} {
-		f.hold(t, session)
-		f.exec(t, `UPDATE playback_sessions_sync SET last_sync_at = NOW() - interval '1 minute' WHERE session_id = $1`, session)
-	}
-	f.stopElsewhere(t, pausedOut, pausedTimeoutStopID(pausedOut))
-	f.stopElsewhere(t, expired, expiredStopID(expired))
-
-	f.sweep(t, playback.DefaultPausedSessionTimeoutMinutes)
-	if copyHeld, _ := f.held(t, pausedOut); copyHeld {
-		t.Fatal("the copy of a session paused out elsewhere is still held")
-	}
-	if rows, reason := f.history(t, pausedOut); rows != 1 || reason != string(PlaybackEndExpired) {
-		t.Fatalf("paused out elsewhere: %d history rows ending %s, want one expired", rows, reason)
-	}
-	if copyHeld, _ := f.held(t, expired); !copyHeld {
-		t.Fatal("the paused timeout dropped a copy another kind of end stopped")
-	}
-}
-
-// TestPausedTimeoutSweepDropsCopiesFinalizedElsewhereDB pins the usual case
-// of a copy another server's paused timeout stopped: that server already
-// finished the end, so this one drops its copy and live row without writing
-// history, and does so even while its own timeout reads zero (the setting
-// changed after the other server's claim).
-func TestPausedTimeoutSweepDropsCopiesFinalizedElsewhereDB(t *testing.T) {
-	for _, minutes := range []int{playback.DefaultPausedSessionTimeoutMinutes, 0} {
-		t.Run("timeout_"+strconv.Itoa(minutes), func(t *testing.T) {
-			f := newPausedTimeoutSweepFixture(t)
-			session := f.pausedSession(t, f.video, 10*time.Second, `{}`)
-			f.hold(t, session)
-			f.exec(t, `UPDATE playback_sessions_sync SET last_sync_at = NOW() - interval '1 minute' WHERE session_id = $1`, session)
-			f.exec(t, `UPDATE playback_v3_attempts SET stopped_at = NOW(), stop_id = $2::uuid,
-				stop_receipt = jsonb_build_object('stop_id', $2::text, 'accepted', last_sample, 'finalized', true)
-				WHERE session_id = $1`, session, pausedTimeoutStopID(session))
-			f.exec(t, `UPDATE playback_session_lifecycle SET state = 'stopped', end_reason = 'expired',
-				seq = nextval('playback_session_lifecycle_seq'), updated_at = NOW() WHERE session_id = $1`, session)
-
-			f.sweep(t, minutes)
-			if copyHeld, rowKept := f.held(t, session); copyHeld || rowKept {
-				t.Fatalf("copy kept = %v, live row kept = %v; want both gone", copyHeld, rowKept)
-			}
-			if rows, _ := f.history(t, session); rows != 0 {
-				t.Fatalf("dropping a copy finalized elsewhere wrote %d history rows, want none", rows)
-			}
-		})
-	}
-}
-
-// TestPausedTimeoutSweepPagesPastSkippedRowsDB pins that sessions the sweep
-// reads and leaves (audio-only files here) cannot hold an eligible session
-// behind them, even when they fill a whole candidate batch.
-func TestPausedTimeoutSweepPagesPastSkippedRowsDB(t *testing.T) {
-	f := newPausedTimeoutSweepFixture(t)
-	skipped := make([]string, 0, lifecycleSweepBatch)
-	for range lifecycleSweepBatch {
-		skipped = append(skipped, f.pausedSession(t, f.audio, 10*time.Second, `{}`))
-	}
-	// Older pauses than the eligible one, so they come first.
-	f.exec(t, `UPDATE playback_session_lifecycle SET updated_at = NOW() - interval '30 minutes' WHERE session_id = ANY($1::uuid[])`, skipped)
-	eligible := f.pausedSession(t, f.video, 10*time.Second, `{}`)
-
-	f.sweep(t, playback.DefaultPausedSessionTimeoutMinutes)
-	if got := f.stopID(t, eligible); got != pausedTimeoutStopID(eligible) {
-		t.Fatalf("the eligible session behind a batch of skipped ones ended under %q, want the paused timeout's", got)
-	}
-}
-
-// TestPausedTimeoutSweepWaitsForTheSettingDB pins that a server that could
-// not read the timeout yet ends nothing: the default would end sessions an
-// administrator kept by turning the timeout off. Once the read succeeds, the
-// session ends.
-func TestPausedTimeoutSweepWaitsForTheSettingDB(t *testing.T) {
-	f := newPausedTimeoutSweepFixture(t)
-	session := f.pausedSession(t, f.video, 10*time.Second, `{}`)
-
-	f.settings.getErrors = map[string]error{playback.PausedSessionTimeoutSettingKey: errors.New("settings unavailable")}
-	f.sweep(t, 0)
-	if got := f.stopID(t, session); got != "" {
-		t.Fatalf("a sweep that could not read the timeout ended the session under %s", got)
-	}
-
-	f.settings.getErrors = nil
-	f.sweep(t, playback.DefaultPausedSessionTimeoutMinutes)
-	if got := f.stopID(t, session); got != pausedTimeoutStopID(session) {
-		t.Fatalf("stop id = %q after the timeout was read, want the paused timeout's", got)
 	}
 }

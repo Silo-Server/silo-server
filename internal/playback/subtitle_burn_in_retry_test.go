@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -228,6 +232,77 @@ func TestStageBurnInSubtitleCopiesTheTrackFromSlowStorageRealFFmpeg(t *testing.T
 	stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
 	if _, err := stage(0); !errors.Is(err, embeddedsub.ErrSlowReads) {
 		t.Fatalf("staging without a slot = %v, want ErrSlowReads", err)
+	}
+}
+
+// A source whose reads start failing partway leaves a copy that ends early,
+// and FFmpeg still exits 0 for it. Keeping that copy would stop the subtitles
+// partway on every retry, so the copy fails instead.
+func TestCopyStagedTrackRefusesACutOffCopyRealFFmpeg(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real FFmpeg integration test")
+	}
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is not installed")
+	}
+	const cues = 60
+	dir := t.TempDir()
+	var srt bytes.Buffer
+	for i := range cues {
+		fmt.Fprintf(&srt, "%d\n00:00:%02d,000 --> 00:00:%02d,900\nLine %d\n\n", i+1, i, i, i)
+	}
+	subs, src := filepath.Join(dir, "lines.srt"), filepath.Join(dir, "source.mkv")
+	if err := os.WriteFile(subs, srt.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "nullsrc=s=640x360:r=10:d=60,noise=alls=60:allf=t",
+		"-i", subs, "-c:v", "mpeg4", "-q:v", "4", "-c:s", "srt", src).CombinedOutput(); err != nil {
+		t.Fatalf("make the source: %v: %s", err, out)
+	}
+	media, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx, err := embeddedsub.ReadIndex(t.Context(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// FFmpeg reads the source from a server that drops the connection halfway,
+	// which it sees as the read error a failing disk or mount gives.
+	var failing atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !failing.Load() {
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(media))
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(media)))
+		_, _ = w.Write(media[:len(media)/2])
+		panic(http.ErrAbortHandler)
+	}))
+	defer server.Close()
+	wrapper := filepath.Join(dir, "ffmpeg")
+	script := fmt.Sprintf(`#!/bin/sh
+for arg do
+	shift
+	case "$arg" in
+	file) arg=file,http,tcp ;;
+	%q) arg=%q ;;
+	esac
+	set -- "$@" "$arg"
+done
+exec %q "$@"
+`, src, server.URL, ffmpeg)
+	if err := os.WriteFile(wrapper, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	source := stagedSubtitleSource{path: src, idx: idx, track: &idx.Tracks[0], ffmpegPath: wrapper}
+	if packets, err := copyStagedTrack(t.Context(), source); err != nil || len(packets) != cues {
+		t.Fatalf("copy of a readable source = %d packets, %v; want %d", len(packets), err, cues)
+	}
+	failing.Store(true)
+	if packets, err := copyStagedTrack(t.Context(), source); err == nil {
+		t.Fatalf("copy of a source that fails halfway kept %d of %d packets, want an error", len(packets), cues)
 	}
 }
 
