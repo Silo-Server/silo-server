@@ -219,6 +219,22 @@ A book holds its own people, genres and dates, so facets and counts read them fr
 its row and count books. The search index has a document for the book and none for
 its editions.
 
+### Continue rows
+
+Continue Listening and Continue Reading list editions, because the position belongs
+to an edition and that is what opens. Each book still has one card, in the row of the
+edition the profile used last (`internal/sections/continue_books.go`):
+
+- Finished editions count as used. A book finished as an ebook leaves Continue
+  Listening.
+- Only editions the viewer may see count, and on a library page only those in that
+  library.
+- Dismissing the card dismisses the book: its other editions were used earlier.
+
+The card has the edition's `content_id`, the book's `work_id`, and the book's title and
+cover, in the book's translation. When these come from an edition the viewer may not
+see, the card has the edition's own.
+
 ## What a person keeps
 
 Favorites, the watchlist, ratings, Not Interested and membership of Silo's

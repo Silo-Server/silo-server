@@ -52,10 +52,13 @@ type SectionItemMeta struct {
 	// EpisodeAirDate (YYYY-MM-DD) and RatingTMDB reach the v2 episode card
 	// only. They stay off the item because frozen v1 responses serialize it
 	// (the admin section preview) or its rating_tmdb (section cards).
-	EpisodeAirDate  *string
-	RatingTMDB      *float64
-	SeriesID        *string
-	SeriesTitle     string
+	EpisodeAirDate *string
+	RatingTMDB     *float64
+	SeriesID       *string
+	SeriesTitle    string
+	// WorkID is the book of an edition on a Continue card, and TextID is the same
+	// when the item has the title and cover of the book instead of its own.
+	WorkID, TextID  string
 	SeasonNumber    *int
 	EpisodeNumber   *int
 	Badges          []string
@@ -571,7 +574,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// the next-up handling below. In-progress chapters of one manga collapse
 	// to one card while paging, as episodes do.
 	if continueType == ContinueTypeReading {
-		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
+		orderedItems, err = f.collectContinueProgressItems(ctx, store, userID, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
 			func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, pageLimit, offset)
 				if err != nil {
@@ -602,7 +605,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	if ContinueTypeMatchesItem(continueType, "episode") {
 		dropped = f.activeDroppedSeries(ctx, userID, profileID)
 	}
-	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
+	orderedItems, err = f.collectContinueProgressItems(ctx, store, userID, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
 		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 			entries, err := store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
 			if err != nil {
@@ -669,6 +672,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 func (f *Fetcher) collectContinueProgressItems(
 	ctx context.Context,
 	store userstore.UserStore,
+	userID int,
 	profileID string,
 	dismissals catalog.HomeDismissalIndex,
 	dropped catalog.DroppedSeriesSet,
@@ -711,7 +715,7 @@ func (f *Fetcher) collectContinueProgressItems(
 			progressEntries = filtered
 		}
 
-		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, continueType, libraryID, libraryIDs, filter, completedCache)
+		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, userID, profileID, progressEntries, continueType, libraryID, libraryIDs, filter, completedCache)
 		if err != nil {
 			return nil, err
 		}
@@ -776,17 +780,16 @@ func continueNextUpCutoff(items []*models.MediaItem, meta map[string]SectionItem
 	return &oldest
 }
 
-// ebookContinueWatchingProgressQuery lists in-progress ebook resume points for
-// Continue Reading. Like the video path (pgstore ListProgress "in_progress"),
-// rows the user hid via user_history_hidden_items are excluded while reading
-// activity after hidden_before counts again.
-var ebookContinueWatchingProgressQuery = fmt.Sprintf(`
+// visibleEbookProgressSQL selects a profile's ebook resume points. Like the video
+// path (pgstore ListProgress "in_progress"), rows the user hid via
+// user_history_hidden_items are excluded while reading activity after
+// hidden_before counts again.
+const visibleEbookProgressSQL = `
 	SELECT content_id, progress::double precision, updated_at
 	FROM ebook_reader_progress
 	WHERE user_id = $1
 		AND profile_id = $2
 		AND progress > 0
-		AND progress < %s
 		AND NOT EXISTS (
 			SELECT 1
 			FROM user_history_hidden_items hhi
@@ -794,17 +797,31 @@ var ebookContinueWatchingProgressQuery = fmt.Sprintf(`
 				AND hhi.profile_id = ebook_reader_progress.profile_id
 				AND hhi.media_item_id = ebook_reader_progress.content_id
 				AND ebook_reader_progress.updated_at <= hhi.hidden_before
-		)
+		)`
+
+// ebookContinueWatchingProgressQuery lists in-progress ebook resume points for
+// Continue Reading.
+var ebookContinueWatchingProgressQuery = visibleEbookProgressSQL + `
+		AND progress < ` + catalog.EbookFinishedProgressThresholdSQL + `
 	ORDER BY updated_at DESC, content_id ASC
-	LIMIT $3 OFFSET $4
-`, catalog.EbookFinishedProgressThresholdSQL)
+	LIMIT $3 OFFSET $4`
+
+// ebookProgressOfItemsQuery lists the resume points of the ebooks $3, finished
+// ones too.
+const ebookProgressOfItemsQuery = visibleEbookProgressSQL + `
+		AND content_id = ANY($3::text[])`
 
 func (f *Fetcher) listEbookContinueWatchingProgress(ctx context.Context, userID int, profileID string, limit, offset int) ([]userstore.WatchProgress, error) {
 	if f.pool == nil || userID <= 0 || profileID == "" || limit <= 0 {
 		return nil, nil
 	}
+	return f.queryEbookProgress(ctx, ebookContinueWatchingProgressQuery, userID, profileID, limit, offset)
+}
 
-	rows, err := f.pool.Query(ctx, ebookContinueWatchingProgressQuery, userID, profileID, limit, offset)
+// queryEbookProgress runs a query on visibleEbookProgressSQL. A position is the
+// share read, of a length of 1.
+func (f *Fetcher) queryEbookProgress(ctx context.Context, query string, args ...any) ([]userstore.WatchProgress, error) {
+	rows, err := f.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -836,7 +853,7 @@ const (
 	continueProgressMaxScanned = 1000
 )
 
-func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, profileID string, entries []userstore.WatchProgress, continueType ContinueType, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, completedCache *catalog.CompletedProgressCache) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, userID int, profileID string, entries []userstore.WatchProgress, continueType ContinueType, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, completedCache *catalog.CompletedProgressCache) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	if len(entries) == 0 {
 		return nil, map[string]SectionItemMeta{}, nil
 	}
@@ -907,6 +924,10 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		orderedItems = append(orderedItems, item)
 	}
 
+	orderedItems, err = f.continueBookCards(ctx, store, userID, profileID, orderedItems, itemMeta, filter, rowAccess(filter, libraryID, libraryIDs, nil))
+	if err != nil {
+		return nil, nil, err
+	}
 	return orderedItems, itemMeta, nil
 }
 

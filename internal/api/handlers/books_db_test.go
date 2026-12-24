@@ -18,7 +18,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
@@ -535,4 +537,44 @@ func TestServerCollectionsHoldBooksDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("after a patch added the old ID", f.movie, now)
+}
+
+// A Continue card is an edition with its book's title, in the profile's language
+// when the book has it. When that title comes from an edition the viewer may not
+// see, the card has its own, and says nothing of the other.
+func TestContinueCardShowsItsBookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	f.exec(`UPDATE media_items SET title = CASE content_id WHEN $1 THEN 'The Book' ELSE 'A Recording' END WHERE content_id IN ($1, $2)`, f.book, f.audiobook)
+	for id, title := range map[string]string{f.book: "Das Buch", f.audiobook: "Eine Aufnahme"} {
+		if err := catalog.NewMediaItemLocalizationRepository(f.pool).Upsert(ctx, &models.MediaItemLocalization{ContentID: id, Language: "de", Title: title}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.store.SetProgressAt(ctx, f.profile, f.audiobook, 60, 600, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	fetcher := sections.NewFetcher(f.pool)
+	fetcher.StoreProvider = pgstore.NewPostgresProvider(f.pool)
+	h := NewSectionHandler(nil, fetcher)
+	h.DetailSvc = catalog.NewDetailService(catalog.NewItemRepository(f.pool), nil, nil, nil, nil)
+	for shown, want := range map[string]struct{ english, german string }{
+		f.ebook: {"The Book", "Das Buch"},
+		f.away:  {"A Recording", "Eine Aufnahme"},
+	} {
+		f.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, f.book, shown)
+		for language, title := range map[string]string{"en": want.english, "de": want.german} {
+			viewer := f.viewer
+			viewer.ProfilePreferredLanguage = language
+			row, err := fetcher.FetchOne(ctx, sections.ResolvedSection{ID: "row", SectionType: sections.SectionContinueWatching, ItemLimit: 10, Config: sections.ContinueTypeConfig(sections.ContinueTypeListening)},
+				nil, viewer.AllowedLibraryIDs, f.user, f.profile, viewer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cards := h.buildSections(ctx, []sections.SectionWithItems{row}, nil, viewer, imagesize.Request{}, false).Sections[0].Items
+			if len(cards) != 1 || cards[0].ContentID != f.audiobook || cards[0].WorkID != f.book || cards[0].Title != title {
+				t.Fatalf("with the title of %s in %s, cards = %+v; want the recording as %q", shown, language, cards, title)
+			}
+		}
+	}
 }

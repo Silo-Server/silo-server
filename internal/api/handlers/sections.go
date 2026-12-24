@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -397,6 +398,8 @@ type sectionItemResponse struct {
 	ReleaseDate       *string                  `json:"-"`
 	LastAirDate       *string                  `json:"-"`
 	EpisodeRatingTMDB *float64                 `json:"-"`
+	// WorkID is the book of an audiobook or ebook in a Continue row; v2 only.
+	WorkID string `json:"-"`
 }
 
 // applyEpisodeCardMeta adds what the episode query loaded for the v2 card:
@@ -1276,7 +1279,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	var pendingTranslations map[string]string
 	localizationAccess := sectionLocalizationAccess(viewerAccess, libraryID)
 	goSectionLookup(ctx, &wg, sectionLookupLocalization, timings, func() {
-		localizedItems, pendingTranslations = h.localizeSectionItems(ctx, allItems, localizationAccess)
+		localizedItems, pendingTranslations = h.localizeSectionItems(ctx, allItems, sectionTextIDs(withItems), localizationAccess)
 	})
 	goSectionLookup(ctx, &wg, sectionLookupImageURLs, timings, func() { imageURLs = h.resolveSectionItemImageURLs(ctx, withItems, art) })
 	goSectionLookup(ctx, &wg, sectionLookupEpisodeMeta, timings, func() { episodeMeta = h.listSectionEpisodeItemMeta(ctx, withItems, viewerAccess) })
@@ -1736,6 +1739,7 @@ func (h *SectionHandler) toSectionItemResponse(sectionType sections.SectionType,
 			resp.SeriesID = *meta.SeriesID
 		}
 		resp.SeriesTitle = meta.SeriesTitle
+		resp.WorkID = meta.WorkID
 		resp.SeasonNumber = meta.SeasonNumber
 		resp.EpisodeNumber = meta.EpisodeNumber
 		resp.Badges = meta.Badges
@@ -1802,16 +1806,48 @@ func sectionLocalizationAccess(viewerAccess catalog.AccessFilter, libraryID *int
 // profiles (the resolved-list cache is process-global), so localized clones
 // are kept per request and never written back. A failure keeps the base text:
 // localization must not fail Home.
-func (h *SectionHandler) localizeSectionItems(ctx context.Context, items []*models.MediaItem, viewerAccess catalog.AccessFilter) ([]*models.MediaItem, map[string]string) {
+//
+// textIDs has the book of each edition on a card with the book's title. Such a
+// card is localized as the book.
+func (h *SectionHandler) localizeSectionItems(ctx context.Context, items []*models.MediaItem, textIDs map[string]string, viewerAccess catalog.AccessFilter) ([]*models.MediaItem, map[string]string) {
 	if h == nil || h.DetailSvc == nil || len(items) == 0 {
 		return nil, nil
 	}
-	localized, pending, err := h.DetailSvc.LocalizeSectionItems(ctx, items, withProfileMetadataLanguage(ctx, viewerAccess))
+	texts := items
+	if len(textIDs) > 0 {
+		texts = slices.Clone(items)
+		for i, item := range items {
+			if textID := textIDs[item.ContentID]; textID != "" {
+				book := *item
+				book.ContentID = textID
+				texts[i] = &book
+			}
+		}
+	}
+	localized, pending, err := h.DetailSvc.LocalizeSectionItems(ctx, texts, withProfileMetadataLanguage(ctx, viewerAccess))
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "localizing section items", "component", "api", "error", err)
 		return nil, nil
 	}
+	for i, item := range items {
+		if texts[i] != item {
+			localized[i].ContentID = item.ContentID
+		}
+	}
 	return localized, pending
+}
+
+// sectionTextIDs returns the TextID of the cards that have one, by content ID.
+func sectionTextIDs(withItems []sections.SectionWithItems) map[string]string {
+	textIDs := map[string]string{}
+	for _, section := range withItems {
+		for id, meta := range section.ItemMeta {
+			if meta.TextID != "" {
+				textIDs[id] = meta.TextID
+			}
+		}
+	}
+	return textIDs
 }
 
 // sizedSectionBackdropPath applies the request's image size to a section

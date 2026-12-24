@@ -1,6 +1,8 @@
 # A book that got its catalog ID cannot be added to a collection from a page
 # opened before, or a hidden edition's ID answers unlike an unknown one.
 ./internal/api/handlers TestCollectionsFollowOldBookIDsDB
+# A Continue card is in the wrong language, or names an edition out of reach.
+./internal/api/handlers TestContinueCardShowsItsBookDB
 # A library that hides a book's format offers none of its files, though another library shows the book.
 ./internal/api/handlers TestFilesOfHiddenBooksDB
 # A finished book stays on the watchlist.
