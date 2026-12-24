@@ -929,7 +929,7 @@ func (h *ItemsHandler) HandleMediaSegments(w http.ResponseWriter, r *http.Reques
 	}
 	requestedFileID := int(fileID)
 
-	detail, err := h.content.GetItemDetail(r.Context(), session, contentID, nil)
+	versions, err := h.content.GetItemVersions(r.Context(), session, contentID)
 	if err != nil {
 		slog.WarnContext(r.Context(), "jellycompat: media segments item lookup failed", "component", "jellycompat",
 			"content_id", contentID,
@@ -937,25 +937,21 @@ func (h *ItemsHandler) HandleMediaSegments(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusOK, mediaSegmentsResultDTO{Items: []mediaSegmentDTO{}})
 		return
 	}
-	if detail == nil {
-		writeJSON(w, http.StatusOK, mediaSegmentsResultDTO{Items: []mediaSegmentDTO{}})
-		return
-	}
 	// Versions carry the same Intro/Credits/Recap/Preview that the native API
 	// surfaces; the default-playback version owns the segments shown to clients.
 	var version *catalog.FileVersion
 	if requestedFileID > 0 {
-		for i := range detail.Versions {
-			if detail.Versions[i].FileID == requestedFileID {
-				version = &detail.Versions[i]
+		for i := range versions {
+			if versions[i].FileID == requestedFileID {
+				version = &versions[i]
 				break
 			}
 		}
 	}
 	if requestedFileID == 0 {
-		for i := range detail.Versions {
-			if version == nil || (detail.Versions[i].FileID != 0 && version.FileID == 0) {
-				version = &detail.Versions[i]
+		for i := range versions {
+			if version == nil || (versions[i].FileID != 0 && version.FileID == 0) {
+				version = &versions[i]
 			}
 		}
 	}
