@@ -459,6 +459,10 @@ stream, or saves the decision answers `503 dependency_unavailable` with
 `Retry-After` and stores no failure. Send the same body again. If the save had
 reached the database after all, that request replays the stored decision; for a
 playable one that is the `session_expired` terminal above.
+When a start holds a 90-second stream reservation that runs out before the
+decision is saved, the server instead stores and returns a `201` terminal with
+`terminal.reason: "route_preparation_failed"` and `terminal.retryable: true`, so
+start a new attempt with a fresh ID.
 
 A start that returns a playable decision registers the device the client
 declares in `X-Silo-Device-Id` (with the optional `X-Silo-Device-Name` and

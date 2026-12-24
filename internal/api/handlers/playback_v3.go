@@ -3054,12 +3054,14 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	r = request
 	if saveErr != nil {
+		// Read before the cleanup below, which can outlast the deadline.
+		reservationExpired := !deadline.IsZero() && !time.Now().Before(deadline)
 		transport.rollback()
 		// No client got this plan, so nothing played. The client may send the
 		// start again, and each try would add a history entry.
 		discard()
 		// A database connect timeout is a DeadlineExceeded too, with time left.
-		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) && !time.Now().Before(deadline) {
+		if reservationExpired && errors.Is(saveErr, context.DeadlineExceeded) {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
 		}
 		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
