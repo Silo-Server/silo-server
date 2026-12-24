@@ -155,11 +155,12 @@ exists also carries `series_title`, `season_number` and, for an episode,
 `episode_number`, so a client names it in its own language. Raw diagnostic errors are replaced with
 safe failure summaries. Task history does not expose
 arbitrary internal result JSON; marker contribution counts have a typed result.
-A `sync_markers` run that did nothing is still `completed`, and `skip_reason`
-says why: `setup_incomplete` (the setup wizard isn't finished), `disabled`
-(online lookup is off), `not_stored` (online markers aren't saved to the
-library) or `no_providers` (no provider is enabled for getting markers). Runs
-recorded before this field existed have no reason.
+A `sync_markers` run skipped because of settings or no enabled provider is still
+`completed`, and `skip_reason` says why: `setup_incomplete` (the setup wizard is
+not finished), `disabled` (online lookup is off), `not_stored` (online markers are
+not saved to the library), or `no_providers` (no provider is enabled for marker
+lookups). It is absent from every other run, including runs ended early by a
+provider's rate limit and runs recorded before this field existed.
 Detailed operational diagnostics remain available through their existing surface.
 
 ## Retained jobs

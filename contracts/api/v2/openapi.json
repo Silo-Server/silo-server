@@ -32305,7 +32305,7 @@
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
           "skip_reason": {
-            "description": "Why a completed run did nothing. Only sync_markers reports it; absent when the run did its work.",
+            "description": "Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it.",
             "enum": [
               "setup_incomplete",
               "disabled",
@@ -32371,7 +32371,7 @@
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
           "skip_reason": {
-            "description": "Why a completed run did nothing. Only sync_markers reports it; absent when the run did its work.",
+            "description": "Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it.",
             "enum": [
               "setup_incomplete",
               "disabled",

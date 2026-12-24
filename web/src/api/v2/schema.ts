@@ -29898,7 +29898,7 @@ export interface components {
       id: string;
       result_data?: components["schemas"]["AdminTaskMarkerResult"];
       /**
-       * @description Why a completed run did nothing. Only sync_markers reports it; absent when the run did its work.
+       * @description Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it.
        * @enum {string}
        */
       skip_reason?: "setup_incomplete" | "disabled" | "not_stored" | "no_providers";
@@ -29924,7 +29924,7 @@ export interface components {
       error_message?: string;
       result_data?: components["schemas"]["AdminTaskMarkerResult"];
       /**
-       * @description Why a completed run did nothing. Only sync_markers reports it; absent when the run did its work.
+       * @description Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it.
        * @enum {string}
        */
       skip_reason?: "setup_incomplete" | "disabled" | "not_stored" | "no_providers";
