@@ -63,8 +63,6 @@ export const LOG_COMPONENT_FILTER_OPTIONS = [
 ] as const;
 
 export type LogLevelFilterOption = (typeof LOG_LEVEL_FILTER_OPTIONS)[number];
-export type LogComponentFilterOption = (typeof LOG_COMPONENT_FILTER_OPTIONS)[number];
-
 /** Options for a Select, including a current URL value not in the fixed list. */
 export function withUnknownFilterOption(options: readonly string[], current: string): string[] {
   if (!current || options.includes(current)) {
