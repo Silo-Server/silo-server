@@ -403,6 +403,204 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	checkUnlisted(1, 2, false, "relisted S1E2")
 }
 
+// sidecarProvider is a languageTextProvider of the local tier, as the NFO
+// provider is.
+type sidecarProvider struct{ *languageTextProvider }
+
+func (sidecarProvider) IdentityHints(context.Context, SearchQuery) map[string]string { return nil }
+
+// A library that switched from TVDB to a plugin keeps by-date files on TVDB's
+// episodes. A refresh moves each to the plugin's episode with its date and
+// title, with its watch progress, although the file's NFO is read at the
+// numbers it is linked at. Nothing moves a file back, so it leaves any file it
+// can't place for certain, and every file unless TVDB is switched off: an
+// uninstalled TVDB has no entry in the chain.
+func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	series, tvdbID, nonce := insertRenumberTestSeries(t, pool, 730_000_000, "Channel")
+	if err := f.providerIDs.ReplaceByContentID(ctx, series, map[string]string{"tvdb": tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	installation := insertTestInstallation(t, pool, "plugin", true)
+	folder := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
+		t.Fatal(err)
+	}
+	setChain := func(tvdb ...ChainEntry) {
+		t.Helper()
+		if err := NewChainRepository(pool).SetChain(ctx, folder, append([]ChainEntry{
+			{PluginInstallationID: installation, CapabilityID: "videos", ContentLevel: "episode", Priority: 1, Enabled: true},
+		}, tvdb...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// TVDB numbered the uploads by year.
+	seasonID, _ := contentid.ForSeason(series, 2020)
+	if err := f.seasons.Upsert(ctx, &models.Season{ContentID: seasonID, SeriesID: series, SeasonNumber: 2020, Title: "2020",
+		DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{} // file name -> TVDB episode
+	stored := func(number int, airDate, name string) string {
+		t.Helper()
+		id, _ := contentid.ForEpisode(series, 2020, number)
+		aired, err := time.Parse(time.DateOnly, airDate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.episodes.Upsert(ctx, &models.Episode{ContentID: id, SeriesID: series, SeasonID: seasonID, SeasonNumber: 2020,
+			EpisodeNumber: number, TvdbID: fmt.Sprintf("%d%s", number, tvdbID), Title: "TVDB", AirDate: &aired,
+			DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, id, folder); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+			VALUES ($1, $2, 1, $3, $4, 2020, $5)`, folder, fmt.Sprintf("/tv/Channel-%d/%s", nonce, name), series, id, number); err != nil {
+			t.Fatal(err)
+		}
+		files[name] = id
+		return id
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = $1`, series)
+	})
+	const clear = "2020-01-02 - First upload.mkv"
+	first := stored(1, "2020-01-02", clear)
+	stored(2, "2020-01-02", "2020-01-02 - Not on the plugin.mkv")
+	stored(3, "2020-01-03", "2020-01-03.mkv") // titled "TVDB" there
+	stored(4, "2020-01-04", "2020-01-04 - Listed a day later.mkv")
+	// Two episodes that pick one would merge.
+	stored(5, "2020-01-06", "2020-01-06 - Twice.mkv")
+	stored(6, "2020-01-06", "2020-01-06 - Twice [aB3dE_fGh1j].mkv")
+	// The missing file's plays belong to the old episode too.
+	unmounted := stored(7, "2020-01-07", "2020-01-07 - Half there.mkv")
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number, missing_since)
+		VALUES ($1, $2, 1, $3, $4, 2020, 7, now())`, folder, fmt.Sprintf("/tv/Channel-%d/Channel - S2020E07.mkv", nonce), series, unmounted); err != nil {
+		t.Fatal(err)
+	}
+	stored(8, "2020-01-08", "2020-01-08 - Talk [Part 2].mkv")
+	// The plugin's episode already holds another video of that day.
+	stored(9, "2020-01-09", "2020-01-09 - Evening.mkv")
+	// The plugin's episode was another TVDB video's.
+	stored(10, "2020-01-10", "2020-01-10 - Renumbered.mkv")
+	stored(11, "2020-01-11", "2020-01-11 - Story [Part2-Final].mkv")
+	stored(12, "2020-01-12", "2020-01-12 [aB3dE_fGh1k].mkv")
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
+		VALUES ($1, 'fr', '', 'Written by an admin', 'manual')`, first); err != nil {
+		t.Fatal(err)
+	}
+	userID := insertRenumberTestProgress(t, pool, "channel", nonce, first, 300, 1440)
+	since := insertRenumberTestAvailability(t, pool, folder, series, first, 2020, 1)
+
+	videos := &languageTextProvider{slug: "videos", types: []string{"series"},
+		items:   map[string]*MetadataResult{"en": {Title: "Channel", ProviderIDs: map[string]string{"tvdb": tvdbID}}},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "First upload", AirDate: "2020-01-02"},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Third upload", AirDate: "2020-01-03"},
+			{SeasonNumber: 1, EpisodeNumber: 3, Title: "Another upload", AirDate: "2020-01-04"},
+			{SeasonNumber: 1, EpisodeNumber: 4, Title: "Listed a day later", AirDate: "2020-01-05"},
+			{SeasonNumber: 1, EpisodeNumber: 5, Title: "Twice", AirDate: "2020-01-06"},
+			{SeasonNumber: 1, EpisodeNumber: 6, Title: "Half there", AirDate: "2020-01-07"},
+			{SeasonNumber: 1, EpisodeNumber: 7, Title: "Talk [Part 1]", AirDate: "2020-01-08"},
+			{SeasonNumber: 1, EpisodeNumber: 8, Title: "Evening", AirDate: "2020-01-09"},
+			{SeasonNumber: 1, EpisodeNumber: 9, Title: "Renumbered", AirDate: "2020-01-10"},
+			{SeasonNumber: 1, EpisodeNumber: 10, Title: "Story", AirDate: "2020-01-11"},
+			{SeasonNumber: 1, EpisodeNumber: 11, Title: "TVDB", AirDate: "2020-01-12"},
+		}},
+	}
+	nfo := sidecarProvider{&languageTextProvider{slug: "nfo", types: []string{"series"},
+		episodes: map[string][]EpisodeResult{"en": {{SeasonNumber: 2020, EpisodeNumber: 1, Title: "First upload", AirDate: "2020-01-02"}}},
+	}}
+	check := func(label string, want map[string]string) {
+		t.Helper()
+		for name, episode := range want {
+			var got string
+			if err := pool.QueryRow(ctx, `SELECT episode_id FROM media_files WHERE content_id = $1 AND file_path LIKE '%/' || $2`,
+				series, name).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != episode {
+				t.Errorf("%s: %s is on %s, want %s", label, name, got, episode)
+			}
+		}
+	}
+
+	tvdb := ChainEntry{PluginInstallationID: installation, CapabilityID: "tvdb", ContentLevel: "episode", Priority: 2, Enabled: true}
+	setChain(tvdb)
+	refreshSeriesWith(t, f, series, nfo, videos)
+	check("TVDB on", files)
+	evening, err := f.episodes.GetBySeriesAndNumber(ctx, series, 1, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+		VALUES ($1, $2, 1, $3, $4, 1, 8)`, folder, fmt.Sprintf("/tv/Channel-%d/2020-01-09 - Morning.mkv", nonce), series, evening.ContentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET tvdb_id = $2 WHERE series_id = $1 AND season_number = 1 AND episode_number = 9`,
+		series, "99"+tvdbID); err != nil {
+		t.Fatal(err)
+	}
+	setChain()
+	refreshSeriesWith(t, f, series, nfo, videos)
+	check("TVDB uninstalled", files)
+
+	tvdb.Enabled = false
+	setChain(tvdb)
+	refreshSeriesWith(t, f, series, nfo, videos)
+	upload, err := f.episodes.GetBySeriesAndNumber(ctx, series, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files[clear] = upload.ContentID
+	// Without a title in its name, a file goes by its old episode's.
+	untitled, err := f.episodes.GetBySeriesAndNumber(ctx, series, 1, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["2020-01-12 [aB3dE_fGh1k].mkv"] = untitled.ContentID
+	check("TVDB off", files)
+	var position int
+	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = $2`,
+		userID, upload.ContentID).Scan(&position); err != nil || position != 300 {
+		t.Errorf("progress on the plugin's episode = %d (%v), want 300", position, err)
+	}
+	if upload.TvdbID != "1"+tvdbID {
+		t.Errorf("the plugin's episode has TVDB ID %q, so a synced play would miss it", upload.TvdbID)
+	}
+	var overview string
+	if err := pool.QueryRow(ctx, `SELECT overview FROM episode_localizations WHERE episode_content_id = $1 AND language = 'fr'`,
+		upload.ContentID).Scan(&overview); err != nil || overview != "Written by an admin" {
+		t.Errorf("French description = %q (%v), want the admin's", overview, err)
+	}
+	var available time.Time
+	if err := pool.QueryRow(ctx, `SELECT available_at FROM episode_availability WHERE episode_id = $1 AND episode_key = 1000001`,
+		upload.ContentID).Scan(&available); err != nil || !available.Equal(since) {
+		t.Errorf("available since %v (%v), want %v: the file is announced as new", available, err, since)
+	}
+	var unlisted, inLibrary, takenOver bool
+	if err := pool.QueryRow(ctx, `
+		SELECT unlisted, EXISTS (SELECT 1 FROM episode_libraries WHERE episode_id = $1),
+		       EXISTS (SELECT 1 FROM episode_libraries WHERE episode_id = $2)
+		FROM episodes WHERE content_id = $1`, first, upload.ContentID).Scan(&unlisted, &inLibrary, &takenOver); err != nil {
+		t.Fatal(err)
+	}
+	if !unlisted || inLibrary || !takenOver {
+		t.Errorf("TVDB's episode unlisted = %t, in the library = %t, the plugin's in the library = %t; want true, false, true",
+			unlisted, inLibrary, takenOver)
+	}
+}
+
 // checkSeasonRefreshListing runs season refreshes of fx's season 1: one in
 // English that stores a new TMDB slot unlisted, then one in English and
 // French whose French list has a slot the English one lacks.

@@ -585,23 +585,9 @@ func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges 
 			merge.From, merge.Into); err != nil {
 			return fmt.Errorf("renumber merge: carry library membership of %s: %w", merge.From, err)
 		}
-		// The delete cascades to the duplicate's localizations. Text an admin
-		// wrote or AI translated would not come back, so it moves unless the
-		// surviving row has the admin's own; provider text returns on refresh.
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
-			SELECT $2, language, title, overview, overview_source
-			FROM episode_localizations
-			WHERE episode_content_id = $1 AND overview_source IN ('manual', 'ai')
-			ON CONFLICT (episode_content_id, language) DO UPDATE SET
-				title = COALESCE(NULLIF(EXCLUDED.title, ''), episode_localizations.title),
-				overview = EXCLUDED.overview,
-				overview_source = EXCLUDED.overview_source,
-				updated_at = now()
-			WHERE episode_localizations.overview_source <> 'manual'
-			  AND (EXCLUDED.overview_source = 'manual' OR COALESCE(episode_localizations.overview, '') = '')`,
-			merge.From, merge.Into); err != nil {
-			return fmt.Errorf("renumber merge: carry localizations of %s: %w", merge.From, err)
+		// The delete cascades to the duplicate's localizations.
+		if err := carryEpisodeLocalizations(ctx, tx, merge.From, merge.Into); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1 AND series_id = $2`,
 			merge.From, seriesID); err != nil {
@@ -615,9 +601,32 @@ func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges 
 	return catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, []string{seriesID})
 }
 
+// carryEpisodeLocalizations copies the text an admin wrote or AI translated
+// for one episode to another. That text would not come back, so it is copied
+// unless the other has the admin's own; provider text returns on refresh.
+func carryEpisodeLocalizations(ctx context.Context, tx pgx.Tx, from, into string) error {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
+		SELECT $2, language, title, overview, overview_source
+		FROM episode_localizations
+		WHERE episode_content_id = $1 AND overview_source IN ('manual', 'ai')
+		ON CONFLICT (episode_content_id, language) DO UPDATE SET
+			title = COALESCE(NULLIF(EXCLUDED.title, ''), episode_localizations.title),
+			overview = EXCLUDED.overview,
+			overview_source = EXCLUDED.overview_source,
+			updated_at = now()
+		WHERE episode_localizations.overview_source <> 'manual'
+		  AND (EXCLUDED.overview_source = 'manual' OR COALESCE(episode_localizations.overview, '') = '')`,
+		from, into); err != nil {
+		return fmt.Errorf("carry localizations of %s: %w", from, err)
+	}
+	return nil
+}
+
 // seriesFileLink is a present file of a series with the numbers its name
 // gives (Numbered when the name has a season and an episode number) and the
-// episode title it carries after them, if any.
+// episode title it carries after them, if any. AirDate is the date a name
+// without those numbers gives.
 type seriesFileLink struct {
 	ID        int
 	Path      string
@@ -627,6 +636,7 @@ type seriesFileLink struct {
 	Episode   int
 	Numbered  bool
 	Title     string
+	AirDate   string
 }
 
 // fileRelink moves a file's link From one episode row To another; an empty
@@ -775,6 +785,8 @@ func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface 
 			hints.SeasonKnown && hints.EpisodeNum > 0 && hints.AirDate == "" {
 			link.Season, link.Episode, link.Numbered = hints.SeasonNum, hints.EpisodeNum, true
 			link.Title = seriesFileTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...)
+		} else if hints != nil && hints.EpisodeNum == 0 {
+			link.AirDate = hints.AirDate
 		}
 		links = append(links, link)
 	}
