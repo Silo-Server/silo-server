@@ -18,6 +18,8 @@
 ./internal/scanner TestBooksFormatOffAndOnDB
 # An audiobook does not take over the item of an ebook in its folder.
 ./internal/scanner TestBooksInOneFolderKeepTheirOwnItemsDB
+# An ebook beside an audiobook keeps what the folder's info file says about it, whichever file changed.
+./internal/scanner TestBooksInOneFolderShareInfoFileDB
 # A scan running while a library changes its formats or type adds and cleans up nothing it no longer owns.
 ./internal/scanner TestBooksLibraryChangedDuringScanDB
 # One library holding both formats never loses one because of the other.
@@ -26,8 +28,8 @@
 ./internal/scanner TestBooksScanEmptiedLibraryNeedsConfirmationDB
 # Deleting the last book of one format removes it without a confirmation.
 ./internal/scanner TestBooksScanEmptyFormatBesideOtherDB
-# A moved PDF stays the ebook someone is reading, and an audiobook's own PDF never takes its place.
-./internal/scanner TestBooksScanFollowsMovedPDFDB
+# A moved ebook stays the one someone is reading, and an audiobook's own PDF never takes its place.
+./internal/scanner TestBooksScanFollowsMovedEbookDB
 # An ebook added while a scan of both formats walks is not taken for deleted.
 ./internal/scanner TestBooksScanKeepsEbookAddedBetweenWalksDB
 # Books on a dropped mount stay listed while the other root still answers.

@@ -172,7 +172,8 @@ func (f ebookFolders) alone(file string) bool {
 // obeys there, so both scans find the same info files. When one other book is in
 // the folder, it returns the source of that book's files too: that book may have
 // been alone until now, with the folder's info files taken to be about it.
-func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots []string) map[string]bookInfoSource {
+// companions is markCompanionPDFs: a PDF that came with an audiobook is no book.
+func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots []string, companions func(files []string) (map[string]bool, error)) map[string]bookInfoSource {
 	dir := filepath.Dir(filePath)
 	var rules []ignoreRules
 	var entries []os.DirEntry
@@ -193,8 +194,7 @@ func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots [
 		source.unlisted = true
 		return map[string]bookInfoSource{filePath: source}
 	}
-	files, titles := []string{filePath}, map[string]bool{ebookTitleFromPath(filePath): true}
-	var names []string
+	var files, names []string
 	for _, entry := range entries {
 		path := filepath.Join(dir, entry.Name())
 		if entry.IsDir() || path == filePath || ignoreRulesMatch(rules, path, false) {
@@ -202,19 +202,29 @@ func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots [
 		}
 		if SupportsEbookFile(path) {
 			files = append(files, path)
-			titles[ebookTitleFromPath(path)] = true
 		} else if IsBookInfoFile(entry.Name()) {
 			names = append(names, entry.Name())
 		}
 	}
 	listing := make(bookInfoListing)
 	listing.add(dir, names)
+	marked, err := companions(files)
+	if err != nil {
+		slog.WarnContext(ctx, "ebook scan: could not tell the books in a folder apart", "component", "scanner", "path", filePath, "error", err)
+	}
+	files = append([]string{filePath}, possibleEbooks(files, marked)...)
+	titles := make(map[string]bool)
+	for _, file := range files {
+		titles[ebookTitleFromPath(file)] = true
+	}
 	if len(titles) != 2 {
 		files = files[:1]
 	}
 	sources := make(map[string]bookInfoSource, len(files))
 	for _, file := range files {
-		sources[file] = ebookInfoSource(file, listing, len(titles) == 1)
+		if _, companion := marked[file]; !companion { // one may be a moved book, which a scan of it settles
+			sources[file] = ebookInfoSource(file, listing, len(titles) == 1)
+		}
 	}
 	return sources
 }
