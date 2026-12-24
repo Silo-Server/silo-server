@@ -1,2 +1,0 @@
-# An admin's merge of two audiobooks leaves the merged one behind, without files.
-./internal/metadata TestMergeItemsOnBooksDB

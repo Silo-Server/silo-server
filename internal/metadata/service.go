@@ -10518,19 +10518,6 @@ func (s *MetadataService) rebindItemToExistingItem(ctx context.Context, fromCont
 // rebindItemOnto is rebindItemToExistingItem that, with markIdentity, also
 // records an Identify choice on the target in the same transaction.
 func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toContentID string, allowMatchedSource, markIdentity bool) error {
-	return s.rebindItem(ctx, fromContentID, toContentID, rebindOptions{allowMatchedSource: allowMatchedSource, markIdentity: markIdentity})
-}
-
-type rebindOptions struct {
-	// allowMatchedSource also deletes a matched source; one in another status
-	// than those rebindDeletableStatuses lists stays behind.
-	allowMatchedSource bool
-	// explicit is an admin's merge: the source is deleted whatever its status.
-	explicit     bool
-	markIdentity bool
-}
-
-func (s *MetadataService) rebindItem(ctx context.Context, fromContentID, toContentID string, opts rebindOptions) error {
 	if s == nil || fromContentID == "" || toContentID == "" || fromContentID == toContentID {
 		return nil
 	}
@@ -10549,7 +10536,7 @@ func (s *MetadataService) rebindItem(ctx context.Context, fromContentID, toConte
 	}
 	err = catalog.GuardMetadataCurationItems(ctx, tx, fromContentID, toContentID)
 	if errors.Is(err, catalog.ErrItemNotFound) {
-		return rebindOntoAfterMissingItem(ctx, tx, fromContentID, toContentID, opts.markIdentity, err)
+		return rebindOntoAfterMissingItem(ctx, tx, fromContentID, toContentID, markIdentity, err)
 	}
 	if err != nil {
 		return err
@@ -10559,8 +10546,6 @@ func (s *MetadataService) rebindItem(ctx context.Context, fromContentID, toConte
 		name string
 		sql  string
 		args []any
-		// required fails the rebind when the step changed nothing.
-		required bool
 	}{
 		{
 			name: "dedupe library memberships",
@@ -10707,10 +10692,9 @@ func (s *MetadataService) rebindItem(ctx context.Context, fromContentID, toConte
 			sql: `
 				DELETE FROM media_items
 				WHERE content_id = $1
-				  AND ($3 OR lower(trim(status)) = ANY($2::text[]))
+				  AND lower(trim(status)) = ANY($2::text[])
 			`,
-			args:     []any{fromContentID, rebindDeletableStatuses(opts.allowMatchedSource), opts.explicit},
-			required: opts.explicit,
+			args: []any{fromContentID, rebindDeletableStatuses(allowMatchedSource)},
 		},
 	}
 
@@ -10737,15 +10721,11 @@ func (s *MetadataService) rebindItem(ctx context.Context, fromContentID, toConte
 	}
 
 	for _, step := range steps {
-		tag, err := tx.Exec(ctx, step.sql, step.args...)
-		if err != nil {
+		if _, err := tx.Exec(ctx, step.sql, step.args...); err != nil {
 			return fmt.Errorf("%s: %w", step.name, err)
 		}
-		if step.required && tag.RowsAffected() == 0 {
-			return fmt.Errorf("%s: %s was not deleted", step.name, fromContentID)
-		}
 	}
-	if opts.markIdentity {
+	if markIdentity {
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, toContentID); err != nil {
 			return err
 		}

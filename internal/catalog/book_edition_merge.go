@@ -24,9 +24,9 @@ func MoveBookLinksTx(ctx context.Context, tx pgx.Tx, fromID, toID string) error 
 	items := []string{fromID, toID}
 	for _, sql := range []string{
 		`SELECT 1 FROM media_items WHERE content_id = ANY($1::text[]) AND type IN ('audiobook', 'ebook') ORDER BY content_id FOR UPDATE`,
-		`SELECT 1 FROM media_item_libraries mil WHERE content_id = ANY($1::text[])
-			AND EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = mil.content_id AND mi.type IN ('audiobook', 'ebook'))
-			ORDER BY content_id, media_folder_id FOR UPDATE OF mil`,
+		`SELECT 1 FROM media_item_libraries mil JOIN media_items mi ON mi.content_id = mil.content_id
+			WHERE mil.content_id = ANY($1::text[]) AND mi.type IN ('audiobook', 'ebook')
+			ORDER BY mil.content_id, mil.media_folder_id FOR UPDATE OF mil`,
 	} {
 		if _, err := tx.Exec(ctx, sql, items); err != nil {
 			return fmt.Errorf("locking %s and %s for a merge: %w", fromID, toID, err)

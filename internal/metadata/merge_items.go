@@ -93,8 +93,9 @@ func MovedStateTargets(report *reattribute.Report, targetID string, episodePairs
 // reattribution engine inside rebindItemToExistingItem) move to the target and
 // the source row is deleted. Both items must exist and share a type. This is
 // the admin-facing repair for a wrong split — two catalog items that are one
-// logical title. Books are refused: their editions decide which book they
-// belong to, so moving one book's row onto another would not last.
+// logical title. Books, audiobooks and ebooks are refused: two recordings or
+// files of one book are its editions, each with its own chapters, bookmarks
+// and progress, and their IDs decide which book they belong to.
 func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toContentID string) error {
 	if s == nil {
 		return fmt.Errorf("metadata service unavailable")
@@ -119,8 +120,11 @@ func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toConte
 	if from.Type != to.Type {
 		return fmt.Errorf("cannot merge %s item into %s item", from.Type, to.Type)
 	}
-	if from.Type == "book" {
+	switch from.Type {
+	case "book":
 		return errors.New("cannot merge books: link their editions to one book instead")
+	case "audiobook", "ebook":
+		return fmt.Errorf("cannot merge %ss: link them as editions of one book instead", from.Type)
 	}
 
 	// V2's acting-admin gate has already authorized this explicit operation.
@@ -128,11 +132,7 @@ func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toConte
 	if !access.HasMetadataCurationAuthorizer(ctx) {
 		ctx = access.WithMetadataCurationAuthorizer(ctx, func(ctx context.Context, _ []int) error { return ctx.Err() })
 	}
-	// An operator merging duplicates typically merges two fully matched items,
-	// or two audiobooks, which have no status; the source row must go.
-	if err := s.rebindItem(ctx, fromContentID, toContentID, rebindOptions{explicit: true}); err != nil {
-		return err
-	}
-	s.linkBook(ctx, toContentID, to.Type)
-	return nil
+	// allowMatchedSource: an operator merging duplicates typically merges two
+	// fully matched items; the source row must still be deletable.
+	return s.rebindItemToExistingItem(ctx, fromContentID, toContentID, true)
 }
