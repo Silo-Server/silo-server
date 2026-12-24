@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "work_id is required",
-  "instance": "urn:silo:request:00000000000000000000014d",
+  "instance": "urn:silo:request:00000000000000000000014c",
   "errors": [
     {
       "location": "path.work_id",

@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected a part of media type image/jpeg, image/png, image/webp",
-  "instance": "urn:silo:request:0000000000000000000000a6",
+  "instance": "urn:silo:request:0000000000000000000000a5",
   "errors": [
     {
       "location": "body.avatar",

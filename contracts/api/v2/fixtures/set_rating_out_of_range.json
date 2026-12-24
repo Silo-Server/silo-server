@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected number <= 10",
-  "instance": "urn:silo:request:0000000000000000000000e3",
+  "instance": "urn:silo:request:0000000000000000000000e2",
   "errors": [
     {
       "location": "body.rating",

@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "library_id is required for library sections",
-  "instance": "urn:silo:request:000000000000000000000098",
+  "instance": "urn:silo:request:000000000000000000000097",
   "errors": [
     {
       "location": "query.library_id",

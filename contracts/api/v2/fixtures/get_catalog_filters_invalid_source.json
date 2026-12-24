@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected value to be one of \"query, section, library_collection, user_collection, favorites, watchlist, history, person\"",
-  "instance": "urn:silo:request:00000000000000000000011c",
+  "instance": "urn:silo:request:00000000000000000000011b",
   "errors": [
     {
       "location": "query.source",

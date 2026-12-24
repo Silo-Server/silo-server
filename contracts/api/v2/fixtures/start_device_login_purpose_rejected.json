@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected value to be one of \"device_login, remote_playback\"",
-  "instance": "urn:silo:request:000000000000000000000187",
+  "instance": "urn:silo:request:000000000000000000000186",
   "errors": [
     {
       "location": "body.client_purpose",

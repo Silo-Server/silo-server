@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "This invite code has reached its maximum uses",
-  "instance": "urn:silo:request:0000000000000000000001a6",
+  "instance": "urn:silo:request:0000000000000000000001a5",
   "errors": [
     {
       "location": "body.invite_code",

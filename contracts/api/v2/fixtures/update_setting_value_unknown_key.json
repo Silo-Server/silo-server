@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "No setting named no.such exists in this server's contract",
-  "instance": "urn:silo:request:0000000000000000000000c1",
+  "instance": "urn:silo:request:0000000000000000000000c0",
   "errors": [
     {
       "location": "path.key",

@@ -3,5 +3,5 @@
   "title": "Not found",
   "status": 404,
   "detail": "The device or command is no longer available.",
-  "instance": "urn:silo:request:00000000000000000000038c"
+  "instance": "urn:silo:request:00000000000000000000038b"
 }

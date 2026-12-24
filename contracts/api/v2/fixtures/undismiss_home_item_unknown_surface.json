@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected value to be one of \"continue_watching, next_up\"",
-  "instance": "urn:silo:request:00000000000000000000005a",
+  "instance": "urn:silo:request:000000000000000000000059",
   "errors": [
     {
       "location": "path.surface",

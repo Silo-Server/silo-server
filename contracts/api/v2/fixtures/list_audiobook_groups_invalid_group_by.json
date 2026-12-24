@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected value to be one of \"author, narrator, series\"",
-  "instance": "urn:silo:request:000000000000000000000119",
+  "instance": "urn:silo:request:000000000000000000000118",
   "errors": [
     {
       "location": "query.group_by",

@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected array length >= 1",
-  "instance": "urn:silo:request:00000000000000000000008d",
+  "instance": "urn:silo:request:00000000000000000000008c",
   "errors": [
     {
       "location": "body.item_ids",
