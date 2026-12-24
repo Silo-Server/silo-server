@@ -1686,13 +1686,13 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		args = append(args, seriesID)
 		index++
 	}
+	inLibrary := "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id)"
 	if filters.LibraryID > 0 {
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id AND el.media_folder_id=$%d)", index))
+		inLibrary = fmt.Sprintf("EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id AND el.media_folder_id=$%d)", index)
 		args = append(args, filters.LibraryID)
 		index++
-	} else {
-		conditions = append(conditions, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id)")
 	}
+	conditions = append(conditions, inLibrary)
 	if playable := EpisodePlayableUnderCeilingSQL("e.content_id", access, func(value any) int {
 		args = append(args, value)
 		index = len(args) + 1
@@ -1756,19 +1756,25 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	switch filters.Sort {
 	case BrowseSortTitle:
 		order = "LOWER(e.title), e.content_id"
-	case BrowseSortReleaseDate:
+	case BrowseSortReleaseDate, BrowseSortYear:
 		// Same-day episodes keep their season/episode order, like the catalog.
+		// Within a year episodes sort by date, so a year sort is this order too.
 		order = "e.air_date, e.season_number, e.episode_number, e.content_id"
 	case BrowseSortCreatedAt:
 		order = "e.created_at, e.content_id"
 	case BrowseSortRatingIMDB:
 		order = "e.rating_imdb, e.season_number, e.episode_number, e.content_id"
-	case BrowseSortYear:
-		order = "EXTRACT(YEAR FROM e.air_date), e.air_date, e.season_number, e.episode_number, e.content_id"
 	}
+	walkOrder := order
 	if filters.Order == BrowseOrderDescending {
+		walkOrder = strings.ReplaceAll(order, ",", " DESC,") + " DESC"
 		// Unrated and undated episodes stay last, as they do ascending.
 		order = strings.ReplaceAll(order, ",", " DESC NULLS LAST,") + " DESC NULLS LAST"
+	} else if filters.Sort == BrowseSortCreatedAt {
+		// The column holds no NULL, so NULLS FIRST moves no row. It keeps this
+		// sort of every match off the date index, which PostgreSQL would walk
+		// with no limit.
+		order = "e.created_at NULLS FIRST, e.content_id"
 	}
 	if startItemID != "" {
 		// StartItemId uses the natural episode queue. Other sorting still orders the
@@ -1787,17 +1793,75 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	if filters.Limit <= 0 {
 		return []*models.Episode{}, total, nil
 	}
-	args = append(args, min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0))
+	limit, offset := min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0)
+	args = append(args, limit, offset)
+	// The walk suits a first page over many series and many matches.
+	manySeries := seriesID == "" && seasonID == "" && filters.ContentIDs == nil
+	fewMatches := includeTotal && total <= episodeDateWalkMinMatches
+	if manySeries && !fewMatches && offset+limit <= episodeDateWalkListed {
+		if walk := episodeDateWalkSQL(filters.Sort, walkOrder, inLibrary, conditions, index); walk != "" {
+			episodes, err := r.queryEpisodes(ctx, walk, args)
+			if err != nil || len(episodes) == limit {
+				return episodes, total, err
+			}
+		}
+	}
 	pageOrder := strings.ReplaceAll(order, "e.", "episode_page.")
 	pageOrder = strings.ReplaceAll(pageOrder, "series_sort", "episode_page.series_sort")
 	query := "SELECT " + episodeColumns + " FROM (SELECT e.*, " + strings.ReplaceAll(sortTitleKeyExpr, "mi.", "s.") + " AS series_sort" + from + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, index, index+1) + ") episode_page" + " ORDER BY " + pageOrder
+	episodes, err := r.queryEpisodes(ctx, query, args)
+	return episodes, total, err
+}
+
+// A date-sorted page reads this many episodes in date order, and checks this
+// many of those in a library against its filters, before it falls back to
+// sorting every match. Announced episodes without a file are often the newest,
+// so passing them has the larger allowance.
+//
+// Sorting episodeDateWalkMinMatches costs about what a walk that misses the page
+// does. A profile known to match fewer, like a child's, skips the walk, since a
+// miss would double its wait.
+const (
+	episodeDateWalkRows       = 10000
+	episodeDateWalkListed     = 2000
+	episodeDateWalkMinMatches = 50000
+)
+
+// episodeDateWalkSQL returns the statement that fills a page sorted by date
+// added or air date by walking a date index, or "" for another sort. PostgreSQL
+// otherwise reads and sorts every episode on the server for one page.
+//
+// The rows are the page only when they fill it: matches may sit past the walk's
+// end, and undated episodes, which sort last, are never in it.
+//
+// order names no NULLS, so one index serves both directions; its columns hold no
+// NULL in the walk. OFFSET 0 keeps the tests a check of each walked episode, so
+// no estimate can turn the walk back into a sort of every match.
+func episodeDateWalkSQL(sort, order, inLibrary string, conditions []string, limitArg int) string {
+	dated := ""
+	switch sort {
+	case BrowseSortCreatedAt:
+	case BrowseSortReleaseDate, BrowseSortYear:
+		dated = "WHERE e.air_date IS NOT NULL"
+	default:
+		return ""
+	}
+	order = "ORDER BY " + order
+	walked := fmt.Sprintf("SELECT * FROM episodes e %s %s LIMIT %d", dated, order, episodeDateWalkRows)
+	listed := fmt.Sprintf("SELECT e.* FROM (%s) e CROSS JOIN LATERAL (SELECT WHERE %s OFFSET 0) el %s LIMIT %d", walked, inLibrary, order, episodeDateWalkListed)
+	return fmt.Sprintf(`SELECT %s FROM (%s) e
+		CROSS JOIN LATERAL (SELECT FROM media_items s WHERE s.content_id = e.series_id AND %s OFFSET 0) s
+		%s LIMIT $%d OFFSET $%d`,
+		episodeColumns, listed, strings.Join(conditions, " AND "), order, limitArg, limitArg+1)
+}
+
+func (r *EpisodeRepository) queryEpisodes(ctx context.Context, query string, args []any) ([]*models.Episode, error) {
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer rows.Close()
-	episodes, err := scanEpisodes(rows)
-	return episodes, total, err
+	return scanEpisodes(rows)
 }
 
 // ListAvailableIDsBySeriesPage pages the same episode set used by completion

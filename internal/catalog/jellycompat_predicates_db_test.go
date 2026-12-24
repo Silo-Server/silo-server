@@ -28,6 +28,15 @@ func (t *listingCountTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d
 
 func (*listingCountTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
+type lastQueryTracer struct{ last pgx.TraceQueryStartData }
+
+func (t *lastQueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	t.last = data
+	return ctx
+}
+
+func (*lastQueryTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
 // TestJellycompatPredicatesPostgres runs the actual count/page queries against
 // synthetic catalog and profile state. Set SILO_TEST_DATABASE_URL to a migrated
 // disposable database; every inserted row is removed on completion.
@@ -493,6 +502,65 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			}
 			if total != wantTotal || tracer.counts.Load() != wantQueries || len(page) != 1 || page[0].ContentID != episodeIDs[1] {
 				t.Fatalf("composed episode page includeTotal=%v total=%d counts=%d page=%v", includeTotal, total, tracer.counts.Load(), page)
+			}
+		}
+	})
+	t.Run("date sorts across series walk a date index", func(t *testing.T) {
+		tracer := &lastQueryTracer{}
+		cfg := pool.Config()
+		cfg.ConnConfig.Tracer = tracer
+		tracked, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(tracked.Close)
+		// One date for every episode leaves the whole order to the tie-breaks.
+		exec(`UPDATE episodes SET created_at='2024-01-01', air_date='2024-01-01' WHERE content_id=ANY($1)`, episodeIDs)
+		browse := func(sort, order string, offset int) (items []*models.Episode, plan string) {
+			t.Helper()
+			items, _, err := NewEpisodeRepository(tracked).BrowseEpisodes(ctx, "", "", nil, "", BrowseFilters{LibraryID: libraryID, Sort: sort, Order: order, Limit: 3, Offset: offset}, access, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page := tracer.last
+			// A table this small is cheaper to scan and sort, which a server's
+			// episodes are not.
+			if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off; SET LOCAL enable_sort=off"); err != nil {
+					return err
+				}
+				return tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+page.SQL, page.Args...).Scan(&plan)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return items, plan
+		}
+		for _, tt := range []struct {
+			sort, order, index string
+			want               []int
+		}{
+			{BrowseSortCreatedAt, "", "idx_episodes_created_at_content", []int{0, 1, 2}},
+			{BrowseSortCreatedAt, BrowseOrderDescending, "idx_episodes_created_at_content", []int{5, 4, 3}},
+			{BrowseSortReleaseDate, "", "idx_episodes_air_date_content", []int{0, 1, 2}},
+			{BrowseSortReleaseDate, BrowseOrderDescending, "idx_episodes_air_date_content", []int{4, 3, 5}},
+		} {
+			items, plan := browse(tt.sort, tt.order, 0)
+			var got []int
+			for _, item := range items {
+				got = append(got, slices.Index(episodeIDs, item.ContentID))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("%s %s page = %v, want %v", tt.sort, tt.order, got, tt.want)
+			}
+			if !strings.Contains(plan, tt.index) {
+				t.Errorf("%s %s page does not walk %s:\n%s", tt.sort, tt.order, tt.index, plan)
+			}
+		}
+		// A page past the walk sorts every match. Reading those in index order
+		// instead would check every episode on the server one at a time.
+		for _, order := range []string{"", BrowseOrderDescending} {
+			if _, plan := browse(BrowseSortCreatedAt, order, episodeDateWalkListed); strings.Contains(plan, "idx_episodes_created_at_content") {
+				t.Errorf("date added %s page past the walk reads the date index:\n%s", order, plan)
 			}
 		}
 	})
