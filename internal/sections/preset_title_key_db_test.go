@@ -23,7 +23,7 @@ func TestPresetNamedRowsCarryThePresetKeyDB(t *testing.T) {
 	t.Cleanup(pool.Close)
 	repo := NewRepository(pool)
 	row, err := repo.Create(t.Context(), &PageSection{Scope: scopeHome, SectionType: SectionTrendingOnServer,
-		Title: "Trending This Week", ItemLimit: 20, Enabled: true})
+		Title: "Trending This Week", TitleKey: "home.section.trendingThisWeek", ItemLimit: 20, Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}

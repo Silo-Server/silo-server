@@ -13,8 +13,8 @@ package sections
 //
 // A row without a stored key whose title is the name of a gallery preset of
 // its type gets that preset's key each time it is read (scanSection). That
-// covers rows added from the gallery, rows switched to another preset, and
-// rows saved before presets had keys.
+// covers rows added under a preset's name, rows switched to another preset,
+// and rows saved before presets had keys.
 const (
 	// TitleKeyNextUp titles the Next Up row a profile's separate next-up
 	// mode adds after Continue Watching.
