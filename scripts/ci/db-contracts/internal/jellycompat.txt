@@ -1,5 +1,8 @@
 # A Jellyfin client is shown books, which it cannot open.
 ./internal/jellycompat TestCompatReadsHideBooksDB
+# Seek previews and skip buttons answer for the wrong file or the wrong part of
+# a split movie, or serve an audiobook the Jellyfin API refuses.
+./internal/jellycompat TestItemVersionsMatchTheDetailDB
 # A failed library read shows as a missing poster, or tells a caller without
 # access which libraries exist.
 ./internal/jellycompat TestLibraryImageReadFailuresDB

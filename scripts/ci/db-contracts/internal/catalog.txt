@@ -30,6 +30,9 @@
 # A search for a narrator, or for the title an audiobook is sold under, no longer
 # finds the book.
 ./internal/catalog TestSearchFindsABookByItsEditionsDB
+# A title's cast, ratings and episode edits stop saving because a credit names
+# an ID that another stored person holds.
+./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
