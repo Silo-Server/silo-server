@@ -7,8 +7,13 @@ the migration converted every spelling of those, and each library kept its one
 format. Read the formats through `MediaFolder.HasAudiobooks` and `HasEbooks`,
 never from the type alone. Manga and podcasts keep their own types.
 
+Older servers accepted any text as a type, so a library could already be called
+`books` and hold videos. The migration renames one that holds a file or an item
+to `books-video`, which has no meaning and is scanned for videos as before. An
+empty one becomes a books library.
+
 An older export, restore set, or database backup still names the old types.
-`librarykind.Current` converts them on import, and a restored database runs the
+`librarykind.Imported` converts them on import, and a restored database runs the
 migration again. The API refuses them by name.
 
 ## Scanning
@@ -24,14 +29,17 @@ With both formats, one scan works like this:
 1. The audiobook walk reads the folders and keeps the listings. The ebook walk
    reuses them, so each folder is listed once. The kept listings are bounded;
    past the limit the ebook walk reads the rest from storage.
-2. Both walks finish before either pipeline cleans up. Whether a root is empty,
+2. Both formats use the inventory time taken before the audiobook walk, so
+   cleanup leaves alone a file that was added while the walks ran.
+3. Both walks finish before either pipeline cleans up. Whether a root is empty,
    and whether an administrator confirmed an emptied one, is decided once from
    the files of both formats. A format that lost its last book is therefore
    cleaned up normally while the other format's books are there, and an
    unreachable or empty root still protects both.
-3. Each pipeline marks files missing, and removes memberships, items and trash,
-   for its own format only (`BookCleanupScope.OtherFormat`).
-4. The scan reports one result and one progress count. When one format fails,
+4. Each pipeline marks files missing, and removes memberships, items and trash,
+   for its own format only (`BookCleanupScope.Format`). It first locks the
+   library row and stops if its format was switched off since the scan began.
+5. The scan reports one result and one progress count. When one format fails,
    the other still runs. The scan then fails, and what it changed is announced
    (`PartialBookScanError`).
 
@@ -47,13 +55,21 @@ audiobooks, a PDF belongs to the audiobook, and is not an ebook, when it is:
 - in a disc folder or an extras folder (`Bonus`, `Extras`) of such a folder;
 - loose in a library root beside an audio file of the same name.
 
+Only audio the scan accepts counts. Audio that a `.siloignore` file or an
+ignore rule leaves out makes no folder an audiobook's.
+
 A PDF in any other place is an ebook. That includes one a level above the
 audiobook, in an author's or a series' folder. EPUB, MOBI, AZW, AZW3 and FB2
 files are always editions, wherever they are.
 
 A PDF that is already cataloged stays an ebook, so adding audio beside it, or
-switching audiobooks on, never takes away a book someone is reading. A library
-that holds only ebooks imports every PDF.
+switching audiobooks on, never takes away a book someone is reading. That also
+holds for one that moves beside an audiobook. A library that holds only ebooks
+imports every PDF.
+
+One case waits for the next full scan. When the last audio file of a folder is
+deleted and only that path is scanned, the PDF left behind is not imported,
+because nothing in that scan reads the folder's other files.
 
 ## Switching a format off
 
@@ -66,11 +82,21 @@ not read again.
 
 - **Reads by ID** open an item in no library for a viewer without library
   limits. `notHiddenByBookFormatSQL` closes that for hidden books.
+- **Files.** A book can have files in several libraries. A file is visible only
+  if its own library shows the format of the item it belongs to.
+  `FileHiddenByFormatSQL` is that rule. Files loaded by `FileRepository` carry
+  the result in `MediaFile.HiddenByFormat`, which `FileAllowedByAccess` checks,
+  and `MediaFileAccessSQL` applies the rule in queries. A new read that offers
+  or serves a file must go through one of the two.
+- **Precomputed views** keep a hidden library's audiobook groups until their
+  next refresh, so they are not read for a library that hides audiobooks.
 - **Writers.** A trigger on `media_item_libraries` diverts a membership whose
   format is off, so a scan that was already running cannot show the book.
 - **Ownership.** A library that hides a book still holds it. Deleting a
   library, and checking who may edit an item, read
   `catalog.LibraryMembershipsWithHidden`.
+- **Exports** carry hidden memberships with their added dates. The import
+  inserts them as memberships, and the trigger hides them again.
 - **Provider chains** of a hidden format are kept, and left out of the library's
   provider list.
 
@@ -80,8 +106,14 @@ A book that another library also shows stays visible there.
 
 A library changes to or from `books` only while it holds no files and no items,
 because the book and video scanners do not clean up after each other.
+`LockFolderForUpdateTx` checks that after it locks the library row, for an edit
+and for a catalog import that overwrites the library. A library that becomes a
+books library without naming formats holds both.
 
 ## Compatibility APIs
 
-Audiobookshelf clients see the books libraries that hold audiobooks. Jellyfin
-clients see no books library and no book.
+Audiobookshelf clients see the books libraries that hold audiobooks. The files
+of an audiobook include the other files in its folder. An ebook there that is
+cataloged as its own item is left out for a viewer who may not see that item. A
+companion PDF belongs to the audiobook and stays. Jellyfin clients see no books
+library and no book.

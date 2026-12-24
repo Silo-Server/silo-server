@@ -20,10 +20,12 @@ library resource and on `GET /api/v2/user/libraries`.
 - `updateLibrary` replaces the list. A format left out is hidden: its books leave
   every list and cannot be opened by ID, and scans skip it. Its files, progress,
   history and added dates stay, and adding the format again shows the books.
-  Adding a format also queues a scan.
+  Adding a format also queues a scan. A book that another library shows stays
+  available there, without the files of the library that hides it.
 - `book_formats` needs at least one format, and answers `400` on a library of
   another type.
 - Changing `type` to or from `books` answers `409` unless the library is empty.
+  Changing it to `books` without `book_formats` holds both.
 
 `GET /api/v2/libraries/provider-defaults` accepts repeated `book_formats` for the
 `books` type. `GET /api/v2/libraries/{id}/providers` lists the levels of the
