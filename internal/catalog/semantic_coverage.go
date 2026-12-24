@@ -57,7 +57,9 @@ type catalogTypeCoverage struct {
 // it is inlined here as a literal so the count stays a single round trip.
 // Counting both over one read of the catalog makes the numerator a subset of
 // the denominator, so a stale embedding left on a now-unmatched item can never
-// push a per-type ratio above 1. media_item_id is the embeddings' primary key,
+// push a per-type ratio above 1. The model filter belongs in the join: in WHERE
+// it would drop titles without a current embedding from the denominator and
+// every type would look covered. media_item_id is the embeddings' primary key,
 // so the join adds no rows.
 const semanticCoverageByTypeSQL = `
 SELECT mi.type, COUNT(*) AS eligible, COUNT(e.media_item_id) AS vectorized
