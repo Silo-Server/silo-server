@@ -319,9 +319,14 @@ func (e *LibraryRefreshExecutor) Execute(
 		}()
 	}
 
+	var audiobooksDone *LibraryRefreshResult
 	if req.Mode == LibraryRefreshModeFull {
-		if result, handled, err := e.refreshAudiobookLibrary(ctx, req, progress); handled || err != nil {
+		result, handled, err := e.refreshAudiobookLibrary(ctx, req, progress)
+		if err != nil {
 			return result, err
+		}
+		if handled {
+			audiobooksDone = result
 		}
 	}
 
@@ -331,8 +336,11 @@ func (e *LibraryRefreshExecutor) Execute(
 	}
 	// Only a full refresh touches audiobooks, and only to read their tags
 	// again and hand unmatched ones back to the audiobook enricher.
-	if req.Mode != LibraryRefreshModeFull {
+	if req.Mode != LibraryRefreshModeFull || audiobooksDone != nil {
 		items = slices.DeleteFunc(items, func(item LibraryRefreshItem) bool { return item.Audiobook })
+	}
+	if audiobooksDone != nil && len(items) == 0 {
+		return audiobooksDone, nil
 	}
 
 	result := &LibraryRefreshResult{
@@ -398,6 +406,15 @@ func (e *LibraryRefreshExecutor) Execute(
 		}
 	}
 
+	if audiobooksDone != nil {
+		// A books library with both formats: the ebooks were refreshed above,
+		// the audiobooks by the library scan before them.
+		result.TotalItems += audiobooksDone.TotalItems
+		result.ItemsWithoutIDs += audiobooksDone.ItemsWithoutIDs
+		result.PipelineOK += audiobooksDone.PipelineOK
+		result.PipelineFailed += audiobooksDone.PipelineFailed
+		result.AudiobooksQueued = audiobooksDone.AudiobooksQueued
+	}
 	return result, nil
 }
 

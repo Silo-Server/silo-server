@@ -1,0 +1,548 @@
+package scanner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// booksLibrary is a library on disk and in the database that holds both book
+// formats, with one scanner.
+type booksLibrary struct {
+	pool    *pgxpool.Pool
+	folder  *models.MediaFolder
+	scanner *Scanner
+	folders *catalog.FolderRepository
+}
+
+func newBooksLibrary(t *testing.T, formats ...string) *booksLibrary {
+	t.Helper()
+	pool := newScannerTestPool(t)
+	folder, _ := newBookCleanupFolder(t, pool, "books")
+	l := &booksLibrary{
+		pool: pool, folder: folder, folders: catalog.NewFolderRepository(pool),
+		scanner: NewScanner(NewFileRepository(pool), fakeAudiobookFFprobe(t), nil, 1, true, time.Hour),
+	}
+	if len(formats) > 0 {
+		l.setFormats(t, formats...)
+	}
+	return l
+}
+
+func (l *booksLibrary) root() string { return l.folder.Paths[0] }
+
+func (l *booksLibrary) write(t *testing.T, root, name string) string {
+	t.Helper()
+	path := filepath.Join(root, name)
+	data := []byte("audio " + name)
+	if SupportsEbookFile(path) {
+		data = []byte("%PDF-1.4\n" + name)
+		if filepath.Ext(path) == ".epub" {
+			data = readBookCleanupEPUB(t)
+		}
+	}
+	if err := writeBookFile(path, data); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// setFormats changes the formats through the repository, as the library
+// editor does, and reloads the folder.
+func (l *booksLibrary) setFormats(t *testing.T, formats ...string) {
+	t.Helper()
+	if _, err := l.folders.Update(t.Context(), l.folder.ID, catalog.UpdateFolderInput{BookFormats: &formats}); err != nil {
+		t.Fatal(err)
+	}
+	folder, err := l.folders.GetByID(t.Context(), l.folder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.folder = folder
+}
+
+func (l *booksLibrary) scan(t *testing.T) *ScanResult {
+	t.Helper()
+	result, err := l.scanner.ScanFolder(t.Context(), l.folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+type bookRow struct {
+	contentID, itemType string
+	missing, member     bool
+	addedAt             time.Time
+}
+
+// row returns the cataloged file at path; ok is false when there is none.
+func (l *booksLibrary) row(t *testing.T, path string) (row bookRow, ok bool) {
+	t.Helper()
+	err := l.pool.QueryRow(t.Context(), `
+		SELECT mf.content_id, mi.type, mf.missing_since IS NOT NULL, mil.content_id IS NOT NULL, COALESCE(mil.first_seen_at, 'epoch')
+		FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+		LEFT JOIN media_item_libraries mil ON mil.content_id = mf.content_id AND mil.media_folder_id = mf.media_folder_id
+		WHERE mf.media_folder_id = $1 AND mf.file_path = $2`, l.folder.ID, path).
+		Scan(&row.contentID, &row.itemType, &row.missing, &row.member, &row.addedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return bookRow{}, false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row, true
+}
+
+func (l *booksLibrary) requireListed(t *testing.T, path, itemType string) bookRow {
+	t.Helper()
+	row, ok := l.row(t, path)
+	if !ok || row.itemType != itemType || row.missing || !row.member {
+		t.Fatalf("%s: cataloged %v, row %+v; want a listed %s", filepath.Base(path), ok, row, itemType)
+	}
+	return row
+}
+
+func (l *booksLibrary) warningCode(t *testing.T) string {
+	t.Helper()
+	warning, err := l.folders.GetScanWarning(t.Context(), l.folder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if warning.Code == nil {
+		return ""
+	}
+	return *warning.Code
+}
+
+// One library holds both formats in the same folders. Scanning it again finds
+// everything unchanged, and reports both formats in one result and one
+// progress count.
+func TestBooksLibraryScansBothFormatsDB(t *testing.T) {
+	l := newBooksLibrary(t)
+	audio := l.write(t, l.root(), "Author/Title/part.m4b")
+	epub := l.write(t, l.root(), "Author/Title/Title.epub")
+
+	first := l.scan(t)
+	audiobook, ebook := l.requireListed(t, audio, "audiobook"), l.requireListed(t, epub, "ebook")
+	if audiobook.contentID == ebook.contentID {
+		t.Fatal("the audiobook and the ebook of one folder share an item")
+	}
+	if first.New != 2 || first.Missing != 0 {
+		t.Fatalf("first scan %+v, want 2 new files", first)
+	}
+
+	var progress []ProgressUpdate
+	ctx := WithProgressReporter(t.Context(), func(update ProgressUpdate) { progress = append(progress, update) })
+	second, err := l.scanner.ScanFolder(ctx, l.folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Unchanged != 2 || second.New+second.Updated+second.Missing+second.MembershipsRemoved+second.ItemsDeleted != 0 {
+		t.Fatalf("second scan %+v, want 2 unchanged files and nothing else", second)
+	}
+	l.requireListed(t, audio, "audiobook")
+	l.requireListed(t, epub, "ebook")
+	for _, update := range progress {
+		if update.TotalFiles != 2 {
+			t.Fatalf("progress %+v, want a total of both formats from the start", update)
+		}
+	}
+	if last := progress[len(progress)-1]; last.FilesProcessed != 2 || last.Unchanged != 2 {
+		t.Fatalf("last progress %+v, want both books processed", last)
+	}
+}
+
+// An ebook row from before files recorded their root can match an audiobook's
+// folder. The audiobook still gets an item of its own.
+func TestBooksInOneFolderKeepTheirOwnItemsDB(t *testing.T) {
+	l := newBooksLibrary(t)
+	epub := l.write(t, l.root(), "Author/Title/Title.epub")
+	l.scan(t)
+	if _, err := l.pool.Exec(t.Context(), `UPDATE media_files SET canonical_root_path = '' WHERE media_folder_id = $1`, l.folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	audio := l.write(t, l.root(), "Author/Title/part.m4b")
+	l.scan(t)
+	if l.requireListed(t, audio, "audiobook").contentID == l.requireListed(t, epub, "ebook").contentID {
+		t.Fatal("the audiobook took over the ebook's item")
+	}
+}
+
+// A format whose last file was deleted is not an emptied library while the
+// other format's books are still there: its file is marked missing, with no
+// confirmation asked. The other format is untouched.
+func TestBooksScanEmptyFormatBesideOtherDB(t *testing.T) {
+	for _, tc := range []struct{ gone, kept, keptType string }{
+		{"Author/Title/part.m4b", "Author/Other.epub", "ebook"},
+		{"Author/Other.epub", "Author/Title/part.m4b", "audiobook"},
+	} {
+		t.Run(tc.keptType+" kept", func(t *testing.T) {
+			l := newBooksLibrary(t)
+			gone, kept := l.write(t, l.root(), tc.gone), l.write(t, l.root(), tc.kept)
+			l.scan(t)
+			if err := os.Remove(gone); err != nil {
+				t.Fatal(err)
+			}
+			result := l.scan(t)
+			if row, ok := l.row(t, gone); !ok || !row.missing || row.member {
+				t.Fatalf("deleted file: cataloged %v, row %+v; want it missing and unlisted", ok, row)
+			}
+			l.requireListed(t, kept, tc.keptType)
+			if code := l.warningCode(t); result.Missing != 1 || code != "" {
+				t.Fatalf("result %+v, warning %q; want 1 missing file and no warning", result, code)
+			}
+		})
+	}
+}
+
+// Two roots hold one format each. When one drops out, unreachable or as a bare
+// mount point, its books stay although the other format was found.
+func TestBooksScanOfflineRootDB(t *testing.T) {
+	for _, offline := range []string{"unreachable", "empty"} {
+		for _, lost := range []string{"audiobook", "ebook"} {
+			t.Run(offline+"/"+lost, func(t *testing.T) {
+				l := newBooksLibrary(t)
+				ebookRoot := t.TempDir()
+				addBookCleanupRoot(t, l.pool, l.folder, ebookRoot)
+				paths := map[string]string{
+					"audiobook": l.write(t, l.root(), "Title/part.m4b"),
+					"ebook":     l.write(t, ebookRoot, "Title.epub"),
+				}
+				l.scan(t)
+				root := map[string]string{"audiobook": l.root(), "ebook": ebookRoot}[lost]
+				if err := os.Rename(root, root+".offline"); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.RemoveAll(root + ".offline") })
+				if offline == "empty" {
+					if err := os.Mkdir(root, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if result := l.scan(t); result.Missing != 0 {
+					t.Fatalf("result %+v, want nothing marked missing", result)
+				}
+				for itemType, path := range paths {
+					l.requireListed(t, path, itemType)
+				}
+				if l.warningCode(t) == "" {
+					t.Fatal("the offline root raised no warning")
+				}
+			})
+		}
+	}
+}
+
+// An emptied library still needs the administrator's confirmation, once for
+// both formats.
+func TestBooksScanEmptiedLibraryNeedsConfirmationDB(t *testing.T) {
+	l := newBooksLibrary(t)
+	audio, epub := l.write(t, l.root(), "Title/part.m4b"), l.write(t, l.root(), "Other.epub")
+	l.scan(t)
+	for _, path := range []string{filepath.Dir(audio), epub} {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.scan(t)
+	l.requireListed(t, audio, "audiobook")
+	l.requireListed(t, epub, "ebook")
+	if code := l.warningCode(t); code != "empty_root" {
+		t.Fatalf("warning %q, want empty_root", code)
+	}
+	if _, err := l.pool.Exec(t.Context(), `UPDATE media_folders SET allow_empty_cleanup_once = true WHERE id = $1`, l.folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if result := l.scan(t); result.Missing != 2 {
+		t.Fatalf("confirmed scan %+v, want both files missing", result)
+	}
+}
+
+// A changed file reaches the pipeline of its extension, whether it is scanned
+// alone, through its folder, or after it was deleted.
+func TestBooksScopedScansRouteByExtensionDB(t *testing.T) {
+	l := newBooksLibrary(t)
+	audio, epub := l.write(t, l.root(), "Title/part.m4b"), l.write(t, l.root(), "Title/Title.epub")
+	for path, itemType := range map[string]string{audio: "audiobook", epub: "ebook"} {
+		if err := l.scanner.ScanFile(t.Context(), path, l.folder); err != nil {
+			t.Fatal(err)
+		}
+		l.requireListed(t, path, itemType)
+	}
+	if err := l.scanner.ScanFile(t.Context(), l.write(t, l.root(), "Title/cover.jpg"), l.folder); err == nil {
+		t.Fatal("a file of neither format was accepted")
+	}
+
+	otherAudio, otherEpub := l.write(t, l.root(), "Two/part.m4b"), l.write(t, l.root(), "Two/Two.epub")
+	result, err := l.scanner.ScanSubtree(t.Context(), l.folder, filepath.Join(l.root(), "Two"))
+	if err != nil || result.New != 2 {
+		t.Fatalf("subtree scan %+v, error %v; want 2 new files", result, err)
+	}
+	l.requireListed(t, otherAudio, "audiobook")
+	l.requireListed(t, otherEpub, "ebook")
+
+	// A deleted ebook leaves; the audiobook in its folder stays.
+	if err := os.Remove(epub); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.scanner.ScanFile(t.Context(), epub, l.folder); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := l.row(t, epub); !row.missing || row.member {
+		t.Fatalf("deleted ebook %+v, want it missing and unlisted", row)
+	}
+	l.requireListed(t, audio, "audiobook")
+
+	// A deleted folder takes both of its books, without a partial-scan warning.
+	if err := os.RemoveAll(filepath.Join(l.root(), "Two")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.scanner.ScanSubtree(t.Context(), l.folder, filepath.Join(l.root(), "Two")); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{otherAudio, otherEpub} {
+		if row, _ := l.row(t, path); !row.missing {
+			t.Fatalf("%s in a deleted folder is not marked missing", filepath.Base(path))
+		}
+	}
+	if code := l.warningCode(t); code != "" {
+		t.Fatalf("warning %q after a deleted folder, want none", code)
+	}
+}
+
+// A PDF that came with an audiobook is not an ebook, wherever in the book's
+// folder it sits. Everything else is.
+func TestBooksCompanionPDFsDB(t *testing.T) {
+	files := []string{
+		"Single/part.m4b", "Discs/CD1/01.m4b", "Discs/CD2/01.m4b", "Loose.m4b",
+	}
+	companions := []string{
+		"Single/booklet.pdf", "Discs/booklet.pdf", "Discs/CD1/map.pdf", "Single/Bonus/map.PDF", "Loose.pdf",
+	}
+	editions := []string{
+		"Single/Single.epub", "Author/Series guide.pdf", "Author/Volume/Volume.pdf", "Unrelated.pdf", "Single/Notes/essay.pdf",
+	}
+	for _, formats := range [][]string{{"audiobook", "ebook"}, {"ebook"}} {
+		t.Run(fmt.Sprint(formats), func(t *testing.T) {
+			l := newBooksLibrary(t, formats...)
+			for _, name := range slices.Concat(files, companions, editions, []string{"Author/Volume two/part.m4b"}) {
+				l.write(t, l.root(), name)
+			}
+			l.scan(t)
+			for _, name := range editions {
+				l.requireListed(t, filepath.Join(l.root(), name), "ebook")
+			}
+			for _, name := range companions {
+				path := filepath.Join(l.root(), name)
+				if len(formats) == 1 {
+					// A library of ebooks only imports every PDF.
+					l.requireListed(t, path, "ebook")
+					continue
+				}
+				// A monitored change of the PDF alone applies the same rule.
+				if err := l.scanner.ScanFile(t.Context(), path, l.folder); err != nil {
+					t.Fatal(err)
+				}
+				if row, ok := l.row(t, path); ok {
+					t.Fatalf("companion %s was cataloged: %+v", name, row)
+				}
+			}
+			if len(formats) > 1 {
+				return
+			}
+			// Switching audiobooks on does not take away a PDF someone may be
+			// reading.
+			l.setFormats(t, "audiobook", "ebook")
+			if result := l.scan(t); result.Missing != 0 {
+				t.Fatalf("scan after switching audiobooks on: %+v, want nothing missing", result)
+			}
+			l.requireListed(t, filepath.Join(l.root(), "Single/booklet.pdf"), "ebook")
+		})
+	}
+}
+
+// Switching a format off hides its books everywhere a viewer can look and
+// changes nothing else. Scans in between leave them alone. Switching it on
+// again brings them back with their added date and progress, without reading a
+// file.
+func TestBooksFormatOffAndOnDB(t *testing.T) {
+	for _, tc := range []struct{ off, on string }{{"ebook", "audiobook"}, {"audiobook", "ebook"}} {
+		t.Run(tc.off+" off", func(t *testing.T) {
+			ctx := t.Context()
+			l := newBooksLibrary(t)
+			paths := map[string]string{
+				"audiobook": l.write(t, l.root(), "Title/part.m4b"),
+				"ebook":     l.write(t, l.root(), "Title/Title.epub"),
+			}
+			l.scan(t)
+			if _, err := l.pool.Exec(ctx, `UPDATE media_item_libraries SET first_seen_at = '2020-01-02' WHERE media_folder_id = $1`, l.folder.ID); err != nil {
+				t.Fatal(err)
+			}
+			hidden := l.requireListed(t, paths[tc.off], tc.off)
+			shown := l.requireListed(t, paths[tc.on], tc.on)
+			seedBookCleanupProgress(t, l.pool, bookCleanupRow{contentID: hidden.contentID}, bookCleanupRow{})
+			before := l.snapshot(t, hidden.contentID)
+
+			l.setFormats(t, tc.on)
+			l.requireVisible(t, hidden.contentID, false)
+			l.requireVisible(t, shown.contentID, true)
+
+			// The file disappears from the walk's point of view, since its
+			// pipeline no longer runs. A trash sweep past the grace, a scoped
+			// scan, and the membership repair must all pass it by.
+			l.scanner.fileRemovalGrace = 0
+			for range 2 {
+				if result := l.scan(t); result.Missing+result.FilesDeleted+result.MembershipsRemoved+result.ItemsDeleted != 0 {
+					t.Fatalf("scan with %s off: %+v, want no removals", tc.off, result)
+				}
+			}
+			if _, err := l.scanner.ScanSubtree(ctx, l.folder, filepath.Join(l.root(), "Title")); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.scanner.ScanFile(ctx, paths[tc.off], l.folder); err == nil {
+				t.Fatal("a file of the switched-off format was scanned")
+			}
+			// A scan that started before the switch still publishes its books.
+			if err := insertEbookLibraryMembership(ctx, l.pool, hidden.contentID, l.folder.ID); err != nil {
+				t.Fatal(err)
+			}
+			l.requireVisible(t, hidden.contentID, false)
+			if after := l.snapshot(t, hidden.contentID); after != before {
+				t.Fatalf("hidden book changed from %s to %s", before, after)
+			}
+
+			// An unreadable file proves that nothing reads it again.
+			if err := os.Chmod(paths[tc.off], 0); err != nil {
+				t.Fatal(err)
+			}
+			l.setFormats(t, "audiobook", "ebook")
+			l.requireVisible(t, hidden.contentID, true)
+			row := l.requireListed(t, paths[tc.off], tc.off)
+			if row.contentID != hidden.contentID || !row.addedAt.Equal(hidden.addedAt) {
+				t.Fatalf("restored %+v, want item %s added %s", row, hidden.contentID, hidden.addedAt)
+			}
+			if after := l.snapshot(t, hidden.contentID); after != before {
+				t.Fatalf("restored book changed from %s to %s", before, after)
+			}
+			if result := l.scan(t); result.Unchanged != 2 || result.New+result.Updated+result.Missing != 0 {
+				t.Fatalf("scan after switching on: %+v, want both files unchanged", result)
+			}
+		})
+	}
+}
+
+// A scan publishes a book while its format is being switched off. The insert
+// waits for the switch and then follows it.
+func TestBookPublishedDuringFormatSwitchIsHiddenDB(t *testing.T) {
+	ctx := t.Context()
+	l := newBooksLibrary(t)
+	epub := l.write(t, l.root(), "Title.epub")
+	l.scan(t)
+	book := l.requireListed(t, epub, "ebook").contentID
+	if _, err := l.pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE content_id = $1`, book); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := l.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	var switching int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid() FROM media_folders WHERE id = $1 FOR UPDATE`, l.folder.ID).Scan(&switching); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE media_folders SET book_formats = '{audiobook}' WHERE id = $1`, l.folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.ApplyBookFormatsTx(ctx, tx, l.folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	published := make(chan error, 1)
+	go func() { published <- insertEbookLibraryMembership(ctx, l.pool, book, l.folder.ID) }()
+	for waiting := false; !waiting; {
+		select {
+		case err := <-published:
+			t.Fatalf("the insert did not wait for the switch: %v", err)
+		default:
+		}
+		if err := l.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid)))`, switching).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-published; err != nil {
+		t.Fatal(err)
+	}
+	l.requireVisible(t, book, false)
+}
+
+// snapshot renders what must survive hiding: the item, its files and progress.
+func (l *booksLibrary) snapshot(t *testing.T, contentID string) string {
+	t.Helper()
+	var out string
+	if err := l.pool.QueryRow(t.Context(), `
+		SELECT concat_ws(' ',
+			(SELECT count(*) FROM media_items WHERE content_id = $1),
+			(SELECT string_agg(concat(id, ':', missing_since IS NULL, ':', file_size), ',' ORDER BY id) FROM media_files WHERE content_id = $1),
+			(SELECT string_agg(concat(profile_id, ':', position_seconds), ',' ORDER BY profile_id) FROM user_watch_progress WHERE media_item_id = $1))`,
+		contentID).Scan(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// requireVisible checks the ways a viewer reaches an item: the library's own
+// list, a listing over every library, and by ID, for a viewer limited to the
+// library and for one who may see every library.
+func (l *booksLibrary) requireVisible(t *testing.T, contentID string, want bool) {
+	t.Helper()
+	ctx := context.WithoutCancel(t.Context())
+	items, libraries := catalog.NewItemRepository(l.pool), catalog.NewLibraryItemRepository(l.pool)
+	inFolder, err := libraries.GetItemsInFolder(ctx, []string{contentID}, l.folder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inFolder[contentID] != want {
+		t.Errorf("listed in its library = %v, want %v", inFolder[contentID], want)
+	}
+	for name, filter := range map[string]catalog.AccessFilter{
+		"unrestricted": {}, "limited": {AllowedLibraryIDs: []int{l.folder.ID}},
+	} {
+		listed, err := items.EnsureListedIDs(ctx, []string{contentID}, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		byID, err := items.EnsureAccessibleIDs(ctx, []string{contentID}, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		progress, err := libraries.FilterAccessibleContentIDs(ctx, []string{contentID}, filter.AllowedLibraryIDs, nil, filter.MaturityLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		item, err := items.GetByID(ctx, contentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened := items.EnsureLoadedAccessible(ctx, item, filter) == nil
+		if listed[contentID] != want || byID[contentID] != want || progress[contentID] != want || opened != want {
+			t.Errorf("%s viewer: listed %v, by ID %v, progress %v, opened %v; want %v",
+				name, listed[contentID], byID[contentID], progress[contentID], opened, want)
+		}
+	}
+}

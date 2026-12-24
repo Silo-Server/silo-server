@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/jackc/pgx/v5"
@@ -87,10 +88,27 @@ func newBookScanTestPool(t testing.TB) *pgxpool.Pool {
 	}
 	return pool
 }
+
+// bookTestFolder turns a test library named by its old type, audiobooks or
+// ebooks, into the books library that holds that one format.
+func bookTestFolder(folder models.MediaFolder) *models.MediaFolder {
+	folder.Type, folder.BookFormats = librarykind.Current(folder.Type, folder.BookFormats)
+	return &folder
+}
+
+// storedTestFormats is the folder's book_formats column, which every library
+// has whatever its type.
+func storedTestFormats(folder *models.MediaFolder) []string {
+	if folder.BookFormats == nil {
+		return librarykind.AllFormats()
+	}
+	return folder.BookFormats
+}
+
 func newBookScanTestFolder(t testing.TB, pool *pgxpool.Pool, kind string) *models.MediaFolder {
 	t.Helper()
-	folder := &models.MediaFolder{Type: kind, Enabled: true}
-	if err := pool.QueryRow(context.Background(), `INSERT INTO media_folders (type,name,enabled) VALUES ($1,'Book skip test',true) RETURNING id`, kind).Scan(&folder.ID); err != nil {
+	folder := bookTestFolder(models.MediaFolder{Type: kind, Enabled: true})
+	if err := pool.QueryRow(context.Background(), `INSERT INTO media_folders (type,book_formats,name,enabled) VALUES ($1,$2,'Book skip test',true) RETURNING id`, folder.Type, storedTestFormats(folder)).Scan(&folder.ID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -117,7 +135,7 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 	for i := range count {
 		ext := ".epub"
 		root := dir
-		if folder.Type == "audiobooks" {
+		if folder.HasAudiobooks() {
 			ext = ".m4b"
 			root = filepath.Join(dir, fmt.Sprint(i))
 			if err := os.Mkdir(root, 0o755); err != nil {
@@ -134,7 +152,7 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 		}
 		mtimes[i] = normalizeFileModifiedAt(info.ModTime())
 		roots[i] = paths[i]
-		if folder.Type == "audiobooks" {
+		if folder.HasAudiobooks() {
 			roots[i] = root
 		}
 		canonicalRoots[i], err = canonicalWalkPath(roots[i])
@@ -144,7 +162,7 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 		ids[i] = fmt.Sprintf("book-skip-%d-%d", folder.ID, i)
 	}
 	kind := "ebook"
-	if folder.Type == "audiobooks" {
+	if folder.HasAudiobooks() {
 		kind = "audiobook"
 	}
 	ctx := context.Background()

@@ -23,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/titleutil"
 )
@@ -495,6 +496,7 @@ func readAudiobookDirectory(ctx context.Context, path string, scan *audiobookRoo
 		recordFailure(err)
 		return dir, false, nil
 	}
+	keepBookListing(ctx, path, dir.canonical, entries, scan.libraryRoots[path])
 	dir.childRules = ignoreRulesStack
 	if honorIgnores {
 		var skip bool
@@ -810,22 +812,29 @@ func (s *Scanner) scanAudiobookPaths(ctx context.Context, folder *models.MediaFo
 	if s == nil || folder == nil {
 		return nil, errors.New("ScanAudiobookFolder: nil scanner or folder")
 	}
-	result := &ScanResult{}
-	err := s.scanAudiobookPathsInto(ctx, folder, roots, fullScan, honorIgnores, admit, vanishedPath, result)
+	walk, err := s.walkAudiobooks(ctx, folder, roots, fullScan, honorIgnores, admit)
 	if err != nil {
+		return nil, err
+	}
+	result := &ScanResult{}
+	if err := s.finishAudiobookScan(ctx, folder, walk, fullScan, vanishedPath, result); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
 
-// scanAudiobookPathsInto runs the scan for scanAudiobookPaths, adding its
-// counts to result as it goes.
-func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan, honorIgnores bool, admit, vanishedPath string, result *ScanResult) error {
-	ctx = withScopedScan(ctx, fullScan)
+// audiobookWalk is what an audiobook scan knows once it has walked its roots.
+type audiobookWalk struct {
+	scans       []audiobookRootScan
+	candidates  []audiobookCandidate
+	warning     catalog.ScanWarning // the library's warning before the walk
+	inventoryAt time.Time           // the database time before the walk
+}
 
+func (s *Scanner) walkAudiobooks(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan, honorIgnores bool, admit string) (*audiobookWalk, error) {
 	warning, err := s.scanWarningBeforeWalk(ctx, folder.ID, fullScan)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// Another scan can index a book's new parts while this one runs. This walk
@@ -833,7 +842,7 @@ func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.Med
 	// scan: this one neither marks them missing nor overwrites their book.
 	inventoryAt, err := s.scanInventoryTime(ctx)
 	if err != nil {
-		return fmt.Errorf("audiobook scan: %w", err)
+		return nil, fmt.Errorf("audiobook scan: %w", err)
 	}
 
 	// Phase 1: walk the tree to collect candidate book folders. This is
@@ -841,8 +850,16 @@ func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.Med
 	// for the duration of a 240k-folder scan.
 	scans, err := collectAudiobookRootScans(ctx, folder.ID, roots, folder.Paths, honorIgnores, admit)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return &audiobookWalk{scans: scans, candidates: groupAudiobookCandidates(scans), warning: warning, inventoryAt: inventoryAt}, nil
+}
+
+// finishAudiobookScan indexes the walked books and reconciles the files that
+// are gone, adding its counts to result as it goes.
+func (s *Scanner) finishAudiobookScan(ctx context.Context, folder *models.MediaFolder, walk *audiobookWalk, fullScan bool, vanishedPath string, result *ScanResult) error {
+	ctx = withScopedScan(ctx, fullScan)
+	scans, candidates, inventoryAt := walk.scans, walk.candidates, walk.inventoryAt
 	walkFailures := 0
 	for _, scan := range scans {
 		walkFailures += len(scan.walkFailures)
@@ -854,7 +871,6 @@ func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.Med
 	if err := s.setPartialWalkWarning(ctx, folder.ID, walkFailures, !fullScan); err != nil {
 		return err
 	}
-	candidates := groupAudiobookCandidates(scans)
 	reconcileRoots, seenPaths, protectedPaths := splitAudiobookReconcileRoots(scans)
 	inventory := newAudiobookInventory(seenPaths, scans)
 	reportProgress(ctx, audiobookScanProgress(folder.ID, len(candidates), 0, 0, 0))
@@ -862,9 +878,11 @@ func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.Med
 	scope := catalog.BookCleanupScope{
 		Full: fullScan, Roots: reconcileRoots, ExactPath: vanishedPath,
 		SeenPaths: seenPaths, ProtectedRoots: protectedPaths,
+		OtherFormat: otherBookFormat(folder, librarykind.FormatAudiobook),
 	}
 	var cleanup audiobookScanCleanup
 	if len(candidates) > 0 {
+		var err error
 		cleanup, err = s.reconcileAudiobookCandidates(ctx, folder, candidates, inventory, inventoryAt, result)
 		if err != nil {
 			return err
@@ -889,7 +907,7 @@ func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.Med
 		return s.setPartialWalkWarning(ctx, folder.ID, walkFailures, true)
 	}
 	if fullScan {
-		return s.clearPartialWalkWarning(ctx, folder.ID, warning)
+		return s.clearPartialWalkWarning(ctx, folder.ID, walk.warning)
 	}
 	return nil
 }
@@ -1074,7 +1092,7 @@ func (s *Scanner) reconcileAudiobookMissingFiles(ctx context.Context, folder *mo
 			return fmt.Errorf("listing existing audiobook files for %q: %w", root, err)
 		}
 		for _, mf := range existing {
-			if scope.SeenPaths[mf.FilePath] {
+			if scope.SeenPaths[mf.FilePath] || isOtherBookFormatFile(folder, librarykind.FormatAudiobook, mf.FilePath) {
 				continue
 			}
 			if pathWithinAnyRoot(mf.FilePath, scope.ProtectedRoots) {
@@ -2370,7 +2388,8 @@ func (s *Scanner) countAudiobookFilesUnderFailedRoots(ctx context.Context, folde
 			continue
 		}
 		for _, mf := range existing {
-			if counted[mf.FilePath] || seen(mf.FilePath) || pathWithinAnyRoot(mf.FilePath, reconciledRoots) {
+			if counted[mf.FilePath] || seen(mf.FilePath) || pathWithinAnyRoot(mf.FilePath, reconciledRoots) ||
+				isOtherBookFormatFile(folder, librarykind.FormatAudiobook, mf.FilePath) {
 				continue
 			}
 			counted[mf.FilePath] = true

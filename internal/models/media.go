@@ -15,9 +15,13 @@ const (
 
 // MediaFolder represents a row in the media_folders table.
 type MediaFolder struct {
-	ID                       int
-	Paths                    []string // from media_folder_paths child table
-	Type                     string   // movies, series, mixed
+	ID    int
+	Paths []string // from media_folder_paths child table
+	Type  string   // movies, series, mixed, books, manga, podcasts
+	// BookFormats are the editions a books library holds ("audiobook",
+	// "ebook"). Read them through HasAudiobooks and HasEbooks: they mean
+	// nothing on a library of another type.
+	BookFormats              []string
 	Name                     string
 	Enabled                  bool
 	MetadataLanguage         string // ISO 639-1 code (e.g. "en", "ja")

@@ -172,7 +172,7 @@ func TestHiddenFilesAreSkipped(t *testing.T) {
 
 	for _, tc := range []struct{ libraryType, ext string }{
 		{"movies", ".mkv"},
-		{"ebooks", ".epub"},
+		{"manga", ".epub"},
 	} {
 		root := t.TempDir()
 		writeTestFile(t, filepath.Join(root, "Alpha (2020)", "Alpha (2020)"+tc.ext), "x")

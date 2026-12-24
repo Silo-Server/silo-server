@@ -88,6 +88,11 @@ func (f AccessFilter) WithoutPresentationLibrary() AccessFilter {
 	return f
 }
 
+// seesEveryLibrary reports whether the filter names no library restriction.
+func (f AccessFilter) seesEveryLibrary() bool {
+	return f.AllowedLibraryIDs == nil && len(f.DisabledLibraryIDs) == 0
+}
+
 // LibraryScope resolves the libraries a read may touch: the requested
 // libraries (none requested means every library), limited to
 // AllowedLibraryIDs, minus DisabledLibraryIDs. A nil AllowedLibraryIDs is
@@ -330,6 +335,8 @@ func libraryAccessConditions(keyColumn string, allowedIdx, disabledIdx int) []st
 
 // appendLibraryAccessConditions binds the filter's library restrictions as args
 // and appends the matching libraryAccessConditions predicates for keyColumn.
+// Those demand a visible membership. Without restrictions, only a book its
+// libraries hide (notHiddenByBookFormatSQL) is left out.
 func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	var allowedIdx, disabledIdx int
 	if filter.AllowedLibraryIDs != nil {
@@ -341,6 +348,10 @@ func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, condit
 		*args = append(*args, filter.DisabledLibraryIDs)
 		disabledIdx = *argIdx
 		*argIdx = *argIdx + 1
+	}
+	if allowedIdx == 0 && disabledIdx == 0 {
+		*conditions = append(*conditions, notHiddenByBookFormatSQL(keyColumn))
+		return
 	}
 	*conditions = append(*conditions, libraryAccessConditions(keyColumn, allowedIdx, disabledIdx)...)
 }
@@ -360,7 +371,7 @@ func InSomeLibraryWhere(contentIDExpr string) string {
 // listings such as search: with no library restriction it still applies
 // InSomeLibraryWhere. Reads by ID keep using appendLibraryAccessConditions.
 func appendListedLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
+	if filter.seesEveryLibrary() {
 		*conditions = append(*conditions, InSomeLibraryWhere(keyColumn))
 		return
 	}

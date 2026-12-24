@@ -376,6 +376,9 @@ func buildFilterAccessibleContentIDsSQL(contentIDs []string, allowedFolderIDs, d
 	episodeConds := []string{"e.content_id = req.content_id"}
 
 	itemConds = append(itemConds, libraryAccessConditions("mi.content_id", allowedIdx, disabledIdx)...)
+	if allowedIdx == 0 && disabledIdx == 0 {
+		itemConds = append(itemConds, notHiddenByBookFormatSQL("mi.content_id"))
+	}
 	episodeConds = append(episodeConds, libraryAccessConditions("e.series_id", allowedIdx, disabledIdx)...)
 	itemConds = append(itemConds, maturityConds...)
 	episodeConds = append(episodeConds, maturityConds...)
@@ -680,6 +683,9 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 		keepFile = anyMediaFilePredicate
 	}
 	if scope != nil {
+		other, otherArgs := scope.otherFormatSQL("mil.content_id", len(args)+1)
+		itemPredicate += other
+		args = append(args, otherArgs...)
 		if !scope.Full {
 			eligible, eligibleArgs := scope.EligibleFilesSQL(len(args) + 1)
 			args = append(args, eligibleArgs...)
@@ -794,7 +800,7 @@ func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs [
 		WHERE mi.content_id = ANY($1)
 		  AND NOT EXISTS (
 			SELECT 1
-			FROM media_item_libraries mil
+			FROM `+LibraryMembershipsWithHidden+` mil
 			WHERE mil.content_id = mi.content_id
 		  )
 		  AND NOT EXISTS (
@@ -832,6 +838,10 @@ func collectFolderFileOrphanIDs(ctx context.Context, tx pgx.Tx, folderID int, co
 		eligible, eligibleArgs := scope.EligibleFilesSQL(len(args) + 1)
 		itemPredicate += " AND mf.missing_since IS NOT NULL" + eligible
 		args = append(args, eligibleArgs...)
+	} else {
+		other, otherArgs := scope.otherFormatSQL("mf.content_id", len(args)+1)
+		itemPredicate += other
+		args = append(args, otherArgs...)
 	}
 
 	rows, err := tx.Query(ctx, `

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -210,6 +211,10 @@ func NewPGMetadataTargetLibraryResolver(pool *pgxpool.Pool) *PGMetadataTargetLib
 	return &PGMetadataTargetLibraryResolver{Pool: pool}
 }
 
+// ResolveMetadataTargetLibraryIDs returns every library that holds the item,
+// including one that hides it because its book format is switched off: an edit
+// changes the item there too, so a curator needs access to that library as
+// well.
 func (r *PGMetadataTargetLibraryResolver) ResolveMetadataTargetLibraryIDs(ctx context.Context, contentID string) ([]int, error) {
 	if r == nil || r.Pool == nil {
 		return nil, fmt.Errorf("database not configured")
@@ -230,7 +235,7 @@ func (r *PGMetadataTargetLibraryResolver) ResolveMetadataTargetLibraryIDs(ctx co
 		)
 		SELECT DISTINCT mil.media_folder_id
 		FROM target_root tr
-		JOIN media_item_libraries mil ON mil.content_id = tr.content_id
+		JOIN `+catalog.LibraryMembershipsWithHidden+` mil ON mil.content_id = tr.content_id
 		ORDER BY mil.media_folder_id`, contentID)
 	if err != nil {
 		return nil, err

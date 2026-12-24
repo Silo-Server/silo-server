@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -473,14 +474,14 @@ func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error 
 
 // SeedNewLibrarySections adds the rows a new library starts with where none
 // exist: its library page defaults, its Recently Added rows on Home, and
-// Continue Listening on Home for an audiobook library. Every step runs; the
+// Continue Listening on Home for a library that holds audiobooks. Every step runs; the
 // failures are joined.
-func (r *Repository) SeedNewLibrarySections(ctx context.Context, libraryID int, name, libraryType string) error {
+func (r *Repository) SeedNewLibrarySections(ctx context.Context, libraryID int, name, libraryType string, bookFormats []string) error {
 	var errs []error
-	if err := r.SeedDefaults(ctx, "library", &libraryID, DefaultLibrarySectionsForType(&libraryID, libraryType)); err != nil {
+	if err := r.SeedDefaults(ctx, "library", &libraryID, DefaultLibrarySectionsForType(&libraryID, libraryType, bookFormats)); err != nil {
 		errs = append(errs, fmt.Errorf("seed default sections: %w", err))
 	}
-	if IsAudiobookLibraryType(libraryType) {
+	if librarykind.HasAudiobooks(libraryType, bookFormats) {
 		if _, err := r.EnsureHomeContinueListeningSection(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("ensure home continue listening section: %w", err))
 		}

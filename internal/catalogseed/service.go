@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/lang"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 	"github.com/Silo-Server/silo-server/internal/titleutil"
@@ -64,7 +65,7 @@ type Service struct {
 
 // LibraryCreatedFunc adds what a new library starts with beyond its catalog,
 // such as its Home rows.
-type LibraryCreatedFunc func(ctx context.Context, libraryID int, name, libraryType string) error
+type LibraryCreatedFunc func(ctx context.Context, libraryID int, name, libraryType string, bookFormats []string) error
 
 func NewService(pool *pgxpool.Pool, personRepo *catalog.PersonRepository, recsRepo *recommendations.Repo) *Service {
 	if personRepo == nil {
@@ -99,6 +100,7 @@ func (s *Service) WithLibraryCreated(fn LibraryCreatedFunc) *Service {
 type createdLibrary struct {
 	id                int
 	name, libraryType string
+	bookFormats       []string
 }
 
 // setUpCreatedLibraries runs the library setup for the libraries a committed
@@ -111,7 +113,7 @@ func (s *Service) setUpCreatedLibraries(ctx context.Context, created []createdLi
 	}
 	ctx = context.WithoutCancel(ctx)
 	for _, library := range created {
-		if err := s.libraryCreated(ctx, library.id, library.name, library.libraryType); err != nil {
+		if err := s.libraryCreated(ctx, library.id, library.name, library.libraryType, library.bookFormats); err != nil {
 			slog.WarnContext(ctx, "set up library created by catalog import", "component", "catalogseed", "library_id", library.id, "error", err)
 		}
 	}
@@ -216,6 +218,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	folderIDMap := make(map[int]int, len(libraries))
 	var createdLibraries []createdLibrary
 	for _, library := range libraries {
+		library.Type, library.BookFormats = librarykind.Current(library.Type, library.BookFormats)
 		localID, created, matched, importErr := importLibrary(ctx, tx, library, opts.ConflictMode == ConflictModeOverwrite)
 		if importErr != nil {
 			return nil, importErr
@@ -223,7 +226,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		folderIDMap[library.ExportedID] = localID
 		if created {
 			result.LibrariesCreated++
-			createdLibraries = append(createdLibraries, createdLibrary{id: localID, name: library.Name, libraryType: library.Type})
+			createdLibraries = append(createdLibraries, createdLibrary{id: localID, name: library.Name, libraryType: library.Type, bookFormats: library.BookFormats})
 		}
 		if matched {
 			result.LibrariesMatched++
@@ -956,6 +959,7 @@ func (s *Service) exportFolders(ctx context.Context, libraryIDs []int) ([]Librar
 			ExportedID:            folder.ID,
 			Paths:                 paths,
 			Type:                  folder.Type,
+			BookFormats:           exportedBookFormats(folder),
 			Name:                  folder.Name,
 			Enabled:               folder.Enabled,
 			LastScannedAt:         folder.LastScannedAt,
@@ -1405,8 +1409,8 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 		err = tx.QueryRow(ctx, `
 			INSERT INTO media_folders (
 				type, name, enabled, last_scanned_at,
-				scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+				scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once, book_formats
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			RETURNING id`,
 			library.Type,
 			library.Name,
@@ -1416,6 +1420,7 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 			library.ScanWarningMessage,
 			library.ScanWarningAt,
 			library.AllowEmptyCleanupOnce,
+			storedBookFormats(library),
 		).Scan(&localID)
 		if err != nil {
 			return 0, false, false, fmt.Errorf("creating imported library %q: %w", library.Name, err)
@@ -1441,7 +1446,8 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 					scan_warning_code = $5,
 					scan_warning_message = $6,
 					scan_warning_at = $7,
-					allow_empty_cleanup_once = $8
+					allow_empty_cleanup_once = $8,
+					book_formats = $10
 				WHERE id = $9`,
 				library.Type,
 				library.Name,
@@ -1452,8 +1458,12 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 				library.ScanWarningAt,
 				library.AllowEmptyCleanupOnce,
 				localID,
+				storedBookFormats(library),
 			); err != nil {
 				return 0, false, false, fmt.Errorf("updating imported library %d: %w", localID, err)
+			}
+			if err := catalog.ApplyBookFormatsTx(ctx, tx, localID); err != nil {
+				return 0, false, false, fmt.Errorf("applying book formats of imported library %d: %w", localID, err)
 			}
 		}
 		for _, path := range library.Paths {
@@ -3211,4 +3221,22 @@ func toExternalSubtitleRecords(tracks []models.ExternalSubtitle) []ExternalSubti
 		})
 	}
 	return out
+}
+
+// exportedBookFormats returns the formats of a books library, and none for a
+// library of another type.
+func exportedBookFormats(folder *models.MediaFolder) []string {
+	if !librarykind.IsBooks(folder.Type) {
+		return nil
+	}
+	return folder.BookFormats
+}
+
+// storedBookFormats returns the book_formats column of an imported library,
+// which every library has whatever its type.
+func storedBookFormats(library LibraryRecord) []string {
+	if len(library.BookFormats) == 0 {
+		return librarykind.AllFormats()
+	}
+	return library.BookFormats
 }

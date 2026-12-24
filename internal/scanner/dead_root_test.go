@@ -30,10 +30,11 @@ func newScannerTestPool(t *testing.T) *pgxpool.Pool {
 func seedDeadRootTestFolder(t *testing.T, pool *pgxpool.Pool, folderType, name string) int {
 	t.Helper()
 	ctx := context.Background()
+	folder := bookTestFolder(models.MediaFolder{Type: folderType})
 	var folderID int
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`,
-		folderType, name,
+		`INSERT INTO media_folders (type, book_formats, name, enabled) VALUES ($1, $2, $3, true) RETURNING id`,
+		folder.Type, storedTestFormats(folder), name,
 	).Scan(&folderID); err != nil {
 		t.Fatalf("seed folder: %v", err)
 	}
@@ -335,7 +336,7 @@ JSON
 				ctx := t.Context()
 				rootA, rootB := t.TempDir(), t.TempDir()
 				folderID := seedDeadRootTestFolder(t, pool, bk.kind, fmt.Sprintf("empty-root-full-%d", time.Now().UnixNano()))
-				folder := &models.MediaFolder{ID: folderID, Type: bk.kind, Paths: []string{rootA, rootB}}
+				folder := bookTestFolder(models.MediaFolder{ID: folderID, Type: bk.kind, Paths: []string{rootA, rootB}})
 				s := NewScanner(NewFileRepository(pool), ffprobe, nil, 2, false, time.Hour)
 
 				presentFile := filepath.Join(rootA, bk.presentFile)

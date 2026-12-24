@@ -32,12 +32,13 @@ import (
 // in place of its whole stars; version 8 a library's episode_order_provider,
 // and an episode's season and episode numbers in the provider's default
 // order rather than the ones a series shown in another order shows; version
-// 9 a library's trickplay_generate. A reader refuses an
+// 9 a library's trickplay_generate; version 10 a library's book_formats, with
+// the type books in place of audiobooks and ebooks. A reader refuses an
 // unknown section and an unknown field, so any of those is a new version,
 // and an older set never holds them.
 const (
 	restoreSetFormat  = "silo-restore-set"
-	restoreSetVersion = 9
+	restoreSetVersion = 10
 	// restoreSetSmartRulesOwnLibraries is the first version whose smart
 	// collection rules keep their own libraries.
 	restoreSetSmartRulesOwnLibraries = 5
@@ -264,9 +265,13 @@ type LibrariesDocument struct {
 
 // LibraryEntry is one media_folders row with its paths and options.
 type LibraryEntry struct {
-	ID                       int      `json:"id"`
-	Name                     string   `json:"name"`
-	Type                     string   `json:"type"`
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// BookFormats are the editions a books library holds. A restore set
+	// written before version 10 has none, and names an audiobooks or ebooks
+	// library by its old type; creating it converts both.
+	BookFormats              []string `json:"book_formats,omitempty"`
 	Paths                    []string `json:"paths"`
 	Enabled                  bool     `json:"enabled"`
 	MetadataLanguage         string   `json:"metadata_language"`

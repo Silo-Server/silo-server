@@ -5602,6 +5602,49 @@
       "body_file": "create_invitation_app_code_ok.json"
     },
     {
+      "name": "create_library_book_formats_empty",
+      "operation_id": "createLibrary",
+      "scenario": "A books library must hold at least one format.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/libraries",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"name\":\"Books\",\"type\":\"books\",\"book_formats\":[],\"paths\":[\"/media/books\"]}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "create_library_book_formats_empty.json"
+    },
+    {
+      "name": "create_library_books_ok",
+      "operation_id": "createLibrary",
+      "scenario": "A books library that holds one of the two book formats.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/libraries",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"name\":\"Books\",\"type\":\"books\",\"book_formats\":[\"ebook\"],\"paths\":[\"/media/books\"]}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "Location": "/api/v2/libraries/3"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/Library",
+      "body_file": "create_library_books_ok.json"
+    },
+    {
       "name": "create_library_ok",
       "operation_id": "createLibrary",
       "scenario": "A new movie library: 201 with the library and its Location.",

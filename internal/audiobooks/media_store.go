@@ -1167,13 +1167,18 @@ func (s *ABSMediaStore) GetMediaFiles(ctx context.Context, contentID string, acc
 	return catalog.FilterMediaFilesByAccess(files, access), nil
 }
 
-// ListAudiobookLibraries returns media_folder rows where type='audiobooks'
-// (the canonical silo type for the audiobooks sub-plan).
+// holdsAudiobooksSQL matches the media_folders rows Audiobookshelf clients see
+// as libraries: books libraries that hold audiobooks. One that holds only
+// ebooks stays hidden from them.
+const holdsAudiobooksSQL = `(media_folders.type = 'books' AND 'audiobook' = ANY (media_folders.book_formats))`
+
+// ListAudiobookLibraries returns the enabled books libraries that hold
+// audiobooks.
 func (s *ABSMediaStore) ListAudiobookLibraries(ctx context.Context, access catalog.AccessFilter) ([]abs.AudiobookLibrary, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	conditions := []string{"type IN ('audiobooks', 'audiobook')", "enabled = TRUE"}
+	conditions := []string{holdsAudiobooksSQL, "enabled = TRUE"}
 	args := []any{}
 	argIdx := 1
 	appendLibraryAccessConditions("media_folders", access, &conditions, &args, &argIdx)

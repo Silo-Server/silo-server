@@ -1,0 +1,88 @@
+package catalog
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// A books library holds audiobooks, ebooks, or both (media_folders.book_formats).
+// Switching a format off moves the library memberships of its books from
+// media_item_libraries to book_format_hidden_items; switching it on moves them
+// back. Every catalog list reads media_item_libraries, so the books leave the
+// lists, search and counts at once. Reads by ID apply notHiddenByBookFormatSQL.
+// No file, item or progress row changes, and no file is read. A database
+// trigger diverts memberships that a scan in progress still inserts.
+
+// LibraryMembershipsWithHidden is a subquery of every library membership,
+// including the hidden ones. Use it to decide which libraries own an item, for
+// a deletion or for who may edit the item: hiding a book does not end its
+// library's claim on it.
+const LibraryMembershipsWithHidden = `(
+	SELECT content_id, media_folder_id FROM media_item_libraries
+	UNION ALL
+	SELECT content_id, media_folder_id FROM book_format_hidden_items
+)`
+
+// ApplyBookFormatsTx moves the folder's memberships to match its stored type
+// and formats. The caller holds the folder row FOR UPDATE.
+func ApplyBookFormatsTx(ctx context.Context, tx pgx.Tx, folderID int) error {
+	if _, err := tx.Exec(ctx, `
+		WITH hidden AS (
+			DELETE FROM media_item_libraries mil
+			USING media_folders f, media_items mi
+			WHERE mil.media_folder_id = $1 AND f.id = $1
+			  AND f.type = 'books' AND cardinality(f.book_formats) < 2
+			  AND mi.content_id = mil.content_id
+			  AND mi.type IN ('audiobook', 'ebook') AND mi.type <> ALL (f.book_formats)
+			RETURNING mil.content_id, mil.media_folder_id, mil.first_seen_at
+		)
+		INSERT INTO book_format_hidden_items (content_id, media_folder_id, first_seen_at)
+		SELECT content_id, media_folder_id, first_seen_at FROM hidden
+		ON CONFLICT (content_id, media_folder_id) DO NOTHING
+	`, folderID); err != nil {
+		return fmt.Errorf("hiding books of a switched-off format: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		WITH shown AS (
+			DELETE FROM book_format_hidden_items hidden
+			USING media_folders f, media_items mi
+			WHERE hidden.media_folder_id = $1 AND f.id = $1
+			  AND mi.content_id = hidden.content_id
+			  AND (f.type <> 'books' OR mi.type = ANY (f.book_formats))
+			RETURNING hidden.content_id, hidden.media_folder_id, hidden.first_seen_at
+		)
+		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
+		SELECT content_id, media_folder_id, first_seen_at FROM shown
+		ON CONFLICT (content_id, media_folder_id) DO NOTHING
+	`, folderID); err != nil {
+		return fmt.Errorf("showing books of a switched-on format: %w", err)
+	}
+	return nil
+}
+
+// notHiddenByBookFormatSQL is false for an item that every library holding it
+// hides because its format is switched off. A viewer with library limits needs
+// no such check, since those already demand a visible membership; for everyone
+// else a read by ID would otherwise still open the book.
+func notHiddenByBookFormatSQL(contentIDExpr string) string {
+	return `NOT EXISTS (
+		SELECT 1 FROM book_format_hidden_items hidden
+		WHERE hidden.content_id = ` + contentIDExpr + `
+		  AND NOT EXISTS (SELECT 1 FROM media_item_libraries shown WHERE shown.content_id = hidden.content_id)
+	)`
+}
+
+// IsEmpty reports whether the library holds no file and no item, hidden ones
+// included.
+func (r *FolderRepository) IsEmpty(ctx context.Context, id int) (bool, error) {
+	var empty bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT NOT EXISTS (SELECT 1 FROM media_files WHERE media_folder_id = $1)
+		   AND NOT EXISTS (SELECT 1 FROM `+LibraryMembershipsWithHidden+` held WHERE held.media_folder_id = $1)`, id).Scan(&empty)
+	if err != nil {
+		return false, fmt.Errorf("checking whether folder %d is empty: %w", id, err)
+	}
+	return empty, nil
+}

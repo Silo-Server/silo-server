@@ -830,6 +830,12 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			GROUP BY media_folder_id
 			ON CONFLICT (content_id, media_folder_id) DO UPDATE
 			SET first_seen_at = LEAST(media_item_libraries.first_seen_at, EXCLUDED.first_seen_at)`},
+	// Those of a switched-off book format; the source's go with its row.
+	{"merge hidden library memberships", `
+			INSERT INTO book_format_hidden_items (content_id, media_folder_id, first_seen_at)
+			SELECT $2, media_folder_id, first_seen_at FROM book_format_hidden_items WHERE content_id = $1
+			ON CONFLICT (content_id, media_folder_id) DO UPDATE
+			SET first_seen_at = LEAST(book_format_hidden_items.first_seen_at, EXCLUDED.first_seen_at)`},
 	{"delete source library memberships", `DELETE FROM media_item_libraries WHERE content_id = $1`},
 	{"move root claims", `UPDATE media_item_roots SET content_id = $2, last_seen_at = NOW() WHERE content_id = $1`},
 	{"move group claims", `UPDATE media_item_groups SET content_id = $2, last_seen_at = NOW() WHERE content_id = $1`},

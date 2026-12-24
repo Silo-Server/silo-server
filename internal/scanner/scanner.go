@@ -317,22 +317,15 @@ func (s *Scanner) SetEbookEnrichmentQueue(queue EbookEnrichmentQueue) {
 // probes them for technical data, and upserts them into the database.
 // Files previously in the DB that no longer exist on disk are marked as missing.
 //
-// Audiobook libraries are handled by ScanAudiobookFolder and podcast
-// libraries by ScanPodcastFolder; both bypass the per-file movie/TV
-// pipeline entirely.
+// Books libraries are handled by scanBooks, podcast libraries by
+// ScanPodcastFolder and manga libraries by ScanMangaFolder; they bypass the
+// per-file movie/TV pipeline entirely.
 func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*ScanResult, error) {
 	watchCtx, stopWatch := s.watchFolderContext(ctx, folder.ID)
 	defer stopWatch()
 
-	if librarykind.IsAudiobook(folder.Type) {
-		result, err := s.ScanAudiobookFolder(watchCtx, folder, true)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.syncFolderScopedAudioLibraryState(watchCtx, folder.ID); err != nil {
-			return nil, err
-		}
-		return result, nil
+	if librarykind.IsBooks(folder.Type) {
+		return s.scanBooks(watchCtx, folder, folder.Paths, folder.Paths, true)
 	}
 
 	if librarykind.IsPodcast(folder.Type) {
@@ -348,10 +341,6 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 
 	if librarykind.IsManga(folder.Type) {
 		return s.ScanMangaFolder(watchCtx, folder)
-	}
-
-	if librarykind.IsEbook(folder.Type) {
-		return s.ScanEbookFolder(watchCtx, folder)
 	}
 
 	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
@@ -401,34 +390,14 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	}
 	watchCtx, stopWatch := s.watchFolderContext(ctx, folder.ID)
 	defer stopWatch()
-	if librarykind.IsAudiobook(folder.Type) {
-		// collectAudiobookRootScans widens the scope (audiobookScopeRoot); a
-		// file is scanned through its folder.
-		scope := filepath.Clean(subtreePath)
-		if info, statErr := fspath.Stat(scope); statErr == nil && !info.IsDir() {
-			scope = filepath.Dir(scope)
-		}
-		scanRoot, err := cleanScopedAudiobookScanRoot(scope)
-		if err != nil {
-			return nil, err
-		}
-		result, err := s.scanAudiobookPaths(watchCtx, folder, []string{scanRoot}, false, true, "", "")
-		if err != nil {
-			return nil, err
-		}
-		if err := s.syncFolderScopedAudioLibraryState(watchCtx, folder.ID); err != nil {
-			return nil, err
-		}
-		return result, nil
+	if librarykind.IsBooks(folder.Type) {
+		return s.scanBookSubtree(watchCtx, folder, cleanSubtree)
 	}
 	if librarykind.IsPodcast(folder.Type) {
 		return s.scanPodcastSubtree(watchCtx, folder, cleanSubtree)
 	}
 	if librarykind.IsManga(folder.Type) {
 		return s.scanMangaPaths(watchCtx, folder, []string{cleanSubtree}, false)
-	}
-	if librarykind.IsEbook(folder.Type) {
-		return s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
 	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
@@ -453,11 +422,11 @@ func cleanScopedAudiobookScanRoot(path string) (string, error) {
 type walkMode int
 
 const (
-	walkModeVideo     walkMode = iota // bare video walk: video extensions, no movie skipping
-	walkModeMovie                     // movie library: video extensions + sample/extra skipping
-	walkModeAudiobook                 // audiobook library: audio extensions, no skipping
-	walkModePodcast                   // podcast library: audio extensions, no skipping
-	walkModeEbook                     // ebook library: ebook extensions, no skipping
+	walkModeVideo   walkMode = iota // bare video walk: video extensions, no movie skipping
+	walkModeMovie                   // movie library: video extensions + sample/extra skipping
+	walkModeBooks                   // books library: audio and ebook extensions, no skipping
+	walkModePodcast                 // podcast library: audio extensions, no skipping
+	walkModeEbook                   // ebook walk of a books or manga library: ebook extensions, no skipping
 )
 
 // walkModeFor derives a walkMode from a media_folders.type string.
@@ -467,12 +436,10 @@ func walkModeFor(folderType string) walkMode {
 	switch {
 	case librarykind.IsMovie(folderType):
 		return walkModeMovie
-	case librarykind.IsAudiobook(folderType):
-		return walkModeAudiobook
+	case librarykind.IsBooks(folderType):
+		return walkModeBooks
 	case librarykind.IsPodcast(folderType):
 		return walkModePodcast
-	case librarykind.IsEbook(folderType):
-		return walkModeEbook
 	case librarykind.IsManga(folderType):
 		// Manga chapters are .cbz/.cbr archives, surfaced by the ebook walk.
 		return walkModeEbook
@@ -486,7 +453,9 @@ func walkModeFor(folderType string) walkMode {
 // name: SupportsVideoFile rejects streams inside disc folder structures.
 func (m walkMode) acceptsPath(path string) bool {
 	switch m {
-	case walkModeAudiobook, walkModePodcast:
+	case walkModeBooks:
+		return SupportsAudioFile(path) || SupportsEbookFile(path)
+	case walkModePodcast:
 		return SupportsAudioFile(path)
 	case walkModeEbook:
 		return SupportsEbookFile(path)
@@ -2570,6 +2539,9 @@ func (s *Scanner) setPartialWalkWarning(ctx context.Context, folderID, failures 
 	if s.folderRepo == nil || failures == 0 {
 		return nil
 	}
+	if shared := sharedBookScanFrom(ctx); shared != nil {
+		failures = shared.failures
+	}
 	warning, err := s.folderRepo.GetScanWarning(ctx, folderID)
 	if err != nil {
 		return fmt.Errorf("reading scan warning for folder %d: %w", folderID, err)
@@ -2833,6 +2805,10 @@ func (s *Scanner) syncPresentStateOnce(ctx context.Context, folderID int, scope 
 		  AND NOT EXISTS (
 			SELECT 1 FROM media_item_libraries mil
 			WHERE mil.content_id = mf.content_id AND mil.media_folder_id = mf.media_folder_id
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM book_format_hidden_items hidden
+			WHERE hidden.content_id = mf.content_id AND hidden.media_folder_id = mf.media_folder_id
 		  )
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`,
@@ -3133,44 +3109,8 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	}
 
 	cleanFile := filepath.Clean(filePath)
-	if librarykind.IsAudiobook(folder.Type) {
-		if !SupportsAudioFile(cleanFile) {
-			return fmt.Errorf("unrecognized audio extension: %s", strings.ToLower(filepath.Ext(cleanFile)))
-		}
-		// Widen before checking the folder exists, so a file in a deleted
-		// disc folder still rebuilds its book.
-		widened, _ := audiobookScopeRoot(filepath.Dir(cleanFile), folder.Paths)
-		scanRoot, err := cleanScopedAudiobookScanRoot(widened)
-		if err != nil {
-			return err
-		}
-		honorIgnores, admit := audiobookFileScanIgnores(ctx, cleanFile, folder.Paths)
-		gone, err := mediaFileGone(cleanFile)
-		if err != nil {
-			return err
-		}
-		var vanishedPath string
-		if gone {
-			info, statErr := fspath.Stat(scanRoot)
-			switch {
-			case statErr == nil && info.IsDir():
-				// Let the book walk protect any restored sibling part before
-				// using the exact-path evidence from this file scan.
-				vanishedPath = cleanFile
-			case statErr != nil && !errors.Is(statErr, os.ErrNotExist):
-				return fmt.Errorf("stat audiobook directory %s: %w", scanRoot, statErr)
-			default:
-				if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); err != nil {
-					return err
-				} else if handled {
-					return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
-				}
-			}
-		}
-		if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit, vanishedPath); err != nil {
-			return err
-		}
-		return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+	if librarykind.IsBooks(folder.Type) {
+		return s.scanBookFile(ctx, folder, cleanFile)
 	}
 	if librarykind.IsManga(folder.Type) {
 		if !SupportsEbookFile(cleanFile) {
@@ -3180,16 +3120,6 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 			return err
 		}
 		_, err := s.scanMangaPaths(ctx, folder, []string{cleanFile}, false)
-		return err
-	}
-	if librarykind.IsEbook(folder.Type) {
-		if !SupportsEbookFile(cleanFile) {
-			return fmt.Errorf("unrecognized ebook extension: %s", strings.ToLower(filepath.Ext(cleanFile)))
-		}
-		if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); handled {
-			return err
-		}
-		_, err := s.scanEbookPaths(ctx, folder, []string{cleanFile}, false)
 		return err
 	}
 	// Verify the file extension is recognized.
@@ -3357,7 +3287,7 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 	if err != nil {
 		return true, err
 	}
-	if librarykind.IsAudiobook(folder.Type) || librarykind.IsEbook(folder.Type) {
+	if librarykind.IsBooks(folder.Type) {
 		err = s.sweepVanishedBookFile(ctx, folder, filePath, protectedRoots)
 	} else {
 		_, _, _, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
@@ -3370,7 +3300,7 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 			return true, err
 		}
 	}
-	if librarykind.IsEbook(folder.Type) || librarykind.IsManga(folder.Type) {
+	if folder.HasEbooks() || librarykind.IsManga(folder.Type) {
 		s.reconcileMissingEbookEnrichment(ctx, folder.ID)
 	}
 	return true, nil

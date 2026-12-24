@@ -118,7 +118,7 @@ func libraryDefaultSections(folder *models.MediaFolder, libraryID int) []*sectio
 	if folder == nil {
 		return sections.DefaultLibrarySections(&libraryID)
 	}
-	return sections.DefaultLibrarySectionsForType(&libraryID, folder.Type)
+	return sections.DefaultLibrarySectionsForType(&libraryID, folder.Type, folder.BookFormats)
 }
 
 // --- Request/Response types ---

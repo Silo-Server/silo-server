@@ -27716,6 +27716,14 @@ export interface components {
     };
     AdminProfileLibrary: {
       /**
+       * @description The editions a books library holds, audiobook, ebook or both; absent on other library types
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
+      /**
        * @description The library gathers movies of one TMDB collection into a box set, which movie pages and, when box_sets_in_search is true, search show; browsing lists each movie
        * @example false
        */
@@ -37578,6 +37586,14 @@ export interface components {
        */
       auto_translate_metadata: boolean;
       /**
+       * @description The editions a books library holds, audiobook, ebook or both; absent on other library types
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
+      /**
        * Format: int64
        * @description The fewest of a collection's movies the library must hold for them to form a box set
        * @example 2
@@ -37684,7 +37700,7 @@ export interface components {
        */
       trickplay_supported: boolean;
       /**
-       * @description Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga); free-form until the vocabulary is ratified (#135)
+       * @description Library kind (movies, series, mixed, books, podcasts, manga); free-form until the vocabulary is ratified (#135)
        * @example movies
        */
       type: string;
@@ -37697,6 +37713,11 @@ export interface components {
        * @example true
        */
       batch_ignore_unmatched?: boolean;
+      /**
+       * @description This build has one books library type, whose book_formats setting picks audiobooks, ebooks or both; it accepts no audiobooks or ebooks type
+       * @example true
+       */
+      book_formats?: boolean;
       /**
        * @description This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads
        * @example true
@@ -37812,6 +37833,14 @@ export interface components {
       sort_order: number;
     };
     LibraryCreate: {
+      /**
+       * @description The editions a books library holds; omitted means both. Refused on other library types
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
       /**
        * Format: int64
        * @description The fewest of a collection's movies that form a box set; default 2
@@ -38191,6 +38220,13 @@ export interface components {
       /** @example false */
       auto_translate_metadata?: boolean;
       /**
+       * @description Replaces the editions a books library holds. A format left out is hidden and no longer scanned; its files, progress and history stay, and adding it again shows its books. A format added also queues a scan
+       * @example [
+       *       "audiobook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
+      /**
        * Format: int64
        * @description The fewest of a collection's movies that form a box set
        * @example 2
@@ -38253,7 +38289,10 @@ export interface components {
        * @example true
        */
       trickplay_generate?: boolean;
-      /** @example movies */
+      /**
+       * @description A library changes to or from the books type only while it holds no files
+       * @example movies
+       */
       type?: string;
     };
     LiteraryWork: {
@@ -46377,6 +46416,14 @@ export interface components {
     };
     UserLibrary: {
       /**
+       * @description The editions a books library holds, audiobook, ebook or both; absent on other library types
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      book_formats?: ("audiobook" | "ebook")[];
+      /**
        * @description The library gathers movies of one TMDB collection into a box set, which movie pages and, when box_sets_in_search is true, search show; browsing lists each movie
        * @example false
        */
@@ -46404,6 +46451,11 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+      /**
+       * @description Whether books libraries have one type, books, and list their book_formats
+       * @example true
+       */
+      supports_book_formats?: boolean;
       /**
        * @description Whether listUserLibraries accepts include_hidden
        * @example true
@@ -156616,6 +156668,8 @@ export interface operations {
   getLibraryProviderDefaults: {
     parameters: {
       query: {
+        /** @description For the books type, the formats the library will hold, one parameter per format; absent means both */
+        book_formats?: ("audiobook" | "ebook")[];
         /** @description Library kind to seed for */
         library_type: string;
       };

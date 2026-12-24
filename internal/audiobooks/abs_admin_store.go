@@ -27,8 +27,8 @@ var _ abs.AdminCatalog = (*ABSAdminStore)(nil)
 // audiobook library.
 const inAudiobookLibrarySQL = `EXISTS (
 	SELECT 1 FROM media_item_libraries mil
-	JOIN media_folders mf ON mf.id = mil.media_folder_id
-	WHERE mil.content_id = mi.content_id AND mf.type IN ('audiobooks', 'audiobook') AND mf.enabled)`
+	JOIN media_folders ON media_folders.id = mil.media_folder_id
+	WHERE mil.content_id = mi.content_id AND ` + holdsAudiobooksSQL + ` AND media_folders.enabled)`
 
 // ListBookGenres returns the genres of audiobooks in audiobook libraries,
 // each once, in the order the books were added and then the book's genre

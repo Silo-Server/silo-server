@@ -50,7 +50,7 @@ func seedAudiobookGroups(t *testing.T) audiobookGroupsFixture {
 		name string
 		id   *int
 	}{{prefix, &f.library}, {prefix + "-other", &f.other}} {
-		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('audiobooks', $1, true) RETURNING id`, row.name).Scan(row.id); err != nil {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('books', $1, true) RETURNING id`, row.name).Scan(row.id); err != nil {
 			t.Fatal(err)
 		}
 	}

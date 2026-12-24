@@ -24,7 +24,7 @@ func (s ABSMetadataSearch) searchProviders(ctx context.Context) ([]metadata.Sear
 	if e == nil || e.pool == nil || (e.chainRepo == nil && e.resolveProviders == nil) {
 		return nil, nil
 	}
-	rows, err := e.pool.Query(ctx, `SELECT id FROM media_folders WHERE type IN ('audiobooks', 'audiobook') ORDER BY id`)
+	rows, err := e.pool.Query(ctx, `SELECT id FROM media_folders WHERE `+holdsAudiobooksSQL+` ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("abs metadata search: list audiobook libraries: %w", err)
 	}

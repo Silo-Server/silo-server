@@ -28,7 +28,7 @@ type adminWorld struct {
 }
 
 func (*adminWorld) ListAudiobookLibraries(context.Context, catalog.AccessFilter) ([]AudiobookLibrary, error) {
-	return []AudiobookLibrary{{ID: 1, Name: "Audiobooks", Type: "audiobooks"}}, nil
+	return []AudiobookLibrary{{ID: 1, Name: "Audiobooks", Type: "books"}}, nil
 }
 
 func (*adminWorld) ListBackups(context.Context) (BackupListing, error) { return BackupListing{}, nil }

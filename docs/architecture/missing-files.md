@@ -26,6 +26,11 @@ the membership: the video scan re-inserts memberships from present files, and
 the ebook and manga scans do not skip an unchanged file whose item has no
 membership in its library.
 
+A books library with a switched-off format is the one case where a membership
+goes while the files are present. It is kept in `book_format_hidden_items`, and
+no scan treats those books as missing or orphaned (see
+[Books libraries](books-library.md#switching-a-format-off)).
+
 The scanner's file removal grace (`scanner.file_removal_grace`, 24 hours by
 default) is how long a removal stays reversible. A replacement file, or the
 same file returning, within the grace restores the title as it was:
@@ -179,7 +184,7 @@ of it on every scan and every playback decision.
   cataloged unprobed. OSHash samples the head and tail only, so a match never
   stands in for a successful probe.
 
-Extras, podcast, audiobook, and ebook libraries are not judged. Nothing here
+Extras, podcast, and books libraries are not judged. Nothing here
 touches the file on disk.
 
 ## Renamed and moved files

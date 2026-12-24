@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
-	"github.com/Silo-Server/silo-server/internal/librarykind"
 )
 
 // audiobook_group_stats (migration 20261115202419_audiobook_group_stats.sql)
@@ -442,22 +441,12 @@ func (r *AudiobookGroupStatsRefresher) changedAudiobooks(ctx context.Context) (b
 	return holds, at
 }
 
-// librariesHoldAudiobooks reports whether any of the libraries is an
-// audiobook library.
+// librariesHoldAudiobooks reports whether any of the libraries is a books
+// library that holds audiobooks.
 func librariesHoldAudiobooks(ctx context.Context, pool *pgxpool.Pool, libraryIDs []int) (bool, error) {
-	rows, err := pool.Query(ctx, `SELECT type FROM media_folders WHERE id = ANY($1)`, libraryIDs)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var libraryType string
-		if err := rows.Scan(&libraryType); err != nil {
-			return false, err
-		}
-		if librarykind.IsAudiobook(libraryType) {
-			return true, nil
-		}
-	}
-	return false, rows.Err()
+	var holds bool
+	err := pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM media_folders
+			WHERE id = ANY($1) AND type = 'books' AND 'audiobook' = ANY(book_formats))`, libraryIDs).Scan(&holds)
+	return holds, err
 }

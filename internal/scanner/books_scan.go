@@ -1,0 +1,498 @@
+package scanner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// A books library holds audiobooks, ebooks or both, in the same folders. Each
+// format has its own pipeline (audiobook_scan.go, ebook_scan.go), which walks,
+// indexes and cleans up only its own files. This file picks the pipelines a
+// scan runs and holds what they share when it runs both. See
+// docs/architecture/books-library.md.
+
+// bookListingsMaxEntries and bookListingsMaxBytes bound the directory listings
+// the audiobook walk keeps for the ebook walk of the same scan. Past them the
+// ebook walk reads the remaining directories from disk.
+const (
+	bookListingsMaxEntries = 1 << 20
+	bookListingsMaxBytes   = 64 << 20
+)
+
+// scanBooks scans roots of a books library with the pipeline of every format
+// the library holds and returns one result covering them all. audiobookRoots
+// and ebookRoots are the same folders, except that an audiobook scope can be
+// wider (see ScanSubtree).
+func (s *Scanner) scanBooks(ctx context.Context, folder *models.MediaFolder, audiobookRoots, ebookRoots []string, fullScan bool) (*ScanResult, error) {
+	switch {
+	case !folder.HasAudiobooks() && !folder.HasEbooks():
+		return nil, fmt.Errorf("library %d holds no book format", folder.ID)
+	case !folder.HasEbooks():
+		result, err := s.scanAudiobookPaths(ctx, folder, audiobookRoots, fullScan, true, "", "")
+		if err != nil {
+			return nil, err
+		}
+		return result, s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+	case !folder.HasAudiobooks():
+		return s.scanEbookPaths(ctx, folder, ebookRoots, fullScan)
+	}
+
+	// Both walks finish before either pipeline cleans up, because whether a
+	// root is empty depends on the files of both formats. The audiobook walk
+	// goes first and keeps its directory listings for the ebook walk.
+	ctx = context.WithValue(ctx, walkListingsKey{}, newBookWalkListings())
+	audiobooks, err := s.walkAudiobooks(ctx, folder, audiobookRoots, fullScan, true, "")
+	if err != nil {
+		return nil, err
+	}
+	ebooks, err := s.walkEbooks(ctx, folder, ebookRoots, fullScan)
+	if err != nil {
+		return nil, err
+	}
+	// The listings are not needed past the walks.
+	ctx = context.WithValue(ctx, walkListingsKey{}, (*walkListings)(nil))
+	ctx = context.WithValue(ctx, sharedBookScanKey{}, newSharedBookScan(audiobooks, ebooks))
+	progress := newBookProgress(ctx, len(audiobooks.candidates), len(ebooks.candidates()))
+
+	result := &ScanResult{}
+	audiobookErr := s.finishAudiobookScan(progress.part(ctx, 0), folder, audiobooks, fullScan, "", result)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if audiobookErr == nil {
+		audiobookErr = s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+	}
+	// A format whose every file fails, as with a broken ffprobe, does not stop
+	// the other. The run still fails, and carries what it changed.
+	ebookErr := s.finishEbookScan(progress.part(ctx, 1), folder, ebooks, fullScan, result)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err := errors.Join(audiobookErr, ebookErr); err != nil {
+		return nil, &PartialBookScanError{Err: err, Result: result}
+	}
+	return result, nil
+}
+
+// PartialBookScanError reports a scan of a library with both book formats in
+// which one failed. Result is what the scan changed all the same.
+type PartialBookScanError struct {
+	Err    error
+	Result *ScanResult
+}
+
+func (e *PartialBookScanError) Error() string { return e.Err.Error() }
+func (e *PartialBookScanError) Unwrap() error { return e.Err }
+
+// scanBookSubtree scans one folder of a books library. The audiobook walk
+// widens the scope to the folder that holds the whole book
+// (audiobookScopeRoot). A file is scanned by its own format alone, an
+// audiobook file through its folder.
+func (s *Scanner) scanBookSubtree(ctx context.Context, folder *models.MediaFolder, subtree string) (*ScanResult, error) {
+	audiobookScope := subtree
+	if info, err := fspath.Stat(subtree); err == nil && !info.IsDir() {
+		if SupportsEbookFile(subtree) && folder.HasEbooks() {
+			return s.scanEbookPaths(ctx, folder, []string{subtree}, false)
+		}
+		audiobookScope = filepath.Dir(subtree)
+		only := *folder
+		only.BookFormats = slices.DeleteFunc(slices.Clone(folder.BookFormats), func(format string) bool {
+			return format == librarykind.FormatEbook
+		})
+		folder = &only
+	}
+	audiobookRoot, err := cleanScopedAudiobookScanRoot(audiobookScope)
+	if err != nil {
+		return nil, err
+	}
+	return s.scanBooks(ctx, folder, []string{audiobookRoot}, []string{subtree}, false)
+}
+
+// scanBookFile scans one changed file of a books library. Its extension picks
+// the pipeline. A file of a format the library does not hold is refused, as
+// any other unsupported file is.
+func (s *Scanner) scanBookFile(ctx context.Context, folder *models.MediaFolder, file string) error {
+	switch {
+	case SupportsAudioFile(file) && folder.HasAudiobooks():
+		return s.scanAudiobookFile(ctx, folder, file)
+	case SupportsEbookFile(file) && folder.HasEbooks():
+		if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, file); handled {
+			return err
+		}
+		_, err := s.scanEbookPaths(ctx, folder, []string{file}, false)
+		return err
+	default:
+		return fmt.Errorf("file type is not scanned in this books library: %s", strings.ToLower(filepath.Ext(file)))
+	}
+}
+
+func (s *Scanner) scanAudiobookFile(ctx context.Context, folder *models.MediaFolder, file string) error {
+	// Widen before checking the folder exists, so a file in a deleted
+	// disc folder still rebuilds its book.
+	widened, _ := audiobookScopeRoot(filepath.Dir(file), folder.Paths)
+	scanRoot, err := cleanScopedAudiobookScanRoot(widened)
+	if err != nil {
+		return err
+	}
+	honorIgnores, admit := audiobookFileScanIgnores(ctx, file, folder.Paths)
+	gone, err := mediaFileGone(file)
+	if err != nil {
+		return err
+	}
+	var vanishedPath string
+	if gone {
+		info, statErr := fspath.Stat(scanRoot)
+		switch {
+		case statErr == nil && info.IsDir():
+			// Let the book walk protect any restored sibling part before
+			// using the exact-path evidence from this file scan.
+			vanishedPath = file
+		case statErr != nil && !errors.Is(statErr, os.ErrNotExist):
+			return fmt.Errorf("stat audiobook directory %s: %w", scanRoot, statErr)
+		default:
+			if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, file); err != nil {
+				return err
+			} else if handled {
+				return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+			}
+		}
+	}
+	if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit, vanishedPath); err != nil {
+		return err
+	}
+	return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+}
+
+// otherBookFormat returns the format the given pipeline of a books library
+// must leave alone, or "" for a library of another type. The rows of that
+// format belong to the other pipeline, or to nobody while its format is
+// switched off.
+func otherBookFormat(folder *models.MediaFolder, format string) string {
+	switch {
+	case !librarykind.IsBooks(folder.Type):
+		return ""
+	case format == librarykind.FormatAudiobook:
+		return librarykind.FormatEbook
+	default:
+		return librarykind.FormatAudiobook
+	}
+}
+
+// isOtherBookFormatFile reports whether path is a file of the format the given
+// pipeline must leave alone.
+func isOtherBookFormatFile(folder *models.MediaFolder, format, path string) bool {
+	switch otherBookFormat(folder, format) {
+	case librarykind.FormatEbook:
+		return SupportsEbookFile(path)
+	case librarykind.FormatAudiobook:
+		return SupportsAudioFile(path)
+	default:
+		return false
+	}
+}
+
+// IsBookInfoFile reports whether path names a file that describes a book
+// beside it: an OPF document (<book name>.opf or Calibre's metadata.opf) or
+// Audiobookshelf's metadata.json. No other JSON file is one.
+func IsBookInfoFile(path string) bool {
+	if SkippedFileName(path) {
+		return false
+	}
+	return strings.EqualFold(filepath.Ext(path), ".opf") || strings.EqualFold(filepath.Base(path), "metadata.json")
+}
+
+type sharedBookScanKey struct{}
+
+// sharedBookScan is what the two pipelines of one scan decide together. Alone,
+// a pipeline that found none of its files would take the library for an
+// emptied one, and the first to clean up would use up the administrator's
+// one-time confirmation.
+type sharedBookScan struct {
+	// roots are the walked roots that take part in cleanup, and seen the book
+	// files of either format found under them.
+	roots []string
+	seen  map[string]bool
+	// failures counts the paths either walk could not read.
+	failures int
+
+	once               sync.Once
+	confirmed, blocked bool
+	err                error
+}
+
+func newSharedBookScan(audiobooks *audiobookWalk, ebooks *ebookWalk) *sharedBookScan {
+	shared := &sharedBookScan{seen: make(map[string]bool)}
+	failed := make(map[string]bool)
+	reconciled, seen, _ := splitAudiobookReconcileRoots(audiobooks.scans)
+	shared.roots = reconciled
+	for path := range seen {
+		// The audiobook walk also records the disc folders it read.
+		if SupportsAudioFile(path) {
+			shared.seen[path] = true
+		}
+	}
+	for i := range audiobooks.scans {
+		for _, path := range audiobooks.scans[i].walkFailures {
+			failed[path] = true
+		}
+		if audiobooks.scans[i].rootErr != nil {
+			failed[audiobooks.scans[i].root] = true
+		}
+	}
+	for i := range ebooks.scans {
+		scan := &ebooks.scans[i]
+		for _, path := range scan.files {
+			shared.seen[path] = true
+		}
+		for _, path := range scan.walkFailures {
+			failed[path] = true
+		}
+		if scan.rootErr != nil {
+			failed[scan.root] = true
+		} else if !scan.failed() && !slices.Contains(shared.roots, scan.root) {
+			shared.roots = append(shared.roots, scan.root)
+		}
+	}
+	shared.failures = len(failed)
+	return shared
+}
+
+func sharedBookScanFrom(ctx context.Context) *sharedBookScan {
+	shared, _ := ctx.Value(sharedBookScanKey{}).(*sharedBookScan)
+	return shared
+}
+
+// bookProgress reports the two pipelines of one scan as a single count, whose
+// total is known from the start.
+type bookProgress struct {
+	report progressReporter
+	mu     sync.Mutex
+	parts  [2]ProgressUpdate
+}
+
+func newBookProgress(ctx context.Context, audiobooks, ebooks int) *bookProgress {
+	p := &bookProgress{}
+	p.report, _ = ctx.Value(progressReporterKey{}).(progressReporter)
+	p.parts[0].TotalFiles, p.parts[0].FilesDiscovered = audiobooks, audiobooks
+	p.parts[1].TotalFiles, p.parts[1].FilesDiscovered = ebooks, ebooks
+	return p
+}
+
+func (p *bookProgress) part(ctx context.Context, i int) context.Context {
+	if p.report == nil {
+		return ctx
+	}
+	return WithProgressReporter(ctx, func(update ProgressUpdate) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.parts[i] = update
+		other := p.parts[1-i]
+		update.TotalFiles += other.TotalFiles
+		update.FilesDiscovered += other.FilesDiscovered
+		update.FilesProcessed += other.FilesProcessed
+		update.New += other.New
+		update.Updated += other.Updated
+		update.Unchanged += other.Unchanged
+		update.Errors += other.Errors
+		p.report(update)
+	})
+}
+
+// newBookWalkListings holds the listings the audiobook walk passes to the
+// ebook walk. The second walk visits the folders in the same order as the
+// first, so evicting the oldest listing would evict exactly the next one
+// needed; a full cache keeps what it has instead.
+func newBookWalkListings() *walkListings {
+	listings := newBoundedWalkListings(bookListingsMaxEntries, bookListingsMaxBytes)
+	listings.keepOldest = true
+	return listings
+}
+
+// keepBookListing keeps one directory the audiobook walk read for the ebook
+// walk, without the entries neither it nor the companion PDF rule looks at.
+func keepBookListing(ctx context.Context, path, canonical string, entries []os.DirEntry, libraryRoot bool) {
+	listings := scanWalkListings(ctx)
+	if listings == nil {
+		return
+	}
+	var kept []os.DirEntry
+	audio := false
+	for _, entry := range entries {
+		name := entry.Name()
+		switch {
+		case entry.IsDir(), entry.Type()&fs.ModeSymlink != 0, SupportsEbookFile(name), IsBookInfoFile(name),
+			name == ignoreMarkerNoMedia, name == ignoreFileName, name == siloIgnoreFileName:
+			kept = append(kept, entry)
+		case SupportsAudioFile(name):
+			// One is enough to show the folder holds audio. In a library
+			// root the names matter too.
+			if libraryRoot || !audio {
+				kept = append(kept, entry)
+			}
+			audio = true
+		}
+	}
+	listings.setPhysical(path, canonical, slices.Clip(kept))
+}
+
+// companionPDFs decides which PDFs of a library with audiobooks came with an
+// audiobook, as booklets and maps do, and are not ebooks. A PDF is a companion
+// when its folder is an audiobook's folder: one that holds audio itself, or
+// whose disc subfolders do. So is a PDF in a disc or extras folder (Bonus,
+// Extras) of such a folder. One in a folder above, an author's say, is an
+// ebook.
+//
+// A library root is never an audiobook's folder. Loose audio files there are a
+// book each, so a loose PDF is a companion only when it is named like one.
+//
+// Only PDFs are judged: an EPUB, MOBI, AZW, AZW3 or FB2 file beside an
+// audiobook is an edition of the book.
+type companionPDFs struct {
+	listings     *walkListings
+	libraryRoots map[string]bool
+	bookFolders  map[string]bool
+}
+
+func newCompanionPDFs(ctx context.Context, libraryRoots []string) *companionPDFs {
+	c := &companionPDFs{listings: scanWalkListings(ctx), libraryRoots: make(map[string]bool), bookFolders: make(map[string]bool)}
+	for _, root := range libraryRoots {
+		c.libraryRoots[cleanAudiobookRoot(root)] = true
+	}
+	return c
+}
+
+func isPDF(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pdf") }
+
+func (c *companionPDFs) matches(path string) (bool, error) {
+	dir := filepath.Dir(path)
+	if c.libraryRoots[dir] {
+		entries, err := c.listings.read(dir)
+		if err != nil {
+			return false, fmt.Errorf("read folder %s: %w", dir, err)
+		}
+		stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		return slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
+			name := entry.Name()
+			return !entry.IsDir() && SupportsAudioFile(name) && strings.EqualFold(strings.TrimSuffix(name, filepath.Ext(name)), stem)
+		}), nil
+	}
+	if companion, err := c.isBookFolder(dir); err != nil || companion {
+		return companion, err
+	}
+	name, parent := filepath.Base(dir), filepath.Dir(dir)
+	if c.libraryRoots[parent] || !isAudiobookDiscDirName(name) && !isAudiobookExtrasDirName(name) {
+		return false, nil
+	}
+	return c.isBookFolder(parent)
+}
+
+// isBookFolder reports whether dir holds an audiobook's audio, directly or in
+// its disc subfolders.
+func (c *companionPDFs) isBookFolder(dir string) (bool, error) {
+	if book, ok := c.bookFolders[dir]; ok {
+		return book, nil
+	}
+	entries, err := c.listings.read(dir)
+	if err != nil {
+		return false, fmt.Errorf("read folder %s: %w", dir, err)
+	}
+	book := holdsAudio(entries)
+	for _, entry := range entries {
+		if book {
+			break
+		}
+		if !isAudiobookDiscDirName(entry.Name()) || !entry.IsDir() && entry.Type()&fs.ModeSymlink == 0 {
+			continue
+		}
+		disc, err := c.listings.read(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return false, fmt.Errorf("read disc folder: %w", err)
+		}
+		book = holdsAudio(disc)
+	}
+	c.bookFolders[dir] = book
+	return book, nil
+}
+
+func holdsAudio(entries []os.DirEntry) bool {
+	return slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
+		return !entry.IsDir() && SupportsAudioFile(entry.Name())
+	})
+}
+
+// dropCompanionPDFs takes the companion PDFs out of the files an ebook walk
+// found. A PDF that is already an ebook in the library keeps its edition:
+// audio added beside it later must not take away a book someone is reading. A
+// PDF whose folder cannot be read again is left for the next scan.
+func (s *Scanner) dropCompanionPDFs(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan) error {
+	companions := newCompanionPDFs(ctx, folder.Paths)
+	dropped := make(map[string]bool)
+	for i := range scans {
+		for _, path := range scans[i].files {
+			if !isPDF(path) {
+				continue
+			}
+			companion, err := companions.matches(path)
+			if err != nil {
+				slog.WarnContext(ctx, "ebook scan: could not tell whether a PDF belongs to an audiobook", "component", "scanner",
+					"folder_id", folder.ID, "path", path, "error", err)
+			}
+			if companion || err != nil {
+				dropped[path] = true
+			}
+		}
+	}
+	if len(dropped) == 0 {
+		return nil
+	}
+	cataloged, err := s.catalogedPaths(ctx, folder.ID, dropped)
+	if err != nil {
+		return err
+	}
+	for i := range scans {
+		scans[i].files = slices.DeleteFunc(scans[i].files, func(path string) bool {
+			return dropped[path] && !cataloged[path]
+		})
+	}
+	return nil
+}
+
+// catalogedPaths returns the paths that have a row linked to an item in the
+// folder.
+func (s *Scanner) catalogedPaths(ctx context.Context, folderID int, paths map[string]bool) (map[string]bool, error) {
+	cataloged := make(map[string]bool)
+	if s.fileRepo == nil {
+		return cataloged, nil
+	}
+	list := make([]string, 0, len(paths))
+	for path := range paths {
+		list = append(list, path)
+	}
+	rows, err := s.fileRepo.Pool().Query(ctx, `
+		SELECT file_path FROM media_files
+		WHERE media_folder_id = $1 AND file_path = ANY($2) AND content_id IS NOT NULL`, folderID, list)
+	if err != nil {
+		return nil, fmt.Errorf("finding cataloged PDFs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, fmt.Errorf("reading cataloged PDF: %w", err)
+		}
+		cataloged[path] = true
+	}
+	return cataloged, rows.Err()
+}

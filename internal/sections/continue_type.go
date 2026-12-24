@@ -96,12 +96,3 @@ func ContinueTypeMatchesItem(typ ContinueType, itemType string) bool {
 func ContinueTypeAllowsNextUp(typ ContinueType) bool {
 	return typ == ContinueTypeWatching
 }
-
-func IsAudiobookLibraryType(libraryType string) bool {
-	switch strings.ToLower(strings.TrimSpace(libraryType)) {
-	case "audiobook", "audiobooks":
-		return true
-	default:
-		return false
-	}
-}

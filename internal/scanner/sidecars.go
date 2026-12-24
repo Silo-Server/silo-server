@@ -45,8 +45,11 @@ type walkListings struct {
 	maxBytes     int
 	totalEntries int
 	totalBytes   int
-	items        map[string]*list.Element
-	recent       *list.List
+	// keepOldest refuses a listing that does not fit instead of evicting
+	// others for it.
+	keepOldest bool
+	items      map[string]*list.Element
+	recent     *list.List
 }
 
 func newWalkListings() *walkListings {
@@ -134,6 +137,10 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 		if existing, ok := l.items[dir]; ok {
 			l.removeLocked(existing)
 		}
+		return
+	}
+
+	if l.keepOldest && l.items[dir] == nil && (l.totalEntries+entryCount > l.maxEntries || l.totalBytes+byteSize > l.maxBytes) {
 		return
 	}
 

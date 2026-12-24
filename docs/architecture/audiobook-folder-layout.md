@@ -1,6 +1,7 @@
 # Audiobook folder layout
 
-Audiobooks are a beta library kind. This note records how the scanner decides
+Audiobooks are a beta feature of [books libraries](books-library.md), which
+also covers PDFs beside an audiobook. This note records how the scanner decides
 which audio files form one book and how it keeps a book's identity. The code
 is in `internal/scanner/audiobook_scan.go` (`walkAudiobookDirectories`) and
 `internal/scanner/audiobook_layout.go` (`audiobookBookParts`,

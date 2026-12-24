@@ -1,0 +1,7 @@
+# Saving providers while a book format is off keeps that format's chain.
+./internal/api/handlers TestHiddenBookFormatKeepsProviderChainDB
+# A curator gains no rights over a book because another library hides it.
+./internal/api/handlers TestHiddenBookStillCountsForCurationDB
+# A library cannot be created or changed into a type or format that would
+# strand its books.
+./internal/api/handlers TestLibraryBookFormatsDB

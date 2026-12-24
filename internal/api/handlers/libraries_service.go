@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,9 +18,11 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -106,11 +109,12 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		}
 		entries = providerChainEntries(req.Providers)
 	} else if h.ChainRepo != nil {
-		entries = h.seedDefaultChain(ctx, req.Type)
+		entries = h.seedDefaultChain(ctx, metadata.ContentLevelsForLibraryType(req.Type, req.BookFormats))
 	}
 	folder, err := h.folderRepo.CreateWithSetup(ctx, catalog.CreateFolderInput{
 		Paths:                    req.Paths,
 		Type:                     req.Type,
+		BookFormats:              req.BookFormats,
 		Name:                     req.Name,
 		MetadataLanguage:         req.MetadataLanguage,
 		ChapterThumbnailsEnabled: req.ChapterThumbnailsEnabled,
@@ -181,10 +185,10 @@ func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models
 
 	// Seed default sections for the new library.
 	if h.SectionRepo != nil {
-		if seedErr := h.SectionRepo.SeedDefaults(ctx, "library", &folder.ID, sections.DefaultLibrarySectionsForType(&folder.ID, folder.Type)); seedErr != nil {
+		if seedErr := h.SectionRepo.SeedDefaults(ctx, "library", &folder.ID, sections.DefaultLibrarySectionsForType(&folder.ID, folder.Type, folder.BookFormats)); seedErr != nil {
 			slog.WarnContext(ctx, "seed default sections for new library", "component", "api", "library_id", folder.ID, "error", seedErr)
 		}
-		if sections.IsAudiobookLibraryType(folder.Type) {
+		if folder.HasAudiobooks() {
 			if _, seedErr := h.SectionRepo.EnsureHomeContinueListeningSection(ctx); seedErr != nil {
 				slog.WarnContext(ctx, "ensure home continue listening section", "component", "api", "library_id", folder.ID, "error", seedErr)
 			}
@@ -232,7 +236,7 @@ func (h *LibraryHandler) setUpNewLibrary(ctx context.Context, folder *models.Med
 		h.syncBoxSets()
 	}
 
-	if err := h.seedChain(ctx, folder.ID, folder.Type); err != nil {
+	if err := h.seedChain(ctx, folder); err != nil {
 		errs = append(errs, err)
 	}
 	if err := h.queueInitialScan(ctx, folder); err != nil {
@@ -247,7 +251,7 @@ func (h *LibraryHandler) seedSections(ctx context.Context, folder *models.MediaF
 	if h.SectionRepo == nil {
 		return nil
 	}
-	if err := h.SectionRepo.SeedNewLibrarySections(ctx, folder.ID, folder.Name, folder.Type); err != nil {
+	if err := h.SectionRepo.SeedNewLibrarySections(ctx, folder.ID, folder.Name, folder.Type, folder.BookFormats); err != nil {
 		return []error{err}
 	}
 	return nil
@@ -255,25 +259,25 @@ func (h *LibraryHandler) seedSections(ctx context.Context, folder *models.MediaF
 
 // seedChain sets a restored library's default provider chain, unless a
 // chain is already set.
-func (h *LibraryHandler) seedChain(ctx context.Context, folderID int, libraryType string) error {
+func (h *LibraryHandler) seedChain(ctx context.Context, folder *models.MediaFolder) error {
 	if h.ChainRepo == nil {
 		return nil
 	}
-	existing, err := h.ChainRepo.GetAllChainEntries(ctx, folderID)
+	existing, err := h.ChainRepo.GetAllChainEntries(ctx, folder.ID)
 	if err != nil {
 		return fmt.Errorf("read provider chain: %w", err)
 	}
 	if len(existing) > 0 {
 		return nil
 	}
-	entries, err := h.defaultChain(ctx, libraryType)
+	entries, err := h.defaultChain(ctx, metadata.ContentLevelsForLibraryType(folder.Type, folder.BookFormats))
 	if err != nil {
 		return fmt.Errorf("build default provider chain: %w", err)
 	}
 	if len(entries) == 0 {
 		return nil
 	}
-	if err := h.ChainRepo.SetChain(ctx, folderID, entries); err != nil {
+	if err := h.ChainRepo.SetChain(ctx, folder.ID, entries); err != nil {
 		return fmt.Errorf("seed default chain: %w", err)
 	}
 	return nil
@@ -319,6 +323,9 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		}
 	}
 
+	if err := h.checkBookUpdate(ctx, oldFolder, &req); err != nil {
+		return LibraryView{}, err
+	}
 	libraryType := oldFolder.Type
 	if req.Type != nil {
 		libraryType = *req.Type
@@ -330,6 +337,7 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 	enabledChanged, err := h.folderRepo.Update(ctx, id, catalog.UpdateFolderInput{
 		Paths:                    req.Paths,
 		Type:                     req.Type,
+		BookFormats:              req.BookFormats,
 		Name:                     req.Name,
 		Enabled:                  req.Enabled,
 		MetadataLanguage:         req.MetadataLanguage,
@@ -381,6 +389,8 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		}
 	}
 
+	formatAdded := h.afterBookFormatsChanged(ctx, oldFolder, folder)
+
 	// Re-fetch metadata when the library's metadata language changed, so
 	// existing items adopt the new language instead of keeping the one
 	// stamped at first match. Quick mode suffices: the refresh item lister
@@ -403,24 +413,153 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		}
 	}
 
-	// Rescan when paths have changed (folders added or removed).
+	// Rescan when paths have changed (folders added or removed), and when a
+	// books library gained a format whose files no scan has looked for.
 	if req.Paths != nil && !slices.Equal(oldFolder.Paths, *req.Paths) {
-		if h.ScanQueue != nil {
-			if _, err := h.ScanQueue.EnqueueLibraryScan(ctx, folder.ID, "library_paths_changed"); err != nil {
-				slog.WarnContext(ctx, "queue library path-change scan failed", "component", "api", "library_id", folder.ID, "error", err)
-			}
-		} else {
-			updateScanID := ulid.Make().String()
-			h.recordAcceptedScan(updateScanID, &scantrigger.Target{
-				Folder:  folder,
-				Mode:    scantrigger.ModeLibrary,
-				Trigger: "library_paths_changed",
-			})
-			h.runFolderScanAsync(updateScanID, folder, "library_paths_changed")
-		}
+		h.queueUpdateScan(ctx, folder, "library_paths_changed")
+	} else if formatAdded && folder.Enabled {
+		h.queueUpdateScan(ctx, folder, "library_formats_changed")
 	}
 
 	return h.toLibraryResponseWithPoster(ctx, folder), nil
+}
+
+// queueUpdateScan queues the scan a changed library setting needs, or runs it
+// here when this node has no scan queue.
+func (h *LibraryHandler) queueUpdateScan(ctx context.Context, folder *models.MediaFolder, trigger string) {
+	if h.ScanQueue != nil {
+		if _, err := h.ScanQueue.EnqueueLibraryScan(ctx, folder.ID, trigger); err != nil {
+			slog.WarnContext(ctx, "queue library update scan failed", "component", "api", "library_id", folder.ID, "trigger", trigger, "error", err)
+		}
+		return
+	}
+	scanID := ulid.Make().String()
+	h.recordAcceptedScan(scanID, &scantrigger.Target{Folder: folder, Mode: scantrigger.ModeLibrary, Trigger: trigger})
+	h.runFolderScanAsync(scanID, folder, trigger)
+}
+
+// normalizeBookFormats checks a library's type and book formats together. The
+// types that books replaced are refused by name, so an old client learns what
+// to send instead.
+func normalizeBookFormats(libraryType string, formats []string) (string, []string, error) {
+	if format, ok := librarykind.RetiredBookFormat(libraryType); ok {
+		return "", nil, fieldError("type", fmt.Sprintf(`Library type %q was replaced; use type "books" with book_formats ["%s"]`, strings.TrimSpace(libraryType), format))
+	}
+	if !librarykind.IsBooks(libraryType) {
+		if formats != nil {
+			return "", nil, fieldError("book_formats", "book_formats applies only to books libraries")
+		}
+		return libraryType, nil, nil
+	}
+	if formats == nil {
+		return librarykind.TypeBooks, librarykind.AllFormats(), nil
+	}
+	normalized, ok := librarykind.NormalizeFormats(formats)
+	if !ok {
+		return "", nil, fieldError("book_formats", "book_formats must name audiobook, ebook or both")
+	}
+	return librarykind.TypeBooks, normalized, nil
+}
+
+// checkBookUpdate validates and normalizes the type and formats of a library
+// update. Books are read by their own scanners, which do not clean up after
+// the video scanner or the reverse, so a library changes to or from the books
+// type only while it is empty.
+func (h *LibraryHandler) checkBookUpdate(ctx context.Context, folder *models.MediaFolder, req *LibraryUpdateRequest) error {
+	if req.Type == nil && req.BookFormats == nil {
+		return nil
+	}
+	libraryType := folder.Type
+	if req.Type != nil {
+		libraryType = *req.Type
+	}
+	var formats []string
+	if req.BookFormats != nil {
+		formats = append([]string{}, *req.BookFormats...)
+	}
+	libraryType, formats, err := normalizeBookFormats(libraryType, formats)
+	if err != nil {
+		return err
+	}
+	if req.Type != nil {
+		req.Type = &libraryType
+	}
+	if req.BookFormats != nil {
+		req.BookFormats = &formats
+	}
+	if librarykind.IsBooks(folder.Type) == librarykind.IsBooks(libraryType) {
+		return nil
+	}
+	empty, err := h.folderRepo.IsEmpty(ctx, folder.ID)
+	if err != nil {
+		slog.ErrorContext(ctx, "checking whether library is empty", "component", "api", "library_id", folder.ID, "error", err)
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to check the library's contents")
+	}
+	if !empty {
+		return &APIError{Status: http.StatusConflict, Code: policyErrorConflict, Field: "type",
+			Message: "A library that holds files cannot change to or from the books type; create a new library instead"}
+	}
+	return nil
+}
+
+// afterBookFormatsChanged finishes a change of a books library's formats: the
+// catalog already shows and hides the books, so caches and clients are told,
+// and a format switched on gets the provider chain and Home row a new library
+// gets. It reports whether a format was switched on.
+func (h *LibraryHandler) afterBookFormatsChanged(ctx context.Context, before, after *models.MediaFolder) (added bool) {
+	was, is := bookFormatsOf(before), bookFormatsOf(after)
+	if slices.Equal(was, is) {
+		return false
+	}
+	var levels []string
+	for _, format := range is {
+		if !slices.Contains(was, format) {
+			levels = append(levels, format)
+		}
+	}
+	if len(levels) > 0 && h.ChainRepo != nil {
+		if err := h.seedMissingChainLevels(ctx, after.ID, levels); err != nil {
+			slog.WarnContext(ctx, "seed provider chain for a new book format", "component", "api", "library_id", after.ID, "error", err)
+		}
+	}
+	if slices.Contains(levels, librarykind.FormatAudiobook) && h.SectionRepo != nil {
+		if _, err := h.SectionRepo.EnsureHomeContinueListeningSection(ctx); err != nil {
+			slog.WarnContext(ctx, "ensure home continue listening section", "component", "api", "library_id", after.ID, "error", err)
+		}
+	}
+	if h.EventBus != nil {
+		if err := h.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: strconv.Itoa(after.ID)}); err != nil {
+			slog.WarnContext(ctx, "publish book format change", "component", "api", "library_id", after.ID, "error", err)
+		}
+	}
+	if h.RealtimeHub != nil {
+		if err := h.RealtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{LibraryID: after.ID, Reason: "book_formats_changed"}); err != nil {
+			slog.WarnContext(ctx, "publish book format change to clients", "component", "api", "library_id", after.ID, "error", err)
+		}
+	}
+	return len(levels) > 0
+}
+
+// seedMissingChainLevels gives content levels without a provider chain their
+// default one. A chain kept from when the format was last on stays.
+func (h *LibraryHandler) seedMissingChainLevels(ctx context.Context, libraryID int, levels []string) error {
+	existing, err := h.ChainRepo.GetAllChainEntries(ctx, libraryID)
+	if err != nil {
+		return fmt.Errorf("read provider chain: %w", err)
+	}
+	missing := slices.DeleteFunc(slices.Clone(levels), func(level string) bool {
+		return slices.ContainsFunc(existing, func(entry metadata.ChainEntry) bool { return entry.ContentLevel == level })
+	})
+	if len(missing) == 0 {
+		return nil
+	}
+	if err := h.ChainRepo.SetChain(ctx, libraryID, append(existing, h.seedDefaultChain(ctx, missing)...)); err != nil {
+		return fmt.Errorf("save provider chain: %w", err)
+	}
+	if h.chainCacheInvalidator != nil {
+		h.chainCacheInvalidator.InvalidateChainCache()
+	}
+	return nil
 }
 
 // publishLibraryEnabledChanged tells administrator catalog subscribers that turning the
@@ -597,9 +736,13 @@ func (h *LibraryHandler) ListMetadataMatchQueues(ctx context.Context) ([]Metadat
 
 // LibraryProviderDefaults answers the provider chain a new library of the
 // given type would be seeded with, keyed by content level. A type the server
-// seeds no chain for has no levels.
-func (h *LibraryHandler) LibraryProviderDefaults(ctx context.Context, libraryType string) (map[string][]ChainLevelEntryView, error) {
-	levels := metadataContentLevelsForLibraryType(libraryType)
+// seeds no chain for has no levels. bookFormats limits a books library to the
+// formats it will hold; none means both.
+func (h *LibraryHandler) LibraryProviderDefaults(ctx context.Context, libraryType string, bookFormats []string) (map[string][]ChainLevelEntryView, error) {
+	if librarykind.IsBooks(libraryType) && len(bookFormats) == 0 {
+		bookFormats = librarykind.AllFormats()
+	}
+	levels := metadata.ContentLevelsForLibraryType(libraryType, bookFormats)
 	if len(levels) == 0 {
 		return map[string][]ChainLevelEntryView{}, nil
 	}
@@ -610,7 +753,7 @@ func (h *LibraryHandler) LibraryProviderDefaults(ctx context.Context, libraryTyp
 	for _, level := range levels {
 		out[level] = []ChainLevelEntryView{}
 	}
-	for _, e := range h.seedDefaultChain(ctx, libraryType) {
+	for _, e := range h.seedDefaultChain(ctx, levels) {
 		out[e.ContentLevel] = append(out[e.ContentLevel], ChainLevelEntryView{
 			PluginInstallationID: e.PluginInstallationID,
 			CapabilityID:         e.CapabilityID,
@@ -1309,6 +1452,10 @@ func (h *LibraryHandler) normalizeNewLibrary(req *LibraryCreateRequest) error {
 	if len(req.Paths) == 0 || req.Type == "" || req.Name == "" {
 		return apiError(http.StatusBadRequest, "bad_request", "Paths, type, and name are required")
 	}
+	var err error
+	if req.Type, req.BookFormats, err = normalizeBookFormats(req.Type, req.BookFormats); err != nil {
+		return err
+	}
 	paths, err := normalizeLibraryPaths(req.Paths)
 	if err != nil {
 		return err
@@ -1331,7 +1478,7 @@ func (h *LibraryHandler) normalizeNewLibrary(req *LibraryCreateRequest) error {
 // stores nothing the editor would refuse.
 func (h *LibraryHandler) CheckRestoredLibrary(in catalog.CreateFolderInput) error {
 	return restoreCheckError(h.normalizeNewLibrary(&LibraryCreateRequest{
-		Paths: in.Paths, Type: in.Type, Name: in.Name, MetadataLanguage: in.MetadataLanguage,
+		Paths: in.Paths, Type: in.Type, BookFormats: in.BookFormats, Name: in.Name, MetadataLanguage: in.MetadataLanguage,
 		ChapterThumbnailsEnabled: in.ChapterThumbnailsEnabled, IntroDetectionEnabled: in.IntroDetectionEnabled,
 		TrailerKinds: in.TrailerKinds, RealtimeMonitoring: in.RealtimeMonitoring, TrickplayEnabled: in.TrickplayEnabled,
 		TrickplayGenerate: in.TrickplayGenerate, BoxSetsEnabled: in.BoxSetsEnabled, BoxSetMinMovies: in.BoxSetMinMovies, BoxSetsInSearch: in.BoxSetsInSearch,
@@ -1735,13 +1882,31 @@ func (h *LibraryHandler) providerChainLibrary(ctx context.Context, id int, opera
 	return nil
 }
 
+// disabledBookLevels returns the content levels of the formats a books library
+// has switched off.
+func (h *LibraryHandler) disabledBookLevels(ctx context.Context, id int) ([]string, error) {
+	folder, err := h.folderRepo.GetByID(ctx, id)
+	if err != nil || !librarykind.IsBooks(folder.Type) {
+		return nil, err
+	}
+	return slices.DeleteFunc(librarykind.AllFormats(), func(format string) bool {
+		return slices.Contains(folder.BookFormats, format)
+	}), nil
+}
+
 // LibraryProviders answers the library's provider chain grouped by content
-// level.
+// level. A books library lists the levels of the formats it holds.
 func (h *LibraryHandler) LibraryProviders(ctx context.Context, id int) (map[string][]ChainLevelEntryView, error) {
 	if err := h.providerChainLibrary(ctx, id, "get"); err != nil {
 		return nil, err
 	}
 	entries, err := h.ChainRepo.GetAllChainEntries(ctx, id)
+	if err == nil {
+		var hidden []string
+		if hidden, err = h.disabledBookLevels(ctx, id); err == nil {
+			entries = slices.DeleteFunc(entries, func(e metadata.ChainEntry) bool { return slices.Contains(hidden, e.ContentLevel) })
+		}
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "getting provider chain", "component", "api", "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to get provider chain")
@@ -1783,7 +1948,24 @@ func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels
 	if err := h.providerChainLibrary(ctx, id, "set"); err != nil {
 		return err
 	}
-	if err := h.ChainRepo.SetChain(ctx, id, providerChainEntries(levels)); err != nil {
+	entries := providerChainEntries(levels)
+	// The editor does not show the chain of a format that is switched off, so
+	// saving keeps it for when the format is switched on again.
+	hidden, err := h.disabledBookLevels(ctx, id)
+	if err == nil && len(hidden) > 0 {
+		var saved []metadata.ChainEntry
+		if saved, err = h.ChainRepo.GetAllChainEntries(ctx, id); err == nil {
+			for _, entry := range saved {
+				if _, sent := levels[entry.ContentLevel]; !sent && slices.Contains(hidden, entry.ContentLevel) {
+					entries = append(entries, entry)
+				}
+			}
+		}
+	}
+	if err == nil {
+		err = h.ChainRepo.SetChain(ctx, id, entries)
+	}
+	if err != nil {
 		slog.ErrorContext(ctx, "setting provider chain", "component", "api", "error", err)
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to set provider chain")
 	}

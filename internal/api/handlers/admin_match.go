@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -299,9 +300,12 @@ func (l *PoolFolderLookup) GetFolderIDForItem(ctx context.Context, contentID str
 	return folderID, nil
 }
 
+// GetFolderIDsForItem returns every library that holds the item, including one
+// that hides it because its book format is switched off: callers authorize
+// curation against the whole set.
 func (l *PoolFolderLookup) GetFolderIDsForItem(ctx context.Context, contentID string) ([]int, error) {
 	rows, err := l.Pool.Query(ctx,
-		`SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1 ORDER BY media_folder_id ASC`,
+		`SELECT media_folder_id FROM `+catalog.LibraryMembershipsWithHidden+` held WHERE content_id = $1 ORDER BY media_folder_id ASC`,
 		contentID,
 	)
 	if err != nil {

@@ -3,6 +3,7 @@ package sections
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
@@ -59,7 +60,7 @@ func ClampItemLimit(limit int) int {
 }
 
 // betaLibraryItemLimit is the row size of default rows for beta library
-// types (audiobooks, ebooks, manga, podcasts). Those surfaces stay as they
+// types (books, manga, podcasts). Those surfaces stay as they
 // were until the Books effort replaces them, so they keep their old size.
 const betaLibraryItemLimit = 20
 
@@ -136,7 +137,7 @@ func IsVideoLibraryType(libraryType string) bool {
 
 func hasAudiobookLibrary(libraries []*models.MediaFolder) bool {
 	for _, library := range libraries {
-		if library != nil && IsAudiobookLibraryType(library.Type) {
+		if library.HasAudiobooks() {
 			return true
 		}
 	}
@@ -239,13 +240,57 @@ func defaultRecentEpisodesConfig() json.RawMessage {
 }
 
 // DefaultLibrarySectionsForType returns the canonical default sections for a
-// library type. These are used when seeding new libraries and restoring
-// library defaults.
-func DefaultLibrarySectionsForType(libraryID *int, libraryType string) []*PageSection {
-	return withDefaultTitleKeys(defaultLibrarySectionsForType(libraryID, libraryType))
+// library type, and the formats of a books library. These are used when seeding
+// new libraries and restoring library defaults.
+func DefaultLibrarySectionsForType(libraryID *int, libraryType string, bookFormats []string) []*PageSection {
+	return withDefaultTitleKeys(defaultLibrarySectionsForType(libraryID, libraryType, bookFormats))
 }
 
-func defaultLibrarySectionsForType(libraryID *int, libraryType string) []*PageSection {
+// defaultBooksLibrarySections returns the rows of a books library: those of
+// its one format, or both formats' rows with the shared ones once.
+func defaultBooksLibrarySections(libraryID *int, bookFormats []string) []*PageSection {
+	audiobooks := slices.Contains(bookFormats, librarykind.FormatAudiobook)
+	ebooks := slices.Contains(bookFormats, librarykind.FormatEbook)
+	emptyCfg := json.RawMessage(`{}`)
+	random := &PageSection{ID: "default-random-books", SectionType: SectionRandom, Title: titleRandomPicks, Config: emptyCfg}
+	switch {
+	case !ebooks:
+		random.ID, random.Config = "default-random-audiobooks", defaultMediaScopeConfig(mediaScopeAudiobook)
+	case !audiobooks:
+		random.ID, random.Config = "default-random-ebooks", defaultMediaScopeConfig(mediaScopeEbook)
+	}
+	rows := []struct {
+		show    bool
+		section *PageSection
+	}{
+		// Continue Listening is featured: the library Home tab renders it as
+		// the "Now Listening" resume hero instead of a backdrop carousel.
+		{audiobooks, &PageSection{ID: idContinueListening, SectionType: SectionContinueWatching, Title: titleContinueListening, Featured: true, Config: ContinueTypeConfig(ContinueTypeListening)}},
+		{ebooks, &PageSection{ID: idContinueReading, SectionType: SectionContinueWatching, Title: titleContinueReading, Config: ContinueTypeConfig(ContinueTypeReading)}},
+		{audiobooks, &PageSection{ID: "default-next-in-series", SectionType: SectionNextInSeries, Title: "Next in Your Series", Config: emptyCfg}},
+		{audiobooks, &PageSection{ID: "default-recently-added-audiobooks", SectionType: SectionRecentlyAdded, Title: "Recently Added Audiobooks", Config: defaultMediaScopeConfig(mediaScopeAudiobook)}},
+		{ebooks, &PageSection{ID: "default-recently-added-ebooks", SectionType: SectionRecentlyAdded, Title: "Recently Added Ebooks", Config: defaultMediaScopeConfig(mediaScopeEbook)}},
+		{audiobooks, &PageSection{ID: "default-recently-released-audiobooks", SectionType: SectionRecentlyReleased, Title: "Recently Released Audiobooks", Config: defaultMediaScopeConfig(mediaScopeAudiobook)}},
+		{ebooks, &PageSection{ID: "default-recently-released-ebooks", SectionType: SectionRecentlyReleased, Title: "Recently Released Ebooks", Config: defaultMediaScopeConfig(mediaScopeEbook)}},
+		{true, &PageSection{ID: idRecommendedForYou, SectionType: SectionRecommendedForYou, Title: titleRecommendedForYou, Config: emptyCfg}},
+		{true, random},
+	}
+	var out []*PageSection
+	for _, row := range rows {
+		if !row.show {
+			continue
+		}
+		row.section.Scope, row.section.LibraryID, row.section.Position = scopeLibrary, libraryID, len(out)
+		row.section.ItemLimit, row.section.Enabled = betaLibraryItemLimit, true
+		out = append(out, row.section)
+	}
+	return out
+}
+
+func defaultLibrarySectionsForType(libraryID *int, libraryType string, bookFormats []string) []*PageSection {
+	if librarykind.IsBooks(libraryType) {
+		return defaultBooksLibrarySections(libraryID, bookFormats)
+	}
 	emptyCfg := json.RawMessage(`{}`)
 	continueWatchingCfg := ContinueTypeConfig(ContinueTypeWatching)
 
@@ -268,25 +313,6 @@ func defaultLibrarySectionsForType(libraryID *int, libraryType string) []*PageSe
 			{ID: "default-top-rated-tv", Scope: scopeLibrary, LibraryID: libraryID, Position: 4, SectionType: SectionCustomFilter, Title: "Top Rated TV", ItemLimit: DefaultItemLimit, Config: defaultTopRatedConfig("series"), Enabled: true},
 			{ID: idRecommendedForYou, Scope: scopeLibrary, LibraryID: libraryID, Position: 5, SectionType: SectionRecommendedForYou, Title: titleRecommendedForYou, ItemLimit: DefaultItemLimit, Config: emptyCfg, Enabled: true},
 			{ID: "default-random-tv", Scope: scopeLibrary, LibraryID: libraryID, Position: 6, SectionType: SectionRandom, Title: titleRandomPicks, ItemLimit: DefaultItemLimit, Config: defaultMediaScopeConfig("series"), Enabled: true},
-		}
-	case "audiobooks", "audiobook":
-		// Continue Listening is featured: the library Home tab renders it as
-		// the "Now Listening" resume hero instead of a backdrop carousel.
-		return []*PageSection{
-			{ID: idContinueListening, Scope: scopeLibrary, LibraryID: libraryID, Position: 0, SectionType: SectionContinueWatching, Title: titleContinueListening, Featured: true, ItemLimit: betaLibraryItemLimit, Config: ContinueTypeConfig(ContinueTypeListening), Enabled: true},
-			{ID: "default-next-in-series", Scope: scopeLibrary, LibraryID: libraryID, Position: 1, SectionType: SectionNextInSeries, Title: "Next in Your Series", ItemLimit: betaLibraryItemLimit, Config: emptyCfg, Enabled: true},
-			{ID: "default-recently-added-audiobooks", Scope: scopeLibrary, LibraryID: libraryID, Position: 2, SectionType: SectionRecentlyAdded, Title: "Recently Added Audiobooks", ItemLimit: betaLibraryItemLimit, Config: defaultMediaScopeConfig("audiobook"), Enabled: true},
-			{ID: "default-recently-released-audiobooks", Scope: scopeLibrary, LibraryID: libraryID, Position: 3, SectionType: SectionRecentlyReleased, Title: "Recently Released Audiobooks", ItemLimit: betaLibraryItemLimit, Config: defaultMediaScopeConfig("audiobook"), Enabled: true},
-			{ID: idRecommendedForYou, Scope: scopeLibrary, LibraryID: libraryID, Position: 4, SectionType: SectionRecommendedForYou, Title: titleRecommendedForYou, ItemLimit: betaLibraryItemLimit, Config: emptyCfg, Enabled: true},
-			{ID: "default-random-audiobooks", Scope: scopeLibrary, LibraryID: libraryID, Position: 5, SectionType: SectionRandom, Title: titleRandomPicks, ItemLimit: betaLibraryItemLimit, Config: defaultMediaScopeConfig("audiobook"), Enabled: true},
-		}
-	case "ebooks", "ebook":
-		return []*PageSection{
-			{ID: idContinueReading, Scope: scopeLibrary, LibraryID: libraryID, Position: 0, SectionType: SectionContinueWatching, Title: titleContinueReading, ItemLimit: betaLibraryItemLimit, Config: ContinueTypeConfig(ContinueTypeReading), Enabled: true},
-			{ID: "default-recently-added-ebooks", Scope: scopeLibrary, LibraryID: libraryID, Position: 1, SectionType: SectionRecentlyAdded, Title: "Recently Added Ebooks", ItemLimit: betaLibraryItemLimit, Config: defaultMediaScopeConfig("ebook"), Enabled: true},
-			{ID: "default-recently-released-ebooks", Scope: scopeLibrary, LibraryID: libraryID, Position: 2, SectionType: SectionRecentlyReleased, Title: "Recently Released Ebooks", ItemLimit: betaLibraryItemLimit, Config: defaultMediaScopeConfig("ebook"), Enabled: true},
-			{ID: idRecommendedForYou, Scope: scopeLibrary, LibraryID: libraryID, Position: 3, SectionType: SectionRecommendedForYou, Title: titleRecommendedForYou, ItemLimit: betaLibraryItemLimit, Config: emptyCfg, Enabled: true},
-			{ID: "default-random-ebooks", Scope: scopeLibrary, LibraryID: libraryID, Position: 4, SectionType: SectionRandom, Title: titleRandomPicks, ItemLimit: betaLibraryItemLimit, Config: defaultMediaScopeConfig("ebook"), Enabled: true},
 		}
 	case "manga":
 		// Manga libraries browse the series items (media_items.type='manga');

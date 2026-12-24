@@ -18,6 +18,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/database/readtx"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
@@ -4270,7 +4271,8 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 
 // FindContentIDByRootPath finds an existing linked content item for files under
 // the same recognized root path within a media folder. If preferredType is
-// set, matches of that type sort first.
+// set, matches of that type sort first; for a book format, only items of that
+// type match, since an ebook and an audiobook can share a folder.
 func (r *FileRepository) FindContentIDByRootPath(ctx context.Context, folderID int, rootPath, preferredType string) (string, error) {
 	return findContentIDByRootPath(ctx, r.pool, folderID, rootPath, preferredType)
 }
@@ -4295,7 +4297,10 @@ func findContentIDByRootPath(ctx context.Context, queryer fileQueryer, folderID 
 		ORDER BY `
 
 	args := []any{folderID, rootPath}
-	if preferredType != "" {
+	if preferredType == librarykind.FormatAudiobook || preferredType == librarykind.FormatEbook {
+		query = strings.Replace(query, "WHERE mf.media_folder_id = $1", "WHERE mi.type = $3 AND mf.media_folder_id = $1", 1)
+		args = append(args, preferredType)
+	} else if preferredType != "" {
 		query += `CASE WHEN mi.type = $3 THEN 0 ELSE 1 END, `
 		args = append(args, preferredType)
 	}

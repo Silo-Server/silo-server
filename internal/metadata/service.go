@@ -10565,6 +10565,17 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 			`,
 			args: []any{fromContentID, toContentID},
 		},
+		{
+			// Those of a switched-off book format; the source's go with its row.
+			name: "move hidden library memberships",
+			sql: `
+				INSERT INTO book_format_hidden_items (content_id, media_folder_id, first_seen_at)
+				SELECT $2, media_folder_id, first_seen_at FROM book_format_hidden_items WHERE content_id = $1
+				ON CONFLICT (content_id, media_folder_id) DO UPDATE
+				SET first_seen_at = LEAST(book_format_hidden_items.first_seen_at, EXCLUDED.first_seen_at)
+			`,
+			args: []any{fromContentID, toContentID},
+		},
 		// Legacy claims owned by provisional shells remain quarantined. They are
 		// ignored for reuse elsewhere, and confirmation writes fresh claims
 		// explicitly rather than promoting provisional ones during rebind.
