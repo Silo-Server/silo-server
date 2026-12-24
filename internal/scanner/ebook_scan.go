@@ -152,7 +152,7 @@ func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder
 	if s == nil || folder == nil {
 		return nil, errors.New("scanEbookPaths: nil scanner or folder")
 	}
-	walk, err := s.walkEbooks(ctx, folder, roots, fullScan)
+	walk, err := s.walkEbooks(ctx, folder, roots, fullScan, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,9 @@ func (w *ebookWalk) candidates() []string {
 	return files
 }
 
-func (s *Scanner) walkEbooks(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool) (*ebookWalk, error) {
+// walkEbooks walks roots for ebooks. audiobooks is the audiobook walk of the
+// same scan, or nil when only ebooks are scanned.
+func (s *Scanner) walkEbooks(ctx context.Context, folder *models.MediaFolder, roots []string, fullScan bool, audiobooks *audiobookWalk) (*ebookWalk, error) {
 	warning, err := s.scanWarningBeforeWalk(ctx, folder.ID, fullScan)
 	if err != nil {
 		return nil, err
@@ -210,7 +212,13 @@ func (s *Scanner) walkEbooks(ctx context.Context, folder *models.MediaFolder, ro
 			return nil, err
 		}
 	}
-	return &ebookWalk{scans: append(scans, vanished...), warning: warning, inventoryAt: inventoryAt}, nil
+	walk := &ebookWalk{scans: append(scans, vanished...), warning: warning, inventoryAt: inventoryAt}
+	if audiobooks != nil {
+		// The audiobook walk listed the folders this one reused, so rows
+		// written since it began may name files neither walk saw.
+		walk.inventoryAt = audiobooks.inventoryAt
+	}
+	return walk, nil
 }
 
 // finishEbookScan indexes the walked files and reconciles the ones that are
@@ -257,7 +265,7 @@ func (s *Scanner) finishEbookScan(ctx context.Context, folder *models.MediaFolde
 				if ctx.Err() != nil {
 					return
 				}
-				if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, &files, groupLocks, candidate.skipState); err != nil {
+				if err := s.reconcileEbookFileWithSkipState(ctx, folder, candidate, &skipped, &files, groupLocks); err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 						cancelMu.Lock()
 						if cancelErr == nil {
@@ -631,7 +639,8 @@ func reportEbookScanProgress(ctx context.Context, folderID int, total, processed
 
 // reconcileEbookFileWithSkipState indexes one ebook file, or skips it when it
 // is unchanged. A non-nil files counts the file when its row is written.
-func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks, skipState ebookSkipState) error {
+func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *models.MediaFolder, candidate ebookScanCandidate, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks) error {
+	filePath, skipState := candidate.path, candidate.skipState
 	info, err := fspath.Stat(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {

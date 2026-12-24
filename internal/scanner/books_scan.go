@@ -57,10 +57,16 @@ func (s *Scanner) scanBooks(ctx context.Context, folder *models.MediaFolder, aud
 	if err != nil {
 		return nil, err
 	}
-	ebooks, err := s.walkEbooks(ctx, folder, ebookRoots, fullScan)
+	ebooks, err := s.walkEbooks(ctx, folder, ebookRoots, fullScan, audiobooks)
 	if err != nil {
 		return nil, err
 	}
+	return s.finishBooks(ctx, folder, audiobooks, ebooks, fullScan)
+}
+
+// finishBooks indexes and cleans up both formats of a library once both have
+// been walked.
+func (s *Scanner) finishBooks(ctx context.Context, folder *models.MediaFolder, audiobooks *audiobookWalk, ebooks *ebookWalk, fullScan bool) (*ScanResult, error) {
 	// The listings are not needed past the walks.
 	ctx = context.WithValue(ctx, walkListingsKey{}, (*walkListings)(nil))
 	ctx = context.WithValue(ctx, sharedBookScanKey{}, newSharedBookScan(audiobooks, ebooks))

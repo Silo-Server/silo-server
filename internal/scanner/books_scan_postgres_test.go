@@ -373,6 +373,73 @@ func TestBooksCompanionPDFsDB(t *testing.T) {
 	}
 }
 
+// reader is a profile with reading progress, settings and a highlight in one
+// ebook of the library.
+type bookReader struct {
+	heldEbookCase
+	contentID string
+	fileID    int
+}
+
+func (l *booksLibrary) reader(t *testing.T, epub string) bookReader {
+	t.Helper()
+	r := bookReader{heldEbookCase: heldEbookCase{pool: l.pool, folder: l.folder, scanner: l.scanner, book: epub}}
+	if err := l.pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`,
+		fmt.Sprintf("book-reader-%d", l.folder.ID)).Scan(&r.userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = l.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, r.userID) })
+	r.contentID, r.fileID = r.seedReaderState(t)
+	return r
+}
+
+// requireKept checks that the ebook is still the reader's, now at path.
+func (l *booksLibrary) requireKept(t *testing.T, r bookReader, path string) {
+	t.Helper()
+	if row := l.requireListed(t, path, "ebook"); row.contentID != r.contentID {
+		t.Fatalf("%s is item %s, want the reader's %s", filepath.Base(path), row.contentID, r.contentID)
+	}
+	if rows := r.readerStateRows(t, r.contentID, r.fileID); rows != 3 {
+		t.Fatalf("%d of the reader's 3 progress, settings and highlight rows are left", rows)
+	}
+}
+
+// noGrace makes the library's scans delete what they find missing at once.
+func (l *booksLibrary) noGrace() {
+	l.scanner.fileRemovalGrace = 0
+	l.scanner.libraryRepo = catalog.NewLibraryItemRepository(l.pool).WithRemovalGrace(0)
+}
+
+// Another scan adds an EPUB after this scan's audiobook walk listed the folder.
+// The ebook walk reuses that listing, so it does not see the file, and must not
+// take it for a deleted one.
+func TestBooksScanKeepsEbookAddedBetweenWalksDB(t *testing.T) {
+	ctx := t.Context()
+	l := newBooksLibrary(t)
+	l.noGrace()
+	l.write(t, l.root(), "Title/part.m4b")
+	l.write(t, l.root(), "Other.epub")
+	walkCtx := context.WithValue(ctx, walkListingsKey{}, newBookWalkListings())
+	audiobooks, err := l.scanner.walkAudiobooks(walkCtx, l.folder, l.folder.Paths, true, true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	epub := l.write(t, l.root(), "Title/Title.epub")
+	if err := l.scanner.ScanFile(ctx, epub, l.folder); err != nil {
+		t.Fatal(err)
+	}
+	reader := l.reader(t, epub)
+	ebooks, err := l.scanner.walkEbooks(walkCtx, l.folder, l.folder.Paths, true, audiobooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := l.scanner.finishBooks(walkCtx, l.folder, audiobooks, ebooks, true)
+	if err != nil || result.Missing != 0 {
+		t.Fatalf("scan %+v, error %v; want nothing missing", result, err)
+	}
+	l.requireKept(t, reader, epub)
+}
+
 // Switching a format off hides its books everywhere a viewer can look and
 // changes nothing else. Scans in between leave them alone. Switching it on
 // again brings them back with their added date and progress, without reading a

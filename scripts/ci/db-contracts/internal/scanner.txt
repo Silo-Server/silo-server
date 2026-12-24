@@ -16,5 +16,7 @@
 ./internal/scanner TestBooksScanEmptyFormatBesideOtherDB
 # Books on a dropped mount stay listed while the other root still answers.
 ./internal/scanner TestBooksScanOfflineRootDB
+# An ebook added while a scan of both formats walks is not taken for deleted.
+./internal/scanner TestBooksScanKeepsEbookAddedBetweenWalksDB
 # A changed file is scanned by its own format, and only by it.
 ./internal/scanner TestBooksScopedScansRouteByExtensionDB
