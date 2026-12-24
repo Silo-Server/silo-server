@@ -365,14 +365,12 @@ type itemListResponse struct {
 	OverlaySummary         *models.OverlaySummary `json:"overlay_summary,omitempty"`
 	// Availability is the series poster fraction (complete released seasons
 	// over released seasons). json:"-" because /api/v1 is frozen.
-	Availability      *catalog.Availability       `json:"-"`
-	SortMetrics       *sortMetricsResponse        `json:"sort_metrics,omitempty"`
-	ProgressUpdatedAt *string                     `json:"-"`
-	ItemSource        string                      `json:"-"`
-	UserState         *itemUserStateResponse      `json:"user_state,omitempty"`
-	WorkID            string                      `json:"work_id,omitempty"`
-	WorkTitle         string                      `json:"work_title,omitempty"`
-	WorkFormats       []catalog.WorkFormatSummary `json:"work_formats,omitempty"`
+	Availability      *catalog.Availability  `json:"-"`
+	SortMetrics       *sortMetricsResponse   `json:"sort_metrics,omitempty"`
+	ProgressUpdatedAt *string                `json:"-"`
+	ItemSource        string                 `json:"-"`
+	UserState         *itemUserStateResponse `json:"user_state,omitempty"`
+	WorkID            string                 `json:"work_id,omitempty"`
 
 	// ParentArtwork reaches the v2 card only; v1 is frozen.
 	ParentArtwork EpisodeParentArtworkView `json:"-"`

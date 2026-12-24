@@ -69,10 +69,11 @@ func (b *BookEditions) bookCards(ctx context.Context, items []*models.MediaItem,
 
 func newBookCard(editions []catalog.CardEdition, progress map[string]editionProgress) *BookCardView {
 	card := &BookCardView{}
-	var ids, playable []string
+	var all []catalog.BookEdition
+	var playable []string
 	shown := ""
 	for _, edition := range editions {
-		ids = append(ids, edition.ContentID)
+		all = append(all, catalog.BookEdition{ContentID: edition.ContentID, Type: edition.Type})
 		if edition.Playable {
 			playable = append(playable, edition.ContentID)
 		}
@@ -85,7 +86,8 @@ func newBookCard(editions []catalog.CardEdition, progress map[string]editionProg
 			card.Formats = append(card.Formats, format)
 		}
 	}
-	edition := editions[slices.Index(ids, playOf(ids, playable, shown, progress))]
+	play := playOf(all, playable, shown, progress)
+	edition := editions[slices.IndexFunc(editions, func(edition catalog.CardEdition) bool { return edition.ContentID == play })]
 	card.Format, card.DurationSeconds, card.PageCount = edition.Type, edition.DurationSeconds, edition.PageCount
 	if p, ok := progress[edition.ContentID]; ok && !p.userData.Played && p.userData.PositionSeconds > 0 && p.userData.DurationSeconds > 0 {
 		card.ProgressRatio = new(min(p.userData.PositionSeconds/p.userData.DurationSeconds, 1))

@@ -53,17 +53,17 @@ func (b *BookDetailExtension) Described(playID string) *BookEditionDetail {
 }
 
 func (b *BookDetailExtension) playEdition(among func(*BookEditionDetail) bool) *BookEditionDetail {
-	var ids []string
+	var editions []BookEdition
 	lastUse := make(map[string]time.Time)
 	for i := range b.Editions {
 		if edition := &b.Editions[i]; among(edition) {
-			ids = append(ids, edition.ContentID)
+			editions = append(editions, BookEdition{ContentID: edition.ContentID, Type: edition.Format})
 			if edition.LastUsedAt != nil {
 				lastUse[edition.ContentID] = *edition.LastUsedAt
 			}
 		}
 	}
-	return b.edition(PlayEdition(ids, b.shown, lastUse))
+	return b.edition(PlayEdition(editions, b.shown, lastUse))
 }
 
 func (b *BookDetailExtension) edition(id string) *BookEditionDetail {

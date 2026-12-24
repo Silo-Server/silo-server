@@ -300,14 +300,6 @@ func firstAuthorSQL(idExpr string) string {
 		WHERE ip.content_id = ` + idExpr + ` AND ip.kind = 7 ORDER BY ip.sort_order, ip.id LIMIT 1), '')`
 }
 
-// inBookLibrarySQL holds when the item idExpr gives is in a library that shows
-// books. A manga chapter is an ebook row too; the scanner can publish one
-// before it writes the manga_chapters link that editionsSQL excludes.
-func inBookLibrarySQL(idExpr string) string {
-	return `EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
-		WHERE mil.content_id = ` + idExpr + ` AND lower(btrim(f.type)) <> 'manga')`
-}
-
 // editionsSQL reads what the link rules need about each edition in $1.
 var editionsSQL = `
 	SELECT mi.content_id, mi.type, COALESCE(mi.title_normalized, ''), mi.created_at, COALESCE(mi.identity_chosen_at, 'epoch'),
@@ -317,7 +309,7 @@ var editionsSQL = `
 	       COALESCE((SELECT jsonb_object_agg(p.provider, p.provider_id)
 	                 FROM ` + editionIDsSQL("content_id = mi.content_id") + ` p), '{}'::jsonb),
 	       COALESCE(file.file_path, ''), COALESCE(NULLIF(file.canonical_root_path, ''), file.file_path, ''), COALESCE(file.observed_root_path, ''),
-	       ` + inBookLibrarySQL("mi.content_id") + `, COALESCE(file.missing, true),
+	       ` + catalog.InBooksLibraryWhere("mi.content_id") + `, COALESCE(file.missing, true),
 	       COALESCE(be.work_content_id, ''), COALESCE(be.link_source, ''), COALESCE(be.created_at, now())
 	FROM media_items mi
 	LEFT JOIN book_editions be ON be.edition_content_id = mi.content_id

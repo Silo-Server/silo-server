@@ -150,8 +150,15 @@ pair in `literary_work_match_decisions`.
 ## What a work shows
 
 Text, genres, dates, cover, authors and series come from one edition: the one an
-admin chose, else a matched one, else the oldest. Narrators come from every
-edition. An edition in no library is used only when all are.
+admin chose, else a matched one, else one with a cover, else an ebook, because its
+cover is upright like the other books' and an audiobook's is square, else the oldest.
+Narrators come from every edition. An edition in no library is used only when all are.
+`catalog.BestEditionOrder` is this order. Every query that picks the edition uses it.
+
+An edition can move up in it at any time: it is matched, or gets a cover. Most code
+that does this calls `EnsureWork` afterwards, which picks again. For the rest, such as an
+uploaded cover, the hourly job that groups editions looks for books that another edition
+should describe and refreshes them.
 
 - `media_items.locked_fields` of the work keeps an admin's edit of the book,
   separately from the locks of its editions.
@@ -183,16 +190,18 @@ in the Authors, Narrators and Series tabs, facets and person pages come from the
 
 ## The page of a book
 
-The page lists the editions that the viewer may see, each with its own details, files and
-progress.
+The page lists the editions that the viewer may see, audiobooks first, each with its own
+details, files, chapters and progress. One request answers all of it (`attachBook`).
 
 A book is finished when one of its editions is, also one that the viewer may not see: that
 is the person's own history. In progress, and how far, come from the editions they may see.
 
 `catalog.PlayEdition` chooses the edition that the play button opens: the one the
-profile used last, else the one the book is described by, else the first. Only
-editions with a file the viewer may play count. Every surface with a play button
-uses it, so that they all open the same edition.
+profile used last, else an audiobook before an ebook. Among several of that format it is
+the one the book is described by, else the first. So a book that nobody has opened can
+show the ebook's upright cover and still start as an audiobook. Only editions with a file
+the viewer may play count. Every surface with a play button uses it, so that they all
+open the same edition.
 
 The rows beside a book hold books: the others of its series and of its authors, and similar
 ones, which share the most genres. The page of an edition has the same rows.
@@ -352,8 +361,8 @@ other kind, since a book in both formats would be in both. Rows stored with the 
 ### Cards
 
 A book's card describes the edition that its play button opens (`catalog.PlayEdition`):
-the one the profile used last, else the one the viewer is shown the book's text from, else
-the first, among those with a file that is there (`internal/api/handlers/book_cards.go`).
+the one the profile used last, else an audiobook before an ebook, among those with a file
+that is there (`internal/api/handlers/book_cards.go`).
 Marking the book finished marks that edition. The card names the formats of
 the book and that edition's format, length or page count, and progress. Only editions the
 viewer may see count, and on a library page only those in that library. A finished book has
@@ -427,8 +436,7 @@ person's own history, so an edition counts that they can no longer see, for exam
 because its format was switched off, and unmarking clears every finished edition.
 No answer or event names a hidden one. Everything else comes from editions the
 viewer may see: whether the book is in progress, the position, and the edition that
-marking it finishes. That is the one its play button opens: the one the profile
-used last, else the one the book shows, else its first. Finishing an edition takes
+marking it finishes. That is the one its play button opens (`catalog.PlayEdition`). Finishing an edition takes
 the book it then belongs to off the watchlist.
 
 ### User stores in files
@@ -561,8 +569,8 @@ edition from a library that a delegated curator may not edit. The editions go to
 The editions from before books existed get theirs from the task Group Book
 Editions (`bookworks.Upgrade`, `link_book_editions`). It runs shortly after a
 server starts and then hourly, and only when an edition has no work, a failed
-link is due, a work waits for a refresh, or an embedding was not copied. It stops
-when its server loses the lock.
+link is due, a work waits for a refresh or should be described by another edition, or an
+embedding was not copied. It stops when its server loses the lock.
 
 - **No saved state.** What is left to do is what has no work yet. So it goes on
   where a stopped server left it, runs again after an older backup is restored,

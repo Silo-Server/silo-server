@@ -7,7 +7,7 @@ how a title with no playable file leaves the library. That includes listings
 that name no library, for an administrator too: catalog browse, search, Home
 rows, the unmatched-items list, upcoming episodes, people, collection
 members, and favorites, watchlist and not-interested pages, with either user
-store. Literary-work matching neither offers nor links an edition in no
+store. The grouping of editions into books neither offers nor links an edition in no
 library, and scheduled ebook enrichment neither counts nor claims one. Counts
 follow the same rule: collection item counts, a person's credit counts, and
 the admin dashboard totals count titles in a library, and the dashboard's file

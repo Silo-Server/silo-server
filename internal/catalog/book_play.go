@@ -109,27 +109,32 @@ func PlayableEditions(ctx context.Context, q rowQuerier, bookIDs []string, filte
 }
 
 // PlayEdition returns the edition that the play button of a book opens: the one
-// the profile used last, else the one the book shows its text and cover from,
-// else the first. editions are those the viewer may see, with a file they may
-// have, in the book's order; "" when there are none. lastUse holds the editions
-// the profile ever used.
-func PlayEdition(editions []string, shown string, lastUse map[string]time.Time) string {
+// the profile used last, else an audiobook before an ebook. Among several of
+// that format it is the one the book shows its text and cover from, else the
+// first. editions are those the viewer may see, with a file they may have, in
+// the book's order; "" when there are none. lastUse holds the editions the
+// profile ever used.
+func PlayEdition(editions []BookEdition, shown string, lastUse map[string]time.Time) string {
 	last := ""
-	for _, id := range editions {
-		if used, ok := lastUse[id]; ok && (last == "" || used.After(lastUse[last])) {
-			last = id
+	for _, edition := range editions {
+		if used, ok := lastUse[edition.ContentID]; ok && (last == "" || used.After(lastUse[last])) {
+			last = edition.ContentID
 		}
 	}
-	switch {
-	case last != "":
+	if last != "" {
 		return last
-	case slices.Contains(editions, shown):
-		return shown
-	case len(editions) > 0:
-		return editions[0]
-	default:
-		return ""
 	}
+	isAudiobook := func(edition BookEdition) bool { return edition.Type == detailTypeAudiobook }
+	if slices.ContainsFunc(editions, isAudiobook) {
+		editions = slices.DeleteFunc(slices.Clone(editions), func(edition BookEdition) bool { return !isAudiobook(edition) })
+	}
+	if slices.ContainsFunc(editions, func(edition BookEdition) bool { return edition.ContentID == shown }) {
+		return shown
+	}
+	if len(editions) > 0 {
+		return editions[0].ContentID
+	}
+	return ""
 }
 
 // editionState is what a profile did with an edition.
@@ -242,13 +247,13 @@ func (r *PlayableTargetResolver) resolveBooks(ctx context.Context, q PlayableTar
 	if err != nil {
 		return fmt.Errorf("resolving the playable editions of books: %w", err)
 	}
-	playable := make(map[string][]string, len(ids))
+	playable := make(map[string][]BookEdition, len(ids))
 	shown := make(map[string]string, len(ids))
 	var editions []BookEdition
 	var book, source string
 	var edition BookEdition
 	if _, err := pgx.ForEachRow(rows, []any{&book, &edition.ContentID, &edition.Type, &source}, func() error {
-		playable[book] = append(playable[book], edition.ContentID)
+		playable[book] = append(playable[book], edition)
 		shown[book] = source
 		editions = append(editions, edition)
 		return nil
@@ -271,7 +276,7 @@ func (r *PlayableTargetResolver) resolveBooks(ctx context.Context, q PlayableTar
 			continue
 		}
 		play := strings.TrimSpace(item.PreferredContentID)
-		if !slices.Contains(playable[id], play) {
+		if !slices.ContainsFunc(playable[id], func(edition BookEdition) bool { return edition.ContentID == play }) {
 			play = PlayEdition(playable[id], shown[id], uses)
 		}
 		result[item.Key()] = PlayableTarget{ContentID: play}

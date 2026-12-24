@@ -275,8 +275,9 @@ func lastUses(progress map[string]editionProgress) map[string]time.Time {
 // playOf is the edition that the play button of a book opens, for what describes
 // or marks the book: of the visible ones, one that is playable. A book without a
 // file has no such button, and any visible edition stands in.
-func playOf(visible, playable []string, shown string, progress map[string]editionProgress) string {
-	if having := slices.DeleteFunc(slices.Clone(visible), func(id string) bool { return !slices.Contains(playable, id) }); len(having) > 0 {
+func playOf(visible []catalog.BookEdition, playable []string, shown string, progress map[string]editionProgress) string {
+	noFile := func(edition catalog.BookEdition) bool { return !slices.Contains(playable, edition.ContentID) }
+	if having := slices.DeleteFunc(slices.Clone(visible), noFile); len(having) > 0 {
 		visible = having
 	}
 	return catalog.PlayEdition(visible, shown, lastUses(progress))
@@ -284,10 +285,10 @@ func playOf(visible, playable []string, shown string, progress map[string]editio
 
 // playEdition is playOf for the book.
 func (t *bookTarget) playEdition(progress map[string]editionProgress) bookEdition {
-	var visible []string
+	var visible []catalog.BookEdition
 	for _, edition := range t.editions {
 		if edition.visible {
-			visible = append(visible, edition.ContentID)
+			visible = append(visible, catalog.BookEdition{ContentID: edition.ContentID, Type: edition.Type})
 		}
 	}
 	play := playOf(visible, t.playable, t.shown, progress)
@@ -383,13 +384,13 @@ func (h *ItemsHandler) bookUserData(ctx context.Context, v ItemViewer, bookID st
 	if err != nil {
 		return nil
 	}
-	var seen []string
+	var seen []catalog.BookEdition
 	finished, inProgress, usedAny := false, false, false
 	for _, edition := range editions[bookID] {
 		p, used := progress[edition.ContentID]
 		finished = finished || used && p.userData.Played
 		if slices.Contains(visible[bookID], edition) {
-			seen = append(seen, edition.ContentID)
+			seen = append(seen, edition)
 			usedAny = usedAny || used
 			inProgress = inProgress || used && p.userData.IsInProgress
 		}

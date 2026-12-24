@@ -387,7 +387,7 @@ func (e *edit) linkTarget(ctx context.Context, id string) (*BookEditions, error)
 		       EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = mi.content_id)
 		       OR EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
 		                  WHERE mil.content_id = mi.content_id AND lower(btrim(f.type)) = 'manga'),
-		       `+inBookLibrarySQL("mi.content_id")+`
+		       `+catalog.InBooksLibraryWhere("mi.content_id")+`
 		FROM media_items mi WHERE mi.content_id = $1`, id).Scan(&kind, &work, &chapter, &inLibrary)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, catalog.ErrItemNotFound

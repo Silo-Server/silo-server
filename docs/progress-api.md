@@ -100,7 +100,8 @@ episode, rewatches included.
 
 `markWatched` on a partly watched item records a play. On a rewatch in progress
 (a watched movie, episode or audiobook with a resume position) it records
-another completed play and clears the position, where it used to be a no-op. A
+another completed play and clears the position, where it used to be a no-op. So does a
+mark on a book whose play button opens such an audiobook. A
 season or series mark leaves those episodes alone, as do the
 Jellyfin played endpoints. A repeated mark records nothing until playback sets
 a new position, so it is not exactly once: a retry that lands after a new
@@ -129,7 +130,7 @@ episode of a [dropped series](architecture/dropped-shows.md) ends the drop, and
 watch sync then lifts it on providers that sync drops. When a position was
 cleared, the server publishes `user_state.changed` with `change: "progress"`.
 
-An item without a resume position is a no-op 204. A season, series or ebook has
+An item without a resume position is a no-op 204. A season, series, book or ebook has
 no single resume position and fails validation at `path.media_item_id` (422). An
 unknown or hidden item is 404, and so is an audiobook: `markWatched` handles
 audiobooks, but this operation does not cover them. The operation is profile scoped and
@@ -185,6 +186,9 @@ including client-owned audiobook timelines and offline queues. Neither
 `force_overwrite` nor `updated_at` carries playback authority. Genuine manual
 watch-state edits and trusted imports use separate operations and retain their
 existing behavior.
+
+A book has no progress of its own. Name the audiobook that was played, one of the
+book's [editions](catalog-api.md#books), in `media_item_id`.
 
 A multi-part audiobook starts with `progress_persistence: "client"`, so the
 playback session records no resume position of its own. The client owns the

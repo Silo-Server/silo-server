@@ -68,4 +68,7 @@
 # The update leaves old audiobooks and ebooks without a book, lists them as new,
 # or pays for their embeddings again.
 ./internal/bookworks TestUpgradeFinishesWhereItStoppedDB
+# A book keeps the text and cover of an edition after a better one was matched or
+# got a cover.
+./internal/bookworks TestUpgradeRefreshesBooksWithABetterEditionDB
 ./internal/bookworks TestWorkFollowsItsEditionsDB

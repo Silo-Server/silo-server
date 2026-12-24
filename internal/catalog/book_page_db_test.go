@@ -95,8 +95,9 @@ type tableEdition struct {
 	genres                                        []string
 	age                                           int
 	tags                                          []string
-	// matched is what makes bookworks prefer an edition as the book's source.
-	matched bool
+	// matched is what makes bookworks prefer an edition as the book's source, and
+	// bare, without a cover, what makes it prefer another.
+	matched, bare bool
 }
 
 // add stores editions, oldest first, and links them to the book.
@@ -115,9 +116,9 @@ func (b *bookTable) add(book string, editions ...tableEdition) {
 		}
 		b.exec(`INSERT INTO media_items (content_id, type, status, title, sort_title, original_title, overview, tagline, poster_path, genres, studios,
 				original_language, content_rating_age, advisory_age, custom_tags, year, created_at)
-			VALUES ($1, $2, $3, $4 || ' title', $4 || ' sort title', $4 || ' original title', $4 || ' overview', $4 || ' tagline', 'https://img.example/' || $4 || '.jpg',
+			VALUES ($1, $2, $3, $4 || ' title', $4 || ' sort title', $4 || ' original title', $4 || ' overview', $4 || ' tagline', CASE WHEN $9 THEN '' ELSE 'https://img.example/' || $4 || '.jpg' END,
 				$5, ARRAY[$4 || ' publisher'], 'en', $6, $6, $7, 1900 + $8, now() - interval '1 day' + $8 * interval '1 minute')`,
-			id, e.kind, status, e.name, e.genres, e.age, e.tags, b.added)
+			id, e.kind, status, e.name, e.genres, e.age, e.tags, b.added, e.bare)
 		for kind, names := range map[models.PersonKind]string{models.PersonKindAuthor: e.author, models.PersonKindNarrator: e.narrator} {
 			for name := range strings.SplitSeq(names, ", ") {
 				if name == "" {
@@ -372,7 +373,7 @@ func TestShownEditionIsBookworksNextChoiceDB(t *testing.T) {
 		for j := range 2 + random.IntN(4) {
 			editions = append(editions, tableEdition{
 				name: fmt.Sprintf("edition-%d-%d", i, j), kind: []string{"audiobook", "ebook"}[random.IntN(2)],
-				library: []string{"open", "closed", ""}[random.IntN(3)], matched: random.IntN(2) == 0, age: 8,
+				library: []string{"open", "closed", ""}[random.IntN(3)], matched: random.IntN(2) == 0, bare: random.IntN(2) == 0, age: 8,
 			})
 		}
 		editions[random.IntN(len(editions))].library = "open"
@@ -518,10 +519,10 @@ func TestBookPageEditionsDB(t *testing.T) {
 	if got := plays(t, b.viewer(nil)); got != "secret" {
 		t.Errorf("an unused book plays %s without limits, want the edition it shows", got)
 	}
-	if got := plays(t, limited); got != "print" {
-		t.Errorf("an unused book plays %s, want the edition it shows to this viewer", got)
+	if got := plays(t, limited); got != "second" {
+		t.Errorf("an unused book plays %s, want the recording, though it shows the print to this viewer", got)
 	}
-	if everyone, few := opens(t, b.viewer(nil)), opens(t, limited); everyone != "secret,secret,print" || few != "print,second,print" {
+	if everyone, few := opens(t, b.viewer(nil)), opens(t, limited); everyone != "secret,secret,print" || few != "second,second,print" {
 		t.Errorf("the buttons of an unused book open %s without limits, and %s", everyone, few)
 	}
 	b.exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES
@@ -845,7 +846,7 @@ func TestBooksBesideABookDB(t *testing.T) {
 func TestPlayEdition(t *testing.T) {
 	now := time.Now()
 	for name, tc := range map[string]struct {
-		editions []string
+		editions []string // an ID that starts with "e" is an ebook's
 		shown    string
 		lastUse  map[string]time.Time
 		want     string
@@ -856,8 +857,19 @@ func TestPlayEdition(t *testing.T) {
 		"never used: the one the book shows":   {[]string{"a", "b"}, "b", nil, "b"},
 		"never used, and that one has no file": {[]string{"a", "b"}, "gone", nil, "a"},
 		"none has a file":                      {nil, "a", map[string]time.Time{"a": now}, ""},
+		"never used: listening before reading": {[]string{"e", "a"}, "e", nil, "a"},
+		"never used, and no audiobook":         {[]string{"e", "e2"}, "e2", nil, "e2"},
+		"read last":                            {[]string{"e", "a"}, "a", map[string]time.Time{"e": now}, "e"},
 	} {
-		if got := catalog.PlayEdition(tc.editions, tc.shown, tc.lastUse); got != tc.want {
+		var editions []catalog.BookEdition
+		for _, id := range tc.editions {
+			kind := "audiobook"
+			if strings.HasPrefix(id, "e") {
+				kind = "ebook"
+			}
+			editions = append(editions, catalog.BookEdition{ContentID: id, Type: kind})
+		}
+		if got := catalog.PlayEdition(editions, tc.shown, tc.lastUse); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}

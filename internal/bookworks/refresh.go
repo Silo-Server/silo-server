@@ -14,13 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// matchedEditionSQL holds when a metadata provider or an admin matched the
-// edition e. ISBN and ASIN also come from the files, so neither is a match.
-const matchedEditionSQL = `(e.status = 'matched'
-	OR EXISTS (SELECT 1 FROM media_item_provider_ids p WHERE p.content_id = e.content_id AND p.provider NOT IN ('isbn', 'asin'))
-	OR EXISTS (SELECT 1 FROM audiobook_enrichment_state a WHERE a.content_id = e.content_id AND a.outcome = 'success')
-	OR EXISTS (SELECT 1 FROM ebook_enrichment_state b WHERE b.content_id = e.content_id AND b.outcome = 'success'))`
-
 // The field locks of metadata.MetadataField a work can carry. That package
 // imports the scanner, whose tests import this one, so the values are repeated
 // here, as the scanner and the catalog repeat theirs.
@@ -101,22 +94,18 @@ var refreshWorkSQL = func() string {
 // refreshWork sets a work's own fields from its editions: text, cover, authors
 // and series from the source edition, and narrators from all of them.
 //
-// The source is the edition an admin chose, else a matched one before an
-// unmatched one, else the oldest. An edition in no library is used only when
-// every one is.
+// The source is the first edition in catalog.BestEditionOrder.
 func (s *Service) refreshWork(ctx context.Context, tx pgx.Tx, workID string) error {
 	var sourceID, seriesTable string
 	var locks []int
 	err := tx.QueryRow(ctx, `
-		SELECT e.content_id, CASE e.type WHEN 'audiobook' THEN 'audiobook_series' ELSE 'ebook_series' END, w.locked_fields
+		SELECT edition.content_id, CASE edition.type WHEN 'audiobook' THEN 'audiobook_series' ELSE 'ebook_series' END, w.locked_fields
 		FROM book_editions be
-		JOIN media_items e ON e.content_id = be.edition_content_id
+		JOIN media_items edition ON edition.content_id = be.edition_content_id
 		JOIN media_items w ON w.content_id = be.work_content_id
 		LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
 		WHERE be.work_content_id = $1
-		ORDER BY `+inBookLibrarySQL("e.content_id")+` DESC,
-		         (e.content_id = bw.chosen_edition_id) IS TRUE DESC,
-		         `+matchedEditionSQL+` DESC, e.created_at, e.content_id
+		ORDER BY `+catalog.BestEditionOrder+`
 		LIMIT 1`, workID).Scan(&sourceID, &seriesTable, &locks)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errBooksChanged
@@ -197,7 +186,7 @@ func (s *Service) refreshPeople(ctx context.Context, tx pgx.Tx, workID, sourceID
 		FROM book_editions be
 		JOIN item_people ip ON ip.content_id = be.edition_content_id
 		WHERE be.work_content_id = $1
-		  AND (ip.content_id = $2 OR (ip.kind = $4 AND `+inBookLibrarySQL("ip.content_id")+`))
+		  AND (ip.content_id = $2 OR (ip.kind = $4 AND `+catalog.InBooksLibraryWhere("ip.content_id")+`))
 		  AND ip.kind IN ($3, $4)
 		GROUP BY ip.person_id, ip.kind
 		ORDER BY ip.kind, bool_or(ip.content_id = $2) DESC, MIN(ip.sort_order), ip.person_id`,

@@ -278,8 +278,11 @@ func TestWatchedBatchTakesBooksDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := f.store.SetProgressAt(t.Context(), f.profile, f.audiobook, 60, 6000, false, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	batch([]string{f.book, f.movie}, nil)
-	f.wantFinished("after a batch", f.audiobook)
+	f.wantFinished("after a batch with the recording used last", f.audiobook)
 	f.mark(f.ebook, true)
 	batch([]string{f.movie}, []string{f.book})
 	f.wantFinished("after a batch cleared the book")
@@ -292,12 +295,12 @@ func TestWatchedBatchTakesBooksDB(t *testing.T) {
 		t.Fatalf("a batch with a book out of reach = %v, want 404", err)
 	}
 
-	// No edition has a file left, and an ebook cannot be marked without one, so nothing
-	// is written.
+	// Only the ebook is left in reach, without a file. It cannot be marked like that, so
+	// nothing is written.
 	batch(nil, []string{f.book, f.movie})
 	f.exec(`DELETE FROM ebook_reader_progress WHERE user_id = $1`, f.user)
-	f.exec(`UPDATE book_works SET source_edition_id = $1 WHERE work_content_id = $2`, f.ebook, f.book)
-	f.exec(`DELETE FROM media_files WHERE content_id = ANY($1)`, []string{f.audiobook, f.ebook})
+	f.exec(`DELETE FROM media_item_libraries WHERE content_id = $1`, f.audiobook)
+	f.exec(`DELETE FROM media_files WHERE content_id = $1`, f.ebook)
 	if err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, []string{f.movie, f.book}, nil, f.viewer); err == nil {
 		t.Fatal("a batch marked an ebook without a file")
 	}

@@ -1974,12 +1974,12 @@ over 100 rather than clamping; the episode, season, version, and manga-file list
 envelopes, `getSeriesSeason` answers the season itself, and `getCatalogItem` leaves
 `original_language` and `status` empty because the detail service does not load them.
 
-**Section catalog-items (Phase 4), stage B.** Nine more profile-scoped operations under the
+**Section catalog-items (Phase 4), stage B.** Eight more profile-scoped operations under the
 `catalog` tag complete the section: `listSeasonEpisodes`, the capability documents
 `getTrailersCapability` (`/capabilities/trailers`) and `getMetadataAICapability`
 (`/capabilities/metadata-ai`), the actions `refreshCatalogItemTrailers` and
-`translateCatalogItemDescription`, `listPeople`, `getPerson`, `refreshPerson`, and
-`getLiteraryWork`. These operations call the seams in
+`translateCatalogItemDescription`, `listPeople`, `getPerson`, and `refreshPerson`. These
+operations call the seams in
 `internal/api/handlers/catalog_actions_service.go`; `handlers.APIError` carries `RetryAfter` so
 v2 renders the per-user limiter's hint. Deliberate differences from v1, each reviewed in
 the migration ledger: the two probes are typed `Capability` documents (`revision`, `state`, named

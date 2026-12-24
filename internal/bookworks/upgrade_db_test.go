@@ -12,6 +12,15 @@ import (
 	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
 )
 
+// lonelyShelf is a shelf for a test that runs the whole job. The job also refreshes
+// the books of other tests, which would change halfway, so this one does not run
+// beside them.
+func lonelyShelf(t *testing.T) *shelf {
+	t.Helper()
+	skipWithoutDatabase(t)
+	return openShelf(t)
+}
+
 // stoppingSearch stands for the search index. It runs after each batch, so it
 // can stop the server between two of them.
 type stoppingSearch struct{ stop context.CancelFunc }
@@ -25,7 +34,7 @@ func (s stoppingSearch) SyncOutbox(context.Context, catalog.SearchIndexProgressR
 // finishes it. The books are as old as their editions, so they do not fill
 // Recently Added, and nothing is embedded and paid for again.
 func TestUpgradeFinishesWhereItStoppedDB(t *testing.T) {
-	s := newShelf(t)
+	s := lonelyShelf(t)
 	s.service.batch = 2
 	road := s.add(book{title: "The Long Road", author: "Ada Marsh", narrator: "Nell Reed"})
 	roadEbook := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh"})
@@ -103,5 +112,51 @@ func TestUpgradeFinishesWhereItStoppedDB(t *testing.T) {
 	s.exec(`DELETE FROM media_item_embeddings WHERE media_item_id = $1`, s.workOf(harbor))
 	if needed, err := (&Upgrade{Books: s.service, Library: s.library}).Needed(t.Context()); err != nil || !needed {
 		t.Fatalf("needed = %v, %v with an embedding that was not copied", needed, err)
+	}
+}
+
+// The edition a book is described by can change without a scan: here it is matched,
+// gets a cover, is chosen or leaves its library. The job finds the book and
+// refreshes it, and then has nothing left to do.
+func TestUpgradeRefreshesBooksWithABetterEditionDB(t *testing.T) {
+	s := lonelyShelf(t)
+	audiobook := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	ebook := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh"})
+	later := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh"})
+	for id, name := range map[string]string{audiobook: "audiobook", ebook: "ebook", later: "later ebook"} {
+		s.exec(`UPDATE media_items SET overview = $2 WHERE content_id = $1`, id, name)
+	}
+	s.ensure(audiobook)
+	s.ensure(ebook)
+	workID := s.ensure(later)
+	upgrade := &Upgrade{Books: s.service, Library: s.library}
+	for _, step := range []struct{ change, id, want string }{
+		{`SELECT 1 FROM media_items WHERE content_id = $1`, audiobook, "ebook"},
+		{`UPDATE media_items SET poster_path = 'local/a.webp' WHERE content_id = $1`, audiobook, "audiobook"},
+		{`UPDATE media_items SET poster_path = 'local/b.webp' WHERE content_id = $1`, later, "later ebook"},
+		{`UPDATE media_items SET poster_path = 'local/c.webp' WHERE content_id = $1`, ebook, "ebook"},
+		{`UPDATE media_items SET status = 'matched' WHERE content_id = $1`, audiobook, "audiobook"},
+		{`UPDATE book_works SET chosen_edition_id = $1 WHERE work_content_id = (SELECT work_content_id FROM book_editions WHERE edition_content_id = $1)`, later, "later ebook"},
+		{`DELETE FROM media_item_libraries WHERE content_id = $1`, later, "audiobook"},
+	} {
+		s.exec(step.change, step.id)
+		if step.want != s.strings(`SELECT overview FROM media_items WHERE content_id = $1`, workID)[0] {
+			if needed, err := upgrade.Needed(t.Context()); err != nil || !needed {
+				t.Fatalf("needed = %v, %v before the %s describes the book", needed, err, step.want)
+			}
+		}
+		if _, err := upgrade.Run(t.Context(), false, func(int, int) {}); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.strings(`SELECT overview FROM media_items WHERE content_id = $1`, workID); !slices.Equal(got, []string{step.want}) {
+			t.Fatalf("after %q on %s the book is described by the %s, want the %s", step.change, step.id, got, step.want)
+		}
+		outdated, err := s.service.outdatedSources(t.Context(), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.IndexFunc(outdated, func(id string) bool { return id == audiobook || id == ebook || id == later }); i >= 0 {
+			t.Fatalf("%s should still describe its book after the job", outdated[i])
+		}
 	}
 }

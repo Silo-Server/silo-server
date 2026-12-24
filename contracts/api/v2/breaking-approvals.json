@@ -48,6 +48,55 @@
       "fingerprint": "403b37bf4b305789563fb54e426fd2738e56e7b77e0eab57d6e2973d546966ef",
       "reason": "A library of books holds audiobooks and ebooks, before the 1.0 lock. listBookGroups answers the same document at /catalog/book-groups, and the web app calls it there. getCatalogSearchCapabilities.books tells a client which one the server has.",
       "approved_in": "#0"
+    },
+    {
+      "operation_id": "getCatalogItem",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "268e031da9f6ecb30e9f2fba6c47f0da9fe58ef36315602a3d72595f4d93dcd3",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. Every recording is an edition of its book, which getCatalogItem lists in book.editions, so an audiobook has no other narrations. The app updates ship with this server.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "getAdminUserProfileCatalogItem",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "367ab7e682ceceb019cf016c5549ca3e63cb22ef349a2b06f144d2ee948eb3a0",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. Every recording is an edition of its book, which getCatalogItem lists in book.editions, so an audiobook has no other narrations. The app updates ship with this server.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "updateAdminItemMetadata",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "02f5282ed15109d695a43e9ac25d544a752d8c6027880c91613f008028a840ef",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. Every recording is an edition of its book, which getCatalogItem lists in book.editions, so an audiobook has no other narrations. The app updates ship with this server.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "listCatalogItems",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "b9ad082c4d2ebc4009b9c7c1938ba5a3901bfea61e646e26eba4b898253cea5a",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. Every list shows a book once, so there is nothing left for group=work to collapse. No first-party client sends it.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "queryCatalogItems",
+      "change_id": "request-property-removed",
+      "fingerprint": "691db0a13fab111784b6800ad4be94bffe9e01a90f36c1ecdce2d4af7cb3299c",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. Every list shows a book once, so there is nothing left for group=work to collapse. No first-party client sends it.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "listAdminUserProfileCatalogItems",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "75099c60223a0988a7e899a79f3021c13aa3dc968221c822fc8fccf8ae611e48",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. Every list shows a book once, so there is nothing left for group=work to collapse. No first-party client sends it.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "queryAdminUserProfileCatalogItems",
+      "change_id": "request-property-removed",
+      "fingerprint": "144dac20954d467715f10c9b9b0285a67dbb28d6e1a5f5968de23810b1ec8273",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. Every list shows a book once, so there is nothing left for group=work to collapse. No first-party client sends it.",
+      "approved_in": "#0"
     }
   ]
 }

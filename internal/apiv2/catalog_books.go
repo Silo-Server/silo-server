@@ -14,7 +14,7 @@ import (
 // CatalogItemBook is what a book's card says about its editions.
 type CatalogItemBook struct {
 	Formats         []string `json:"formats" enum:"audiobook,ebook" doc:"The formats of the editions the viewer may see, audiobook first" example:"[\"audiobook\",\"ebook\"]"`
-	Format          string   `json:"format" enum:"audiobook,ebook" doc:"Format of the edition that play_content_id names: the one the profile used last, else the one the book's text is from. The members below describe it" example:"audiobook"`
+	Format          string   `json:"format" enum:"audiobook,ebook" doc:"Format of the edition that play_content_id names: the one the profile used last, else an audiobook before an ebook. The members below describe it" example:"audiobook"`
 	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"An audiobook's length. Absent when unknown" example:"37440"`
 	PageCount       int      `json:"page_count,omitempty" doc:"An ebook's pages. Absent when unknown" example:"307"`
 	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into that edition. Absent unless it is part way, and on a book finished in any edition" example:"0.42"`
