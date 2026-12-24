@@ -30,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/lang"
@@ -2544,7 +2545,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
 		cancelSpeculative()
-		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
+		return playback.DecisionResponseV3{}, playbackAttemptStoreOperationError(lookupErr, "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
 	timings.recordParallel("direct_state", directTook)
@@ -2702,7 +2703,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		},
 		func(p startPassV3) bool { return p.storeErr })
 	if pass.storeErr {
-		return playback.DecisionResponseV3{}, playbackStoreOperationError()
+		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("Playback state is temporarily unavailable")
 	}
 	req, effectiveFile, audioIndex, planning := pass.req, pass.file, pass.audioIndex, pass.planning
 	learnedLimit, unlimitedReq, unlimitedFile, unlimitedAudioIndex := pass.learnedLimit, pass.unlimitedReq, pass.unlimitedFile, pass.unlimitedAudioIndex
@@ -2946,14 +2947,16 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		r = r.WithContext(preparation)
 	}
 	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
+	// discard is an abort without history or a provider notice.
+	discard := func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
+		defer cancel()
+		h.discardRefusedStartSessionV3(cleanup, session.ID)
+	}
 	if intent.partyRevision != 0 || playback.IsSurroundBitstreamConversionV3(result.Plan) {
 		// Neither a failed preparation nor a refused surround conversion has
-		// actually played. Abort without history or a provider notice.
-		abort = func() {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
-			defer cancel()
-			h.discardRefusedStartSessionV3(cleanup, session.ID)
-		}
+		// actually played.
+		abort = discard
 	}
 	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionKeepsMultipartProgressV3(effectiveFile, req.ClientFeatures) {
 		if err := h.sessionMgr.SetProgressPersistenceDisabled(session.ID, true); err != nil {
@@ -3051,9 +3054,14 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	r = request
 	if saveErr != nil {
+		// Read before the cleanup below, which can outlast the deadline.
+		reservationExpired := !deadline.IsZero() && !time.Now().Before(deadline)
 		transport.rollback()
-		abort()
-		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) {
+		// No client got this plan, so nothing played. The client may send the
+		// start again, and each try would add a history entry.
+		discard()
+		// A database connect timeout is a DeadlineExceeded too, with time left.
+		if reservationExpired && errors.Is(saveErr, context.DeadlineExceeded) {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
 		}
 		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
@@ -3104,17 +3112,25 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 // because a concurrent duplicate saved it first: the duplicate's decision when
 // it is the same request on a live session, otherwise the matching error.
 func (h *PlaybackHandler) replayDuplicateStartV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, saveErr error) (playback.DecisionResponseV3, *transportErrorV3) {
-	persistFailed := &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", cause: saveErr}
+	// A transient failure must not be stored as this attempt's decision: every
+	// retry would replay it after the database is back.
+	failed := func(err error) *transportErrorV3 {
+		transient := pgfault.Transient(err)
+		return &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", retryable: transient, dependencyUnavailable: transient, cause: err}
+	}
 	reused := errors.Is(saveErr, playback.ErrIdempotencyKeyReusedV3)
 	if !reused && !errors.Is(saveErr, playback.ErrPlaybackAttemptExistsV3) {
-		return playback.DecisionResponseV3{}, persistFailed
+		return playback.DecisionResponseV3{}, failed(saveErr)
 	}
 	existing, lookupErr := h.PlanStoreV3.GetAttemptByPlaybackAttemptID(ctx, req.PlaybackAttemptID)
+	if pgfault.Transient(lookupErr) {
+		return playback.DecisionResponseV3{}, failed(lookupErr)
+	}
 	if lookupErr != nil || existing.UserID != userID || existing.ProfileID != profileID || existing.RequestedMediaFileID != req.FileID || !requestDigests.matches(existing.RequestDigest) {
 		if reused {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt ID was reused with different input."}
 		}
-		return playback.DecisionResponseV3{}, persistFailed
+		return playback.DecisionResponseV3{}, failed(saveErr)
 	}
 	if err := requireAttemptAPISurfaceV3(existing, req.ClientFeatures); err != nil {
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt belongs to a different API surface."}
@@ -8784,7 +8800,8 @@ func sessionStartErrorV3(err error) *transportErrorV3 {
 	case errors.Is(err, playback.ErrPlaybackNotAllowed):
 		return &transportErrorV3{reason: "policy_denied", message: "Playback is denied by server policy."}
 	default:
-		return &transportErrorV3{reason: "internal_error", message: "Failed to start the playback session.", cause: err}
+		transient := pgfault.Transient(err)
+		return &transportErrorV3{reason: "internal_error", message: "Failed to start the playback session.", retryable: transient, dependencyUnavailable: transient, cause: err}
 	}
 }
 
@@ -9402,15 +9419,6 @@ func sanitizeDiagnosticsV3(values map[string]string) map[string]string {
 		result[key] = value
 	}
 	return result
-}
-
-func containsStringFoldV3(values []string, wanted string) bool {
-	for _, value := range values {
-		if strings.EqualFold(value, wanted) {
-			return true
-		}
-	}
-	return false
 }
 
 // containsStringExactV3 compares attempt keys byte-for-byte: they are

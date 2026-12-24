@@ -94,7 +94,7 @@ func registerAdminJobArtifactDownload(reg *Registry) {
 		"503": {Description: "Artifact storage unavailable"},
 	}
 	RegisterRaw(reg, RawOperation{
-		Operation: Operation{Operation: operation, Class: ClassPublic, ServiceBacked: true},
+		Operation: Operation{Operation: operation, Class: ClassPublic, ServiceBacked: true, Untimed: true},
 		Protocol:  "job-artifact",
 		Reason:    "Artifact bytes must not pass through JSON encoding, and the signed capability replaces the presigned storage URL a session-gated route could not provide.",
 	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

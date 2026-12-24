@@ -37076,6 +37076,36 @@
       "value": "vykdoma"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Internetinių žymų paieška išjungta. Norėdami ją įjungti, pakeiskite nustatymą „Žymų šaltinis“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Nė vienam žymų teikėjui neįjungtas žymų gavimas. Tai pakeisti galite skiltyje „Žymų teikėjai“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Nustatymui „Išsaugoti internetines žymas“ nepasirinkta parinktis „Išsaugoti bibliotekoje“. Žymos vis tiek gaunamos, kai jų reikia."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Internetinių žymų paieška pristabdyta, kol užbaigsite sąranką adresu /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "praleista"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -88809,16 +88839,64 @@
       "value": "Bendrieji"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Išsaugo teikėjų pateiktus filmų ir serialų pavadinimus visomis kalbomis, kad profiliai juos matytų ir galėtų jų ieškoti savo kalba. Kas 1000 elementų užima apie 4 MB duomenų bazės vietos. Esami elementai atnaujinami per kitą atnaujinimą."
+      "value": "Visos kalbos"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Išsaugoti pavadinimus visomis kalbomis"
+      "value": "Kiekvienam 1 000 elementų užima apie 10 MB duomenų bazės vietos."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Išsaugo teikėjų pateiktus pavadinimus ir aprašymus jūsų pasirinktomis kalbomis, kad profiliai galėtų juos matyti ir ieškoti kūrinių pagal pavadinimą savo kalba. DI vertimas tik užpildo trūkstamus aprašymus. Esami elementai atnaujinami per kitą jų atnaujinimą."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Pavadinimai ir aprašymai kitomis kalbomis"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Kiekviena kalba užima apie 0,5 MB duomenų bazės vietos kiekvienam 1 000 elementų."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Pasirinkite bent vieną kalbą. Kol to nepadarysite, nustatymas liks išjungtas."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Išsaugomos kalbos"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Pasirinkite kalbas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Išjungta"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Pasirinktos kalbos"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -108117,6 +108195,12 @@
     {
       "type": 0,
       "value": "Vykdymo istorija"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Išsami informacija"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -170092,6 +170176,12 @@
     {
       "type": 0,
       "value": "Sukonfigūruokite privačią S3 avatarų saugyklą, kad būtų galima įkelti profilių avatarus."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Naudoti inicialus"
     }
   ],
   "web.profiles.excludedTags.hint": [

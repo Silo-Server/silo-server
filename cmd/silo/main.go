@@ -381,7 +381,7 @@ func registerClientIPConfigReload(watcher configChangeSource, resolver *clientip
 // a variable that only restates its own topology. Every process builds its
 // registry here, so the derivation belongs in this function rather than at the
 // call sites. It never falls back to LocalStore on a failed ping:
-// cache.NewRedisClient builds a lazy client that never dials, and a Redis
+// the Redis client is built lazily and never dials, and a Redis
 // restart mid-deploy must not strand a publisher local-only for the life of the
 // process.
 func newStreamTelemetryRegistry(ctx context.Context, nodeID string, redisClient *redis.Client) *streamtelemetry.Registry {
@@ -2509,7 +2509,7 @@ func main() {
 		metadataService.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(deps.DB))
 		applyMetadataLanguages := func(_, current *config.Config) {
 			metadataService.SetFallbackLanguage(current.Metadata.FallbackLanguage)
-			metadataService.SetLocalizedTitles(current.Metadata.LocalizedTitles)
+			metadataService.SetSavedLanguages(current.Metadata.SavedLanguages)
 		}
 		configWatcher.OnChange(applyMetadataLanguages)
 		// After registering, so a change saved during startup isn't missed.
@@ -2730,6 +2730,9 @@ func main() {
 			}
 			if itemRepo != nil {
 				itemRefreshExecutor.SetItemStatusReader(itemRepo)
+			}
+			if seriesQueueRepo != nil {
+				itemRefreshExecutor.SetSeriesRootWaker(seriesQueueRepo)
 			}
 			if audiobookEnricher != nil {
 				itemRefreshExecutor.SetAudiobookEnricher(audiobookEnricher)

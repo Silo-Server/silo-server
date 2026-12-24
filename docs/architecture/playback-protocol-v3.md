@@ -191,8 +191,8 @@ Body: `StartRequestV3`
 | `409` | `idempotency_conflict` | This `playback_attempt_id` was already used for a *different* request, or a retried start adds `subrip_sidecar_v1` to an attempt negotiated without it |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
 | `422` | `validation_failed` | Failed validation (the `detail` is the validator's own text), a body that does not declare the finalized v3 shape (`protocol_version: 3` plus both capability evidence markers), missing `X-Profile-Id`, or `profile_id` disagreeing with the header |
-| `500` | `internal_error` | Session store failure |
-| `503` | `dependency_unavailable` | The connection reading the start needs could not be loaded |
+| `500` | `internal_error` | An unexpected failure. A failed read of the file, the saved audio preference or the saved position also answers this, even when it is temporary |
+| `503` | `dependency_unavailable` | The stored bandwidth reading for the device's connection could not be loaded, or the database was temporarily unavailable while looking up the attempt, reserving the stream, or saving the decision. `Retry-After` says when to send the same body again |
 
 A file the profile is not allowed to see is `404`, not `403` — parental and
 library restrictions do not confirm that a hidden item exists.
@@ -273,8 +273,8 @@ body cap: 256 KiB. Body: `ReplanRequestV3`
 | `410` | `playback_session_ended` | An administrator ended the session (`reason: "admin"`), the server ended it after 30 minutes without playback progress (`reason: "no_progress"`), or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` (no `reason`) ([Playback API](../playback-api.md#progress-and-stop)) |
 | `410` | `playback_session_paused_timeout` | The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation, or no `X-Profile-Id` |
-| `500` | `internal_error` | Store outage |
-| `503` | `dependency_unavailable` | The request was cancelled while it waited for a replan slot (each API process runs at most 8 replans at once, half the plan store's connection pool when that is less than 8, and queues the rest), or the server began shutting down before it could publish the replacement transport, which ends the session |
+| `500` | `internal_error` | Store outage (other than the temporary stream-limit and stream-reservation failures under `503`) |
+| `503` | `dependency_unavailable` | The request was cancelled while it waited for a replan slot (each API process runs at most 8 replans at once, half the plan store's connection pool when that is less than 8, and queues the rest), or the server began shutting down before it could publish the replacement transport, which ends the session. Also returned when the database is temporarily unavailable while the replan's stream limit is checked or its stream is reserved; nothing is stored, the old stream keeps playing, and `Retry-After` says when to send the same request again |
 
 Checks run in this order: auth, viewer access and the `X-Profile-Id` header,
 body decode and validation, concurrency slot, session lock, attempt lookup,
@@ -293,7 +293,7 @@ its response verbatim. Only a lease the original left behind without finishing,
 for example when its server stopped mid-replan, answers `409 conflict` until it
 expires. This is what makes a client's retry-on-timeout safe.
 
-A store outage during replan is `500`, never `404`. Clients tear playback down on session-not-found, so a transient
+A store outage during replan is `500` or `503`, never `404`. Clients tear playback down on session-not-found, so a transient
 store failure must read as retryable rather than as the session having vanished.
 
 ### 2.4 `POST /playback/route-events`
