@@ -94,6 +94,10 @@
 # superseded walk reads the profile's completed rows.
 ./internal/catalog TestSupersededCutoffIgnoresInProgressMoviesPostgres
 
+# Filter panel of an episode view: the lists read each show once, not every
+# episode, and name only shows with an episode the viewer can see.
+./internal/catalog TestEpisodeFilterListsReadShowsDB
+
 # Server smart collection collages: built from the first matches each viewer
 # can access, ready once the collection is saved, and served by list reads
 # with one statement.

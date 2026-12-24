@@ -2,7 +2,10 @@ package catalog
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 )
 
 // episodeSortTitleSQL is an episode's sort title, read from episodes e: its own
@@ -217,6 +220,60 @@ func episodeCatalogBaseRelationForLibraries(
 		strings.Join(append(episode, series...), "\n\tAND "),
 	)
 	return relation, args, true
+}
+
+// episodeShowValuesSource is filterWhereClauseForSource for a list of the
+// distinct values of a column that episodeCatalogSelectBody copies from the
+// parent series. It selects each series with an episode in scope once, not
+// once per episode. ok is false for filters filterWhereClauseForSource must
+// handle: those that match nothing, and any that test more than the viewer's
+// libraries and maturity limits. Such a filter can pick a few episodes, and
+// finding those first is then the cheaper way.
+func episodeShowValuesSource(filters BrowseFilters) (fromClause, whereClause string, args []any, ok bool) {
+	allowed := filters.LibraryIDs
+	if filters.LibraryID > 0 && allowed == nil {
+		allowed, filters.LibraryID = []int{filters.LibraryID}, 0
+	}
+	rest := filters
+	rest.Type, rest.LibraryIDs, rest.DisabledLibraryIDs, rest.MaturityLimits = "", nil, nil, access.MaturityLimits{}
+	if filters.Type != browseTypeEpisode || (allowed != nil && len(allowed) == 0) || !reflect.ValueOf(rest).IsZero() {
+		return "", "", nil, false
+	}
+
+	// The subselects hide the library IDs from the planner. For one its
+	// statistics don't hold yet, such as a library just scanned, it expects a
+	// single row and picks a plan that reads the whole library for each series.
+	const libraryIDs = "ARRAY(SELECT unnest($%d::int[]))"
+	argIdx := 1
+	libraries := "ARRAY(SELECT id FROM media_folders)"
+	if allowed != nil {
+		libraries = fmt.Sprintf(libraryIDs, argIdx)
+		args = append(args, allowed)
+		argIdx++
+	}
+	inScope := "ece.series_id = mi.episode_series_id AND ece.media_folder_id = ANY(" + libraries + ")"
+	if len(filters.DisabledLibraryIDs) > 0 {
+		inScope += " AND NOT EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = ece.episode_id AND el.media_folder_id = ANY(" + fmt.Sprintf(libraryIDs, argIdx) + "))"
+		args = append(args, filters.DisabledLibraryIDs)
+		argIdx++
+	}
+
+	// The first OFFSET 0 applies the library checks of the series before the
+	// lookup of its episodes, which reads every episode of a series in a
+	// disabled library.
+	series := []string{"TRUE"}
+	appendEpisodeParentLibraryAccess("si.content_id", AccessFilter{AllowedLibraryIDs: allowed, DisabledLibraryIDs: filters.DisabledLibraryIDs}, &series, &args, &argIdx)
+	fromClause = "(SELECT * FROM " + fmt.Sprintf(episodeCatalogShowRelation, strings.Join(series, " AND ")) + " OFFSET 0) mi"
+
+	// episode_catalog_entries holds a row for each library of each episode, and
+	// its (media_folder_id, series_id) index finds a series' first one. Testing
+	// the series' episodes against episode_libraries instead reads all of them
+	// when the library has none. The second OFFSET 0 keeps this a lookup per
+	// series, not a join that reads every episode.
+	conditions := []string{"EXISTS (SELECT 1 FROM episode_catalog_entries ece WHERE " + inScope + " OFFSET 0)"}
+	applyEpisodeRelationAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
+	whereClause = "WHERE " + strings.Join(conditions, " AND ")
+	return fromClause, whereClause, args, true
 }
 
 func catalogLibraryContentExprForScope(scope, alias string) string {
