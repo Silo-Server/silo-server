@@ -18,12 +18,15 @@ const (
 	// plan instead of planning again for each call's values. Use it only for
 	// a statement whose generic plan suits every value it is called with.
 	GenericPlan = "SET LOCAL plan_cache_mode = force_generic_plan"
-	// FreeRandomReads makes reading rows in index order cost no more than
-	// reading them in the order they are stored. A page read in index order is
-	// then never planned as reading and sorting everything after it.
+	// CustomPlan plans the statement again for each call, for its values and the
+	// tables' present sizes. Use it where a plan kept from earlier calls can
+	// suit those calls and fail a later one.
+	CustomPlan = "SET LOCAL plan_cache_mode = force_custom_plan"
+	// FreeRandomReads prices reading rows in index order no higher than reading
+	// them as they are stored. Use it where a short read in index order can
+	// otherwise be planned as reading and sorting everything after it.
 	FreeRandomReads = "SET LOCAL random_page_cost = 0"
-	// NoSeqScan makes the planner use an index wherever one can serve, so a plan
-	// made while a table was empty still suits it once it fills.
+	// NoSeqScan makes the planner use an index wherever one can serve.
 	NoSeqScan = "SET LOCAL enable_seqscan = off"
 )
 

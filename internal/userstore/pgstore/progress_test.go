@@ -338,11 +338,7 @@ func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 		CREATE TEMP TABLE user_watch_history (LIKE public.user_watch_history INCLUDING ALL);
 		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
-		-- p3's plays are all older than the other profiles'.
-		INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds)
-			SELECT p || '-' || n, 1, 'p' || p, 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - (p * 5000 + n) * interval '1 hour', 60
-			FROM generate_series(0, 3) p, generate_series(1, 5000) n;
-		ANALYZE user_watch_history; ANALYZE user_history_hidden_items`); err != nil {
+		SET plan_cache_mode = force_generic_plan`); err != nil {
 		t.Fatal(err)
 	}
 	rowsRead := func() (rows int64) {
@@ -358,29 +354,34 @@ func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 	}
 	store := newStore(pool, 1)
 	const limit = 200
-	for _, hidden := range []int{0, 1000} {
-		// The statistics keep saying no item is hidden.
-		if _, err := pool.Exec(t.Context(), `INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, removed_before)
-			SELECT 1, 'p3', 'movie-' || n, '-infinity' FROM generate_series(1, $1::int) n`, hidden); err != nil {
+	// p3's 5,000 plays are older than the other profiles', all in date order.
+	const addPlays = `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds)
+		SELECT p || '-' || n, 1, 'p' || p, 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - (p * 5000 + n) * interval '1 hour', 60
+		FROM generate_series(0, 3) p, generate_series(1, 5000) n WHERE (p = 3 AND n > 4940) = %t ORDER BY p DESC, n DESC;`
+	const analyze = `ANALYZE user_watch_history; ANALYZE user_history_hidden_items;`
+	for _, step := range []struct{ name, sql string }{
+		{"first plays", fmt.Sprintf(addPlays, true) + analyze},
+		{"many more plays", fmt.Sprintf(addPlays, false)},
+		{"statistics catch up", analyze},
+		{"items hidden", `INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, removed_before)
+			SELECT 1, 'p3', 'movie-' || n, '-infinity' FROM generate_series(1, 1000) n`},
+		{"mostly p3's plays, stored in no order", `CREATE TEMP TABLE plays AS TABLE user_watch_history;
+			TRUNCATE user_watch_history, user_history_hidden_items;
+			INSERT INTO user_watch_history SELECT * FROM plays WHERE profile_id = 'p3' OR substr(id, 3)::int <= 300 ORDER BY md5(id);` + analyze},
+	} {
+		if _, err := pool.Exec(t.Context(), step.sql); err != nil {
 			t.Fatal(err)
 		}
-		// A connection plans for the profile at first and may then keep a plan
-		// for any profile, here one made while no item was hidden.
-		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
-			if _, err := pool.Exec(t.Context(), `SET plan_cache_mode = `+mode); err != nil {
-				t.Fatal(err)
+		// The first page, one half-way and the last, which has 40 plays.
+		for _, after := range []*userstore.HistoryKey{nil, {WatchedAt: "2024-01-02T20:00:00Z"}, {WatchedAt: "2023-09-22T08:00:00Z"}} {
+			before := rowsRead()
+			if page, err := store.ListHistoryPage(t.Context(), "p3", after, limit); err != nil || len(page) < 40 {
+				t.Fatalf("%s: page after %v = %d plays, err %v", step.name, after, len(page), err)
 			}
-			// The first page, one half-way and the last, which has 40 plays.
-			for _, after := range []*userstore.HistoryKey{nil, {WatchedAt: "2024-01-02T20:00:00Z"}, {WatchedAt: "2023-09-22T08:00:00Z"}} {
-				before := rowsRead()
-				if page, err := store.ListHistoryPage(t.Context(), "p3", after, limit); err != nil || len(page) < 40 {
-					t.Fatalf("page after %v = %d plays, err %v", after, len(page), err)
-				}
-				// Each play once to find where the page ends and once to read it,
-				// with its hidden item each time.
-				if rows := rowsRead() - before; rows < 40 || rows > 5*limit {
-					t.Errorf("%s, %d hidden: page after %v read %d rows, want 40 to %d", mode, hidden, after, rows, 5*limit)
-				}
+			// Each play once to find where the page ends and once to read it,
+			// with its hidden item each time.
+			if rows := rowsRead() - before; rows < 40 || rows > 5*limit {
+				t.Errorf("%s: page after %v read %d rows, want 40 to %d", step.name, after, rows, 5*limit)
 			}
 		}
 	}
