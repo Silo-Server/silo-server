@@ -89,7 +89,7 @@ func (s *Service) EnsureWork(ctx context.Context, editionContentID string) (stri
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
-		case <-time.After(pause/2 + rand.N(pause)):
+		case <-time.After(pause/2 + rand.N(pause)): //nolint:gosec // G404: retry jitter needs no secrecy
 		}
 	}
 }

@@ -219,7 +219,7 @@ func readCandidates(ctx context.Context, tx pgx.Tx, e *edition) (ids []string, c
 			title = &e.titleNormalized
 		}
 	}
-	rows, err := tx.Query(ctx, candidatesSQL, e.id, workKeys, workValues, editionKeys, editionValues, seriesName, seriesIndex, title)
+	rows, err := tx.Query(ctx, candidatesSQL, e.id, workKeys, workValues, editionKeys, editionValues, seriesName, seriesIndex, title) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
 		return nil, nil, fmt.Errorf("finding editions of the same book as %s: %w", e.id, err)
 	}
@@ -280,7 +280,7 @@ func readTitleFolder(ctx context.Context, tx pgx.Tx, e *edition) (map[string][]s
 		return nil, nil
 	}
 	_, args := pathscope.RangeCoverageClauses("mf.file_path", []string{e.folder}, 1)
-	rows, err := tx.Query(ctx, folderSQL, args...)
+	rows, err := tx.Query(ctx, folderSQL, args...) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
 		return nil, fmt.Errorf("reading the title folder of %s: %w", e.id, err)
 	}
@@ -335,6 +335,7 @@ func readWorks(ctx context.Context, tx pgx.Tx, ids []string) (works []*work, hel
 }
 
 func readIgnoredPairs(ctx context.Context, tx pgx.Tx, ids []string) (map[[2]string]bool, error) {
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := tx.Query(ctx, `
 		SELECT source_content_id, target_content_id FROM literary_work_match_decisions
 		WHERE decision = 'ignored' AND source_content_id = ANY($1::text[])
