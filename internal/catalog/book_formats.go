@@ -21,9 +21,9 @@ import (
 // a deletion or for who may edit the item: hiding a book does not end its
 // library's claim on it.
 const LibraryMembershipsWithHidden = `(
-	SELECT content_id, media_folder_id FROM media_item_libraries
+	SELECT content_id, media_folder_id, first_seen_at FROM media_item_libraries
 	UNION ALL
-	SELECT content_id, media_folder_id FROM book_format_hidden_items
+	SELECT content_id, media_folder_id, first_seen_at FROM book_format_hidden_items
 )`
 
 // HidesFormatSQL is the rule for what a books library hides: it is true for a

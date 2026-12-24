@@ -1,0 +1,2 @@
+# A book hidden by its format stays hidden, with its added date, after moving servers.
+./internal/catalogseed TestHiddenBooksSurviveExportAndImportDB

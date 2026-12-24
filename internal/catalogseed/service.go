@@ -601,6 +601,13 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	for i := range bundle.LibraryLinks {
 		bundle.LibraryLinks[i].MediaFolderID = folderIDMap[bundle.LibraryLinks[i].MediaFolderID]
 	}
+	// A book whose format its library hides lands in the hidden memberships,
+	// which the insert does not count.
+	folderIDs := importedFolderIDs(folderIDMap)
+	hiddenBefore, err := countHiddenLinks(ctx, tx, folderIDs)
+	if err != nil {
+		return nil, err
+	}
 	linksAffected, err := executeInsertChunksCounted(ctx, tx, `
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
 		VALUES `,
@@ -613,7 +620,11 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	if err != nil {
 		return nil, err
 	}
-	result.LinksCreated = int(linksAffected)
+	hiddenAfter, err := countHiddenLinks(ctx, tx, folderIDs)
+	if err != nil {
+		return nil, err
+	}
+	result.LinksCreated = int(linksAffected) + hiddenAfter - hiddenBefore
 
 	searchIDs = append(searchIDs, catalogSeedSearchUpsertIDs(nil, nil, nil, bundle.LibraryLinks)...)
 	bundle.LibraryLinks = nil
@@ -624,7 +635,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	}
 	currentWork++
 	reportProgress("Finalizing catalog import", currentWork, totalWork)
-	if err := reconcileEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap), result.FilesCreated+result.FilesUpdated); err != nil {
+	if err := reconcileEpisodeMemberships(ctx, tx, folderIDs, result.FilesCreated+result.FilesUpdated); err != nil {
 		return nil, err
 	}
 
@@ -2966,6 +2977,13 @@ func importFile(ctx context.Context, tx pgx.Tx, file FileRecord, mode ConflictMo
 		return false, false, false, fmt.Errorf("upserting file %s: %w", file.FilePath, err)
 	}
 	return created, !created, false, nil
+}
+
+func countHiddenLinks(ctx context.Context, tx pgx.Tx, folderIDs []int) (count int, err error) {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM book_format_hidden_items WHERE media_folder_id = ANY($1)`, folderIDs).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting hidden library links: %w", err)
+	}
+	return count, nil
 }
 
 func importLibraryLink(ctx context.Context, tx pgx.Tx, link LibraryLinkRecord) (bool, error) {

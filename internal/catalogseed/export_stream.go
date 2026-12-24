@@ -10,6 +10,8 @@ import (
 	"time"
 
 	pgvector "github.com/pgvector/pgvector-go"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 type exportTotals struct {
@@ -255,7 +257,7 @@ func (s *Service) loadExportTotals(ctx context.Context, folderIDs []int) (export
 		return totals, fmt.Errorf("counting export files: %w", err)
 	}
 	if err := s.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM media_item_libraries WHERE media_folder_id = ANY($1)`,
+		SELECT COUNT(*) FROM `+catalog.LibraryMembershipsWithHidden+` link WHERE media_folder_id = ANY($1)`,
 		folderIDs,
 	).Scan(&totals.Links); err != nil {
 		return totals, fmt.Errorf("counting export library links: %w", err)
@@ -305,7 +307,7 @@ func (s *Service) loadExportTotals(ctx context.Context, folderIDs []int) (export
 const exportContentIDsCTE = `
 	WITH exported_content_ids AS (
 		SELECT DISTINCT content_id
-		FROM media_item_libraries
+		FROM ` + catalog.LibraryMembershipsWithHidden + ` link
 		WHERE media_folder_id = ANY($1)
 		UNION
 		SELECT DISTINCT content_id
@@ -744,7 +746,7 @@ func (s *Service) streamFileRecords(ctx context.Context, folderIDs []int, fn fun
 func (s *Service) streamLibraryLinkRecords(ctx context.Context, folderIDs []int, fn func(LibraryLinkRecord) error) error {
 	rows, err := s.pool.Query(ctx, `
 		SELECT content_id, media_folder_id, first_seen_at
-		FROM media_item_libraries
+		FROM `+catalog.LibraryMembershipsWithHidden+` link
 		WHERE media_folder_id = ANY($1)
 		ORDER BY media_folder_id ASC, content_id ASC`,
 		folderIDs,
