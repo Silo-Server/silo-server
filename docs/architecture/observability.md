@@ -497,7 +497,8 @@ response that already sent its status is broken with `http.ErrAbortHandler`
 instead. Unlike `recoverRaw`, it does not abort a hijacked connection: its 500
 never reaches the client (net/http discards it), and the handler must close the
 connection. The native listener's activity log records that 500; the
-Jellyfin-compatible listener records the request as hijacked. On the
+Jellyfin-compatible listener's request metrics and span record the request as
+hijacked, while its log line and activity row say 200. On the
 Jellyfin-compatible listener, the compressor sits inside the recoverer, so a
 response it still holds counts as not sent; a broken request is recorded as
 aborted. On the native listener, a held response is broken too, and a broken
