@@ -87,18 +87,21 @@ type AdminPlaybackHistoryEntry struct {
 	// Delivered route facts captured from the session when it finalized.
 	// RouteFactsRecorded distinguishes post-upgrade direct-play rows (whose
 	// transcode columns are legitimately NULL) from pre-upgrade rows.
-	TargetVideoCodec         string
-	TargetResolution         string
-	TargetAudioCodec         string
-	TargetAudioChannels      int
-	OutputContainer          string
-	OutputProtocol           string
-	TargetBitrateKbps        int
-	TranscodeHWAccel         string
-	ToneMapMode              string
-	AdaptationReasons        []string
-	ReportingNode            string
-	StreamLocation           string
+	TargetVideoCodec    string
+	TargetResolution    string
+	TargetAudioCodec    string
+	TargetAudioChannels int
+	OutputContainer     string
+	OutputProtocol      string
+	TargetBitrateKbps   int
+	TranscodeHWAccel    string
+	ToneMapMode         string
+	AdaptationReasons   []string
+	ReportingNode       string
+	StreamLocation      string
+	// MediaTransport is the path the play's last plan used for media, regular
+	// or direct; empty when unknown.
+	MediaTransport           string
 	CompatOrigin             bool
 	RoutingExecution         string
 	RoutingExecutionNodeID   int
@@ -221,14 +224,15 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 			 adaptation_reasons, reporting_node, stream_location, compat_origin,
 			 routing_execution, routing_execution_node_id, routing_egress, routing_egress_node_id,
 			 route_facts_recorded, effective_media_file_id, audio_track_index,
-			 routing_execution_node_name, routing_egress_node_name, subtitle_at, route_facts_at, client_build)
+			 routing_execution_node_name, routing_egress_node_name, subtitle_at, route_facts_at, client_build,
+			 media_transport)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::inet, $14, $15, $16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25, $26::text, CASE WHEN $26::text IS NOT NULL THEN $9::timestamptz END, $27,
 			$28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45,
 			$46, $47,
 			COALESCE(NULLIF(BTRIM($48::text), ''), (SELECT NULLIF(BTRIM(name), '') FROM stream_nodes WHERE id = $42)),
 			COALESCE(NULLIF(BTRIM($49::text), ''), (SELECT NULLIF(BTRIM(name), '') FROM stream_nodes WHERE id = $44)),
-			$50::timestamptz, CASE WHEN $45 THEN $51::timestamptz END, $52)
+			$50::timestamptz, CASE WHEN $45 THEN $51::timestamptz END, $52, $53)
 		ON CONFLICT (session_id) DO UPDATE SET
 			play_method = CASE WHEN `+routeSnapshotReplace+` AND EXCLUDED.play_method <> ''
 				THEN EXCLUDED.play_method ELSE admin_playback_history.play_method END,
@@ -275,6 +279,7 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 			adaptation_reasons = CASE WHEN `+routeSnapshotReplace+` THEN EXCLUDED.adaptation_reasons ELSE admin_playback_history.adaptation_reasons END,
 			reporting_node = CASE WHEN `+routeSnapshotReplace+` THEN EXCLUDED.reporting_node ELSE admin_playback_history.reporting_node END,
 			stream_location = CASE WHEN `+routeSnapshotReplace+` THEN EXCLUDED.stream_location ELSE admin_playback_history.stream_location END,
+			media_transport = CASE WHEN `+routeSnapshotReplace+` THEN EXCLUDED.media_transport ELSE admin_playback_history.media_transport END,
 			compat_origin = CASE WHEN `+routeSnapshotReplace+` THEN EXCLUDED.compat_origin ELSE admin_playback_history.compat_origin END,
 			routing_execution = CASE WHEN `+routeSnapshotReplace+` THEN EXCLUDED.routing_execution ELSE admin_playback_history.routing_execution END,
 			routing_execution_node_id = CASE WHEN `+routeSnapshotReplace+` THEN EXCLUDED.routing_execution_node_id ELSE admin_playback_history.routing_execution_node_id END,
@@ -342,6 +347,7 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 		entry.subtitleAt(),
 		entry.routeFactsAt(),
 		nullableString(entry.ClientBuild),
+		nullableString(entry.MediaTransport),
 	)
 	queueHistoryFacts(batch, entry)
 	return batch
@@ -379,7 +385,7 @@ func (s *PGPlaybackAdminStore) LiveSessionWithOrigin(ctx context.Context, sessio
 			COALESCE(target_resolution, ''), COALESCE(target_audio_codec, ''),
 			COALESCE(target_audio_channels, 0), COALESCE(output_container, ''), COALESCE(output_protocol, ''),
 			COALESCE(target_bitrate_kbps, 0), COALESCE(transcode_hw_accel, ''), COALESCE(tone_map_mode, ''),
-			COALESCE(reporting_node, ''), COALESCE(stream_location, ''),
+			COALESCE(reporting_node, ''), COALESCE(stream_location, ''), COALESCE(media_transport, ''),
 			COALESCE(routing_execution, ''), COALESCE(routing_execution_node_id, 0),
 			COALESCE(routing_egress, ''), COALESCE(routing_egress_node_id, 0),
 			COALESCE(position_seconds, 0), COALESCE(compat_origin, FALSE),
@@ -405,7 +411,7 @@ func (s *PGPlaybackAdminStore) LiveSessionWithOrigin(ctx context.Context, sessio
 		&live.TargetResolution, &live.TargetAudioCodec,
 		&live.TargetAudioChannels, &live.OutputContainer, &live.OutputProtocol,
 		&live.TargetBitrateKbps, &live.TranscodeHWAccel, &toneMapMode,
-		&live.ReportingNode, &live.StreamLocation,
+		&live.ReportingNode, &live.StreamLocation, &live.MediaTransport,
 		&live.RoutingExecution, &live.RoutingExecutionNodeID,
 		&live.RoutingEgress, &live.RoutingEgressNodeID,
 		&live.Position, &live.IsJellyfinCompat,
@@ -602,6 +608,7 @@ func queueHistoryFacts(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 			adaptation_reasons = CASE WHEN `+backfillRoute+` THEN $19 ELSE adaptation_reasons END,
 			reporting_node = CASE WHEN `+backfillRoute+` THEN $20 ELSE reporting_node END,
 			stream_location = CASE WHEN `+backfillRoute+` THEN $21 ELSE stream_location END,
+			media_transport = CASE WHEN `+backfillRoute+` THEN $36 ELSE media_transport END,
 			compat_origin = CASE WHEN `+backfillRoute+` THEN $22 ELSE compat_origin END,
 			routing_execution = CASE WHEN `+backfillRoute+` THEN $23 ELSE routing_execution END,
 			routing_execution_node_id = CASE WHEN `+backfillRoute+` THEN $24 ELSE routing_execution_node_id END,
@@ -662,5 +669,6 @@ func queueHistoryFacts(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 		entry.subtitleAt(),
 		entry.routeFactsAt(),
 		nullableString(entry.ClientBuild),
+		nullableString(entry.MediaTransport),
 	)
 }

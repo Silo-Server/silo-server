@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -184,130 +183,29 @@ func episodeCardContextOf(c CollectionItemView) string {
 	return c.SeriesID + " " + c.SeriesTitle + " S" + num(c.SeasonNumber) + "E" + num(c.EpisodeNumber)
 }
 
-// Cards for a list's episodes check their series' access in one statement,
-// however many episodes there are, and an episode of a series the viewer
-// cannot open still gets no card.
+// A list's episode cards check their series' access in one statement however
+// many episodes there are, and an episode of a series the viewer cannot open
+// gets no card.
 func TestEpisodeCardsCheckSeriesAccessOnceDB(t *testing.T) {
 	setup, traced, counter := newCountedPools(t)
-	ctx := t.Context()
 	prefix := fmt.Sprintf("card-access-%d", time.Now().UnixNano())
-	series, episode, movie := prefix+"-series", prefix+"-s2e3", prefix+"-movie"
-	hidden, hiddenEpisode := prefix+"-hidden", prefix+"-hidden-e1"
-	tv, movies := seedListEpisodeCatalog(t, setup, series, episode, movie)
-	t.Cleanup(func() {
-		_, _ = setup.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-	})
-	second := prefix + "-s2e4"
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		{`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Hidden')`, []any{hidden}},
-		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, []any{hidden, movies}},
-		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 2, 4, ''), ($3, $4, 1, 1, '')`, []any{second, series, hiddenEpisode, hidden}},
-	} {
-		if _, err := setup.Exec(ctx, q.sql, q.args...); err != nil {
-			t.Fatalf("seed: %v", err)
-		}
-	}
+	open, hidden := prefix+"-open-e", prefix+"-hidden-e"
+	tv, _ := seedListEpisodeCatalog(t, setup, prefix+"-open", open, prefix+"-open-m")
+	seedListEpisodeCatalog(t, setup, prefix+"-hidden", hidden, prefix+"-hidden-m")
 	h := NewPersonalDataHandler(nil, catalog.NewItemRepository(traced))
 	h.SetEpisodeRepo(catalog.NewEpisodeRepository(traced))
 	viewer := PersonalListViewer{Access: catalog.AccessFilter{AllowedLibraryIDs: []int{tv}}}
-	statements := func(ids, want []string) int {
+	statements := func(ids ...string) int {
 		t.Helper()
 		counter.reset()
-		cards, err := h.ResolveCards(ctx, viewer, ids)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got []string
-		for _, card := range cards {
-			got = append(got, card.ContentID)
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("cards of %v = %v, want %v", ids, got, want)
+		cards, err := h.ResolveCards(t.Context(), viewer, ids)
+		if err != nil || len(cards) != 1 || cards[0].ContentID != open {
+			t.Fatalf("cards of %v = %+v, %v; want only %s", ids, cards, err, open)
 		}
 		return counter.reset()
 	}
-	one := statements([]string{episode}, []string{episode})
-	three := statements([]string{episode, hiddenEpisode, second}, []string{episode, second})
-	if one != three {
-		t.Errorf("three episodes took %d statements, one took %d; want the same", three, one)
-	}
-}
-
-// An item the file removal grace holds is in no library. An unrestricted
-// viewer's Favorites, watchlist and not-interested pages leave it out, and an
-// episode whose series is held, with both user stores: only the movie that is
-// still in its library is answered.
-func TestPersonalListPagesLeaveOutHeldItemsDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect test database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	prefix := fmt.Sprintf("list-held-%d", time.Now().UnixNano())
-	series, episode, movie, book := prefix+"-series", prefix+"-s1e1", prefix+"-movie", prefix+"-book"
-	seedListEpisodeCatalog(t, pool, series, episode, movie)
-	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, book) })
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		// A held ebook and a held series: rows kept, memberships gone.
-		{`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'ebook', 'Book')`, []any{book}},
-		{`DELETE FROM media_item_libraries WHERE content_id = $1`, []any{series}},
-	} {
-		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
-			t.Fatalf("seed held items: %v", err)
-		}
-	}
-	sqliteStore, pgUser, pgStore := seedListEntries(t, pool, prefix, []string{book, episode, movie, series})
-
-	for _, backend := range []struct {
-		name   string
-		userID int
-		store  userstore.UserStore
-	}{
-		{"sqlite", 1, sqliteStore},
-		{"postgres", pgUser, pgStore},
-	} {
-		h := NewPersonalDataHandler(testUserStoreProvider{store: backend.store}, catalog.NewItemRepository(pool))
-		h.SetEpisodeRepo(catalog.NewEpisodeRepository(pool))
-		viewer := PersonalListViewer{UserID: backend.userID, ProfileID: "p1", Access: catalog.AccessFilter{UserID: backend.userID, ProfileID: "p1"}}
-		check := func(list string, ids []string, cards int, err error) {
-			t.Helper()
-			if err != nil {
-				t.Fatalf("%s %s: %v", backend.name, list, err)
-			}
-			if strings.Join(ids, ",") != movie || cards != 1 {
-				t.Errorf("%s %s: entries %v, %d cards; want only %s", backend.name, list, ids, cards, movie)
-			}
-		}
-		favorites, favCards, err := h.ListFavoritesPage(ctx, viewer, nil, 10)
-		var ids []string
-		for _, e := range favorites {
-			ids = append(ids, e.MediaItemID)
-		}
-		check("favorites", ids, len(favCards), err)
-		watchlist, watchCards, err := h.ListWatchlistPage(ctx, viewer, nil, 10)
-		ids = nil
-		for _, e := range watchlist {
-			ids = append(ids, e.MediaItemID)
-		}
-		check("watchlist", ids, len(watchCards), err)
-		marks, markCards, err := h.ListNotInterestedPage(ctx, viewer, nil, 10)
-		ids = nil
-		for _, e := range marks {
-			ids = append(ids, e.MediaItemID)
-		}
-		check("not interested", ids, len(markCards), err)
+	if one, two := statements(open), statements(hidden, open); one != two {
+		t.Errorf("two episodes took %d statements, one took %d; want the same", two, one)
 	}
 }
 

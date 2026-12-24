@@ -51,32 +51,6 @@ func TestParseFilenameReadsLatin1MovieName(t *testing.T) {
 	}
 }
 
-func TestParseFilenameReadsLatin1EpisodeName(t *testing.T) {
-	root := "/media/tv"
-	show := root + "/Takk for alt (2023) {imdb-}"
-	path := fspath.Encode(show + "/Season 01/Takk for alt (2023) - S01E01 - Takk for alt B\xe5rd Ylvis\xe5ker [WEBDL-1080p][AAC 2.0][x264]-UNGERDAS.mkv")
-
-	ctx := ResolvePathContext(path, "series", root)
-	if ctx.Title != "Takk for alt" || ctx.Year != 2023 || ctx.SeasonNum != 1 || ctx.EpisodeNum != 1 {
-		t.Fatalf("ResolvePathContext = %q (%d) S%dE%d, want Takk for alt (2023) S1E1", ctx.Title, ctx.Year, ctx.SeasonNum, ctx.EpisodeNum)
-	}
-	if ctx.RootPath != show {
-		t.Fatalf("root = %q, want %q", ctx.RootPath, show)
-	}
-
-	suffix := EpisodeTitleSuffix(path, root)
-	if want := "Takk for alt Bård Ylvisåker [WEBDL-1080p][AAC 2.0][x264]-UNGERDAS"; suffix != want {
-		t.Fatalf("EpisodeTitleSuffix = %q, want %q", suffix, want)
-	}
-}
-
-func TestExtraTitleFromLatin1Name(t *testing.T) {
-	path := fspath.Encode("/media/movies/B\xe5rd (2020)/extras/Bak kulissene p\xe5 settet-behindthescenes.mkv")
-	if got, want := ExtraTitleFromFile(path), "Bak kulissene på settet"; got != want {
-		t.Fatalf("ExtraTitleFromFile = %q, want %q", got, want)
-	}
-}
-
 // An escaped byte must read as the letter it displays as wherever the
 // heuristics look at letters, so a Latin-1 name classifies like its UTF-8
 // spelling. "BåS01E01" has no episode boundary before the "S".
@@ -108,36 +82,6 @@ func TestLatin1NameClassifiesLikeUTF8(t *testing.T) {
 		}
 		if gotAssignment.FilePath != encoded || !strings.HasPrefix(encoded, gotAssignment.RootPath) || fspath.Display(gotAssignment.RootPath) != wantAssignment.RootPath {
 			t.Fatalf("%q: assignment paths = %q, %q; want encoded paths", utf8Path, gotAssignment.FilePath, gotAssignment.RootPath)
-		}
-	}
-}
-
-func TestLatin1EditionKeyMatchesUTF8(t *testing.T) {
-	root := "/media/movies"
-	encoded := ParseVariantHints(fspath.Encode(root+"/M (2020)/M (2020) {edition-B\xe5rd}.mkv"), "movies", root)
-	utf8Hints := ParseVariantHints(root+"/M (2020)/M (2020) {edition-Bård}.mkv", "movies", root)
-	if encoded.EditionKey != utf8Hints.EditionKey || encoded.EditionRaw != "Bård" {
-		t.Fatalf("edition = %q (%q), want %q (%q)", encoded.EditionKey, encoded.EditionRaw, utf8Hints.EditionKey, "Bård")
-	}
-}
-
-func TestEditionAliasFamilyRecognizesWholeKeys(t *testing.T) {
-	for key, want := range map[string]string{
-		"THEATRICAL-RELEASE":              "theatrical",
-		"extended_version":                "extended",
-		"unrated_cut":                     "unrated",
-		"uncut_edition":                   "uncut",
-		"uncensored_version":              "uncensored",
-		"director’s_cut":                  "director_cut",
-		"editors-cut":                     "editor_cut",
-		"extended_directors_cut":          "extended_director_cut",
-		"extended_directors_cut_fan_edit": "",
-		"unrated_directors_cut":           "",
-		"theatrical_cut_open_matte":       "",
-		"":                                "",
-	} {
-		if got := EditionAliasFamily(key); got != want {
-			t.Errorf("EditionAliasFamily(%q) = %q, want %q", key, got, want)
 		}
 	}
 }

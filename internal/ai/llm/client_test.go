@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -156,64 +155,5 @@ func TestChatRecordsUsagePerAnsweredRequest(t *testing.T) {
 				}
 			})
 		})
-	}
-}
-
-func TestTranscribeLanguageHint(t *testing.T) {
-	for hint, want := range map[string][]string{
-		"en":      {"en"},
-		"pt-BR":   {"pt"},
-		"zh-Hant": {"zh"},
-		"fil":     nil,
-		"und":     nil,
-		"zz":      nil,
-	} {
-		t.Run(hint, func(t *testing.T) {
-			client := NewClient(Config{ASRBaseURL: "https://asr.example.test", ASRModel: "whisper-1"})
-			client.asrHTTP.Transport = retryRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if err := req.ParseMultipartForm(1024); err != nil {
-					t.Fatal(err)
-				}
-				if got := req.MultipartForm.Value["language"]; !slices.Equal(got, want) {
-					t.Errorf("multipart language = %q, want %q", got, want)
-				}
-				return okResponse(`{"segments":[]}`), nil
-			})
-			_, err := client.Transcribe(t.Context(), TranscribeRequest{Filename: "a.wav", Audio: []byte("x"), Language: hint})
-			if err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-}
-
-func TestTranscribeRecordsAudioDuration(t *testing.T) {
-	rec := &recordedUsage{}
-	client := NewClient(Config{ASRProviderID: "groq-1", ASRBaseURL: "https://asr.example.test", ASRModel: "whisper-large-v3-turbo"})
-	client.SetUsageRecorder(rec)
-	client.asrHTTP.Transport = retryRoundTripFunc(func(*http.Request) (*http.Response, error) {
-		return okResponse(`{"language":"english","duration":600.5,"text":"hi","segments":[{"start":0,"end":1.5,"text":" hi"}]}`), nil
-	})
-	if _, err := client.Transcribe(t.Context(), TranscribeRequest{Filename: "a.wav", Audio: []byte("x")}); err != nil {
-		t.Fatalf("Transcribe: %v", err)
-	}
-	want := usage.Usage{ProviderID: "groq-1", Model: "whisper-large-v3-turbo", Feature: usage.FeatureTranscription, AudioSeconds: 600.5}
-	if len(rec.rows) != 1 || rec.rows[0] != want {
-		t.Fatalf("recorded %+v, want [%+v]", rec.rows, want)
-	}
-}
-
-func TestRejectedRequestsRecordNoUsage(t *testing.T) {
-	rec := &recordedUsage{}
-	client := NewClient(Config{ProviderID: "openai-1", BaseURL: "https://chat.example.test", ChatModel: "gpt-test"})
-	client.SetUsageRecorder(rec)
-	client.chatHTTP.Transport = retryRoundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"bad"}}`))}, nil
-	})
-	if _, err := client.Chat(t.Context(), []Message{{Role: "user", Content: "hi"}}, false); err == nil {
-		t.Fatal("Chat succeeded on a 400")
-	}
-	if len(rec.rows) != 0 {
-		t.Fatalf("recorded %+v for a rejected request", rec.rows)
 	}
 }

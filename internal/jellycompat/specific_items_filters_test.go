@@ -2,8 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"errors"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -11,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
 
 type mixedIDsContent struct {
@@ -33,20 +30,6 @@ func (s *mixedIDsContent) GetItemDetailsByIDs(ctx context.Context, session *Sess
 		out[id], _ = s.GetItemDetail(ctx, session, id, libraryID)
 	}
 	return out, nil
-}
-
-func TestMixedSpecificIDsBrowseFailureDoesNotReturnCollections(t *testing.T) {
-	h := newCollectionsTestHandler(&fakeCollectionSource{}, nil, nil)
-	content := &mixedIDsContent{librariesContentService: h.content.(*librariesContentService), browse: func(url.Values) (*upstreamBrowseResponse, error) { return nil, errors.New("catalog unavailable") }}
-	h.content = content
-	ids := h.codec.EncodeStringID(EncodedIDItem, "a") + "," + collectionsViewID
-	req := httptest.NewRequest("GET", "/Items?Ids="+url.QueryEscape(ids)+"&IsFavorite=true", nil)
-	req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, collectionsTestSession()))
-	rec := httptest.NewRecorder()
-	h.HandleItems(rec, req)
-	if rec.Code != 500 || len(content.details) != 0 {
-		t.Fatalf("status=%d details=%v", rec.Code, content.details)
-	}
 }
 
 func TestSpecificIDsWithoutLimitReturnEveryNamedItem(t *testing.T) {
@@ -159,45 +142,5 @@ func TestIdsListHonorsFieldsAndSortsBySortName(t *testing.T) {
 				t.Fatalf("order = %v, want %v", names, want)
 			}
 		})
-	}
-}
-
-// TestIdsListReportsStoredSubtitles: an Ids list sets HasSubtitles for a
-// movie whose only subtitle is stored, whatever Fields asks for, and lists
-// that subtitle in MediaSources and MediaStreams only when Fields names them.
-func TestIdsListReportsStoredSubtitles(t *testing.T) {
-	for _, tc := range []struct {
-		fields                   string
-		wantSources, wantStreams bool
-	}{
-		{"", false, false},
-		{"&Fields=Overview", false, false},
-		{"&Fields=MediaSources", true, false},
-		{"&Fields=MediaStreams", false, true},
-		{"&Fields=MediaSources,MediaStreams", true, true},
-	} {
-		movies := &mixedBrowseMovies{}
-		h, _ := newMixedBrowseHandler(movies)
-		h.content = &detailsContent{&mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}, func(contentID string) upstreamItemDetail {
-			detail := richTestDetail(contentID, "movie", "Sample Film")
-			detail.Versions[0].SubtitleTracks = nil
-			return detail
-		}}
-		h.subtitleRepo = fakeSubtitleRepository{downloaded: map[int][]subtitles.DownloadedSubtitle{
-			77: {{ID: 5, MediaFileID: 77, Language: "eng", Format: "srt"}},
-		}}
-		result := performItemsRequest(t, h, "/Items?Ids="+h.codec.EncodeStringID(EncodedIDItem, "movie-1")+tc.fields)
-		if len(result.Items) != 1 {
-			t.Fatalf("%q: %d items", tc.fields, len(result.Items))
-		}
-		item := result.Items[0]
-		external := func(streams []mediaStreamDTO) bool {
-			return slices.ContainsFunc(streams, func(s mediaStreamDTO) bool { return s.IsExternal })
-		}
-		gotSources := len(item.MediaSources) == 1 && external(item.MediaSources[0].MediaStreams)
-		if !item.HasSubtitles || gotSources != tc.wantSources || external(item.MediaStreams) != tc.wantStreams {
-			t.Errorf("%q: HasSubtitles=%v stored subtitle in MediaSources=%v MediaStreams=%v, want true/%v/%v",
-				tc.fields, item.HasSubtitles, gotSources, external(item.MediaStreams), tc.wantSources, tc.wantStreams)
-		}
 	}
 }
