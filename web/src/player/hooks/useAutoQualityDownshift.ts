@@ -87,6 +87,8 @@ interface Options {
    * The current plan's measured throughput, or undefined where the player
    * cannot measure it. A start deadline, and any stall before the attempt
    * first plays, lowers only when it is below the plan's bitrate.
+   * An Auto lowering names `observed_rebuffer`, which teaches the server a
+   * limit, only on the same condition.
    */
   throughputKbps?: () => number | undefined;
   /**

@@ -5526,9 +5526,10 @@ export function VideoPlayer({
     },
     throughputKbps: () => planThroughputKbps(String(planRevision)),
     onReplan: (request, onAdopt) => {
-      // A lowering also says what this plan's media arrived at: the server
-      // plans with the lower figure, so one lowering reaches a link far
-      // below the stalled stream instead of stepping down title by title.
+      // A lowering with slow-link evidence also says what this plan's media
+      // arrived at: the server plans with the lower figure, so one lowering
+      // reaches a link far below the stalled stream instead of stepping down
+      // title by title.
       const observed =
         request.bandwidth_estimate_source === "observed_rebuffer"
           ? planThroughputKbps(String(planRevision))

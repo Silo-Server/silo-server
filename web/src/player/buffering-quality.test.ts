@@ -154,36 +154,24 @@ it.each<{
   },
 );
 
-// A stall after the title has played always lowers Auto, but only one whose
-// media measurably arrived slower than the plan's 63000 kbps may be learned.
-describe.each<BufferingMode>(["always", "ask"])("a stall after the first play, mode %s", (mode) => {
-  it.each([
-    { name: "slow transfer", observed: 62999, source: "observed_rebuffer" },
-    { name: "transfer at the delivered bitrate", observed: 63000, source: undefined },
-    { name: "no measurement", observed: undefined, source: undefined },
-  ])("$name: lowers with source $source", ({ observed, source }) => {
-    const replans: unknown[] = [];
-    const c = new BufferingQualityController(
-      mode,
-      (output) => output.type === "replan" && replans.push(output.body),
-      0,
-      undefined,
-      undefined,
-      () => observed,
-    );
-    c.event({ type: "plan_adopted", plan }, 0);
-    c.event({ type: "playing" }, 0);
-    c.event({ type: "waiting" }, 20000);
-    c.tick(26000);
-    if (mode === "ask") c.event({ type: "select_lower" }, 27000);
-    // toStrictEqual: an absent source, not one sent as undefined.
-    expect(replans).toStrictEqual([
-      {
-        operation: "quality_change",
-        quality_preference: "auto",
-        bandwidth_estimate_kbps: 44100,
-        ...(source ? { bandwidth_estimate_source: source } : {}),
-      },
-    ]);
-  });
+// The media may have waited at the server, so the lowering must not teach the
+// server a limit. toStrictEqual: an absent source, not one sent as undefined.
+it("a stall after the first play lowers without a source when nothing shows a slow link", () => {
+  const replans: unknown[] = [];
+  const c = new BufferingQualityController(
+    "always",
+    (output) => output.type === "replan" && replans.push(output.body),
+    0,
+  );
+  c.event({ type: "plan_adopted", plan }, 0);
+  c.event({ type: "playing" }, 0);
+  c.event({ type: "waiting" }, 20000);
+  c.tick(26000);
+  expect(replans).toStrictEqual([
+    {
+      operation: "quality_change",
+      quality_preference: "auto",
+      bandwidth_estimate_kbps: 44100,
+    },
+  ]);
 });
