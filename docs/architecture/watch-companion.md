@@ -187,7 +187,10 @@ under `dialogue.LanguageKey` (`pt-BR` on a `pt` recap) get the recap as written,
 no error. A request for `original=true` skips the translation. An episode digest is translated
 when a viewer opens that episode on the title page, once per digest and language, and is no longer
 served if the digest is rewritten. "Just said" lines and the player's earlier pages are never
-translated. A translation replaces only `text`; its line fields come from the recap or digest.
+translated. A translation replaces only `text`; its line fields come from the recap or digest. When a recap
+is translated between languages with different scripts, character names are written as usual in the
+target language instead of staying in the original script; when both languages share a script, names
+keep their exact spelling.
 
 ## The Title Page
 
@@ -227,6 +230,9 @@ The page shows the recap as a timeline: the episodes "Previously on" covers, old
 translation. Catch Me Up lives in the More menu. The page also offers it in a line under the
 buttons when `target.catch_up_suggested` is `true`: the profile started the title and has not
 played it, or an episode of its season or the season before, for three days by the database clock.
+Every episode page also puts Catch Me Up in the More menu, and the line under the buttons appears
+there only for an episode the profile has started, so a later episode's recap does not reveal unseen
+events.
 
 The sections are built for the target. "So far" is read at the resume point and is left out while
 that point is before 120 seconds. An `at` query on a title page read answers 422 at `query.at`, as
