@@ -43659,6 +43659,8 @@ export interface components {
       playback_attempt_id?: string;
       /** Format: double */
       position: number;
+      requested_by?: string;
+      requested_by_name?: string;
       session_id?: string;
       source_name?: string;
       subtitle_track_id?: string;
@@ -43695,6 +43697,7 @@ export interface components {
     RemoteOperationRequest: {
       /** @enum {string} */
       action:
+        | "launch"
         | "move"
         | "add"
         | "remove"
@@ -43705,6 +43708,9 @@ export interface components {
         | "seek"
         | "save_group"
         | "delete_group";
+      audio_track_id?: string;
+      content_id?: string;
+      file_id?: string;
       group_id?: string;
       /** Format: uuid */
       id: string;
@@ -43713,6 +43719,8 @@ export interface components {
       position?: number;
       session_id?: string;
       source_id?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
       target_ids?: string[];
     };
     RemoteResponseRequest: {

@@ -248,6 +248,17 @@ func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, limits playb
 	return streams+screens <= limits.MaxStreams, err
 }
 
+// checkCapacity ends the newest request if the account has no stream for the
+// screens it asks for.
+func (r *room) checkCapacity(ctx context.Context, tx pgx.Tx, a Actor, limits playback.SessionLimits, now int64) error {
+	op := r.Operations[len(r.Operations)-1]
+	fits, err := op.fits(ctx, tx, a.UserID, limits, len(op.Request.TargetIDs))
+	if err == nil && !fits {
+		op.finish(reasonStreamLimit, now)
+	}
+	return err
+}
+
 // A lost acknowledgement is not a failed start. Serialize with admission
 // so either the attempt is still unclaimed and can be withdrawn, or the
 // receiving player has to stop it before another screen may resume.

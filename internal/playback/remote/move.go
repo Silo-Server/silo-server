@@ -22,7 +22,7 @@ func (r *room) abort(op *operation, reason string, now int64) {
 			return
 		}
 	}
-	if op.Request.Action == actionMove {
+	if op.Request.Action == actionMove || op.Request.Action == actionLaunch {
 		r.skip(op, op.Request.TargetIDs[0], reason)
 	}
 	op.finish(reason, now)

@@ -234,6 +234,14 @@ func (r *room) expire(now int64) {
 		if transport(op.Request.Action) {
 			r.expireControl(op, now)
 		}
+		if op.Request.Action == actionLaunch {
+			// Nobody else waits for this screen, so nothing is left to do once it is gone.
+			if d := r.Devices[op.Request.TargetIDs[0]]; d == nil || d.Until <= now {
+				r.Revision++
+				r.skip(op, op.Request.TargetIDs[0], reasonTimeout)
+				op.finish(reasonTimeout, now)
+			}
+		}
 		if !op.fansOut() {
 			continue
 		}
@@ -259,7 +267,7 @@ func (r *room) expire(now int64) {
 			return false // Waits for an earlier control.
 		}
 		r.Revision++
-		if op.Request.Action == actionMove {
+		if op.Request.Action == actionMove || op.Request.Action == actionLaunch {
 			r.skip(op, op.Request.TargetIDs[0], reasonTimeout)
 		}
 		op.finish(reasonTimeout, now)
@@ -568,7 +576,7 @@ func duration(ctx context.Context, tx pgx.Tx, file string) (float64, error) {
 
 func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (Snapshot, error) {
 	var limits playback.SessionLimits
-	if req.Action == actionMove || req.Action == actionAdd {
+	if req.Action == actionMove || req.Action == actionAdd || req.Action == actionLaunch {
 		if s.sessions == nil {
 			return Snapshot{}, ErrForbidden
 		}
@@ -591,6 +599,12 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 		if before == r.Revision || req.Action == actionSaveGroup || req.Action == actionDeleteGroup {
 			return nil
 		}
+		if req.Action == actionLaunch {
+			if err := canLaunch(ctx, tx, req); err != nil {
+				return err
+			}
+			return r.checkCapacity(ctx, tx, a, limits, now)
+		}
 		d := r.Devices[req.SourceID]
 		owner := a
 		owner.LoginID = d.Login
@@ -602,12 +616,7 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 			return ErrConflict
 		}
 		if req.Action == actionMove || req.Action == actionAdd {
-			op := r.Operations[len(r.Operations)-1]
-			fits, err := op.fits(ctx, tx, a.UserID, limits, len(op.Request.TargetIDs))
-			if err == nil && !fits {
-				op.finish(reasonStreamLimit, now)
-			}
-			return err
+			return r.checkCapacity(ctx, tx, a, limits, now)
 		}
 		return nil
 	})
@@ -715,19 +724,21 @@ func (r *room) rejectOffer(op *operation, self string, req ResponseRequest, now 
 }
 
 func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operation, self string, req ResponseRequest, now int64, limits playback.SessionLimits) error {
-	source := r.playing(op)
-	if source == nil {
-		return r.rejectOffer(op, self, req, now, reasonSourceChanged)
-	}
-	owner := a
-	owner.LoginID = source.Login
-	current, _, err := playbackFor(ctx, tx, owner, source.SessionID, source.ContentID)
-	// The start follows the source to another version, never to another title.
-	if errors.Is(err, ErrConflict) || err == nil && (current.FileID != source.FileID || current.ContentID != op.Playback.ContentID) {
-		return r.rejectOffer(op, self, req, now, reasonSourceChanged)
-	}
-	if err != nil {
-		return err
+	if op.Request.Action != actionLaunch {
+		source := r.playing(op)
+		if source == nil {
+			return r.rejectOffer(op, self, req, now, reasonSourceChanged)
+		}
+		owner := a
+		owner.LoginID = source.Login
+		current, _, err := playbackFor(ctx, tx, owner, source.SessionID, source.ContentID)
+		// The start follows the source to another version, never to another title.
+		if errors.Is(err, ErrConflict) || err == nil && (current.FileID != source.FileID || current.ContentID != op.Playback.ContentID) {
+			return r.rejectOffer(op, self, req, now, reasonSourceChanged)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	if fits, err := op.fits(ctx, tx, a.UserID, limits, 1); err != nil {
 		return err

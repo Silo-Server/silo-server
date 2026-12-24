@@ -64770,6 +64770,12 @@
             "format": "double",
             "type": "number"
           },
+          "requested_by": {
+            "type": "string"
+          },
+          "requested_by_name": {
+            "type": "string"
+          },
           "session_id": {
             "type": "string"
           },
@@ -64905,6 +64911,7 @@
         "properties": {
           "action": {
             "enum": [
+              "launch",
               "move",
               "add",
               "remove",
@@ -64916,6 +64923,18 @@
               "save_group",
               "delete_group"
             ],
+            "type": "string"
+          },
+          "audio_track_id": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "content_id": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "file_id": {
+            "maxLength": 20,
             "type": "string"
           },
           "group_id": {
@@ -64942,6 +64961,13 @@
           "source_id": {
             "maxLength": 36,
             "type": "string"
+          },
+          "subtitle_track_id": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "subtitles_off": {
+            "type": "boolean"
           },
           "target_ids": {
             "items": {
