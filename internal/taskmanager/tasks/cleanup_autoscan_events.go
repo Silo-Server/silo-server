@@ -75,7 +75,7 @@ func (t *AutoscanEventCleanupTask) Execute(ctx context.Context, progress taskman
 	progress.SetResultData(data)
 	if err != nil {
 		progress.Report(100, fmt.Sprintf("Autoscan event cleanup failed after deleting %d events", result.Deleted))
-		return err
+		return fmt.Errorf("pruning autoscan events (deleted %d): %w", result.Deleted, err)
 	}
 	if result.LimitReached {
 		slog.WarnContext(ctx, "autoscan event cleanup reached per-run limit",

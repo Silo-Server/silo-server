@@ -315,8 +315,8 @@ func TestStopLabelsOnlyACanceledRunInterrupted(t *testing.T) {
 			return fmt.Errorf("run plugin task index: %w", status.Error(codes.Canceled, "context canceled"))
 		}, interruptedMessage, false},
 		{"own error joined with the cancellation", func(ctx context.Context) error {
-			return errors.Join(errors.New("flushing the index failed"), ctx.Err())
-		}, "flushing the index failed\ncontext canceled", true},
+			return errors.Join(errors.New("flushing the index failed: api_key=hunter2"), ctx.Err())
+		}, "flushing the index failed: api_key=hunter2\ncontext canceled", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -341,6 +341,9 @@ func TestStopLabelsOnlyACanceledRunInterrupted(t *testing.T) {
 			}
 			if logged := logs.Len() > 0; logged != tt.logged {
 				t.Fatalf("logs = %q, want the failure logged: %t", logs.String(), tt.logged)
+			}
+			if bytes.Contains(logs.Bytes(), []byte("hunter2")) {
+				t.Fatalf("logs = %q, want the credential masked", logs.String())
 			}
 		})
 	}

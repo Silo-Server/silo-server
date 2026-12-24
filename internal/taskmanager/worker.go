@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
+	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 )
@@ -328,11 +329,7 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 	metricOutcome := telemetry.Outcome(err)
 	if limitReached && err != nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
 		// The run is recorded as stopped at its limit; keep the task's own error.
-		slog.WarnContext(execCtx, "task returned an error after reaching its max runtime", "task", w.task.Key(), "error", err)
-	}
-	if !limitReached && err != nil && !abandoned && w.manager.failureLogs.Allow(taskFailure{w.task.Key(), err.Error()}) {
-		// The admin API withholds a failed run's error and points to the logs.
-		w.manager.logger.WarnContext(execCtx, "task returned an error", "component", "taskmanager", "task", w.task.Key(), "error", err)
+		slog.WarnContext(execCtx, "task returned an error after reaching its max runtime", "task", w.task.Key(), "error", logredact.ErrorText(err))
 	}
 	w.mu.Lock()
 	switch {
@@ -364,6 +361,12 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 	w.progressMessage = ""
 	w.rearmTriggersLocked(result)
 	w.mu.Unlock()
+	if !limitReached && err != nil && !abandoned && w.manager.failureLogs.Allow(taskFailure{w.task.Key(), err.Error()}) {
+		// The admin API withholds a failed run's error and points to the logs.
+		// Only the stored log masks credentials inside an error, so mask here.
+		w.manager.logger.WarnContext(execCtx, "task returned an error", "component", "taskmanager",
+			"task", w.task.Key(), "status", result.Status, "error", logredact.ErrorText(err))
+	}
 	w.notify()
 	w.manager.removeRetiredWorker(w)
 	observation.Finish(metricOutcome)
