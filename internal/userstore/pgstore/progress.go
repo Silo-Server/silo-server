@@ -1494,7 +1494,7 @@ func (s *PostgresUserStore) SeriesEpisodeWatchCounts(ctx context.Context, profil
 	if len(seriesIDs) == 1 {
 		return queryOneSeriesWatchCounts[string](ctx, s, `SELECT e.series_id,`+oneSeriesWatchCountsSQL+`
 		  AND e.series_id = $3
-		GROUP BY e.series_id`, profileID, seriesIDs[0])
+		GROUP BY e.series_id`, s.userID, profileID, seriesIDs[0])
 	}
 	return s.querySeriesWatchCounts(ctx, profileID, seriesIDs)
 }
@@ -1546,11 +1546,20 @@ func (s *PostgresUserStore) SeriesLatestViewedAt(ctx context.Context, profileID 
 
 // SeriesSeasonWatchCounts is SeriesEpisodeWatchCounts for one series, grouped
 // by episode season number like catalog's ListBySeriesGroupedBySeason. The
-// season list reads each season's episode count from it as well.
-func (s *PostgresUserStore) SeriesSeasonWatchCounts(ctx context.Context, profileID, seriesID string) (map[int]userstore.SeriesWatchCounts, error) {
+// season list reads each season's episode count from it as well. A season
+// whose every episode fails condition is absent.
+func (s *PostgresUserStore) SeriesSeasonWatchCounts(ctx context.Context, profileID, seriesID string, condition userstore.EpisodeCondition) (map[int]userstore.SeriesWatchCounts, error) {
+	args := []any{s.userID, profileID, seriesID}
+	where := ""
+	if condition != nil {
+		where = " AND " + condition("e.content_id", func(value any) int {
+			args = append(args, value)
+			return len(args)
+		})
+	}
 	return queryOneSeriesWatchCounts[int](ctx, s, `SELECT e.season_number,`+oneSeriesWatchCountsSQL+`
-		  AND e.series_id = $3
-		GROUP BY e.season_number`, profileID, seriesID)
+		  AND e.series_id = $3`+where+`
+		GROUP BY e.season_number`, args...)
 }
 
 // SeasonEpisodeWatchCounts is SeriesEpisodeWatchCounts grouped by season row
@@ -1628,9 +1637,9 @@ func queryEpisodeWatchCounts[K comparable](ctx context.Context, s *PostgresUserS
 // connection's generic plan. Planning it takes 1-2 ms, more than running it
 // for most series, and PostgreSQL would plan it again on every call because
 // the generic plan is priced for an average series.
-func queryOneSeriesWatchCounts[K comparable](ctx context.Context, s *PostgresUserStore, query, profileID, seriesID string) (map[K]userstore.SeriesWatchCounts, error) {
+func queryOneSeriesWatchCounts[K comparable](ctx context.Context, s *PostgresUserStore, query string, args ...any) (map[K]userstore.SeriesWatchCounts, error) {
 	result := make(map[K]userstore.SeriesWatchCounts)
-	err := readtx.Query(ctx, s.pool, query, []any{s.userID, profileID, seriesID}, func(rows pgx.Rows) error {
+	err := readtx.Query(ctx, s.pool, query, args, func(rows pgx.Rows) error {
 		return scanEpisodeWatchCounts(rows, result)
 	}, readtx.GenericPlan)
 	if err != nil {

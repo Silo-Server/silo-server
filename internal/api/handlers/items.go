@@ -2025,12 +2025,11 @@ func (h *ItemsHandler) parentRollupUserData(ctx context.Context, v ItemViewer, i
 // seriesSeasonRollups returns each season number's available episode count
 // and, when the viewer's store is reachable, its aggregate user data. A store
 // with the SQL rollup answers both in one query; otherwise the series'
-// episodes are loaded and their progress folded. A viewer with a quality
-// ceiling takes the second path too: the store does not know the ceiling, and
-// episodes above it are left out of the season's list.
+// episodes are loaded and their progress folded. Both leave out episodes above
+// the viewer's quality ceiling, as the season's episode list does.
 func (h *ItemsHandler) seriesSeasonRollups(ctx context.Context, v ItemViewer, seriesID string) (map[int]int, map[int]*catalog.SeasonUserData, error) {
-	if rollup, ok := h.episodeRollupStore(ctx, v); ok && !v.Access.HasQualityCeiling() {
-		counts, err := rollup.SeriesSeasonWatchCounts(ctx, v.ProfileID, seriesID)
+	if rollup, ok := h.episodeRollupStore(ctx, v); ok {
+		counts, err := rollup.SeriesSeasonWatchCounts(ctx, v.ProfileID, seriesID, catalog.EpisodeCeilingCondition(v.Access))
 		if err == nil {
 			episodeCounts := make(map[int]int, len(counts))
 			userData := make(map[int]*catalog.SeasonUserData, len(counts))
@@ -2045,19 +2044,9 @@ func (h *ItemsHandler) seriesSeasonRollups(ctx context.Context, v ItemViewer, se
 		}
 		slog.WarnContext(ctx, "season watch rollup failed, folding episodes instead", "component", "api", "error", err)
 	}
-	episodesBySeason, err := h.episodeRepo.ListBySeriesGroupedBySeason(ctx, seriesID)
+	episodesBySeason, err := h.episodeRepo.ListBySeriesGroupedBySeason(ctx, seriesID, v.Access)
 	if err != nil {
 		return nil, nil, err
-	}
-	if v.Access.HasQualityCeiling() {
-		episodes, err := h.episodeRepo.WithinQualityCeiling(ctx, flattenEpisodeGroups(episodesBySeason), v.Access)
-		if err != nil {
-			return nil, nil, err
-		}
-		episodesBySeason = make(map[int][]*models.Episode, len(episodesBySeason))
-		for _, ep := range episodes {
-			episodesBySeason[ep.SeasonNumber] = append(episodesBySeason[ep.SeasonNumber], ep)
-		}
 	}
 	progressMap, hasProgressMap := h.progressMapForEpisodes(ctx, v, flattenEpisodeGroups(episodesBySeason))
 	episodeCounts := make(map[int]int, len(episodesBySeason))

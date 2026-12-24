@@ -7,6 +7,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 const LibraryCollectionVisibilityVisible = "visible"
@@ -501,12 +502,28 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 // EpisodeNotAboveCeilingSQL is EpisodePlayableUnderCeilingSQL for the reads of
 // one series: it also keeps an episode with no present file, which the ceiling
 // does not hide, so a season lists and counts the same episodes.
+//
+// OFFSET 0 keeps each file check an index lookup per episode. Without it the
+// planner may instead read every file in the catalog to answer for one series.
 func EpisodeNotAboveCeilingSQL(episodeExpr string, filter AccessFilter, bind func(any) int) string {
-	playable := EpisodePlayableUnderCeilingSQL(episodeExpr, filter, bind)
-	if playable == "" {
+	if !filter.HasQualityCeiling() {
 		return ""
 	}
-	return `(` + playable + ` OR NOT ` + episodePlayableSQL(episodeExpr, AccessFilter{}, bind) + `)`
+	const perEpisode = " OFFSET 0"
+	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter, bind), " AND ")
+	return `(` + episodeFileExistsSQL(episodeExpr, fileAccess+perEpisode) +
+		` OR NOT ` + episodeFileExistsSQL(episodeExpr, cursorTruePredicate+perEpisode) + `)`
+}
+
+// EpisodeCeilingCondition is EpisodeNotAboveCeilingSQL for a watch-state rollup
+// in the user store, nil when filter sets no playback-quality ceiling.
+func EpisodeCeilingCondition(filter AccessFilter) userstore.EpisodeCondition {
+	if !filter.HasQualityCeiling() {
+		return nil
+	}
+	return func(episodeExpr string, bind func(any) int) string {
+		return EpisodeNotAboveCeilingSQL(episodeExpr, filter, bind)
+	}
 }
 
 // episodePlayableSQL requires a present linked or spanning file the viewer
@@ -516,12 +533,18 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 	if fileAccess == "" {
 		fileAccess = cursorTruePredicate
 	}
+	return episodeFileExistsSQL(episodeExpr, fileAccess)
+}
+
+// episodeFileExistsSQL requires a present file linked to or spanning the episode
+// that meets fileCondition, an SQL condition on media_files mf.
+func episodeFileExistsSQL(episodeExpr, fileCondition string) string {
 	return `(EXISTS (
 		SELECT 1 FROM media_files mf
 		WHERE mf.episode_id = ` + episodeExpr + `
 		  AND mf.missing_since IS NULL
-		  AND ` + fileAccess + `
-	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileAccess) + `)`
+		  AND ` + fileCondition + `
+	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileCondition) + `)`
 }
 
 // MediaFileAccessSQL renders FileAllowedByAccess as SQL conditions over the

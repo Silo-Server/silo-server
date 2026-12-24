@@ -225,7 +225,8 @@ type seasonListSource interface {
 // 2026-05-01 §2.2).
 type episodeListSource interface {
 	ListBySeason(ctx context.Context, seriesID string, seasonNum int) ([]*models.Episode, error)
-	ListBySeriesGroupedBySeason(ctx context.Context, seriesID string) (map[int][]*models.Episode, error)
+	ListSeasons(ctx context.Context, seriesID string) ([]catalog.SeasonSummary, error)
+	ListBySeriesGroupedBySeason(ctx context.Context, seriesID string, filter catalog.AccessFilter) (map[int][]*models.Episode, error)
 	ListBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]*models.Episode, error)
 	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.Episode, error)
 	WithinQualityCeiling(ctx context.Context, episodes []*models.Episode, filter catalog.AccessFilter) ([]*models.Episode, error)
@@ -1080,16 +1081,17 @@ func (s *directContentService) ListSeasons(ctx context.Context, session *Session
 	}
 
 	// Fallback: seasons table is empty for this series; derive summaries from
-	// the season numbers that have available episodes.
-	seasonNumbers := make([]int, 0, len(rollups))
-	for sn := range rollups {
-		seasonNumbers = append(seasonNumbers, sn)
+	// the season numbers that have available episodes. As with season rows, one
+	// whose every episode is above the quality ceiling keeps a zero count, since
+	// marking a series played walks every season.
+	summaries, err := s.episodeRepo.ListSeasons(ctx, seriesID)
+	if err != nil {
+		return nil, fmt.Errorf("list seasons: %w", err)
 	}
-	sort.Ints(seasonNumbers)
-	result := make([]upstreamSeason, 0, len(seasonNumbers))
-	for _, sn := range seasonNumbers {
-		rollup := rollups[sn]
-		us := syntheticSeason(seriesID, sn, rollup.episodeCount)
+	result := make([]upstreamSeason, 0, len(summaries))
+	for _, summary := range summaries {
+		rollup := rollups[summary.SeasonNumber]
+		us := syntheticSeason(seriesID, summary.SeasonNumber, rollup.episodeCount)
 		us.UserData = &rollup.userData
 		result = append(result, us)
 	}
@@ -1105,16 +1107,14 @@ type seasonRollup struct {
 }
 
 // seasonEpisodeRollups returns the rollup of each season number in a series
-// that has available episodes. A store with the SQL rollup answers it in one
-// aggregate. Other stores, and a failed rollup while the request is live,
-// load every available episode of the series and fold its progress. So does a
-// viewer with a quality ceiling, which the store does not know: episodes above
-// it are not listed, so they are not counted. A season left with none keeps a
-// zero count, since marking a series played walks every season.
+// that has available episodes within the quality ceiling of filter. A store
+// with the SQL rollup answers it in one aggregate. Other stores, and a failed
+// rollup while the request is live, load every such episode of the series and
+// fold its progress.
 func (s *directContentService) seasonEpisodeRollups(ctx context.Context, session *Session, seriesID string, filter catalog.AccessFilter) (map[int]seasonRollup, error) {
 	store, storeErr := s.userStore(ctx, session)
-	if rollupStore, ok := store.(userstore.SeriesEpisodeRollupStore); ok && !filter.HasQualityCeiling() {
-		counts, err := rollupStore.SeriesSeasonWatchCounts(ctx, session.ProfileID, seriesID)
+	if rollupStore, ok := store.(userstore.SeriesEpisodeRollupStore); ok {
+		counts, err := rollupStore.SeriesSeasonWatchCounts(ctx, session.ProfileID, seriesID, catalog.EpisodeCeilingCondition(filter))
 		if err == nil {
 			rollups := make(map[int]seasonRollup, len(counts))
 			for seasonNumber, season := range counts {
@@ -1134,23 +1134,9 @@ func (s *directContentService) seasonEpisodeRollups(ctx context.Context, session
 		}
 	}
 
-	groupedEpisodes, err := s.episodeRepo.ListBySeriesGroupedBySeason(ctx, seriesID)
+	groupedEpisodes, err := s.episodeRepo.ListBySeriesGroupedBySeason(ctx, seriesID, filter)
 	if err != nil {
 		return nil, fmt.Errorf("list seasons episodes: %w", err)
-	}
-	if filter.HasQualityCeiling() {
-		var all []*models.Episode
-		for seasonNumber, episodes := range groupedEpisodes {
-			all = append(all, episodes...)
-			groupedEpisodes[seasonNumber] = nil
-		}
-		counted, err := s.episodeRepo.WithinQualityCeiling(ctx, all, filter)
-		if err != nil {
-			return nil, err
-		}
-		for _, ep := range counted {
-			groupedEpisodes[ep.SeasonNumber] = append(groupedEpisodes[ep.SeasonNumber], ep)
-		}
 	}
 	// One progress read for the whole series. Without a store, or when the
 	// read fails, every episode counts as unplayed.

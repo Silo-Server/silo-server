@@ -569,32 +569,26 @@ func (h *CatalogResourceHandler) seriesSeasons(ctx context.Context, v ItemViewer
 	if err != nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
+	episodeCounts, userData, err := h.items.seriesSeasonRollups(ctx, v, id)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
 	resp := make([]seasonResponse, 0, len(summaries))
 	for _, s := range summaries {
+		if episodeCounts[s.SeasonNumber] == 0 {
+			continue
+		}
 		title := "Season " + strconv.Itoa(s.SeasonNumber)
 		if s.SeasonNumber == 0 {
 			title = specialsSeasonTitle
-		}
-		episodes, err := h.items.episodeRepo.ListBySeason(ctx, id, s.SeasonNumber)
-		if filter.HasQualityCeiling() {
-			if err == nil {
-				episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, filter)
-			}
-			if err != nil {
-				return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
-			}
-			if len(episodes) == 0 {
-				continue
-			}
-			s.EpisodeCount = len(episodes)
 		}
 		resp = append(resp, seasonResponse{
 			ContentID:    fmt.Sprintf("%s-S%02d", id, s.SeasonNumber),
 			SeasonNumber: s.SeasonNumber,
 			IsSpecials:   s.SeasonNumber == 0,
-			EpisodeCount: s.EpisodeCount,
+			EpisodeCount: episodeCounts[s.SeasonNumber],
 			Title:        title,
-			UserData:     h.items.getAggregateUserData(ctx, v, episodes),
+			UserData:     userData[s.SeasonNumber],
 		})
 	}
 	h.items.enrichSeasonPlayTargets(ctx, v, id, resp)

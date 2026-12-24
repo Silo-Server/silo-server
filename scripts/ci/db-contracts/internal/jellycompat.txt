@@ -1,3 +1,5 @@
 # A failed library read shows as a missing poster, or tells a caller without
 # access which libraries exist.
 ./internal/jellycompat TestLibraryImageReadFailuresDB
+# The same through Jellyfin: a season counts episodes it doesn't list.
+./internal/jellycompat TestSeasonCountsFollowTheQualityCeilingDB
