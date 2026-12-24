@@ -1,3 +1,5 @@
+# A Jellyfin client is shown books, which it cannot open.
+./internal/jellycompat TestCompatReadsHideBooksDB
 # A failed library read shows as a missing poster, or tells a caller without
 # access which libraries exist.
 ./internal/jellycompat TestLibraryImageReadFailuresDB

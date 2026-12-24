@@ -1948,7 +1948,7 @@ A household manager can hide every title carrying any of a profile's
 They are stored like a title's tags, so they match without regard to case,
 and the database's locale plays no part. A series' tags hide its seasons and
 episodes. The limit applies everywhere the content-rating ceiling does, through
-`catalog.ApplyMaturityLimits`, and a title allowance never lifts it: an
+`catalog.ApplyItemAccess`, and a title allowance never lifts it: an
 allowance lifts only the rating and advisory-age limits. Only a household
 manager can set or clear the field, and changing it bumps the account's access
 policy revision. Media-request discovery and the TMDB watchlist cannot apply

@@ -49,7 +49,7 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 	b.WriteString("|unrated=")
 	b.WriteString(strconv.FormatBool(f.AllowUnratedContent))
 
-	// 0 is "no limit", the only value ApplyMaturityLimits skips.
+	// 0 is "no limit", the only value ApplyItemAccess skips.
 	b.WriteString("|advisory=")
 	b.WriteString(strconv.Itoa(f.MaxAdvisoryAge))
 
@@ -84,7 +84,7 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 }
 
 // contentRatingCeilingCacheKey reduces a maturity ceiling to the three states
-// ApplyMaturityLimits actually branches on: no ceiling, a ceiling that
+// ApplyItemAccess actually branches on: no ceiling, a ceiling that
 // resolves to no age (deny everything), or a resolved age. Two filters that
 // agree here always produce the same ceiling predicate.
 //

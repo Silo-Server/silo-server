@@ -559,21 +559,17 @@ func TestSectionAccessNeverShowsAHiddenBookDB(t *testing.T) {
 		{"its only edition is of a type the client leaves out", "adult", AccessFilter{ExcludedMediaTypes: []string{"audiobook"}}, false},
 		{"the client leaves out books", "adult", AccessFilter{ExcludedMediaTypes: []string{"book"}}, false},
 	} {
-		for name, applyLimits := range map[string]func(string, AccessFilter, *[]string, *[]any, *int){
-			"section access": ApplySectionAccessFilter, "maturity limits": ApplyMaturityLimits,
-		} {
-			var conditions []string
-			args := []any{prefix + tc.id}
-			argIdx := 2
-			ApplyLibraryAccessFilter("mi.content_id", tc.filter, &conditions, &args, &argIdx)
-			applyLimits("mi", tc.filter, &conditions, &args, &argIdx)
-			var shown bool
-			if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = $1 AND `+strings.Join(conditions, " AND ")+`)`, args...).Scan(&shown); err != nil {
-				t.Fatal(err)
-			}
-			if shown != tc.want {
-				t.Errorf("%s, %s: shown = %v, want %v", tc.name, name, shown, tc.want)
-			}
+		var conditions []string
+		args := []any{prefix + tc.id}
+		argIdx := 2
+		ApplyLibraryAccessFilter("mi.content_id", tc.filter, &conditions, &args, &argIdx)
+		ApplySectionAccessFilter("mi", tc.filter, &conditions, &args, &argIdx)
+		var shown bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = $1 AND `+strings.Join(conditions, " AND ")+`)`, args...).Scan(&shown); err != nil {
+			t.Fatal(err)
+		}
+		if shown != tc.want {
+			t.Errorf("%s: shown = %v, want %v", tc.name, shown, tc.want)
 		}
 	}
 }

@@ -3,6 +3,8 @@ package catalog
 import (
 	"context"
 	"fmt"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // The lookups between a book (type 'book') and its editions, the audiobook and
@@ -56,6 +58,22 @@ func MovedBookIDs(ctx context.Context, q rowQuerier, ids []string) (map[string]s
 		return nil, fmt.Errorf("following the old IDs of books: %w", err)
 	}
 	return moved, nil
+}
+
+// PresentItemIDs returns ids with the item that stands for each now, in order and
+// once: the book of an edition, the present ID of a book that has another one by
+// now, and any other ID unchanged. It is for lists of IDs that were saved.
+func PresentItemIDs(ctx context.Context, q rowQuerier, ids []string) ([]string, error) {
+	items, err := queryIDPairs(ctx, q, `
+		SELECT saved.id, COALESCE(be.work_content_id, public.book_state_item(saved.id))
+		FROM unnest($1::text[]) AS saved(id)
+		LEFT JOIN media_items mi ON mi.content_id = saved.id
+		LEFT JOIN book_editions be ON be.edition_content_id = saved.id
+		WHERE be.work_content_id IS NOT NULL OR mi.content_id IS NULL`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("following saved item IDs: %w", err)
+	}
+	return userstore.BookState(items).All(ids), nil
 }
 
 // queryIDPairs reads the rows of a query that takes ids and returns two IDs, the

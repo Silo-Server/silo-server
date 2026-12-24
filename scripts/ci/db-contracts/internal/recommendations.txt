@@ -1,2 +1,4 @@
 # Every run of the embedding job pays to embed every book again.
 ./internal/recommendations TestBookEmbeddingTextMatchesItsSQLPostgres
+# A recommendation row shows a book to a viewer who may see none of its editions.
+./internal/recommendations TestRecommendedBooksNeedAVisibleEditionDB

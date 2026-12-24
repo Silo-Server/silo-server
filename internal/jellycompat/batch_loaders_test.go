@@ -10,12 +10,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-func TestApplyCompatLibraryAccessUsesItemLevelDisabledExclusion(t *testing.T) {
+func TestApplyCompatAccessUsesItemLevelDisabledExclusion(t *testing.T) {
 	access := catalog.AccessFilter{DisabledLibraryIDs: []int{9}}
 	var conditions []string
 	var args []any
 	argIdx := 2
-	if !applyCompatLibraryAccess(&access, nil, "mi.content_id", &conditions, &args, &argIdx) {
+	if !applyCompatAccess("mi", catalog.ItemRead{Types: []string{"movie"}}, access, nil, &conditions, &args, &argIdx) {
 		t.Fatal("disabled-only scope must remain queryable")
 	}
 
@@ -31,7 +31,7 @@ func TestApplyCompatLibraryAccessUsesItemLevelDisabledExclusion(t *testing.T) {
 	}
 }
 
-func TestApplyCompatLibraryAccessNarrowsRequestedLibraryBeforeDeny(t *testing.T) {
+func TestApplyCompatAccessNarrowsRequestedLibraryBeforeDeny(t *testing.T) {
 	libraryID := 7
 	access := catalog.AccessFilter{
 		AllowedLibraryIDs:  []int{7, 8},
@@ -40,12 +40,12 @@ func TestApplyCompatLibraryAccessNarrowsRequestedLibraryBeforeDeny(t *testing.T)
 	var conditions []string
 	var args []any
 	argIdx := 1
-	if !applyCompatLibraryAccess(&access, &libraryID, "si.content_id", &conditions, &args, &argIdx) {
+	if !applyCompatAccess("si", catalog.ItemRead{Types: []string{"series"}}, access, &libraryID, &conditions, &args, &argIdx) {
 		t.Fatal("requested allowed library must remain queryable")
 	}
 
-	if !reflect.DeepEqual(access.AllowedLibraryIDs, []int{7}) {
-		t.Fatalf("allowed libraries = %v, want requested library only", access.AllowedLibraryIDs)
+	if !reflect.DeepEqual(args, []any{[]int{7}, []int{9}}) {
+		t.Fatalf("args = %v, want the requested library only, then the disabled one", args)
 	}
 	sql := strings.Join(conditions, " AND ")
 	if !strings.Contains(sql, "mil.media_folder_id = ANY($1)") ||

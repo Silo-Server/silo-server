@@ -189,8 +189,8 @@ A viewer without limits needs no edition test in a list, because a work's
 libraries are its editions'. A read by ID does, for books whose format is switched
 off: see [books-library.md](books-library.md#switching-a-format-off).
 
-`ApplySectionAccessFilter`, `ApplyMaturityLimits` and `ApplyLibraryAccessFilter`
-serve queries that have not moved to `ApplyItemAccess`. They cannot judge one
+`ApplySectionAccessFilter` and `ApplyLibraryAccessFilter` serve queries that have not
+moved to `ApplyItemAccess`: the shuffle pool and Audiobookshelf, which show no books. They cannot judge one
 edition by all limits, so they hide more: every book from a viewer with a rating,
 age or tag limit or with an edition's type excluded, and a book with any edition in a
 disabled library.
@@ -209,6 +209,7 @@ matches would tell of a hidden title.
 
 Every list, count and facet shows a book once, in place of its editions. An edition
 that has no book yet shows as itself, so nothing is missing while the upgrade runs.
+Rows on Home and library pages do the same (`applyRowItems` in `internal/sections`).
 `ItemRead.OnePerBook` asks `ApplyItemAccess` for this; a query that does not use it
 adds `catalog.LinkedEditionExclusionWhere`. Continue rows and Audiobookshelf list
 editions, and leave both out. History shows a play of an edition as its book, as it

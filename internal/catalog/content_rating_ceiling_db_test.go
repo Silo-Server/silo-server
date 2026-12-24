@@ -149,7 +149,7 @@ func TestContentRatingCeilingAcrossSystemsDB(t *testing.T) {
 		// This is the path the progress list and sync take, so a stored " "
 		// reading as "no ceiling" here would let a restricted viewer read and
 		// write progress for titles browse hides. It must agree with
-		// ApplyMaturityLimits and block, however the setting is set.
+		// ApplyItemAccess and block, however the setting is set.
 		for _, allowUnrated := range []bool{false, true} {
 			got := visible(t, " ", allowUnrated)
 			if len(got) != 0 {

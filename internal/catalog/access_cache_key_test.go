@@ -16,7 +16,7 @@ func scopeKey(filter AccessFilter) string {
 }
 
 // TestAccessScopeCacheKeySeparatesCeilingStates keeps the three states
-// ApplyMaturityLimits branches on — no ceiling, a ceiling that resolves
+// ApplyItemAccess branches on — no ceiling, a ceiling that resolves
 // to no age, and a resolved age — in distinct cache entries.
 func TestAccessScopeCacheKeySeparatesCeilingStates(t *testing.T) {
 	none := scopeKey(AccessFilter{})
