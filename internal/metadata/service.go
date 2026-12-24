@@ -10616,7 +10616,16 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 	if s.dbPool == nil {
 		return fmt.Errorf("rebind skeleton requires database pool")
 	}
+	// A pass still writing the source's episodes locks them before the source,
+	// the reverse of the delete's cascade. Giving up on that deadlock could
+	// leave two matched items, which later passes refuse to merge.
+	return retryOnDeadlock(ctx, func() error {
+		return s.rebindItemOntoOnce(ctx, fromContentID, toContentID, markIdentity)
+	})
+}
 
+// rebindItemOntoOnce runs one rebindItemOnto transaction.
+func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID, toContentID string, markIdentity bool) error {
 	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
 	if err != nil {
 		return fmt.Errorf("begin skeleton rebind transaction: %w", err)

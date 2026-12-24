@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -84,5 +86,80 @@ func TestRebindDeletesSourceMatchedMeanwhileDB(t *testing.T) {
 	}
 	if sources != 0 || owner != target {
 		t.Errorf("emptied source rows = %d, episode ID held by %q; want the source deleted and the ID on %s", sources, owner, target)
+	}
+}
+
+// A pass writing the source's episodes locks them and then the source, while
+// the rebind locks the source and its delete then takes the episodes. When
+// Postgres aborts the rebind for that deadlock, it must try again: otherwise
+// both shows stay matched and later passes refuse to merge them. The test takes
+// over a second because Postgres waits that long before it looks for a deadlock.
+func TestRebindRetriesDeadlockWithEpisodeWriteDB(t *testing.T) {
+	f := newIdentifyLockFixture(chainBuiltinTestPool(t))
+	ctx := t.Context()
+	suffix := strconv.FormatInt(time.Now().UnixNano()%1_000_000_000, 10)
+	source, target := "rebind-deadlock-source-"+suffix, "rebind-deadlock-target-"+suffix
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target})
+	})
+	for _, id := range []string{source, target} {
+		if err := f.items.Upsert(ctx, &models.MediaItem{ContentID: id, Type: "series", Title: "Show", Status: "matched"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'Episode 1')`,
+		source+"-e1", source); err != nil {
+		t.Fatal(err)
+	}
+
+	// The episode writer never detects the deadlock itself, so the rebind is
+	// the one Postgres aborts.
+	writer, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback(context.Background()) }()
+	if _, err := writer.Exec(ctx, `SET LOCAL deadlock_timeout = '1min'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Exec(ctx, `UPDATE episodes SET title = 'Pilot' WHERE series_id = $1`, source); err != nil {
+		t.Fatal(err)
+	}
+	writerPID := writer.Conn().PgConn().PID()
+	written := make(chan error, 1)
+
+	deletes := 0
+	rebinder := newIdentifyLockFixture(smallPool(t, 2, queryHook(func(sql string, _ []any) {
+		if !strings.Contains(sql, "DELETE FROM media_items") {
+			return
+		}
+		if deletes++; deletes > 1 {
+			return
+		}
+		go func() {
+			_, err := writer.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR KEY SHARE`, source)
+			if err == nil {
+				err = writer.Commit(ctx)
+			}
+			written <- err
+		}()
+		for waiting := false; !waiting; {
+			if err := f.pool.QueryRow(ctx, `SELECT cardinality(pg_blocking_pids($1)) > 0`, writerPID).Scan(&waiting); err != nil {
+				t.Errorf("waiting for the episode writer to block: %v", err)
+				return
+			}
+		}
+	})))
+	if err := rebinder.service.rebindItemOnto(ctx, source, target, false); err != nil {
+		t.Fatalf("rebind: %v", err)
+	}
+	if err := <-written; err != nil {
+		t.Fatalf("episode writer: %v", err)
+	}
+	if deletes != 2 {
+		t.Errorf("rebind reached its delete %d times, want 2: one aborted by the deadlock and one retry", deletes)
+	}
+	if _, err := f.items.GetByID(ctx, source); !errors.Is(err, catalog.ErrItemNotFound) {
+		t.Errorf("reading the source after the rebind: %v, want it deleted", err)
 	}
 }

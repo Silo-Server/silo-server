@@ -7,3 +7,6 @@
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
+# A merge that loses a deadlock to an episode write is dropped, which leaves
+# the show in the library twice for good.
+./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
