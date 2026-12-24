@@ -298,7 +298,7 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if runtime := h.tm.GetTranscodeSession(session.ID); runtime != nil {
 		return runtime, false
 	}
-	current, getErr := playback.PlayingSession(h.sessionMgr.GetSession)(session.ID)
+	current, getErr := h.sessionMgr.GetSession(session.ID)
 	if getErr != nil || current.TranscodeNodeURL == "" ||
 		(current.TranscodeNodeURL == dead.NodeURL && current.TranscodeTransportID == dead.TransportID) {
 		writeTranscodeNodeUnavailable(w)
@@ -324,7 +324,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 	if !ok {
 		return errors.New("session manager cannot move a transcode")
 	}
-	session, err := playback.PlayingSession(h.sessionMgr.GetSession)(sessionID)
+	session, err := h.sessionMgr.GetSession(sessionID)
 	if err != nil {
 		return err
 	}
@@ -562,7 +562,7 @@ func (h *PlaybackHandler) moveTranscodeToLocalV3(
 		// The session left the dead route while this ran. A local runtime is
 		// only stale when the session now runs on a node; a local successor owns
 		// the slot otherwise and must be left alone.
-		if current, getErr := playback.PlayingSession(h.sessionMgr.GetSession)(session.ID); getErr != nil || current.TranscodeNodeURL != "" {
+		if current, getErr := h.sessionMgr.GetSession(session.ID); getErr != nil || current.TranscodeNodeURL != "" {
 			h.tm.CloseTranscodeSessionIf(session.ID, runtime, "")
 		}
 		return err

@@ -245,7 +245,7 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 			h.commandMu.Unlock()
 		}
 	}()
-	session, err := h.playback.sessionMgr.GetSession(in.SessionID)
+	session, err := playback.ControllableSession(h.playback.sessionMgr, in.SessionID)
 	if err != nil {
 		if errors.Is(err, playback.ErrSessionNotFound) {
 			delete(h.commandLedgers, in.SessionID)
@@ -410,7 +410,7 @@ func (h *AdminPlaybackControlHandler) sweepCommandLedgersLocked(now time.Time) {
 		return
 	}
 	for sessionID := range h.commandLedgers {
-		if _, err := sessions.GetSession(sessionID); errors.Is(err, playback.ErrSessionNotFound) {
+		if _, err := playback.ControllableSession(sessions, sessionID); errors.Is(err, playback.ErrSessionNotFound) {
 			delete(h.commandLedgers, sessionID)
 		}
 	}

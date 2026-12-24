@@ -167,12 +167,8 @@ type Session struct {
 	// positionSequence is the latest accepted progress sequence the live
 	// position reflects or supersedes (a sample, or a seek planned after it).
 	positionSequence int64
-	// ControlOnly marks a copy rebuilt for a control request (RestoreForControl)
-	// on a server that may never see the play's media: a proxy or another
-	// server can be sending it. It serves control requests, reports and the
-	// admin views, and proves nothing else. Media, replans and start replays do
-	// not see it (PlayingSession), it holds no stream slot, runs no transcode,
-	// and going idle does not end the play. A media rebuild replaces it.
+	// ControlOnly marks a copy restored for a control request on a server that
+	// does not play the session; see control_copy.go.
 	ControlOnly bool
 	// remoteTransport marks a session whose media bytes are served by another
 	// node, so this server never sees the transport request that would
@@ -438,6 +434,9 @@ type SessionManager struct {
 	// play ends. See SetSharedProgress.
 	sharedProgress       SharedProgressStore
 	sharedProgressStopID func(sessionID string) string
+	// controls is the control-only copies, by session ID (control_copy.go). An
+	// ID is never in both maps.
+	controls map[string]*Session
 	// unheld is the progress seen for sessions with no copy here, by session ID.
 	unheld map[string]*unheldProgress
 	// transportStops holds the stop channels of media transports this replica
@@ -827,54 +826,18 @@ func admissionDenyError(reasonCode string) error {
 //
 // The caller is responsible for having re-bound s.UserID to the live
 // authenticated request before calling this — RegisterReconstructed performs
-// no authorization itself. It replaces a control-only copy.
+// no authorization itself.
 func (m *SessionManager) RegisterReconstructed(s *Session) *Session {
 	if s == nil || s.ID == "" {
 		return s
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if existing := m.playingLocked(s.ID); existing != nil {
+	if existing, ok := m.sessions[s.ID]; ok {
 		return existing
 	}
 	m.registerRebuiltLocked(s)
 	return s
-}
-
-// RegisterControlOnly registers s as a control-only copy unless this server
-// already holds a copy of the session, which it returns instead. No stream
-// limit applies: the copy holds no slot and serves no media.
-func (m *SessionManager) RegisterControlOnly(s *Session) *Session {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if existing := m.sessions[s.ID]; existing != nil {
-		return existing
-	}
-	s.ControlOnly = true
-	m.registerRebuiltLocked(s)
-	return s
-}
-
-// playingLocked returns the session this server plays under id, or nil. A
-// control-only copy is not one.
-func (m *SessionManager) playingLocked(id string) *Session {
-	if s := m.sessions[id]; s != nil && !s.ControlOnly {
-		return s
-	}
-	return nil
-}
-
-// PlayingSession narrows a session lookup to sessions this server plays: a
-// control-only copy is reported as ErrSessionNotFound, so its caller recovers
-// or refuses as it would without the copy.
-func PlayingSession(getSession func(string) (*Session, error)) func(string) (*Session, error) {
-	return func(sessionID string) (*Session, error) {
-		s, err := getSession(sessionID)
-		if err == nil && s != nil && s.ControlOnly {
-			return nil, ErrSessionNotFound
-		}
-		return s, err
-	}
 }
 
 // RegisterReconstructedWithLimits is RegisterReconstructed plus the same per-user
@@ -906,7 +869,7 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	// Check a missing replica copy against the same account reservations
 	// as a new start. Rebuilding the same session keeps its original slot.
 	m.mu.RLock()
-	existing, admit := m.playingLocked(s.ID), m.sharedAdmission
+	existing, admit := m.sessions[s.ID], m.sharedAdmission
 	m.mu.RUnlock()
 	if existing != nil {
 		return existing, nil
@@ -929,7 +892,7 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	}
 
 	m.mu.Lock()
-	if existing := m.playingLocked(s.ID); existing != nil {
+	if existing := m.sessions[s.ID]; existing != nil {
 		m.mu.Unlock()
 		return existing, nil
 	}
@@ -970,27 +933,8 @@ func (m *SessionManager) registerRebuiltLocked(s *Session) {
 		s.recentSegments = u.segments
 	}
 	s.PlanCommittedAt = now
-	if control := m.sessions[s.ID]; control != nil && !s.PreparingParty {
-		s.adoptControlOnly(control)
-	}
+	m.adoptControlOnlyLocked(s)
 	m.sessions[s.ID] = s
-}
-
-// adoptControlOnly carries over what a control-only copy learned from its
-// player before s replaces it: the open control connection and the progress.
-func (s *Session) adoptControlOnly(control *Session) {
-	s.HasWebSocket, s.HasRealtimeConnection = control.HasWebSocket, control.HasRealtimeConnection
-	s.Position, s.PositionAt, s.IsPaused = control.Position, control.PositionAt, control.IsPaused
-	s.positionSequence, s.confirmedPauseSequence = control.positionSequence, control.confirmedPauseSequence
-	s.position, s.progress = control.position, control.progress
-	// s starts from the saved measurement, which another server can have
-	// carried further than the copy did.
-	if control.Watch.Measured && (!s.Watch.Measured || !s.Watch.Until.After(control.Watch.Until)) {
-		s.Watch = control.Watch
-	}
-	if control.LastPlaybackAt.After(s.LastPlaybackAt) {
-		s.LastPlaybackAt = control.LastPlaybackAt
-	}
 }
 
 // RollbackReconstructedToneMap removes a failed tone-map reconstruction only
@@ -1020,7 +964,7 @@ func (m *SessionManager) RollbackReconstructedToneMap(expected *Session) bool {
 func (m *SessionManager) CaptureReconstructedExecution(sessionID string) (*Session, uint64) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	current := m.playingLocked(sessionID)
+	current := m.sessions[sessionID]
 	if current == nil {
 		return nil, 0
 	}
@@ -1037,7 +981,7 @@ func (m *SessionManager) ConfirmReconstructedExecution(expected *Session, revisi
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	current := m.playingLocked(expected.ID)
+	current := m.sessions[expected.ID]
 	if current == expected && current.streamRevision == revision {
 		if current.ToneMapMode != mode || current.TranscodeHWAccel != encoderHWAccel {
 			current.ToneMapMode = mode
@@ -1102,8 +1046,8 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 	const maxAdmissionRetries = 8
 	for attempt := 0; attempt < maxAdmissionRetries; attempt++ {
 		m.mu.Lock()
-		current := m.playingLocked(sessionID)
-		if current == nil {
+		current, ok := m.sessions[sessionID]
+		if !ok {
 			m.mu.Unlock()
 			return ErrSessionNotFound
 		}
@@ -1243,8 +1187,8 @@ func (m *SessionManager) updateProgress(sessionID string, position float64, isPa
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.copyLocked(sessionID)
+	if s == nil {
 		return ErrSessionNotFound
 	}
 
@@ -1289,8 +1233,8 @@ func (m *SessionManager) SetPaused(sessionID string, paused bool, acceptedSequen
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.copyLocked(sessionID)
+	if s == nil {
 		return false, ErrSessionNotFound
 	}
 	s.confirmedPauseSequence = max(s.confirmedPauseSequence, acceptedSequence)
@@ -1612,8 +1556,8 @@ func (m *SessionManager) ApplyReplacement(sessionID string, replacement SessionR
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s := m.playingLocked(sessionID)
-	if s == nil {
+	s, ok := m.sessions[sessionID]
+	if !ok {
 		return SessionReplacementRollback{}, ErrSessionNotFound
 	}
 	return m.applyReplacementLocked(s, sessionID, replacement)
@@ -1630,8 +1574,8 @@ func (m *SessionManager) ApplyReplacementIfRoute(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s := m.playingLocked(sessionID)
-	if s == nil {
+	s, ok := m.sessions[sessionID]
+	if !ok {
 		return SessionReplacementRollback{}, false, ErrSessionNotFound
 	}
 	if s.TranscodeNodeURL != expected.NodeURL || s.TranscodeTransportID != expected.TransportID {
@@ -1854,8 +1798,8 @@ func (m *SessionManager) MoveTranscodeExecutor(sessionID string, expected Transc
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s := m.playingLocked(sessionID)
-	if s == nil {
+	s, ok := m.sessions[sessionID]
+	if !ok {
 		return false, ErrSessionNotFound
 	}
 	if s.TranscodeNodeURL != expected.NodeURL || s.TranscodeTransportID != expected.TransportID {
@@ -1883,8 +1827,8 @@ func (m *SessionManager) SetRealtimeConnection(sessionID string, connected bool)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.copyLocked(sessionID)
+	if s == nil {
 		return ErrSessionNotFound
 	}
 
@@ -1934,8 +1878,8 @@ func (m *SessionManager) TouchActivity(sessionID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
+	s := m.copyLocked(sessionID)
+	if s == nil {
 		return ErrSessionNotFound
 	}
 
@@ -1966,7 +1910,7 @@ func (m *SessionManager) TouchPlayback(sessionID string, segment int) {
 	defer m.mu.Unlock()
 
 	now := time.Now()
-	if s, ok := m.sessions[sessionID]; ok {
+	if s := m.copyLocked(sessionID); s != nil {
 		if s.recentSegments.Progress(segment) {
 			s.progressLocked(now)
 		}
@@ -2326,7 +2270,7 @@ func (m *SessionManager) GetUserSessions(userID int) []*Session {
 	defer m.mu.RUnlock()
 
 	var result []*Session
-	for _, s := range m.sessions {
+	for _, s := range m.copiesLocked() {
 		if s.UserID == userID {
 			cp := *s
 			result = append(result, &cp)
@@ -2345,7 +2289,7 @@ func (m *SessionManager) GetSessionsByMediaFileID(fileID int) []*Session {
 	}
 
 	var result []*Session
-	for _, s := range m.sessions {
+	for _, s := range m.copiesLocked() {
 		if s.MediaFileID != fileID && s.RequestedMediaFileID != fileID {
 			continue
 		}
@@ -2419,8 +2363,8 @@ func (m *SessionManager) AllSessions() []*Session {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	result := make([]*Session, 0, len(m.sessions))
-	for _, s := range m.sessions {
+	result := make([]*Session, 0, len(m.sessions)+len(m.controls))
+	for _, s := range m.copiesLocked() {
 		cp := *s
 		result = append(result, &cp)
 	}
@@ -2487,6 +2431,7 @@ func (m *SessionManager) cleanInactive(activeIdle, pausedIdle, startupIdle time.
 		expired = append(expired, &cp)
 		delete(m.sessions, id)
 	}
+	expired = append(expired, m.cleanControlOnlyLocked(now, activeIdle, pausedIdle, startupIdle, over)...)
 	hooks := append([]func(*Session){}, m.expireHooks...)
 	m.mu.Unlock()
 
@@ -2511,9 +2456,6 @@ func (m *SessionManager) touchSessionLocked(s *Session) {
 // NoProgressSlotGrace without playback progress.
 func (m *SessionManager) countsTowardLimitsLocked(s *Session, now time.Time, pausedSlotGrace time.Duration) bool {
 	if s == nil {
-		return false
-	}
-	if s.ControlOnly {
 		return false
 	}
 	// A session without playback progress frees its stream slot even while its

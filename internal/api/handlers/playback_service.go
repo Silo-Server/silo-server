@@ -482,6 +482,7 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 			return latest
 		}
 	}
+	h.updateControlOnly(ctx, sessionID, sample)
 	session, err = h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused)
 	if err != nil {
 		slog.WarnContext(ctx, "skipped progress write for an unreadable played file", "component", "api", "session", sessionID, "error", err)
@@ -687,95 +688,6 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 		slog.WarnContext(ctx, "failed to record playback stop receipt", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
 	}
 	return receipt
-}
-
-// finishStop runs the winning stop's writers from the live session or,
-// when no copy is held here, one reconstructed from the attempt.
-func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) (string, error) {
-	if receipt.Unplayed {
-		return "", h.discardPartyPreparation(ctx, sessionID)
-	}
-	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
-		h.releaseLocalPreparation(sessionID)
-	}
-	reason := endReasonForStop(sessionID, receipt.StopID)
-	accepted := receipt.Accepted
-	ctx = h.withNativeStop(ctx, record, sessionID, receipt)
-	h.StreamDeny.Deny(ctx, sessionID)
-	position, paused := 0.0, false
-	if accepted != nil {
-		position, paused = accepted.Position, accepted.IsPaused
-	}
-	session, err := h.sessionMgr.GetSession(sessionID)
-	switch {
-	case err != nil || session == nil:
-	case session.ControlOnly:
-		// The copy can have missed replans and reports that reached the server
-		// playing the session, so the play is recorded from its attempt, as
-		// where no copy is held. Only the copy's measurement goes along.
-		if err := h.dropLiveSession(ctx, sessionID, reason.userInitiated()); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-			return "", err
-		}
-		ctx = withEndWatch(ctx, session)
-	default:
-		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
-		if err == nil {
-			return result.HistoryID, result.WatchStateErr
-		}
-		if !errors.Is(err, playback.ErrSessionNotFound) {
-			return "", err
-		}
-		// Lost the race with another stop of the live session; fall through to
-		// the row-synthesized writer so the final sample is still recorded.
-	}
-	// No copy here to finalize: the copy on another replica, if any, finds
-	// the attempt stopped and is dropped without history, so the admin log
-	// is written from the attempt row and the live row that copy synced.
-	// Re-read the attempt after StopAttempt sealed it: another replica may have
-	// committed a replan between ownedAttemptV2 and StopAttempt, and stop
-	// finalization must record the final committed plan rather than the earlier
-	// snapshot.
-	if h.PlanStoreV3 != nil {
-		if latest, err := h.PlanStoreV3.GetAttempt(ctx, sessionID); err == nil && latest != nil {
-			record = latest
-		}
-	}
-	if accepted == nil {
-		position = playback.PositionUnknown
-	}
-	session, err = h.attemptSessionV2(ctx, record, position, paused)
-	if err != nil {
-		// Retried like a failed history write.
-		return "", err
-	}
-	carried := endWatch(ctx)
-	session.Watch = carried
-	fromLiveRow := h.fillDetachedSession(ctx, session, record.CreatedAt)
-	fromRemovedCopy := carried.Measured && session.Watch.Until.Equal(carried.Until)
-	if accepted != nil && (accepted.Sequence > record.LastSequence || !fromRemovedCopy) {
-		// The latest accepted sample: the stop's own, or, when the
-		// measurement was restored from the last save rather than handed
-		// over by the copy this end removed, progress accepted since that
-		// save. Progress does not trigger a save, so the saved measurement
-		// can predate it. A sample it already holds credits nothing.
-		observeEndSample(session, time.Now())
-	}
-	if record.CurrentPlanID != "" {
-		// The attempt holds the plan and frozen recipe the last replan
-		// committed. The live row can be gone after a restart, leaving only
-		// where the play started.
-		applyAttemptPlanFacts(session, record, fromLiveRow)
-	}
-	result := h.recordStopHistory(ctx, session, reason)
-	if result.WatchStateErr != nil {
-		return "", result.WatchStateErr
-	}
-	// The copy on another replica is dropped without telling providers, so
-	// the end recorded here does, unless its caller tells them itself.
-	if !leaveProviderNotice(ctx, result) {
-		h.notifyStoppedSession(ctx, session, result, reason)
-	}
-	return result.HistoryID, nil
 }
 
 // attemptSessionV2 synthesizes the session the v1 writers read when this

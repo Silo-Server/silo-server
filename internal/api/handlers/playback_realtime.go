@@ -412,7 +412,7 @@ func (h *PlaybackHandler) setRealtimeConnectionState(sessionID string, connected
 		return false
 	}
 
-	session, err := h.sessionMgr.GetSession(sessionID)
+	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
 	if err == nil && session != nil && session.HasRealtimeConnection == connected {
 		return false
 	}
@@ -567,7 +567,7 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 	// provider first, or it would land after this pause and leave the
 	// provider playing. The admin views above are already up to date.
 	h.waitForPlaybackStartSideEffectsV3(context.Background(), sessionID)
-	if current, err := h.sessionMgr.GetSession(sessionID); err == nil && current != nil {
+	if current, err := playback.ControllableSession(h.sessionMgr, sessionID); err == nil && current != nil {
 		providerCtx, cancelProvider := context.WithTimeout(context.Background(), 10*time.Second)
 		h.scrobblePauseTransitionV2(providerCtx, current, !paused)
 		cancelProvider()

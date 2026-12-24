@@ -75,7 +75,7 @@ func (m *SessionManager) TouchPosition(sessionID string, report PositionReport) 
 	defer m.mu.Unlock()
 
 	now := time.Now()
-	if s, ok := m.sessions[sessionID]; ok {
+	if s := m.copyLocked(sessionID); s != nil {
 		if s.position.observe(report, now) {
 			s.progressLocked(now)
 		}

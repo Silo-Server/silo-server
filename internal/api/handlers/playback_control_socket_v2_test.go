@@ -107,7 +107,7 @@ func (f *controlSocketFixture) hello(t *testing.T, conn *websocket.Conn) {
 		t.Fatal(err)
 	}
 	waitForCondition(t, func() bool {
-		s, err := f.manager.GetSession(f.session.ID)
+		s, err := f.manager.ControllableSession(f.session.ID)
 		return err == nil && s.HasRealtimeConnection
 	}, "session did not become control-ready after hello")
 }

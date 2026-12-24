@@ -259,10 +259,6 @@ func ownedSessionRecipeV3(ctx context.Context, recipes sessionRecipeStoreV3, att
 	// to says what the session shows.
 	card.PreparingParty = record.PartyPreparationRevision != 0
 	card.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
-	// A direct play's card names no audio track, and the play's history does.
-	if audio := record.CurrentPlan.SelectedTracks.Audio; card.PlayMethod == playback.PlayDirect && audio != nil && audio.Index != nil {
-		card.AudioTrackIndex = *audio.Index
-	}
 	return card, record, nil
 }
 
@@ -272,21 +268,4 @@ func (h *PlaybackHandler) storedSessionRecipeV3(ctx context.Context, sessionID s
 
 func (h *StreamHandler) storedSessionRecipeV3(ctx context.Context, sessionID string, userID int) (*playback.RecipeCard, error) {
 	return storedSessionRecipeV3(ctx, h.SessionRecipeStore, h.PlanStoreV3, sessionID, userID)
-}
-
-// restoreForControlV3 registers a control-only copy of a live session for its
-// owner's control ticket or handshake and reports whether this server now holds
-// one. It changes nothing a media request or a replan relies on, so nothing has
-// to undo it: the caller checks the attempt again before it admits anyone.
-func (h *PlaybackHandler) restoreForControlV3(ctx context.Context, sessionID string, userID int) (bool, error) {
-	if h.StreamDeny.Denied(ctx, sessionID) {
-		return false, nil
-	}
-	card, record, err := ownedSessionRecipeV3(ctx, h.SessionRecipeStore, h.PlanStoreV3, sessionID, userID)
-	// A Watch Party episode still being prepared is not playing yet.
-	if err != nil || card == nil || card.PreparingParty {
-		return false, err
-	}
-	proxied := card.RoutingEgress == string(noderouting.EgressProxy)
-	return h.tm.RestoreForControl(ctx, *card, userID, record.LastSample, proxied) != nil, nil
 }

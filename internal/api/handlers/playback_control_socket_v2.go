@@ -395,7 +395,7 @@ func (h *PlaybackControlSocketV2) admit(ctx context.Context, identity evt.Socket
 // admitCopy is admit, and reports whether the copy it admitted is of a session
 // this server plays rather than a control-only one.
 func (h *PlaybackControlSocketV2) admitCopy(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (binding PlaybackControlBinding, plays bool, err error) {
-	session, err := h.Playback.sessionMgr.GetSession(playbackSessionID)
+	session, err := playback.ControllableSession(h.Playback.sessionMgr, playbackSessionID)
 	if err != nil {
 		return PlaybackControlBinding{}, false, err
 	}

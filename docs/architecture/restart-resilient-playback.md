@@ -278,19 +278,23 @@ be absent, and a live attempt of the same account and profile must still name th
 recipe's plan. The copy takes its position and pause state from the attempt's last
 accepted sample.
 
-A control-only copy serves control requests, progress reports and the admin views.
-It is not a session this server plays (`playback.PlayingSession`):
+A control-only copy serves control requests, progress reports and the admin views,
+and the server keeps it apart from the sessions it plays
+(`internal/playback/control_copy.go`):
 
-- Media requests, replans and start replays do not see it. They recover or are
-  refused as they would be without the copy, so a media request still needs a stream
-  token, or a header-authenticated session, to rebuild the session. That rebuild
-  replaces the copy and keeps its control connection, position and pause state.
+- Media requests, replans, start replays and stream limits do not see it. They
+  recover or are refused as they would be without the copy, so a media request still
+  needs a stream token, or a header-authenticated session, to rebuild the session.
+  That rebuild replaces the copy and keeps its control connection, position and pause
+  state.
 - It holds no stream slot and runs no transcode. When it goes idle, the server drops
   it without ending the play, and the [lifecycle sweep](playback-lifecycle.md)
   decides whether to end the play from the activity every server and node recorded.
 - A stop on another server does not remove the copy immediately, so every control
   ticket and handshake admitted through a control-only copy checks the durable
   attempt last, and the sweep drops the copy once the attempt has stopped.
+- A play that ends here is recorded from its attempt, never from the copy, which can
+  have missed a replan or progress another server handled.
 
 Without Redis, no recipe is stored, and control requests still rely on a media
 request to rebuild the session.

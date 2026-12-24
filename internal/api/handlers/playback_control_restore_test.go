@@ -113,7 +113,7 @@ func TestControlTicketRestoresTheSessionAfterAnAPIRestart(t *testing.T) {
 			if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
 				t.Fatalf("mint after a restart: %v", err)
 			}
-			session, err := manager.GetSession(f.sessionID)
+			session, err := manager.ControllableSession(f.sessionID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,8 +125,11 @@ func TestControlTicketRestoresTheSessionAfterAnAPIRestart(t *testing.T) {
 				t.Fatalf("restored session requires media authorization = %v, want %v", session.RequireMediaAuthorization, header)
 			}
 			// Only a proxy-served play outlives a gap in its player's reports.
-			if expired := manager.CleanInactive(time.Nanosecond, time.Nanosecond); (len(expired) == 0) != test.proxied {
-				t.Fatalf("idle sweep expired %d sessions, proxied %v", len(expired), test.proxied)
+			if ended := manager.CleanInactive(time.Nanosecond, time.Nanosecond); len(ended) != 0 {
+				t.Fatalf("idle sweep ended %d plays through their control copies", len(ended))
+			}
+			if _, err := manager.ControllableSession(f.sessionID); (err == nil) != test.proxied {
+				t.Fatalf("control copy kept = %v after the idle sweep, proxied %v", err == nil, test.proxied)
 			}
 		})
 	}
@@ -184,7 +187,7 @@ func TestControlTicketRestoreRefusals(t *testing.T) {
 			if _, _, err := restarted.Mint(t.Context(), test.identity, f.sessionID, install, nil); !errors.Is(err, test.want) {
 				t.Fatalf("mint = %v, want %v", err, test.want)
 			}
-			if _, err := manager.GetSession(f.sessionID); err == nil {
+			if _, err := manager.ControllableSession(f.sessionID); err == nil {
 				t.Fatal("a refused ticket left a session behind")
 			}
 		})
@@ -275,10 +278,8 @@ func testStoppedPlayIsNotAdmitted(t *testing.T, rebuilt bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.StopSession(f.sessionID); err != nil { // forget the copy, as an idle sweep does
-		t.Fatal(err)
-	}
-	held := func() bool { _, err := manager.GetSession(f.sessionID); return err == nil }
+	manager.DropControlOnly(f.sessionID) // as an idle sweep does
+	held := func() bool { _, err := manager.ControllableSession(f.sessionID); return err == nil }
 	blocked := newBlockedAttemptStore(f.attempts, held)
 	restarted.Playback.PlanStoreV3 = blocked
 	first := make(chan error, 1)
@@ -395,7 +396,7 @@ func (f *controlRestartFixture) lowerQuality(t *testing.T, h *PlaybackHandler, s
 func TestControlRestoreKeepsAConcurrentReplan(t *testing.T) {
 	f, restarted, manager, start, started := hlsRestartFixture(t)
 	h := restarted.Playback
-	blocked := newBlockedAttemptStore(f.attempts, func() bool { _, err := manager.GetSession(f.sessionID); return err == nil })
+	blocked := newBlockedAttemptStore(f.attempts, func() bool { _, err := manager.ControllableSession(f.sessionID); return err == nil })
 	h.PlanStoreV3 = blocked
 	minted := make(chan error, 1)
 	go func() {
@@ -435,11 +436,13 @@ func TestIdleCopyCleanupKeepsARebuiltEncoder(t *testing.T) {
 			} else {
 				f.requestManifest(t, h)
 			}
-			copied, err := manager.GetSession(f.sessionID)
+			copied, err := manager.ControllableSession(f.sessionID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := manager.StopSession(f.sessionID); err != nil {
+			if controlOnly {
+				manager.DropControlOnly(f.sessionID)
+			} else if err := manager.StopSession(f.sessionID); err != nil {
 				t.Fatal(err)
 			}
 			h.tm.CloseTranscodeSession(f.sessionID, "")
@@ -468,6 +471,56 @@ func TestIdleCopyCleanupKeepsARebuiltEncoder(t *testing.T) {
 				t.Fatalf("cleaning up the idle copy ended the play: %+v, %v", attempt, err)
 			}
 		})
+	}
+}
+
+// A server that kept a control copy past a stop it did not see, or while the
+// attempt can't be read, must not write history from it.
+func TestAdminEndWithoutTheAttemptRecordsNothingFromTheControlCopy(t *testing.T) {
+	f := newControlRestartFixture(t, false)
+	f.saveSample(t, playback.ProgressSampleV3{Sequence: 3, Position: 60})
+	restarted, _ := f.server(NewPlaybackControlTicketStore(nil))
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	admin := &recordingPlaybackAdminStore{}
+	restarted.Playback.AdminStore = admin
+	restarted.Playback.PlanStoreV3 = unavailableAttemptStoreV3{f.attempts}
+	if err := restarted.Playback.endSessionAsAdmin(t.Context(), f.sessionID); !errors.Is(err, playback.ErrSessionNotFound) {
+		t.Fatalf("end = %v, want the session not found, as without a copy", err)
+	}
+	if len(admin.history) != 0 {
+		t.Fatalf("history = %+v, want none", admin.history)
+	}
+}
+
+// An administrator's stop the player confirms on a control copy's connection
+// ends the play, and later progress is told so.
+func TestConfirmedAdminStopEndsThePlayThroughItsControlCopy(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	f.saveSample(t, playback.ProgressSampleV3{Sequence: 3, Position: 60})
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	admin := &recordingPlaybackAdminStore{}
+	h.AdminStore = admin
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	commandID := uuid.NewString()
+	h.rememberRealtimeCommand(commandID, f.sessionID, playback.CommandStop)
+	result, err := json.Marshal(playback.ResultEnvelope{Type: playback.RealtimeMessageTypeResult, CommandID: commandID, SessionID: f.sessionID, Status: playback.RealtimeResultStatusCompleted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.handleRealtimeClientMessage(f.sessionID, result); err != nil {
+		t.Fatal(err)
+	}
+	attempt, err := f.attempts.GetAttempt(t.Context(), f.sessionID)
+	if err != nil || attempt.StoppedAt == nil || attempt.StopID != adminStopID(f.sessionID) {
+		t.Fatalf("attempt after the confirmed stop = %+v (err %v), want it ended by the administrator", attempt, err)
+	}
+	if _, err := manager.ControllableSession(f.sessionID); err == nil || len(admin.history) != 1 {
+		t.Fatalf("control copy kept %v, history rows %d; want it gone and one row", err == nil, len(admin.history))
 	}
 }
 
@@ -532,7 +585,7 @@ func TestStalledControlCopyWaitsForAnUnreadableAttempt(t *testing.T) {
 	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
 		t.Fatal(err)
 	}
-	stalled, err := manager.GetSession(f.sessionID)
+	stalled, err := manager.ControllableSession(f.sessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,18 +604,24 @@ func TestStalledControlCopyWaitsForAnUnreadableAttempt(t *testing.T) {
 // server that holds no copy does.
 func TestStopThroughAControlCopyRecordsThePlay(t *testing.T) {
 	ends := map[string]func(*testing.T, *PlaybackHandler, *playback.SessionManager, string){
+		"player": func(t *testing.T, h *PlaybackHandler, _ *playback.SessionManager, id string) {
+			position := 655.0
+			if _, err := h.StopPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, id,
+				PlaybackStopCommand{StopID: uuid.NewString(), Sequence: 9, Position: &position}); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"administrator": func(t *testing.T, h *PlaybackHandler, _ *playback.SessionManager, id string) {
 			if err := h.endSessionAsAdmin(t.Context(), id); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"no progress": func(t *testing.T, h *PlaybackHandler, manager *playback.SessionManager, id string) {
-			copied, err := manager.GetSession(id)
+			copied, err := manager.ControllableSession(id)
 			if err != nil {
 				copied = &playback.Session{ID: id, UserID: 1, ProfileID: "profile-1", ControlOnly: true}
-			} else if err := manager.StopSession(id); err != nil {
-				t.Fatal(err)
 			}
+			manager.DropControlOnly(id)
 			copied.ExpiredStalled = true
 			h.expireSessionCopy(t.Context(), copied)
 		},
@@ -588,7 +647,9 @@ func TestStopThroughAControlCopyRecordsThePlay(t *testing.T) {
 		f.lowerQuality(t, playing.Playback, start, started)
 		now := time.Now()
 		f.saveSample(t, playback.ProgressSampleV3{Sequence: 5, Position: 640})
-		admin := &savedWatchAdminStore{watch: playback.WatchTime{Measured: true, PlayedSeconds: 610, Since: now.Add(-12 * time.Minute), Until: now}}
+		admin := &savedWatchAdminStore{watch: playback.WatchTime{}}
+		admin.watch.Observe(0, false, now.Add(-11*time.Minute))
+		admin.watch.Observe(610, false, now.Add(-50*time.Second))
 		stopping.Playback.AdminStore = admin
 		end(t, stopping.Playback, held, f.sessionID)
 		if len(admin.history) != 1 {
@@ -605,13 +666,12 @@ func TestStopThroughAControlCopyRecordsThePlay(t *testing.T) {
 				}
 				type facts struct {
 					method, video, audio, resolution, codec, container, protocol string
-					kbps, position                                               int
+					kbps, position, played                                       int
 					reasons                                                      []string
-					played                                                       bool
 				}
 				of := func(e AdminPlaybackHistoryEntry) facts {
 					return facts{e.PlayMethod, e.VideoDecision, e.AudioDecision, e.TargetResolution, e.TargetVideoCodec, e.OutputContainer, e.OutputProtocol,
-						e.TargetBitrateKbps, int(e.EndPositionSeconds), e.AdaptationReasons, e.Watch.PlayedSeconds >= 610}
+						e.TargetBitrateKbps, int(e.EndPositionSeconds), int(e.Watch.PlayedSeconds), e.AdaptationReasons}
 				}
 				if !reflect.DeepEqual(of(got), of(want)) {
 					t.Errorf("history through the control copy = %+v, want %+v", of(got), of(want))

@@ -143,7 +143,9 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 				return session, err
 			}()
 			if err != nil {
-				if !errors.Is(err, playback.ErrSessionNotFound) {
+				if errors.Is(err, playback.ErrSessionNotFound) && h.holdsControlOnly(sessionID) {
+					h.runRealtimeResult(sessionID, false, func() { h.endControlOnlyAsAdmin(ctx, sessionID) })
+				} else if !errors.Is(err, playback.ErrSessionNotFound) {
 					slog.Error("failed to stop playback after realtime completion", "session", sessionID, "playback_session_id", sessionID, "error", err)
 				}
 				return nil

@@ -57,7 +57,7 @@ func (d *CommandDispatcher) DispatchToSession(
 		result.DispatchErr = err
 		return result
 	}
-	if _, err := d.sessions.GetSession(command.SessionID); err != nil {
+	if _, err := ControllableSession(d.sessions, command.SessionID); err != nil {
 		result.DispatchErr = err
 		return result
 	}

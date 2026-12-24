@@ -555,7 +555,7 @@ func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sess
 	runtime, err := h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
 	// A stop or an expiry since the request loaded the session found no
 	// transcode to close, and nothing else would close this one.
-	if runtime != nil && h.tm.CloseTranscodeSessionIfSessionGone(sessionID, runtime, func() bool { return h.playsSession(sessionID) }) {
+	if runtime != nil && h.tm.CloseTranscodeSessionIfSessionGone(sessionID, runtime, func() bool { return h.hasLiveSessionV3(sessionID) }) {
 		return nil, nil
 	}
 	return runtime, err
@@ -683,7 +683,7 @@ func (h *PlaybackHandler) loadTranscodeServeSession(r *http.Request, sessionID s
 	if h.StreamDeny.Denied(r.Context(), sessionID) {
 		return nil, playback.SessionUnavailable, nil, nil, errPlaybackSessionEnded
 	}
-	session, err := playback.PlayingSession(h.sessionMgr.GetSession)(sessionID)
+	session, err := h.sessionMgr.GetSession(sessionID)
 	if err == nil {
 		// Defense in depth: LoadOrReconstructSession enforces the same rule for
 		// every serve handler, but this fast path never reaches it.
@@ -1883,10 +1883,8 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	slog.InfoContext(ctx, "expired inactive playback session", append([]any{
 		"session", session.ID, "playback_session_id", session.ID,
 	}, session.ClientInfo().LogAttrs()...)...)
-	// A control-only copy plays nothing here and owns no transcode, so its idle
-	// end says nothing about the play. The lifecycle sweep, which reads every
-	// server's and node's activity, ends the play if it was abandoned.
-	if session.ControlOnly && !session.ExpiredStalled {
+	if session.ControlOnly {
+		h.recordStalledControlOnly(ctx, session)
 		return
 	}
 	// Another replica may own the live copy: its progress and media
@@ -1917,7 +1915,7 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		// request can have rebuilt the session here since the reap, and its
 		// transcode is not this copy's to close.
 		h.tm.CloseTranscodeSessionIfSessionGone(session.ID, h.tm.GetTranscodeSession(session.ID), func() bool {
-			return h.playsSession(session.ID)
+			return h.hasLiveSessionV3(session.ID)
 		})
 		return
 	}
@@ -1946,15 +1944,12 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	// A failed stop may have committed, so native expiry is left to the
 	// stop's recovery. A failed read stopped nothing and records the expiry
 	// from this copy. A Jellyfin copy has no native attempt to recover.
-	// A control-only copy records nothing of its own, so without the attempt it
-	// leaves the end to the lifecycle sweep.
-	if !claim.owned || ((stopped || session.ControlOnly) && !claim.leased()) || (claim.uncertain && !session.IsJellyfinCompat) {
+	if !claim.owned || (stopped && !claim.leased()) || (claim.uncertain && !session.IsJellyfinCompat) {
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		h.closeTranscodeForSession(session)
 		return
 	}
-	if !claim.ownEnd(stopID) || session.ControlOnly {
-		// A control-only copy's end is recorded from the attempt too.
+	if !claim.ownEnd(stopID) {
 		h.FinishOtherEnd(withEndWatch(ctx, session), claim, session.ID)
 		h.closeTranscodeForSession(session)
 		return
@@ -1970,13 +1965,6 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	if result.WatchStateErr == nil {
 		claim.finish(ctx, session.ID, result.HistoryID)
 	}
-}
-
-// playsSession reports whether this server plays the session: it holds a copy
-// that is more than control-only.
-func (h *PlaybackHandler) playsSession(sessionID string) bool {
-	_, err := playback.PlayingSession(h.sessionMgr.GetSession)(sessionID)
-	return err == nil
 }
 
 // historyEndReader reads the end reason the admin log recorded for a session.
