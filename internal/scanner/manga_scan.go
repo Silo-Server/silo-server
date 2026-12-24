@@ -313,16 +313,14 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 		unlock := groupLocks.lock(chapterGroupKey)
 		defer unlock()
 
-		knownID, err := s.findEbookContentID(ctx, folder.ID, filePath, &parsed, chapterGroupKey)
-		if err != nil {
-			return "", fmt.Errorf("find manga chapter item: %w", err)
-		}
 		file := buildEbookMediaFile(folder, "", filePath, size, modifiedAt, &parsed, chapterGroupKey)
 		var added bool
 		if err := catalog.RetryOnDeadlock(ctx, func() error {
-			file.ContentID = knownID
 			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) (err error) {
-				_, added, err = s.writeEbookTx(ctx, tx, &file, &parsed, authors, false)
+				if err := lockBookInfoTx(ctx, tx, folder.ID, filePath); err != nil {
+					return err
+				}
+				_, added, err = s.writeEbookTx(ctx, tx, &file, &parsed, chapterGroupKey, authors, false)
 				return err
 			})
 		}); err != nil {

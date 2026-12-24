@@ -374,9 +374,23 @@ func loadBookInfo(ctx context.Context, q fileQueryer, folderID int, root string)
 // one after another. Each publishes its item, files and book_info_files row in
 // one transaction, so the row always describes what is stored: when it does not
 // match the disk, the next scan reads the book again.
+//
+// A transaction that publishes a book takes its locks in this order: this one,
+// the file rows (lockBookFilesTx), the item. An admin's edit or merge takes file
+// rows and then items too.
 func lockBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root string) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprintf("book-info:%d:%s", folderID, root)); err != nil {
 		return fmt.Errorf("lock book info: %w", err)
+	}
+	return nil
+}
+
+// lockBookFilesTx locks the file rows of the item contentID and those at paths,
+// in id order.
+func lockBookFilesTx(ctx context.Context, tx pgx.Tx, contentID string, paths ...string) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_files WHERE content_id = $1 OR file_path = ANY($2) ORDER BY id FOR NO KEY UPDATE`,
+		contentID, paths); err != nil {
+		return fmt.Errorf("lock book files: %w", err)
 	}
 	return nil
 }

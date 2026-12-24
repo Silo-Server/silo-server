@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -599,6 +601,26 @@ func TestFailedBookWritePublishesNothingDB(t *testing.T) {
 			lib.want("after the failed write", book, "Old / Old Author")
 			lib.scan()
 			lib.want("next scan", book, "New / New Author / OL4W")
+
+			// A first import that fails leaves nothing for a later one to inherit.
+			first := strings.Replace(book, "Book/book", "First/first", 1)
+			if tc.kind == "audiobooks" {
+				lib.audio(first, `"title":"First","artist":"First Author"`)
+			} else {
+				lib.epub(first, `<title>First</title><creator>First Author</creator><identifier>openlibrary:OL5W</identifier>`)
+			}
+			lib.write("First/first.opf", opfInfo("Wrong", "", "Wrong overview", ""))
+			failing := lib.newScanner(newNamedPool(t, app), lib.scanner.ffprobePath)
+			if err := failing.ScanFile(t.Context(), lib.path(first), lib.folder); err == nil {
+				t.Error("the scan hid a failed first import")
+			}
+			lib.remove("First/first.opf")
+			lib.scan()
+			want := "First / First Author"
+			if tc.kind == "ebooks" {
+				want += " / OL5W"
+			}
+			lib.want("import after a failed one", first, want)
 		})
 	}
 }
@@ -609,7 +631,7 @@ func TestOverlappingEbookReadsDB(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		indexed bool
-	}{{"indexed", true}} {
+	}{{"indexed", true}, {"new", false}} {
 		t.Run(tc.name, func(t *testing.T) { overlappingEbookReads(t, tc.indexed) })
 	}
 }
@@ -669,6 +691,49 @@ func overlappingEbookReads(t *testing.T, indexed bool) {
 	lib.wantValue("items made", book, fmt.Sprintf(`SELECT count(*) FROM media_items made WHERE made.type = 'ebook' AND made.title IN ('Older', 'The newest')
 		AND made.created_at > now() - interval '1 minute' AND (made.content_id = mi.content_id OR EXISTS (
 			SELECT 1 FROM media_item_libraries ml WHERE ml.content_id = made.content_id AND ml.media_folder_id = %d))`, lib.folder.ID), "1")
+}
+
+// An admin's edit locks a book's files and then its item. A scan of the book
+// takes them in the same order, so it waits for the edit instead of failing it.
+func TestBookScanWaitsForAdminEditDB(t *testing.T) {
+	for _, kind := range []string{"ebooks", "audiobooks"} {
+		t.Run(kind, func(t *testing.T) {
+			lib := newBookInfoLibrary(t, kind)
+			book := "Book/book.epub"
+			if kind == "audiobooks" {
+				book = "Book/book.mp3"
+				lib.audio(book, `"title":"Tagged","artist":"Author"`)
+			} else {
+				lib.epub(book, epubInfo("Tagged", "Author"))
+			}
+			lib.scan()
+			lib.write("Book/book.opf", opfInfo("Info", "Author", "", ""))
+			app := fmt.Sprintf("book-edit-%d", lib.folder.ID)
+			ctx := access.WithMetadataCurationAuthorizer(t.Context(), func(context.Context, []int) error { return nil })
+			id := lib.id(book)
+			done := make(chan error, 1)
+			err := pgx.BeginFunc(ctx, lib.pool, func(tx pgx.Tx) error {
+				// PostgreSQL ends the wait that finds a deadlock first: the edit's.
+				if _, err := tx.Exec(ctx, `SET LOCAL deadlock_timeout = '50ms'`); err != nil {
+					return err
+				}
+				if err := catalog.LockMetadataCurationFiles(ctx, tx, id); err != nil {
+					return err
+				}
+				s := lib.newScanner(newNamedPool(t, app), lib.scanner.ffprobePath)
+				go func() { done <- lib.scanWith(s) }()
+				lib.waitForLock(app)
+				return catalog.GuardMetadataCurationItems(ctx, tx, id)
+			})
+			if err != nil {
+				t.Errorf("the edit failed: %v", err)
+			}
+			if err := <-done; err != nil {
+				t.Errorf("the scan failed: %v", err)
+			}
+			lib.wantValue("after the edit", book, "mi.title", "Info")
+		})
+	}
 }
 
 // An unchanged audiobook costs the two queries it did before info files.

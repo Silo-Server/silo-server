@@ -1292,9 +1292,9 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 		atomic.AddInt64(unreadable, int64(len(parsed.UnreadableParts)))
 	}
 
-	contentID, moved, err := s.upsertAudiobookMediaItem(ctx, folder.ID, folderPath, physical, parsed)
+	knownID, moved, err := s.findAudiobookContentID(ctx, folder.ID, folderPath, physical, parsed)
 	if err != nil {
-		return outcome, fmt.Errorf("upsert audiobook item: %w", err)
+		return outcome, fmt.Errorf("find audiobook item: %w", err)
 	}
 	people, err := s.resolveBookPeople(ctx, parsed.credits())
 	if err != nil {
@@ -1321,7 +1321,14 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	if err := lockBookInfoTx(ctx, tx, folder.ID, folderPath); err != nil {
 		return outcome, err
 	}
-	if moved {
+	contentID, created, err := audiobookIdentityTx(ctx, tx, folder.ID, physical, knownID)
+	if err != nil {
+		return outcome, err
+	}
+	if err := lockBookFilesTx(ctx, tx, contentID, audiobookLookupPaths(parsed.Files)...); err != nil {
+		return outcome, err
+	}
+	if moved && contentID == knownID {
 		if err := carryBookInfoTx(ctx, tx, folder.ID, contentID, "", folderPath); err != nil {
 			return outcome, err
 		}
@@ -1342,7 +1349,7 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	if err != nil {
 		return outcome, err
 	}
-	retired, err := s.upsertAudiobookPresentationTx(ctx, tx, folder, contentID, folderPath, physical, parsed, inventoryAt)
+	retired, err := s.upsertAudiobookPresentationTx(ctx, tx, folder, contentID, created, folderPath, physical, parsed, inventoryAt)
 	if err != nil {
 		return outcome, fmt.Errorf("upsert audiobook presentation: %w", err)
 	}
@@ -1457,12 +1464,12 @@ func applyAudiobookEmbeddedCover(
 	return true, nil
 }
 
-// upsertAudiobookMediaItem reuses an item already linked to the same filesystem
-// root, then falls back to the stricter ABS duplicate rule, or creates a new row.
+// findAudiobookContentID returns the item already linked to the same filesystem
+// root, else the one the stricter ABS duplicate rule finds, or "" for a new book.
 // It intentionally avoids title/year-only dedupe because audiobooks often share
-// titles, unknown years, or edition-specific credits. Returns the content_id used,
-// and whether the duplicate rule found it, so that the book was moved here.
-func (s *Scanner) upsertAudiobookMediaItem(ctx context.Context, folderID int, folderPath, physical string, book *parsedAudiobook) (contentID string, moved bool, err error) {
+// titles, unknown years, or edition-specific credits. moved reports that the
+// duplicate rule found the item, so that the book was moved here.
+func (s *Scanner) findAudiobookContentID(ctx context.Context, folderID int, folderPath, physical string, book *parsedAudiobook) (existingID string, moved bool, err error) {
 	if s.itemRepo == nil {
 		return "", false, fmt.Errorf("itemRepo not configured on Scanner")
 	}
@@ -1471,7 +1478,6 @@ func (s *Scanner) upsertAudiobookMediaItem(ctx context.Context, folderID int, fo
 	}
 
 	// Include missing rows so a surviving alias restores the same identity.
-	var existingID string
 	err = s.fileRepo.Pool().QueryRow(ctx, `
 		SELECT mf.content_id FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
@@ -1503,57 +1509,27 @@ func (s *Scanner) upsertAudiobookMediaItem(ctx context.Context, folderID int, fo
 			existingID, moved = existing.ContentID, true
 		}
 	}
-	contentID, err = s.claimAudiobookIdentity(ctx, folderID, physical, existingID, book, cleanTitle)
-	if err != nil {
-		return "", false, err
-	}
-	return contentID, moved, nil
+	return existingID, moved, nil
 }
 
-// Use the existing root-claim table so concurrent scoped scans through different
-// aliases agree on identity before either has written its media files.
-func (s *Scanner) claimAudiobookIdentity(ctx context.Context, folderID int, physical, existingID string, book *parsedAudiobook, title string) (string, error) {
-	tx, err := s.fileRepo.Pool().Begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	defer func() { _ = tx.Rollback(cleanupCtx) }()
-	if err := lockAudiobookRoot(ctx, tx, folderID, physical); err != nil {
-		return "", err
-	}
-	var claimedID string
+// audiobookIdentityTx returns the item of the book at physical: the one its root
+// claim names, so concurrent scans through different aliases agree, else knownID,
+// else a new ID, which created reports. The caller holds lockAudiobookRoot, and
+// claims the root once the item exists.
+func audiobookIdentityTx(ctx context.Context, tx pgx.Tx, folderID int, physical, knownID string) (contentID string, created bool, err error) {
 	err = tx.QueryRow(ctx, `SELECT content_id FROM media_item_roots
-		WHERE media_folder_id = $1 AND canonical_root_path = $2`, folderID, physical).Scan(&claimedID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", err
+		WHERE media_folder_id = $1 AND canonical_root_path = $2`, folderID, physical).Scan(&contentID)
+	if err == nil {
+		return contentID, false, nil
 	}
-	if claimedID == "" {
-		claimedID = existingID
-		if claimedID == "" {
-			claimedID, err = idgen.NextID()
-			if err != nil {
-				return "", err
-			}
-			item := &models.MediaItem{ContentID: claimedID, SortTitle: titleutil.DeriveDefaultSortTitle(title)}
-			applyBookToMediaItem(item, book, false)
-			if err := s.itemRepo.UpsertTx(ctx, tx, item); err != nil {
-				return "", err
-			}
-		}
-		if err := tx.QueryRow(ctx, `INSERT INTO media_item_roots (media_folder_id, canonical_root_path, content_id)
-			VALUES ($1, $2, $3) ON CONFLICT (media_folder_id, canonical_root_path)
-			DO UPDATE SET last_seen_at = NOW() RETURNING content_id`, folderID, physical, claimedID).Scan(&claimedID); err != nil {
-			return "", err
-		}
-	} else if err := catalog.NewRootClaimRepository(s.fileRepo.Pool()).Claim(ctx, tx, folderID, physical, claimedID); err != nil {
-		return "", err
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", false, fmt.Errorf("read audiobook root claim: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return "", err
+	if knownID != "" {
+		return knownID, false, nil
 	}
-	return claimedID, nil
+	contentID, err = idgen.NextID()
+	return contentID, true, err
 }
 
 func lockAudiobookRoot(ctx context.Context, tx pgx.Tx, folderID int, physical string) error {
@@ -1561,7 +1537,12 @@ func lockAudiobookRoot(ctx context.Context, tx pgx.Tx, folderID int, physical st
 	return err
 }
 
-func (s *Scanner) updateAudiobookMediaItemTx(ctx context.Context, tx pgx.Tx, contentID string, book *parsedAudiobook) error {
+func (s *Scanner) updateAudiobookMediaItemTx(ctx context.Context, tx pgx.Tx, contentID string, created bool, book *parsedAudiobook) error {
+	if created {
+		item := &models.MediaItem{ContentID: contentID}
+		applyBookToMediaItem(item, book, false)
+		return s.itemRepo.UpsertTx(ctx, tx, item)
+	}
 	// Lock the row before reading it and its match: the enricher writes a
 	// match under the same lock, so this write cannot replace one that
 	// commits in between with values from the tags.
@@ -1941,6 +1922,7 @@ func (s *Scanner) upsertAudiobookPresentationTx(
 	tx pgx.Tx,
 	folder *models.MediaFolder,
 	contentID string,
+	created bool,
 	folderPath string,
 	physical string,
 	book *parsedAudiobook,
@@ -1948,7 +1930,10 @@ func (s *Scanner) upsertAudiobookPresentationTx(
 ) ([]string, error) {
 	// The selected alias supplies both filesystem-derived metadata and files.
 	// Keep them under the same lock and commit so concurrent scans agree.
-	if err := s.updateAudiobookMediaItemTx(ctx, tx, contentID, book); err != nil {
+	if err := s.updateAudiobookMediaItemTx(ctx, tx, contentID, created, book); err != nil {
+		return nil, err
+	}
+	if err := catalog.NewRootClaimRepository(s.fileRepo.Pool()).Claim(ctx, tx, folder.ID, physical, contentID); err != nil {
 		return nil, err
 	}
 	partTotal := len(book.Files)

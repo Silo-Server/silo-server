@@ -691,11 +691,9 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	// Everything the read found is written in one transaction, the file row that
 	// marks it done included, so a failure anywhere leaves it all to the next scan.
 	var added bool
+	itemKey := groupKey
 	publish := func(tx pgx.Tx, file *models.MediaFile, movedFrom string) error {
 		book := parsed
-		if err := lockBookInfoTx(ctx, tx, folder.ID, filePath); err != nil {
-			return err
-		}
 		if movedFrom != "" {
 			if err := carryBookInfoTx(ctx, tx, folder.ID, file.ContentID, movedFrom, filePath); err != nil {
 				return err
@@ -713,7 +711,7 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 			book.previousInfo, gaveISBN = stored.merged(), stored.isbn
 		}
 		var curated bool
-		if curated, added, err = s.writeEbookTx(ctx, tx, file, &book, authors, movedFrom != ""); err != nil {
+		if curated, added, err = s.writeEbookTx(ctx, tx, file, &book, itemKey, authors, movedFrom != ""); err != nil {
 			return err
 		}
 		if err := upsertEbookSeriesTx(ctx, tx, file.ContentID, &book, curated); err != nil {
@@ -731,18 +729,17 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		return fmt.Errorf("relink moved ebook: %w", err)
 	}
 	if contentID == "" {
-		itemKey := groupKey
 		if ambiguous {
 			// A sibling format must not pick one of the ambiguous items.
 			itemKey = ""
 		}
-		knownID, err := s.findEbookContentID(ctx, folder.ID, filePath, &parsed, itemKey)
-		if err != nil {
-			return err
-		}
 		if err := catalog.RetryOnDeadlock(ctx, func() error {
-			file.ContentID = knownID
-			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error { return publish(tx, &file, "") })
+			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+				if err := lockBookInfoTx(ctx, tx, folder.ID, filePath); err != nil {
+					return err
+				}
+				return publish(tx, &file, "")
+			})
 		}); err != nil {
 			return fmt.Errorf("write ebook: %w", err)
 		}
@@ -873,15 +870,15 @@ func (b *parsedEbook) credits() []audiobookCredit {
 	return out
 }
 
-// findEbookContentID returns the item an ebook file belongs to, or "" for a new
+// findEbookContentIDTx returns the item an ebook file belongs to, or "" for a new
 // book: the item its path is indexed under, else, with a group key, the item
 // another format of the book has.
-func (s *Scanner) findEbookContentID(ctx context.Context, folderID int, filePath string, book *parsedEbook, groupKey string) (string, error) {
-	id, err := s.fileRepo.FindContentIDByRootPath(ctx, folderID, filePath, "ebook")
+func (s *Scanner) findEbookContentIDTx(ctx context.Context, tx pgx.Tx, folderID int, filePath string, book *parsedEbook, groupKey string) (string, error) {
+	id, err := s.fileRepo.FindContentIDByRootPathTx(ctx, tx, folderID, filePath, "ebook")
 	if err != nil || id != "" {
 		return id, err
 	}
-	err = s.fileRepo.Pool().QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		SELECT mf.content_id
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
@@ -889,21 +886,30 @@ func (s *Scanner) findEbookContentID(ctx context.Context, folderID int, filePath
 		  AND mi.type = 'ebook'
 		LIMIT 1
 	`, filePath).Scan(&id)
-	if err == nil || !errors.Is(err, pgx.ErrNoRows) || groupKey == "" {
-		if errors.Is(err, pgx.ErrNoRows) {
-			err = nil
-		}
-		return id, err
+	if errors.Is(err, pgx.ErrNoRows) && groupKey != "" {
+		err = findEbookByContentGroupKeyTx(ctx, tx, folderID, groupKey, book, filePath).Scan(&id)
 	}
-	return s.findEbookByContentGroupKey(ctx, folderID, groupKey, book, filePath)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 // writeEbookTx writes one ebook file with its item, credits and library
-// membership. file.ContentID is the file's item, "" to create one, which it
-// then holds. A moved file has its row and membership already. curated reports
-// that a match owns the item's metadata, so the file only filled gaps; added
-// that the file row is new.
-func (s *Scanner) writeEbookTx(ctx context.Context, tx pgx.Tx, file *models.MediaFile, book *parsedEbook, authors []models.ItemPerson, moved bool) (curated, added bool, err error) {
+// membership, and sets file.ContentID to the item: the one the file belongs to
+// (findEbookContentIDTx, now that no other scan can add it) or a new one. A moved
+// file has its item, row and membership already. curated reports that a match
+// owns the item's metadata, so the file only filled gaps; added that the file row
+// is new. The caller holds lockBookInfoTx.
+func (s *Scanner) writeEbookTx(ctx context.Context, tx pgx.Tx, file *models.MediaFile, book *parsedEbook, groupKey string, authors []models.ItemPerson, moved bool) (curated, added bool, err error) {
+	if !moved {
+		if file.ContentID, err = s.findEbookContentIDTx(ctx, tx, file.MediaFolderID, file.FilePath, book, groupKey); err != nil {
+			return false, false, fmt.Errorf("find ebook item: %w", err)
+		}
+		if err := lockBookFilesTx(ctx, tx, file.ContentID, file.FilePath); err != nil {
+			return false, false, err
+		}
+	}
 	var item *models.MediaItem
 	if file.ContentID == "" {
 		if file.ContentID, err = idgen.NextID(); err != nil {
@@ -994,15 +1000,14 @@ func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 	}
 }
 
-// findEbookByContentGroupKey locates an existing item that a sibling format of
+// findEbookByContentGroupKeyTx locates an existing item that a sibling format of
 // the same book should join. Grouping merges *different* formats only: an item
 // that already owns another file of the same format is excluded, so two
 // distinct books whose sparse metadata collides on the same key (e.g. every
 // volume carrying the series name as its title) stay separate items instead of
 // silently merging. So is one whose files name another work than book's do.
-func (s *Scanner) findEbookByContentGroupKey(ctx context.Context, folderID int, groupKey string, book *parsedEbook, filePath string) (string, error) {
-	var id string
-	err := s.fileRepo.Pool().QueryRow(ctx, `
+func findEbookByContentGroupKeyTx(ctx context.Context, tx pgx.Tx, folderID int, groupKey string, book *parsedEbook, filePath string) pgx.Row {
+	return tx.QueryRow(ctx, `
 		SELECT mf.content_id
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
@@ -1022,11 +1027,7 @@ func (s *Scanner) findEbookByContentGroupKey(ctx context.Context, folderID int, 
 		ORDER BY CASE WHEN lower(trim(mi.status)) = 'matched' THEN 0 ELSE 1 END,
 		         mf.id ASC
 		LIMIT 1
-	`, folderID, ebookGroupKeyVersion, groupKey, book.Format, filePath, book.WorkIDs).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	return id, err
+	`, folderID, ebookGroupKeyVersion, groupKey, book.Format, filePath, book.WorkIDs)
 }
 
 // ebookGroupKeyVersion versions the ebookContentGroupKey scheme. Bump it

@@ -3,13 +3,16 @@
 # one does not lose the book.
 ./internal/scanner TestAudiobookInfoFilesDB
 
+# An admin's edit of a book and a scan of it wait for each other.
+./internal/scanner TestBookScanWaitsForAdminEditDB
+
 # An ebook file that leaves or moves takes along what only it or its info file gave.
 ./internal/scanner TestEbookFileLeavesWithItsInfoDB
 
 # A folder's info file never joins two different books, nor do work ids that differ.
 ./internal/scanner TestEbookFolderInfoStaysWithItsBookDB
 
-# A matched ebook keeps its ISBN, an unmatched one loses the one its files dropped.
+# A matched ebook keeps its ISBN; an unmatched one has the one its files give.
 ./internal/scanner TestEbookInfoFileISBNDB
 
 # Ebooks follow their info files, and one broken file or value does not lose a book.
@@ -21,5 +24,5 @@
 # A book write that fails halfway is not taken for done.
 ./internal/scanner TestFailedBookWritePublishesNothingDB
 
-# Two servers reading one ebook end with what its info file says now.
+# Two servers reading one ebook end with one item that says what its info file says now.
 ./internal/scanner TestOverlappingEbookReadsDB

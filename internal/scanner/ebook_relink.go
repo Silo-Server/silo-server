@@ -43,8 +43,9 @@ var errEbookMoveChanged = errors.New("ebook move candidate changed during scan")
 // relinkMovedEbook runs for a file with fresh metadata before ordinary ebook
 // grouping. The old row may still be present in the catalog or held as missing.
 // It drops the caller's group lock for filesystem probes and retakes it before
-// rechecking the candidate rows and choosing an item. publish writes the rest of
-// the read in the transaction that moves the file row; it gets the old path.
+// rechecking the candidate rows and choosing an item.
+// publish writes the rest of the read in the transaction that moves the file row;
+// it gets the old path.
 func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFolder, file models.MediaFile, group *sync.Mutex, probes *ebookMoveProbes, publish publishEbook) (contentID string, ambiguous bool, err error) {
 	hasISBN := strings.HasPrefix(file.ContentGroupKey, ebookISBNKeyPrefix)
 	if s.fileRepo == nil || s.itemRepo == nil || (!hasISBN && !strings.HasPrefix(file.ContentGroupKey, "ebook:title_author:")) {
@@ -159,6 +160,12 @@ func (r *FileRepository) moveEbookFile(ctx context.Context, old ebookMoveCandida
 	file.ContentID = old.contentID
 	return catalog.RetryOnDeadlock(ctx, func() error {
 		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			if err := lockBookInfoTx(ctx, tx, file.MediaFolderID, file.FilePath); err != nil {
+				return err
+			}
+			if err := lockBookFilesTx(ctx, tx, file.ContentID, file.FilePath); err != nil {
+				return err
+			}
 			// Take the path on the original row before upserting. The file
 			// ID anchors reader progress, and keeping the content and library
 			// links lets the membership insert restore a held added date.

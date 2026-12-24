@@ -91,7 +91,7 @@ VALUES ($1,'audiobook','Emma','',$2,'{}'::text[])`, id, itemYear); err != nil {
 	}
 	book := &parsedAudiobook{Title: "Emma", Author: "Jane Austen", Narrator: "Juliet Stevenson", Year: 2005,
 		Files: []parsedAudiobookFile{{Path: path, Duration: 36000}}}
-	got, _, err := s.upsertAudiobookMediaItem(ctx, folder.ID, newDir, canonicalTestPath(t, newDir), book)
+	got, _, err := s.findAudiobookContentID(ctx, folder.ID, newDir, canonicalTestPath(t, newDir), book)
 	if err != nil {
 		t.Fatal(err)
 	}
