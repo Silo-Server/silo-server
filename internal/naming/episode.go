@@ -29,6 +29,7 @@ var (
 	episodeFieldEndRe        = regexp.MustCompile(`^(?:-\d+)?(?:\s*$|\s*[\[(]|\s+-\s)`)
 	leadingEpisodeSuffixRe   = regexp.MustCompile(`^\s*(?:$|[\[(]|-\s|-\d+(?:$|[\s\[(]))`)
 	dayFirstDateRe           = regexp.MustCompile(`(?:^|[^0-9])\d{1,2}[-._ ]\d{1,2}[-._ ]\d{4}(?:$|[^0-9])`)
+	bracketedTagsRe          = regexp.MustCompile(`^(?: *(?:\[[^\]]*\]|\([^)]*\)))* *$`)
 	unhandledEpisodePrefixRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:s?\d+x\d+|s(?:eason)?[ ._-]*\d+)[ ._-]*$`)
 	episodeTechnicalRe       = regexp.MustCompile(`(?i)(?:^|[ ._[(\-])(?:\d{3,4}[pi]|web[ ._-]?dl|webrip|bluray|blu[ ._-]?ray|bdrip|dvdrip|hdtv|pdtv|x26[45]|h[ .]?26[45]|hevc|av1|aac|eac3|ac3|ddp|dts|truehd|flac|opus|nvenc)(?:$|[ ._\])\-]|[0-9])`)
 	leadingGroupRe           = regexp.MustCompile(`^\[[^\]]+\]\s*`)
@@ -354,10 +355,10 @@ func inDatedEpisodeTitle(name string, index int) bool {
 // endsDatedEpisodeTitle reports a labeled code that belongs to the title of a
 // name starting with its air date: "2024-03-15 - Sample Series S2 - E1". Only
 // a code split by a spaced dash qualifies, joined by a space to title words
-// and followed by nothing or by a bracket. Release details or a bracketed tag
-// before the code are not title words. The code still counts without a show
-// folder, and when a folder has its season or a title that begins, or is begun
-// by, those words.
+// and followed by nothing but bracketed tags. Release details or a bracketed
+// tag before the code are not title words. The code still counts without a
+// show folder, and when a folder has its season or a title that begins, or is
+// begun by, those words.
 func endsDatedEpisodeTitle(name string, match []int, season int, directories []string, rootRelative, allowNumericSeason bool) bool {
 	if name[match[0]] != ' ' || !strings.Contains(name[match[3]:match[4]], " - ") {
 		return false
@@ -373,7 +374,7 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 	if strings.ContainsAny(words[len(words)-1:], " ._-)]") || findEpisodeTechnical(words) != nil {
 		return false
 	}
-	if after := strings.TrimLeft(name[match[5]:], " "); after != "" && after[0] != '[' && after[0] != '(' {
+	if !bracketedTagsRe.MatchString(name[match[5]:]) {
 		return false
 	}
 	if folder, ok := firstSeasonNumber(directories, name, allowNumericSeason, rootRelative); ok && folder == season {
