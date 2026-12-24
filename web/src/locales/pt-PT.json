@@ -33959,6 +33959,16 @@
       "value": "A tarefa falhou. Consulte os diagnósticos de administrador para ver os detalhes."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Parou ao atingir o tempo máximo de execução de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -61265,6 +61275,12 @@
       "value": "Confiança"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Caminho do ficheiro"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -62767,6 +62783,142 @@
       "value": "Não foi possível anular"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Estes ficheiros pertencem a uma série, mas não estão associados a um episódio, por isso não aparecem em nenhuma temporada. Mude o nome de um ficheiro para incluir um número de temporada e de episódio, como "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ou "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " para um especial ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " não é suportado), e depois analise a biblioteca. Se o nome do ficheiro já estiver correto, use antes Atualizar metadados na página da série."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Não há ficheiros de episódio não associados."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrar por título, caminho ou biblioteca…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar os ficheiros de episódio não associados."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nenhum ficheiro de episódio não associado corresponde ao filtro."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A mostrar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ficheiro"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A mostrar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de ficheiros"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A mostrar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ficheiros"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Ficheiros de episódio não associados"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -62907,6 +63059,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "As análises excluem imagens de disco, pastas de DVD e Blu-ray e ficheiros RealMedia. Para adicionar um título, use outra app para o guardar como um único ficheiro de vídeo, como MKV ou MP4, e depois analise a biblioteca. O original continua nesta lista enquanto estiver na pasta da biblioteca."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Não há ficheiros ignorados registados. Analise uma biblioteca para atualizar esta lista."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrar por caminho ou biblioteca…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nenhum ficheiro corresponde ao filtro."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Imagem de disco (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Pasta de Blu-ray ou AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Ficheiros de DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Ficheiros não catalogados"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -63653,6 +63859,12 @@
     {
       "type": 0,
       "value": "Removido"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Reposto"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -76378,13 +76590,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Os pedidos de IA de texto elegíveis no Silo usam o seu plano ChatGPT. Pode gerir o acesso e os limites de utilização do Silo nas definições do ChatGPT."
+      "value": "Para usar o seu plano em pedidos de IA de texto elegíveis, selecione Plano ChatGPT como fornecedor do Modelo de texto, escolha um modelo e guarde. Pode gerir o acesso e os limites de utilização do Silo nas definições do ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Está a usar o seu plano ChatGPT"
+      "value": "O seu plano ChatGPT está ligado"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77304,6 +77516,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Ligue ou gira a sua conta ChatGPT em Fornecedores."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -97305,10 +97523,46 @@
       "value": "Não foi possível preparar a migração de armazenamento."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "O armazenamento S3 recusou o acesso. Verifique o nome do bucket, a chave de acesso e a chave secreta. As chaves precisam de permissão para listar os ficheiros do bucket e para os ler, escrever e eliminar."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Não foi possível encontrar o bucket S3. Verifique o nome do bucket e o endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Não foi possível verificar o armazenamento de destino."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "O Silo não consegue escrever na nova pasta. Dê acesso de escrita ao utilizador do sistema que executa o Silo. No Docker, verifique também se a pasta está montada no contentor."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "A nova pasta é só de leitura. Monte-a com acesso de escrita e tente novamente."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Não há espaço livre suficiente para a nova pasta. Liberte espaço, aumente a quota de armazenamento ou escolha outro disco e tente novamente."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Não foi possível alcançar o armazenamento S3. Verifique o endpoint e se este servidor consegue ligar-se a ele."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -115793,6 +116047,20 @@
       "value": "Ordem da coleção"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Predefinição ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127599,6 +127867,12 @@
       "value": "Não foi possível reordenar os itens"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível mudar para a ordenação predefinida"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -130193,6 +130467,18 @@
     {
       "type": 0,
       "value": "Não foi possível repor as suas filas"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marcadores manuais removidos. A deteção e os fornecedores de marcadores podem voltar a colocá-los."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível repor os marcadores"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -149942,6 +150228,24 @@
       "value": "início"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Usar marcadores automáticos"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Esta ação descarta todas as alterações aos marcadores feitas manualmente nesta versão. Esses marcadores continuam em falta até que a deteção ou um fornecedor de marcadores os encontre, o que pode não acontecer."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Usar marcadores automáticos?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -149982,6 +150286,16 @@
     {
       "type": 0,
       "value": "nenhum"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Reposto para o modo automático: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

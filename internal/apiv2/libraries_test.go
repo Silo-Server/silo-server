@@ -160,12 +160,15 @@ func (f *fakeLibraryAdmin) DeleteRootOverride(_ context.Context, req handlers.Ro
 	panic("unused")
 }
 
-func (f *fakeLibraryAdmin) ListSkippedRoots(_ context.Context, search string, limit, offset int) ([]handlers.SkippedRootView, int, error) {
+func (f *fakeLibraryAdmin) ListSkippedRoots(_ context.Context, search string, unsupportedFiles bool, limit, offset int) ([]handlers.SkippedRootView, int, error) {
 	if f.err != nil {
 		return nil, 0, f.err
 	}
 	all := []handlers.SkippedRootView{{LibraryID: 1, LibraryName: "Movies", RootPath: "/media/movies/Extras", Reason: "no_media_files", SampleFilePath: "/media/movies/Extras/a.txt", FileCount: 3, FirstSeenAt: fixedTime(), LastSeenAt: fixedTime()}}
 	f.lastSearch, f.lastLimit, f.lastOffset = search, limit, offset
+	if unsupportedFiles {
+		return []handlers.SkippedRootView{{LibraryID: 1, LibraryName: "Movies", RootPath: "/media/movies/Ronin (1998)/VIDEO_TS", Reason: models.SkippedFileDVDVOB, SampleFilePath: "/media/movies/Ronin (1998)/VIDEO_TS/VIDEO_TS.VOB", FileCount: 5, FirstSeenAt: fixedTime(), LastSeenAt: fixedTime()}}, 1, nil
+	}
 	for i := range 2 {
 		root := all[0]
 		root.RootPath += strconv.Itoa(i)

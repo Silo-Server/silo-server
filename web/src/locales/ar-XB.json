@@ -32450,6 +32450,16 @@
       "value": "\u200F\u202ETask failed. Inspect administrator diagnostics for details.\u202C"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStopped after reaching the max runtime of \u202C"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -58139,6 +58149,12 @@
       "value": "\u200F\u202EConfidence\u202C"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile path\u202C"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -59591,6 +59607,126 @@
       "value": "\u200F\u202EFailed to undo\u202C"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese files belong to a series but aren't linked to an episode, so they don't appear in any season. Rename a file to include a season and episode number such as \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ES01E02\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E, or \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ES00E05\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E for a special (\u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EE00\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E isn't supported), then scan the library. If the file name is already correct, use Refresh Metadata on the series page instead.\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo unlinked episode files.\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFilter by title, path, or library...\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't load unlinked episode files.\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo unlinked episode files match your filter.\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EShowing \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E file\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EShowing \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E files\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnlinked Episode Files\u202C"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -59731,6 +59867,60 @@
     {
       "type": 0,
       "value": "\u202E)\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScans leave out disc images, DVD and Blu-ray folders, and RealMedia files. To add a title, use another app to save it as a single video file, such as an MKV or MP4, then scan the library. The original stays on this list while it's in the library folder.\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo skipped files recorded. Scan a library to update this list.\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFilter by path or library...\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo files match your filter.\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDisc image (ISO)\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBlu-ray or AVCHD folder\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDVD files (VOB)\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERealMedia\u202C"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFiles Not Cataloged\u202C"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -60493,6 +60683,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECleared\u202C"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReset\u202C"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -72729,13 +72925,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EEligible text AI requests in Silo use your ChatGPT plan. You can manage Silo’s access and usage limits in ChatGPT settings.\u202C"
+      "value": "\u200F\u202ETo use your plan for eligible text AI requests, select ChatGPT plan as the Text model provider, choose a model, and save. You can manage Silo’s access and usage limits in ChatGPT settings.\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "\u200F\u202EYou’re using your ChatGPT plan\u202C"
+      "value": "\u200F\u202EYour ChatGPT plan is connected\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -73620,6 +73816,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnect or manage your ChatGPT account under Providers.\u202C"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -93720,10 +93922,46 @@
       "value": "\u200F\u202ECouldn’t prepare the storage migration.\u202C"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe S3 storage refused access. Check the bucket name, access key, and secret key. The keys need permission to list the files in the bucket, and to read, write, and delete them.\u202C"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t find the S3 bucket. Check the bucket name and the endpoint.\u202C"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "\u200F\u202ECouldn’t verify the destination storage.\u202C"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo can’t write to the new folder. Give write access to the system user that runs Silo. In Docker, also check that the folder is mounted into the container.\u202C"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe new folder is read-only. Mount it with write access, then try again.\u202C"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThere isn’t enough free space for the new folder. Free up space, raise any storage quota, or choose another disk, then try again.\u202C"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t reach the S3 storage. Check the endpoint and that this server can connect to it.\u202C"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -111809,6 +112047,20 @@
       "value": "\u200F\u202ECollection Order\u202C"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": "\u202E)\u202C"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -122913,6 +123165,12 @@
       "value": "\u200F\u202EFailed to reorder items\u202C"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't switch to the default sort\u202C"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -125439,6 +125697,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ECould not reset your rows\u202C"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManual markers removed. Detection and marker providers can place them again.\u202C"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to reset markers\u202C"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -144863,6 +145133,24 @@
       "value": "\u200F\u202Estart\u202C"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse automatic markers\u202C"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis discards every marker change made by hand on this version. Those markers stay missing until detection or a marker provider finds them, which may not happen.\u202C"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse automatic markers?\u202C"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -144907,6 +145195,20 @@
     {
       "type": 0,
       "value": "\u200F\u202Enone\u202C"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReset \u202C"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to automatic\u202C"
     }
   ],
   "web.markers.history.set": [

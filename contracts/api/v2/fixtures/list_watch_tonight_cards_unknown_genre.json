@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "not a known genre",
-  "instance": "urn:silo:request:000000000000000000000092",
+  "instance": "urn:silo:request:000000000000000000000093",
   "errors": [
     {
       "location": "query.genres[0]",

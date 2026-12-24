@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/table";
 import { useSkippedLibraryRoots } from "@/hooks/queries/admin/libraries";
 import { useDebounce } from "@/hooks/useDebounce";
-import { numberText, useT } from "@/i18n";
+import { numberText, useT, type MessageKey } from "@/i18n";
 import { formatDateTime } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
@@ -44,12 +44,25 @@ const SKIPPED_PATH_CLASS = "text-foreground min-w-0 select-all";
 
 const REASON_BADGE_CLASS = "border-warning/30 bg-warning/5 text-warning";
 
-/** The "Troubleshooting" section: roots the scanner skipped, and why. */
+const UNSUPPORTED_FILE_REASONS: Partial<Record<string, MessageKey>> = {
+  dvd_vob: "web.admin.libraries.unsupportedFiles.reason.dvd_vob",
+  disc_image: "web.admin.libraries.unsupportedFiles.reason.disc_image",
+  realmedia: "web.admin.libraries.unsupportedFiles.reason.realmedia",
+  disc_stream: "web.admin.libraries.unsupportedFiles.reason.disc_stream",
+};
+
+/**
+ * The "Troubleshooting" section: roots the scanner skipped, and why. With
+ * unsupportedFiles, the "Files Not Cataloged" section: video files and disc
+ * folders that scans leave out because of their type.
+ */
 export function SkippedRootsSection({
   embedded = false,
+  unsupportedFiles = false,
   onStatusChange,
 }: {
   embedded?: boolean;
+  unsupportedFiles?: boolean;
   onStatusChange?: (status: { count: number | undefined; isError?: boolean }) => void;
 } = {}) {
   const t = useT();
@@ -62,6 +75,7 @@ export function SkippedRootsSection({
     useSkippedLibraryRoots({
       enabled: isOpen,
       search: debouncedSearch,
+      unsupportedFiles,
     });
   const skippedRoots = useMemo(() => data?.pages.flatMap((page) => page.roots) ?? [], [data]);
   const totalCount = data?.pages[0]?.total;
@@ -77,6 +91,30 @@ export function SkippedRootsSection({
     "desc",
   );
 
+  const title = t(
+    unsupportedFiles
+      ? "web.admin.libraries.unsupportedFiles.title"
+      : "web.admin.libraries.skippedRoots.title",
+  );
+  const description = t(
+    unsupportedFiles
+      ? "web.admin.libraries.unsupportedFiles.description"
+      : "web.admin.libraries.skippedRoots.description",
+  );
+  const reasonText = (reason: string) => {
+    const key = UNSUPPORTED_FILE_REASONS[reason];
+    return key ? t(key) : reason;
+  };
+  // A disc folder's own name, such as VIDEO_TS, doesn't say which title it is.
+  const rootName = (root: LibrarySkippedRoot) =>
+    unsupportedFiles ? (
+      <CardPath path={unsupportedPath(root)} className="text-foreground font-normal" />
+    ) : (
+      <span dir="auto" className="bidi-text truncate text-sm font-medium">
+        {pathLeaf(root.root_path)}
+      </span>
+    );
+
   const filtered = skippedRoots;
 
   const sorted = useMemo(() => {
@@ -84,7 +122,12 @@ export function SkippedRootsSection({
     return [...filtered].sort((a, b) => {
       switch (sortField) {
         case "root_path":
-          return cmp * a.root_path.localeCompare(b.root_path);
+          return (
+            cmp *
+            (unsupportedFiles
+              ? unsupportedPath(a).localeCompare(unsupportedPath(b))
+              : a.root_path.localeCompare(b.root_path))
+          );
         case "library":
           return cmp * a.library_name.localeCompare(b.library_name);
         case "reason":
@@ -97,7 +140,7 @@ export function SkippedRootsSection({
           return 0;
       }
     });
-  }, [filtered, sortField, sortDir]);
+  }, [filtered, sortField, sortDir, unsupportedFiles]);
 
   const pag = usePagination(sorted);
 
@@ -119,7 +162,11 @@ export function SkippedRootsSection({
     <>
       <DiagnosticsSearch
         className="mb-2"
-        placeholder={t("web.admin.libraries.skippedRoots.filterPlaceholder")}
+        placeholder={t(
+          unsupportedFiles
+            ? "web.admin.libraries.unsupportedFiles.filterPlaceholder"
+            : "web.admin.libraries.skippedRoots.filterPlaceholder",
+        )}
         value={search}
         onValueChange={(value) => {
           setSearch(value);
@@ -139,7 +186,13 @@ export function SkippedRootsSection({
         </div>
       ) : data !== undefined && pag.rows.length === 0 ? (
         <div className="border-border/40 bg-background/40 text-muted-foreground rounded-xl border px-4 py-8 text-center text-sm">
-          {t("web.admin.libraries.health.skippedEmpty")}
+          {t(
+            !unsupportedFiles
+              ? "web.admin.libraries.health.skippedEmpty"
+              : debouncedSearch.trim()
+                ? "web.admin.libraries.unsupportedFiles.noMatches"
+                : "web.admin.libraries.unsupportedFiles.empty",
+          )}
         </div>
       ) : showTable ? (
         <div className="border-border/40 bg-background/40 overflow-x-auto rounded-xl border">
@@ -164,7 +217,7 @@ export function SkippedRootsSection({
                       className="cursor-pointer"
                       onClick={() => setExpandedKey(isExpanded ? null : rowKey)}
                     >
-                      <TableCell className="max-w-[20rem]">
+                      <TableCell className="max-w-[20rem] whitespace-normal">
                         <div className="flex items-center gap-2">
                           <ChevronRight
                             className={cn(
@@ -172,9 +225,7 @@ export function SkippedRootsSection({
                               isExpanded && "rotate-90 rtl:-rotate-90",
                             )}
                           />
-                          <span dir="auto" className="bidi-text truncate text-sm font-medium">
-                            {pathLeaf(root.root_path)}
-                          </span>
+                          {rootName(root)}
                         </div>
                       </TableCell>
                       <TableCell className="text-sm whitespace-normal">
@@ -189,7 +240,7 @@ export function SkippedRootsSection({
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline" className={REASON_BADGE_CLASS}>
-                          {root.reason}
+                          {reasonText(root.reason)}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground text-end text-xs tabular-nums">
@@ -208,7 +259,7 @@ export function SkippedRootsSection({
                           colSpan={6}
                           className="bg-muted/30 border-b px-4 py-3 whitespace-normal"
                         >
-                          <SkippedRootDetails root={root} />
+                          <SkippedRootDetails root={root} showRootPath={!unsupportedFiles} />
                         </TableCell>
                       </TableRow>
                     )}
@@ -232,13 +283,13 @@ export function SkippedRootsSection({
               <DiagnosticsCard key={skippedRootKey(root)}>
                 <div className="space-y-1.5">
                   <h3 dir="auto" className="bidi-text font-medium break-words">
-                    {pathLeaf(root.root_path)}
+                    {unsupportedFiles ? rootName(root) : pathLeaf(root.root_path)}
                   </h3>
                   <Badge
                     variant="outline"
                     className={cn(REASON_BADGE_CLASS, "max-w-full whitespace-normal")}
                   >
-                    {root.reason}
+                    {reasonText(root.reason)}
                   </Badge>
                 </div>
                 <CardFields>
@@ -253,7 +304,7 @@ export function SkippedRootsSection({
                   </CardField>
                 </CardFields>
                 <div className="bg-muted/30 rounded-xl px-3 py-2">
-                  <SkippedRootDetails root={root} />
+                  <SkippedRootDetails root={root} showRootPath={!unsupportedFiles} />
                 </div>
               </DiagnosticsCard>
             ))}
@@ -281,10 +332,8 @@ export function SkippedRootsSection({
     return (
       <section className="surface-panel space-y-3 rounded-2xl border-0 p-4 sm:p-5">
         <div className="space-y-0.5">
-          <h2 className="text-sm font-semibold">{t("web.admin.libraries.skippedRoots.title")}</h2>
-          <p className="text-muted-foreground text-xs">
-            {t("web.admin.libraries.skippedRoots.description")}
-          </p>
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <p className="text-muted-foreground text-xs">{description}</p>
         </div>
         {body}
       </section>
@@ -293,8 +342,8 @@ export function SkippedRootsSection({
 
   return (
     <CollapsibleDiagnosticsSection
-      title={t("web.admin.libraries.skippedRoots.title")}
-      description={t("web.admin.libraries.skippedRoots.description")}
+      title={title}
+      description={description}
       count={totalCount}
       icon={<AlertTriangle className="h-4 w-4 text-amber-500" />}
       open={open}
@@ -305,19 +354,35 @@ export function SkippedRootsSection({
   );
 }
 
+/** The file an entry stands for, or the folder when it stands for several. */
+function unsupportedPath(root: LibrarySkippedRoot): string {
+  return root.file_count === 1 ? root.sample_file_path : root.root_path;
+}
+
 function skippedRootKey(root: LibrarySkippedRoot): string {
-  return `${root.library_id}:${root.root_path}`;
+  // Files left out for their type can share a folder.
+  return `${root.library_id}:${root.root_path}:${root.sample_file_path}`;
 }
 
 /** The full paths and file count: a table row's expansion, and part of every card. */
-function SkippedRootDetails({ root }: { root: LibrarySkippedRoot }) {
+function SkippedRootDetails({
+  root,
+  showRootPath,
+}: {
+  root: LibrarySkippedRoot;
+  showRootPath: boolean;
+}) {
   const t = useT();
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs">
-      <span className="text-muted-foreground font-medium">
-        {t("web.admin.libraries.skippedRoots.rootPath")}
-      </span>
-      <CardPath path={root.root_path} className={SKIPPED_PATH_CLASS} />
+      {showRootPath && (
+        <>
+          <span className="text-muted-foreground font-medium">
+            {t("web.admin.libraries.skippedRoots.rootPath")}
+          </span>
+          <CardPath path={root.root_path} className={SKIPPED_PATH_CLASS} />
+        </>
+      )}
       {root.sample_file_path && (
         <>
           <span className="text-muted-foreground font-medium">

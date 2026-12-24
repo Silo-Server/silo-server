@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "Trailers are only available for movies and series",
-  "instance": "urn:silo:request:00000000000000000000013b",
+  "instance": "urn:silo:request:00000000000000000000013c",
   "errors": [
     {
       "location": "path.id",

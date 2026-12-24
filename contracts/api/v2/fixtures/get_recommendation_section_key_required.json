@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "a cluster section needs a key",
-  "instance": "urn:silo:request:00000000000000000000007e",
+  "instance": "urn:silo:request:00000000000000000000007f",
   "errors": [
     {
       "location": "query.key",

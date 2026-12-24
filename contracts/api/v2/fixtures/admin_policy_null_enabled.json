@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected boolean",
-  "instance": "urn:silo:request:0000000000000000000001c4",
+  "instance": "urn:silo:request:0000000000000000000001c5",
   "errors": [
     {
       "location": "body.enabled",

@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected required property device_code to be present",
-  "instance": "urn:silo:request:00000000000000000000018a",
+  "instance": "urn:silo:request:00000000000000000000018b",
   "errors": [
     {
       "location": "body.device_code",

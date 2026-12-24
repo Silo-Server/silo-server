@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "null is not a value for this member; omit it to leave it unchanged",
-  "instance": "urn:silo:request:00000000000000000000017e",
+  "instance": "urn:silo:request:00000000000000000000017f",
   "errors": [
     {
       "location": "body.enabled",

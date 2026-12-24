@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "library_id": "1",
+      "library_name": "Movies",
+      "root_path": "/media/movies/Ronin (1998)/VIDEO_TS",
+      "reason": "dvd_vob",
+      "sample_file_path": "/media/movies/Ronin (1998)/VIDEO_TS/VIDEO_TS.VOB",
+      "file_count": 5,
+      "first_seen_at": "2026-01-02T03:04:05.678Z",
+      "last_seen_at": "2026-01-02T03:04:05.678Z"
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "total": 1
+}

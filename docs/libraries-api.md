@@ -24,7 +24,7 @@ pages. Percent signs and underscores are literal characters.
 | Operation | Search fields | Additional filters |
 | --- | --- | --- |
 | Roots | Root path, title, sample file path | Required `library_id`; optional `state` |
-| Skipped roots | Root path, library name, reason | None |
+| Skipped roots | Root path (sample file path with `unsupported_files`), library name, reason | Optional `unsupported_files` |
 | Stale IDs | Title, provider, provider ID, library name | Actionable provider IDs only |
 | Unmatched items | Title, type, status, library name | Optional `ignored` |
 
@@ -35,10 +35,24 @@ scan can rewrite a group with files under two separate library paths, because ea
 path infers the group from its own files. A group that no scan has changed since the
 upgrade keeps the time it was last seen before the upgrade.
 
+`listSkippedRoots` with `unsupported_files=true` lists the video files scans leave out because
+of their type instead of the skipped roots: DVD VOB files (`dvd_vob`), `.iso` disc images
+(`disc_image`), RealMedia (`realmedia`), and the streams of a Blu-ray or AVCHD disc folder
+(`disc_stream`). A disc image or RealMedia file is an entry of its own. VOB files and disc
+streams share one entry per folder. `root_path` is the folder, `sample_file_path` the file or
+the disc's first file, and `file_count` how many files the entry stands for. Without the
+parameter these entries aren't listed. Each library scan replaces the library's entries, and a
+subtree scan those under its subtree. Entries under an offline root or an unreadable folder
+disappear until a scan finds the files again. Files that are hidden, excluded by an ignore file
+or in a folder scans always skip, samples in a movie library, and files Silo doesn't take for
+video, such as subtitles, artwork and `.strm` files, aren't listed. `getLibraryCapabilities`
+reports `unsupported_files` when the server supports the parameter.
+
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
 Unmatched items are the exception: they load with the page, for the section's count,
-and page through a page bar.
+and page through a page bar. Files Not Cataloged load when the Catalog Health tab opens, for
+their count.
 Sorting controls on diagnostic tables sort the loaded results.
 
 Library poster uploads allow a file of up to 10 MiB plus 1 MiB of multipart framing.

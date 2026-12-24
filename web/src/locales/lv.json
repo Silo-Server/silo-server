@@ -34395,6 +34395,16 @@
       "value": "Uzdevums neizdevās. Sīkāku informāciju skatiet administratora diagnostikā."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Izpilde apturēta, jo tika sasniegts maksimālais izpildes laiks: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -62008,6 +62018,12 @@
       "value": "Ticamība"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Faila ceļš"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -63530,6 +63546,142 @@
       "value": "Neizdevās atsaukt"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Šie faili pieder seriālam, bet nav saistīti ar epizodi, tāpēc tie netiek rādīti nevienā sezonā. Pārdēvējiet failu, lai tā nosaukumā būtu sezonas un epizodes numurs, piemēram, "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", vai speciālajai epizodei "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " netiek atbalstīts), un pēc tam skenējiet bibliotēku. Ja faila nosaukums jau ir pareizs, tā vietā seriāla lapā izmantojiet darbību „Atsvaidzināt metadatus”."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nav nesaistītu epizožu failu."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrēt pēc nosaukuma, ceļa vai bibliotēkas…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt nesaistītos epizožu failus."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtram neatbilst neviens nesaistīts epizodes fails."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rāda "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failus"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rāda "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rāda "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failus"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nesaistītie epizožu faili"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -63678,6 +63830,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Skenēšana neiekļauj disku attēlus, DVD un Blu-ray mapes, kā arī RealMedia failus. Lai pievienotu šādu vienumu, citā lietotnē saglabājiet to kā vienu video failu, piemēram, MKV vai MP4, un pēc tam skenējiet bibliotēku. Oriģināls paliek šajā sarakstā, kamēr tas atrodas bibliotēkas mapē."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nav reģistrētu izlaistu failu. Skenējiet bibliotēku, lai atjauninātu šo sarakstu."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrēt pēc ceļa vai bibliotēkas…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtram neatbilst neviens fails."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Diska attēls (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray vai AVCHD mape"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD faili (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Nekatalogizēti faili"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -64424,6 +64630,12 @@
     {
       "type": 0,
       "value": "Notīrīts"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Atiestatīts"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -77307,13 +77519,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Atbilstošie Silo teksta AI pieprasījumi izmanto jūsu ChatGPT plānu. Silo piekļuvi un lietojuma limitus varat pārvaldīt ChatGPT iestatījumos."
+      "value": "Lai izmantotu savu plānu atbilstošiem teksta AI pieprasījumiem, sadaļā „Teksta modelis” kā nodrošinātāju atlasiet „ChatGPT plāns”, izvēlieties modeli un saglabājiet. Silo piekļuvi un lietojuma limitus varat pārvaldīt ChatGPT iestatījumos."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Jūs izmantojat savu ChatGPT plānu"
+      "value": "Jūsu ChatGPT plāns ir savienots"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -78233,6 +78445,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Savienojiet vai pārvaldiet savu ChatGPT kontu sadaļā „Nodrošinātāji”."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -98262,10 +98480,46 @@
       "value": "Neizdevās sagatavot krātuves migrāciju."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 krātuve atteica piekļuvi. Pārbaudiet spaiņa nosaukumu, piekļuves atslēgu un slepeno atslēgu. Atslēgām nepieciešama atļauja uzskaitīt spainī esošos failus, kā arī lasīt, rakstīt un dzēst tos."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Neizdevās atrast S3 spaini. Pārbaudiet spaiņa nosaukumu un galapunktu."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Neizdevās pārbaudīt galamērķa krātuvi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nevar rakstīt jaunajā mapē. Piešķiriet rakstīšanas piekļuvi sistēmas lietotājam, ar kuru tiek palaists Silo. Docker vidē pārbaudiet arī, vai mape ir piemontēta konteinerā."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Jaunā mape ir tikai lasāma. Piemontējiet to ar rakstīšanas piekļuvi un pēc tam mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Jaunajai mapei nepietiek brīvas vietas. Atbrīvojiet vietu, palieliniet krātuves kvotu, ja tāda ir, vai izvēlieties citu disku un pēc tam mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Neizdevās sasniegt S3 krātuvi. Pārbaudiet galapunktu un to, vai šis serveris var ar to izveidot savienojumu."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -116947,6 +117201,20 @@
       "value": "Kolekcijas secība"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Pēc noklusējuma ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -129155,6 +129423,12 @@
       "value": "Neizdevās mainīt vienumu secību"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārslēgties uz noklusējuma kārtošanu"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -131709,6 +131983,18 @@
     {
       "type": 0,
       "value": "Neizdevās atiestatīt jūsu rindas"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuālie marķieri noņemti. Noteikšana un marķieru nodrošinātāji var tos izvietot atkal."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās atiestatīt marķierus"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -151872,6 +152158,24 @@
       "value": "sākums"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Izmantot automātiskās atzīmes"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tādējādi tiks atmestas visas šajā versijā manuāli veiktās atzīmju izmaiņas. Šo atzīmju nebūs, līdz tās atradīs noteikšana vai atzīmju nodrošinātājs, un tas var arī nenotikt."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Vai izmantot automātiskās atzīmes?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -151916,6 +152220,20 @@
     {
       "type": 0,
       "value": "nav"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Atiestatīta atzīme „"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "” uz automātisko režīmu"
     }
   ],
   "web.markers.history.set": [

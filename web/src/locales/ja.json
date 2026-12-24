@@ -27901,6 +27901,20 @@
       "value": "タスクが失敗しました。詳細は管理者向けの診断情報を確認してください。"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "最大実行時間（"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "）に達したため停止しました"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -48984,6 +48998,12 @@
       "value": "信頼度"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "ファイルパス"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50234,6 +50254,106 @@
       "value": "元に戻せませんでした"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "これらのファイルはシリーズに属していますが、エピソードに関連付けられていないため、どのシーズンにも表示されません。ファイル名を変更して"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "のようなシーズン番号とエピソード番号を含めてから（特別編の場合は"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "には対応していません）、ライブラリをスキャンしてください。ファイル名がすでに正しい場合は、代わりにシリーズのページで「メタデータを更新」を使用してください。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "関連付けられていないエピソードファイルはありません。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "タイトル、パス、ライブラリで絞り込み…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "関連付けられていないエピソードファイルを読み込めませんでした。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "絞り込み条件に一致する、関連付けられていないエピソードファイルはありません。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件のファイルを表示中"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "未関連付けのエピソードファイル"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -50374,6 +50494,60 @@
     {
       "type": 0,
       "value": "）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "スキャンでは、ディスクイメージ、DVDとBlu-rayのフォルダー、RealMediaファイルは対象外です。タイトルを追加するには、別のアプリでMKVやMP4などの単一の動画ファイルとして保存してから、ライブラリをスキャンしてください。元のファイルは、ライブラリフォルダーにある間はこの一覧に表示されます。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "スキップされたファイルの記録はありません。この一覧を更新するには、ライブラリをスキャンしてください。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "パスまたはライブラリで絞り込み…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "絞り込み条件に一致するファイルはありません。"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "ディスクイメージ（ISO）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-rayまたはAVCHDのフォルダー"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVDのファイル（VOB）"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "カタログ未登録のファイル"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -51120,6 +51294,12 @@
     {
       "type": 0,
       "value": "クリア"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "リセット"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -61865,13 +62045,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Siloの対象となるテキストAIリクエストには、ChatGPTプランが使用されます。Siloのアクセスと利用上限はChatGPTの設定で管理できます。"
+      "value": "対象となるテキストAIリクエストにプランを使用するには、「テキストモデル」のプロバイダーとして「ChatGPTプラン」を選択し、モデルを選んで保存してください。Siloのアクセスと利用上限はChatGPTの設定で管理できます。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPTプランを使用しています"
+      "value": "ChatGPTプランを接続しました"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62633,6 +62813,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "ChatGPTアカウントの接続と管理は「プロバイダー」で行います。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -81644,10 +81830,46 @@
       "value": "ストレージの移行を準備できませんでした。"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3ストレージへのアクセスが拒否されました。バケット名、アクセスキー、シークレットキーを確認してください。これらのキーには、バケット内のファイルの一覧表示、読み取り、書き込み、削除を行う権限が必要です。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3バケットが見つかりませんでした。バケット名とエンドポイントを確認してください。"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "移行先のストレージを検証できませんでした。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Siloが新しいフォルダーに書き込めません。Siloを実行しているシステムユーザーに書き込み権限を付与してください。Dockerの場合は、フォルダーがコンテナーにマウントされていることも確認してください。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "新しいフォルダーは読み取り専用です。書き込み可能な状態でマウントしてから、もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "新しいフォルダーに十分な空き容量がありません。空き容量を確保するか、ストレージのクォータを引き上げるか、別のディスクを選択してから、もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3ストレージに接続できませんでした。エンドポイントと、このサーバーから接続できるかどうかを確認してください。"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -97713,6 +97935,20 @@
       "value": "コレクションの順序"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "デフォルト（"
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106703,6 +106939,12 @@
       "value": "アイテムを並べ替えできませんでした"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "デフォルトの並び順に切り替えられませんでした"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -108885,6 +109127,18 @@
     {
       "type": 0,
       "value": "行をリセットできませんでした"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "手動のマーカーを削除しました。検出とマーカープロバイダーで再び設定できるようになります。"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "マーカーをリセットできませんでした"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -125827,6 +126081,24 @@
       "value": "開始"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "自動マーカーを使用"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "このバージョンに手動で加えられたマーカーの変更をすべて破棄します。これらのマーカーは、検出またはマーカープロバイダーによって見つかるまで失われたままになります。見つからない場合もあります。"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "自動マーカーを使用しますか？"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -125867,6 +126139,16 @@
     {
       "type": 0,
       "value": "なし"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "を自動にリセット"
     }
   ],
   "web.markers.history.set": [

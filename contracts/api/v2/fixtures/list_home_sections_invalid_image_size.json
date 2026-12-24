@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected value to be one of \"small, medium, large, original\"",
-  "instance": "urn:silo:request:00000000000000000000005e",
+  "instance": "urn:silo:request:00000000000000000000005f",
   "errors": [
     {
       "location": "query.image_size",

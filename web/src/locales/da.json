@@ -30642,6 +30642,16 @@
       "value": "Opgaven mislykkedes. Se detaljer i administratordiagnostikken."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Stoppet efter at have nået den maksimale kørselstid på "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -54895,6 +54905,12 @@
       "value": "Sikkerhed"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Filsti"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56279,6 +56295,126 @@
       "value": "Kunne ikke fortryde"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Disse filer hører til en serie, men er ikke knyttet til et afsnit, så de vises ikke i nogen sæson. Omdøb en fil, så navnet indeholder et sæson- og afsnitsnummer som "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " eller "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " for en special ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " understøttes ikke), og scan derefter biblioteket. Hvis filnavnet allerede er korrekt, skal du i stedet bruge Opdater metadata på seriens side."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ingen ikke-tilknyttede afsnitsfiler."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrer efter titel, sti eller bibliotek…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke indlæse ikke-tilknyttede afsnitsfiler."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Ingen ikke-tilknyttede afsnitsfiler matcher dit filter."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viser "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viser "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " filer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Ikke-tilknyttede afsnitsfiler"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56419,6 +56555,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Scanninger udelader diskbilleder, DVD- og Blu-ray-mapper og RealMedia-filer. Hvis du vil tilføje en titel, skal du bruge en anden app til at gemme den som én videofil, f.eks. en MKV- eller MP4-fil, og derefter scanne biblioteket. Originalen bliver på denne liste, så længe den ligger i biblioteksmappen."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ingen oversprungne filer registreret. Scan et bibliotek for at opdatere listen."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrer efter sti eller bibliotek…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Ingen filer matcher dit filter."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Diskbillede (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- eller AVCHD-mappe"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD-filer (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Ikke-katalogiserede filer"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57165,6 +57355,12 @@
     {
       "type": 0,
       "value": "Ryddet"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Nulstillet"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -68821,13 +69017,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Egnede AI-tekstforespørgsler i Silo bruger dit ChatGPT-abonnement. Du kan administrere Silos adgang og forbrugsgrænser i indstillingerne i ChatGPT."
+      "value": "Hvis du vil bruge dit abonnement til egnede AI-tekstforespørgsler, skal du vælge ChatGPT-abonnement som udbyder for Tekstmodel, vælge en model og gemme. Du kan administrere Silos adgang og forbrugsgrænser i indstillingerne i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du bruger dit ChatGPT-abonnement"
+      "value": "Dit ChatGPT-abonnement er forbundet"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69664,6 +69860,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Forbind eller administrer din ChatGPT-konto under Udbydere."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -89112,10 +89314,46 @@
       "value": "Kunne ikke forberede lagerflytningen."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-lageret nægtede adgang. Tjek bucketnavnet, adgangsnøglen og den hemmelige nøgle. Nøglerne skal have tilladelse til at vise filerne i bucketen og til at læse, skrive og slette dem."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Kunne ikke finde S3-bucketen. Tjek bucketnavnet og endpointet."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Kunne ikke verificere destinationslageret."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke skrive til den nye mappe. Giv skriveadgang til den systembruger, som Silo kører under. I Docker skal du også tjekke, at mappen er monteret i containeren."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Den nye mappe er skrivebeskyttet. Montér den med skriveadgang, og prøv igen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Der er ikke nok ledig plads til den nye mappe. Frigør plads, hæv en eventuel lagerkvote, eller vælg en anden disk, og prøv igen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Kunne ikke nå S3-lageret. Tjek endpointet, og at denne server kan oprette forbindelse til det."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -106465,6 +106703,20 @@
       "value": "Samlingens rækkefølge"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Standard ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117027,6 +117279,12 @@
       "value": "Kunne ikke ændre rækkefølgen af elementerne"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke skifte til standardsorteringen"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -119357,6 +119615,18 @@
     {
       "type": 0,
       "value": "Kunne ikke nulstille dine rækker"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuelle markører fjernet. Registrering og markørudbydere kan placere dem igen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke nulstille markører"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -137785,6 +138055,24 @@
       "value": "start"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Brug automatiske markører"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Dette forkaster alle markørændringer, der er foretaget manuelt i denne version. Disse markører forbliver væk, indtil registreringen eller en markørudbyder finder dem, og det sker måske ikke."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Brug automatiske markører?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137825,6 +138113,16 @@
     {
       "type": 0,
       "value": "ingen"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " nulstillet til automatisk"
     }
   ],
   "web.markers.history.set": [

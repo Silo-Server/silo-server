@@ -300,6 +300,8 @@ func TrickplaySidecarOwner(path string) (string, bool) {
 type walkSidecars struct {
 	metadata  SidecarListing
 	trickplay TrickplaySidecarListing
+	// skippedFiles are the video files left out because of their type.
+	skippedFiles []string
 }
 
 func newWalkSidecars() *walkSidecars {
@@ -314,12 +316,13 @@ func (l *walkSidecars) record(dir string, entries []os.DirEntry) {
 	l.trickplay.record(dir, entries)
 }
 
-// into stores the listings on a scan result.
+// into stores the listings and the skipped files on a scan result.
 func (l *walkSidecars) into(result *ScanResult) {
 	if l == nil {
 		return
 	}
 	result.Sidecars, result.TrickplaySidecars = l.metadata, l.trickplay
+	result.RootObservations = append(result.RootObservations, skippedFileObservations(l.skippedFiles)...)
 }
 
 // ReadSidecarListing lists the local metadata sidecars in each of dirs the way
