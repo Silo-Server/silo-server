@@ -164,6 +164,50 @@ func TestBooksLibraryScansBothFormatsDB(t *testing.T) {
 	}
 }
 
+// The folder of an audiobook and an ebook has one metadata.opf, which describes
+// both. The audiobook walk passes it on, and the audiobook's PDF beside them makes
+// it no less the ebook's, in a library scan or through an event of any of them.
+func TestBooksInOneFolderShareInfoFileDB(t *testing.T) {
+	l := newBooksLibrary(t)
+	l.write(t, l.root(), "Title/part.m4b")
+	epub, booklet := l.write(t, l.root(), "Title/Title.epub"), l.write(t, l.root(), "Title/Booklet.pdf")
+	info := filepath.Join(l.root(), "Title/metadata.opf")
+	said := 0
+	check := func(step string, scan func() error) {
+		t.Helper()
+		if err := scan(); err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		var overview string
+		if err := l.pool.QueryRow(t.Context(), `SELECT overview FROM media_items WHERE content_id = $1`, l.requireListed(t, epub, "ebook").contentID).Scan(&overview); err != nil {
+			t.Fatal(err)
+		}
+		if want := fmt.Sprintf("Said %d", said); overview != want {
+			t.Errorf("%s: the ebook says %q, want %q", step, overview, want)
+		}
+	}
+	event := func(path string) func() error {
+		return func() error { return l.scanner.ScanFile(t.Context(), path, l.folder) }
+	}
+	library := func() error { _, err := l.scanner.ScanFolder(t.Context(), l.folder); return err }
+	for _, first := range []struct {
+		name string
+		scan func() error
+	}{{"library scan", library}, {"event of the ebook", event(epub)}} {
+		said++
+		if err := writeBookFile(info, fmt.Appendf(nil, `<package><metadata><description>Said %d</description></metadata></package>`, said)); err != nil {
+			t.Fatal(err)
+		}
+		check(first.name, first.scan)
+		check("event of the booklet after the "+first.name, event(booklet))
+		check("event of the ebook after the "+first.name, event(epub))
+		check("another library scan", library)
+	}
+	if row, ok := l.row(t, booklet); ok {
+		t.Errorf("the booklet was cataloged: %+v", row)
+	}
+}
+
 // An ebook row from before files recorded their root can match an audiobook's
 // folder. The audiobook still gets an item of its own.
 func TestBooksInOneFolderKeepTheirOwnItemsDB(t *testing.T) {
@@ -453,10 +497,10 @@ func TestBooksScanKeepsEbookAddedBetweenWalksDB(t *testing.T) {
 	l.requireKept(t, reader, epub)
 }
 
-// A cataloged PDF moves, and is found again by its size and modification time
+// A cataloged ebook moves, and is found again by its size and modification time
 // whatever its name says. The audiobook PDFs beside it stay out of the catalog,
 // scan after scan, also when they have its size and name.
-func TestBooksScanFollowsMovedPDFDB(t *testing.T) {
+func TestBooksScanFollowsMovedEbookDB(t *testing.T) {
 	const old = "Original/Guide - Ada Writer.pdf"
 	for _, tc := range []struct {
 		name  string
@@ -464,6 +508,9 @@ func TestBooksScanFollowsMovedPDFDB(t *testing.T) {
 		moved string   // where the PDF goes
 		other []string // companions of the same size, each with its own time
 		copy  []string // companions that are exact copies, their time included
+		own   []string // exact copies that are books of their own
+		twin  string   // an exact copy the library has too, deleted when the ebook moves
+		back  string   // an exact copy the library has too, gone before the ebook moves and back after
 		lost  bool     // no file is certainly the PDF
 	}{
 		{name: "beside audio with a booklet", old: old, moved: "Reissued/Guide - Ada Writer.pdf", other: []string{"Reissued/Extra - Ada Writer.pdf"}},
@@ -473,20 +520,41 @@ func TestBooksScanFollowsMovedPDFDB(t *testing.T) {
 		{name: "copy with an audiobook", old: old, moved: "Essays/Guide - Ada Writer.pdf", copy: []string{"Audio/Guide - Ada Writer.pdf"}},
 		{name: "copies with two audiobooks", old: old, moved: "Audio/Guide - Ada Writer.pdf", copy: []string{"Reissued/Booklet.pdf"}},
 		{name: "copies of one name", old: old, moved: "Audio/Guide - Ada Writer.pdf", copy: []string{"Reissued/Guide - Ada Writer.pdf"}, lost: true},
+		{name: "one of two copies", old: old, moved: "Reissued/Guide - Ada Writer.pdf", twin: "Earlier/Handbook.pdf"},
+		{name: "EPUB with a copy", old: "Original/Guide.epub", moved: "Essays/Guide.epub", own: []string{"Shelf/Another.epub"}},
+		{name: "EPUB while a copy is back", old: "Original/Guide.epub", moved: "Essays/Guide.epub", back: "Shelf/Guide.epub"},
 	} {
 		check := func(t *testing.T, event bool) {
 			l := newBooksLibrary(t)
 			at := func(name string) string { return filepath.Join(l.root(), "Ada Writer", name) }
 			l.write(t, l.root(), "Other.epub")
 			data := []byte("%PDF-1.4\nguide")
-			if err := writeBookFile(at(tc.old), data); err != nil {
-				t.Fatal(err)
+			if filepath.Ext(tc.old) == ".epub" {
+				data = readBookCleanupEPUB(t)
 			}
+			modified := time.Now().Add(-time.Hour).Truncate(time.Second)
+			put := func(name string, modified time.Time) {
+				t.Helper()
+				if err := errors.Join(writeBookFile(at(name), data), os.Chtimes(at(name), modified, modified)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.twin != "" { // cataloged first, so it is the older one
+				put(tc.twin, modified)
+				l.scan(t)
+			}
+			if tc.back != "" {
+				put(tc.back, modified)
+			}
+			put(tc.old, modified)
 			l.scan(t)
 			reader := l.reader(t, at(tc.old))
-			info, err := os.Stat(at(tc.old))
-			if err != nil {
-				t.Fatal(err)
+			if tc.back != "" {
+				if err := os.Remove(at(tc.back)); err != nil {
+					t.Fatal(err)
+				}
+				l.scan(t)
+				tc.own = []string{tc.back}
 			}
 
 			l.write(t, l.root(), "Ada Writer/Audio/part.m4b")
@@ -497,17 +565,16 @@ func TestBooksScanFollowsMovedPDFDB(t *testing.T) {
 			if err := os.Rename(at(tc.old), at(tc.moved)); err != nil {
 				t.Fatal(err)
 			}
-			for _, name := range slices.Concat(tc.other, tc.copy) {
-				if err := writeBookFile(at(name), data); err != nil {
+			if tc.twin != "" {
+				if err := os.Remove(at(tc.twin)); err != nil {
 					t.Fatal(err)
 				}
-				modified := info.ModTime().Add(time.Minute)
-				if slices.Contains(tc.copy, name) {
-					modified = info.ModTime()
-				}
-				if err := os.Chtimes(at(name), modified, modified); err != nil {
-					t.Fatal(err)
-				}
+			}
+			for _, name := range tc.other {
+				put(name, modified.Add(time.Minute))
+			}
+			for _, name := range slices.Concat(tc.copy, tc.own) {
+				put(name, modified)
 			}
 			// The booklet's own event can come before anything finds the PDF.
 			events := tc.other
@@ -525,10 +592,15 @@ func TestBooksScanFollowsMovedPDFDB(t *testing.T) {
 				if tc.lost {
 					companions = append(companions, tc.moved)
 				} else {
-					if result.Missing != 0 {
+					if result.Missing != 0 && tc.twin == "" {
 						t.Fatalf("scan %+v, want nothing missing", result)
 					}
 					l.requireKept(t, reader, at(tc.moved))
+				}
+				for _, name := range tc.own {
+					if l.requireListed(t, at(name), "ebook").contentID == reader.contentID {
+						t.Fatalf("the copy %s joined the moved ebook", name)
+					}
 				}
 				for _, name := range companions {
 					if row, ok := l.row(t, at(name)); ok {
@@ -592,6 +664,19 @@ func TestBooksLibraryChangedDuringScanDB(t *testing.T) {
 			finish()
 			if err := l.scanner.ScanFile(t.Context(), paths[off], started); err != nil {
 				t.Fatalf("scan of the deleted file alone: %v", err)
+			}
+			// An emptied library root is no reason to keep reporting a hidden file.
+			if err := os.Rename(l.root(), l.root()+".away"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(l.root(), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.scanner.ScanFile(t.Context(), paths[off], started); err != nil {
+				t.Fatalf("scan of the deleted file in an emptied library: %v", err)
+			}
+			if err := errors.Join(os.Remove(l.root()), os.Rename(l.root()+".away", l.root())); err != nil {
+				t.Fatal(err)
 			}
 			if after := l.snapshot(t, gone.contentID); after != before {
 				t.Fatalf("the hidden book changed from %q to %q", before, after)

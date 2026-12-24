@@ -56,7 +56,7 @@ const (
 
 	// ChannelRemotePlayback tells the other API nodes that a viewer's Remote
 	// devices changed. It names the viewer only, so a node that holds none of
-	// their devices ignores it. Only a server with Remote enabled subscribes,
+	// their devices ignores it. Only a server that coordinates them subscribes,
 	// and a refusal only slows delivery, so eventBusChannels leaves it out.
 	ChannelRemotePlayback = "silo:playback:remote"
 )

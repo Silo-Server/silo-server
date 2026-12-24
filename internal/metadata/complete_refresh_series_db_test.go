@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
 )
@@ -24,6 +25,7 @@ import (
 type stubTVDB struct {
 	tvdb, title string
 	year        int
+	overview    string
 }
 
 func (p *stubTVDB) Slug() string { return "tvdb" }
@@ -36,7 +38,7 @@ func (p *stubTVDB) GetMetadata(_ context.Context, req metadata.MetadataRequest) 
 	if req.ProviderIDs["tvdb"] != p.tvdb {
 		return &metadata.MetadataResult{}, nil
 	}
-	return &metadata.MetadataResult{HasMetadata: true, Title: p.title, Year: p.year,
+	return &metadata.MetadataResult{HasMetadata: true, Title: p.title, Year: p.year, Overview: p.overview,
 		ReleaseDate: fmt.Sprintf("%d-01-01", p.year), ProviderIDs: map[string]string{"tvdb": p.tvdb}}, nil
 }
 
@@ -145,6 +147,7 @@ func newSeriesRefreshHarness(t *testing.T, dsn string, providers ...metadata.Pro
 	refresh := adminjob.NewItemRefreshExecutor(folders, files, rootClaims, catalog.NewGroupClaimRepository(pool), skipped,
 		seasons, episodes, ingest, scanqueue.NewRepository(pool), refreshed, nil, nil)
 	refresh.SetItemStatusReader(items)
+	refresh.SetSeriesRootWaker(seriesQueue)
 	return &seriesRefreshHarness{
 		pool: pool, service: service, items: items, folders: folders, scan: scan, worker: worker,
 		resolver:  adminjob.NewItemRefreshResolver(items, seasons, episodes, folders, files),
@@ -361,5 +364,225 @@ func (h *seriesRefreshHarness) rejectStaleRefreshAfterClear(t *testing.T, stale 
 	}
 	if _, err := h.refresh.Execute(ctx, stale, nil); err == nil || h.refreshed.contentID != "" {
 		t.Fatal("obsolete job resumed a different series' cleared scope")
+	}
+}
+
+// unlistedTVDB knows its show by ID, but its search never finds it.
+type unlistedTVDB struct{ stubTVDB }
+
+func (p *unlistedTVDB) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
+	return nil, nil
+}
+
+// TestCompleteRefreshKeepsHandMatchedFolderVisibleDB covers #5337: an admin
+// matches a folder no provider finds, whose failed first match is still backed
+// off. A Complete Refresh clears the match and must return the folder to
+// Unmatched Items instead of leaving its files unlinked until the back-off
+// ends, also when a worker holds the root meanwhile.
+func TestCompleteRefreshKeepsHandMatchedFolderVisibleDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	show := &unlistedTVDB{stubTVDB{tvdb: strconv.FormatInt(800_000_000+time.Now().UnixNano()%100_000_000, 10), title: "Real Title", year: 2020}}
+	h := newSeriesRefreshHarness(t, dsn, show)
+	root := t.TempDir()
+	const file = "Odd Folder - S01E01.mkv"
+	writeMovieFile(t, filepath.Join(root, "Odd Folder", "Season 01"), file)
+	folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Unlisted " + show.tvdb, Type: "series", Paths: []string{root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seriesID := "series-tvdb-" + show.tvdb
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = h.pool.Exec(cleanup, `
+			DELETE FROM media_items WHERE content_id = $2
+				OR content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folder.ID, seriesID)
+		_, _ = h.pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+	})
+	wantUnmatched := func(when string) (contentID string) {
+		t.Helper()
+		contentID = h.links(t, folder.ID)[file][0]
+		statuses, err := h.items.GetStatusByIDs(ctx, []string{contentID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if statuses[contentID] != "unmatched" {
+			t.Fatalf("%s: file linked to %q with status %q, want an unmatched series", when, contentID, statuses[contentID])
+		}
+		return contentID
+	}
+
+	if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.worker.FlushTVQuietWindow(ctx, folder.ID, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.service.Process(ctx, metadata.ProcessRequest{
+		ContentID: wantUnmatched("after the first match"), FolderID: strconv.Itoa(folder.ID),
+		ProviderIDs: map[string]string{"tvdb": show.tvdb}, Mode: metadata.ModeIdentify,
+	}); err != nil {
+		t.Fatalf("match by hand: %v", err)
+	}
+	if got := h.links(t, folder.ID)[file][0]; got != seriesID {
+		t.Fatalf("file linked to %q after the hand match, want %q", got, seriesID)
+	}
+
+	req, err := h.resolver.ResolveScope(ctx, seriesID, folder.ID, adminjob.ItemRefreshModeComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.refresh.Execute(ctx, *req, nil); err != nil {
+		t.Fatalf("complete refresh: %v", err)
+	}
+	wantUnmatched("after the complete refresh")
+
+	// The refresh's matcher can claim the woken root before its scan queues it
+	// again, which starts a quiet window. If the scan comes first, ending that
+	// window must still make the root due.
+	queue := metadata.NewSeriesRootMatchQueueRepository(h.pool)
+	claim := func() []models.SeriesRootMatchJob {
+		t.Helper()
+		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, req.ScanPath, 1, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return jobs
+	}
+	wake := func() {
+		t.Helper()
+		if err := queue.WakeInScope(ctx, folder.ID, req.ScanPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scanned := func() {
+		t.Helper()
+		if err := queue.SyncInScope(ctx, folder.ID, req.ScanPath); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := queue.FlushQuietWindow(ctx, folder.ID, req.ScanPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wake()
+	scanned()
+	held := claim()
+	if len(held) != 1 {
+		t.Fatalf("claimed %d woken roots after the scan queued them again, want 1", len(held))
+	}
+
+	// A worker that holds the root while a refresh wakes and scans it must not
+	// put it back into back-off.
+	wake()
+	scanned()
+	if err := queue.UpdateFailure(ctx, folder.ID, held[0].ObservedRootPath, held[0].LeaseToken, metadata.MatchFailure{Kind: metadata.MatchOutcomeNoCandidates}); err != nil {
+		t.Fatal(err)
+	}
+	if len(claim()) != 1 {
+		t.Fatal("the worker's failure backed the woken root off again")
+	}
+}
+
+// TestFailedSaveAfterMoveKeepsFileVisibleDB covers #6051: a first match moves
+// the scanned series to its provider ID, then the save fails. The file must
+// still get an episode on the series it moved to. A new series becomes
+// unmatched. One that was already matched stays matched and keeps its own
+// episodes. A scoped retry of an unmatched series can join a matched one the
+// same way.
+func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	nonce := time.Now().UnixNano() % 100_000_000
+	for i, tc := range []struct {
+		name, wantStatus string
+		alreadyMatched   bool
+		scopedRetry      bool
+	}{
+		{name: "new series", wantStatus: "unmatched"},
+		{name: "joins a matched series", wantStatus: "matched", alreadyMatched: true},
+		{name: "scoped retry joins a matched series", wantStatus: "matched", alreadyMatched: true, scopedRetry: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			show := &stubTVDB{tvdb: strconv.FormatInt(900_000_000+nonce+int64(i), 10), title: "Moved Show", year: 2020}
+			seriesID := "series-tvdb-" + show.tvdb
+			h := newSeriesRefreshHarness(t, dsn, show)
+			t.Cleanup(func() {
+				_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, seriesID)
+			})
+			// match scans a new library holding one episode and runs its match.
+			match := func(episode int) (folderID int, root, file string) {
+				t.Helper()
+				root = t.TempDir()
+				file = fmt.Sprintf("Moved Show (2020) - S01E%02d.mkv", episode)
+				writeMovieFile(t, filepath.Join(root, "Moved Show (2020)", "Season 01"), file)
+				folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{
+					Name: fmt.Sprintf("Moved %s %d", show.tvdb, episode), Type: "series", Paths: []string{root}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+				})
+				if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := h.pool.Exec(ctx, `UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
+					t.Fatal(err)
+				}
+				return folder.ID, root, file
+			}
+
+			if tc.alreadyMatched {
+				match(1)
+			}
+			// Postgres refuses a NUL, so the item write fails after the move.
+			const unsavable = "\x00"
+			if tc.scopedRetry {
+				show.title = "Unrelated"
+			} else {
+				show.overview = unsavable
+			}
+			folderID, root, file := match(7)
+			if tc.scopedRetry {
+				if got := h.links(t, folderID)[file]; got[0] == seriesID || got[1] == "" {
+					t.Fatalf("file linked to %v before the retry, want an unmatched series with an episode", got)
+				}
+				show.title, show.overview = "Moved Show", unsavable
+				retried, unmatched, err := h.worker.RetryUnmatchedItemsByFolderAndPathPrefix(ctx, folderID, root)
+				if err != nil || retried != 1 || unmatched != 1 {
+					t.Fatalf("scoped retry = %d retried, %d unmatched, %v; want 1, 1", retried, unmatched, err)
+				}
+			}
+
+			want := [2]string{seriesID, fmt.Sprintf("episode-tvdb-%s-1-7", show.tvdb)}
+			if got := h.links(t, folderID)[file]; got != want {
+				t.Errorf("file linked to %v, want %v", got, want)
+			}
+			var status string
+			var providerEpisodes int
+			if err := h.pool.QueryRow(ctx, `
+				SELECT status, (SELECT COUNT(*) FROM episodes WHERE series_id = $1 AND title IN ('Episode 1', 'Episode 2') AND metadata_source = 'provider')
+				FROM media_items WHERE content_id = $1`, seriesID).Scan(&status, &providerEpisodes); err != nil {
+				t.Fatal(err)
+			}
+			if status != tc.wantStatus {
+				t.Errorf("series status = %q, want %q", status, tc.wantStatus)
+			}
+			if tc.alreadyMatched && providerEpisodes != 2 {
+				t.Errorf("series kept %d of its 2 episodes", providerEpisodes)
+			}
+		})
 	}
 }

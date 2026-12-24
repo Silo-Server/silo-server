@@ -154,6 +154,7 @@
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
 ./internal/scanner TestEbookScanBatchesSkipQueries
+./internal/scanner TestUnchangedAudiobookSkipQueriesDB
 
 # Artwork reference check (revision GC and storage sweep): every sweep surface
 # whose path column has an index uses it under a generic plan.

@@ -32462,6 +32462,36 @@
       "value": "\u200F\u202Erunning\u202C"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnline marker lookup is off. Change Marker source to turn it on.\u202C"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo marker provider is enabled to get markers. Change this under Marker providers.\u202C"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave online markers isn’t set to Save to library. Markers are still fetched when needed.\u202C"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnline marker lookups are paused until you finish setup at /setup.\u202C"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Eskipped\u202C"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -77078,16 +77108,64 @@
       "value": "\u200F\u202EGeneral\u202C"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "\u200F\u202ESaves movie and series titles from providers in every language so profiles see and search for them in their own language. Uses about 4 MB of database space per 1,000 items. Existing items update on their next refresh.\u202C"
+      "value": "\u200F\u202EAll languages\u202C"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "\u200F\u202ESave titles in all languages\u202C"
+      "value": "\u200F\u202EUses about 10 MB of database space per 1,000 items.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESaves titles and descriptions from providers in the languages you choose, so profiles can see them and search titles in their own language. AI translation only fills in missing descriptions. Existing items update on their next refresh.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles and descriptions in other languages\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach language uses about 0.5 MB of database space per 1,000 items.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose at least one language. Until you do, the setting stays off.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELanguages to save\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose languages\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelected languages\u202C"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -95802,6 +95880,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EExecution history\u202C"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDetails\u202C"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -150843,6 +150927,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EConfigure private S3 avatar storage to enable uploaded profile avatars.\u202C"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse initials\u202C"
     }
   ],
   "web.profiles.excludedTags.hint": [

@@ -2510,7 +2510,7 @@ func main() {
 		metadataService.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(deps.DB))
 		applyMetadataLanguages := func(_, current *config.Config) {
 			metadataService.SetFallbackLanguage(current.Metadata.FallbackLanguage)
-			metadataService.SetLocalizedTitles(current.Metadata.LocalizedTitles)
+			metadataService.SetSavedLanguages(current.Metadata.SavedLanguages)
 		}
 		configWatcher.OnChange(applyMetadataLanguages)
 		// After registering, so a change saved during startup isn't missed.
@@ -2731,6 +2731,9 @@ func main() {
 			}
 			if itemRepo != nil {
 				itemRefreshExecutor.SetItemStatusReader(itemRepo)
+			}
+			if seriesQueueRepo != nil {
+				itemRefreshExecutor.SetSeriesRootWaker(seriesQueueRepo)
 			}
 			if audiobookEnricher != nil {
 				itemRefreshExecutor.SetAudiobookEnricher(audiobookEnricher)

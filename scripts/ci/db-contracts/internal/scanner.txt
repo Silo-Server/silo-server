@@ -1,9 +1,17 @@
+# An audiobook's metadata.json and folder tag set its metadata and work id, an
+# edited or removed one is noticed without probing the audio again, and a broken
+# one does not lose the book.
+./internal/scanner TestAudiobookInfoFilesDB
+# A copy of an audiobook whose library root is offline does not take its item.
+./internal/scanner TestAudiobookUnderOfflineRootKeepsItsItemDB
+# An edit made without a lock survives an info file written again with the same content.
+./internal/scanner TestBookFilesChangeOnlyWhatTheySayDB
 # A scan deletes every book, which has no file of its own, with its favorites.
 ./internal/scanner TestBookOutlivesScansUntilItsLastEditionDB
-# A book whose link failed once stays out of its lists for good.
-./internal/scanner TestFullScanLinksEditionsWhoseLinkFailedDB
 # A book scanned while its format is being switched off is hidden too.
 ./internal/scanner TestBookPublishedDuringFormatSwitchIsHiddenDB
+# An admin's edit of a book and a scan of it wait for each other.
+./internal/scanner TestBookScanWaitsForAdminEditDB
 # A PDF shipped with an audiobook does not become an ebook, and one already
 # being read is not taken away.
 ./internal/scanner TestBooksCompanionPDFsDB
@@ -12,6 +20,8 @@
 ./internal/scanner TestBooksFormatOffAndOnDB
 # An audiobook does not take over the item of an ebook in its folder.
 ./internal/scanner TestBooksInOneFolderKeepTheirOwnItemsDB
+# An ebook beside an audiobook keeps what the folder's info file says about it, whichever file changed.
+./internal/scanner TestBooksInOneFolderShareInfoFileDB
 # A scan running while a library changes its formats or type adds and cleans up nothing it no longer owns.
 ./internal/scanner TestBooksLibraryChangedDuringScanDB
 # One library holding both formats never loses one because of the other.
@@ -20,11 +30,35 @@
 ./internal/scanner TestBooksScanEmptiedLibraryNeedsConfirmationDB
 # Deleting the last book of one format removes it without a confirmation.
 ./internal/scanner TestBooksScanEmptyFormatBesideOtherDB
-# A moved PDF stays the ebook someone is reading, and an audiobook's own PDF never takes its place.
-./internal/scanner TestBooksScanFollowsMovedPDFDB
+# A moved ebook stays the one someone is reading, and an audiobook's own PDF never takes its place.
+./internal/scanner TestBooksScanFollowsMovedEbookDB
 # An ebook added while a scan of both formats walks is not taken for deleted.
 ./internal/scanner TestBooksScanKeepsEbookAddedBetweenWalksDB
 # Books on a dropped mount stay listed while the other root still answers.
 ./internal/scanner TestBooksScanOfflineRootDB
 # A changed file is scanned by its own format, and only by it.
 ./internal/scanner TestBooksScopedScansRouteByExtensionDB
+# Two identical ebooks never share an item, though one joined it while the other was away.
+./internal/scanner TestEbookBackBesideItsCopyDB
+# An ebook file that leaves or moves takes along what only it or its info file gave.
+./internal/scanner TestEbookFileLeavesWithItsInfoDB
+# A folder's info file never joins two different books, nor do work ids that differ.
+./internal/scanner TestEbookFolderInfoStaysWithItsBookDB
+# A matched ebook keeps its ISBN; an unmatched one has the one its files give.
+./internal/scanner TestEbookInfoFileISBNDB
+# Ebooks follow their info files, and one broken file or value does not lose a book.
+./internal/scanner TestEbookInfoFilesDB
+# An info file nobody can open keeps what it said and does not block the others.
+./internal/scanner TestEbookUnreadableInfoFileDB
+# A book write that fails halfway is not taken for done.
+./internal/scanner TestFailedBookWritePublishesNothingDB
+# A book whose link failed once stays out of its lists for good.
+./internal/scanner TestFullScanLinksEditionsWhoseLinkFailedDB
+# Two folders of a merged audiobook do not overwrite each other at every scan.
+./internal/scanner TestMergedAudiobookFoldersDB
+# A renamed audiobook keeps its item and progress; a copy of it is another book.
+./internal/scanner TestMovedAudiobookKeepsItsItemDB
+# A scan that publishes a book never waits for a second connection.
+./internal/scanner TestMovedBookNeedsOneConnectionDB
+# Two servers reading one ebook end with one item that says what its info file says now.
+./internal/scanner TestOverlappingEbookReadsDB
