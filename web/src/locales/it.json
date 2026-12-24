@@ -33547,6 +33547,36 @@
       "value": "in esecuzione"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "La ricerca dei marcatori online è disattivata. Modifica Sorgente marcatori per attivarla."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Nessun provider di marcatori è abilitato per ottenere i marcatori. Modifica questa impostazione in Provider di marcatori."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Salva marcatori online non è impostato su Salva nella libreria. I marcatori vengono comunque recuperati quando servono."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Le ricerche dei marcatori online sono in pausa finché non completi la configurazione in /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "saltata"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -80289,16 +80319,64 @@
       "value": "Generali"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Salva i titoli di film e serie forniti dai provider in tutte le lingue, così i profili li vedono e li cercano nella propria lingua. Occupa circa 4 MB di spazio nel database ogni 1.000 elementi. Gli elementi esistenti si aggiornano al prossimo aggiornamento dei metadati."
+      "value": "Tutte le lingue"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Salva i titoli in tutte le lingue"
+      "value": "Usa circa 10 MB di spazio nel database ogni 1.000 contenuti."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Salva titoli e descrizioni dei provider nelle lingue che scegli, così i profili possono vederli e cercare i titoli nella propria lingua. La traduzione IA completa solo le descrizioni mancanti. I contenuti già presenti si aggiornano al prossimo aggiornamento."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titoli e descrizioni in altre lingue"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Ogni lingua usa circa 0,5 MB di spazio nel database ogni 1.000 contenuti."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Scegli almeno una lingua. Finché non lo fai, l’opzione resta disattivata."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Lingue da salvare"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Scegli le lingue"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Disattivato"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Lingue selezionate"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -98933,6 +99011,12 @@
     {
       "type": 0,
       "value": "Cronologia esecuzioni"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Dettagli"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -155546,6 +155630,12 @@
     {
       "type": 0,
       "value": "Configura uno spazio di archiviazione S3 privato per gli avatar per poter caricare avatar del profilo."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Usa le iniziali"
     }
   ],
   "web.profiles.excludedTags.hint": [
