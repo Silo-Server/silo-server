@@ -5728,10 +5728,10 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// child write when they are held by more than one library.
 	ctx = withChildArtworkViews(ctx, folderID)
 	// A series without an explicit order lists only its numbering
-	// provider's episodes. A failed lookup only skips that marking, except in
-	// an episode refresh, which needs the provider to notice new episodes.
+	// provider's episodes. A refresh also needs that provider to notice new
+	// episodes and an unread list; a Reset to Provider only skips the marking.
 	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
-	if err != nil && episodeNumber > 0 && reset == nil {
+	if err != nil && reset == nil {
 		return err
 	}
 	if err != nil {
