@@ -34,6 +34,8 @@ var liveTables = []string{"policy_documents", "policy_document_versions"}
 // large, rebuildable, or disposable. media_intro_fingerprints is left out
 // unless backup.include_intro_fingerprints (excludedTableData).
 var loggedTables = []string{"activity_log", "operational_logs", "policy_decisions", "catalog_search_index_events",
+	// What each account downloaded, kept 90 days.
+	"media_transfers",
 	// Writes to the live Meilisearch index: a restore forces a rebuild, whose
 	// publish deletes the rows.
 	"catalog_search_unconfirmed_writes", tableIntroFingerprints,

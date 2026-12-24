@@ -154,6 +154,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/tcpcongestion"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+	"github.com/Silo-Server/silo-server/internal/transferlog"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 	"github.com/Silo-Server/silo-server/internal/tuning"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
@@ -1514,6 +1515,9 @@ func main() {
 		streamTelemetryRegistry = newStreamTelemetryRegistry(appCtx, nodeID, streamTelemetryRedis)
 		streamTelemetryRegistry.Start(appCtx)
 		streamTelemetryViewCache = newStreamTelemetryViewCache(streamTelemetryRegistry)
+		if streamTelemetryRegistry.Enabled() && pool != nil {
+			transferlog.NewRecorder(pool, streamTelemetryViewCache).Start(appCtx)
+		}
 	}
 
 	// Assigned below once the trusted-proxy config is seeded; captured by the

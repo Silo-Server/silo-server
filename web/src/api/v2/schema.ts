@@ -3848,6 +3848,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/media-transfers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the media files sent outside a playback session, newest first, as the servers measured them. */
+    get: operations["listAdminMediaTransfers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/metadata/items": {
     parameters: {
       query?: never;
@@ -25509,6 +25526,85 @@ export interface components {
       /** Format: uri */
       url: string;
     };
+    AdminMediaTransfer: {
+      /** @description The transfer has not ended. One whose client went quiet stays active for some minutes, because the client may resume */
+      active: boolean;
+      /**
+       * Format: int64
+       * @description Bytes the server measured itself sending. It exceeds the file's size when a client asks for parts of it again
+       */
+      bytes_sent: number;
+      client_ip?: string;
+      client_name?: string;
+      client_version?: string;
+      device_id?: string;
+      /**
+       * Format: date-time
+       * @description When the last byte was sent, once the transfer has ended; null while it is active
+       */
+      ended_at: string;
+      /**
+       * Format: int64
+       * @description Size of the library file in bytes when the transfer started; null when unknown. A prepared download has its own size, so bytes_sent need not reach it
+       */
+      file_size: number | null;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /**
+       * @description How the file was requested. A download a proxy node served is proxy_download, whichever way it was requested. Clients ignore values they do not know
+       * @enum {string}
+       */
+      kind:
+        | "direct_download"
+        | "managed_download"
+        | "jellyfin_download"
+        | "proxy_download"
+        | "other";
+      /**
+       * Format: date-time
+       * @description When bytes last reached the client
+       */
+      last_byte_at: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      media_file_id: string;
+      /** @description Catalog content id of the title: the episode for an episode. Absent when the file was not matched */
+      media_item_id?: string;
+      /** @description Episode or item title; empty when the item is no longer in the catalog */
+      media_title: string;
+      /** @description Server or proxy that sent the bytes */
+      node_id?: string;
+      /**
+       * Format: int64
+       * @description Requests being answered when the transfer was last saved
+       */
+      open_requests: number;
+      profile_id?: string;
+      /**
+       * Format: int64
+       * @description HTTP requests the transfer took; a client that seeks or resumes makes many
+       */
+      request_count: number;
+      /** @description Series title for an episode; absent otherwise */
+      series_title?: string;
+      /**
+       * Format: date-time
+       * @description When the transfer was first saved, up to about half a minute after its first byte
+       */
+      started_at: string;
+      user_agent?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      username: string;
+    };
     AdminMergeInputBody: {
       into: string;
     };
@@ -26820,6 +26916,8 @@ export interface components {
       is_jellyfin_client: boolean;
       /** @description The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq */
       lifecycle_events: boolean;
+      /** @description This server records media sent outside a playback session, and GET /admin/media-transfers lists it */
+      media_transfers: boolean;
       /** @description Rows may carry media_transport */
       media_transport?: boolean;
       network_access_route: boolean;
@@ -33473,6 +33571,12 @@ export interface components {
     CollectionAdminMarkerContribution: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["AdminMarkerContribution"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminMediaTransfer: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminMediaTransfer"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
@@ -83186,6 +83290,120 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminMarkerProviderValidation"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminMediaTransfers: {
+    parameters: {
+      query?: {
+        /** @description Only transfers that have not ended */
+        active?: boolean;
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Only transfers of this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminMediaTransfer"];
         };
       };
       /** @description Bad Request */
