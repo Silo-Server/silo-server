@@ -56,6 +56,26 @@ func TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession(t *testi
 	}
 }
 
+// A session can end between a request loading it and the request rebuilding its
+// transcode. The rebuilt FFmpeg would then run with nothing to stop it.
+func TestTranscodeServeRebuildStopsWhenTheSessionEnded(t *testing.T) {
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
+	card := playback.NewRecipeCard(1, "profile-1", 42, "", playback.TranscodeOpts{
+		SessionID: "ended-session", InputPath: "/media/movie.mkv",
+		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+		AudioTrackIndex: -1, SubtitleTrackIndex: -1,
+	})
+	runtime, err := handler.reconstructTransportForServe(t.Context(), "ended-session", -1, &card)
+	if runtime != nil || err != nil {
+		t.Errorf("rebuild for an ended session = %v, %v, want none", runtime, err)
+	}
+	if orphan := handler.tm.GetTranscodeSession("ended-session"); orphan != nil {
+		_ = orphan.Close()
+		t.Error("a transcode was left running without a session")
+	}
+}
+
 // Without session affinity, a replica can keep the copy of a session it
 // started (direct play, or an earlier local transcode) after another replica
 // replans it onto a transcode node. The client's new token names that node.
