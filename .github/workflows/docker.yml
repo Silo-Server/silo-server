@@ -65,6 +65,11 @@ jobs:
   # tools, so each file's SHA-256 travels as a job output and is checked. Those
   # tools could also write Actions caches. go mod verify covers the module
   # cache; nothing can verify a Go build cache, so the release builds trust it.
+  #
+  # The binary jobs start compiling before the frontend exists, so its SHA-256
+  # can't reach them as a job output. They read it from a commit status, which no
+  # CI job may write, and the image job checks what they used against the job
+  # output before it builds anything.
   frontend:
     name: Build frontend
     if: github.repository == 'Silo-Server/silo-server' && github.ref == 'refs/heads/main'
@@ -115,7 +120,8 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec vite build
           pnpm run budget:check
-          tar -C dist -cf "$RUNNER_TEMP/frontend.tar" .
+          # Without file times, building this commit again gives the same SHA-256.
+          tar --sort=name --mtime=@0 -C dist -cf "$RUNNER_TEMP/frontend.tar" .
           echo "sha256=$(sha256sum "$RUNNER_TEMP/frontend.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload the bundle
@@ -127,11 +133,38 @@ jobs:
           retention-days: 1
           compression-level: 1
 
+  # Its own job, so no third-party build code runs beside a token that can write
+  # statuses.
+  frontend-status:
+    name: Announce frontend
+    needs: frontend
+    if: ${{ !cancelled() && needs.frontend.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      # Re-running only the binaries keeps the success of an earlier attempt. A
+      # failure counts for its own attempt, because a failed frontend always runs
+      # again with them.
+      - name: Publish the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.frontend.result }}
+          SHA256: ${{ needs.frontend.outputs.sha256 }}
+        run: |
+          publish() { gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" --silent "$@"; }
+          if [ "$RESULT" = success ]; then
+            publish -f state=success -f context="image-frontend/$GITHUB_RUN_ID" -f description="$SHA256"
+          else
+            publish -f state=failure -f context="image-frontend/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          fi
+
   # The binary is compiled in the Dockerfile's toolchain image but outside the
   # image build, so Go's build cache survives between runs.
   binary:
     name: Build silo (${{ matrix.arch }})
-    needs: [identity, frontend]
+    needs: identity
     strategy:
       matrix:
         arch: [amd64, arm64]
@@ -140,9 +173,12 @@ jobs:
     permissions:
       contents: read
       packages: read
+      statuses: read
     outputs:
       sha256_amd64: ${{ steps.build.outputs.sha256_amd64 }}
       sha256_arm64: ${{ steps.build.outputs.sha256_arm64 }}
+      frontend_amd64: ${{ steps.build.outputs.frontend_amd64 }}
+      frontend_arm64: ${{ steps.build.outputs.frontend_arm64 }}
     steps:
       - &checkout-go
         name: Checkout
@@ -163,20 +199,6 @@ jobs:
             /web/embed*.go
           sparse-checkout-cone-mode: false
           persist-credentials: false
-
-      - name: Download the frontend bundle
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: image-frontend
-          path: ${{ runner.temp }}
-
-      - name: Unpack the frontend bundle
-        env:
-          SHA256: ${{ needs.frontend.outputs.sha256 }}
-        run: |
-          echo "$SHA256  $RUNNER_TEMP/frontend.tar" | sha256sum -c -
-          mkdir -p web/dist
-          tar -C web/dist -xf "$RUNNER_TEMP/frontend.tar"
 
       # The caches restore while the toolchain image loads.
       - &restore-modules
@@ -236,13 +258,67 @@ jobs:
           date +%s > ~/.cache/go-build/trim.txt
           find ~/.cache/go-build -mindepth 2 -maxdepth 2 -exec touch -d @0 {} +
 
-      # The same command as the Dockerfile's build stage. Listing the packages
+      # Only cmd/silo imports the web package that embeds the frontend, so every
+      # other package compiles while that is still building. Listing the packages
       # downloads the modules the cache lacks and checks them against go.sum, go
-      # mod verify checks the unpacked source, and the build then runs offline.
+      # mod verify checks the unpacked source, and the builds then run offline.
+      - name: Compile everything but the frontend
+        run: |
+          in_toolchain() {
+            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/app" -w /app \
+              -v "$HOME/.cache/go-build:/cache/build" -v "$HOME/go/pkg/mod:/cache/mod" \
+              -e HOME=/tmp -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod \
+              -e GOPROXY -e GOPRIVATE -e GONOSUMDB -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=1 \
+              "$@"
+          }
+          make embed-stub
+          in_toolchain silo-toolchain sh -ec 'go list -deps ./cmd/silo/ > packages; go mod verify'
+          grep -vE '^github.com/Silo-Server/silo-server/(cmd/silo|web)$' packages > dependencies
+          in_toolchain --network none silo-toolchain sh -ec 'xargs go build < dependencies'
+          rm packages dependencies
+
+      - name: Wait for the frontend bundle
+        id: frontend
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          context="image-frontend/$GITHUB_RUN_ID"
+          # Prints "<state> <sha256>" of the newest matching status.
+          newest() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" --jq ".[]
+              | select(.creator.login == \"github-actions[bot]\")
+              | select(.context == \"$context\" or .context == \"$context/$GITHUB_RUN_ATTEMPT\")
+              | \"\(.state) \(.description)\"" | head -n 1
+          }
+          until status="$(newest)" && [ -n "$status" ]; do sleep 3; done
+          read -r state sha256 <<< "$status"
+          [ "$state" = success ] || { echo "::error::The frontend build failed."; exit 1; }
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      # Any job in this run could have uploaded this, so it gets a directory of
+      # its own and nothing in it is used before the check.
+      - name: Download the frontend bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-frontend
+          path: ${{ runner.temp }}/frontend
+
+      - name: Unpack the frontend bundle
+        env:
+          SHA256: ${{ steps.frontend.outputs.sha256 }}
+        run: |
+          echo "$SHA256  $RUNNER_TEMP/frontend/frontend.tar" | sha256sum -c -
+          rm -rf web/dist
+          mkdir -p web/dist
+          tar -C web/dist -xf "$RUNNER_TEMP/frontend/frontend.tar"
+
+      # The same command as the Dockerfile's build stage.
       - name: Build silo
         id: build
         env:
           ARCH: ${{ matrix.arch }}
+          FRONTEND: ${{ steps.frontend.outputs.sha256 }}
           BUILD_NUMBER: ${{ needs.identity.outputs.build_number }}
           BUILD_DATE: ${{ needs.identity.outputs.built_at }}
         run: |
@@ -253,12 +329,12 @@ jobs:
               -e GOPROXY -e GOPRIVATE -e GONOSUMDB -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=1 \
               "$@"
           }
-          in_toolchain silo-toolchain sh -ec 'go list -deps ./cmd/silo/ > /dev/null; go mod verify'
           info=github.com/Silo-Server/silo-server/internal/buildinfo
           in_toolchain --network none silo-toolchain go build \
             -ldflags "-X $info.revisionOverride=$GITHUB_SHA -X $info.dirtyOverride=false -X $info.buildNumberOverride=$BUILD_NUMBER -X $info.builtAtOverride=$BUILD_DATE" \
             -o "silo-linux-$ARCH" ./cmd/silo/
           echo "sha256_$ARCH=$(sha256sum "silo-linux-$ARCH" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "frontend_$ARCH=$FRONTEND" >> "$GITHUB_OUTPUT"
 
       - name: Upload silo
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -461,7 +537,7 @@ jobs:
 
   image:
     name: Assemble image (${{ matrix.arch }})
-    needs: [identity, binary, darwin-node]
+    needs: [identity, frontend, binary, darwin-node]
     strategy:
       matrix:
         arch: [amd64, arm64]
@@ -474,6 +550,19 @@ jobs:
       digest_amd64: ${{ steps.digest.outputs.digest_amd64 }}
       digest_arm64: ${{ steps.digest.outputs.digest_arm64 }}
     steps:
+      # The status told the binaries which bundle to use. This job output is what
+      # vouches for it.
+      - name: Check which frontend the binaries embed
+        env:
+          FRONTEND: ${{ needs.frontend.outputs.sha256 }}
+          AMD64: ${{ needs.binary.outputs.frontend_amd64 }}
+          ARM64: ${{ needs.binary.outputs.frontend_arm64 }}
+        run: |
+          if [ -z "$FRONTEND" ] || [ "$AMD64" != "$FRONTEND" ] || [ "$ARM64" != "$FRONTEND" ]; then
+            echo "::error::A binary embeds a different frontend build. Re-run all jobs."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
