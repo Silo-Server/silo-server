@@ -1199,27 +1199,6 @@ func (s *PostgresUserStore) ListProgressItemIDs(ctx context.Context, profileID s
 	return ids, nil
 }
 
-// ListCompletedProgressSince compares on the raw column so
-// idx_uwp_profile_completed_cursor serves it as a range scan: a row's whole-second
-// updated_at is after a bound exactly when the column is at least the bound's
-// next whole second.
-func (s *PostgresUserStore) ListCompletedProgressSince(ctx context.Context, profileID string, since, until time.Time, limit int) ([]userstore.WatchProgress, error) {
-	nextSecond := func(t time.Time) time.Time { return t.UTC().Truncate(time.Second).Add(time.Second) }
-	if until.IsZero() {
-		query := progressListSelect + progressStatusPredicate("completed") + `
-		  AND updated_at >= $3
-		ORDER BY updated_at DESC
-		LIMIT $4`
-		return s.queryProgressRows(ctx, query, s.userID, profileID, nextSecond(since), limit)
-	}
-	query := progressListSelect + progressStatusPredicate("completed") + `
-		  AND updated_at >= $3
-		  AND updated_at < $4
-		ORDER BY updated_at DESC
-		LIMIT $5`
-	return s.queryProgressRows(ctx, query, s.userID, profileID, nextSecond(since), nextSecond(until), limit)
-}
-
 // ListProgressPage pages by keyset. The column keeps microseconds but the
 // WatchProgress.UpdatedAt string the key is built from is whole seconds
 // (timeToString), so both the sort and the comparison run on
@@ -1409,6 +1388,10 @@ var _ userstore.CatalogProgressRelationStore = (*PostgresUserStore)(nil)
 // and other progress backends keep using ListProgressByMediaItems. updated_at
 // has the second precision ListProgressByMediaItems reports, so ordering ties
 // match the backend-neutral path.
+//
+// OFFSET 0 keeps the hidden-item check a key lookup per progress row. As a
+// plain anti-join it can read all of a profile's hidden items again for each
+// series a catalog query asks about.
 func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID int, profileID string, firstArg int) (string, []any, bool) {
 	if s == nil || pool == nil || s.pool != pool || s.userID != userID {
 		return "", nil, false
@@ -1419,8 +1402,16 @@ func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID i
 		       date_trunc('second', user_watch_progress.updated_at) AS updated_at
 		FROM user_watch_progress
 		WHERE user_watch_progress.user_id = $%d AND user_watch_progress.profile_id = $%d
-		  AND %s
-	)`, firstArg, firstArg+1, visibleProgressSQL("user_watch_progress")), []any{s.userID, profileID}, true
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM user_history_hidden_items hhi
+			WHERE hhi.user_id = user_watch_progress.user_id
+			  AND hhi.profile_id = user_watch_progress.profile_id
+			  AND hhi.media_item_id = user_watch_progress.media_item_id
+			  AND user_watch_progress.updated_at <= hhi.hidden_before
+			OFFSET 0
+		  )
+	)`, firstArg, firstArg+1), []any{s.userID, profileID}, true
 }
 
 func (s *PostgresUserStore) ListProgressByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]userstore.WatchProgress, error) {
