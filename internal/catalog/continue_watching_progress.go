@@ -3,12 +3,14 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -16,6 +18,13 @@ import (
 type ProgressSnapshot struct {
 	ContentID string
 	UpdatedAt time.Time
+}
+
+// ContinueWatchingProgressStore is what the superseded-episode check reads.
+// userstore.UserStore satisfies it.
+type ContinueWatchingProgressStore interface {
+	PlayableTargetProgressStore
+	ListProgressItemIDs(ctx context.Context, profileID string) ([]string, error)
 }
 
 // ContinueWatchingProgressFilter identifies in-progress entries that Continue
@@ -39,7 +48,7 @@ func NewContinueWatchingProgressFilter(pool *pgxpool.Pool) *ContinueWatchingProg
 // Non-episode entries never match. Both reads cover only the entries' own
 // series, so the length of a profile's history neither limits the answer nor
 // sets the cost.
-func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store PlayableTargetProgressStore, userID int, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
+func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store ContinueWatchingProgressStore, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
 	superseded := make(map[string]struct{})
 	if f == nil || f.pool == nil {
 		return superseded, nil
@@ -59,17 +68,19 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx contex
 	}
 
 	// PostgreSQL progress lives beside the catalog, so one statement answers.
-	if relationStore, ok := store.(userstore.CatalogProgressRelationStore); ok {
-		if progress, progressArgs, ok := relationStore.CatalogProgressRelation(f.pool, userID, profileID, 3); ok {
-			args := append([]any{ids, updatedAts}, progressArgs...)
-			if err := queryGenericPlanWithoutJIT(ctx, f.pool, supersededEpisodesPostgresQuery(progress), args, collect); err != nil {
+	if source, ok := store.(userstore.ProgressSnapshotSource); ok {
+		if pool, userID := source.ProgressSnapshotDatabase(); pool == f.pool {
+			args := []any{ids, updatedAts, userID, profileID}
+			if err := readtx.Query(ctx, f.pool, supersededEpisodesPostgresQuery, args, eachRow(collect),
+				readtx.NoJIT, readtx.GenericPlan, readtx.NoSeqScan, readtx.NoSort); err != nil {
 				return nil, fmt.Errorf("querying superseded episode progress: %w", err)
 			}
 			return superseded, nil
 		}
 	}
 
-	completed, err := f.laterEpisodeCompletions(ctx, store, profileID, ids)
+	since := slices.MinFunc(updatedAts, time.Time.Compare)
+	completed, err := f.laterEpisodeCompletions(ctx, store, profileID, ids, since)
 	if err != nil {
 		return nil, err
 	}
@@ -84,8 +95,8 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx contex
 	return superseded, nil
 }
 
-// supersededEpisodesPostgresQuery answers from a progress relation in the
-// catalog database (see userstore.CatalogProgressRelationStore). It reads the
+// supersededEpisodesPostgresQuery answers for one profile ($3 user, $4
+// profile) whose progress lives in the catalog database. It reads the
 // profile's rows in each in-progress series ($1 IDs, $2 times) rather than
 // looking up every later episode, most of which nobody watched.
 //
@@ -95,16 +106,17 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx contex
 // predicate is the NOT starts_with below and must stay identical to it.
 // droppedSeriesStateQuery splits a series the same way.
 //
-// The OFFSET 0 fences keep each read a key seek per series or per row. Joined
-// freely, the planner may read the profile's whole history for each series.
-// completed IS TRUE, unlike a plain completed, does not match the partial
-// completed-history cursor index, whose leading updated_at cannot seek an ID.
+// Times compare in whole seconds, the precision WatchProgress.UpdatedAt
+// carries. The OFFSET 0 fences keep each read a key seek per series or per
+// row: joined freely, the planner may read the profile's whole history, or all
+// its hidden items, for each series.
 //
-// Run it on the generic plan: a plan made for one profile trusts that
-// profile's statistics, and right after a large import those read as empty
-// and turn each seek into a pass over the whole history.
-func supersededEpisodesPostgresQuery(progress string) string {
-	return `
+// Run it on one generic plan without sequential scans or sorts. Until ANALYZE
+// follows a large import, the planner takes the profile for empty and picks
+// any index on it, or none, so each seek would read the whole history.
+// completedProgressSinceSQL orders by item ID, which only the primary key
+// supplies without a sort.
+var supersededEpisodesPostgresQuery = `
 		WITH resume AS MATERIALIZED (
 			SELECT ip.content_id, ip_progress.updated_at, ip.series_id, ip.season_number, ip.episode_number
 			FROM unnest($1::text[], $2::timestamptz[]) AS ip_progress(content_id, updated_at)
@@ -118,12 +130,7 @@ func supersededEpisodesPostgresQuery(progress string) string {
 		), done AS MATERIALIZED (
 			SELECT e.series_id, e.season_number, e.episode_number, p.updated_at
 			FROM series
-			CROSS JOIN LATERAL (
-				SELECT * FROM ` + progress + ` p
-				WHERE p.media_item_id >= series.id_from AND p.media_item_id < series.id_to
-				  AND p.completed IS TRUE AND p.updated_at > series.since
-				OFFSET 0
-			) p
+			CROSS JOIN LATERAL (` + completedProgressSinceSQL("p.media_item_id >= series.id_from AND p.media_item_id < series.id_to") + `) p
 			CROSS JOIN LATERAL (
 				SELECT e.series_id, e.season_number, e.episode_number
 				FROM episodes e
@@ -136,12 +143,7 @@ func supersededEpisodesPostgresQuery(progress string) string {
 			FROM series
 			JOIN episodes e ON e.series_id = series.series_id
 			 AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
-			CROSS JOIN LATERAL (
-				SELECT * FROM ` + progress + ` p
-				WHERE p.media_item_id = e.content_id
-				  AND p.completed IS TRUE AND p.updated_at > series.since
-				OFFSET 0
-			) p
+			CROSS JOIN LATERAL (` + completedProgressSinceSQL("p.media_item_id >= e.content_id AND p.media_item_id <= e.content_id") + `) p
 		)
 		SELECT resume.content_id
 		FROM resume
@@ -152,12 +154,31 @@ func supersededEpisodesPostgresQuery(progress string) string {
 			  AND (done.season_number = 0) = (resume.season_number = 0)
 			  AND done.updated_at > resume.updated_at
 		)`
+
+// completedProgressSinceSQL reads the profile's visible completed rows that
+// match a media item range and are newer than series.since. A single item is
+// written as a range too: an equality would make the ORDER BY redundant.
+func completedProgressSinceSQL(itemRange string) string {
+	return `
+				SELECT p.media_item_id, date_trunc('second', p.updated_at) AS updated_at
+				FROM user_watch_progress p
+				WHERE p.user_id = $3 AND p.profile_id = $4 AND ` + itemRange + `
+				  AND p.completed AND date_trunc('second', p.updated_at) > series.since
+				  AND NOT EXISTS (
+					SELECT 1 FROM user_history_hidden_items hhi
+					WHERE hhi.user_id = p.user_id AND hhi.profile_id = p.profile_id
+					  AND hhi.media_item_id = p.media_item_id AND p.updated_at <= hhi.hidden_before
+					OFFSET 0
+				  )
+				ORDER BY p.media_item_id
+				OFFSET 0
+			`
 }
 
-// laterEpisodeCompletions returns the completed progress of every episode
-// after one of the in-progress ids in its series, for a store whose progress
-// the catalog database cannot join.
-func (f *ContinueWatchingProgressFilter) laterEpisodeCompletions(ctx context.Context, store PlayableTargetProgressStore, profileID string, ids []string) ([]ProgressSnapshot, error) {
+// laterEpisodeCompletions returns the progress of every episode after one of
+// the in-progress ids in its series that was completed after since, for a
+// store whose progress the catalog database cannot join.
+func (f *ContinueWatchingProgressFilter) laterEpisodeCompletions(ctx context.Context, store ContinueWatchingProgressStore, profileID string, ids []string, since time.Time) ([]ProgressSnapshot, error) {
 	rows, err := f.pool.Query(ctx, laterEpisodesQuery, ids)
 	if err != nil {
 		return nil, fmt.Errorf("querying later episodes of in-progress series: %w", err)
@@ -166,6 +187,20 @@ func (f *ContinueWatchingProgressFilter) laterEpisodeCompletions(ctx context.Con
 	if err != nil {
 		return nil, fmt.Errorf("scanning later episodes of in-progress series: %w", err)
 	}
+	// Most later episodes of a long series are unwatched. One read of the
+	// profile's item IDs saves looking each of them up.
+	itemIDs, err := store.ListProgressItemIDs(ctx, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("listing progress items for superseded episodes: %w", err)
+	}
+	hasProgress := make(map[string]struct{}, len(itemIDs))
+	for _, id := range itemIDs {
+		hasProgress[id] = struct{}{}
+	}
+	later = slices.DeleteFunc(later, func(id string) bool {
+		_, ok := hasProgress[id]
+		return !ok
+	})
 	progress, err := listPlayableTargetProgress(ctx, store, profileID, later)
 	if err != nil {
 		return nil, fmt.Errorf("listing completed progress for superseded episodes: %w", err)
@@ -176,7 +211,9 @@ func (f *ContinueWatchingProgressFilter) laterEpisodeCompletions(ctx context.Con
 			completed = append(completed, entry)
 		}
 	}
-	return ProgressSnapshots(completed), nil
+	return slices.DeleteFunc(ProgressSnapshots(completed), func(snapshot ProgressSnapshot) bool {
+		return !snapshot.UpdatedAt.After(since)
+	}), nil
 }
 
 // laterEpisodesQuery lists the episodes that could supersede one of the

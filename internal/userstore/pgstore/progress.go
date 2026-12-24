@@ -1388,10 +1388,6 @@ var _ userstore.CatalogProgressRelationStore = (*PostgresUserStore)(nil)
 // and other progress backends keep using ListProgressByMediaItems. updated_at
 // has the second precision ListProgressByMediaItems reports, so ordering ties
 // match the backend-neutral path.
-//
-// OFFSET 0 keeps the hidden-item check a key lookup per progress row. As a
-// plain anti-join it can read all of a profile's hidden items again for each
-// series a catalog query asks about.
 func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID int, profileID string, firstArg int) (string, []any, bool) {
 	if s == nil || pool == nil || s.pool != pool || s.userID != userID {
 		return "", nil, false
@@ -1402,16 +1398,8 @@ func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID i
 		       date_trunc('second', user_watch_progress.updated_at) AS updated_at
 		FROM user_watch_progress
 		WHERE user_watch_progress.user_id = $%d AND user_watch_progress.profile_id = $%d
-		  AND NOT EXISTS (
-			SELECT 1
-			FROM user_history_hidden_items hhi
-			WHERE hhi.user_id = user_watch_progress.user_id
-			  AND hhi.profile_id = user_watch_progress.profile_id
-			  AND hhi.media_item_id = user_watch_progress.media_item_id
-			  AND user_watch_progress.updated_at <= hhi.hidden_before
-			OFFSET 0
-		  )
-	)`, firstArg, firstArg+1), []any{s.userID, profileID}, true
+		  AND %s
+	)`, firstArg, firstArg+1, visibleProgressSQL("user_watch_progress")), []any{s.userID, profileID}, true
 }
 
 func (s *PostgresUserStore) ListProgressByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]userstore.WatchProgress, error) {

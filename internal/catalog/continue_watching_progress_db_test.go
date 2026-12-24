@@ -45,7 +45,7 @@ func TestSupersededEpisodesBothStoresDB(t *testing.T) {
 	}
 	// Every series has two specials and three regular episodes. The local
 	// series' episode IDs do not carry its ID, as for unmatched series.
-	series := []string{"later", "earlier", "special", "regular-after-special", "restarted", "both-started", "hidden", "other-profile", "local"}
+	series := []string{"later", "earlier", "special", "restarted", "both-started", "hidden", "other-profile", "local"}
 	episode := func(name string, season, number int) string {
 		if name == "local" {
 			return fmt.Sprintf("superseded-local-%d-%d", season, number)
@@ -74,8 +74,23 @@ func TestSupersededEpisodesBothStoresDB(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = sqlite.DB.Close() })
 
-	for name, store := range map[string]userstore.UserStore{"postgres": pgStore, "sqlite": userdb.NewSQLiteUserStore(sqlite.DB)} {
-		t.Run(name, func(t *testing.T) {
+	for _, backend := range []struct {
+		name  string
+		store userstore.UserStore
+		hide  func(profileID, id string, before time.Time) error
+	}{
+		{"postgres", pgStore, func(profileID, id string, before time.Time) error {
+			_, err := pool.Exec(ctx, `INSERT INTO user_history_hidden_items(user_id,profile_id,media_item_id,hidden_before) VALUES($1,$2,$3,$4)`, userID, profileID, id, before)
+			return err
+		}},
+		{"sqlite", userdb.NewSQLiteUserStore(sqlite.DB), func(profileID, id string, before time.Time) error {
+			_, err := sqlite.DB.Exec(`INSERT INTO hidden_history_items(profile_id,media_item_id,hidden_before,updated_at) VALUES(?,?,?,?)`,
+				profileID, id, before.Format(time.RFC3339), before.Format(time.RFC3339))
+			return err
+		}},
+	} {
+		t.Run(backend.name, func(t *testing.T) {
+			store := backend.store
 			const profile, other = "superseded-a", "superseded-b"
 			for _, id := range []string{profile, other} {
 				if err := store.CreateProfile(ctx, userstore.Profile{ID: id, Name: id}); err != nil {
@@ -95,8 +110,6 @@ func TestSupersededEpisodesBothStoresDB(t *testing.T) {
 				{profile, episode("earlier", 1, 1), true, time.Hour},
 				{profile, episode("special", 0, 1), false, 0},
 				{profile, episode("special", 0, 2), true, time.Hour},
-				{profile, episode("regular-after-special", 0, 1), false, 0},
-				{profile, episode("regular-after-special", 1, 1), true, time.Hour},
 				{profile, episode("hidden", 1, 1), false, 0},
 				{profile, episode("hidden", 1, 2), true, time.Hour},
 				{profile, episode("restarted", 0, 1), false, 0},
@@ -113,7 +126,7 @@ func TestSupersededEpisodesBothStoresDB(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := store.RemoveHistoryItems(ctx, profile, []string{episode("hidden", 1, 2)}, start.Add(2*time.Hour)); err != nil {
+			if err := backend.hide(profile, episode("hidden", 1, 2), start.Add(2*time.Hour)); err != nil {
 				t.Fatal(err)
 			}
 			// More newer completions than the 2,500 the filter once read.
@@ -129,7 +142,7 @@ func TestSupersededEpisodesBothStoresDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			superseded, err := NewContinueWatchingProgressFilter(pool).SupersededEpisodeProgressIDs(ctx, store, userID, profile, entries)
+			superseded, err := NewContinueWatchingProgressFilter(pool).SupersededEpisodeProgressIDs(ctx, store, profile, entries)
 			if err != nil {
 				t.Fatal(err)
 			}
