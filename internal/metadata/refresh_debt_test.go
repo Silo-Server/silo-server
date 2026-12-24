@@ -130,3 +130,40 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 		}
 	}
 }
+
+// A parked TBA episode is looked up again soon after it airs, even when a sweep
+// re-syncs its row in between, and never twice for the same check (#5531).
+func TestParkedProvisionalTitleIsCheckedAfterAiring(t *testing.T) {
+	const day = 24 * time.Hour
+	airDate := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	windowEnd := EpisodeRecentStillWindow + time.Minute
+	for _, tc := range []struct {
+		name      string
+		title     string
+		now, want time.Duration // since the air date
+	}{
+		// 9pm in New York on the air date is 26 hours after it in UTC.
+		{"new file linked the evening it airs", "TBA", 27 * time.Hour, 2 * day},
+		{"still TBA at a check", "TBD", 2 * day, 4 * day},
+		{"still TBA at the last check", "TBA", 18 * day, windowEnd},
+		{"titled, missing its still", "Pilot", 27 * time.Hour, windowEnd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			episodes := newFakeEpisodeRepo()
+			episodes.episodes["ep"] = &models.Episode{ContentID: "ep", SeriesID: "series", Title: tc.title, TmdbID: "1", AirDate: &airDate}
+			debts := newFakeRefreshDebtRepo()
+			debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, "ep")] = &models.MetadataRefreshDebt{
+				TargetType: RefreshTargetEpisode, ContentID: "ep", AttemptCount: refreshDebtEpisodeTerminalAttempts,
+			}
+			s := &MetadataService{itemRepo: newFakeItemRepo(), episodeRepo: episodes, refreshDebtRepo: debts}
+			s.refreshSeriesEpisodeMetadataState(t.Context(), "series", airDate.Add(tc.now))
+			debt, err := debts.GetTarget(t.Context(), RefreshTargetEpisode, "ep")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := debt.NextRefreshAt.Sub(airDate); got != tc.want {
+				t.Fatalf("next refresh %s after the air date, want %s", got, tc.want)
+			}
+		})
+	}
+}

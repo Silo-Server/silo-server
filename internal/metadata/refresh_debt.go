@@ -184,18 +184,8 @@ func nextRefreshAtForDebt(reasonMask int64, attemptCount int, now time.Time) tim
 // title or a missing still), so the row is due again no later than the moment
 // the first of them leaves EpisodeRecentStillWindow. Without that, terminal
 // parking would hold the debt for up to 90 days after the rule stops applying.
-// A TBA/TBD title is also due a day after the episode airs, while that time is
-// still ahead: providers usually replace the placeholder by then, and parking
-// would otherwise hold it until the window closes, up to 45 days later. This
-// covers an episode that aired within the last day too, so a sweep in that day
-// keeps the check.
 func nextRefreshAtForEpisodeDebt(reasonMask int64, attemptCount int, now time.Time, episodes ...*models.Episode) time.Time {
 	next := nextRefreshAtForDebt(reasonMask, attemptCount, now)
-	earlier := func(at time.Time) {
-		if at.After(now) && at.Before(next) {
-			next = at
-		}
-	}
 	for _, ep := range episodes {
 		if ep == nil || ep.AirDate == nil {
 			continue
@@ -203,9 +193,40 @@ func nextRefreshAtForEpisodeDebt(reasonMask int64, attemptCount int, now time.Ti
 		// The window still covers an air date exactly EpisodeRecentStillWindow
 		// old, so wake just after it closes.
 		windowEnd := ep.AirDate.Add(EpisodeRecentStillWindow + time.Minute)
-		earlier(windowEnd)
-		if titleutil.IsProvisionalEpisodeTitle(ep.Title) {
-			earlier(ep.AirDate.Add(24 * time.Hour))
+		if windowEnd.After(now) && windowEnd.Before(next) {
+			next = windowEnd
+		}
+	}
+	return next
+}
+
+// provisionalTitleChecks are how long after its air date an episode with
+// parked debt that is still titled TBA/TBD is looked up again.
+//
+// Air dates are stored as midnight UTC with no time or time zone, and an
+// evening show in the Americas airs after the following midnight UTC, so the
+// first check waits two days. The later ones avoid the days a weekly show's
+// next file arrives, because linking it re-syncs this row.
+var provisionalTitleChecks = [...]time.Duration{2 * 24 * time.Hour, 4 * 24 * time.Hour, 11 * 24 * time.Hour, 18 * 24 * time.Hour}
+
+// nextRefreshAtForEpisode is nextRefreshAtForEpisodeDebt for an episode's own
+// row. Once parked, a TBA/TBD title is also due at its next
+// provisionalTitleChecks time instead of only when the recent window closes.
+// Season and series rows don't need these checks: every episode with debt has
+// a row of its own.
+//
+// Only a check still ahead counts, so each one runs at most once. A re-sync
+// that comes after a check is due but before the scheduled refresh claims it
+// moves the row to the next check.
+func nextRefreshAtForEpisode(reasonMask int64, attemptCount int, now time.Time, episode *models.Episode) time.Time {
+	next := nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now, episode)
+	if !isParkedEpisodeDebt(reasonMask, attemptCount) || episode == nil || episode.AirDate == nil ||
+		!titleutil.IsProvisionalEpisodeTitle(episode.Title) {
+		return next
+	}
+	for _, wait := range provisionalTitleChecks {
+		if check := episode.AirDate.Add(wait); check.After(now) {
+			return check
 		}
 	}
 	return next
