@@ -223,7 +223,10 @@ func TestRetryDuringLibraryScanDatabase(t *testing.T) {
 	}
 	admin := testViewer(3)
 	admin.IsAdmin = true
-	if err := retryWhileTitleIsLocked(t, pool, svc, admin, input); !errors.Is(err, ErrAlreadyRequested) {
+	if err := duringConcurrentCompletion(t, pool, input, func(ctx context.Context) error {
+		_, err := svc.Retry(ctx, admin, "failed-tier")
+		return err
+	}); !errors.Is(err, ErrAlreadyRequested) {
 		t.Fatalf("retry before scan: err = %v, want ErrAlreadyRequested", err)
 	}
 	failed, err := repo.GetRequest(ctx, "failed-tier")
@@ -237,7 +240,81 @@ func TestRetryDuringLibraryScanDatabase(t *testing.T) {
 	}
 }
 
-func retryWhileTitleIsLocked(t *testing.T, pool *pgxpool.Pool, svc *Service, admin Viewer, input CreateRequestInput) error {
+// TMDB can replace a title's ID after its download completes and before the
+// scan. The watchlist then asks under the new ID.
+func TestWatchlistFormerIDDuringLibraryScanDatabase(t *testing.T) {
+	repo, pool, svc, input := completedDownloadService(t)
+	ctx := t.Context()
+	if _, err := repo.UpdateSettings(ctx, Settings{RequestsEnabled: true, GlobalMaxRequests: 5, WatchlistRequests: true}); err != nil {
+		t.Fatal(err)
+	}
+	viewer := testViewer(2)
+	const currentID, openFormerID = 551, 549
+	title := WatchlistTitle{
+		MediaType: MediaTypeMovie, TMDBID: currentID, Title: input.Title,
+		FormerTMDBIDs: []int{input.TMDBID, openFormerID},
+	}
+	wantNothingCharged := func(step string) {
+		t.Helper()
+		used, err := repo.CountUserRequestsSince(ctx, viewer.UserID, time.Now().Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if used != 0 {
+			t.Fatalf("%s: quota used = %d, want 0", step, used)
+		}
+	}
+
+	states, err := svc.WatchlistRequestStates(ctx, viewer, []WatchlistTitle{title})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state := states[WatchlistKey{MediaType: MediaTypeMovie, TMDBID: currentID}]; state.Requestable || state.Reason != "already_requested" {
+		t.Errorf("watchlist state before scan = %+v, want already_requested", state)
+	}
+	state, err := svc.RequestFromWatchlist(ctx, viewer, title)
+	if err != nil || state.Requestable || state.Reason != "already_requested" || state.RequestID != "" {
+		t.Errorf("watchlist add before scan = %+v, err = %v, want already_requested", state, err)
+	}
+	wantNothingCharged("watchlist add")
+	if err := svc.RequestQueuedWatchlistTitles(ctx, viewer, []WatchlistTitle{title}); err != nil {
+		t.Fatal(err)
+	}
+	wantNothingCharged("watchlist sync")
+	if err := duringConcurrentCompletion(t, pool, input, func(ctx context.Context) error {
+		_, err := svc.CreateRequest(ctx, viewer, CreateRequestInput{
+			MediaType: MediaTypeMovie, TMDBID: currentID, Title: input.Title, FormerTMDBIDs: title.FormerTMDBIDs,
+		})
+		return err
+	}); !errors.Is(err, ErrAlreadyRequested) {
+		t.Fatalf("create during completion: err = %v, want ErrAlreadyRequested", err)
+	}
+	wantNothingCharged("concurrent create")
+
+	// An open request wins over the completed one, so the add follows it.
+	insertLifecycleRequest(t, repo, "open", 3, openFormerID, StatusPending)
+	state, err = svc.RequestFromWatchlist(ctx, viewer, title)
+	if err != nil || state.Status != StatusPending || !state.Following {
+		t.Fatalf("watchlist add with an open request = %+v, err = %v, want it followed", state, err)
+	}
+	wantNothingCharged("follow")
+
+	// Once the library has had the title, it can be requested again.
+	if _, err := pool.Exec(ctx, `DELETE FROM media_requests WHERE id = 'open'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordLibraryConfirmation(ctx, "original"); err != nil {
+		t.Fatal(err)
+	}
+	state, err = svc.RequestFromWatchlist(ctx, viewer, title)
+	if err != nil || state.RequestID == "" || !state.RequestedByViewer {
+		t.Fatalf("watchlist add after confirmation = %+v, err = %v, want a new request", state, err)
+	}
+}
+
+// duringConcurrentCompletion runs attempt while the original request completes
+// under its title lock, and returns the attempt's error once it got the lock.
+func duringConcurrentCompletion(t *testing.T, pool *pgxpool.Pool, input CreateRequestInput, attempt func(context.Context) error) error {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -257,18 +334,15 @@ func retryWhileTitleIsLocked(t *testing.T, pool *pgxpool.Pool, svc *Service, adm
 	}
 
 	result := make(chan error, 1)
-	go func() {
-		_, err := svc.Retry(ctx, admin, "failed-tier")
-		result <- err
-	}()
+	go func() { result <- attempt(ctx) }()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
 		case err := <-result:
-			t.Fatalf("admin retry finished before acquiring the title lock: %v", err)
+			t.Fatalf("attempt finished before acquiring the title lock: %v", err)
 		case <-ctx.Done():
-			t.Fatal("admin retry did not wait for the title lock")
+			t.Fatal("attempt did not wait for the title lock")
 		case <-ticker.C:
 			var waiting bool
 			err := pool.QueryRow(ctx, `SELECT EXISTS (

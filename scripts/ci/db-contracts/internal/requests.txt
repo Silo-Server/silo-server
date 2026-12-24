@@ -1,6 +1,8 @@
 # A title stays covered from download completion until the library scan finds
 # it, for new requests and admin retries, so nobody spends another quota slot or
-# sends a second download for it. A failed notification does not extend that.
+# sends a second download for it. A failed notification does not extend that, and
+# a watchlist title stays covered when TMDB replaces its ID meanwhile.
 ./internal/requests TestLibraryConfirmationSurvivesNotificationFailureDatabase
 ./internal/requests TestRequestDuringLibraryScanDatabase
 ./internal/requests TestRetryDuringLibraryScanDatabase
+./internal/requests TestWatchlistFormerIDDuringLibraryScanDatabase

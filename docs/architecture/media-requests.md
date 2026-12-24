@@ -707,6 +707,12 @@ can still be requested for its missing seasons, and an admin can retry a failed
 quality tier when the library already holds another copy. Requests records
 library confirmation before attempting to deliver fulfillment notifications.
 
+A watchlist title knows the TMDB IDs that TMDB replaced. Its request state and
+its automatic request check those former IDs too, so a download completed under
+the old ID still blocks a request under the new one. An open request under any
+of the IDs takes precedence over a completed one. Other request paths know only
+the ID they were given.
+
 ## What a requester sees
 
 The v2 request operations a profile calls (`createRequest`, `listMyRequests`,

@@ -187,15 +187,21 @@ func (t WatchlistTitle) tmdbIDs() []int {
 	return append([]int{t.TMDBID}, t.FormerTMDBIDs...)
 }
 
-// requestOf prefers an open request under the current TMDB ID, then an open
-// request under a former ID, then a completion under the current ID.
+// requestOf returns the request covering the title. An open request wins over a
+// completed one, and the current TMDB ID wins over a former one.
 func (t WatchlistTitle) requestOf(active map[int]*Request) *Request {
+	var completed *Request
 	for _, id := range t.tmdbIDs() {
-		if req := active[id]; req != nil && req.Status != StatusCompleted {
+		req := active[id]
+		switch {
+		case req == nil:
+		case req.Status != StatusCompleted:
 			return req
+		case completed == nil:
+			completed = req
 		}
 	}
-	return active[t.TMDBID]
+	return completed
 }
 
 func (t WatchlistTitle) presenceCandidate() PresenceCandidate {
@@ -338,14 +344,15 @@ func (s *Service) applyWatchlistRequest(ctx context.Context, viewer Viewer, titl
 		return "", nil
 	}
 	input := CreateRequestInput{
-		MediaType:    title.MediaType,
-		TMDBID:       title.TMDBID,
-		IMDbID:       title.IMDbID,
-		Title:        title.Title,
-		Overview:     title.Overview,
-		PosterPath:   title.PosterPath,
-		BackdropPath: title.BackdropPath,
-		Source:       SourceWatchlist,
+		MediaType:     title.MediaType,
+		TMDBID:        title.TMDBID,
+		FormerTMDBIDs: title.FormerTMDBIDs,
+		IMDbID:        title.IMDbID,
+		Title:         title.Title,
+		Overview:      title.Overview,
+		PosterPath:    title.PosterPath,
+		BackdropPath:  title.BackdropPath,
+		Source:        SourceWatchlist,
 	}
 	if title.TVDBID > 0 {
 		tvdb := title.TVDBID
@@ -516,7 +523,7 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 		var missing []int
 		for _, t := range group {
 			if !presence[t.TMDBID].Available {
-				missing = append(missing, t.TMDBID)
+				missing = append(missing, t.tmdbIDs()...)
 			}
 		}
 		active, err := s.store.ListRequestBlockersByTMDB(ctx, mediaType, ids, missing)

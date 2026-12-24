@@ -825,11 +825,16 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		}
 	}
 
-	blockers, err := s.requestBlockers(ctx, normalized.MediaType, []int{normalized.TMDBID}, matches)
+	titleIDs := normalized.tmdbIDs()
+	var missing []int
+	if !match.Available {
+		missing = titleIDs
+	}
+	blockers, err := s.store.ListRequestBlockersByTMDB(ctx, normalized.MediaType, titleIDs, missing)
 	if err != nil {
 		return nil, err
 	}
-	if blockers[normalized.TMDBID] != nil {
+	if len(blockers) > 0 {
 		return nil, ErrAlreadyRequested
 	}
 

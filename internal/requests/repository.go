@@ -329,8 +329,7 @@ func lockRequestTitle(ctx context.Context, tx pgx.Tx, mediaType MediaType, tmdbI
 	return nil
 }
 
-func checkRequestTitleConflict(ctx context.Context, tx pgx.Tx, mediaType MediaType, tmdbID int, titleInLibrary bool) error {
-	ids := []int{tmdbID}
+func checkRequestTitleConflict(ctx context.Context, tx pgx.Tx, mediaType MediaType, ids []int, titleInLibrary bool) error {
 	var missing []int
 	if !titleInLibrary {
 		missing = ids
@@ -355,10 +354,14 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 	}
 	defer tx.Rollback(ctx)
 
-	if err := lockRequestTitle(ctx, tx, input.Input.MediaType, input.Input.TMDBID); err != nil {
-		return nil, err
+	// Ascending order keeps two creates that share IDs from deadlocking.
+	titleIDs := input.Input.tmdbIDs()
+	for _, id := range titleIDs {
+		if err := lockRequestTitle(ctx, tx, input.Input.MediaType, id); err != nil {
+			return nil, err
+		}
 	}
-	if err := checkRequestTitleConflict(ctx, tx, input.Input.MediaType, input.Input.TMDBID, input.TitleInLibrary); err != nil {
+	if err := checkRequestTitleConflict(ctx, tx, input.Input.MediaType, titleIDs, input.TitleInLibrary); err != nil {
 		return nil, err
 	}
 
@@ -993,7 +996,7 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer, 
 		}
 		return nil, fmt.Errorf("lock failed request: %w", err)
 	}
-	if err := checkRequestTitleConflict(ctx, tx, mediaType, tmdbID, titleInLibrary); err != nil {
+	if err := checkRequestTitleConflict(ctx, tx, mediaType, []int{tmdbID}, titleInLibrary); err != nil {
 		return nil, err
 	}
 
