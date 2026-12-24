@@ -14,8 +14,9 @@ import (
 )
 
 // Seek previews and skip buttons read an item's versions without its detail.
-// They must refuse what the detail refuses, including an audiobook type the
-// viewer filter doesn't match by name, and open the same file by default.
+// They must refuse what the detail refuses, including a library the viewer
+// can't open and an audiobook type the viewer filter doesn't match by name, and
+// open the same file by default.
 func TestItemVersionsMatchTheDetailDB(t *testing.T) {
 	pool := newCompatTestPool(t)
 	ctx := t.Context()
@@ -77,8 +78,16 @@ func TestItemVersionsMatchTheDetailDB(t *testing.T) {
 			t.Errorf("%s: versions %+v, %v; want file %d first", id, versions, err, first)
 		}
 	}
-	_, err := content.GetItemVersions(ctx, session, audiobook)
-	if httpErr, ok := errors.AsType[*HTTPError](err); !ok || httpErr.StatusCode != http.StatusNotFound {
-		t.Errorf("audiobook: err %v, want 404", err)
+	refused := func(name, id string) {
+		t.Helper()
+		_, err := content.GetItemVersions(ctx, session, id)
+		if httpErr, ok := errors.AsType[*HTTPError](err); !ok || httpErr.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: err %v, want 404", name, err)
+		}
 	}
+	refused("audiobook", audiobook)
+	content.accessFilter = func(context.Context, int, string) catalog.AccessFilter {
+		return catalog.AccessFilter{AllowedLibraryIDs: []int{}}
+	}
+	refused("viewer without the library", movie)
 }
