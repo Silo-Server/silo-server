@@ -11,13 +11,16 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // errMoreToMove: something was still added to the source meanwhile.
 var errMoreToMove = errors.New("the library that goes still holds something")
 
-// finish moves the folders and everything on the pages, and deletes the source,
-// in one transaction. Until it commits, the source is a whole library.
+// finish moves the folders, everything on the pages and what people chose, and
+// deletes the source, in one transaction. Until it commits, the source is a whole
+// library. Whoever saves something about it has either written before, and is
+// waited for, or finds it gone.
 func (r *run) finish(ctx context.Context) error {
 	r.report(r.total, r.total, "Moving folders, rows and collections")
 	for range 10 {
@@ -39,7 +42,12 @@ func (r *run) finishTx(ctx context.Context, tx pgx.Tx) error {
 	if err := scanqueue.HoldClaimsTx(ctx, tx); err != nil {
 		return err
 	}
-	if err := lockPages(ctx, tx); err != nil {
+	if err := pgstore.LockAllSectionOverrides(ctx, tx); err != nil {
+		return err
+	}
+	// The tables come before the library, as for their writers.
+	if err := lockTables(ctx, tx, accessTables+`, user_library_playback_preferences, user_setting_values, user_settings, user_personal_collections,
+		library_collections, library_collection_groups, library_collection_libraries, page_sections`); err != nil {
 		return err
 	}
 	// From here on nothing can be added to the source.
@@ -56,20 +64,23 @@ func (r *run) finishTx(ctx context.Context, tx pgx.Tx) error {
 		return errMoreToMove
 	}
 	for _, ref := range references {
-		if ref.how != moved {
+		if ref.how != moved && ref.how != choice {
 			continue
 		}
-		if n, err := ref.moveRows(ctx, tx, r.source, r.target, rowBatch, nil); err != nil {
+		if err := ref.move(ctx, tx, r.source, r.target, nil); err != nil {
 			return err
-		} else if n == rowBatch {
-			return errMoreToMove
 		}
-		if err := ref.dropRows(ctx, tx, r.source); err != nil {
+		if err := ref.dropTwins(ctx, tx, r.source, r.target); err != nil {
 			return err
 		}
 	}
-	if err := r.renameInDefinitions(ctx, tx); err != nil {
+	if err := keepTogether(ctx, tx, r.source, r.target); err != nil {
 		return err
+	}
+	for _, step := range []func(context.Context, pgx.Tx) error{r.finishCollections, r.finishRows, r.moveChoices} {
+		if err := step(ctx, tx); err != nil {
+			return err
+		}
 	}
 	for _, step := range []struct{ what, sql string }{
 		{"folders", `UPDATE media_folder_paths SET media_folder_id = $2 WHERE media_folder_id = $1`},
@@ -101,33 +112,12 @@ func (r *run) finishTx(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-// lockPages keeps writers of rows and collections out from reading a rule to
-// writing it back. An edit in between would be lost. The writers take these
-// tables before the library too.
-func lockPages(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `LOCK TABLE library_collections, library_collection_groups, library_collection_libraries, page_sections IN SHARE ROW EXCLUSIVE MODE`); err != nil {
-		return fmt.Errorf("locking pages: %w", err)
-	}
-	return nil
-}
-
-// renameInDefinitions moves the source's collections, rows and choices, and puts
-// the target in its place wherever they name it.
-func (r *run) renameInDefinitions(ctx context.Context, tx pgx.Tx) error {
-	for _, step := range []func(context.Context, pgx.Tx) error{lockPages, r.finishCollections, r.finishRows, r.choices} {
-		if err := step(ctx, tx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (r *run) finishCollections(ctx context.Context, tx pgx.Tx) error {
 	changes, err := r.m.planCollections(ctx, tx)
 	if err != nil {
 		return err
 	}
-	maps.Copy(r.m.collections, changes.twins)
+	r.m.collections = changes.twins
 	if _, err := tx.Exec(ctx, `DELETE FROM library_collections WHERE id = ANY($1::text[])`, slices.Collect(maps.Keys(changes.twins))); err != nil {
 		return fmt.Errorf("removing collections that both libraries had: %w", err)
 	}
@@ -223,7 +213,7 @@ func (r *run) finishRows(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	maps.Copy(r.m.sections, changes.twins)
+	r.m.sections = changes.twins
 	if _, err := tx.Exec(ctx, `DELETE FROM page_sections WHERE id = ANY($1::text[])`,
 		slices.AppendSeq(slices.Clone(changes.generated), maps.Keys(changes.twins))); err != nil {
 		return fmt.Errorf("removing rows: %w", err)

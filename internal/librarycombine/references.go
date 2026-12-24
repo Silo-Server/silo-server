@@ -19,6 +19,9 @@ const (
 	// moved rows get the other library's ID. Where that library has a row with
 	// the same key, that one stays and this one goes.
 	moved treatment = "moved"
+	// choice rows are what people chose for a library. They move like moved ones,
+	// but only in the closing transaction, which keeps their writers out.
+	choice treatment = "choice"
 	// special rows have code of their own.
 	special treatment = "special"
 	// derived rows are kept by triggers or refreshed views.
@@ -70,8 +73,8 @@ var references = []reference{
 	{"watch_together_rooms", "selected_library_id", moved, nil},
 	{"user_personal_collections", "abs_library_id", moved, nil},
 
-	{"user_library_playback_preferences", "library_id", moved, []string{"user_id", "profile_id"}},
-	{"user_setting_values", "library_id", moved, []string{"user_id", "profile_id", "key"}},
+	{"user_library_playback_preferences", "library_id", choice, []string{"user_id", "profile_id"}},
+	{"user_setting_values", "library_id", choice, []string{"user_id", "profile_id", "key"}},
 
 	{"media_folder_paths", "media_folder_id", special, nil},
 	{"scan_runs", "media_folder_id", special, nil}, // files name the run that found them
@@ -109,34 +112,50 @@ var references = []reference{
 	{"series_root_match_queue", "media_folder_id", video, nil},
 }
 
-// moveRows moves up to limit rows of the table and reports how many. With
-// books, it moves only the rows of those.
-func (r reference) moveRows(ctx context.Context, q querier, source, target, limit int, books []string) (int64, error) {
-	where := `t.` + r.column + ` = $1`
-	if len(r.key) > 0 {
-		var same strings.Builder
-		for _, column := range r.key {
-			same.WriteString(` AND other.` + column + ` = t.` + column)
-		}
-		where += ` AND NOT EXISTS (SELECT 1 FROM ` + r.table + ` other WHERE other.` + r.column + ` = $2` + same.String() + `)`
+// twinSQL is true for a row t of the library that goes ($1) when the other
+// library ($2) has one with the same key.
+func (r reference) twinSQL() string {
+	if len(r.key) == 0 {
+		return `false`
 	}
-	args := []any{source, target, limit}
+	var same strings.Builder
+	for _, column := range r.key {
+		same.WriteString(` AND other.` + column + ` = t.` + column)
+	}
+	return `EXISTS (SELECT 1 FROM ` + r.table + ` other WHERE other.` + r.column + ` = $2` + same.String() + `)`
+}
+
+// move moves the rows that have no twin, or with books only those of the books. It
+// waits for someone who changes one of them.
+func (r reference) move(ctx context.Context, q querier, source, target int, books []string) error {
+	where, args := ``, []any{source, target}
 	if books != nil {
-		where += ` AND t.content_id = ANY($4::text[])`
-		args = append(args, books)
+		where, args = ` AND t.content_id = ANY($3::text[])`, append(args, books)
 	}
+	if _, err := q.Exec(ctx, `UPDATE `+r.table+` t SET `+r.column+` = $2 WHERE t.`+r.column+` = $1 AND NOT `+r.twinSQL()+where, args...); err != nil {
+		return fmt.Errorf("moving the rows of %s: %w", r.table, err)
+	}
+	return nil
+}
+
+// moveBatch is move for up to rowBatch rows, and reports how many it moved. It
+// passes over a row that someone changes meanwhile, so move has to come last.
+func (r reference) moveBatch(ctx context.Context, q querier, source, target int) (int64, error) {
 	tag, err := q.Exec(ctx, `
 		UPDATE `+r.table+` SET `+r.column+` = $2
-		WHERE ctid = ANY(ARRAY(SELECT t.ctid FROM `+r.table+` t WHERE `+where+` LIMIT $3))`, args...)
+		WHERE ctid = ANY(ARRAY(SELECT t.ctid FROM `+r.table+` t WHERE t.`+r.column+` = $1 AND NOT `+r.twinSQL()+` LIMIT $3))`, source, target, rowBatch)
 	if err != nil {
 		return 0, fmt.Errorf("moving the rows of %s: %w", r.table, err)
 	}
 	return tag.RowsAffected(), nil
 }
 
-// dropRows deletes the rows that are left because the target had its own.
-func (r reference) dropRows(ctx context.Context, q querier, source int) error {
-	if _, err := q.Exec(ctx, `DELETE FROM `+r.table+` WHERE `+r.column+` = $1`, source); err != nil {
+// dropTwins deletes the rows that stayed because the target has its own.
+func (r reference) dropTwins(ctx context.Context, q querier, source, target int) error {
+	if len(r.key) == 0 {
+		return nil
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM `+r.table+` t WHERE t.`+r.column+` = $1 AND `+r.twinSQL(), source, target); err != nil {
 		return fmt.Errorf("removing the rows of %s: %w", r.table, err)
 	}
 	return nil

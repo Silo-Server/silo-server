@@ -6,3 +6,5 @@
 ./internal/librarycombine TestCombineProfilesDB
 # Every column that can hold a library ID has a rule.
 ./internal/librarycombine TestReferencesCoverTheSchemaDB
+# A change of a page is lost when it is saved as the job ends.
+./internal/librarycombine TestCombineWaitsForPageSaveDB

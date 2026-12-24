@@ -303,7 +303,9 @@ func TestEditionChangesAreRefusedDB(t *testing.T) {
 		t.Errorf("choosing an edition: error %v, and an edition of another library is in book %q", err, s.workOf(secret))
 	}
 	s.edited(s.service.ChooseEdition(t.Context(), Change{BookID: roadBook}))
-	before = s.books()
+	if after := s.books(); after != before {
+		t.Errorf("choosing an edition and taking that back left\n%s\nwant\n%s", after, before)
+	}
 	var separated *SeparatedError
 	if err := link(taleBook); !errors.As(err, &separated) || separated.Edition != taleEbook || separated.Other != road {
 		t.Errorf("linking a book an admin separated = %v, want the two editions named", err)
