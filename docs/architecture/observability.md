@@ -489,6 +489,31 @@ kept. A raw response that already sent its status is broken with
 is recorded as aborted too, but net/http leaves it open: the handler that
 hijacked it must close it.
 
+## Native API v2 request durations
+
+`streamapp_apiv2_request_duration_seconds` is a histogram by operation whose
+largest finite bucket is 10 s. WebSockets, long polls, and GETs of media and
+file downloads are counted in `streamapp_apiv2_requests_total` but not timed.
+Their duration is the client's connection, viewing or transfer time, or a
+deliberate wait, not how long the server took to answer; timing them would push
+p95 to the 10 s ceiling. Besides WebSockets, the untimed operations are
+`getDirectConnectionNetmap` (a long poll held up to 25 s while nothing has
+changed) and GETs for original media streams, HLS segments, playback subtitles,
+the CJK subtitle font file, theme audio, managed and direct downloads and their
+subtitles, the bandwidth probe, ebook files, backup objects, diagnostic
+bundles, job artifacts and the node binary. HLS manifests, artwork and other
+images, uploads, the synchronous catalog export (`exportAdminCatalog`, built on
+the server before it is sent), and every HEAD request stay timed: manifests are
+short documents and HEAD sends no body.
+
+An untimed operation is left out whatever its result, refused requests
+included. The `apiv2 request` log line still has `duration_ms` for every
+request, and the trace span is unchanged. `RegisterRaw` always leaves out
+WebSockets and keeps timing HEAD. Structured (`Register`) and raw
+(`RegisterRaw`) operations opt out by setting `Untimed` on `Operation`, and any
+new operation whose duration is the client's transfer time or a deliberate wait
+must set it too.
+
 ## Jellyfin-compatible listener
 
 The Jellyfin-compatible listener runs on its own `http.Server`, so the native
