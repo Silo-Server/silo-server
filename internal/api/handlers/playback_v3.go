@@ -2099,6 +2099,9 @@ type planningV3 struct {
 	desired *playback.DesiredTracksV3
 	// Set once an audio refusal rules out a version in this pass.
 	audioLanguage string
+	// originalsOnly is this server's registry once missing AAC conversion
+	// starts a version search (planOriginalV3).
+	originalsOnly *playback.TransformationRegistryV3
 }
 
 // plannerInputV3 assembles the planner input for one pass of file. The HLS
@@ -2112,6 +2115,10 @@ func (h *PlaybackHandler) plannerInputV3(ctx context.Context, p planningV3, req 
 // plannerInputWithSubtitlesV3 is plannerInputV3 for a caller that has already
 // listed file's downloaded subtitles.
 func (h *PlaybackHandler) plannerInputWithSubtitlesV3(ctx context.Context, p planningV3, req playback.StartRequestV3, file *models.MediaFile, audioIndex int, additional []playback.SubtitleInventoryEntryV3) playback.PlannerInputV3 {
+	registry := p.originalsOnly
+	if registry == nil {
+		registry = h.transformationRegistryV3(ctx)
+	}
 	return playback.PlannerInputV3{
 		Request:              req,
 		RequestedFile:        p.plannerRequestedFile,
@@ -2120,7 +2127,7 @@ func (h *PlaybackHandler) plannerInputWithSubtitlesV3(ctx context.Context, p pla
 		ServerBitrateCapKbps: serverBitrateCapV3(ctx),
 		AudioTrackIndex:      audioIndex,
 		Settings:             p.settings,
-		Registry:             h.transformationRegistryV3(ctx),
+		Registry:             registry,
 		DVRPUStrippable:      h.lazyDVRPUStrippableV3(ctx, file),
 		Now:                  time.Now(),
 		AttemptedKeys:        p.attemptedKeys,
@@ -2223,9 +2230,10 @@ func (h *PlaybackHandler) alternateStartAudioV3(ctx context.Context, p planningV
 // planStartV3 plans a start of effectiveFile. When the planner refuses it for a
 // reason another version can avoid and the request allows other versions, the
 // first authorized version of alternateBase that plans replaces it, with the
-// warnings that choice adds. A refusal that stands is planned once more as
-// though the item had no lower version. An effectiveFile that is out of reach
-// counts as refused and is never planned.
+// warnings that choice adds. For missing AAC conversion, only a version that
+// plays as the original file does. A refusal that stands is planned once more
+// as though the item had no lower version. An effectiveFile that is out of
+// reach counts as refused and is never planned.
 func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playback.StartRequestV3, alternateBase, effectiveFile *models.MediaFile, audioIndex int) (alternateCandidateV3, []playback.DegradationWarningV3) {
 	ctx := r.Context()
 	input := h.plannerInputV3(ctx, p, req, effectiveFile, audioIndex)
@@ -2236,7 +2244,13 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 	}
 	planned := alternateCandidateV3{file: effectiveFile, request: req, audioIndex: audioIndex, result: result, toneMapErr: toneMapCapabilityErr}
 	var warnings []playback.DegradationWarningV3
-	if req.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
+	if result.AudioConversionUnavailable() {
+		// As when the account may not convert audio, a copy in another
+		// language cannot replace this track.
+		p.audioLanguage = p.selectedAudioLanguage(effectiveFile, audioIndex)
+		p.originalsOnly = input.Registry
+	}
+	if req.AllowsAlternateVersions() && (p.originalsOnly != nil || result.AnotherVersionMayPlay()) {
 		accessFilter := requestAccessFilter(r)
 		alternates, alternateErr := h.findAlternateFiles(ctx, alternateBase, accessFilter)
 		if alternateErr != nil {
@@ -2402,8 +2416,30 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	if err := preflightPlaybackFile(ctx, file, h.MissingMarker, h.EventsHub); err != nil {
 		return alternateCandidateV3{}, false, false
 	}
-	candidate.result, candidate.toneMapErr = h.planPlaybackWithCapabilitiesV3(ctx, h.plannerInputV3(ctx, f.planning, candidate.request, file, candidate.audioIndex))
+	input := h.plannerInputV3(ctx, f.planning, candidate.request, file, candidate.audioIndex)
+	if f.planning.originalsOnly != nil {
+		candidate.result = h.planOriginalV3(ctx, input)
+		return candidate, subtitleDropped, candidate.result.Plan != nil
+	}
+	candidate.result, candidate.toneMapErr = h.planPlaybackWithCapabilitiesV3(ctx, input)
 	return candidate, subtitleDropped, true
+}
+
+// planOriginalV3 plans a file the device plays as it is, and no other route.
+// It asks no node and runs no probe: when AAC conversion is missing because
+// one of them does not answer, every version would wait on it again, and a
+// remux could have nothing to run on.
+func (h *PlaybackHandler) planOriginalV3(ctx context.Context, input playback.PlannerInputV3) playback.PlannerResultV3 {
+	input.DVRPUStrippable = nil
+	input.LocalNetwork = streamlocation.FromContext(ctx) == streamlocation.Local
+	if h.SubtitleTrackFacts != nil {
+		input.SubtitleTrackFacts = h.SubtitleTrackFacts.SubtitleTrackFacts(ctx, input.EffectiveFile)
+	}
+	result := playback.PlanPlaybackV3(input)
+	if result.Plan != nil && result.Plan.Delivery != playback.DeliveryOriginalHTTPV3 {
+		return playback.PlannerResultV3{}
+	}
+	return result
 }
 
 // planWithoutLowerVersionV3 retries the original file under its own policy

@@ -7,6 +7,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // With transcoding off, for the server or for the viewer's account, a version
@@ -137,6 +138,57 @@ func TestStartV3AudioTranscodingOffPlaysAnotherVersion(t *testing.T) {
 			t.Fatalf("start = plan %+v terminal %+v; want an audio refusal on part one", refused.PlaybackPlan, refused.Terminal)
 		}
 	})
+}
+
+// While AAC conversion is unavailable, here because the FFmpeg probe fails, a
+// start plays a version the device plays as the original file, but only in the
+// selected language. Trying more versions must not repeat the failing probe.
+func TestStartV3MissingAACConversionPlaysAnotherVersionInTheSameLanguage(t *testing.T) {
+	version := func(id int, language, codec string) *models.MediaFile {
+		file := v3HandlerFixtureFile(t)
+		file.ID, file.CodecAudio = id, codec
+		file.AudioTracks[0].Language, file.AudioTracks[0].Codec = language, codec
+		return file
+	}
+	requested, english, spanish := version(42, "es", "ac3"), version(84, "en", "aac"), version(85, "es", "aac")
+	remux := version(83, "es", "aac") // The device does not open Matroska.
+	remux.Container = "mkv"
+	spanish.Resolution = "720p" // The other copies are tried first.
+	start := func(versions ...*models.MediaFile) (playback.DecisionResponseV3, int) {
+		t.Helper()
+		handler := audioLimitsHandlerV3(playback.SessionLimits{}, requested, versions...)
+		probes := 0
+		handler.v3Registry = nil
+		handler.v3RegistryProbe = func(context.Context, string, tonemap.Capabilities) (*playback.TransformationRegistryV3, error) {
+			probes++
+			return playback.NewTransformationRegistryV3(nil), context.DeadlineExceeded
+		}
+		request := v3HandlerStartRequest()
+		request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+			Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+			VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+		}
+		response, err := handler.startPlaybackV2ForTest(t, request)
+		if err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		return response, probes
+	}
+
+	played, _ := start(requested, remux, english, spanish)
+	if played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != spanish.ID {
+		t.Fatalf("start = plan %+v terminal %+v; want Spanish version %d", played.PlaybackPlan, played.Terminal, spanish.ID)
+	}
+	refused, probes := start(requested, remux, english)
+	if refused.Terminal == nil || refused.Terminal.Reason != playback.TerminalAudioConversionUnsupportedV3 || !refused.Terminal.Retryable {
+		t.Fatalf("start = plan %+v terminal %+v; want retryable %s", refused.PlaybackPlan, refused.Terminal, playback.TerminalAudioConversionUnsupportedV3)
+	}
+	if (playback.PlannerResultV3{Terminal: refused.Terminal}).AnotherVersionMayPlay() {
+		t.Fatal("a replan must keep the stream that plays through a brief outage")
+	}
+	if _, more := start(requested, version(86, "es", "ac3"), version(87, "es", "ac3"), version(88, "es", "ac3")); more != probes {
+		t.Fatalf("three versions that need conversion took %d probes, want %d as with one", more, probes)
+	}
 }
 
 func startWithAudioLimitsV3(t *testing.T, limits playback.SessionLimits, request playback.StartRequestV3, requested *models.MediaFile, versions ...*models.MediaFile) (*PlaybackHandler, playback.DecisionResponseV3) {

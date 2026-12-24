@@ -37,12 +37,6 @@ func settingsRefusalV3(reason, message string) PlannerResultV3 {
 // audio_transcoding_disabled belongs here for the same reason: the viewer's
 // account may not convert audio, and a version whose audio the device plays
 // as it is still plays.
-//
-// audio_conversion_unsupported belongs here only when Retryable is true, which
-// means no executor offers the required audio conversion toolchain (such as
-// AAC). A version whose audio the device plays as it is still plays. When
-// Retryable is false, the selected track cannot be decoded by FFmpeg, so it is
-// excluded here.
 func (result PlannerResultV3) AnotherVersionMayPlay() bool {
 	if result.Terminal == nil {
 		return false
@@ -52,11 +46,20 @@ func (result PlannerResultV3) AnotherVersionMayPlay() bool {
 		TerminalBitratePolicyUnavailableV3, TerminalSourceUnreadableV3, TerminalTranscodingDisabledV3,
 		TerminalAudioTranscodingDisabledV3:
 		return true
-	case TerminalAudioConversionUnsupportedV3:
-		return result.Terminal.Retryable
 	default:
 		return false
 	}
+}
+
+// AudioConversionUnavailable reports a refusal of a version whose audio needs
+// an AAC conversion that no executor this client can use offers right now. A
+// track FFmpeg cannot decode is refused with the same reason, not retryable.
+//
+// AnotherVersionMayPlay leaves this refusal out because it can be a brief
+// outage. A start has nothing playing to lose, so it looks for a version the
+// device plays as it is. A replan could give up a stream that still plays.
+func (result PlannerResultV3) AudioConversionUnavailable() bool {
+	return result.Terminal != nil && result.Terminal.Reason == TerminalAudioConversionUnsupportedV3 && result.Terminal.Retryable
 }
 
 // SubtitleRefusal reports a refusal the planner pinned on the selected

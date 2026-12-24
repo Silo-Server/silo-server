@@ -28,7 +28,7 @@ func TestPlanPlaybackV3RefusesUndecodableAudioTrack(t *testing.T) {
 	input := PlannerInputV3{Request: req, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: 0, Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}, Registry: testTransformationRegistryV3()}
 
 	result := PlanPlaybackV3(input)
-	if result.Terminal == nil || result.Terminal.Reason != TerminalAudioConversionUnsupportedV3 || result.Terminal.Retryable || result.Terminal.Message != TerminalAudioTrackUndecodableMessageV3 {
+	if result.Terminal == nil || result.Terminal.Reason != TerminalAudioConversionUnsupportedV3 || result.Terminal.Retryable || result.Terminal.Message != TerminalAudioTrackUndecodableMessageV3 || result.AudioConversionUnavailable() {
 		t.Fatalf("undecodable track = %s", ExplainPlannerResultV3(result))
 	}
 
