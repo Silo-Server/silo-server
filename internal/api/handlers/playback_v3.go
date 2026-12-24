@@ -2629,10 +2629,11 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		audioIndex = prefAudioIndex
 		serverAudio = !prefSaved
 	}
-	if preflightErr != nil && !h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr) {
+	canStart := preflightErr == nil || h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr)
+	timings.mark("file_preflight")
+	if !canStart {
 		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
 	}
-	timings.mark("file_preflight")
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
 	preferredAudio := audioIndex
