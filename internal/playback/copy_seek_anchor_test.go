@@ -67,6 +67,8 @@ func TestResolveTranscodeStartMovesATailStartToTheLastVideoSegment(t *testing.T)
 		{name: "start before the probe window", path: filepath.Join(dir, "missing.mkv"), requested: 10, duration: 120, want: 10, keyframe: 9, reaches: true},
 		// A tail longer than the probe window (61 s past 19 s of video).
 		{name: "mpegts inside a long tail", path: tsPath, requested: 75, duration: 80, want: 16},
+		// With no stored end to probe from, nothing is read either.
+		{name: "no stored duration", path: filepath.Join(dir, "missing.mkv"), requested: 60, want: 60},
 		// Too far before the stored end for a transcode's probe.
 		{name: "mkv far past its last keyframe", path: mkvPath, requested: 60, duration: 180, want: 60, keyframe: 19.5},
 	} {

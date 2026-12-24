@@ -1033,8 +1033,8 @@ sets (`remuxIDRPrimer`). The video comes from an ffconcat list on stdin (that
 frame, then the source from the copy's first keyframe), moved before the
 seek position by `-itsoffset`, and audio from the usual seeked input. A matching `noise` drop keeps only the
 primer frame ahead of that keyframe and drops the keyframe's leading pictures.
-The plan adds the keyframe the copy starts on to the stream URL as `origin`,
-in seconds. The executor
+The plan adds `origin` (in seconds) to the stream URL for the keyframe where the
+copy starts. The executor
 finds that keyframe and the first one in the source's Matroska Cues
 (`keyframes.Load`, cached per file version) and reads the first slice of each
 block to check the first is an IDR and the origin's is not, which skips
@@ -1458,9 +1458,9 @@ support, so it uses the same resolved keyframe origin and player pre-roll offset
 the window is open-ended and seeks go through the server. A browser cannot seek
 in such a response, so it would ignore `player_start_seconds` and play from the
 keyframe. A web client's remux therefore starts at the requested position
-(`remux_start=exact` on the stream URL): the MP4 keeps the pictures from the
-keyframe on, with an edit list that tells the browser to decode them without
-showing them. `stream_origin` and `timeline_offset` then equal the requested
+(`remux_start=exact` on the stream URL). The MP4 keeps the pictures from the
+keyframe onward, and an edit list tells the browser to decode the pictures before
+the requested position without showing them. `stream_origin` and `timeline_offset` then equal the requested
 position and `player_start` is 0. The plan uses this only when the process
 running FFmpeg supports it: this server, or a node that advertises
 `remux_exact_start_v1`. On an older node, or for a position past the end of the
@@ -1794,9 +1794,10 @@ stream from the device profile and the catalog version.
 
 ### 6.2 A lost connection is not a failed route
 
-When a stream that already showed frames, or a progressive remux whose metadata
-had loaded, stops because the server cannot be reached (a network error on the media element, a fatal HLS network error, or a
-recovery replan that gets no answer), the route did not fail and the client must
+When a stream stops because the server cannot be reached (a network error on the
+media element, a fatal HLS network error, or a recovery replan that gets no
+answer), the route has not failed if the stream already showed frames or a
+progressive remux already loaded its metadata. The client must
 not report it with `failure_recovery`: that operation excludes the current
 route, so a direct-play viewer would come back on a transcode. The web player
 (`web/src/player/hooks/usePlaybackSession.ts`) recovers like this instead:

@@ -310461,7 +310461,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1. The MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without this parameter, playback starts at the preceding keyframe.",
             "in": "query",
             "name": "remux_start",
             "schema": {
@@ -310627,7 +310627,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1. The MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without this parameter, playback starts at the preceding keyframe.",
             "in": "query",
             "name": "remux_start",
             "schema": {
@@ -310712,7 +310712,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1. The MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without this parameter, playback starts at the preceding keyframe.",
             "in": "query",
             "name": "remux_start",
             "schema": {
@@ -310878,7 +310878,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1. The MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without this parameter, playback starts at the preceding keyframe.",
             "in": "query",
             "name": "remux_start",
             "schema": {
@@ -311325,7 +311325,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1. The MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without this parameter, playback starts at the preceding keyframe.",
             "in": "query",
             "name": "remux_start",
             "schema": {
@@ -311512,7 +311512,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1. The MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without this parameter, playback starts at the preceding keyframe.",
             "in": "query",
             "name": "remux_start",
             "schema": {

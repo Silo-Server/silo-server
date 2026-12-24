@@ -105,9 +105,14 @@ const videoReachesProbeLeadIn = 30
 // probe reads the file only for a start near the stored duration's end, as
 // ResolveTranscodeStart does, or unusually far past its keyframe. Any other
 // start is taken as covered, as is a file whose last keyframe it can't find.
+// Without a stored duration the end isn't known, so a start that far past its
+// keyframe isn't covered.
 func VideoReaches(ctx context.Context, ffmpegPath, inputPath string, requestedSeconds, keyframeSeconds, durationSeconds float64) (bool, error) {
 	if !TranscodeStartNearStoredEnd(requestedSeconds, durationSeconds) && requestedSeconds-keyframeSeconds <= videoReachesProbeLeadIn {
 		return true, nil
+	}
+	if durationSeconds <= 0 {
+		return false, nil
 	}
 	last, err := resolveLastVideoKeyframe(ctx, ffmpegPath, inputPath, math.Max(requestedSeconds, durationSeconds))
 	if err != nil {
