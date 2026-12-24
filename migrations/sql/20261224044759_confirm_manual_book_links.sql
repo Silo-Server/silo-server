@@ -15,27 +15,25 @@ WHERE d.decision = 'confirmed'
       WHERE a.content_id = d.source_content_id AND b.content_id = d.target_content_id
   );
 
--- The items linked by hand to one work are each confirmed with the first of
--- them. One that was added to a work of automatic links is confirmed with the
--- oldest item there only: whether the others are the same book is not for the
--- admin's link to say. A pair that has a decision keeps it.
+-- Each item linked by hand to a work is confirmed with the oldest item that
+-- Silo had put there itself, so that it stays with the book it was added to, and
+-- with the first of the others linked by hand. Whether the automatic ones are
+-- the same book is not for the admin's link to say. A pair that has a decision
+-- keeps it.
 WITH ranked AS (
     SELECT content_id, link_source = 'manual' AS by_hand,
-           first_value(content_id) OVER members AS first_id,
-           row_number() OVER members AS place,
-           count(*) FILTER (WHERE link_source = 'manual') OVER (PARTITION BY work_id) AS manual_links
+           first_value(content_id) OVER (PARTITION BY work_id, link_source = 'manual' ORDER BY created_at, content_id) AS first_alike,
+           first_value(content_id) OVER (PARTITION BY work_id ORDER BY link_source = 'manual', created_at, content_id) AS first_id
     FROM public.literary_work_items
     WHERE format_type IN ('audiobook', 'ebook')
-    WINDOW members AS (PARTITION BY work_id ORDER BY link_source = 'manual' DESC, created_at, content_id)
 )
 INSERT INTO public.literary_work_match_decisions (source_content_id, target_content_id, decision)
-SELECT first_id, content_id, 'confirmed'
-FROM ranked
-WHERE place > 1
-  AND (by_hand OR (manual_links = 1 AND place = 2))
+SELECT DISTINCT other.first_id, ranked.content_id, 'confirmed'
+FROM ranked CROSS JOIN LATERAL (VALUES (ranked.first_id), (ranked.first_alike)) AS other(first_id)
+WHERE by_hand AND other.first_id <> ranked.content_id
   AND NOT EXISTS (
       SELECT 1 FROM public.literary_work_match_decisions d
-      WHERE (d.source_content_id, d.target_content_id) IN ((first_id, content_id), (content_id, first_id))
+      WHERE (d.source_content_id, d.target_content_id) IN ((other.first_id, ranked.content_id), (ranked.content_id, other.first_id))
   );
 
 -- +goose Down
