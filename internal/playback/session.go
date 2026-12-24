@@ -971,7 +971,8 @@ func (m *SessionManager) CaptureReconstructedExecution(sessionID string) (*Sessi
 	if current == nil {
 		return nil, 0
 	}
-	return current, current.executionRevisionLocked()
+	revision := current.executionRevisionLocked()
+	return current, revision
 }
 
 // ConfirmReconstructedExecution publishes the executors selected by a successful
