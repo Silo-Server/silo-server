@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Library } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
@@ -21,7 +21,7 @@ const libraries = [library(4, "Audiobooks", "audiobook"), library(5, "Ebooks", "
 const side = (id: string, name: string) => ({
   id,
   name,
-  paths: ["/media"],
+  paths: [`/media/${id}`],
   book_formats: ["audiobook"],
   enabled: true,
   books: 1,
@@ -55,11 +55,14 @@ async function openPreview(onClose = vi.fn()) {
 }
 
 /** Starts once the button is ready, which takes a moment on purpose. */
-async function start() {
-  const button = screen.getByRole("button", { name: "Combine Into “Ebooks”" });
+async function start(name = "Combine Into “Ebooks”") {
+  const button = screen.getByRole("button", { name });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
+  return button;
 }
+
+afterEach(() => onlineManager.setOnline(true));
 
 describe("LibraryCombineDialog", () => {
   // Combining can't be undone, so it may only start with what the admin has read.
@@ -90,6 +93,46 @@ describe("LibraryCombineDialog", () => {
       ["/api/v2/libraries/5/combine", { source_library_id: "4", revision: "first" }],
       ["/api/v2/libraries/5/combine", { source_library_id: "4", revision: "second" }],
     ]);
+  });
+
+  // The list on the page can be older than what the preview, and the start, are about.
+  it.each([
+    ["renamed", "Print", "Sound", "“Print”", "“Sound”"],
+    ["the same", "Books", "books", "“Books (/media/5)”", "“books (/media/4)”"],
+  ])("names %s libraries as the preview has them", async (_case, target, source, stays, goes) => {
+    v2Recorder.answer(PREVIEW, {
+      ...preview("r", [{ type: "books_become_hidden", library: "source", count: 2 }]),
+      target: side("5", target),
+      source: side("4", source),
+    });
+    await openPreview();
+    expect(screen.getByRole("button", { name: `Combine Into ${stays}` })).toBeInTheDocument();
+    expect(screen.getByText(`2 books of ${goes} disappear`)).toBeInTheDocument();
+    expect(
+      screen.getByText(`${goes} is added to ${stays}, and then ${goes} is removed.`),
+    ).toBeInTheDocument();
+  });
+
+  // A start that waited for a connection would run when nobody expects it any more.
+  it("fails at once while offline, and starts once when the admin confirms again", async () => {
+    const onClose = vi.fn();
+    v2Recorder.answer(PREVIEW, preview("r"));
+    v2Recorder.answer(COMBINE, () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await openPreview(onClose);
+    onlineManager.setOnline(false);
+    await start();
+    await screen.findByText("Silo didn't confirm the start");
+    expect(v2Recorder.callsOf(COMBINE)).toHaveLength(1);
+
+    v2Recorder.answer(COMBINE, { id: "job", kind: "combine_libraries", state: "queued" });
+    onlineManager.setOnline(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(v2Recorder.callsOf(COMBINE)).toHaveLength(1);
+    fireEvent.click(await start());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(v2Recorder.callsOf(COMBINE)).toHaveLength(2);
   });
 
   it("shows a consequence it has no words for", async () => {

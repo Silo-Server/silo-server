@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Check, Combine, Loader2, TriangleAlert } from "lucide-react";
+import { RadioGroup } from "radix-ui";
 
 import type { Library } from "@/api/types";
 import { libraryCombineRefusal } from "@/api/v2/libraries";
+import { v2ErrorText, V2ProblemError } from "@/api/v2/request";
 import {
   Accordion,
   AccordionContent,
@@ -22,7 +24,11 @@ import {
   COMBINE_GROUPS,
   combineConsequences,
   combineRefusalText,
+  knownLabel,
+  knownNames,
+  previewNames,
   type CombineGroup,
+  type LibraryCombineNames,
   type LibraryCombinePair,
   type LibraryCombinePreview,
 } from "./libraryCombine";
@@ -147,6 +153,7 @@ function ChooseStep({
   const current: LibraryCombinePair | null =
     pair ?? (free.length === 1 ? { targetId: library.id, sourceId: free[0]!.id } : null);
   const other = others.find(({ id }) => id === current?.sourceId || id === current?.targetId);
+  const labelOf = ({ id }: Library) => knownLabel(t, id, libraries);
 
   return (
     <>
@@ -158,19 +165,21 @@ function ChooseStep({
       <div className="overlay-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 wrap-anywhere sm:px-6">
         <div className="space-y-1.5">
           <Label id={withId}>
-            {t("web.admin.libraries.combine.choose.with", { library: library.name })}
+            {t("web.admin.libraries.combine.choose.with", { library: labelOf(library) })}
           </Label>
-          <div role="radiogroup" aria-labelledby={withId} className="space-y-2">
+          <RadioGroup.Root
+            aria-labelledby={withId}
+            value={other ? String(other.id) : null}
+            onValueChange={(id) => onChange({ targetId: library.id, sourceId: Number(id) })}
+            className="space-y-2"
+          >
             {others.map((candidate) => {
               const selected = other?.id === candidate.id;
               return (
-                <button
+                <RadioGroup.Item
                   key={candidate.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
+                  value={String(candidate.id)}
                   disabled={candidate.combining !== undefined}
-                  onClick={() => onChange({ targetId: library.id, sourceId: candidate.id })}
                   className={cn(
                     "flex min-h-11 w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-start transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60",
                     selected
@@ -183,7 +192,7 @@ function ChooseStep({
                       dir="auto"
                       className="block w-fit max-w-full text-sm font-medium wrap-anywhere"
                     >
-                      {candidate.name}
+                      {labelOf(candidate)}
                     </span>
                     <span className="text-muted-foreground block text-xs">
                       {candidate.combining
@@ -195,10 +204,10 @@ function ChooseStep({
                     className={cn("size-4 shrink-0", !selected && "invisible")}
                     aria-hidden="true"
                   />
-                </button>
+                </RadioGroup.Item>
               );
             })}
-          </div>
+          </RadioGroup.Root>
           {others.length < libraries.length - 1 ? (
             <p className="text-muted-foreground text-xs leading-relaxed">
               {t("web.admin.libraries.combine.choose.onlyBooks")}
@@ -209,26 +218,25 @@ function ChooseStep({
         {other && current ? (
           <div className="space-y-1.5">
             <Label id={staysId}>{t("web.admin.libraries.combine.choose.stays")}</Label>
-            <div
-              role="radiogroup"
+            <RadioGroup.Root
               aria-labelledby={staysId}
               aria-describedby={helpId}
+              value={String(current.targetId)}
+              onValueChange={(id) =>
+                onChange(
+                  Number(id) === library.id
+                    ? { targetId: library.id, sourceId: other.id }
+                    : { targetId: other.id, sourceId: library.id },
+                )
+              }
               className="border-border bg-surface grid grid-cols-2 gap-1 rounded-xl border p-1"
             >
               {[library, other].map((candidate) => {
                 const selected = current.targetId === candidate.id;
                 return (
-                  <button
+                  <RadioGroup.Item
                     key={candidate.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() =>
-                      onChange({
-                        targetId: candidate.id,
-                        sourceId: candidate.id === library.id ? other.id : library.id,
-                      })
-                    }
+                    value={String(candidate.id)}
                     className={cn(
                       "min-h-11 min-w-0 rounded-lg px-2 py-1 text-sm font-medium transition-colors duration-150 sm:min-h-9.5",
                       selected
@@ -237,23 +245,18 @@ function ChooseStep({
                     )}
                   >
                     <span dir="auto" className="block wrap-anywhere">
-                      {candidate.name}
+                      {labelOf(candidate)}
                     </span>
-                  </button>
+                  </RadioGroup.Item>
                 );
               })}
-            </div>
+            </RadioGroup.Root>
             <p
               id={helpId}
               aria-live="polite"
               className="text-muted-foreground text-xs leading-relaxed"
             >
-              {t(
-                "web.admin.libraries.combine.choose.staysHelp",
-                current.targetId === library.id
-                  ? { target: library.name, source: other.name }
-                  : { target: other.name, source: library.name },
-              )}
+              {t("web.admin.libraries.combine.choose.staysHelp", knownNames(t, current, libraries))}
             </p>
           </div>
         ) : null}
@@ -297,22 +300,25 @@ function PreviewStep({
   const [outdated, setOutdated] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const permanentId = useId();
-  const nameOf = (id: number) => libraries.find((library) => library.id === id)?.name ?? "";
-  const names = { target: nameOf(pair.targetId), source: nameOf(pair.sourceId) };
   // While a preview is read again, the old one must neither be read nor started.
   const preview = query.isFetching || query.isError ? undefined : query.data;
+  const names = preview ? previewNames(t, preview, libraries) : null;
   const ready = useSettled(preview !== undefined);
+  // Set at once: a second click can come before the mutation's state is rendered.
+  const starting = useRef(false);
 
   // The button that opened this step is gone. Focus on the text, not on the button that starts.
   useEffect(() => bodyRef.current?.focus(), []);
 
   function start() {
-    if (!preview || combine.isPending) return;
+    if (!preview || starting.current) return;
+    starting.current = true;
     combine.mutate(
       { ...pair, revision: preview.revision },
       {
         onSuccess: onStarted,
         onError: (error) => {
+          starting.current = false;
           if (libraryCombineRefusal(error)?.code !== "preview_outdated") return;
           setOutdated(true);
           combine.reset();
@@ -322,26 +328,47 @@ function PreviewStep({
     );
   }
 
+  let startLabel = t("web.admin.libraries.combine.title");
+  if (preview?.interrupted) startLabel = t("web.admin.libraries.combine.continue");
+  else if (names) startLabel = t("web.admin.libraries.combine.start", names);
+
   const error = combine.error ?? (query.isFetching ? null : query.error);
+  // It is above the preview, which the admin may have scrolled down.
+  useEffect(() => {
+    if (error) bodyRef.current?.scrollTo?.({ top: 0 });
+  }, [error]);
+
   return (
     <>
       <LibraryDialogHeader
         icon={Combine}
         title={t("web.admin.libraries.combine.title")}
-        description={t("web.admin.libraries.combine.preview.description", names)}
+        description={
+          names
+            ? t("web.admin.libraries.combine.preview.description", names)
+            : t("web.admin.libraries.combine.choose.description")
+        }
       />
       <div
         ref={bodyRef}
         tabIndex={-1}
         className="overlay-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 wrap-anywhere outline-none sm:px-6"
       >
+        {error ? (
+          <Refused
+            error={error}
+            // A refused preview has no names, so these are the ones the page knows.
+            names={names ?? knownNames(t, pair, libraries)}
+            starting={combine.isError}
+          />
+        ) : null}
         {outdated ? (
           <Notice>{t("web.admin.libraries.combine.refused.outdated")}</Notice>
         ) : preview?.interrupted ? (
           <Notice>{t("web.admin.libraries.combine.preview.agreed")}</Notice>
         ) : null}
-        {preview ? (
-          <PreviewDetails preview={preview} />
+        {preview && names ? (
+          <PreviewDetails preview={preview} names={names} />
         ) : query.isFetching ? (
           <p
             role="status"
@@ -351,7 +378,6 @@ function PreviewStep({
             {t("web.admin.libraries.combine.preview.loading")}
           </p>
         ) : null}
-        {error ? <Refused error={error} names={names} /> : null}
       </div>
       <LibraryDialogFooter>
         {/* Outside the part that scrolls, so nobody starts without having it in view. */}
@@ -399,11 +425,7 @@ function PreviewStep({
             onClick={start}
           >
             {combine.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            <span className="min-w-0 wrap-anywhere">
-              {preview?.interrupted
-                ? t("web.admin.libraries.combine.continue")
-                : t("web.admin.libraries.combine.start", names)}
-            </span>
+            <span className="min-w-0 wrap-anywhere">{startLabel}</span>
           </Button>
         )}
       </LibraryDialogFooter>
@@ -437,18 +459,34 @@ function Notice({ title, children }: { title?: string; children: ReactNode }) {
   );
 }
 
-function Refused({ error, names }: { error: Error; names: { source: string; target: string } }) {
+function Refused({
+  error,
+  names,
+  starting,
+}: {
+  error: Error;
+  names: LibraryCombineNames;
+  /** It was the start that failed, not the preview. */
+  starting: boolean;
+}) {
   const t = useT();
   const refusal = combineRefusalText(t, error, names);
-  return (
-    <Notice
-      title={t(
-        refusal
-          ? "web.admin.libraries.combine.refused.title"
-          : "web.admin.libraries.combine.refused.failed",
-      )}
-    >
-      {refusal ?? error.message}
+  if (refusal) {
+    return <Notice title={t("web.admin.libraries.combine.refused.title")}>{refusal}</Notice>;
+  }
+  if (!starting) {
+    return (
+      <Notice title={t("web.admin.libraries.combine.refused.failed")}>
+        {v2ErrorText(error, t("web.admin.libraries.combine.refused.noAnswer"))}
+      </Notice>
+    );
+  }
+  // Without an answer nobody knows whether it started. The server starts it only once.
+  return error instanceof V2ProblemError ? (
+    <Notice title={t("web.admin.libraries.combine.refused.startFailed")}>{error.message}</Notice>
+  ) : (
+    <Notice title={t("web.admin.libraries.combine.refused.startUnclear")}>
+      {t("web.admin.libraries.combine.refused.startUnclearHelp")}
     </Notice>
   );
 }
@@ -461,24 +499,39 @@ const GROUP_TITLES: Record<CombineGroup, MessageKey> = {
   review: "web.admin.libraries.combine.group.review",
 };
 
-function PreviewDetails({ preview }: { preview: LibraryCombinePreview }) {
+function PreviewDetails({
+  preview,
+  names,
+}: {
+  preview: LibraryCombinePreview;
+  names: LibraryCombineNames;
+}) {
   // The consequences come from a plain helper.
   useAppLanguage();
   const t = useT();
   const { source, target, book_formats: formats } = preview;
-  const groups = combineConsequences(t, preview);
+  const groups = combineConsequences(t, preview.consequences, names);
   const folded = COMBINE_GROUPS.filter((group) => group !== "access" && groups[group].length > 0);
   return (
     <>
       <div className="space-y-2">
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3">
-          <Side library={source} label={t("web.admin.libraries.combine.preview.adds")} />
+          <Side
+            library={source}
+            name={names.source}
+            label={t("web.admin.libraries.combine.preview.adds")}
+          />
           <ArrowRight className="text-muted-foreground size-4" aria-hidden="true" />
-          <Side library={target} label={t("web.admin.libraries.combine.preview.stays")} stays />
+          <Side
+            library={target}
+            name={names.target}
+            label={t("web.admin.libraries.combine.preview.stays")}
+            stays
+          />
         </div>
         <p className="text-muted-foreground text-xs">
           {t("web.admin.libraries.combine.preview.result", {
-            target: target.name,
+            target: names.target,
             formats: formats.length > 1 ? "both" : (formats[0] ?? "both"),
           })}
         </p>
@@ -531,10 +584,12 @@ function PreviewDetails({ preview }: { preview: LibraryCombinePreview }) {
 
 function Side({
   library,
+  name,
   label,
   stays = false,
 }: {
   library: LibraryCombinePreview["target"];
+  name: string;
   label: string;
   stays?: boolean;
 }) {
@@ -552,7 +607,7 @@ function Side({
     >
       <p className="text-muted-foreground text-xs">{label}</p>
       <p dir="auto" className="w-fit max-w-full text-sm font-medium wrap-anywhere">
-        {library.name}
+        {name}
       </p>
       <p className="text-muted-foreground text-xs tabular-nums">
         {librarySummary(t, contents, library.paths.length, library.books)}

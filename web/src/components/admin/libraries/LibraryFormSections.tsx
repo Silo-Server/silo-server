@@ -15,6 +15,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
+import { RadioGroup } from "radix-ui";
 import { Link } from "react-router";
 
 import type { BookFormat } from "@/api/types";
@@ -128,21 +129,22 @@ function BookFormatsField({ form }: { form: LibraryFormController }) {
   return (
     <div className="space-y-1.5">
       <Label id={labelId}>{t("web.admin.common.libraryEditor.formats.title")}</Label>
-      <div
-        role="radiogroup"
+      <RadioGroup.Root
         aria-labelledby={labelId}
         aria-describedby={helpId}
-        className="border-border bg-surface grid grid-cols-3 gap-1 rounded-xl border p-1"
+        value={chosen?.label ?? null}
+        onValueChange={(label) => {
+          const choice = FORMAT_CHOICES.find((candidate) => candidate.label === label);
+          if (choice) form.setBookFormats(choice.formats);
+        }}
+        className="border-border bg-surface relative grid grid-cols-3 gap-1 rounded-xl border p-1"
       >
         {FORMAT_CHOICES.map((choice) => {
           const selected = choice === chosen;
           return (
-            <button
+            <RadioGroup.Item
               key={choice.label}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => form.setBookFormats(choice.formats)}
+              value={choice.label}
               className={cn(
                 "flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-1 text-[0.8125rem] font-medium transition-colors duration-150 sm:min-h-9.5 sm:gap-2 sm:text-sm",
                 selected
@@ -152,10 +154,10 @@ function BookFormatsField({ form }: { form: LibraryFormController }) {
             >
               <choice.icon className="size-3.5 shrink-0 sm:size-4" aria-hidden="true" />
               <span className="min-w-0 break-words">{t(choice.label)}</span>
-            </button>
+            </RadioGroup.Item>
           );
         })}
-      </div>
+      </RadioGroup.Root>
       <div id={helpId} aria-live="polite" className="space-y-1.5 text-xs leading-relaxed">
         {chosen ? <p className="text-muted-foreground">{t(chosen.help)}</p> : null}
         {form.hidesBookFormat ? (

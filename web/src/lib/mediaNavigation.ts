@@ -82,6 +82,17 @@ export function buildMediaPlayHref({
   return buildItemHref({ contentId, libraryId });
 }
 
+/** What a card opens. An edition's card carries its book's title and cover, and opens the book. */
+export function cardTarget<Type extends string>(item: {
+  content_id: string;
+  work_id?: string;
+  type: Type;
+}): { contentId: string; type: Type | "book" } {
+  return item.work_id
+    ? { contentId: item.work_id, type: "book" }
+    : { contentId: item.content_id, type: item.type };
+}
+
 /**
  * The movie or episode a card's play button starts. A book names the edition its page would open,
  * which the video player can't play.

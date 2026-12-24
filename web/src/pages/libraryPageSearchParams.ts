@@ -7,6 +7,7 @@ import {
 } from "@/api/types";
 import { parseRuleValueParam } from "@/components/collections/collectionBuilderFields";
 import { isBooksLibraryType } from "@/lib/bookFormats";
+import { withoutNarratorRules } from "@/lib/narratorRules";
 import {
   normalizeQuerySortField,
   normalizeQuerySortForScope,
@@ -314,7 +315,7 @@ export function parseLibraryPageState(
   }
 
   const parsedGroups = parseGroups(searchParams);
-  const implicitGroups = buildLegacyImplicitGroups(searchParams, parsedGroups);
+  const groups = [...buildLegacyImplicitGroups(searchParams, parsedGroups), ...parsedGroups];
   // In a books library `type` is the tab, so the format has a parameter of its own.
   const chosen = readString(searchParams.get(isBooksLibraryType(libraryType) ? "format" : "type"));
   const mediaScope = libraryMediaScope(
@@ -342,7 +343,7 @@ export function parseLibraryPageState(
       ...defaultQueryDefinition,
       media_scope: mediaScope,
       match: searchParams.get("match") === "any" ? "any" : "all",
-      groups: [...implicitGroups, ...parsedGroups],
+      groups: mediaScope === "ebook" ? withoutNarratorRules(groups) : groups,
       sort: normalizedSort,
     }),
   };

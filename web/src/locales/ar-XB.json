@@ -58421,7 +58421,173 @@
             },
             {
               "type": 0,
-              "value": "\u202E book disappears, because “\u202C"
+              "value": " "
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobook\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebook\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebook\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” disappears\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” disappear\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.combine.change.booksHiddenDisabled": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobook\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebook\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebook\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” disappears, because “\u202C"
             },
             {
               "type": 1,
@@ -58444,7 +58610,49 @@
             },
             {
               "type": 0,
-              "value": "\u202E books disappear, because “\u202C"
+              "value": " "
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” disappear, because “\u202C"
             },
             {
               "type": 1,
@@ -58517,7 +58725,49 @@
             },
             {
               "type": 0,
-              "value": "\u202E hidden book appears\u202C"
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobook\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebook\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebook\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” appears\u202C"
             }
           ]
         },
@@ -58532,7 +58782,49 @@
             },
             {
               "type": 0,
-              "value": "\u202E hidden books appear\u202C"
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” appear\u202C"
             }
           ]
         }
@@ -58557,7 +58849,15 @@
             },
             {
               "type": 0,
-              "value": "\u202E book appears, because “\u202C"
+              "value": "\u202E book of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "source"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” appears, because “\u202C"
             },
             {
               "type": 1,
@@ -58588,7 +58888,15 @@
             },
             {
               "type": 0,
-              "value": "\u202E books appear, because “\u202C"
+              "value": "\u202E books of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "source"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” appear, because “\u202C"
             },
             {
               "type": 1,
@@ -58629,7 +58937,87 @@
             },
             {
               "type": 0,
-              "value": "\u202E hidden book appears, because only one of the libraries hides its format\u202C"
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobook\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebook\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebook\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” appears, because “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "other"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” shows \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
             }
           ]
         },
@@ -58644,7 +59032,87 @@
             },
             {
               "type": 0,
-              "value": "\u202E hidden books appear, because only one of the libraries hides their format\u202C"
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” appear, because “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "other"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” shows \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
             }
           ]
         }
@@ -58669,7 +59137,49 @@
             },
             {
               "type": 0,
-              "value": "\u202E book stays hidden, because both libraries hide its format\u202C"
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobook\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebook\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebook\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” stays hidden\u202C"
             }
           ]
         },
@@ -58684,7 +59194,373 @@
             },
             {
               "type": 0,
-              "value": "\u202E books stay hidden, because both libraries hide their format\u202C"
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” stay hidden\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.combine.change.booksStayHiddenBoth": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobook\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebook\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebook\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” stays hidden, because both libraries hide \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” stay hidden, because both libraries hide \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.combine.change.booksStayHiddenDisabled": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobook\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebook\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebook\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” stays hidden, because “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "target"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” is disabled\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E hidden \u202C"
+            },
+            {
+              "type": 5,
+              "value": "format",
+              "options": {
+                "audiobook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eaudiobooks\u202C"
+                    }
+                  ]
+                },
+                "ebook": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Eebooks\u202C"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "\u202Ebooks\u202C"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": "\u202E of “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "library"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” stay hidden, because “\u202C"
+            },
+            {
+              "type": 1,
+              "value": "target"
+            },
+            {
+              "type": 0,
+              "value": "\u202E” is disabled\u202C"
             }
           ]
         }
@@ -59511,63 +60387,26 @@
   ],
   "web.admin.libraries.combine.change.providersMoved": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "\u200F\u202EThe metadata providers for \u202C"
+    },
+    {
+      "type": 5,
+      "value": "format",
       "options": {
-        "one": {
+        "audiobook": {
           "value": [
             {
               "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E metadata provider for \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
+              "value": "\u202Eaudiobooks\u202C"
+            }
+          ]
+        },
+        "ebook": {
+          "value": [
             {
               "type": 0,
-              "value": "\u202E comes from “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
+              "value": "\u202Eebooks\u202C"
             }
           ]
         },
@@ -59575,131 +60414,55 @@
           "value": [
             {
               "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E metadata providers for \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E come from “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
+              "value": "\u202Ebooks\u202C"
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
+    },
+    {
+      "type": 0,
+      "value": "\u202E come from “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”\u202C"
     }
   ],
   "web.admin.libraries.combine.change.providersRemoved": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "\u200F\u202EThe metadata providers of “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” for \u202C"
+    },
+    {
+      "type": 5,
+      "value": "format",
       "options": {
-        "one": {
+        "audiobook": {
           "value": [
             {
               "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E metadata provider of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
+              "value": "\u202Eaudiobooks\u202C"
+            }
+          ]
+        },
+        "ebook": {
+          "value": [
             {
               "type": 0,
-              "value": "\u202E” for \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E. “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” keeps its own.\u202C"
+              "value": "\u202Eebooks\u202C"
             }
           ]
         },
@@ -59707,70 +60470,23 @@
           "value": [
             {
               "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E metadata providers of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” for \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E. “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” keeps its own.\u202C"
+              "value": "\u202Ebooks\u202C"
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
+    },
+    {
+      "type": 0,
+      "value": "\u202E. “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "target"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” keeps its own.\u202C"
     }
   ],
   "web.admin.libraries.combine.change.rowsMoved": [
@@ -60309,6 +61025,12 @@
       "value": "\u200F\u202EA folder of one library is inside a folder of the other. Change the folders, and then try again.\u202C"
     }
   ],
+  "web.admin.libraries.combine.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo didn't answer. Check your connection, and then try again.\u202C"
+    }
+  ],
   "web.admin.libraries.combine.refused.notBooks": [
     {
       "type": 0,
@@ -60369,10 +61091,50 @@
       "value": "\u200F\u202EThis server keeps user data in SQLite files (userdb.backend=sqlite). Libraries can be combined only when user data is in PostgreSQL.\u202C"
     }
   ],
+  "web.admin.libraries.combine.refused.startFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't start combining\u202C"
+    }
+  ],
+  "web.admin.libraries.combine.refused.startUnclear": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo didn't confirm the start\u202C"
+    }
+  ],
+  "web.admin.libraries.combine.refused.startUnclearHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck your connection, and then try again. If combining has started already, it does not start twice.\u202C"
+    }
+  ],
   "web.admin.libraries.combine.refused.title": [
     {
       "type": 0,
       "value": "\u200F\u202EThese libraries can't be combined now\u202C"
+    }
+  ],
+  "web.admin.libraries.combine.sameName": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "library"
+    },
+    {
+      "type": 0,
+      "value": "\u202E (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    },
+    {
+      "type": 0,
+      "value": "\u202E)\u202C"
     }
   ],
   "web.admin.libraries.combine.start": [
@@ -109592,6 +110354,12 @@
       "value": "\u200F\u202EAlso listening\u202C"
     }
   ],
+  "web.audiobooks.hero.alsoReading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlso reading\u202C"
+    }
+  ],
   "web.audiobooks.hero.ariaLabel": [
     {
       "type": 0,
@@ -109654,6 +110422,12 @@
     {
       "type": 1,
       "value": "narrator"
+    }
+  ],
+  "web.audiobooks.hero.nowReading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENow reading\u202C"
     }
   ],
   "web.audiobooks.hero.pause": [
@@ -146745,6 +147519,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ENo media has been added yet. Add files to the library's folders, then scan it.\u202C"
+    }
+  ],
+  "web.library.empty.combining": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis library is being combined with another one. It can be scanned when that is done.\u202C"
     }
   ],
   "web.library.empty.manage": [

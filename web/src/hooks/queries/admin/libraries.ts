@@ -2,6 +2,7 @@ export { useScanLibrary, useCancelLibraryScans } from "./scanControls";
 import { adminTaskJobFromV2 } from "@/api/v2/adminTasks";
 import { useAdminTaskJobs } from "@/hooks/queries/admin/taskJobs";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { sameProviderChain } from "@/lib/providerChains";
 import type {
   AdminJob,
   BookFormat,
@@ -386,17 +387,40 @@ export function useCreateLibrary() {
   });
 }
 
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
+
+/** The admin's changes to a folder list, made to the list as it is now. */
+function rebasePaths(before: readonly string[], after: readonly string[], now: readonly string[]) {
+  const added = after.filter((path) => !before.includes(path) && !now.includes(path));
+  return [...now.filter((path) => !before.includes(path) || after.includes(path)), ...added];
+}
+
 export function useUpdateLibrary() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       id,
       body,
+      pathsBefore,
     }: {
       id: number;
       body: V2Body<"PATCH /api/v2/libraries/{id}">;
-    }): Promise<Library> =>
-      v2("PATCH /api/v2/libraries/{id}", { path: { id: String(id) }, body }).then(libraryFromV2),
+      /** The folders that `body.paths` was made from. */
+      pathsBefore?: readonly string[];
+    }): Promise<Library> => {
+      let paths = body.paths;
+      if (paths && pathsBefore) {
+        // The server replaces the whole list and has no If-Match for it. Folders that came since,
+        // such as those of a library that was combined into this one, have to stay.
+        const now = (await fetchAdminLibraries()).find((library) => library.id === id)?.paths;
+        if (now && !sameList(now, pathsBefore)) paths = rebasePaths(pathsBefore, paths, now);
+      }
+      return v2("PATCH /api/v2/libraries/{id}", {
+        path: { id: String(id) },
+        body: paths ? { ...body, paths } : body,
+      }).then(libraryFromV2);
+    },
     onSuccess: (_updated, { body }) => {
       toast.success(t("web.admin.libraries.toast.libraryUpdated"));
       queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
@@ -445,6 +469,8 @@ export function useLibraryCombinePreview(pair: { targetId: number; sourceId: num
     enabled: pair !== null,
     staleTime: 0,
     gcTime: 0,
+    // Fails at once, also while offline: the dialog says so and offers to try again.
+    networkMode: "always",
     retry: false,
     // The admin is reading it. Starting with an outdated one is refused.
     refetchOnWindowFocus: false,
@@ -456,6 +482,9 @@ export function useLibraryCombinePreview(pair: { targetId: number; sourceId: num
 export function useCombineLibraries() {
   const queryClient = useQueryClient();
   return useMutation({
+    // Sent even offline, so it fails at once. It can't be undone, so it must not wait for a
+    // connection and start when nobody expects it.
+    networkMode: "always",
     retry: false,
     mutationFn: ({
       targetId,
@@ -473,15 +502,18 @@ export function useCombineLibraries() {
       }).then(adminJobFromV2),
     onSuccess: () => {
       toast.success(t("web.admin.libraries.toast.combineStarted"));
+    },
+    // Also after an error: when the answer got lost, combining may have started.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
       queryClient.invalidateQueries({ queryKey: adminKeys.jobs("combine_libraries") });
     },
   });
 }
 
-/** The jobs that combined libraries, newest first; read again every few seconds while one runs. */
-export function useLibraryCombineJobs() {
-  return useAdminTaskJobs("combine_libraries", 5, true);
+/** The jobs that combined libraries, newest first; read again every few seconds while `running`. */
+export function useLibraryCombineJobs(running: boolean) {
+  return useAdminTaskJobs("combine_libraries", 20, running ? "always" : false);
 }
 
 export function useCheckLibraryMount() {
@@ -697,16 +729,31 @@ export function useLibraryProviderDefaults(libraryType: string) {
   });
 }
 
+/**
+ * Saves the provider chains of the levels in `body`. The server replaces the chains of all levels
+ * at once, so the others are sent as they are now. Answers whether anything differed.
+ */
 export function useSetLibraryProviders() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: number; body: SetLibraryChainRequest }) =>
-      v2("PUT /api/v2/libraries/{id}/providers", {
-        path: { id: String(id) },
-        body: providerChainToV2(body.levels),
-      }),
-    onSuccess: (_data, variables) => {
-      toast.success(t("web.admin.libraries.toast.providerChainUpdated"));
+    mutationFn: async ({ id, body }: { id: number; body: SetLibraryChainRequest }) => {
+      const path = { id: String(id) };
+      const now = providerChainFromV2(
+        (await v2("GET /api/v2/libraries/{id}/providers", { path })).levels,
+      ).levels;
+      const changed = Object.entries(body.levels).some(
+        ([level, chain]) => !sameProviderChain(chain, now[level] ?? []),
+      );
+      if (changed) {
+        await v2("PUT /api/v2/libraries/{id}/providers", {
+          path,
+          body: providerChainToV2({ ...now, ...body.levels }),
+        });
+      }
+      return changed;
+    },
+    onSuccess: (changed, variables) => {
+      if (changed) toast.success(t("web.admin.libraries.toast.providerChainUpdated"));
       queryClient.invalidateQueries({
         queryKey: adminKeys.libraryProviders(variables.id),
       });

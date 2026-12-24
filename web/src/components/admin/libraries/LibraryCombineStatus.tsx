@@ -11,7 +11,7 @@ import { useT } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
 import { cn } from "@/lib/utils";
 
-import type { LibraryCombinePair } from "./libraryCombine";
+import { knownNames, type LibraryCombinePair } from "./libraryCombine";
 
 /** Two libraries that are being combined: how far the job is, or that it stopped. */
 export function LibraryCombineStatus({
@@ -26,7 +26,7 @@ export function LibraryCombineStatus({
   const t = useT();
   const queryClient = useQueryClient();
   const { target_library_id: targetId, source_library_id: sourceId, interrupted } = combining;
-  const jobs = useLibraryCombineJobs();
+  const jobs = useLibraryCombineJobs(!interrupted);
   const job = jobs.data?.find(
     (candidate) =>
       Number((candidate.request_payload as { library_id?: string }).library_id) === targetId,
@@ -38,8 +38,7 @@ export function LibraryCombineStatus({
     if (listIsBehind) void queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
   }, [listIsBehind, queryClient]);
 
-  const nameOf = (id: number) => libraries.find((library) => library.id === id)?.name ?? "";
-  const names = { source: nameOf(sourceId), target: nameOf(targetId) };
+  const names = knownNames(t, { targetId, sourceId }, libraries);
   const done = active ? job.progress_current : 0;
   const total = active ? job.progress_total : 0;
   const Icon = interrupted ? TriangleAlert : Combine;

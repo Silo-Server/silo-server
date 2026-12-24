@@ -84,10 +84,11 @@ function scopedRowKind(scope: unknown, page: LibraryPage | undefined): string | 
 /**
  * The library kind a row's titles come from: "page" for a row set to a media
  * scope (a default "Recently Added Movies" row), which fits its own page's
- * kind; the book format for Continue Listening, Continue Reading, and Next in
- * Series, which follows audiobook series; the movie or TV kind for a Trending
- * worldwide row set to show only movies or TV shows; undefined for a row that
- * fits any library.
+ * kind; the book format for Continue Listening and Continue Reading; books in
+ * either format for Next in Series; the books or format a Watchlist or
+ * Favorites row is set to show; the movie or TV kind for a Trending worldwide
+ * row set to show only movies or TV shows; undefined for a row that fits any
+ * library.
  */
 function rowLibraryKind(row: {
   sectionType: string;
@@ -101,13 +102,16 @@ function rowLibraryKind(row: {
     return undefined;
   }
   if (row.sectionType === "next_in_series") return "books";
-  if (row.sectionType !== "continue_watching") return undefined;
   const lower = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : "");
+  const filterType = lower(config.filter_type);
+  if (row.sectionType === "watchlist" || row.sectionType === "favorites") {
+    return filterType === "book" ? "books" : BOOK_FORMATS.find((format) => format === filterType);
+  }
+  if (row.sectionType !== "continue_watching") return undefined;
   const continueType = lower(config.continue_type);
   if (continueType === "listening") return "audiobook";
   if (continueType === "reading") return "ebook";
   if (continueType !== "") return undefined;
-  const filterType = lower(config.filter_type);
   return filterType === "audiobook" || filterType === "ebook" ? filterType : undefined;
 }
 
