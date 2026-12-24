@@ -156,7 +156,7 @@ test-db-pins: embed-stub
 
 # Run what one Go test job in CI runs: its share of the packages without a
 # database, then of the listed database tests, from the same test binaries.
-# TEST_SHARD=2/4 picks a shard. It needs the same database as test-db-pins.
+# TEST_SHARD=2/6 picks a shard. It needs the same database as test-db-pins.
 .PHONY: test-shard
 TEST_SHARD ?= all
 test-shard: embed-stub

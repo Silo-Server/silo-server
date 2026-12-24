@@ -277,9 +277,10 @@ open pull requests, so a job costs queue time as well as its own minutes. Add a
 step to an existing job before you add a job, and run a check only when its
 inputs change.
 
-- `Go test` has four shards: `internal/apiv2` with the packages that import it,
-  and the rest split three ways. Each shard compiles its packages once, runs all
-  their tests without a database, then runs the listed tests that need Postgres.
+- `Go test` has six shards: the packages that import `internal/apiv2`,
+  `internal/apiv2` itself, and the rest split four ways. Each shard compiles its
+  packages once, runs all their tests without a database, then runs the listed
+  tests that need Postgres.
 - `Go lint` reports findings on changed lines, so it analyzes only the packages
   with changed Go files. It includes `go vet`; `go test` runs a subset of vet.
 - `Go contracts` checks generated artifacts, API compatibility, migrations,
@@ -311,7 +312,7 @@ fails the job. A test that pins a statement count or query plan belongs in the
 budget list, added in the same change.
 
 Run `make test-db-pins` for both lists when you change database or query code or
-add a pin, or `make test-shard TEST_SHARD=1/4` through `TEST_SHARD=4/4` to
+add a pin, or `make test-shard TEST_SHARD=1/6` through `TEST_SHARD=6/6` to
 reproduce one CI job. Both copy a disposable, migrated database, so nothing else
 may be connected to it. To run the lists without copying, use
 `go run ./scripts/ci/dbpins -shared -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt -list scripts/ci/db-contracts`.
