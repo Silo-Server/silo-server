@@ -29,6 +29,7 @@
 ./internal/bookworks TestFileStateFollowsTheBookDB
 ./internal/bookworks TestFileStateKnowsWhichBookHadAnIDDB
 ./internal/bookworks TestFileStateRacesLinksOnTwoServersDB
+./internal/bookworks TestFileStateWriteStartsOverDB
 # Merging two items loses a book's favorites.
 ./internal/bookworks TestItemMergeKeepsStateOfUnlinkedEditionsDB
 ./internal/bookworks TestItemMergeKeepsTheBookDB

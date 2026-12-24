@@ -173,13 +173,25 @@ func TestItemMergeKeepsStateOfUnlinkedEditionsDB(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newShelf(t)
 			r := s.person()
-			from := s.add(book{kind: kindEbook, title: "Copper", author: "Ada Marsh"})
-			to := s.add(book{kind: kindEbook, title: "Copper Kettle", author: "Ada Marsh"})
-			if linked.from {
-				s.ensure(from)
+			// A pass links every edition it finds near the one it is for, so the
+			// one that stays without a book comes last.
+			add := func(title string, link bool) string {
+				id := s.add(book{kind: kindEbook, title: title, author: "Ada Marsh"})
+				if link {
+					s.ensure(id)
+				}
+				return id
 			}
-			if linked.to {
-				s.ensure(to)
+			var from, to string
+			if linked.from {
+				from = add("Copper", true)
+				to = add("Harbor", linked.to)
+			} else {
+				to = add("Harbor", true)
+				from = add("Copper", false)
+			}
+			if (s.workOf(from) != "") != linked.from || (s.workOf(to) != "") != linked.to {
+				t.Fatalf("books are %q and %q, want %+v", s.workOf(from), s.workOf(to), linked)
 			}
 			r.says(from, 4, 6)
 			r.says(to, 8, 3)

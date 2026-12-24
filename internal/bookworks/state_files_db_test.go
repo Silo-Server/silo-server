@@ -23,11 +23,13 @@ type server struct {
 
 const fileUser, fileProfile = 7, "reader"
 
-func (s *shelf) server(dir string) *server {
+func (s *shelf) server(dir string) *server { return s.serverWith(dir, s.service) }
+
+func (s *shelf) serverWith(dir string, moves userdb.BookMoves) *server {
 	s.t.Helper()
 	s.useFiles()
 	pool := userdb.NewUserDBPool(userdb.PoolConfig{DataDir: dir})
-	provider := userdb.NewSQLiteProvider(pool).WithBooks(s.service)
+	provider := userdb.NewSQLiteProvider(pool).WithBooks(moves)
 	s.t.Cleanup(func() { _ = provider.Close() })
 	store, err := provider.ForUser(context.Background(), fileUser)
 	if err != nil {
@@ -150,17 +152,20 @@ func TestFileStateFollowsTheBookDB(t *testing.T) {
 	unpaid := slices.Concat(inFile(audio, 5, 7), inFile(ebook, 9, 2), inFile(other, 1, 4))
 	v.wantStored("right after the link", unpaid)
 
-	// Started again, it stops halfway through applying the moves.
+	// Started again, it stops while it moves the lists, and then when it notes
+	// that they moved.
 	v = s.server(dir)
-	if _, err := v.file.Exec(`CREATE TRIGGER stop BEFORE UPDATE ON book_state_cursor BEGIN SELECT RAISE(ABORT, 'stopped'); END`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := v.ListFavorites(t.Context(), fileProfile, 10, 0); err == nil {
-		t.Fatal("a list was read although its moves could not be applied")
-	}
-	v.wantStored("after a failed attempt", unpaid)
-	if _, err := v.file.Exec(`DROP TRIGGER stop`); err != nil {
-		t.Fatal(err)
+	for _, step := range []string{"DELETE ON not_interested", "UPDATE ON book_state_cursor"} {
+		if _, err := v.file.Exec(`CREATE TRIGGER stop BEFORE ` + step + ` BEGIN SELECT RAISE(ABORT, 'stopped'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.ListFavorites(t.Context(), fileProfile, 10, 0); err == nil {
+			t.Fatal("a list was read although its moves could not be applied")
+		}
+		v.wantStored("after stopping at "+step, unpaid)
+		if _, err := v.file.Exec(`DROP TRIGGER stop`); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, id := range []string{audio, ebook, local} {
 		entry, err := v.GetFavorite(t.Context(), fileProfile, id)
@@ -232,6 +237,72 @@ func TestFileStateKnowsWhichBookHadAnIDDB(t *testing.T) {
 			t.Fatalf("favorites = %q, %v; want %q", got, err, want)
 		}
 	}
+}
+
+// lateMoves answers with what was true before then ran, once: the answer a
+// server acts on while another one links a book and applies the move.
+type lateMoves struct {
+	*Service
+	then func()
+}
+
+func (m *lateMoves) StateItems(ctx context.Context, ids []string) (map[string]string, int64, error) {
+	state, last, err := m.Service.StateItems(ctx, ids)
+	if then := m.then; then != nil {
+		m.then = nil
+		then()
+	}
+	return state, last, err
+}
+
+// A write is about to use an edition's ID when another server links the edition
+// and moves the file's lists. The write starts over on the book.
+func TestFileStateWriteStartsOverDB(t *testing.T) {
+	// Not in parallel: moves of other tests would make the first comparison
+	// fail, and the one in the write's own transaction would go untested.
+	skipWithoutDatabase(t)
+	s := openShelf(t)
+	dir := t.TempDir()
+	late := &lateMoves{Service: s.service}
+	v, other := s.serverWith(dir, late), s.server(dir)
+
+	// The other server is done before this one compares the cursor.
+	second := s.add(book{title: "Harbor", author: "Tom Hale"})
+	late.then = func() {
+		s.ensure(second)
+		other.must(other.ListFavorites(t.Context(), fileProfile, 10, 0))
+	}
+	v.must(nil, v.AddCollectionItem(t.Context(), "shelf", second, 3))
+	member := []string{fmt.Sprintf("member %s place 3", s.workOf(second))}
+	v.wantStored("after an insert", member)
+
+	// The other server is still writing, so this one compares the cursor, finds
+	// it unchanged, and waits for the file.
+	edition := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	v.must(v.AddToWatchlist(t.Context(), fileProfile, edition))
+	late.then = func() {
+		file, err := other.file.Conn(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		run := func(sql string, args ...any) {
+			if _, err := file.ExecContext(context.Background(), sql, args...); err != nil {
+				t.Errorf("%s: %v", sql, err)
+			}
+		}
+		run(`BEGIN IMMEDIATE`)
+		work := s.ensure(edition)
+		time.AfterFunc(100*time.Millisecond, func() {
+			defer func() { _ = file.Close() }()
+			run(`UPDATE watchlist SET media_item_id = ? WHERE media_item_id = ?`, work, edition)
+			run(`UPDATE book_state_cursor SET last_move = last_move + 1`)
+			run(`COMMIT`)
+		})
+	}
+	if removed, err := v.RemoveFromWatchlist(t.Context(), fileProfile, edition); err != nil || !removed {
+		t.Fatalf("removed = %v, %v", removed, err)
+	}
+	v.wantStored("after a removal", member)
 }
 
 // Two servers use one account's file while its books are linked. Every favorite
