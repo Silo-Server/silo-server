@@ -4,16 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
-	"net"
 	"net/http"
-	"slices"
 	"sync"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
@@ -97,28 +93,10 @@ func (h *CatalogResourceHandler) dialogueFailure(ctx context.Context, what strin
 // Retry-After when the database failure can pass by itself, else 500 with
 // message.
 func dialogueReadError(err error, message string) *APIError {
-	if passingStoreFailure(err) {
+	if pgfault.Transient(err) {
 		e := apiError(http.StatusServiceUnavailable, "dependency_unavailable", "The Watch Companion is temporarily unavailable; try again shortly.")
 		e.RetryAfter = storeRetryAfter
 		return e
 	}
 	return apiError(http.StatusInternalServerError, "internal_error", message)
-}
-
-// passingStoreFailure reports a database failure that can pass by itself:
-// Postgres unreachable, timed out, or refusing work for a passing reason. It
-// matches *net.OpError, not net.Error, which a file system errno also
-// satisfies.
-func passingStoreFailure(err error) bool {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		// The connection, rollback, resource and operator classes, and a write
-		// refused by a primary being demoted.
-		return pgErr.Code == "25006" ||
-			(len(pgErr.Code) == 5 && slices.Contains([]string{"08", "40", "53", "57"}, pgErr.Code[:2]))
-	}
-	var connectErr *pgconn.ConnectError
-	var netErr *net.OpError
-	return errors.Is(err, context.DeadlineExceeded) || pgconn.Timeout(err) ||
-		errors.As(err, &connectErr) || errors.As(err, &netErr) || errors.Is(err, io.ErrUnexpectedEOF)
 }

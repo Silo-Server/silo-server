@@ -92,6 +92,21 @@ func TestFingerprintProperty(t *testing.T) {
 		differs(t, "list of skipped sources", mustFingerprint(t, fixtureInput(), descriptors))
 	})
 
+	t.Run("a file replaced in place under the same track and time", func(t *testing.T) {
+		in := fixtureInput()
+		in.Files[1].File.FileHash = "another file"
+		differs(t, "file hash", mustFingerprint(t, in, fixtureDescriptors()))
+		replaced, err := BuildPlan(in)
+		if err != nil {
+			t.Fatalf("BuildPlan: %v", err)
+		}
+		descriptor := fixtureDescriptors()[12]
+		before, _ := fixturePlan(t).DigestFingerprint(12, descriptor)
+		if after, _ := replaced.DigestFingerprint(12, descriptor); after == before {
+			t.Fatalf("a changed file hash leaves the digest fingerprint %s", before)
+		}
+	})
+
 	t.Run("a changed cut span", func(t *testing.T) {
 		in := fixtureInput()
 		in.Files[1].File.MarkerSegments = []models.MarkerSegment{{Kind: models.MarkerSegmentPreview, StartSeconds: 1400, EndSeconds: 1500}}

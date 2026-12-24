@@ -80,9 +80,12 @@ CREATE TABLE public.dialogue_recaps (
     ),
     CHECK (status <> 'complete' OR (bullets IS NOT NULL AND fingerprint IS NOT NULL AND revision > 0))
 );
-CREATE UNIQUE INDEX dialogue_recaps_previously_key  ON public.dialogue_recaps (episode_id, language, source_key) WHERE kind = 'previously';
-CREATE UNIQUE INDEX dialogue_recaps_last_season_key ON public.dialogue_recaps (season_id, language, source_key) WHERE kind = 'last_season';
-CREATE UNIQUE INDEX dialogue_recaps_so_far_key      ON public.dialogue_recaps (media_file_id, language, source_key, point_seconds) WHERE kind = 'so_far';
+-- Each kind has its own anchor column, so an anchor that is set names the kind.
+-- The predicates say NOT NULL and not the kind because a cascade looks rows up
+-- by the anchor alone, and could not use an index limited to a kind.
+CREATE UNIQUE INDEX dialogue_recaps_previously_key  ON public.dialogue_recaps (episode_id, language, source_key) WHERE episode_id IS NOT NULL;
+CREATE UNIQUE INDEX dialogue_recaps_last_season_key ON public.dialogue_recaps (season_id, language, source_key) WHERE season_id IS NOT NULL;
+CREATE UNIQUE INDEX dialogue_recaps_so_far_key      ON public.dialogue_recaps (media_file_id, language, source_key, point_seconds) WHERE media_file_id IS NOT NULL;
 
 -- One translation per recap and app language. recap_revision is the recap's
 -- revision when translated; any later write of the recap makes it stale.

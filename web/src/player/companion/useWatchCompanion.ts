@@ -1,12 +1,29 @@
 import { useSyncExternalStore } from "react";
 import { useInfiniteQuery, useQuery, type QueryClient } from "@tanstack/react-query";
 
-import { isTransientV2Error, v2, v2RetryDelayMs, type V2Result } from "@/api/v2/request";
+import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
+import {
+  isTransientV2Error,
+  v2,
+  V2ProblemError,
+  v2RetryDelayMs,
+  type V2Result,
+} from "@/api/v2/request";
 import { watchCompanionKeys } from "@/hooks/queries/keys";
 import { getAppLocale, subscribeAppLocale } from "@/lib/appLocale";
 
 /** How often a read waits before asking again while the server builds the file's subtitles or a recap. */
 const PREPARING_POLL_MS = 3_000;
+
+/**
+ * Whether a read that waits for the server asks again. A refusal that will not pass (the title is
+ * gone, or the viewer may no longer play it) ends the wait: the answer before it stays in the
+ * cache and would otherwise be polled for good.
+ */
+function pollWhilePreparing(preparing: boolean, error: unknown): number | false {
+  const refused = error instanceof V2ProblemError && !isTransientV2Error(error);
+  return preparing && !refused ? PREPARING_POLL_MS : false;
+}
 
 /** How many more times a recap request is sent after a busy or failed answer. */
 const RECAP_RETRIES = 2;
@@ -86,7 +103,7 @@ export function useJustSaid({ contentId, fileId, at, language }: JustSaidRead, e
     retry: (failures, error) => failures < 2 && isTransientV2Error(error),
     retryDelay: (attempt, error) => v2RetryDelayMs(error, Math.min(1000 * 2 ** attempt, 30_000)),
     refetchInterval: (query) =>
-      query.state.data?.state === "preparing" ? PREPARING_POLL_MS : false,
+      pollWhilePreparing(query.state.data?.state === "preparing", query.state.error),
   });
 }
 
@@ -171,11 +188,10 @@ export function useWatchCompanionRead({
     retryDelay: (attempt, error) => v2RetryDelayMs(error, Math.min(1000 * 2 ** attempt, 30_000)),
     refetchInterval: (query) => {
       const data = query.state.data;
-      return [data?.previously, data?.last_season, data?.so_far].some(
+      const preparing = [data?.previously, data?.last_season, data?.so_far].some(
         (section) => section?.state === "preparing" || section?.translation?.state === "preparing",
-      )
-        ? PREPARING_POLL_MS
-        : false;
+      );
+      return pollWhilePreparing(preparing, query.state.error);
     },
   });
 }
@@ -231,12 +247,13 @@ export interface TitleRecapRequest {
  * starts the translation. The request reports the interface language. A busy
  * server or a lost connection is sent again, after the server's Retry-After
  * when it gave one; any other refusal (the attempt is not the viewer's, say)
- * is final and is thrown at once.
+ * is final and is thrown at once. A wait that outlives a profile switch is not sent again.
  */
 export async function requestRecap(
   request: RecapRequest | TitleRecapRequest,
 ): Promise<RecapSection> {
   const { contentId, kind } = request;
+  const asking = captureProfileRequestContext();
   const body =
     "attemptId" in request
       ? {
@@ -261,6 +278,9 @@ export async function requestRecap(
       if (attempt >= RECAP_RETRIES || !isTransientV2Error(error)) throw error;
       const delay = v2RetryDelayMs(error, 1000 * 2 ** attempt);
       await new Promise<void>((resolve) => setTimeout(resolve, delay));
+      // The wait can be half a minute. After a profile switch a retry would ask, and spend, in the
+      // name of a viewer who asked for nothing.
+      if (asking && !isCapturedProfileAuthorityActive(asking)) throw error;
     }
   }
 }

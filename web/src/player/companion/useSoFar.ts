@@ -64,18 +64,19 @@ export function useSoFar({ contentId, fileId, attemptId, point, recaps }: SoFarO
   // library went off: nothing is drawn from it and nothing is asked for it.
   const data = recaps ? read.data : undefined;
 
-  // The point the player is at now: an answer for an earlier point belongs to
-  // that pause, and starts nothing for this one.
-  const pointRef = useRef(point);
-  useEffect(() => {
-    pointRef.current = point;
-  }, [point]);
   // Points are asked for by 30-second step: one request per attempt, file and step, and a
   // refusal answers every pause in its step.
   const step =
     attemptId && fileId != null && point !== null
       ? `${attemptId}:${fileId}:${point - (point % POINT_STEP_SECONDS)}`
       : null;
+  // The step the player is at now: an answer for an earlier step belongs to that pause, and
+  // starts nothing for this one. Two pauses in one step share its request, so its answer is for
+  // both, and the read of the later pause is the one to make again.
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
   const asked = useRef(new Set<string>());
   const [refusedSteps, setRefusedSteps] = useState<ReadonlySet<string>>(new Set());
   const [acceptedSteps, setAcceptedSteps] = useState<ReadonlyMap<string, number>>(new Map());
@@ -83,13 +84,12 @@ export function useSoFar({ contentId, fileId, attemptId, point, recaps }: SoFarO
   useEffect(() => {
     if (point === null || !attemptId || !data || contentId === undefined || fileId == null) return;
     if (data.so_far?.state !== "not_started") return;
-    const at = point;
     if (step === null || asked.current.has(step)) return;
     asked.current.add(step);
-    void requestRecap({ contentId, fileId, attemptId, kind: "so_far", atSeconds: at }).then(
+    void requestRecap({ contentId, fileId, attemptId, kind: "so_far", atSeconds: point }).then(
       async () => {
         const acceptedAt = Date.now();
-        if (pointRef.current === at) await refetch();
+        if (stepRef.current === step) await refetch();
         setAcceptedSteps((current) => new Map(current).set(step, acceptedAt));
       },
       () => setRefusedSteps((current) => new Set(current).add(step)),
@@ -104,8 +104,8 @@ export function useSoFar({ contentId, fileId, attemptId, point, recaps }: SoFarO
     [attemptId, contentId, fileId, point],
   );
   const translationAnswered = useCallback(() => {
-    if (pointRef.current === point) void refetch();
-  }, [point, refetch]);
+    if (stepRef.current === step) void refetch();
+  }, [refetch, step]);
   useTranslationStart({
     section: data?.so_far,
     key: usable ? step : null,

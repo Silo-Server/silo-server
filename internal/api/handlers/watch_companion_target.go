@@ -116,7 +116,8 @@ func (h *WatchCompanionHandler) playStarts(ctx context.Context, v ItemViewer, in
 
 // playsFile is the version the web player starts for detail, as selectFileId
 // in usePlaybackSession.ts chooses it: the one the profile last played while
-// it is still listed, else the default file of the first part of the
+// it is still listed (from the beginning, the first part of a split version),
+// else the default file of the first part of the
 // recommended edition (the first playback variant that has a part), else the
 // first version.
 func playsFile(detail *catalog.WatchDetail) int {
@@ -124,20 +125,43 @@ func playsFile(detail *catalog.WatchDetail) int {
 		return slices.ContainsFunc(detail.Versions, func(v catalog.FileVersion) bool { return v.FileID == id })
 	}
 	if u := detail.UserData; u != nil && u.LastFileID != nil && listed(*u.LastFileID) {
+		if u.PositionSeconds <= 0 {
+			return firstPartOf(detail, *u.LastFileID)
+		}
 		return *u.LastFileID
 	}
 	for _, variant := range detail.PlaybackVariants {
 		if len(variant.Parts) == 0 || len(variant.Parts[0].Versions) == 0 {
 			continue
 		}
-		part := variant.Parts[0]
-		if part.DefaultFileID > 0 {
-			return part.DefaultFileID
-		}
-		return part.Versions[0].FileID
+		return partFile(variant.Parts[0])
 	}
 	if len(detail.Versions) > 0 {
 		return detail.Versions[0].FileID
 	}
 	return 0
+}
+
+// firstPartOf is the file that opens the version fileID is a later part of, as
+// the web player does when it plays from the beginning; fileID itself when it is
+// not a later part.
+func firstPartOf(detail *catalog.WatchDetail, fileID int) int {
+	holds := func(part catalog.PlaybackVariantPart) bool {
+		return slices.ContainsFunc(part.Versions, func(v catalog.FileVersion) bool { return v.FileID == fileID })
+	}
+	for _, variant := range detail.PlaybackVariants {
+		if i := slices.IndexFunc(variant.Parts, holds); i > 0 && len(variant.Parts[0].Versions) > 0 {
+			return partFile(variant.Parts[0])
+		}
+	}
+	return fileID
+}
+
+// partFile is the version of part, which has one, that plays unless the viewer
+// picks another.
+func partFile(part catalog.PlaybackVariantPart) int {
+	if part.DefaultFileID > 0 {
+		return part.DefaultFileID
+	}
+	return part.Versions[0].FileID
 }

@@ -42,16 +42,36 @@ func (s *Service) Earlier(ctx context.Context, plan RecapPlan, before *Place, wa
 	if !open || len(plan.sources) == 0 || want <= 0 {
 		return nil, nil
 	}
-	st, err := s.settle(ctx, plan)
+	left := plan.sources
+	if before != nil {
+		left = slices.DeleteFunc(slices.Clone(left), func(src Source) bool { return !before.before(src.Episode) })
+	}
+	// Settling a source can stat its sidecars, so it goes a page at a time from
+	// the newest: a season of a thousand episodes reads the few it shows.
+	var out []EarlierItem
+	for len(left) > 0 && len(out) < want {
+		start := max(len(left)-want, 0)
+		page := plan
+		page.sources, left = left[start:], left[:start]
+		items, err := s.earlierItems(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, items[:min(len(items), want-len(out))]...)
+	}
+	return out, nil
+}
+
+// earlierItems lists the episodes of page that have something to show, newest
+// first.
+func (s *Service) earlierItems(ctx context.Context, page RecapPlan) ([]EarlierItem, error) {
+	st, err := s.settle(ctx, page)
 	if err != nil {
 		return nil, err
 	}
 	var out []EarlierItem
-	for _, src := range slices.Backward(plan.sources) {
-		if before != nil && !before.before(src.Episode) {
-			continue
-		}
-		events, err := s.storedDigest(ctx, plan, st, src)
+	for _, src := range slices.Backward(page.sources) {
+		events, err := s.storedDigest(ctx, page, st, src)
 		if err != nil {
 			return nil, err
 		}
@@ -62,9 +82,7 @@ func (s *Service) Earlier(ctx context.Context, plan RecapPlan, before *Place, wa
 		if len(item.Events) > 0 {
 			item.Synopsis = ""
 		}
-		if out = append(out, item); len(out) == want {
-			break
-		}
+		out = append(out, item)
 	}
 	return out, nil
 }

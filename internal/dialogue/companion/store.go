@@ -193,14 +193,14 @@ func (k RecapKey) ref() (ref, error) {
 		}
 		r.args = []any{k.EpisodeID, k.Language, k.SourceKey}
 		r.values = []any{string(k.Kind), k.EpisodeID, nil, nil, nil, k.Language, k.SourceKey}
-		r.conflict = "(episode_id, language, source_key) WHERE kind = 'previously'"
+		r.conflict = "(episode_id, language, source_key) WHERE episode_id IS NOT NULL"
 	case KindLastSeason:
 		r.where = func(n int) string {
 			return "kind = 'last_season' AND season_id = " + ph(n) + " AND language = " + ph(n+1) + " AND source_key = " + ph(n+2)
 		}
 		r.args = []any{k.SeasonID, k.Language, k.SourceKey}
 		r.values = []any{string(k.Kind), nil, k.SeasonID, nil, nil, k.Language, k.SourceKey}
-		r.conflict = "(season_id, language, source_key) WHERE kind = 'last_season'"
+		r.conflict = "(season_id, language, source_key) WHERE season_id IS NOT NULL"
 	case KindSoFar:
 		r.where = func(n int) string {
 			return "kind = 'so_far' AND media_file_id = " + ph(n) + " AND language = " + ph(n+1) +
@@ -208,7 +208,7 @@ func (k RecapKey) ref() (ref, error) {
 		}
 		r.args = []any{k.MediaFileID, k.Language, k.SourceKey, k.PointSeconds}
 		r.values = []any{string(k.Kind), nil, nil, k.MediaFileID, k.PointSeconds, k.Language, k.SourceKey}
-		r.conflict = "(media_file_id, language, source_key, point_seconds) WHERE kind = 'so_far'"
+		r.conflict = "(media_file_id, language, source_key, point_seconds) WHERE media_file_id IS NOT NULL"
 	default:
 		return ref{}, fmt.Errorf("recap kind %q is not previously, last_season or so_far", k.Kind)
 	}

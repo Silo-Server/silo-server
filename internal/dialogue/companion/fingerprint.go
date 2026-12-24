@@ -38,10 +38,13 @@ type fingerprintEnv struct {
 var liveEnv = fingerprintEnv{prompt: promptVersion, payload: dialogue.PayloadVersion}
 
 type sourceDoc struct {
-	File     int              `json:"file"`
-	Source   *dialogue.Source `json:"source,omitempty"`
-	Cuts     [][2]int64       `json:"cuts,omitempty"`
-	Synopsis string           `json:"synopsis,omitempty"`
+	File int `json:"file"`
+	// Identity is the media file a transcript was read from. A file replaced
+	// in place can keep the modification time and track that Source names.
+	Identity *dialogue.Identity `json:"identity,omitempty"`
+	Source   *dialogue.Source   `json:"source,omitempty"`
+	Cuts     [][2]int64         `json:"cuts,omitempty"`
+	Synopsis string             `json:"synopsis,omitempty"`
 }
 
 type fingerprintDoc struct {
@@ -52,7 +55,7 @@ type fingerprintDoc struct {
 }
 
 // Fingerprint hashes what a recap of the plan is written from: each source's
-// transcript descriptor (descriptors, by file ID, for every source that is not
+// file identity and transcript descriptor (descriptors, by file ID, for every source that is not
 // SynopsisOnly), the transcript layout version, every cut span, every synopsis
 // and the prompt version. The model is not part of it, and a "So far"
 // fingerprint leaves out the point, so every point of one file shares it.
@@ -75,7 +78,8 @@ func (p RecapPlan) fingerprint(env fingerprintEnv, descriptors map[int]dialogue.
 			if !ok {
 				return "", fmt.Errorf("fingerprint: no transcript descriptor for file %d", s.File.ID)
 			}
-			sd.Source = &d
+			ident := dialogue.IdentityOf(s.File)
+			sd.Source, sd.Identity = &d, &ident
 		}
 		doc.Sources = append(doc.Sources, sd)
 	}
@@ -83,7 +87,7 @@ func (p RecapPlan) fingerprint(env fingerprintEnv, descriptors map[int]dialogue.
 }
 
 // DigestFingerprint hashes what the digest of one file of the plan is written
-// from: the file's transcript descriptor, the layout version, the file's cut
+// from: the file's identity and transcript descriptor, the layout version, the file's cut
 // spans and the prompt version.
 func (p RecapPlan) DigestFingerprint(fileID int, descriptor dialogue.Source) (string, error) {
 	src, ok := p.source(fileID)
@@ -91,7 +95,8 @@ func (p RecapPlan) DigestFingerprint(fileID int, descriptor dialogue.Source) (st
 		return "", fmt.Errorf("fingerprint: file %d is not a text source of the plan", fileID)
 	}
 	doc := fingerprintDoc{Prompt: liveEnv.prompt, Payload: liveEnv.payload, Kind: "digest"}
-	sd := sourceDoc{File: fileID, Source: &descriptor}
+	ident := dialogue.IdentityOf(src.File)
+	sd := sourceDoc{File: fileID, Identity: &ident, Source: &descriptor}
 	for _, c := range src.Cuts {
 		sd.Cuts = append(sd.Cuts, [2]int64{c.Start.Milliseconds(), c.End.Milliseconds()})
 	}

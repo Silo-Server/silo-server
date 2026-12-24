@@ -204,7 +204,7 @@ func registerWatchRecaps(reg *Registry, cursors *Cursors) {
 		"Ask for a Previously on, Last season or So far recap. Answers 200 with the recap when it is stored for the viewer's sources, else 202 while it is written; the request spends nothing when a stored recap matches.")
 	request.DefaultStatus = http.StatusAccepted
 	request.Responses = map[string]*huma.Response{
-		"200": {Description: "The recap is ready, empty, failed or off; nothing was started.",
+		"200": {Description: "The recap is ready, empty or failed; nothing was started.",
 			Content: map[string]*huma.MediaType{mediaTypeJSON: {Schema: reg.api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(WatchRecapSection{}), true, "")}}},
 	}
 	request.Errors = []int{http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable}

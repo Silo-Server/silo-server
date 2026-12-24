@@ -88,8 +88,8 @@ accept only a `RecapPlan`, so no other code can hand them an input.
   a separate group that holds bullets only when opened.
 - **One file per episode.** The file is in the playing file's library, playable by this viewer and
   not rejected. A file that also holds the current episode, a later one, a special or an episode
-  outside the window is left out. Among several versions the plan takes the playing file's edition
-  label when one exists, else the lowest file ID.
+  outside the window is left out. Among several versions the plan prefers one with text in the
+  recap language, then one with the playing file's edition label, then the lowest file ID.
 - **One language.** English when the playing file has English text, else the file's own transcript
   language. An earlier episode is read in that language or not at all.
 - **Synopsis fallback.** An episode with an eligible file but no usable text in the recap language
@@ -115,8 +115,8 @@ app language). A row is claimed under a lease; a node that dies leaves its lease
 
 - The **intent key** exists before any transcript: the kind, the anchor, the language and the source
   set key (the ordered episode and file IDs of the plan). A row is claimed under it.
-- The **fingerprint** exists once the plan's transcripts settle: each transcript's source
-  descriptor and payload version, every cut span, any synopsis text and the prompt version. A source
+- The **fingerprint** exists once the plan's transcripts settle: each transcript's file
+  identity, source descriptor and payload version, every cut span, any synopsis text and the prompt version. A source
   can change while a transcript builds, so it cannot be computed earlier. The model is recorded on
   the row and is not in the fingerprint.
 

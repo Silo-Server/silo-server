@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -471,4 +472,35 @@ func TestRecapTranslationsFollowTheirRecapDB(t *testing.T) {
 	t.Run("two_claimers_one_wins", f.twoTranslationClaimersOneWins)
 	t.Run("a_recap_rewritten_in_flight_refuses_its_translation", f.recapRewrittenInFlightRefusesItsTranslation)
 	t.Run("a_rewrite_back_does_not_bring_back_an_old_translation", f.rewriteBackDoesNotBringBackAnOldTranslation)
+}
+
+// TestRecapCascadesUseAnIndexDB: a cascade finds a deleted episode's, season's
+// or file's recaps by that column alone. Without an index it can use, removing
+// a library reads every stored recap once per deleted row.
+func TestRecapCascadesUseAnIndexDB(t *testing.T) {
+	f := newFixture(t)
+	conn, err := f.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	// An empty table is read whole whatever its indexes; this leaves the
+	// planner a scan only when no index can answer.
+	if _, err := tx.Exec(t.Context(), `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	for column, value := range map[string]string{"episode_id": "'e'", "season_id": "'s'", "media_file_id": "1"} {
+		var plan []byte
+		if err := tx.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) DELETE FROM dialogue_recaps WHERE `+column+` = `+value).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(plan), `"Seq Scan"`) {
+			t.Errorf("a cascade on %s reads the whole table: %s", column, plan)
+		}
+	}
 }

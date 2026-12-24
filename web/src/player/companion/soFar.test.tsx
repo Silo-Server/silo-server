@@ -378,6 +378,32 @@ describe("request for So far", () => {
     expect(soFarAsks(), "requests after the pause was repeated").toHaveLength(1);
   });
 
+  it("shows its events after a second pause in the same 30 seconds while it was out", async () => {
+    let written = false;
+    const reply = deferred<unknown>();
+    serve({
+      read: () =>
+        answer(
+          written ? soFar(1200, [event("Marlow left the harbor.")]) : { state: "not_started" },
+        ),
+      post: () => reply.promise,
+    });
+    const { client, update } = renderCompanion();
+    pause(update, 1, 1213);
+    await advance(2_000);
+    await waitFor(() => expect(soFarAsks()).toHaveLength(1));
+    resume(update, 1);
+    pause(update, 2, 1219);
+    await advance(2_000);
+    await waitFor(() => expect(pointsRead()).toContain("1219"));
+    await settled(client);
+
+    written = true;
+    reply.resolve({ state: "ready" });
+
+    expect(await screen.findByText("Marlow left the harbor.")).toBeInTheDocument();
+  });
+
   it("is not sent again after a refusal, and its row is left out", async () => {
     serve({
       read: () => answer({ state: "not_started" }),

@@ -510,8 +510,7 @@ attempt at `file_id`, one that has reported progress; any other answers `422` at
 `body.playback_attempt_id`, and a missing `file_id` answers `422` at `body.file_id` with code
 `required`. A request with no `playback_attempt_id` is the title page's; see "Title Page" below.
 The request answers
-`200` with the section when a recap is stored for the viewer's sources, `empty` or `off`, and
-spends nothing. Otherwise it starts one and answers `202` with `state` `preparing` and
+`200` with the section when it is `ready`, `empty` or `failed`, and spends nothing. Otherwise it starts one and answers `202` with `state` `preparing` and
 `Retry-After`; a client asks again with `getWatchCompanion`. A failed recap waits 15 minutes
 before another is written. A request counts against a per-account limit of 5 a second and 30 a
 minute, a stored match too; beyond it the answer is `429` with `Retry-After`. A server that

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setAccessToken, setProfileId } from "@/api/client";
 import { V2ProblemError } from "@/api/v2/request";
 
 import {
@@ -241,6 +242,21 @@ describe("recap request answers", () => {
     expect(mocks.v2.mock.calls, "requests sent after a busy answer").toHaveLength(2);
   });
 
+  it("is not sent again in the name of a profile the viewer switched to", async () => {
+    setAccessToken("token");
+    setProfileId("profile-asking");
+    mocks.v2.mockRejectedValue(refused(503));
+    const result = outcome();
+
+    setProfileId("profile-next");
+    await vi.advanceTimersByTimeAsync(10_000);
+    setProfileId(null);
+    setAccessToken(null);
+
+    expect(await result, "the outcome after a switch").toHaveProperty("error");
+    expect(mocks.v2.mock.calls, "requests sent after a switch").toHaveLength(1);
+  });
+
   it("does not send the request again after a refusal", async () => {
     mocks.v2.mockRejectedValue(refused(422));
     const result = outcome();
@@ -425,6 +441,27 @@ describe("recap that is being written", () => {
     await act(() => vi.advanceTimersByTimeAsync(3_000));
 
     expect(await screen.findByText("Mara found the letter.")).toBeInTheDocument();
+  });
+
+  it("is not read again once the server says the title is gone", async () => {
+    let reads = 0;
+    serve({
+      read: () => {
+        if (++reads === 1) return { ...closedRead, previously: { state: "preparing" } };
+        throw new V2ProblemError(READ, {
+          type: "https://siloserver.org/docs/api/v2/problems/not_found",
+          title: "Not found",
+          status: 404,
+          detail: "File not found",
+        } as never);
+      },
+    });
+    renderCompanion({ playStarted: false }, { staleTime: Infinity });
+    await readAnswered();
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+    expect(reads, "reads after a 404").toBe(2);
   });
 });
 

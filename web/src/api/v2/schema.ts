@@ -194722,7 +194722,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The recap is ready, empty, failed or off; nothing was started. */
+      /** @description The recap is ready, empty or failed; nothing was started. */
       200: {
         headers: {
           [name: string]: unknown;
