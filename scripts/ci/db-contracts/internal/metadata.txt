@@ -4,3 +4,6 @@
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
+# A day without an answer from a provider parks every title that still waits
+# for details, so it isn't looked up again for 90 days.
+./internal/metadata TestUnsettledRefreshClaimIsCountedOnceDB

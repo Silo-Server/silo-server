@@ -125,10 +125,10 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 		{RefreshDebtReasonCoreMetadataIncomplete, 4, 14 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 5, 30 * 24 * time.Hour},
 		// ...then core and failure debt goes terminal too (#5461).
-		{RefreshDebtReasonRefreshFailure | RefreshDebtReasonCoreMetadataIncomplete, 6, refreshDebtTerminalDelay},
+		{RefreshDebtReasonRefreshFailure | RefreshDebtReasonCoreMetadataIncomplete, 8, refreshDebtTerminalDelay},
 		// A row is parked only once every reason on it has used up its attempts.
-		{RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 5, 30 * 24 * time.Hour},
-		{RefreshDebtReasonProviderIDIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 6, 30 * 24 * time.Hour},
+		{RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 7, 30 * 24 * time.Hour},
+		{RefreshDebtReasonProviderIDIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 8, 30 * 24 * time.Hour},
 	}
 	for _, tc := range cases {
 		if got := nextRefreshDelay(tc.reasonMask, tc.attempts); got != tc.want {
@@ -138,52 +138,35 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 }
 
 // Attempts spent on missing details don't park a refresh that starts failing: it
-// keeps the last normal step once, and a view only leaves alone a row that a
-// refresh has parked.
+// keeps the last normal step once. A failing episode lookup never parks, or it
+// would miss the checks a TBA title gets after it airs.
 func TestNewFailureIsNotParkedByEarlierAttempts(t *testing.T) {
 	h := newTestHarness()
 	debts := newFakeRefreshDebtRepo()
 	h.service.refreshDebtRepo = debts
 	h.itemRepo.items["movie"] = &models.MediaItem{ContentID: "movie", Type: "movie", Status: "matched", TmdbID: "1"}
-	debts.debts["movie"] = &models.MetadataRefreshDebt{
-		TargetType: RefreshTargetItem, ContentID: "movie", Priority: 150,
-		ReasonMask: RefreshDebtReasonCoreMetadataIncomplete, AttemptCount: refreshDebtFruitlessAttempts,
-	}
-	ctx := t.Context()
-	for i, want := range []struct {
-		priority int
-		delay    time.Duration
-	}{{200, 30 * 24 * time.Hour}, {refreshDebtTerminalPriority, refreshDebtTerminalDelay}} {
-		if err := h.service.syncRefreshDebtFailure(ctx, "movie", ErrMetadataNotFound, true); err != nil {
-			t.Fatal(err)
+	for _, tc := range []struct {
+		targetType string
+		reasonMask int64
+		wantDays   []int // the wait after each failure in a row
+	}{
+		{RefreshTargetItem, RefreshDebtReasonCoreMetadataIncomplete, []int{30, 90}},
+		{RefreshTargetEpisode, RefreshDebtReasonEpisodeIncomplete, []int{30, 30}},
+	} {
+		key := fakeRefreshDebtKey(tc.targetType, "movie")
+		debts.debts[key] = &models.MetadataRefreshDebt{
+			TargetType: tc.targetType, ContentID: "movie", Priority: refreshDebtTerminalPriority,
+			ReasonMask: tc.reasonMask, AttemptCount: refreshDebtFruitlessAttempts,
 		}
-		debt := *debts.debts["movie"]
-		if delay := time.Until(debt.NextRefreshAt).Round(time.Hour); debt.Priority != want.priority || delay != want.delay {
-			t.Errorf("failure %d: priority %d in %s, want %d in %s", i+1, debt.Priority, delay, want.priority, want.delay)
+		for i, want := range tc.wantDays {
+			if err := h.service.syncRefreshDebtTargetFailure(t.Context(), tc.targetType, "movie", ErrMetadataNotFound, false); err != nil {
+				t.Fatal(err)
+			}
+			debt := debts.debts[key]
+			if days := int(time.Until(debt.NextRefreshAt).Round(time.Hour).Hours() / 24); days != want || (debt.Priority == refreshDebtTerminalPriority) != (want == 90) {
+				t.Errorf("%s failure %d: priority %d in %d days, want %d days", tc.targetType, i+1, debt.Priority, days, want)
+			}
 		}
-		// Attempted just now, so a view may raise its priority but not start it.
-		now := time.Now()
-		debts.debts["movie"].LastAttemptAt = &now
-		if err := h.service.RequestStaleMetadataRefresh(ctx, RefreshTargetItem, "movie"); err != nil {
-			t.Fatal(err)
-		}
-		if parked, raised := want.priority == refreshDebtTerminalPriority, debts.debts["movie"].Priority == 300; parked == raised {
-			t.Errorf("failure %d: a view raised the row = %t, parked = %t", i+1, raised, parked)
-		}
-		debts.debts["movie"].ReasonMask = debt.ReasonMask
-	}
-
-	// The same holds for an episode whose title lookups used up its attempts.
-	key := fakeRefreshDebtKey(RefreshTargetEpisode, "episode")
-	debts.debts[key] = &models.MetadataRefreshDebt{
-		TargetType: RefreshTargetEpisode, ContentID: "episode", Priority: refreshDebtTerminalPriority,
-		ReasonMask: RefreshDebtReasonEpisodeIncomplete, AttemptCount: refreshDebtFruitlessAttempts,
-	}
-	if err := h.service.syncRefreshDebtTargetFailure(ctx, RefreshTargetEpisode, "episode", ErrMetadataNotFound, false); err != nil {
-		t.Fatal(err)
-	}
-	if delay := time.Until(debts.debts[key].NextRefreshAt).Round(time.Hour); delay != 30*24*time.Hour {
-		t.Errorf("episode failure: next refresh in %s, want 30 days", delay)
 	}
 }
 

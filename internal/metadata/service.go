@@ -2911,17 +2911,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	if result != nil && strings.TrimSpace(result.ContentID) != "" {
 		syncCtx := ctx
 		// A claimed item merged into another one hands its counted attempt to
-		// the item it became, whose own count starts over below.
+		// the item it became. The merge keeps the higher attempt count of the
+		// two rows, so a merge into a row already at or past the terminal count
+		// can repeat the notice or miss it; it changes no scheduling.
 		if result.ContentID != req.ContentID && refreshAttemptCounted(ctx, RefreshTargetItem, req.ContentID) {
 			syncCtx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
-		}
-		// Tries spent on the title this item was matched to before say nothing
-		// about the one it is now, so they must not park it.
-		if s.refreshDebtRepo != nil && (req.identityCorrection || (req.ContentID != "" && result.ContentID != req.ContentID)) {
-			if resetErr := s.refreshDebtRepo.ResetItemAttempts(ctx, result.ContentID); resetErr != nil {
-				slog.WarnContext(ctx, "metadata: failed to restart refresh attempts after a new match", "component", "metadata",
-					"content_id", result.ContentID, "error", resetErr)
-			}
 		}
 		if syncErr := s.syncRefreshDebtForItem(syncCtx, result.ContentID); syncErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
@@ -3772,6 +3766,14 @@ func (s *MetadataService) mergeAndPersist(
 	// Identify of a book, the admin naming the book, counts as one too; the
 	// answers it fetches supply the claims again.
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
+	// Refresh attempts spent on the previous match must not park the new one.
+	// They go before the new identity is stored, because a retry afterwards is
+	// no correction.
+	if req.identityCorrection && s.refreshDebtRepo != nil {
+		if err := s.refreshDebtRepo.ResetItemAttempts(ctx, contentID); err != nil {
+			return nil, err
+		}
+	}
 	// A correction empties what it keeps outside the item row. The credits go
 	// before the new identity is stored: afterwards a retry is no correction,
 	// and nothing would clear them. Credits the new match does list replace the
@@ -4645,12 +4647,11 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 // queue and starts a detached refresh when the target is due. Provider work is
 // never done inline on the caller's request path.
 //
-// Detail views call this for incomplete items. A target whose debt is parked
-// after its terminal attempts stays parked: a view adds no evidence that
-// another provider fetch would help. Its terminal re-check, an operator
-// refresh, a rescan, or a trailer request still refreshes it. The stored
-// priority shows whether a refresh has parked the row, so one that is past
-// those attempts but not parked yet is still queued.
+// Detail views call this for incomplete episodes. A target whose episode debt
+// is parked, which its priority shows, stays parked: a view adds no evidence
+// that another provider fetch would help. Its terminal re-check, an operator
+// refresh, a rescan, or a trailer request still refreshes it. A row parked for
+// other reasons is queued, because the episodes are new to it.
 func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targetType, contentID string) error {
 	if s == nil || s.refreshDebtRepo == nil {
 		return nil
@@ -4665,7 +4666,7 @@ func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targe
 		return err
 	}
 	if debt != nil && (debt.MatchFolderID != 0 ||
-		(debt.Priority <= refreshDebtTerminalPriority && isParkedRefreshDebt(debt.ReasonMask, debt.AttemptCount))) {
+		(debt.Priority <= refreshDebtTerminalPriority && hasRefreshDebtReason(debt.ReasonMask, RefreshDebtReasonEpisodeIncomplete))) {
 		return nil
 	}
 	return s.queueStaleMetadataRefresh(ctx, targetType, contentID)
@@ -5328,13 +5329,12 @@ func (s *MetadataService) syncRefreshDebtForItem(ctx context.Context, contentID 
 	}
 	logRefreshDebtTerminal(RefreshTargetItem, contentID, reasonMask, attemptCount,
 		refreshAttemptCounted(ctx, RefreshTargetItem, contentID))
-	scheduleAttempts := refreshDebtScheduleAttempts(existingReasonMask, reasonMask, attemptCount)
 	return s.refreshDebtRepo.MarkSuccess(
 		ctx,
 		contentID,
-		effectiveRefreshDebtPriority(reasonMask, scheduleAttempts),
+		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForEpisodeDebt(reasonMask, scheduleAttempts, now, actionable...),
+		nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now, actionable...),
 	)
 }
 
@@ -5502,7 +5502,7 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 	}
 
 	reasonMask := RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonRefreshFailure
-	existingReasonMask, attemptCount, err := s.currentRefreshDebtTargetState(ctx, targetType, contentID)
+	attemptCount, err := s.currentRefreshDebtTargetAttemptCount(ctx, targetType, contentID)
 	if err != nil {
 		return err
 	}
@@ -5512,7 +5512,10 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 	now := time.Now().UTC()
 	logRefreshDebtTerminal(targetType, contentID, reasonMask, attemptCount,
 		incrementAttempt || refreshAttemptCounted(ctx, targetType, contentID))
-	scheduleAttempts := refreshDebtScheduleAttempts(existingReasonMask, reasonMask, attemptCount)
+	// A failed lookup never parks a season or episode: that would skip the
+	// checks a TBA/TBD title gets after it airs. An incomplete one is parked
+	// when its next refresh succeeds.
+	scheduleAttempts := min(attemptCount, refreshDebtFruitlessAttempts-1)
 	return s.refreshDebtRepo.MarkTargetFailure(
 		ctx,
 		targetType,
@@ -9141,7 +9144,7 @@ func (s *MetadataService) newestUnstoredFileAirDate(ctx context.Context, seriesI
 //
 // Terminal debt restarts with no attempts for a file that aired on or after the
 // day of its last attempt, which may not have seen that episode yet, whether
-// the row parks the episode reason or used up its attempts on another reason.
+// the row parks the episode reason or has as many attempts on another reason.
 // The new episode then gets the whole backoff, as a new scanner_fallback
 // episode gets a debt row of its own, and one file the provider never lists
 // does not hold back every later episode of a daily series. The restart keeps

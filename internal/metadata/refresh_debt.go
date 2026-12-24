@@ -83,10 +83,10 @@ const (
 	// still find the item.
 	refreshDebtEpisodeTerminalAttempts = 3
 	// refreshDebtFruitlessAttempts is the attempt after which core-metadata and
-	// refresh-failure debt is parked too. It follows the last step of the normal
-	// backoff, about two months of trying, because ratings and artwork for a new
-	// title often arrive weeks after its release.
-	refreshDebtFruitlessAttempts = 6
+	// refresh-failure debt is parked too. That is about four months of trying,
+	// because ratings and artwork for a new title often arrive weeks after its
+	// release.
+	refreshDebtFruitlessAttempts = 8
 	// refreshDebtTerminalPriority sorts terminal debt below the default band (100) so it
 	// never front-runs legitimately-due content.
 	refreshDebtTerminalPriority = 50
@@ -120,12 +120,11 @@ func isParkedRefreshDebt(reasonMask int64, attemptCount int) bool {
 }
 
 // refreshDebtScheduleAttempts is the attempt count that sets a row's schedule. The row
-// counts attempts for all its reasons together, so core-metadata or refresh-failure debt
-// that was not on the row before would be parked without a retry of its own. It gets the
-// last normal step instead, and is parked if the attempt after that fails too.
+// counts attempts for all its reasons together, so a refresh that only starts failing
+// after they are used up would be parked without a retry of its own. It gets the last
+// normal step instead, and is parked if the attempt after that fails too.
 func refreshDebtScheduleAttempts(existingMask, reasonMask int64, attemptCount int) int {
-	added := reasonMask &^ existingMask & (RefreshDebtReasonCoreMetadataIncomplete | RefreshDebtReasonRefreshFailure)
-	if added != 0 {
+	if hasRefreshDebtReason(reasonMask&^existingMask, RefreshDebtReasonRefreshFailure) {
 		return min(attemptCount, refreshDebtFruitlessAttempts-1)
 	}
 	return attemptCount

@@ -289,6 +289,10 @@ func (r *RefreshDebtRepository) RequestDueMany(
 	return nil
 }
 
+// ClaimDue claims the due rows with the highest priority and counts an attempt
+// on each. Settling a claim clears claimed_at, so a row that still has one was
+// never settled (its refresh timed out, or the server stopped). That attempt is
+// already counted, and an outage must not use up a row's attempts this way.
 func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*models.MetadataRefreshDebt, error) {
 	if err := r.requireConfigured(); err != nil {
 		return nil, err
@@ -313,7 +317,7 @@ func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*mod
 		SET claimed_at = NOW(),
 			lease_expires_at = NOW() + $2::interval,
 			last_attempt_at = NOW(),
-			attempt_count = d.attempt_count + 1,
+			attempt_count = d.attempt_count + CASE WHEN d.claimed_at IS NULL THEN 1 ELSE 0 END,
 			updated_at = NOW()
 		FROM due
 		WHERE d.target_type = due.target_type
@@ -448,8 +452,8 @@ func (r *RefreshDebtRepository) RestartTerminalEpisodeDebt(
 	return nil
 }
 
-// ResetItemAttempts starts an item's attempt count over. The caller syncs the
-// row next, which sets its schedule from the new count.
+// ResetItemAttempts starts an item's attempt count over. The debt sync that
+// follows the write sets the row's schedule from the new count.
 func (r *RefreshDebtRepository) ResetItemAttempts(ctx context.Context, contentID string) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
