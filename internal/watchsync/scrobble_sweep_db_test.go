@@ -352,12 +352,10 @@ func TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB(t *testing.T) {
 	}
 }
 
-// A provider that keys by title would end its current session, or go back to
-// an old position, on the stop of an earlier play. That stop waits for the
-// other play and then carries the position the provider got last. It is still
-// sent, for a provider that keys by session. The viewer may have gone back to
-// a play that started first, and a failed attempt must not store the borrowed
-// position: a Watch Party play belongs to one provider account.
+// A provider that keys by title would end its current session on the stop of
+// another play. That stop waits for the live play, even one that started first
+// and was resumed, and is then sent for a provider that keys by session. It
+// reports its own play: the other position may belong to another account.
 func TestScrobbleSweepWaitsForAnotherPlayDB(t *testing.T) {
 	for _, resumed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("resumed=%v", resumed), func(t *testing.T) {
@@ -369,38 +367,24 @@ func TestScrobbleSweepWaitsForAnotherPlayDB(t *testing.T) {
 				f.exec(t, `UPDATE watch_provider_scrobble_sessions SET started_at=started_at-interval '1 day' WHERE playback_session_id=$1`, other)
 			}
 			var sent []ScrobbleEvent
-			failure := errors.New("provider is down")
 			service := NewService(f.repo, registryWith(t, f.mirror(func(event ScrobbleEvent) error {
 				sent = append(sent, event)
-				return failure
+				return nil
 			})))
-			sweep := func() {
-				t.Helper()
-				if err := service.SweepOpenScrobbles(ctx); err != nil {
-					t.Fatal(err)
-				}
+			if err := service.SweepOpenScrobbles(ctx); err != nil {
+				t.Fatal(err)
 			}
-			sweep()
 			if len(sent) != 0 {
 				t.Fatalf("sent %+v while another play of the title was live", sent)
 			}
 			f.exec(t, `UPDATE playback_session_lifecycle SET state='stopped',end_reason='stopped',updated_at=now()-interval '10 minutes'
 				WHERE session_id=$1::uuid`, other)
-			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET last_action='stop',stop_sent_at=updated_at,last_progress=4000,duration_seconds=9000,
-				party_provider_account_id='account' WHERE playback_session_id=$1`, other)
-			sweep()
-			f.exec(t, `UPDATE watch_provider_connections SET provider_account_id='replacement' WHERE id=$1`, f.conn.ID)
-			failure = nil
-			sweep()
-			var positions, durations []float64
-			for _, event := range sent {
-				if event.PlaybackSessionID != swept {
-					t.Fatalf("sent %+v, want only %s", event, swept)
-				}
-				positions, durations = append(positions, event.PositionSeconds), append(durations, event.DurationSeconds)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET last_action='stop',stop_sent_at=updated_at,last_progress=4000 WHERE playback_session_id=$1`, other)
+			if err := service.SweepOpenScrobbles(ctx); err != nil {
+				t.Fatal(err)
 			}
-			if !slices.Equal(positions, []float64{4000, 1000}) || !slices.Equal(durations, []float64{9000, 7200}) {
-				t.Fatalf("sent positions %v of %v, want the other play's to its own account and then the play's own", positions, durations)
+			if len(sent) != 1 || sent[0].PlaybackSessionID != swept || sent[0].PositionSeconds != 1000 {
+				t.Fatalf("sent %+v, want one stop of %s at its own position", sent, swept)
 			}
 		})
 	}
@@ -421,11 +405,23 @@ func TestScrobbleSweepRunsOnOneServerDB(t *testing.T) {
 	sent := 0
 	first := NewService(f.repo, registryWith(t, f.mirror(func(ScrobbleEvent) error {
 		sent++
-		waiting, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		waiting, cancel := context.WithCancel(ctx)
 		defer cancel()
-		if err := second.SweepOpenScrobbles(waiting); !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("a second server did not wait while the first was sending: %v", err)
+		result := make(chan error, 1)
+		go func() { result <- second.SweepOpenScrobbles(waiting) }()
+		for blocked := false; !blocked; {
+			if err := f.repo.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory' AND classid=$1 AND NOT granted
+				AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))`, scrobbleSweepLockClass).Scan(&blocked); err != nil {
+				t.Error(err)
+				break
+			}
+			if len(result) > 0 {
+				t.Error("a second server swept while the first was sending")
+				break
+			}
 		}
+		cancel()
+		<-result
 		return nil
 	})))
 	if err := first.SweepOpenScrobbles(ctx); err != nil {

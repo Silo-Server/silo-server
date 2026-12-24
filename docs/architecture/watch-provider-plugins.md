@@ -351,17 +351,16 @@ client's staged stop that was dropped after its hour. The event's
 `occurred_at` is when the play ended. The sweep stores that time as the
 session's `updated_at` before it sends, because the lifecycle row is pruned
 after a day, and a failed attempt does not change it. Only a Watch Party stop
-differs: the party recovery worker retries it, dated to the retry. When another
-play of the title is live on the connection, the stop waits until that play has
-ended, then carries the position the connection was last sent: a provider that keys
-by title would otherwise end its current session or go back to the old position. A
-finished play is still sent as finished.
+differs: the party recovery worker retries it, dated to the retry. While another
+play of the title is live on the connection, the stop waits: a provider that keys by
+title would otherwise end its current session. A provider that has a newer position
+for the title should keep it when a stop's `occurred_at` is older.
 
-The sweep never reads the profile's saved position, which can come from a play with
-scrobbling off. Simkl and MDBList get nothing for a play cut off after its start, and
-any other provider gets its stop at the last position it was sent. A native play that
-a restart cuts off normally needs neither: Silo reports its real position when it
-ends the play.
+The sweep reports a play at the last position the provider was sent for it. It never
+reads the profile's saved position, which can come from a play with scrobbling off.
+Simkl and MDBList therefore get nothing for a play cut off after its start. A native
+play that a restart cuts off normally needs neither: Silo reports its real position
+when it ends the play.
 
 A viewing that moves to another screen keeps one scrobble session, under the ID of
 the first screen's play. It has ended when the plays on all its screens have.

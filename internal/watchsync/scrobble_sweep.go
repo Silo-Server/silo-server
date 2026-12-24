@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -51,13 +49,9 @@ type scrobbleSweepStore interface {
 	// sent to conn. A play of the title that began or resumed since the
 	// listing rules it out: the event would report the wrong position.
 	canSweepScrobble(ctx context.Context, session ScrobbleSession, conn Connection) (bool, error)
-	// latestReport returns session at the position and duration its connection
-	// was last told of for the title, which can be another play's.
-	latestReport(ctx context.Context, session ScrobbleSession) (ScrobbleSession, error)
 	// recordSweptScrobble stores the outcome of sending session as action. It
 	// leaves updated_at, the play's end, alone, so a later attempt still dates
-	// the event to the play, and the play's own position, because the event may
-	// have carried another play's.
+	// the event to the play.
 	recordSweptScrobble(ctx context.Context, session ScrobbleSession, action, lastError string, stopSentAt *time.Time) error
 	// dateConfirmedScrobble puts the play's end back as session's updated_at
 	// after a confirmed delivery used it as its lease.
@@ -227,31 +221,6 @@ func (r *PostgresRepository) canSweepScrobble(ctx context.Context, session Scrob
 	return r.canDispatchScrobble(ctx, session.PlaybackSessionID, conn)
 }
 
-func (r *PostgresRepository) latestReport(ctx context.Context, session ScrobbleSession) (ScrobbleSession, error) {
-	latest := session
-	var completed bool
-	// A Watch Party play belongs to the account it started with, which never
-	// heard of it when its start was abandoned.
-	err := r.pool.QueryRow(ctx, `
-		SELECT n.last_progress, n.duration_seconds, n.completed
-		FROM watch_provider_scrobble_sessions n JOIN watch_provider_connections c ON c.id = n.connection_id
-		WHERE n.connection_id = $1::uuid AND n.media_item_id = $2
-			AND (n.party_provider_account_id IS NULL OR n.party_provider_account_id = c.provider_account_id)
-			AND n.last_action NOT IN ('party_start_pending', 'party_stop_abandoned')
-		ORDER BY n.updated_at DESC LIMIT 1
-	`, session.ConnectionID, session.MediaItemID).Scan(&latest.LastProgress, &latest.DurationSeconds, &completed)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return session, nil
-	}
-	if err != nil {
-		return session, fmt.Errorf("read the latest report of a title: %w", err)
-	}
-	if completed {
-		latest.LastProgress = 0 // a finished title leaves nothing to resume
-	}
-	return latest, nil
-}
-
 func (r *PostgresRepository) recordSweptScrobble(ctx context.Context, session ScrobbleSession, action, lastError string, stopSentAt *time.Time) error {
 	if _, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_scrobble_sessions
@@ -357,13 +326,21 @@ func (s *Service) sweepScrobble(ctx context.Context, session ScrobbleSession, ti
 		return nil
 	}
 	mirror := stopsEndedSessions(provider)
-	action, session, err := s.sweptScrobble(ctx, session, mirror)
-	if err != nil || action == "" {
-		return err
+	action := sweptAction(session, mirror)
+	if action == "" {
+		return nil
+	}
+	// Earlier sessions and a token refresh take time: the viewer may have opted
+	// out, reconnected or started the title again, or a late stop arrived.
+	current := func(conn Connection) (bool, error) {
+		if !mirror && s.tooLate(session, conn) {
+			return false, nil
+		}
+		return s.repo.canSweepScrobble(ctx, session, conn)
 	}
 	event := scrobbleWithTitles(scrobbleEventFromSession(session, conn, session.EndedAt), titles)
 	if session.PartyProviderAccountID != nil && action == scrobbleActionStop {
-		if current, err := s.repo.canSweepScrobble(ctx, session, conn); err != nil || !current {
+		if ok, err := current(conn); err != nil || !ok {
 			return err
 		}
 		// Share the party stop lease with terminal playback and recovery.
@@ -375,21 +352,20 @@ func (s *Service) sweepScrobble(ctx context.Context, session ScrobbleSession, ti
 		return errors.Join(err, s.repo.dateConfirmedScrobble(ctx, session))
 	}
 	cfg, err := s.serverConfig(ctx, conn.Provider)
+	refreshed := conn
 	if err == nil {
-		conn, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
+		refreshed, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
 	}
 	if err != nil {
 		return s.repo.recordSweptScrobble(ctx, session, action, err.Error(), nil)
 	}
-	// Earlier sessions and the refresh took time: the viewer may have opted
-	// out, reconnected or started the title again, or a late stop arrived.
-	if !mirror && s.tooLate(session, conn) {
+	if refreshed.ProviderAccountID != conn.ProviderAccountID {
 		return nil
 	}
-	if current, err := s.repo.canSweepScrobble(ctx, session, conn); err != nil || !current {
+	if ok, err := current(refreshed); err != nil || !ok {
 		return err
 	}
-	return s.sendSweptScrobble(ctx, scrobbler, cfg, conn, session, event, action)
+	return s.sendSweptScrobble(ctx, scrobbler, cfg, refreshed, session, event, action)
 }
 
 func (s *Service) sendSweptScrobble(ctx context.Context, scrobbler Scrobbler, cfg ServerConfig, conn Connection, session ScrobbleSession, event ScrobbleEvent, action string) error {
@@ -414,29 +390,25 @@ func (s *Service) sendSweptScrobble(ctx context.Context, scrobbler Scrobbler, cf
 	return nil
 }
 
-// sweptScrobble decides what to send for an ended session: the action, "" for
-// nothing, and the session at the position to report. mirror is whether its
-// provider must hear a stop for every session. As at an ordinary end, any other
-// provider gets a pause, because a stop could mark the title watched.
+// sweptAction decides what to send for an ended session, "" for nothing. mirror
+// is whether its provider must hear a stop for every session. As at an ordinary
+// end, any other provider gets a pause, because a stop could mark the title
+// watched.
 //
-// It never looks at the profile's saved position, which can be that of a play
-// the viewer kept from the provider by turning scrobbling off.
-func (s *Service) sweptScrobble(ctx context.Context, session ScrobbleSession, mirror bool) (action string, reported ScrobbleSession, err error) {
-	action = scrobbleActionStop
-	if !mirror && session.LastAction != scrobbleActionStop {
-		// It has either the pause already, or only the start of a play whose
-		// last position it was never told.
-		if session.LastAction != scrobbleActionPause || session.LastError == "" {
-			return "", session, nil
-		}
-		action = scrobbleActionPause
+// The event carries the position the provider was last sent for that play. The
+// profile's saved position would be fresher for a play that was cut off, but it
+// can come from a play the viewer kept from the provider.
+func sweptAction(session ScrobbleSession, mirror bool) string {
+	switch {
+	case mirror || session.LastAction == scrobbleActionStop:
+		return scrobbleActionStop
+	case session.LastAction == scrobbleActionPause && session.LastError != "":
+		return scrobbleActionPause
+	default:
+		// It has the pause already, or only the start of a play whose last
+		// position it was never told.
+		return ""
 	}
-	if session.Superseded && !session.Completed {
-		// The viewer has moved on from the position of the play itself. A
-		// finished play is sent as played to the end.
-		session, err = s.repo.latestReport(ctx, session)
-	}
-	return action, session, err
 }
 
 // tooLate reports whether session ended too long ago to tell a provider that
