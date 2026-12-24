@@ -11065,7 +11065,7 @@
             "type": "integer"
           },
           "signed_out": {
-            "description": "No live session on the account names this device, so it cannot confirm a revoke until someone signs in on it again",
+            "description": "No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again",
             "type": "boolean"
           },
           "stale": {
@@ -12033,6 +12033,10 @@
             "description": "Device copies can be revoked",
             "type": "boolean"
           },
+          "signed_out_devices": {
+            "description": "Device copies carry and filter on signed_out, and a revoke of a signed-out device accepts remove",
+            "type": "boolean"
+          },
           "state": {
             "description": "Support and configuration state, not health",
             "enum": [
@@ -12049,6 +12053,7 @@
           "realtime_channel",
           "devices",
           "revocation",
+          "signed_out_devices",
           "client_ip",
           "change_events",
           "revision",
@@ -102519,6 +102524,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {

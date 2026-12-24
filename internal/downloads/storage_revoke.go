@@ -196,20 +196,23 @@ func (r *Repository) PruneRevokedOlderThan(ctx context.Context, cutoff time.Time
 	return tag.RowsAffected(), nil
 }
 
-// RemoveSignedOutDevices deletes the downloads of devices that are signed out
-// and were last seen before cutoff, and returns them. The files on such a
-// device are untouched; the rows only held prepared files and counted against
-// the account's limits.
-func (r *Repository) RemoveSignedOutDevices(ctx context.Context, cutoff time.Time) ([]*Download, error) {
-	rows, err := r.pool.Query(ctx, `DELETE FROM downloads WHERE id IN (
-			SELECT d.id FROM downloads d
-			LEFT JOIN user_devices u ON u.user_id = d.user_id AND u.profile_id = d.profile_id AND u.device_id = d.device_id
-			WHERE d.device_id IS NOT NULL AND d.updated_at < $1 AND COALESCE(u.last_seen_at, d.updated_at) < $1
-			  AND `+fmt.Sprintf(signedOutDeviceSQL, "d")+`
-		)
+// RemoveUnfinishedOnSignedOutDevices deletes the unfinished downloads of
+// devices that are signed out and were last seen before cutoff, and returns
+// them: they hold prepared files and download slots nobody is waiting for.
+// Finished and revoked rows stay. They hold neither, and a device that signs in
+// again needs them: without the finished ones a series monitor registers the
+// same episodes again, and without the revoked ones the device keeps copies an
+// administrator took back.
+func (r *Repository) RemoveUnfinishedOnSignedOutDevices(ctx context.Context, cutoff time.Time) ([]*Download, error) {
+	rows, err := r.pool.Query(ctx, `DELETE FROM downloads d
+		WHERE d.device_id IS NOT NULL AND `+inFlightLinkPredicate+` AND d.updated_at < $1
+		  AND NOT EXISTS (SELECT 1 FROM user_devices u
+		                  WHERE u.user_id = d.user_id AND u.profile_id = d.profile_id AND u.device_id = d.device_id
+		                    AND u.last_seen_at >= $1)
+		  AND `+fmt.Sprintf(signedOutDeviceSQL, "d")+`
 		RETURNING `+downloadColumns, cutoff)
 	if err != nil {
-		return nil, fmt.Errorf("removing downloads of signed-out devices: %w", err)
+		return nil, fmt.Errorf("removing unfinished downloads of signed-out devices: %w", err)
 	}
 	defer rows.Close()
 	return scanDownloads(rows)

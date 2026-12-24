@@ -48,8 +48,8 @@ const (
 	// confirm the local copy is gone before it is pruned anyway.
 	revokedDownloadRetention = 90 * 24 * time.Hour
 	// staleDeviceAge is when a device that still has downloads waiting is
-	// flagged to an administrator as not seen recently, and when the downloads
-	// of a device that is also signed out are removed.
+	// flagged to an administrator as not seen recently, and when the unfinished
+	// downloads of a device that is also signed out are removed.
 	staleDeviceAge = 14 * 24 * time.Hour
 )
 

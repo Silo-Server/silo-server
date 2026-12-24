@@ -1522,8 +1522,8 @@ func (m *ArtifactManager) cleanupRemoteOrphans(ctx context.Context) {
 // sweepStale is the age-based hygiene pass: cold terminally-failed artifacts
 // (with their leftover .part files), expired rows no download references any
 // more, expired ephemeral download rows, revoked rows their device never
-// confirmed, and old clean-up history. Best-effort; every step logs and
-// continues.
+// confirmed, unfinished rows of signed-out devices, and old clean-up history.
+// Best-effort; every step logs and continues.
 func (m *ArtifactManager) sweepStale(ctx context.Context) {
 	if !m.maintenanceDue(&m.lastStaleSweep) {
 		return
@@ -1558,11 +1558,11 @@ func (m *ArtifactManager) sweepStale(ctx context.Context) {
 		} else if n > 0 {
 			slog.InfoContext(ctx, "pruned revoked downloads their devices never confirmed", "component", "downloads", "rows", n)
 		}
-		if removed, err := m.downloads.RemoveSignedOutDevices(ctx, now.Add(-staleDeviceAge)); err != nil {
+		if removed, err := m.downloads.RemoveUnfinishedOnSignedOutDevices(ctx, now.Add(-staleDeviceAge)); err != nil {
 			slog.WarnContext(ctx, "signed-out device sweep failed", "component", "downloads", "error", err)
 		} else if len(removed) > 0 {
 			m.stopAbandonedPreparations(ctx, removed...)
-			slog.InfoContext(ctx, "removed downloads of signed-out devices", "component", "downloads", "rows", len(removed))
+			slog.InfoContext(ctx, "removed unfinished downloads of signed-out devices", "component", "downloads", "rows", len(removed))
 		}
 	}
 }

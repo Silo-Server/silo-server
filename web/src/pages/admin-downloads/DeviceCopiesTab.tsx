@@ -523,7 +523,6 @@ function RevokeDialog({
           toast.success(
             removing
               ? t("web.admin.downloads.deviceCopies.removeDialog.removed", {
-                  ...countValues(result.removed),
                   device: shown.device.device_name || shown.device.device_id,
                 })
               : result.revoked > 0

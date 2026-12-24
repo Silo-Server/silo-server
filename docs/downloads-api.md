@@ -67,9 +67,9 @@ follows its series.
 Ephemeral rows are one-shot convenience records: the server prunes them
 automatically about 7 days after their last update. Managed device entries are
 not auto-pruned, with two exceptions: a `revoked` entry whose device has not
-confirmed the deletion within 90 days of the revocation (§9.3), and every entry of a
-device that is signed out and has not been seen for 14 days. An administrator can
-remove a signed-out device's entries sooner.
+confirmed the deletion within 90 days of the revocation (§9.3), and the unfinished
+entries of a device that is signed out and has not been seen for 14 days. An
+administrator can remove all of a signed-out device's entries at once.
 
 ### Quality vs delivery format
 

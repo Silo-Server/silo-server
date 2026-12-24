@@ -42363,7 +42363,7 @@
   "web.admin.downloads.deviceCopies.removeDialog.description": [
     {
       "type": 0,
-      "value": "⟦Ţĥîš đéṽîçé îš šîĝñéđ öûţ, šö îţ çåñ'ţ çöñƒîŕɱ ţĥåţ îţš đöŵñļöåđš ŵéŕé đéļéţéđ. Šîļö ŕéɱöṽéš ţĥéɱ ƒŕöɱ ţĥé šéŕṽéŕ'š ļîšţ ñöŵ. Ƒîļéš åļŕéåđý öñ ţĥé đéṽîçé šţåý ţĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥîš đéṽîçé îš šîĝñéđ öûţ, šö Šîļö çåñ'ţ đéļéţé ţĥé ƒîļéš öñ îţ. Ŕéɱöṽîñĝ îţ đéļéţéš öñļý ţĥé šéŕṽéŕ'š ŕéçöŕđš öƒ îţš đöŵñļöåđš. Ƒîļéš åļŕéåđý öñ ţĥé đéṽîçé šţåý ţĥéŕé, éṽéñ åƒţéŕ šöɱéöñé šîĝñš îñ åĝåîñ. Ţĥåţ îñçļûđéš đöŵñļöåđš ýöû ŕéṽöķéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.downloads.deviceCopies.removeDialog.failed": [
@@ -42374,60 +42374,16 @@
   ],
   "web.admin.downloads.deviceCopies.removeDialog.removed": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦Ŕéɱöṽéđ "
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": " đöŵñļöåđ öƒ "
-            },
-            {
-              "type": 1,
-              "value": "device"
-            },
-            {
-              "type": 0,
-              "value": "~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦Ŕéɱöṽéđ "
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": " đöŵñļöåđš öƒ "
-            },
-            {
-              "type": 1,
-              "value": "device"
-            },
-            {
-              "type": 0,
-              "value": "~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "type": 0,
+      "value": "⟦Ŕéɱöṽéđ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
     }
   ],
   "web.admin.downloads.deviceCopies.removeDialog.removing": [

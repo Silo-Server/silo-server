@@ -38847,7 +38847,7 @@
   "web.admin.downloads.deviceCopies.removeDialog.description": [
     {
       "type": 0,
-      "value": "This device is signed out, so it can't confirm that its downloads were deleted. Silo removes them from the server's list now. Files already on the device stay there."
+      "value": "This device is signed out, so Silo can't delete the files on it. Removing it deletes only the server's records of its downloads. Files already on the device stay there, even after someone signs in again. That includes downloads you revoked."
     }
   ],
   "web.admin.downloads.deviceCopies.removeDialog.failed": [
@@ -38858,52 +38858,12 @@
   ],
   "web.admin.downloads.deviceCopies.removeDialog.removed": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Removed "
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": " download of "
-            },
-            {
-              "type": 1,
-              "value": "device"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Removed "
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": " downloads of "
-            },
-            {
-              "type": 1,
-              "value": "device"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "type": 0,
+      "value": "Removed "
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.admin.downloads.deviceCopies.removeDialog.removing": [

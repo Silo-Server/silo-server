@@ -228,7 +228,7 @@ type AdminDownloadDevice struct {
 	Platform      string   `json:"platform"`
 	LastSeenAt    *Instant `json:"last_seen_at,omitempty" doc:"Last registry sync or download request"`
 	Stale         bool     `json:"stale" doc:"Not seen within stale_device_days"`
-	SignedOut     bool     `json:"signed_out" doc:"No live session on the account names this device, so it cannot confirm a revoke until someone signs in on it again"`
+	SignedOut     bool     `json:"signed_out" doc:"No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again"`
 	Copies        int      `json:"copies" minimum:"0" doc:"Downloads that are not revoked"`
 	Finished      int      `json:"finished" minimum:"0"`
 	Waiting       int      `json:"waiting" minimum:"0" doc:"Preparing, ready or downloading"`
@@ -312,6 +312,7 @@ type AdminDownloadStorageCapabilitiesOutputBody struct {
 	RealtimeChannel string `json:"realtime_channel" doc:"Admin realtime channel carrying download_storage.changed"`
 	Devices         bool   `json:"devices" doc:"Device copies can be listed"`
 	Revocation      bool   `json:"revocation" doc:"Device copies can be revoked"`
+	SignedOut       bool   `json:"signed_out_devices" doc:"Device copies carry and filter on signed_out, and a revoke of a signed-out device accepts remove"`
 	ClientIP        bool   `json:"client_ip" doc:"Download rows carry created_client_ip and last_client_ip"`
 	ChangeEvents    bool   `json:"change_events" doc:"download.changed on the v2 events socket's admin downloads channel reports a managed download being created, changing status or revision, moving to another title in a catalog merge, or being removed. Delivery is at most once, so re-read the admin download routes on subscribe and reconnect"`
 }
@@ -373,6 +374,7 @@ func registerAdminDownloadStorage(reg *Registry) {
 		out.Body.RealtimeChannel = string(evt.ChannelDownloadPreparations)
 		out.Body.Devices = reg.deps.AdminDownloadDevices != nil
 		out.Body.Revocation = out.Body.Devices
+		out.Body.SignedOut = out.Body.Devices
 		out.Body.ClientIP = out.Body.Devices
 		out.Body.ChangeEvents = out.Body.Devices
 		return out, nil
@@ -618,7 +620,9 @@ func registerAdminDownloadStorage(reg *Registry) {
 		return &AdminDownloadEntriesOutput{Body: Paginated(items, next)}, nil
 	})
 
-	Register(reg, post("/revoke", "revokeAdminDownloads", "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled.", RetrySafetyNaturalIdempotent), func(ctx context.Context, in *AdminDownloadRevokeInput) (*AdminDownloadRevokeOutput, error) {
+	revoke := post("/revoke", "revokeAdminDownloads", "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled.", RetrySafetyNaturalIdempotent)
+	revoke.Errors = []int{http.StatusConflict}
+	Register(reg, revoke, func(ctx context.Context, in *AdminDownloadRevokeInput) (*AdminDownloadRevokeOutput, error) {
 		svc, p := devices()
 		if p != nil {
 			return nil, p

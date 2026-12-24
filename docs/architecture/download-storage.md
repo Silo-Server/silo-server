@@ -171,11 +171,16 @@ flag devices not seen in 14 days.
 
 A device counts as signed out when the account has no live login session from it and no
 enrolled app key it stands for. A live session that names no device could be any of the
-account's devices, so while one exists none of them count as signed out. A signed-out
-device cannot confirm a revocation, so an administrator can remove its rows outright, and
-the stale sweep deletes them once the device is also unseen for 14 days. Its prepared
-files then become cached like any other. Files already on the device are not touched, and
-after a new sign-in the server no longer knows about them.
+account's devices, so while one exists none of them count as signed out. An unscoped API
+key names no device either, but doesn't change the answer.
+
+A signed-out device cannot confirm a revocation, so an administrator can remove its rows
+outright. The stale sweep deletes only its unfinished rows, once the device is also unseen
+for 14 days, because only those hold prepared files and download slots. Finished rows
+stay: without them, a series monitor would register the same episodes again when the
+device signs back in. Revoked rows stay for their 90 days, so a device that returns still
+deletes those copies. Removing rows never touches files already on the device, and after a
+new sign-in the server doesn't know about them.
 
 ## Metrics
 

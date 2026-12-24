@@ -2,6 +2,7 @@ package downloads
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -113,44 +114,57 @@ func TestRemoveSignedOutDeviceDB(t *testing.T) {
 	}
 }
 
-// The sweep takes only devices that are both signed out and unseen for the
-// whole grace period.
-func TestSweepRemovesSignedOutDevicesDB(t *testing.T) {
+// The sweep takes only the unfinished downloads of a device that is signed out
+// and unseen for the whole grace period. Without the finished ones, a device
+// that signs in again downloads its monitored episodes a second time; without
+// the revoked ones, it keeps copies an administrator took back.
+func TestSweepRemovesUnfinishedDownloadsOfSignedOutDevicesDB(t *testing.T) {
 	ctx := t.Context()
 	f := seedManagedFixture(t)
-	d := f.fenceDownload("sweep-"+f.contentID, f.fileID, f.contentID, true)
-	if err := f.repo.Create(ctx, d); err != nil {
-		t.Fatal(err)
-	}
 	cutoff := time.Now().Add(-staleDeviceAge)
+	ids := map[string]string{}
+	for i, status := range []string{StatusReady, StatusCompleted, StatusRevoked} {
+		d := f.fenceDownload("sweep-"+status+f.contentID, f.fileID, f.contentID, true)
+		d.EpisodeID = fmt.Sprintf("%s-e%d", f.contentID, i)
+		d.MediaFileID = f.episodeFile(t, d.EpisodeID)
+		if err := f.repo.Create(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, `UPDATE downloads SET status = $2, updated_at = $3 WHERE id = $1`, d.ID, status, cutoff.Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		ids[d.ID] = status
+	}
 	seen := func(at time.Time) {
 		t.Helper()
 		if _, err := f.pool.Exec(ctx, `UPDATE user_devices SET last_seen_at = $2 WHERE user_id = $1`, f.userID, at); err != nil {
 			t.Fatal(err)
 		}
 	}
-	swept := func() bool {
+	swept := func() (statuses []string) {
 		t.Helper()
-		removed, err := f.repo.RemoveSignedOutDevices(ctx, cutoff)
+		removed, err := f.repo.RemoveUnfinishedOnSignedOutDevices(ctx, cutoff)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return slices.ContainsFunc(removed, func(r *Download) bool { return r.ID == d.ID })
-	}
-	if _, err := f.pool.Exec(ctx, `UPDATE downloads SET updated_at = $2 WHERE id = $1`, d.ID, cutoff.Add(-time.Hour)); err != nil {
-		t.Fatal(err)
+		for _, d := range removed {
+			if status, ok := ids[d.ID]; ok {
+				statuses = append(statuses, status)
+			}
+		}
+		return statuses
 	}
 	seen(cutoff.Add(time.Hour))
-	if swept() {
-		t.Fatal("removed the downloads of a device seen within the grace period")
+	if got := swept(); len(got) != 0 {
+		t.Fatalf("removed %v from a device seen within the grace period", got)
 	}
 	seen(cutoff.Add(-time.Hour))
 	signOut := f.signIn(t, f.deviceA)
-	if swept() {
-		t.Fatal("removed the downloads of a signed-in device")
+	if got := swept(); len(got) != 0 {
+		t.Fatalf("removed %v from a signed-in device", got)
 	}
 	signOut()
-	if !swept() {
-		t.Fatal("kept the downloads of a device signed out and unseen for the grace period")
+	if got := swept(); !slices.Equal(got, []string{StatusReady}) {
+		t.Fatalf("removed %v from a signed-out device, want only the unfinished download", got)
 	}
 }
