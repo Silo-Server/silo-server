@@ -3,6 +3,8 @@ package scanner
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -174,6 +176,72 @@ func TestPlaybackProbeEnsurerCoalescesRepairWithoutLeaderCancellationPoison(t *t
 	}
 	if got := repo.upserts(); got != 1 {
 		t.Fatalf("upsert calls = %d, want 1", got)
+	}
+}
+
+// An HDR10 file that replaced an HDR10+ one since the last scan must not be
+// announced as HDR10+, even when their streams look alike. A file that was not
+// replaced keeps its status: no scan would read its frame again.
+func TestPlaybackProbeEnsurerKeepsFrameMetadataToItsFile(t *testing.T) {
+	modified := time.Date(2026, time.August, 14, 12, 0, 0, 750_000_000, time.UTC)
+	for _, tt := range []struct {
+		name               string
+		replacedWhileProbe bool
+		removedWhileProbe  bool
+		size               int
+		modifiedAt         time.Time
+		wantKept           bool
+	}{
+		{name: "replaced before the probe, with the same modification time", size: 2000, modifiedAt: modified},
+		{name: "replaced during the probe, with the same size", replacedWhileProbe: true, size: 1000, modifiedAt: modified.Add(time.Minute)},
+		{name: "unchanged, on a mount that drops fractions of a second", size: 1000, modifiedAt: modified.Truncate(time.Second), wantKept: true},
+		{name: "cannot be checked after the probe", removedWhileProbe: true, size: 1000, modifiedAt: modified, wantKept: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "movie.mkv")
+			write := func(size int, modifiedAt time.Time) {
+				t.Helper()
+				if err := errors.Join(os.WriteFile(path, make([]byte, size), 0o600), os.Chtimes(path, modifiedAt, modifiedAt)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(1000, modified)
+			row := &models.MediaFile{
+				ID: 42, FilePath: path, FileSize: 1000, FileModifiedAt: &modified,
+				VideoTracks: []models.VideoTrack{{Codec: "hevc", HDR10Plus: true, FrameColorRange: "pc"}},
+			}
+			if !tt.replacedWhileProbe {
+				write(tt.size, tt.modifiedAt)
+			}
+			ensurer := &PlaybackProbeEnsurer{
+				fileRepo:    &probeRepairTestRepository{files: map[int]*models.MediaFile{row.ID: row}},
+				ffprobePath: "ffprobe",
+				probeFile: func(context.Context, string, string) (*ProbeData, error) {
+					if tt.replacedWhileProbe {
+						write(tt.size, tt.modifiedAt)
+					}
+					if tt.removedWhileProbe {
+						if err := os.Remove(path); err != nil {
+							t.Error(err)
+						}
+					}
+					probe := completeProbeRepairTestData()
+					probe.VideoTracks[0].HDR10PlusUnchecked = true
+					return probe, nil
+				},
+			}
+			got, err := ensurer.EnsureProbeOnly(t.Context(), row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if NeedsCriticalProbeRepair(got) {
+				t.Fatalf("file was not repaired: %+v", got)
+			}
+			track := got.VideoTracks[0]
+			if track.HDR10Plus != tt.wantKept || track.HDR10PlusUnchecked == tt.wantKept || (track.FrameColorRange == "pc") != tt.wantKept {
+				t.Errorf("frame metadata kept = %+v, want kept %v", track, tt.wantKept)
+			}
+		})
 	}
 }
 
