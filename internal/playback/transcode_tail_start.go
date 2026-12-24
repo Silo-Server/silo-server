@@ -82,14 +82,42 @@ func ResolveTranscodeStart(
 	if !TranscodeStartNearStoredEnd(requestedSeconds, durationSeconds) {
 		return requestedSeconds, nil
 	}
-	if strings.TrimSpace(inputPath) == "" {
-		return requestedSeconds, errors.New("resolve transcode start: empty input path")
-	}
 	if segmentDuration <= 0 {
 		segmentDuration = DefaultSegmentDuration
 	}
+	last, err := resolveLastVideoKeyframe(ctx, ffmpegPath, inputPath, math.Max(requestedSeconds, durationSeconds))
+	if err != nil || !last.found {
+		return requestedSeconds, err
+	}
+	lastSegment := int(math.Max(0, last.seconds) / float64(segmentDuration))
+	if int(requestedSeconds/float64(segmentDuration)) <= lastSegment {
+		return requestedSeconds, nil
+	}
+	return float64(lastSegment * segmentDuration), nil
+}
+
+// VideoReaches reports whether a file's video still has a picture at or after
+// requestedSeconds. Like ResolveTranscodeStart, it reads the file only for a
+// start near the stored duration's end; an earlier one is taken as covered,
+// as is a file whose last video packets the probe can't find.
+func VideoReaches(ctx context.Context, ffmpegPath, inputPath string, requestedSeconds, durationSeconds float64) (bool, error) {
+	if !TranscodeStartNearStoredEnd(requestedSeconds, durationSeconds) {
+		return true, nil
+	}
+	last, err := resolveLastVideoKeyframe(ctx, ffmpegPath, inputPath, math.Max(requestedSeconds, durationSeconds))
+	if err != nil {
+		return false, err
+	}
+	return !last.found || last.end >= requestedSeconds, nil
+}
+
+// resolveLastVideoKeyframe probes for the last video keyframe before end; see
+// ResolveTranscodeStart. Concurrent starts of the same file share one probe.
+func resolveLastVideoKeyframe(ctx context.Context, ffmpegPath, inputPath string, end float64) (lastVideoKeyframe, error) {
+	if strings.TrimSpace(inputPath) == "" {
+		return lastVideoKeyframe{}, errors.New("resolve transcode start: empty input path")
+	}
 	ffprobePath := ffprobePathFromFFmpeg(ResolveFFmpegPath(ffmpegPath))
-	end := math.Max(requestedSeconds, durationSeconds)
 	key := strings.Join([]string{
 		"transcode-start",
 		ffprobePath,
@@ -117,31 +145,22 @@ func ResolveTranscodeStart(
 		return last, err
 	})
 
-	var last lastVideoKeyframe
 	select {
 	case <-ctx.Done():
-		return requestedSeconds, ctx.Err()
+		return lastVideoKeyframe{}, ctx.Err()
 	case result := <-resultCh:
 		if result.Err != nil {
-			return requestedSeconds, result.Err
+			return lastVideoKeyframe{}, result.Err
 		}
-		last = result.Val.(lastVideoKeyframe) //nolint:errcheck,forcetypeassert // the "transcode-start" DoChan closure returns a lastVideoKeyframe
+		return result.Val.(lastVideoKeyframe), nil //nolint:errcheck,forcetypeassert // the "transcode-start" DoChan closure returns a lastVideoKeyframe
 	}
-	if !last.found {
-		return requestedSeconds, nil
-	}
-	lastSegment := int(math.Max(0, last.seconds) / float64(segmentDuration))
-	if int(requestedSeconds/float64(segmentDuration)) <= lastSegment {
-		return requestedSeconds, nil
-	}
-	return float64(lastSegment * segmentDuration), nil
 }
 
 // lastVideoKeyframe is when a file's last video keyframe is presented,
-// relative to the start of the file.
+// relative to the start of the file. end is when the last picture listed is.
 type lastVideoKeyframe struct {
-	seconds float64
-	found   bool
+	seconds, end float64
+	found        bool
 }
 
 // probeLastVideoKeyframe lists the first video stream's packets from
@@ -177,7 +196,7 @@ func probeLastVideoKeyframe(ctx context.Context, ffprobePath, inputPath string, 
 // falls back to its dts_time, as firstFramecrcTimestamp does.
 func lastKeyframeInPacketList(report []byte) lastVideoKeyframe {
 	var last lastVideoKeyframe
-	startTime := 0.0
+	startTime, end := 0.0, math.Inf(-1)
 	for line := range bytes.SplitSeq(report, []byte("\n")) {
 		fields := strings.Split(strings.TrimSpace(string(line)), ",")
 		switch {
@@ -186,20 +205,22 @@ func lastKeyframeInPacketList(report []byte) lastVideoKeyframe {
 				startTime = seconds
 			}
 		case len(fields) >= 3: // MPEG-TS rows end with an empty field
-			if !strings.Contains(fields[2], "K") {
-				continue
-			}
 			seconds, ok := parsePacketSeconds(fields[0])
 			if !ok {
 				seconds, ok = parsePacketSeconds(fields[1])
 			}
-			if ok && (!last.found || seconds > last.seconds) {
-				last = lastVideoKeyframe{seconds: seconds, found: true}
+			if !ok {
+				continue
+			}
+			end = max(end, seconds)
+			if strings.Contains(fields[2], "K") && (!last.found || seconds > last.seconds) {
+				last.seconds, last.found = seconds, true
 			}
 		}
 	}
 	if last.found {
 		last.seconds -= startTime
+		last.end = end - startTime
 	}
 	return last
 }

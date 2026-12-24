@@ -127,7 +127,7 @@ export const RECONNECT_MAX_DELAY_MS = 15_000;
 export const RECONNECT_MAX_ATTEMPTS = 12;
 const RECONNECT_STABLE_MS = 30_000;
 
-// A reconnect reopens a progressive remux on the keyframe FFmpeg's input seek
+// A reconnect reads a progressive remux from the keyframe FFmpeg's input seek
 // lands on, which with a long GOP is often the one it played from before, and
 // the remux writes the same bytes for the same origin. A reopened remux that
 // drops again within RECONNECT_STABLE_MS, less than this far past where it

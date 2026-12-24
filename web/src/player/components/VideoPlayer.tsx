@@ -1140,12 +1140,18 @@ export function VideoPlayer({
    * shown a frame, played or settled paused, and reopens it playing when the
    * viewer was. Returns false before the first frame, where the failure
    * keeps going through route recovery: a stream that never started may be
-   * one this route cannot deliver.
+   * one this route cannot deliver. A progressive remux counts once its
+   * metadata loads: a seeked one then loads up to a keyframe group of pictures
+   * the browser decodes without showing.
    */
   const reportConnectionLost = useCallback(
     (lostSessionId?: string): boolean => {
       const video = videoRef.current;
-      if (!onConnectionLost || !video || !streamFramedRef.current) return false;
+      if (!onConnectionLost || !video) return false;
+      const remuxLoaded =
+        plan.delivery === "server_remux_progressive" &&
+        video.readyState >= HTMLMediaElement.HAVE_METADATA;
+      if (!streamFramedRef.current && !remuxLoaded) return false;
       if (connectionStatusRef.current === "connected") {
         // A seek still in flight is where the viewer wants to be.
         const positionSeconds =
@@ -1166,7 +1172,7 @@ export function VideoPlayer({
       }
       return true;
     },
-    [onConnectionLost],
+    [onConnectionLost, plan.delivery],
   );
   // The transport effect reads it through a ref so a new callback identity
   // never tears the transport down.

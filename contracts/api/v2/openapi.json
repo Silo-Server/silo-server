@@ -310453,7 +310453,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the plan's stream origin in seconds, the keyframe the copy starts on. Without it the remux serves the plain seeked copy.",
+            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the keyframe the copy starts on, in seconds from the source's start. Without it the remux serves the plain seeked copy.",
             "in": "query",
             "name": "origin",
             "schema": {
@@ -310619,7 +310619,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the plan's stream origin in seconds, the keyframe the copy starts on. Without it the remux serves the plain seeked copy.",
+            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the keyframe the copy starts on, in seconds from the source's start. Without it the remux serves the plain seeked copy.",
             "in": "query",
             "name": "origin",
             "schema": {
@@ -310704,7 +310704,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the plan's stream origin in seconds, the keyframe the copy starts on. Without it the remux serves the plain seeked copy.",
+            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the keyframe the copy starts on, in seconds from the source's start. Without it the remux serves the plain seeked copy.",
             "in": "query",
             "name": "origin",
             "schema": {
@@ -310870,7 +310870,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the plan's stream origin in seconds, the keyframe the copy starts on. Without it the remux serves the plain seeked copy.",
+            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the keyframe the copy starts on, in seconds from the source's start. Without it the remux serves the plain seeked copy.",
             "in": "query",
             "name": "origin",
             "schema": {
@@ -311317,7 +311317,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the plan's stream origin in seconds, the keyframe the copy starts on. Without it the remux serves the plain seeked copy.",
+            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the keyframe the copy starts on, in seconds from the source's start. Without it the remux serves the plain seeked copy.",
             "in": "query",
             "name": "origin",
             "schema": {
@@ -311504,7 +311504,7 @@
             }
           },
           {
-            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the plan's stream origin in seconds, the keyframe the copy starts on. Without it the remux serves the plain seeked copy.",
+            "description": "Set by the server beside seek when the plan asked for the macOS Firefox HEVC resume workaround: the keyframe the copy starts on, in seconds from the source's start. Without it the remux serves the plain seeked copy.",
             "in": "query",
             "name": "origin",
             "schema": {

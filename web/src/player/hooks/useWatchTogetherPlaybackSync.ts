@@ -84,7 +84,8 @@ const hostReadySeekToleranceSeconds = 15;
 const bufferingGraceMs = 2_000;
 // A rebuilt stream can begin short of a room seek target: a copy remux starts
 // at the preceding keyframe, and a progressive response cannot seek inside
-// itself, so the plan expects the player to play through that pre-roll. Only
+// itself, so the plan expects the player to play through that pre-roll. (A server
+// or node with remux_exact_start_v1 starts the remux on the target.) Only
 // a pre-roll at the start of the stream, and no longer than this, is played.
 const maxPrerollSeconds = 20;
 // The pre-roll plays muted behind the syncing overlay, so it can run fast.

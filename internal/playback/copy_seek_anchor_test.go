@@ -58,11 +58,12 @@ func TestResolveTranscodeStartMovesATailStartToTheLastVideoSegment(t *testing.T)
 		requested float64
 		duration  float64
 		want      float64
+		reaches   bool // whether the video still has a picture there
 	}{
 		{name: "mkv inside the tail", path: mkvPath, requested: 24, duration: 30, want: 18},
-		{name: "mkv inside the last video segment", path: mkvPath, requested: 19, duration: 30, want: 19},
+		{name: "mkv inside the last video segment", path: mkvPath, requested: 19, duration: 30, want: 19, reaches: true},
 		// Outside the window the file is not read: the path does not exist.
-		{name: "start before the probe window", path: filepath.Join(dir, "missing.mkv"), requested: 10, duration: 120, want: 10},
+		{name: "start before the probe window", path: filepath.Join(dir, "missing.mkv"), requested: 10, duration: 120, want: 10, reaches: true},
 		// A tail longer than the probe window (61 s past 19 s of video).
 		{name: "mpegts inside a long tail", path: tsPath, requested: 75, duration: 80, want: 16},
 	} {
@@ -73,6 +74,10 @@ func TestResolveTranscodeStartMovesATailStartToTheLastVideoSegment(t *testing.T)
 			}
 			if got != tc.want {
 				t.Fatalf("ResolveTranscodeStart(%v) = %v, want %v", tc.requested, got, tc.want)
+			}
+			// An exact remux start past the video would show no picture.
+			if reaches, err := VideoReaches(context.Background(), ffmpegPath, tc.path, tc.requested, tc.duration); err != nil || reaches != tc.reaches {
+				t.Fatalf("VideoReaches(%v) = %v, %v, want %v", tc.requested, reaches, err, tc.reaches)
 			}
 		})
 	}
