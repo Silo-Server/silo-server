@@ -1,13 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Heart, Loader2, Lock, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
@@ -47,20 +38,11 @@ import {
 
 const MIN_PICKS = 3;
 
-function subscribeToProfileChanges(notify: () => void) {
-  window.addEventListener("storage", notify);
-  return () => window.removeEventListener("storage", notify);
-}
-
-function activePickerKey() {
-  return JSON.stringify(tasteSeedItemsKey(captureProfileRequestContext()));
-}
-
 export default function TasteSeed() {
   // A different profile may already have cached cards, so the query need
   // never become empty. Give each profile its own draft and pending reads.
-  const scope = useSyncExternalStore(subscribeToProfileChanges, activePickerKey);
-  return <TasteSeedDraft key={scope} profile={captureProfileRequestContext()} />;
+  const profile = captureProfileRequestContext();
+  return <TasteSeedDraft key={JSON.stringify(tasteSeedItemsKey(profile))} profile={profile} />;
 }
 
 function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | null }) {

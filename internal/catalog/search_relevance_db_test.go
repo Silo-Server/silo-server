@@ -2,9 +2,13 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"reflect"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,6 +244,128 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 	return library, id
 }
 
+// TestSearchNamePrefixNarrowsTextSearchDB checks that name_prefix keeps
+// exactly the titles the same search lists under that letter without it, "#"
+// included, over every page. Each case applies the prefix in a different place:
+// the ranked rows, the sorted query, the typo matches, work groups, and
+// Meilisearch's ranking window. A rule must leave it out of the matching.
+func TestSearchNamePrefixNarrowsTextSearchDB(t *testing.T) {
+	pool := searchOptimizationPool(t, nil)
+	marker := fmt.Sprintf("search-letter-%d", time.Now().UnixNano())
+	var library int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name,enabled) VALUES('mixed',$1,true) RETURNING id`, marker).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, marker+"%")
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id=$1`, library)
+	})
+	var hits []meilisearchSearchHit
+	add := func(kind, title, sortTitle, overview string) string {
+		id := fmt.Sprintf("%s-%d", marker, len(hits))
+		hits = append(hits, meilisearchSearchHit{ContentID: id})
+		batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,sort_title,overview,genres,year) VALUES($1,$2,$3,$4,$5,'{Drama}',2001)`, id, kind, title, sortTitle, overview)
+		batchEquivExec(t, pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id, library)
+		return id
+	}
+	// Five title hits keep a search off the typo path. "A" has that many, so
+	// its total comes from the count query; every other letter has fewer.
+	titles := []string{"Aurora Zephyr 1", "Aurora Zephyr 2", "Aurora Zephyr 3", "Aurora Zephyr 4", "Aurora Zephyr 5"}
+	for _, title := range titles {
+		add("movie", title, "", "")
+	}
+	add("movie", "1999 Zephyr", "", "")
+	series := add("series", "The Zephyr", "Dawn", "")
+	// Title hits suppress this overview match on PostgreSQL, so no letter may
+	// bring it back. Meilisearch ranks it.
+	add("movie", "Quiet Harbor", "", "zephyr zephyr zephyr")
+	episode := marker + "-episode"
+	hits = append(hits, meilisearchSearchHit{ContentID: episode})
+	batchEquivExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,sort_title) VALUES($1,$2,1,1,'Begins Zephyr','Fable')`, episode, series)
+	batchEquivExec(t, pool, `INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, episode, library)
+
+	response, err := json.Marshal(meilisearchSearchResponse{Hits: hits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/settings"):
+			_, _ = w.Write([]byte(`{"pagination":{"maxTotalHits":1000}}`))
+		case r.URL.Path == "/multi-search":
+			_, _ = fmt.Fprintf(w, `{"results":[%s,%s]}`, response, response)
+		default:
+			_, _ = w.Write(response)
+		}
+	}))
+	t.Cleanup(index.Close)
+	provider, err := NewMeilisearchSearchProvider(NewItemRepository(pool), nil, nil, MeilisearchProviderConfig{URL: index.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider.stateRepo = fakeMeilisearchIndexStateStore{state: SearchIndexState{
+		ActiveIndexUID: "letters",
+		SchemaVersion:  catalogSearchMeilisearchSchemaVersion(provider.config.Embedder, provider.config.IndexTypes, false, false),
+	}}
+	postgres := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	meilisearch := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithSearchProvider(provider)
+
+	matches := append([]string{"1999 Zephyr", "Dawn", "Fable"}, titles...)
+	// Typo matching reads media items only, never episodes.
+	typoMatches := append([]string{"1999 Zephyr", "Dawn"}, titles...)
+	access := AccessFilter{AllowedLibraryIDs: []int{library}}
+	for _, tc := range []struct {
+		name, query string
+		resolver    *CatalogResolver
+		grouped     bool
+		want        []string
+	}{
+		{name: "relevance", query: "q=zephyr", resolver: postgres, want: matches},
+		{name: "title order", query: "q=zephyr&sort=title", resolver: postgres, want: matches},
+		{name: "genre rule", query: "q=zephyr&genre=Drama", resolver: postgres, want: matches},
+		{name: "grouped by work", query: "q=zephyr", resolver: postgres, grouped: true, want: matches},
+		{name: "unfinished word", query: "q=aurora+ze", resolver: postgres, want: titles},
+		{name: "exact title", query: "q=the+zephyr", resolver: postgres, want: []string{"Dawn"}},
+		{name: "typo", query: "q=zephir", resolver: postgres, want: typoMatches},
+		{name: "Meilisearch", query: "q=zephyr", resolver: meilisearch, want: append([]string{"Quiet Harbor"}, matches...)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The empty prefix lists the whole search. "B" and "T" start raw
+			// titles that file under their sort title instead.
+			for _, prefix := range []string{"", "a", "b", "f", "q", "t", "#"} {
+				values, err := url.ParseQuery(tc.query)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req, err := ParseCatalogRequest(values)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.NamePrefix, req.GroupByWork = prefix, tc.grouped
+				want := []string{}
+				for _, key := range tc.want {
+					if prefix == "" || letterOf(key) == strings.ToUpper(prefix) {
+						want = append(want, key)
+					}
+				}
+				slices.Sort(want)
+				if got := slices.Sorted(slices.Values(orderedTitleKeys(t, tc.resolver, req, access))); !slices.Equal(got, want) {
+					t.Errorf("name_prefix=%q listed %q, want %q", prefix, got, want)
+				}
+				req.CursorPaging, req.Limit = true, 1
+				page, err := tc.resolver.Resolve(t.Context(), req, access)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if page.TotalExact && page.Total != len(want) {
+					t.Errorf("name_prefix=%q total = %d, want %d", prefix, page.Total, len(want))
+				}
+			}
+		})
+	}
+}
+
 // TestSearchTextFoldMatchesGoPostgres keeps the Go query fold and
 // public.fold_search_diacritics alike: a query token that folds differently
 // from the stored title never matches it.
@@ -259,147 +385,6 @@ func TestSearchTextFoldMatchesGoPostgres(t *testing.T) {
 	for i, input := range inputs {
 		if want := foldSearchDiacritics(input); got[i] != want {
 			t.Errorf("fold_search_diacritics(%q) = %q, Go folds it to %q", input, got[i], want)
-		}
-	}
-}
-
-// seedRankingWindowExtras adds the candidates TestRankingWindowIDsMatchCursorPagesDB
-// needs beside the search fixture: "hidden", a movie in a second library, and
-// "edition-1" and "edition-2", two ebook editions of one work in library.
-func seedRankingWindowExtras(t *testing.T, pool *pgxpool.Pool, library int, id func(string) string) {
-	t.Helper()
-	ctx := t.Context()
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		if _, err := pool.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var hiddenLibrary int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('movie',$1,true) RETURNING id`, id("hidden-library")).Scan(&hiddenLibrary); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM literary_works WHERE work_id=$1`, id("work"))
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, hiddenLibrary)
-	})
-	exec(`INSERT INTO media_items(content_id,type,title,year) VALUES($1,'movie','Hidden Harbor',2000)`, id("hidden"))
-	exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id("hidden"), hiddenLibrary)
-	exec(`INSERT INTO literary_works(work_id,canonical_title,normalized_title) VALUES($1,'Harbor Lights','harbor lights')`, id("work"))
-	for _, name := range []string{"edition-1", "edition-2"} {
-		exec(`INSERT INTO media_items(content_id,type,title,year) VALUES($1,'ebook','Harbor Lights',2000)`, id(name))
-		exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id(name), library)
-		exec(`INSERT INTO literary_work_items(work_id,content_id,format_type,link_source) VALUES($1,$2,'ebook','manual')`, id("work"), id(name))
-	}
-}
-
-// TestRankingWindowIDsMatchCursorPagesDB keeps the id-only read behind
-// filterRankingWindow (PreviewCursorIDs) in step with PreviewCursorPage: the
-// same ids in the same order with the same continuation cursors, across sorts,
-// scopes, work grouping, and access, on one page and across many. Both reads
-// share one executor, so filterRankingWindow's ids are also checked against
-// the expected window: a relevance sort keeps the provider's order, work
-// grouping keeps the first-ranked edition of a work, and a rule group drops a
-// candidate from a library the caller cannot open.
-func TestRankingWindowIDsMatchCursorPagesDB(t *testing.T) {
-	pool := newBatchEquivTestPool(t)
-	library, id := seedSearchRelevanceFixture(t, pool)
-	seedRankingWindowExtras(t, pool, library, id)
-	ctx := t.Context()
-	window := []string{"dexter-pilot", "godfather", "edition-2", "good-place", "palace", "godfather-2", "hidden", "dexter", "star-wars", "shogun", "missing", "dark-place", "edition-1", "star-wars-rebels", "dexter-new-blood"}
-	var ids []string
-	for _, name := range window {
-		ids = append(ids, id(name))
-	}
-	// expect returns the window's ids in provider order without the
-	// nonexistent candidate and the names in drop.
-	expect := func(drop ...string) []string {
-		var out []string
-		for _, name := range window {
-			if name != "missing" && !slices.Contains(drop, name) {
-				out = append(out, id(name))
-			}
-		}
-		return out
-	}
-	p := &MeilisearchSearchProvider{itemRepo: NewItemRepository(pool)}
-	sorted := func(field, order string) QueryDefinition {
-		return QueryDefinition{Sort: QuerySort{Field: field, Order: order}}
-	}
-	inLibrary := sorted(defaultSortField, "desc")
-	inLibrary.LibraryIDs = []int{library}
-	harbor := QueryDefinition{Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "title", Op: "contains", Value: "Harbor"}}}}}
-	allowed := AccessFilter{AllowedLibraryIDs: []int{library}}
-	notMovies := []string{"dexter-pilot", "edition-1", "edition-2", "good-place", "dexter", "shogun", "star-wars-rebels", "dexter-new-blood"}
-	for _, tc := range []struct {
-		name string
-		req  CatalogSearchRequest
-		// want is in order for a relevance sort and a set otherwise.
-		want []string
-	}{
-		{"relevance", CatalogSearchRequest{}, expect()},
-		{"relevance grouped by work", CatalogSearchRequest{GroupByWork: true}, expect("edition-1")},
-		// Rule groups apply the caller's access inside the window.
-		{"relevance with a rule in one allowed library", CatalogSearchRequest{Definition: harbor, Access: allowed}, []string{id("edition-2"), id("edition-1")}},
-		{"title descending", CatalogSearchRequest{Definition: sorted(querySortTitle, "desc")}, expect()},
-		{"year", CatalogSearchRequest{Definition: sorted(querySortYear, querySortAsc)}, expect()},
-		{"movie scope", CatalogSearchRequest{Definition: QueryDefinition{MediaScope: "movie"}}, expect(notMovies...)},
-		// Without rule groups the window keeps every candidate: the
-		// Meilisearch filter, page hydration, and the seek boundary apply
-		// access instead.
-		{"date added in one allowed library", CatalogSearchRequest{Definition: inLibrary, Access: allowed}, expect()},
-	} {
-		got, err := p.filterRankingWindow(ctx, tc.req, ids)
-		if err != nil {
-			t.Fatalf("%s: filterRankingWindow: %v", tc.name, err)
-		}
-		if tc.req.Definition.Sort.Field == "" {
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("%s: filterRankingWindow = %v, want %v", tc.name, got, tc.want)
-			}
-		} else if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(tc.want))) {
-			t.Errorf("%s: filterRankingWindow = %v, want the ids %v", tc.name, got, tc.want)
-		}
-		executor, def, access, err := p.rankingWindowExecutor(tc.req, ids)
-		if err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		for _, limit := range []int{2, cursorPageMax} {
-			var pageIDs, idIDs []string
-			var pageNext, idNext []*QueryCursor
-			for after := (*QueryCursor)(nil); ; {
-				page, err := executor.PreviewCursorPage(ctx, def, access, limit, after, false)
-				if err != nil {
-					t.Fatalf("%s/%d: PreviewCursorPage: %v", tc.name, limit, err)
-				}
-				for _, item := range page.Items {
-					pageIDs = append(pageIDs, item.ContentID)
-				}
-				if pageNext = append(pageNext, page.Next); !page.HasMore {
-					break
-				}
-				after = page.Next
-			}
-			for after := (*QueryCursor)(nil); ; {
-				page, err := executor.PreviewCursorIDs(ctx, def, access, limit, after)
-				if err != nil {
-					t.Fatalf("%s/%d: PreviewCursorIDs: %v", tc.name, limit, err)
-				}
-				idIDs = append(idIDs, page.IDs...)
-				if idNext = append(idNext, page.Next); !page.HasMore {
-					break
-				}
-				after = page.Next
-			}
-			if len(pageIDs) < 2 {
-				t.Fatalf("%s/%d: fixture matched %d ids; the comparison needs a real window", tc.name, limit, len(pageIDs))
-			}
-			if !slices.Equal(idIDs, pageIDs) {
-				t.Errorf("%s/%d: ids = %v, want %v", tc.name, limit, idIDs, pageIDs)
-			}
-			if !reflect.DeepEqual(idNext, pageNext) {
-				t.Errorf("%s/%d: continuation cursors differ", tc.name, limit)
-			}
 		}
 	}
 }

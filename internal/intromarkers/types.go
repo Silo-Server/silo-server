@@ -260,12 +260,11 @@ type Candidate struct {
 	CodecAudio string
 	// VideoBitDepth is the probed bit depth of the first video stream, zero
 	// when unknown. Hardware decoding on VideoToolbox needs it.
-	VideoBitDepth        int
-	PresentationGroupKey string
-	EditionKey           string
-	AudioLanguage        string
-	Chapters             []models.MediaChapter
-	ChaptersHash         string
+	VideoBitDepth int
+	EditionKey    string
+	AudioLanguage string
+	Chapters      []models.MediaChapter
+	ChaptersHash  string
 	// SubtitleInventory lists the file's subtitles for InputSignature
 	// (subtitleInventory).
 	SubtitleInventory      string
@@ -317,11 +316,13 @@ func (c Candidate) expectedFile() *models.MediaFile {
 	}
 }
 
+// AnalysisGroupKey names the files of a season that detection compares with
+// each other: those of one edition and audio language. A file's presentation
+// group does not split them: the candidate query leaves out the parts of a
+// split episode, and a file with a part in its name but no part total ("The
+// Story, Part 1") counts as a whole episode (scanner's variantPartTotals).
+// The leading "default" keeps the keys stored in season state.
 func (c Candidate) AnalysisGroupKey() string {
-	group := strings.TrimSpace(c.PresentationGroupKey)
-	if group == "" {
-		group = "default"
-	}
 	edition := strings.TrimSpace(c.EditionKey)
 	if edition == "" {
 		edition = "default"
@@ -330,7 +331,7 @@ func (c Candidate) AnalysisGroupKey() string {
 	if audio == "" {
 		audio = "und"
 	}
-	return group + "|" + edition + "|" + audio
+	return "default|" + edition + "|" + audio
 }
 
 type Segment struct {

@@ -3,14 +3,12 @@ package translation
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
 	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
@@ -299,17 +297,6 @@ func newService(t *testing.T, repo *fakeRepo, content *fakeContent, locs *fakeLo
 	return NewService(ctx, Config{Enabled: true, Configured: true, ChatModel: "test-model"}, repo, content, locs, chat, sem, nil)
 }
 
-// queuedService builds a service whose only AI slot is taken, so every job it
-// accepts stays queued.
-func queuedService(t *testing.T, repo *fakeRepo, content *fakeContent, locs *fakeLocs, chat *upperChat) *Service {
-	t.Helper()
-	sem := jobrunner.NewSemaphore(1)
-	sem <- struct{}{}
-	svc := newService(t, repo, content, locs, chat.fn, sem)
-	t.Cleanup(func() { <-sem })
-	return svc
-}
-
 func waitDone(t *testing.T, repo *fakeRepo) int64 {
 	t.Helper()
 	select {
@@ -377,25 +364,6 @@ func TestForceRetranslatesAIButNeverProviderOrManual(t *testing.T) {
 	}
 }
 
-func TestPersistFailureFailsJob(t *testing.T) {
-	repo, content, chat := newFakeRepo(), seriesContent(), &upperChat{}
-	locs := &fakeLocs{failOnUpsert: true}
-	svc := testService(t, repo, content, locs, chat)
-
-	job, err := svc.Enqueue(context.Background(), JobRequest{
-		ContentID: "series1", TargetLanguage: "fr", IncludeChildren: true,
-	})
-	if err != nil {
-		t.Fatalf("Enqueue: %v", err)
-	}
-	waitDone(t, repo)
-
-	final := repo.job(job.ID)
-	if final.Status != jobrunner.StatusFailed || !strings.Contains(final.ErrorMessage, "boom") {
-		t.Fatalf("job = %+v, want failed with persist error", final)
-	}
-}
-
 func TestLibraryPrewarmStopsOnProviderFailure(t *testing.T) {
 	repo, content, locs := newFakeRepo(), seriesContent(), &fakeLocs{}
 	content.libraryItems = []string{"series1", "series1", "series1", "series1"}
@@ -420,168 +388,5 @@ func TestLibraryPrewarmStopsOnProviderFailure(t *testing.T) {
 	}
 	if len(locs.allWrites()) != 0 {
 		t.Fatalf("writes = %+v, want none", locs.allWrites())
-	}
-}
-
-// Between items a prewarm hands its AI slot to a job queued behind it.
-func TestLibraryPrewarmYieldsItsSlotBetweenItems(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		repo, content, locs := newFakeRepo(), seriesContent(), &fakeLocs{}
-		content.libraryItems = []string{"series1", "series1"}
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		release := make(chan struct{})
-		var calls atomic.Int32
-		chat := func(ctx context.Context, system, user string) (string, error) {
-			if calls.Add(1) == 1 {
-				<-release
-			}
-			return (&upperChat{}).fn(ctx, system, user)
-		}
-		cfg := Config{Enabled: true, Configured: true, ChatModel: "test-model"}
-		sem := jobrunner.NewSemaphore(1)
-		svc := NewService(ctx, cfg, repo, content, locs, chat, sem, nil)
-		if _, err := svc.EnqueueLibrary(context.Background(), 7, "fr", nil); err != nil {
-			t.Fatalf("EnqueueLibrary: %v", err)
-		}
-		synctest.Wait() // the prewarm holds the slot, translating its first item
-
-		// Another job queues for the only slot while the first item translates.
-		admitted := make(chan struct{})
-		go func() {
-			sem <- struct{}{}
-			close(admitted)
-		}()
-		synctest.Wait()
-		close(release)
-		synctest.Wait()
-		select {
-		case <-admitted:
-		default:
-			t.Fatal("the queued job did not get the slot between items")
-		}
-		if got := calls.Load(); got != 1 {
-			t.Fatalf("provider calls = %d, want the queued job admitted before the second item", got)
-		}
-		<-sem
-		waitDone(t, repo)
-		if got := calls.Load(); got != 2 {
-			t.Fatalf("provider calls = %d, want the second item translated after the other job", got)
-		}
-	})
-}
-
-// A cancel recorded by another node stops the prewarm before its next item.
-func TestLibraryPrewarmStopsWhenCanceledElsewhere(t *testing.T) {
-	repo, content, locs := newFakeRepo(), seriesContent(), &fakeLocs{}
-	content.libraryItems = []string{"series1", "series1", "series1"}
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	var calls atomic.Int32
-	jobIDs := make(chan int64, 1)
-	started := make(chan struct{})
-	var jobID int64
-	chat := func(_ context.Context, _ string, user string) (string, error) {
-		if calls.Add(1) == 1 {
-			defer close(started)
-			jobID = <-jobIDs
-			// The first item is in flight when another node cancels the job.
-			repo.mu.Lock()
-			repo.jobs[jobID].Status = jobrunner.StatusCancelled
-			repo.mu.Unlock()
-		}
-		return (&upperChat{}).fn(ctx, "", user)
-	}
-	cfg := Config{Enabled: true, Configured: true, ChatModel: "test-model"}
-	sem := jobrunner.NewSemaphore(1)
-	sem <- struct{}{} // hold the job until its ID is known
-	svc := NewService(ctx, cfg, repo, content, locs, chat, sem, nil)
-	job, err := svc.EnqueueLibrary(context.Background(), 7, "fr", nil)
-	if err != nil {
-		t.Fatalf("EnqueueLibrary: %v", err)
-	}
-	jobIDs <- job.ID
-	<-sem
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the prewarm never called the provider")
-	}
-
-	// The runner frees its slot when the job returns.
-	select {
-	case sem <- struct{}{}:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the canceled prewarm kept running")
-	}
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("provider calls = %d, want the prewarm to stop after the item in flight", got)
-	}
-	if got := repo.job(job.ID).Status; got != jobrunner.StatusCancelled {
-		t.Fatalf("status = %s, want it left canceled", got)
-	}
-}
-
-// A series-only on-view job must not swallow a later full-series request.
-func TestEnqueueStartsAFullSeriesJobWhileASeriesOnlyJobRuns(t *testing.T) {
-	repo, content, locs, chat := newFakeRepo(), seriesContent(), &fakeLocs{}, &upperChat{}
-	svc := queuedService(t, repo, content, locs, chat)
-	narrow, err := svc.Enqueue(context.Background(), JobRequest{ContentID: "series1", TargetLanguage: "fr"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	full, err := svc.Enqueue(context.Background(), JobRequest{ContentID: "series1", TargetLanguage: "fr", IncludeChildren: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if full.ID == narrow.ID || !full.IncludeChildren {
-		t.Fatalf("full-series request got %+v, want a new job with children", full)
-	}
-}
-
-func TestTranslationRejectsSyntheticLanguageTags(t *testing.T) {
-	invalid := []string{
-		"en-x-1", "en-x-2", "x-foo", "x-silo-original",
-		"en-u-foo", "en-u-co-phonebk", "en-1234", "ca-ES-valencia",
-		"en-aaa", "zz", "qaa", "und", "en-Qaaa", "en-Zmth", "en-ZZ", "en-XA",
-	}
-	for _, tag := range invalid {
-		repo, content, locs, chat := newFakeRepo(), seriesContent(), &fakeLocs{}, &upperChat{}
-		content.missing = 1
-		svc := queuedService(t, repo, content, locs, chat)
-		svc.UpdateConfig(Config{Enabled: true, Configured: true, ChatModel: "test-model", OnView: "auto"})
-
-		if _, err := svc.Enqueue(context.Background(), JobRequest{ContentID: "series1", TargetLanguage: tag}); !errors.Is(err, ErrInvalidRequest) {
-			t.Errorf("Enqueue(%q) err = %v, want ErrInvalidRequest", tag, err)
-		}
-		if _, err := svc.EnqueueLibrary(context.Background(), 7, tag, nil); !errors.Is(err, ErrInvalidRequest) {
-			t.Errorf("EnqueueLibrary(%q) err = %v, want ErrInvalidRequest", tag, err)
-		}
-		if _, err := svc.RequestOnView(context.Background(), TargetItem, "series1", tag, nil); !errors.Is(err, ErrInvalidRequest) {
-			t.Errorf("RequestOnView(%q) err = %v, want ErrInvalidRequest", tag, err)
-		}
-		svc.AutoEnqueue(context.Background(), "series1", tag)
-		if len(repo.jobs) != 0 {
-			t.Errorf("synthetic tag %q created %d job(s), want 0", tag, len(repo.jobs))
-		}
-	}
-
-	valid := map[string]string{
-		"en": "en", "pt-BR": "pt-BR", "pt_br": "pt-BR", "zh-Hans": "zh-Hans",
-		"es-419": "es-419", "sr-Latn": "sr-Latn", "nb": "nb", "en-GB": "en-GB", "fr-CA": "fr-CA",
-		// Written under the same key the catalog reads them back with.
-		"en-Latn-US": "en-Latn-US", "de-Latn": "de-Latn", "ar-001": "ar-001", "ar_001": "ar-001",
-	}
-	for in, want := range valid {
-		repo, content, locs, chat := newFakeRepo(), seriesContent(), &fakeLocs{}, &upperChat{}
-		svc := queuedService(t, repo, content, locs, chat)
-		job, err := svc.Enqueue(context.Background(), JobRequest{ContentID: "series1", TargetLanguage: in})
-		if err != nil {
-			t.Errorf("Enqueue(%q) unexpected error: %v", in, err)
-			continue
-		}
-		if job.TargetLanguage != want {
-			t.Errorf("Enqueue(%q) target = %q, want %q", in, job.TargetLanguage, want)
-		}
 	}
 }

@@ -575,15 +575,8 @@ func readFromStart(f *os.File) ([]byte, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	if testHookBeforeNFORead != nil {
-		testHookBeforeNFORead()
-	}
 	return io.ReadAll(io.LimitReader(f, maxNFOBytes+1))
 }
-
-// testHookBeforeNFORead lets a test change a file between its check and its
-// read. It is nil outside tests.
-var testHookBeforeNFORead func()
 
 func isAbsent(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
