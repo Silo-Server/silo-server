@@ -67,7 +67,7 @@ type CatalogItem struct {
 	CustomOverlays         []CatalogItemCustomOverlay `json:"custom_overlays,omitempty" doc:"Server-defined custom badges matching this card; definitions live in getOverlayConfig"`
 	Badges                 []string                   `json:"badges,omitempty" doc:"Section-specific badges (new, returning, …)"`
 	ItemSource             string                     `json:"item_source,omitempty" doc:"On a continue-watching card: in_progress or next_up"`
-	SortMetrics            *CatalogItemSortMetrics    `json:"sort_metrics,omitempty" doc:"The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished"`
+	SortMetrics            *CatalogItemSortMetrics    `json:"sort_metrics,omitempty" doc:"The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished"`
 	UserState              *CatalogItemUserState      `json:"user_state,omitempty" doc:"The viewer's flags; absent without a profile"`
 	UpcomingEvent          *CatalogItemUpcomingEvent  `json:"upcoming_event,omitempty"`
 	// PendingTranslationLanguage and MachineTranslatedFields are set on

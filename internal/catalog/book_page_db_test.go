@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -444,30 +445,24 @@ func TestShownEditionIsBookworksNextChoiceDB(t *testing.T) {
 func TestBookPageEditionsDB(t *testing.T) {
 	b := newBookTable(t)
 	b.addBooks()
-	page := func(t *testing.T, filter catalog.AccessFilter) *catalog.BookDetailExtension {
+	page := func(t *testing.T, filter catalog.AccessFilter) *catalog.ItemDetail {
 		t.Helper()
 		detail, err := b.details.GetItemDetail(t.Context(), b.id("book"), filter)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return detail.Book
+		return detail
 	}
 	editions := func(t *testing.T, filter catalog.AccessFilter) []catalog.BookEditionDetail {
 		t.Helper()
-		return page(t, filter).Editions
+		return page(t, filter).Book.Editions
 	}
 	// opens names what the main button of the page, and that of each format, opens.
 	opens := func(t *testing.T, filter catalog.AccessFilter) string {
 		t.Helper()
-		var names []string
-		for _, format := range []string{"", "audiobook", "ebook"} {
-			name := "none"
-			if edition := page(t, filter).PlayEdition(format); edition != nil {
-				name = strings.TrimPrefix(edition.ContentID, b.tag+"-")
-			}
-			names = append(names, name)
-		}
-		return strings.Join(names, ",")
+		detail := page(t, filter)
+		names := []string{detail.PlayContentID, detail.Book.PlayContentIDs["audiobook"], detail.Book.PlayContentIDs["ebook"]}
+		return strings.ReplaceAll(strings.Join(names, ","), b.tag+"-", "")
 	}
 	names := func(editions []catalog.BookEditionDetail) string {
 		var names []string
@@ -476,20 +471,9 @@ func TestBookPageEditionsDB(t *testing.T) {
 		}
 		return strings.Join(names, ",")
 	}
-	store, err := pgstore.NewPostgresProvider(b.pool).ForUser(t.Context(), b.userID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	plays := func(t *testing.T, filter catalog.AccessFilter) string {
 		t.Helper()
-		card := catalog.PlayableTargetInput{ContentID: b.id("book"), Type: "book"}
-		targets, err := catalog.NewPlayableTargetResolver(b.pool).Resolve(t.Context(), catalog.PlayableTargetQuery{
-			UserID: b.userID, ProfileID: "reader", Access: filter, Items: []catalog.PlayableTargetInput{card}, ProgressStore: store,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.TrimPrefix(targets[card.Key()], b.tag+"-")
+		return strings.TrimPrefix(page(t, filter).PlayContentID, b.tag+"-")
 	}
 	limited := b.hidingRecording()["rating"]
 
@@ -551,7 +535,7 @@ func TestBookPageEditionsDB(t *testing.T) {
 	if got := plays(t, limited); got != "second" {
 		t.Errorf("the book plays %s, want an edition with a file", got)
 	}
-	if got := opens(t, limited); got != "second,second,none" {
+	if got := opens(t, limited); got != "second,second," {
 		t.Errorf("without the file of the ebook the buttons open %s", got)
 	}
 	if got := names(editions(t, limited)); got != "second,print" {
@@ -576,6 +560,138 @@ func TestBookPageEditionsDB(t *testing.T) {
 	}
 }
 
+// The page of a book, a batch and a list name the same edition, and describe it by the
+// files that the viewer may have. That holds in each library, and when an administrator
+// keeps versions to the library that a title is opened from.
+func TestBookIsTheSameInEveryScopeDB(t *testing.T) {
+	b := newBookTable(t)
+	b.libraries["forbidden"] = b.number(`INSERT INTO media_folders (type, name, enabled) VALUES ('books', $1, true) RETURNING id`, b.tag+"open")
+	b.add("book", tableEdition{name: "recording", kind: "audiobook", library: "open", age: 8}, tableEdition{name: "print", kind: "ebook", library: "open", age: 8})
+	for _, file := range []struct {
+		edition, library string
+		duration         int
+	}{{"recording", "forbidden", 40000}, {"print", "closed", 300}, {"print", "forbidden", 914}} {
+		b.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, duration) VALUES ($1, $2, '/' || $1 || $3, 1, $4)`, b.id(file.edition), b.libraries[file.library], file.library, file.duration)
+		b.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, b.id(file.edition), b.libraries[file.library])
+	}
+	browse, items, stores := catalog.NewBrowseRepository(b.pool), catalog.NewItemRepository(b.pool), pgstore.NewPostgresProvider(b.pool)
+	handler := handlers.NewItemsHandler(browse, items, catalog.NewEpisodeRepository(b.pool), catalog.NewSeasonRepository(b.pool), nil, scanner.NewFileRepository(b.pool), stores, b.details, nil)
+	handler.SetEbookReaderProgressStore(handlers.NewPGEbookReaderProgressStore(b.pool))
+	lists, pages := handlers.NewCatalogHandler(catalog.NewCatalogResolver(browse, items).WithUserStoreProvider(stores), handler), handlers.NewCatalogResourceHandler(handler)
+
+	use := map[string]string{
+		"recording": `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, 'reader', $2, 25, 100, now())`,
+		"print": `INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+			SELECT $1, 'reader', content_id, MIN(id), '', 0.25, now() FROM media_files WHERE content_id = $2 GROUP BY content_id`,
+	}
+	const both, recording, small, large = "[audiobook ebook]", "recording audiobook 100s 0p", "print ebook 0s 100p", "print ebook 0s 300p"
+	for _, tc := range []struct {
+		used, library string
+		scoped        bool
+		want          string // the formats and the edition
+		minutes       string // what a list sorted by length names
+	}{
+		{"", "", false, both + " " + recording, "2"},
+		{"", "open", false, both + " " + recording, "2"},
+		{"", "closed", false, both + " " + recording, ""},
+		{"", "open", true, both + " " + recording, "2"},
+		{"", "closed", true, "[ebook] " + large, ""},
+		{"print", "", false, both + " " + large, "2"},
+		{"print", "closed", false, both + " " + large, ""},
+		{"print", "open", true, both + " " + small, "2"},
+		{"recording", "open", true, both + " " + recording, "2"},
+		{"recording", "closed", true, "[ebook] " + large, ""},
+		{"recording", "closed", false, both + " " + recording, ""},
+	} {
+		if tc.used != "" {
+			b.exec(use[tc.used], b.userID, b.id(tc.used))
+		}
+		viewer := handlers.ItemViewer{UserID: b.userID, ProfileID: "reader", Access: b.viewer(func(f *catalog.AccessFilter) {
+			f.AllowedLibraryIDs, f.ScopeFilesToLibrary = []int{b.libraries["open"], b.libraries["closed"]}, tc.scoped
+		})}
+		request := catalog.CatalogRequest{Source: catalog.CatalogSourceQuery, CursorPaging: true, Limit: 20, Query: catalog.QueryDefinition{MediaScope: "book", Sort: catalog.QuerySort{Field: "runtime", Order: "desc"}}}
+		inLibrary := viewer
+		if tc.library != "" {
+			library := b.libraries[tc.library]
+			inLibrary.Access.PresentationLibraryID, request.Query.LibraryIDs = &library, []int{library}
+		}
+		when := fmt.Sprintf("used %q, library %q, scoped %t", tc.used, tc.library, tc.scoped)
+		describe := func(formats []string, id, format string, seconds, pages int) string {
+			return fmt.Sprintf("%v %s %s %ds %dp", formats, strings.TrimPrefix(id, b.tag+"-"), format, seconds, pages)
+		}
+
+		detail, err := pages.ItemDetail(t.Context(), inLibrary, b.id("book"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var formats, files []string
+		for _, edition := range detail.Book.Editions {
+			formats = append(formats, edition.Format)
+			for _, file := range edition.Versions {
+				files = append(files, fmt.Sprint(file.LibraryID))
+			}
+		}
+		of := detail.Book.Described
+		if got := describe(formats, detail.PlayContentID, of.Format, of.DurationSeconds, of.PageCount); got != tc.want {
+			t.Errorf("%s: the page says %s, want %s", when, got, tc.want)
+		}
+		if of.ContentID != detail.PlayContentID || detail.Book.PlayContentIDs[of.Format] != detail.PlayContentID || slices.Contains(files, fmt.Sprint(b.libraries["forbidden"])) {
+			t.Errorf("%s: the page opens %s, describes %s, its buttons open %v, files in libraries %v", when, detail.PlayContentID, of.ContentID, detail.Book.PlayContentIDs, files)
+		}
+		batch, err := pages.ItemCardsBatch(t.Context(), inLibrary, []string{b.id("book")})
+		if err != nil || len(batch.Items) != 1 {
+			t.Fatal(batch, err)
+		}
+		card := batch.Items[0].Book
+		if got := describe(card.Formats, batch.Items[0].Detail.PlayContentID, card.Format, card.DurationSeconds, card.PageCount); got != tc.want {
+			t.Errorf("%s: the batch says %s, want %s", when, got, tc.want)
+		}
+		list, err := lists.Browse(t.Context(), viewer, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range list.Items {
+			if item.ContentID != b.id("book") {
+				continue
+			}
+			if got := describe(item.Book.Formats, item.PlayContentID, item.Book.Format, item.Book.DurationSeconds, item.Book.PageCount); got != tc.want {
+				t.Errorf("%s: the list says %s, want %s", when, got, tc.want)
+			}
+			want := "null"
+			if tc.minutes != "" {
+				want = `{"runtime_minutes":` + tc.minutes + `}`
+			}
+			if metrics, _ := json.Marshal(item.SortMetrics); string(metrics) != want {
+				t.Errorf("%s: the list is sorted by %s, want %s", when, metrics, want)
+			}
+		}
+		if !slices.ContainsFunc(list.Items, func(item handlers.CollectionItemView) bool { return item.ContentID == b.id("book") }) {
+			t.Errorf("%s: the list leaves the book out", when)
+		}
+		b.exec(`DELETE FROM user_watch_progress WHERE user_id = $1`, b.userID)
+		b.exec(`DELETE FROM ebook_reader_progress WHERE user_id = $1`, b.userID)
+	}
+}
+
+// A long series shows the books around the one whose page it is.
+func TestSeriesRowHoldsItsBookDB(t *testing.T) {
+	b := newBookTable(t)
+	b.exec(`INSERT INTO media_items (content_id, type, title, sort_title, status) SELECT $1 || '-' || lpad(i::text, 2, '0'), 'ebook', 'Title', 'Title', '' FROM generate_series(1, 40) i`, b.tag)
+	b.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2 FROM media_items WHERE content_id LIKE $1 || '-%'`, b.tag, b.libraries["open"])
+	b.exec(`INSERT INTO ebook_series (content_id, series_name, series_index) SELECT content_id, $1, right(content_id, 2)::int FROM media_items WHERE content_id LIKE $1 || '-%'`, b.tag)
+	for page, want := range map[string]string{"01": "01-30", "15": "01-30", "20": "06-35", "40": "11-40"} {
+		detail, err := b.details.GetItemDetail(t.Context(), b.id(page), b.viewer(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries := detail.Ebook.Series.Entries
+		has := slices.ContainsFunc(entries, func(entry catalog.AudiobookRelatedItem) bool { return entry.ContentID == b.id(page) })
+		if got := entries[0].ContentID + entries[len(entries)-1].ContentID; !has || len(entries) != 30 || strings.ReplaceAll(got, b.tag, "") != "-"+want {
+			t.Errorf("the series on the page of book %s has %d books from %s, itself among them: %t, want %s", page, len(entries), got, has, want)
+		}
+	}
+}
+
 // The value a card names beside a sorted list is of what the card shows, though the
 // list is in the order of the book's own.
 func TestSortedCardsNameWhatTheyShowDB(t *testing.T) {
@@ -588,18 +704,18 @@ func TestSortedCardsNameWhatTheyShowDB(t *testing.T) {
 	stores := pgstore.NewPostgresProvider(b.pool)
 	lists := handlers.NewCatalogHandler(catalog.NewCatalogResolver(browse, items).WithUserStoreProvider(stores), handlers.NewItemsHandler(browse, items, catalog.NewEpisodeRepository(b.pool),
 		catalog.NewSeasonRepository(b.pool), nil, scanner.NewFileRepository(b.pool), stores, b.details, nil))
-	b.exec(`UPDATE media_items SET runtime = CASE content_id WHEN $1 THEN 600 ELSE 300 END WHERE content_id IN ($1, $2)`, b.id("secret"), b.id("second"))
-	b.exec(`UPDATE media_files SET bitrate = CASE content_id WHEN $1 THEN 320 ELSE 64 END WHERE content_id IN ($1, $2)`, b.id("secret"), b.id("second"))
+	b.exec(`UPDATE media_files SET bitrate = CASE content_id WHEN $1 THEN 320 ELSE 64 END, duration = CASE content_id WHEN $1 THEN 36000 ELSE 18000 END
+		WHERE content_id IN ($1, $2)`, b.id("secret"), b.id("second"))
 	b.exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES
 		($1, 'reader', $2, 25, 100, now() - interval '1 hour'), ($1, 'reader', $3, 50, 100, now())`, b.userID, b.id("second"), b.id("secret"))
-	told := func(viewer, field string) string {
+	told := func(viewer, scope, field string) string {
 		t.Helper()
 		filter := b.viewer(nil)
 		if viewer == "limited" {
 			filter = b.hidingRecording()["rating"]
 		}
 		page, err := lists.Browse(t.Context(), handlers.ItemViewer{UserID: b.userID, ProfileID: "reader", Access: filter}, catalog.CatalogRequest{Source: catalog.CatalogSourceQuery, CursorPaging: true, Limit: 20,
-			Query: catalog.QueryDefinition{MediaScope: "book", LibraryIDs: []int{b.libraries["open"], b.libraries["closed"]}, Sort: catalog.QuerySort{Field: field, Order: "asc"}}})
+			Query: catalog.QueryDefinition{MediaScope: scope, LibraryIDs: []int{b.libraries["open"], b.libraries["closed"]}, Sort: catalog.QuerySort{Field: field, Order: "asc"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -618,9 +734,15 @@ func TestSortedCardsNameWhatTheyShowDB(t *testing.T) {
 			"runtime": `{"runtime_minutes":300}`, "bitrate": `{"bitrate_kbps":64}`, "progress": `{"progress_ratio":0.25}`, "plays": `null`, "date_viewed": `null`},
 	} {
 		for field, metrics := range want {
-			if got := told(viewer, field); got != metrics {
+			if got := told(viewer, "book", field); got != metrics {
 				t.Errorf("%s, sorted by %s: the card of the book tells %s, want %s", viewer, field, got, metrics)
 			}
+		}
+	}
+
+	for _, field := range []string{"runtime", "bitrate"} {
+		if got := told("anyone", "ebook", field); got != "null" {
+			t.Errorf("among ebooks, sorted by %s: the card tells %s of a recording", field, got)
 		}
 	}
 
@@ -629,7 +751,7 @@ func TestSortedCardsNameWhatTheyShowDB(t *testing.T) {
 		('1', $1, 'reader', $2, '2026-01-02T03:04:05Z', true), ('2', $1, 'reader', $2, '2026-02-03T04:05:06Z', true), ('3', $1, 'reader', $3, '2026-01-01T00:00:00Z', true)`, b.userID, b.id("secret"), b.id("second"))
 	b.exec(`UPDATE user_watch_progress SET completed = true, updated_at = '2026-01-01' WHERE user_id = $1 AND media_item_id = $2`, b.userID, b.id("second"))
 	for field, want := range map[string]string{"plays": `{"play_count":3}`, "date_viewed": `{"viewed_at":"2026-02-03T04:05:06Z"}`, "progress": `null`} {
-		if got := told("limited", field); got != want {
+		if got := told("limited", "book", field); got != want {
 			t.Errorf("a finished book, sorted by %s, tells %s, want %s", field, got, want)
 		}
 	}
@@ -794,9 +916,9 @@ func TestBooksBesideABookDB(t *testing.T) {
 				t.Errorf("the ebook belongs to the book %q", detail.WorkID)
 			}
 		}
-		// The series of the book is stored as the hidden edition's, so the book is
-		// not in this one; its own page still leads there.
-		if series == nil || row(series.Entries) != "first of saga (played), third of saga" {
+		// The series of the book is stored as the hidden edition's. Its page still
+		// has the book in this one.
+		if series == nil || row(series.Entries) != "first of saga (played), book, third of saga" {
 			t.Errorf("%s: series row %+v", page, series)
 		}
 		if got := row(related.AlsoByAuthor); got != "read since, first of saga (played)" {

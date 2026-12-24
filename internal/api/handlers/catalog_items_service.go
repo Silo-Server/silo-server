@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -84,7 +85,7 @@ func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.C
 	if err != nil {
 		return CatalogBrowseView{}, catalogResolveError(ctx, err)
 	}
-	items := h.catalogItemResponses(ctx, v, result.Items, catalogSortMetricField(req, result), playableTargetLibraryIDs(req), v.Access)
+	items := h.catalogItemResponses(ctx, v, result.Items, catalogSortMetricField(req, result), cmp.Or(req.Query.MediaScope, result.MediaScope), playableTargetLibraryIDs(req), v.Access)
 	return catalogBrowseView(result, items), nil
 }
 

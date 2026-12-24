@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -60,7 +61,7 @@ func (s *DetailService) relatedBooks(ctx context.Context, item *models.MediaItem
 		}
 		return err != nil
 	}
-	series, err := s.booksInSeries(ctx, item, filter)
+	series, err := s.booksInSeries(ctx, item, bookID, filter)
 	failed("series", err)
 	related.seriesName, related.seriesIndex = series.name, series.index
 	byAuthor, err := s.booksByAuthor(ctx, item, bookID, filter)
@@ -200,8 +201,11 @@ type seriesBooks struct {
 	positions map[string]*float64
 }
 
-// booksInSeries reads the series of item with all of its books, item among them.
-func (s *DetailService) booksInSeries(ctx context.Context, item *models.MediaItem, filter AccessFilter) (seriesBooks, error) {
+// booksInSeries reads the series of item with seriesBooksLimit of its books: the
+// page's own one, which is bookID when item is an edition, and those around it. It is
+// among them too when it is listed under another series, as a book whose own row
+// names that of an edition the viewer may not see.
+func (s *DetailService) booksInSeries(ctx context.Context, item *models.MediaItem, bookID string, filter AccessFilter) (seriesBooks, error) {
 	var series seriesBooks
 	err := s.itemRepo.pool.QueryRow(ctx, `
 		SELECT s.series_name, s.series_index::float8 FROM `+bookSeriesSQL("", true)+` s
@@ -212,18 +216,29 @@ func (s *DetailService) booksInSeries(ctx context.Context, item *models.MediaIte
 	if err != nil {
 		return series, err
 	}
-	args := []any{series.name}
-	argIdx := 2
-	conditions := []string{"LOWER(s.series_name) = LOWER($1)"}
+	args := []any{series.name, cmp.Or(bookID, item.ContentID), series.index}
+	argIdx := 4
+	conditions := []string{"LOWER(s.series_name) = LOWER($1)", "m.content_id <> $2"}
 	relatedBookAccess(filter, true, &conditions, &args, &argIdx)
 	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := s.itemRepo.pool.Query(ctx, fmt.Sprintf(`
-		SELECT m.content_id, s.series_index::float8
-		FROM %s s
-		JOIN media_items m ON m.content_id = s.content_id
-		WHERE %s
-		ORDER BY s.series_index NULLS LAST, LOWER(m.sort_title), m.content_id
-		LIMIT %d`, bookSeriesSQL("", true), strings.Join(conditions, " AND "), seriesBooksLimit), args...)
+		WITH books AS (
+			SELECT m.content_id, s.series_index, LOWER(m.sort_title) AS title
+			FROM %s s
+			JOIN media_items m ON m.content_id = s.content_id
+			WHERE %s
+			UNION ALL
+			SELECT content_id, $3::float8::numeric, LOWER(sort_title) FROM media_items WHERE content_id = $2
+		), placed AS (
+			SELECT *, row_number() OVER (ORDER BY series_index NULLS LAST, title, content_id) AS place, COUNT(*) OVER () AS total FROM books
+		), before AS (
+			SELECT GREATEST(LEAST(place - %[3]d / 2, total - %[3]d), 0) AS places FROM placed WHERE content_id = $2
+		)
+		SELECT placed.content_id, placed.series_index::float8
+		FROM placed, before
+		WHERE placed.place > before.places
+		ORDER BY placed.place
+		LIMIT %[3]d`, bookSeriesSQL("", true), strings.Join(conditions, " AND "), seriesBooksLimit), args...)
 	if err != nil {
 		return series, err
 	}

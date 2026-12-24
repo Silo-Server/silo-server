@@ -366,8 +366,11 @@ being played again still sorts by its resume point, but its card has no
 A book has no length, bitrate or plays of its own either. It sorts by, and
 `sort_metrics` reports, its longest edition for `runtime`, the highest bitrate of any
 for `bitrate`, and the plays of all its editions for `plays`. Length and bitrate come
-from the editions the viewer may see. Plays and `viewed_at` count every edition the
-profile finished: that is its own history.
+from the editions the viewer may see in the list's libraries and media scope: with
+`type=ebook` there is neither. Plays and `viewed_at` count every edition the
+profile finished: that is its own history. The length that `sort_metrics` reports is
+that of the files the viewer may have, as on the card. The order uses the stored
+`runtime`, which can be that of a longer copy in another library.
 
 ## Feature detection
 
@@ -910,7 +913,13 @@ Which ID a client sends depends on what it is about:
 The viewer's limits apply to each edition. Everything a book answers covers only the
 editions the viewer may see, and a book without one is hidden. When the edition that
 gives the book its title, text and cover is hidden, they come from the next one. See
-[Who may see a book](architecture/book-works.md#who-may-see-a-book).
+[Who may see a book](architecture/book-works.md#who-may-see-a-book). Lengths and pages
+count only the files the viewer may have.
+
+A card, the batch card fetch and the page name the same edition in `play_content_id`.
+With `catalog.scope_versions_to_library` on, a book opened from a library has only the
+editions and files of that library, and so has its card in a list or row of that
+library.
 
 `GET /api/v2/catalog/search/capabilities` advertises `books: true`.
 
@@ -941,7 +950,7 @@ members of the card and adds:
 | --- | --- |
 | `play_content_ids` | The edition that a button for each format opens, chosen as `play_content_id` is, among those in that format |
 | `authors`, `narrators` | The people of the book. The narrators are those of every edition |
-| `series` | The book's series, its place in it, and up to 30 books of it in order, this one among them |
+| `series` | The book's series, its place in it, and up to 30 books of it in order: this one and those around it |
 | `related` | Up to 12 books by the same authors, and up to 12 similar ones |
 | `editions` | Audiobooks first, then ebooks, each in the order the server found them |
 
@@ -954,6 +963,9 @@ publisher, else by title, else by format.
 count from the start of the first file across all of them, and so does
 `position_seconds`. The `files` of an ebook are formats of one text. An edition without
 a file the viewer may have stays on the page and cannot be opened.
+
+`user_data` has `position_seconds` and `duration_seconds` only when `play_content_id` is
+an audiobook. How far the profile is into an ebook is in `book.progress_ratio`.
 
 The place of a book in its series can lie between two others, such as 2.5.
 

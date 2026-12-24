@@ -33,7 +33,7 @@ func fakeBookDetail() *catalogpkg.ItemDetail {
 		return catalogpkg.FileVersion{FileID: id, FileName: name, Container: container, FileSize: size, Duration: duration, LibraryID: library}
 	}
 	reed, okoro := person("41", "Nell Reed"), person("42", "Sam Okoro")
-	return &catalogpkg.ItemDetail{
+	detail := &catalogpkg.ItemDetail{
 		ContentID: fakeBookID, PlayContentID: fakeEditionID, Type: "book", Title: "The Long Road", Year: 2018, Genres: []string{"Adventure"}, Overview: "Two sisters walk home across a country without trains.",
 		Crew:           []catalogpkg.CrewCredit{{Name: "Iris Vale", Job: "author", PersonID: "40"}, {Name: "Nell Reed", Job: "narrator", PersonID: "41"}, {Name: "Sam Okoro", Job: "narrator", PersonID: "42"}},
 		SeasonUserData: &catalogpkg.SeasonUserData{PositionSeconds: 9000, DurationSeconds: 36000, IsInProgress: true, InProgressCount: 1},
@@ -56,13 +56,16 @@ func fakeBookDetail() *catalogpkg.ItemDetail {
 					},
 					DurationSeconds: 36000, ProgressRatio: new(0.25), PositionSeconds: 9000, LastUsedAt: at(2)},
 				{ContentID: "1840000000000000003", Format: "audiobook", Title: "The Long Road: A Reading", Narrators: []catalogpkg.BookPerson{okoro}, Language: "en", Publisher: "Vale Stories", Year: 2008,
-					Versions: []catalogpkg.FileVersion{file(303, "The Long Road (reading).mp3", "mp3", 92000000, 11520, 2)}, DurationSeconds: 11520, Played: true, LastUsedAt: at(1)},
+					Versions: []catalogpkg.FileVersion{file(303, "The Long Road (reading).mp3", "mp3", 92000000, 11520, 2)}, DurationSeconds: 11520, ProgressRatio: new(0.5), PositionSeconds: 5760, LastUsedAt: at(1)},
 				{ContentID: fakeEbookID, Format: "ebook", Language: "en", Publisher: "Northlight Press", Year: 2018, ISBN: "9780000000002",
 					Versions:  []catalogpkg.FileVersion{file(304, "The Long Road.epub", "epub", 1200000, 307, 3), file(305, "The Long Road.mobi", "mobi", 1500000, 307, 3)},
 					PageCount: 307},
 			},
 		},
 	}
+	detail.Book.PlayContentIDs = map[string]string{"audiobook": fakeEditionID, "ebook": fakeEbookID}
+	detail.Book.Described = &detail.Book.Editions[0]
+	return detail
 }
 
 func catalogBooksFixtureCases() []fixtureCase {

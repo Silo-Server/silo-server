@@ -107,12 +107,12 @@ func NewPlayableTargetResolverForItems(repo *ItemRepository) *PlayableTargetReso
 }
 
 // Resolve returns one accessible, currently available target for each
-// playable movie, TV and book card, keyed by PlayableTargetInput.Key so that two cards
+// playable movie or TV card, keyed by PlayableTargetInput.Key so that two cards
 // displaying the same item resolve independently. A card's PreferredContentID
 // hint wins when it still satisfies this profile's file conditions; otherwise
 // series and seasons prefer the newest in-progress episode, then the first
-// unwatched episode, then the first available episode. A book plays the edition
-// PlayEdition picks.
+// unwatched episode, then the first available episode. It leaves out books, whose
+// cards name their edition themselves (OpenedEdition).
 // MaxContentRating and AllowedContentIDs are intentionally not reapplied to
 // candidate episodes: the displayed item has already passed those content
 // access filters, and episodes inherit the parent series rating. File-library
@@ -142,10 +142,6 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	}
 	if q.Access.AllowedLibraryIDs != nil && len(q.Access.AllowedLibraryIDs) == 0 {
 		return result, nil
-	}
-
-	if err := r.resolveBooks(ctx, q, result); err != nil {
-		return nil, err
 	}
 
 	ids := make([]string, 0, len(q.Items))
