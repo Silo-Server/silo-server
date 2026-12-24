@@ -546,6 +546,13 @@ silent and then sends it quickly; that is server work, not a slow link.
 - A lowering without evidence still lowers: a smaller output also eases a
   server that cannot keep up. It carries the estimate with no source, so the
   server plans under it and records nothing.
+- On the web, a plan the media element loads itself (an original file or a
+  remux it plays directly, and HLS in Safari) can never be measured. Once the
+  attempt has played, a lowering there still carries `observed_rebuffer`,
+  without `observed_throughput_kbps`, unless the network changed while the
+  plan played. The link is the likelier cause, and with no limit every later
+  title on a slow one would start too high and stall. Before the first play it
+  gives no evidence, as for any other plan.
 - The server does not rely on this alone: it also declines to learn from an
   `observed_rebuffer` replan when it can see that its own transcode output
   paced playback (the learned-limit recording rules in

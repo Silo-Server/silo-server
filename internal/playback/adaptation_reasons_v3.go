@@ -109,7 +109,12 @@ func (p *candidatePlannerV3) qualityAdaptationReasonV3(quality QualityResultV3) 
 	case qualityReasonDeviceLimitV3:
 		return AdaptationResolutionLimit
 	case qualityReasonBandwidthLimitV3:
-		if p.input.Request.BandwidthEstimateSource == BandwidthEstimateObservedRebufferV3 {
+		// A buffering_quality_v1 client marks a measured estimate `probe`. One it
+		// sends without a source was stepped down after a stall that showed no
+		// slow link, or repeats an earlier step-down.
+		request := p.input.Request
+		if request.BandwidthEstimateSource == BandwidthEstimateObservedRebufferV3 ||
+			(request.BandwidthEstimateSource == "" && HasFeatureV3(request.ClientFeatures, FeatureBufferingQualityV1)) {
 			return AdaptationBuffering
 		}
 		return AdaptationBandwidthLimit

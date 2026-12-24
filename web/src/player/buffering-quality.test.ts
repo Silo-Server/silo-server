@@ -155,13 +155,27 @@ it.each<{
 );
 
 // The media may have waited at the server, so the lowering must not teach the
-// server a limit. toStrictEqual: an absent source, not one sent as undefined.
-it("a stall after the first play lowers without a source when nothing shows a slow link", () => {
+// server a limit. A plan the media element loads itself can never show a slow
+// link, and without a limit every later title would start too high and stall.
+// toStrictEqual: an absent source, not one sent as undefined.
+it.each([
+  { name: "without a source when nothing shows a slow link", unmeasurable: false, source: {} },
+  {
+    name: "with a source when the media element loads the plan itself",
+    unmeasurable: true,
+    source: { bandwidth_estimate_source: "observed_rebuffer" },
+  },
+])("a stall after the first play lowers $name", ({ unmeasurable, source }) => {
   const replans: unknown[] = [];
   const c = new BufferingQualityController(
     "always",
     (output) => output.type === "replan" && replans.push(output.body),
     0,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => unmeasurable,
   );
   c.event({ type: "plan_adopted", plan }, 0);
   c.event({ type: "playing" }, 0);
@@ -172,6 +186,7 @@ it("a stall after the first play lowers without a source when nothing shows a sl
       operation: "quality_change",
       quality_preference: "auto",
       bandwidth_estimate_kbps: 44100,
+      ...source,
     },
   ]);
 });
