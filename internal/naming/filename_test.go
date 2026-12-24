@@ -497,7 +497,9 @@ func TestDatedNameEpisodeCode(t *testing.T) {
 	}{
 		{"/tv/Sample Channel/2024-03-15 - Sample Series S2 - E1 [Part 1 - 3] [abc123def].mkv", 0, 0},
 		{"/tv/Sample Channel/Season 2024/2024-03-15 - Sample Series S2 - E1.mkv", 2024, 0},
-		{"/tv/Sample Series/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Series (US)/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Show - Season 2/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Channel/2024-03-15 - Sample Series S2 - E1-E2.mkv", 2, 1},
 		{"/tv/Sample Show/Season 02/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
 		{"/tv/Sample Show/Season 02/Disc 1/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
 		{"/tv/Sample Show/2024-03-15 - Pilot S02E01.mkv", 2, 1},
