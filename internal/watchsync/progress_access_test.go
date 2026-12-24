@@ -2,6 +2,7 @@ package watchsync
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -10,13 +11,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// resumePointRepo knows every item's duration.
+// resumePointRepo has a 2400-second copy of every item in library 1, and a
+// longer one elsewhere.
 type resumePointRepo struct{ *serviceFakeRepo }
 
-func (resumePointRepo) GetMediaDurations(_ context.Context, ids []string, _ []int) (map[string]float64, error) {
+func (resumePointRepo) GetMediaDurations(_ context.Context, ids []string, libraryIDs []int) (map[string]float64, error) {
 	durations := make(map[string]float64, len(ids))
 	for _, id := range ids {
-		durations[id] = 2400
+		durations[id] = 9000
+		if slices.Equal(libraryIDs, []int{1}) {
+			durations[id] = 2400
+		}
 	}
 	return durations, nil
 }
@@ -24,15 +29,15 @@ func (resumePointRepo) GetMediaDurations(_ context.Context, ids []string, _ []in
 // resumePointStore records the resume points an import writes.
 type resumePointStore struct {
 	userstore.UserStore
-	set []string
+	set map[string]float64
 }
 
 func (*resumePointStore) ListCompletedHistory(context.Context, userstore.CompletedHistoryQuery) ([]userstore.WatchHistoryEntry, error) {
 	return nil, nil
 }
 
-func (s *resumePointStore) SetProgressIfNewer(_ context.Context, _, mediaItemID string, _, _ float64, _ bool, _ time.Time) (bool, error) {
-	s.set = append(s.set, mediaItemID)
+func (s *resumePointStore) SetProgressIfNewer(_ context.Context, _, mediaItemID string, position, _ float64, _ bool, _ time.Time) (bool, error) {
+	s.set[mediaItemID] = position
 	return true, nil
 }
 
@@ -70,9 +75,9 @@ func TestImportProgressSavesOnlyTheProfilesOwnPoints(t *testing.T) {
 	conn := Connection{ID: "conn-1", UserID: 1, ProfileID: "profile-1", Provider: "trakt", ProviderAccountID: "account-a"}
 	for name, tc := range map[string]struct {
 		switchAccount bool
-		want          []string
+		want          map[string]float64
 	}{
-		"skips a title the profile may not open": {want: []string{"open"}},
+		"skips a title the profile may not open": {want: map[string]float64{"open": 960}},
 		"drops a replaced account's points":      {switchAccount: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -87,10 +92,10 @@ func TestImportProgressSavesOnlyTheProfilesOwnPoints(t *testing.T) {
 					repo.connections[key] = moved
 				}
 			}
-			store := &resumePointStore{}
+			store := &resumePointStore{set: map[string]float64{}}
 			service := NewService(repo, NewRegistry()).WithMatcher(tmdbMatcherStub{}).WithUserStoreProvider(staticStoreProvider{store: store}).
 				WithProfileAccess(func(context.Context, int, string) (ProfileAccess, error) {
-					return ProfileAccess{Accessible: func(context.Context, []string) (map[string]bool, error) {
+					return ProfileAccess{AllowedLibraryIDs: []int{1}, Accessible: func(context.Context, []string) (map[string]bool, error) {
 						return map[string]bool{"open": true}, nil
 					}}, nil
 				})
@@ -98,7 +103,7 @@ func TestImportProgressSavesOnlyTheProfilesOwnPoints(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(store.set, tc.want) || result.Imported != len(tc.want) || result.Imported+result.Skipped != 2 {
+			if !maps.Equal(store.set, tc.want) || result.Imported != len(tc.want) || result.Imported+result.Skipped != 2 {
 				t.Fatalf("saved %v with result %+v, want %v", store.set, result, tc.want)
 			}
 			// An account switch waits for this lock.

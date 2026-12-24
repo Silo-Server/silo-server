@@ -160,7 +160,7 @@ func (s *Service) WithProfileAccess(resolve ProfileAccessFunc) *Service {
 	return s
 }
 
-// accessibleLeaves keeps the matched episodes the profile may open.
+// accessibleLeaves keeps the matched movies and episodes the profile may open.
 func accessibleLeaves(ctx context.Context, profile ProfileAccess, matches []historyimport.Match) ([]historyimport.Match, error) {
 	if profile.Accessible == nil || len(matches) == 0 {
 		return matches, nil
@@ -1488,11 +1488,10 @@ func (s *Service) retryPendingWatches(
 // index, reading the catalog in batches for the movies and episodes.
 func (s *Service) matchWatchedRows(ctx context.Context, rows []RemoteWatch, profile ProfileAccess) ([][]historyimport.Match, []string, error) {
 	matches, reasons := make([][]historyimport.Match, len(rows)), make([]string, len(rows))
-	batcher, batches := s.matcher.(batchMediaMatcher)
 	var batched []int
 	var records []historyimport.Record
 	for i, row := range rows {
-		if batches && !aggregateMarker(row) {
+		if !aggregateMarker(row) {
 			batched = append(batched, i)
 			records = append(records, row.HistoryRecord())
 			continue
@@ -1502,10 +1501,7 @@ func (s *Service) matchWatchedRows(ctx context.Context, rows []RemoteWatch, prof
 			return nil, nil, err
 		}
 	}
-	if len(records) == 0 {
-		return matches, reasons, nil
-	}
-	found, unmatched, err := batcher.MatchAll(ctx, records)
+	found, unmatched, err := s.matchRecords(ctx, records)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1514,6 +1510,25 @@ func (s *Service) matchWatchedRows(ctx context.Context, rows []RemoteWatch, prof
 			matches[row] = []historyimport.Match{*found[i]}
 		}
 		reasons[row] = unmatched[i]
+	}
+	return matches, reasons, nil
+}
+
+// matchRecords matches each movie or episode record by index, nil for none with
+// the reason, reading the catalog in batches when the matcher can.
+func (s *Service) matchRecords(ctx context.Context, records []historyimport.Record) ([]*historyimport.Match, []string, error) {
+	if len(records) == 0 {
+		return nil, nil, nil
+	}
+	if batcher, ok := s.matcher.(batchMediaMatcher); ok {
+		return batcher.MatchAll(ctx, records)
+	}
+	matches, reasons := make([]*historyimport.Match, len(records)), make([]string, len(records))
+	for i, record := range records {
+		var err error
+		if matches[i], reasons[i], err = s.matcher.Match(ctx, record); err != nil {
+			return nil, nil, err
+		}
 	}
 	return matches, reasons, nil
 }
@@ -1656,21 +1671,25 @@ func (s *Service) matchResumePoints(ctx context.Context, conn Connection, rows [
 			return nil, fmt.Errorf("resolve the profile's access: %w", err)
 		}
 	}
+	records := make([]historyimport.Record, len(rows))
+	for i, row := range rows {
+		records[i] = row.HistoryRecord()
+	}
+	found, reasons, err := s.matchRecords(ctx, records)
+	if err != nil {
+		return nil, err
+	}
 	var matches []historyimport.Match
 	var matched []RemoteProgress
-	for _, row := range rows {
-		match, reason, err := s.matcher.Match(ctx, row.HistoryRecord())
-		if err != nil {
-			return nil, err
-		}
+	for i, match := range found {
 		if match == nil {
 			result.Unmatched++
-			if reason != "" {
-				result.Warnings = append(result.Warnings, reason)
+			if reasons[i] != "" {
+				result.Warnings = append(result.Warnings, reasons[i])
 			}
 			continue
 		}
-		matches, matched = append(matches, *match), append(matched, row)
+		matches, matched = append(matches, *match), append(matched, rows[i])
 	}
 	open, err := accessibleLeaves(ctx, profile, matches)
 	if err != nil {

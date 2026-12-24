@@ -992,7 +992,9 @@ const (
 // WithRatingSyncLock runs fn while holding a cluster-wide advisory lock for the
 // connection's rating reconciliation. Every node runs the scheduled sync, so
 // without it two runs could interleave their reads and writes and leave the
-// agreed ratings describing an older state than the provider holds.
+// agreed ratings describing an older state than the provider holds. Dropped-show
+// syncs and progress imports hold it too, and an account switch or disconnect
+// waits for it.
 //
 // With wait false it reports false when the lock is held elsewhere; with wait
 // true it blocks until the lock is free or ctx ends.
@@ -1358,7 +1360,8 @@ func (r *PostgresRepository) GetMediaTitles(ctx context.Context, mediaItemIDs []
 // episode_id. A multi-episode file has no length for any one of its episodes,
 // and a share of the whole file would be a wrong resume point, so it counts for
 // none of them. Neither does a sequence with a part missing or without a
-// duration, which playback can't place a resume point in either.
+// duration, which playback can't place a resume point in either. A scan counts
+// only the parts it finds, so a missing last part goes unnoticed.
 const mediaDurationsQuery = `
 		WITH served(item_id, file_id) AS (
 			SELECT content_id, id FROM media_files

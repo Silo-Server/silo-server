@@ -55,6 +55,7 @@ func TestGetMediaDurationCountsEveryPartDB(t *testing.T) {
 		{"parts and a whole file", []file{{part: 1, total: 2, duration: 3600}, {part: 2, total: 2, duration: 3000}, {duration: 6500}}, 6600},
 		{"a whole file named Part 2", []file{{part: 2, duration: 7200}}, 7200},
 		{"a missing part", []file{{part: 1, total: 3, duration: 3600}, {part: 3, total: 3, duration: 3000}}, 0},
+		{"a part of unknown length", []file{{part: 1, total: 2, duration: 3600}, {part: 2, total: 2}}, 0},
 		{"a longer copy in another library", []file{{duration: 7200}, {duration: 9000, folder: 1}}, 7200},
 		{"a file with two episodes", []file{{duration: 5000, lastEpisode: 100}}, 0},
 		{"nothing", nil, 0},
@@ -67,17 +68,18 @@ func TestGetMediaDurationCountsEveryPartDB(t *testing.T) {
 			}
 			id := "duration-" + uuid.NewString()
 			titles[kind+"/"+tc.name], ids = id, append(ids, id)
-			contentID, partKind := id, "multipart_movie"
+			contentID, splitKind := id, "multipart_movie"
 			var episodeID *string
 			if kind == "movie" {
 				exec(`INSERT INTO media_items (content_id,type,title,year,genres) VALUES ($1,'movie','Split',2020,'{}')`, id)
 			} else {
 				exec(`INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,1,$3,'Split')`, id, series, i+1)
-				contentID, episodeID, partKind = series, &id, "split_episode"
+				contentID, episodeID, splitKind = series, &id, "split_episode"
 			}
 			for _, file := range tc.files {
-				if file.part == 0 {
-					partKind = ""
+				partKind := ""
+				if file.part > 0 {
+					partKind = splitKind
 				}
 				exec(`INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, duration, presentation_kind, presentation_group_key,
 						presentation_part_index, presentation_part_total, multi_episode_start, multi_episode_end)
