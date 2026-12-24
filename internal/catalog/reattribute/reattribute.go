@@ -155,42 +155,56 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 // pairsCTE is the shared FROM clause exposing (from_id, to_id) rows.
 const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS to_id) p`
 
-// intentTables are the item-level rows with no per-file dimension. Each entry
-// names the content-id column being remapped and the non-id PK columns used to
-// detect collisions at the destination (destination wins; the duplicate source
-// row is dropped). The series_id-keyed preference tables ride along so a
-// series merge/split carries audio/subtitle/quality preferences with it
-// (mirrors the provider-merge remap in internal/metadata/provider_id_integrity.go).
 const (
 	colMediaItemID = "media_item_id"
 	colSeriesID    = "series_id"
 	colUserID      = "user_id"
 	colProfileID   = "profile_id"
+	colAddedAt     = "added_at"
 )
 
-var intentTables = []struct {
+// intentTable is a table of item-level rows with no per-file dimension: its
+// content-id column being remapped and the other columns of its primary key.
+type intentTable struct {
 	table    string
 	idColumn string
 	keyCols  []string
-	// newestBy, when set, is the time column that decides a collision instead:
-	// the newest row wins, since it holds what the profile said last.
+	// newestBy, when set, is the time column that decides which row stays when
+	// both titles have one: the newest, since it holds what the profile said
+	// last. Otherwise the destination's stays.
 	newestBy string
-}{
-	{"user_favorites", colMediaItemID, []string{colUserID, colProfileID}, ""},
-	{"user_watchlist", colMediaItemID, []string{colUserID, colProfileID}, ""},
-	{"user_ratings", colMediaItemID, []string{colUserID, colProfileID}, "rated_at"},
-	{"user_not_interested", colMediaItemID, []string{colUserID, colProfileID}, ""},
-	{"profile_title_allowances", "content_id", []string{colUserID, colProfileID}, ""},
-	{"user_personal_collection_items", colMediaItemID, []string{colUserID, "collection_id", "sub_item_id"}, ""},
-	{"library_collection_items", colMediaItemID, []string{"collection_id"}, ""},
-	{"custom_overlay_items", "content_id", []string{"overlay_id"}, ""},
-	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}, "dismissed_at"},
-	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}, ""},
-	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
-	{"user_subtitle_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
-	{"user_series_playback_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
-	{"profile_series_notification_mutes", colSeriesID, []string{colUserID, colProfileID}, ""},
+	// least are the columns of which the row that stays takes the smallest
+	// value of any: the earliest date, the first place in a list.
+	least []string
+	// aboutBook marks what a person or an admin says about a title as a whole.
+	// Of a book it is kept on the book instead of on one of its editions.
+	aboutBook bool
 }
+
+// intentTables includes the series_id-keyed preference tables, so a series
+// merge/split carries audio/subtitle/quality preferences with it (mirrors the
+// provider-merge remap in internal/metadata/provider_id_integrity.go).
+var intentTables = []intentTable{
+	{table: "user_favorites", idColumn: colMediaItemID, keyCols: []string{colUserID, colProfileID}, least: []string{colAddedAt}, aboutBook: true},
+	{table: "user_watchlist", idColumn: colMediaItemID, keyCols: []string{colUserID, colProfileID}, least: []string{colAddedAt, "sort_index"}, aboutBook: true},
+	{table: "user_ratings", idColumn: colMediaItemID, keyCols: []string{colUserID, colProfileID}, newestBy: "rated_at", aboutBook: true},
+	{table: "user_not_interested", idColumn: colMediaItemID, keyCols: []string{colUserID, colProfileID}, least: []string{colAddedAt}, aboutBook: true},
+	{table: "profile_title_allowances", idColumn: "content_id", keyCols: []string{colUserID, colProfileID}},
+	{table: personalCollectionItems, idColumn: colMediaItemID, keyCols: []string{colUserID, "collection_id", "sub_item_id"}, least: []string{"position", colAddedAt}, aboutBook: true},
+	{table: serverCollectionItems, idColumn: colMediaItemID, keyCols: []string{"collection_id"}, least: []string{"position", "source_rank", "created_at"}, aboutBook: true},
+	{table: "custom_overlay_items", idColumn: "content_id", keyCols: []string{"overlay_id"}},
+	{table: "user_home_item_dismissals", idColumn: colMediaItemID, keyCols: []string{colUserID, colProfileID, "surface"}, newestBy: "dismissed_at"},
+	{table: historyCutoffTable, idColumn: colMediaItemID, keyCols: []string{colUserID, colProfileID}},
+	{table: "user_audio_preferences", idColumn: colSeriesID, keyCols: []string{colUserID, colProfileID}, newestBy: "updated_at"},
+	{table: "user_subtitle_preferences", idColumn: colSeriesID, keyCols: []string{colUserID, colProfileID}, newestBy: "updated_at"},
+	{table: "user_series_playback_preferences", idColumn: colSeriesID, keyCols: []string{colUserID, colProfileID}, newestBy: "updated_at"},
+	{table: "profile_series_notification_mutes", idColumn: colSeriesID, keyCols: []string{colUserID, colProfileID}},
+}
+
+const (
+	personalCollectionItems = "user_personal_collection_items"
+	serverCollectionItems   = "library_collection_items"
+)
 
 // itemStateColumns are the columns outside intentTables through which
 // movePairs moves a title's user state.
@@ -320,11 +334,8 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 	report.ProgressMoved += moved
 	report.ProgressConflicts += conflicts
 
-	if err := DropOlderPairs(ctx, tx, fromIDs, toIDs); err != nil {
-		return err
-	}
 	for _, intent := range intentTables {
-		movedRows, err := moveIntentPairs(ctx, tx, intent.table, intent.idColumn, intent.keyCols, fromIDs, toIDs)
+		movedRows, err := intent.movePairs(ctx, tx, fromIDs, toIDs)
 		if err != nil {
 			return err
 		}
@@ -468,8 +479,9 @@ func moveProgressPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) 
 }
 
 // DropOlderPairs removes the destination rows that lose to a newer source row
-// in the intent tables where the newest row wins. Call it before moving the
-// pairs, which keeps the destination's row on a collision.
+// in the intent tables where the newest row wins. It is for callers that move
+// the pairs with SQL of their own, which keeps the destination's row on a
+// collision; Run and MovePairs apply the rule themselves.
 func DropOlderPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) error {
 	for _, intent := range intentTables {
 		if intent.newestBy == "" {
@@ -495,32 +507,70 @@ func sameKeySQL(keyCols []string) string {
 	return join
 }
 
-// moveIntentPairs moves one intent table for the pairs; on a destination
-// collision the destination row wins and the source duplicate is dropped.
-func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, keyCols []string, fromIDs, toIDs []string) (int, error) {
+// movePairs moves the table's rows for the pairs. Several sources may name one
+// destination. When more than one row ends up with the same key, one stays, as
+// newestBy and least say.
+func (t intentTable) movePairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) (int, error) {
 	merged := 0
-	if table == historyCutoffTable {
+	if t.table == historyCutoffTable {
 		var err error
 		if merged, err = MergeHistoryCutoffPairs(ctx, tx, fromIDs, toIDs); err != nil {
 			return 0, err
 		}
 	}
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM `+table+` src
-		USING `+pairsCTE+`, `+table+` dest
-		WHERE src.`+idColumn+` = p.from_id
-		  AND dest.`+idColumn+` = p.to_id`+sameKeySQL(keyCols)+`
-	`, fromIDs, toIDs); err != nil {
-		return 0, fmt.Errorf("reattribute: %s dedupe: %w", table, err)
+	moved := 0
+	for _, sql := range t.moveSQL("") {
+		tag, err := tx.Exec(ctx, sql, fromIDs, toIDs)
+		if err != nil {
+			return 0, fmt.Errorf("reattribute: %s move: %w", t.table, err)
+		}
+		moved = int(tag.RowsAffected())
 	}
-	tag, err := tx.Exec(ctx, `
-		UPDATE `+table+` t SET `+idColumn+` = p.to_id
-		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id
-	`, fromIDs, toIDs)
-	if err != nil {
-		return 0, fmt.Errorf("reattribute: %s move: %w", table, err)
+	return merged + moved, nil
+}
+
+// moveSQL returns the statements that move the table's rows, for source IDs $1
+// and the destination of each at the same place in $2. The last one moves them;
+// those before it settle the rows that would share a key. extra is a condition
+// on the row, with its alias t.
+func (t intentTable) moveSQL(extra string) []string {
+	keys, sameRow := "", "w."+t.idColumn+" = r.item"
+	for _, col := range t.keyCols {
+		keys += ", t." + col
+		sameRow += " AND w." + col + " = r." + col
 	}
-	return merged + int(tag.RowsAffected()), nil
+	// Ranks the rows that will share a key, the one that stays first. The last
+	// sort columns only make the choice the same in every statement.
+	order := "t." + t.idColumn + " = dest.item DESC"
+	if t.newestBy != "" {
+		order = "t." + t.newestBy + " DESC, " + order
+	}
+	least, set, differs := "", make([]string, len(t.least)), make([]string, len(t.least))
+	for i, col := range t.least {
+		order += ", t." + col
+		least += fmt.Sprintf(", min(t.%[1]s) OVER same AS %[1]s", col)
+		set[i] = fmt.Sprintf("%[1]s = r.%[1]s", col)
+		differs[i] = fmt.Sprintf("w.%[1]s IS DISTINCT FROM r.%[1]s", col)
+	}
+	ranked := `(
+		SELECT t.` + t.idColumn + ` AS item` + keys + least + `,
+		       row_number() OVER (PARTITION BY dest.item` + keys + ` ORDER BY ` + order + `, t.` + t.idColumn + `) AS place
+		FROM ` + t.table + ` t
+		LEFT JOIN unnest($1::text[], $2::text[]) AS p(from_id, to_id) ON p.from_id = t.` + t.idColumn + `
+		CROSS JOIN LATERAL (SELECT COALESCE(p.to_id, t.` + t.idColumn + `) AS item) dest
+		WHERE t.` + t.idColumn + ` = ANY($1::text[] || $2::text[])` + extra + `
+		WINDOW same AS (PARTITION BY dest.item` + keys + `)
+	) r`
+	var steps []string
+	if len(t.least) > 0 {
+		steps = append(steps, `UPDATE `+t.table+` w SET `+strings.Join(set, ", ")+` FROM `+ranked+`
+			WHERE r.place = 1 AND `+sameRow+` AND (`+strings.Join(differs, " OR ")+`)`)
+	}
+	return append(steps,
+		`DELETE FROM `+t.table+` w USING `+ranked+` WHERE r.place > 1 AND `+sameRow,
+		`UPDATE `+t.table+` t SET `+t.idColumn+` = p.to_id
+			FROM unnest($1::text[], $2::text[]) AS p(from_id, to_id)
+			WHERE t.`+t.idColumn+` = p.from_id`+extra)
 }
 
 const historyCutoffTable = "user_history_hidden_items"
@@ -619,12 +669,8 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 	// Intent rows only move when the operator asserts the whole identity was
 	// wrong; evidence about individual files cannot attribute intent.
 	if opts.Mode == HistoryModeMoveAll {
-		if err := DropOlderPairs(ctx, tx, []string{opts.FromContentID}, []string{opts.ToContentID}); err != nil {
-			return err
-		}
 		for _, intent := range intentTables {
-			movedRows, err := moveIntentPairs(ctx, tx, intent.table, intent.idColumn, intent.keyCols,
-				[]string{opts.FromContentID}, []string{opts.ToContentID})
+			movedRows, err := intent.movePairs(ctx, tx, []string{opts.FromContentID}, []string{opts.ToContentID})
 			if err != nil {
 				return err
 			}

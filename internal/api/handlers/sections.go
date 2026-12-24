@@ -51,6 +51,7 @@ type SectionHandler struct {
 	CollectionRepo        *catalog.LibraryCollectionRepository
 	SortPreferenceCleaner *userstore.CollectionSortPreferenceCleaner
 	EbookProgress         EbookReaderProgressLister
+	Books                 *BookEditions
 	TrendingRefresher     interface {
 		RefreshConfig(context.Context, json.RawMessage)
 	}
@@ -1881,6 +1882,7 @@ func (h *SectionHandler) listSectionItemUserStatesFor(ctx context.Context, userI
 	states, err := resolveItemUserStatesWithOptions(ctx, store, profileID, h.EpisodeRepo, items, itemUserStateOptions{
 		UserID:             userID,
 		EbookProgressStore: h.EbookProgress,
+		Books:              h.Books,
 	})
 	if err != nil {
 		return map[string]*itemUserStateResponse{}

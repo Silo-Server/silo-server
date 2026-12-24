@@ -2762,6 +2762,7 @@ func main() {
 					return now, err
 				})
 				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
+				sqlite.WithBooks(bookworks.NewService(deps.DB))
 			}
 			userStoreProvider = sqlite
 			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)
@@ -4159,6 +4160,9 @@ func main() {
 			APIKeys:        auth.NewAPIKeyRepository(deps.DB),
 			Users:          absUserRepo,
 			Stores:         userStoreProvider,
+
+			CompletionObserver: deps.WatchCompletionObserver,
+
 			LibraryWatcher: func(context.Context) bool { return configWatcher.Config().Scanner.RealtimeMonitoring },
 			Events:         deps.EventsHub,
 			People:         absPersonRepo,

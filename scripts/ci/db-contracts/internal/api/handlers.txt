@@ -6,8 +6,20 @@
 ./internal/api/handlers TestHiddenBookFormatKeepsProviderChainDB
 # A curator gains no rights over a book because another library hides it.
 ./internal/api/handlers TestHiddenBookStillCountsForCurationDB
+# A finished book stays on the watchlist.
+./internal/api/handlers TestFinishingAnEditionClearsTheWatchlistDB
 # A library cannot be created or changed into a type or format that would
 # strand its books.
 ./internal/api/handlers TestLibraryBookFormatsDB
 # Turning a library into a books library waits for a scan storing its first file, and is then refused.
 ./internal/api/handlers TestLibraryTypeChangeWaitsForScanDB
+# Marking a book marks the wrong edition, one the viewer may not see, or leaves
+# it finished after an unmark.
+./internal/api/handlers TestMarkingABookMarksItsEditionsDB
+# A rating given on an edition does not show on its book.
+./internal/api/handlers TestRatingAnEditionRatesTheBookDB
+# Removing a book from history also removes plays of editions out of reach.
+./internal/api/handlers TestRemovingABookFromHistoryDB
+# A server collection keeps an edition an admin removed, or lists a book twice.
+./internal/api/handlers TestServerCollectionsHoldBooksDB
+./internal/api/handlers TestWatchedBatchTakesBooksDB

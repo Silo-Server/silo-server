@@ -1,0 +1,343 @@
+package handlers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/watchlist"
+)
+
+// bookFixture is a book with a recording and an ebook in one library, and a
+// second recording in a library the viewer may not see.
+type bookFixture struct {
+	t                                   *testing.T
+	pool                                *pgxpool.Pool
+	items                               *ItemsHandler
+	personal                            *PersonalDataHandler
+	ratings                             *BookRatings
+	store                               userstore.UserStore
+	user                                int
+	profile                             string
+	book, audiobook, ebook, away, movie string
+	viewer, outsider                    catalog.AccessFilter
+}
+
+func newBookFixture(t *testing.T) *bookFixture {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	prefix := fmt.Sprintf("book-state-%d", time.Now().UnixNano())
+	f := &bookFixture{
+		t: t, pool: pool, profile: prefix,
+		book: prefix + "-book", audiobook: prefix + "-1-audio", ebook: prefix + "-2-ebook", away: prefix + "-3-away", movie: prefix + "-movie",
+	}
+	libraries := make([]int, 3)
+	for i := range libraries {
+		f.scan(&libraries[i], `INSERT INTO media_folders (type, name) VALUES ('books', $1) RETURNING id`, prefix)
+	}
+	f.scan(&f.user, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix)
+	t.Cleanup(func() {
+		ctx := context.Background()
+		for _, sql := range []string{
+			`DELETE FROM users WHERE username = $1`,
+			`DELETE FROM media_items WHERE content_id LIKE $1 || '%'`,
+			`DELETE FROM media_folders WHERE name = $1`,
+		} {
+			_, _ = pool.Exec(ctx, sql, prefix)
+		}
+	})
+	for _, item := range []struct {
+		id, kind string
+		library  int
+	}{{f.audiobook, itemTypeAudiobook, 0}, {f.ebook, itemTypeEbook, 0}, {f.away, itemTypeAudiobook, 1}, {f.movie, itemTypeMovie, 0}, {f.book, itemTypeBook, 0}} {
+		f.exec(`INSERT INTO media_items (content_id, type, title, genres, default_metadata_language, runtime) VALUES ($1, $2, 'The Long Road', '{}', 'en', 100)`, item.id, item.kind)
+		f.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item.id, libraries[item.library])
+		if item.kind == itemTypeEbook {
+			f.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, container) VALUES ($1, $2, $3, 'epub')`, item.id, libraries[item.library], "/"+prefix+"/book.epub")
+		}
+	}
+	for i, edition := range []string{f.audiobook, f.ebook, f.away} {
+		f.exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, created_at) VALUES ($1, $2, 'manual', now() + $3 * interval '1 second')`, edition, f.book, i)
+	}
+	// The book shows the edition the viewer may not see.
+	f.exec(`INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, f.book, f.away)
+
+	provider := pgstore.NewPostgresProvider(pool)
+	if f.store, err = provider.ForUser(t.Context(), f.user); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.CreateProfile(t.Context(), userstore.Profile{ID: f.profile, Name: "Reader"}); err != nil {
+		t.Fatal(err)
+	}
+	items := catalog.NewItemRepository(pool)
+	books := NewBookEditions(pool)
+	f.ratings = NewBookRatings(catalog.NewRatingsRepo(pool), books)
+	f.items = NewItemsHandler(catalog.NewBrowseRepository(pool), items, catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+		f.ratings, bookFiles{pool}, provider, nil, catalog.NewProviderIDRepository(pool))
+	f.items.SetEbookReaderProgressStore(NewPGEbookReaderProgressStore(pool))
+	f.items.SetCompletionObserver(watchlist.NewMaintainer(provider, items))
+	f.personal = NewPersonalDataHandler(provider, items)
+	f.personal.SetBookEditions(books)
+	f.viewer = catalog.AccessFilter{AllowedLibraryIDs: []int{libraries[0]}}
+	f.outsider = catalog.AccessFilter{AllowedLibraryIDs: []int{libraries[2]}}
+	return f
+}
+
+// bookFiles reads the files of an item, all a mark on an ebook needs.
+type bookFiles struct{ pool *pgxpool.Pool }
+
+func (b bookFiles) GetByContentID(ctx context.Context, contentID string) ([]*models.MediaFile, error) {
+	file := &models.MediaFile{ContentID: contentID, BaseType: itemTypeEbook, Container: "epub"}
+	err := b.pool.QueryRow(ctx, `SELECT id, media_folder_id, file_path FROM media_files WHERE content_id = $1`, contentID).
+		Scan(&file.ID, &file.MediaFolderID, &file.FilePath)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil // The recordings have no file.
+	}
+	return []*models.MediaFile{file}, err
+}
+
+func (b bookFiles) GetByEpisodeID(context.Context, string) ([]*models.MediaFile, error) {
+	return nil, nil
+}
+
+func (b bookFiles) ListByContentIDs(context.Context, []string) (map[string][]*models.MediaFile, error) {
+	return nil, nil
+}
+
+func (f *bookFixture) exec(sql string, args ...any) {
+	f.t.Helper()
+	if _, err := f.pool.Exec(context.Background(), sql, args...); err != nil {
+		f.t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func (f *bookFixture) scan(dest any, sql string, args ...any) {
+	f.t.Helper()
+	if err := f.pool.QueryRow(context.Background(), sql, args...).Scan(dest); err != nil {
+		f.t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func (f *bookFixture) mark(id string, played bool) {
+	f.t.Helper()
+	if _, err := f.items.SetWatchedState(context.Background(), f.user, f.profile, id, played, played, f.viewer); err != nil {
+		f.t.Fatalf("marking %s played = %v: %v", id, played, err)
+	}
+}
+
+// finished returns the finished editions, and whether the book's card says so.
+func (f *bookFixture) finished() (editions []string, card bool) {
+	f.t.Helper()
+	items := []*models.MediaItem{{ContentID: f.audiobook, Type: itemTypeAudiobook}, {ContentID: f.ebook, Type: itemTypeEbook}, {ContentID: f.away, Type: itemTypeAudiobook}, {ContentID: f.book, Type: itemTypeBook}}
+	states := f.items.listItemUserStates(context.Background(), ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, items)
+	for _, item := range items[:3] {
+		if states[item.ContentID].Played {
+			editions = append(editions, item.ContentID)
+		}
+	}
+	return editions, states[f.book].Played
+}
+
+func (f *bookFixture) wantFinished(when string, want ...string) {
+	f.t.Helper()
+	got, card := f.finished()
+	if !slices.Equal(got, want) || card != (len(want) > 0) {
+		f.t.Fatalf("%s, finished editions = %q and the book says %v; want %q", when, got, card, want)
+	}
+	if detail := f.items.bookUserData(context.Background(), f.user, f.profile, f.book); (detail != nil && detail.Played) != card {
+		f.t.Fatalf("%s, the book's page = %+v and its card says %v", when, detail, card)
+	}
+}
+
+// Marking a book marks the edition its play button opens. Unmarking it clears
+// each finished edition the viewer may see, and only those.
+func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	var refused *APIError
+	if _, err := f.items.SetWatchedState(ctx, f.user, f.profile, f.book, true, true, f.outsider); !errors.As(err, &refused) || refused.Status != http.StatusNotFound {
+		t.Fatalf("marking a book without a visible edition = %v, want 404", err)
+	}
+
+	f.mark(f.book, true)
+	f.wantFinished("with nothing used and the shown edition out of reach", f.audiobook)
+	f.mark(f.book, false)
+	f.wantFinished("after unmarking")
+
+	if err := f.store.SetProgressAt(ctx, f.profile, f.audiobook, 60, 6000, false, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+		SELECT $1, $2, $3, id, 'here', 0.4, now() FROM media_files WHERE content_id = $3`, f.user, f.profile, f.ebook)
+	if detail := f.items.bookUserData(ctx, f.user, f.profile, f.book); detail == nil || !detail.IsInProgress || detail.PositionSeconds != 0.4 {
+		t.Fatalf("the book's page = %+v, want the position in the ebook, which was used last", detail)
+	}
+	f.mark(f.book, true)
+	f.wantFinished("with the ebook used last", f.ebook)
+
+	f.mark(f.audiobook, true)
+	if err := f.store.MarkWatched(ctx, f.profile, f.away, 6000); err != nil {
+		t.Fatal(err)
+	}
+	f.wantFinished("with every edition finished", f.audiobook, f.ebook, f.away)
+	f.mark(f.book, false)
+	f.wantFinished("after unmarking a book with an edition out of reach", f.away)
+}
+
+// The batch does the same beside other titles.
+func TestWatchedBatchTakesBooksDB(t *testing.T) {
+	f := newBookFixture(t)
+	batch := func(watched, unwatched []string) {
+		t.Helper()
+		if err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, watched, unwatched, f.viewer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	batch([]string{f.book, f.movie}, nil)
+	f.wantFinished("after a batch", f.audiobook)
+	f.mark(f.ebook, true)
+	batch([]string{f.movie}, []string{f.book})
+	f.wantFinished("after a batch cleared the book")
+	f.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+		SELECT $1, $2, $3, id, 'here', 0.4, now() FROM media_files WHERE content_id = $3`, f.user, f.profile, f.ebook)
+	batch([]string{f.book}, nil)
+	f.wantFinished("after a batch with the ebook used last", f.ebook)
+	var refused *APIError
+	if err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, []string{f.movie, f.book}, nil, f.outsider); !errors.As(err, &refused) || refused.Status != http.StatusNotFound {
+		t.Fatalf("a batch with a book out of reach = %v, want 404", err)
+	}
+}
+
+// Finishing any edition takes the book off the watchlist, whichever edition
+// put it there.
+func TestFinishingAnEditionClearsTheWatchlistDB(t *testing.T) {
+	f := newBookFixture(t)
+	for finished, listed := range map[string]string{f.audiobook: f.ebook, f.ebook: f.book} {
+		if _, err := f.store.AddToWatchlist(t.Context(), f.profile, listed); err != nil {
+			t.Fatal(err)
+		}
+		f.mark(finished, true)
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) { //nolint:forbidigo // the removal runs in the background and reports to nobody
+			on, err := f.store.InWatchlist(t.Context(), f.profile, f.book)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !on {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the book is still on the watchlist after %s was finished", finished)
+			}
+		}
+	}
+}
+
+// Removing a book from history removes the plays of the editions the viewer may
+// see.
+func TestRemovingABookFromHistoryDB(t *testing.T) {
+	f := newBookFixture(t)
+	for _, id := range []string{f.audiobook, f.away} {
+		if err := f.store.AddHistory(t.Context(), userstore.WatchHistoryEntry{ID: id, ProfileID: f.profile, MediaItemID: id, WatchedAt: time.Now().UTC().Format(time.RFC3339), Completed: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.personal.RemoveHistory(t.Context(), f.user, f.profile, f.viewer, []HistoryRemovalTarget{{ContentID: f.book}}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := f.store.ListHistory(t.Context(), f.profile, 10, 0)
+	if err != nil || len(entries) != 1 || entries[0].MediaItemID != f.away {
+		t.Fatalf("history = %+v, %v; want only the edition out of reach", entries, err)
+	}
+	if err := f.personal.RemoveHistory(t.Context(), f.user, f.profile, f.outsider, []HistoryRemovalTarget{{ContentID: f.book}}); err == nil {
+		t.Fatal("a viewer without access removed the book from history")
+	}
+}
+
+// A rating is the book's whichever edition a client names.
+func TestRatingAnEditionRatesTheBookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	want := func(when string, score int) {
+		t.Helper()
+		for _, id := range []string{f.audiobook, f.ebook, f.book} {
+			got, err := f.ratings.Get(ctx, f.user, f.profile, id)
+			if err != nil || (got == nil) != (score == 0) || got != nil && (got.Score != score || got.MediaItemID != id) {
+				t.Fatalf("%s, the rating by %s = %+v, %v; want %d", when, id, got, err, score)
+			}
+		}
+	}
+	if err := f.ratings.Set(ctx, f.user, f.profile, f.audiobook, 6); err != nil {
+		t.Fatal(err)
+	}
+	want("after rating an edition", 6)
+	if err := f.ratings.PatchBatch(ctx, f.user, f.profile, []catalog.RatingBatchEntry{{MediaItemID: f.audiobook, Score: 2}, {MediaItemID: f.ebook, Score: 9}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	want("after a batch that rates two editions", 9)
+	if err := f.ratings.Delete(ctx, f.user, f.profile, f.ebook); err != nil {
+		t.Fatal(err)
+	}
+	want("after a delete by the other edition", 0)
+}
+
+// A server collection holds the book, whichever edition an admin names.
+func TestServerCollectionsHoldBooksDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	repo := catalog.NewLibraryCollectionRepository(f.pool)
+	h := NewLibraryCollectionHandler(repo, nil, catalog.NewItemRepository(f.pool), nil)
+	h.Books = NewBookEditions(f.pool)
+	id := f.profile + "-shelf"
+	f.exec(`INSERT INTO library_collections (id, slug, library_id, title, collection_type) VALUES ($1, $1, $2, 'Shelf', 'manual')`, id, f.viewer.AllowedLibraryIDs[0])
+	want := func(when string, members ...string) {
+		t.Helper()
+		var got []string
+		f.scan(&got, `SELECT COALESCE(array_agg(media_item_id ORDER BY position), '{}') FROM library_collection_items WHERE collection_id = $1`, id)
+		if !slices.Equal(got, members) {
+			t.Fatalf("%s, members = %q, want %q", when, got, members)
+		}
+	}
+	if err := h.AddAdminCollectionItem(ctx, id, f.audiobook, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.AddAdminCollectionItem(ctx, id, f.movie, 1); err != nil {
+		t.Fatal(err)
+	}
+	want("after adding a recording", f.book, f.movie)
+	if err := h.ReorderAdminCollectionItems(ctx, id, []string{f.movie, f.ebook}); err != nil {
+		t.Fatal(err)
+	}
+	want("after a reorder by the ebook", f.movie, f.book)
+	if _, err := h.PatchAdminCollectionItems(ctx, id, nil, []AdminCollectionItemRef{{ContentID: f.audiobook}}); err != nil {
+		t.Fatal(err)
+	}
+	want("after a patch removed a recording", f.movie)
+	if _, err := h.ReplaceAdminCollectionItems(ctx, id, []AdminCollectionItemRef{{ContentID: f.ebook}}); err != nil {
+		t.Fatal(err)
+	}
+	want("after a replacement", f.book)
+	if err := h.RemoveAdminCollectionItem(ctx, id, f.ebook); err != nil {
+		t.Fatal(err)
+	}
+	want("after removing the ebook")
+}

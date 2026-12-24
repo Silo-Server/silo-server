@@ -12,16 +12,16 @@ import (
 var _ userstore.CollectionMembershipReader = (*PostgresUserStore)(nil)
 
 // ManualCollectionsHolding reads, in one query, which of the profile's own
-// manual collections hold the title. Each EXISTS probe is a primary-key
+// manual collections hold the title, or the book of an edition. Each EXISTS probe is a primary-key
 // lookup on the item table.
 func (s *PostgresUserStore) ManualCollectionsHolding(ctx context.Context, creatorProfileID, mediaItemID string) ([]string, error) {
 	return s.collectionIDs(ctx,
 		`SELECT c.id FROM user_personal_collections c
-		 WHERE c.user_id = $1 AND c.creator_profile_id = $2 AND c.collection_type = 'manual'
+		 WHERE c.user_id = $1 AND c.creator_profile_id = $2 AND c.collection_type = 'manual' AND c.native
 		   AND EXISTS (
 		     SELECT 1 FROM user_personal_collection_items i
 		     WHERE i.user_id = c.user_id AND i.collection_id = c.id
-		       AND i.media_item_id = $3 AND i.sub_item_id = ''
+		       AND i.media_item_id = `+stateOfSQL("$3")+` AND i.sub_item_id = ''
 		   )`,
 		s.userID, creatorProfileID, mediaItemID)
 }
@@ -35,8 +35,8 @@ func (s *PostgresUserStore) CollectionsHolding(ctx context.Context, mediaItemID 
 		 WHERE c.user_id = $1 AND c.collection_type <> 'smart'
 		   AND EXISTS (
 		     SELECT 1 FROM user_personal_collection_items i
-		     WHERE i.user_id = c.user_id AND i.collection_id = c.id
-		       AND i.media_item_id = $2 AND i.sub_item_id = ''
+		     WHERE i.user_id = c.user_id AND i.collection_id = c.id AND i.sub_item_id = ''
+		       AND i.media_item_id = CASE WHEN c.native THEN `+stateOfSQL("$2")+` ELSE $2 END
 		   )`,
 		s.userID, mediaItemID)
 }

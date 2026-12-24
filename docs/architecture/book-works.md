@@ -22,6 +22,7 @@ rules, and refreshes the work.
 | `book_works` | One row per work: the edition an admin chose to describe it (`chosen_edition_id`), the edition it shows now (`source_edition_id`), and when it took its ID (`anchored_at`) |
 | `book_series` | The work's series and position. A separate table because the readers of `audiobook_series` and `ebook_series` count editions |
 | `book_link_retries` | Editions whose link failed, and when to try again |
+| `book_state_moves` | Where the favorites and collection entries of an ID went, in order |
 
 ## Content IDs
 
@@ -96,8 +97,8 @@ its editions, not to its ID:
    an OpenLibrary one, else a Hardcover one, else the oldest. Of two in one
    catalog, it keeps the one that has no editions in other groups.
 3. Another of its works is merged into that one when all of its editions are in
-   the group. The newest rating, dismissal and track preference of a profile
-   wins, and the work that stays keeps its own locked fields. Otherwise the work
+   the group. Their state is joined as in [What a person keeps](#what-a-person-keeps),
+   and the work that stays keeps its own locked fields. Otherwise the work
    goes with the editions that are elsewhere.
 4. A group without a work gets a new one.
 
@@ -152,6 +153,67 @@ edition. An edition in no library is used only when all are.
 - `poster_path` is the source edition's cached path. `poster_source_path` stays
   empty, so no artwork job downloads or repairs the cover a second time.
 - `status` is `matched`, which keeps works off the lists of unmatched titles.
+
+## What a person keeps
+
+Favorites, the watchlist, ratings, Not Interested and membership of Silo's
+collections, a person's and the server's, are stored on the work. Whoever names an
+edition reads and writes its book's. Progress, history and dismissed Continue
+cards stay on editions. An edition without a work keeps its own state until it is
+linked.
+
+Personal collections with `native = false` are Audiobookshelf's collections and
+playlists. Their members are always editions.
+
+**Writing.** A trigger on each of these tables replaces an edition's ID with its
+work's (`keep_state_on_book`), so an insert needs no code. `lock_book_state`, which
+it calls, takes a share lock on the edition or the work. `EnsureWork` locks the
+same rows before it moves state. A favorite set during a link is therefore either
+moved with the others or sees the link. A removal by ID has the same race: call
+`lock_book_state` in a statement of its own first, as `pgstore/book_state.go`
+does. Without that, the removal can look for a row on the edition while a link
+moves it to the work.
+
+An `INSERT ... ON CONFLICT DO UPDATE` with two editions of one work fails in
+PostgreSQL. Such a writer maps and deduplicates its IDs first.
+
+**Following the book.** A link, a rename and a merge move the state in their own
+transaction (`internal/catalog/reattribute/book_state.go`). A split moves nothing:
+the work keeps it all. When both sides have state:
+
+| State | What stays |
+| --- | --- |
+| Favorite, Not Interested | One entry, with the earliest date |
+| Watchlist | One entry, with the earliest date and the first place in a synced order |
+| Rating | The one given last |
+| Collection entry | One entry, in the first place, with the earliest date |
+
+A favorite and a Not Interested mark can stand side by side, as on a movie.
+
+**Finished and in progress.** A book is finished when any edition is, and in
+progress when any is. Marking it finished marks the edition its play button opens:
+the one the profile used last, else the one the book shows, else its first, among
+those the viewer may see. Unmarking clears every finished edition the viewer may
+see. Finishing an edition takes the book off the watchlist.
+
+### User stores in files
+
+With `userdb.backend=sqlite`, an account's lists are in a file that may be on
+another server, and cannot join the transaction. The transaction notes the move in
+`book_state_moves` instead. Renames and merges are always noted, because a write
+that still names the old ID follows them; links only with this backend.
+
+The file applies the moves it has not seen before any read or write of a list,
+and keeps the number of the last one in `book_state_cursor`. Both happen in one
+SQLite transaction. After a crash the file is unchanged and the next use tries
+again. A second server finds the cursor advanced. A write compares the cursor in
+its own transaction and starts over when the file moved on since its ID was
+resolved.
+
+Moves are applied in order, so an ID that one book gave up and another took does
+not mix the two. A transaction can commit after one with a higher number, so the
+file locks the table against writers for a moment and reads a log without gaps.
+The log is kept for good: an account may not sign in for a year.
 
 ## What keeps works in step
 

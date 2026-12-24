@@ -241,3 +241,36 @@ func TestEditionChangesAreRefusedDB(t *testing.T) {
 	}
 	s.wantTogether(road, taleEbook)
 }
+
+// The user store in files follows a book by the moves noted for it. The lists
+// stay with the book when an edition leaves it, also when the file reads them in
+// between, and are what they were when the edition is back.
+func TestMoveEditionOutKeepsFileStateDB(t *testing.T) {
+	s := newShelf(t)
+	dir := t.TempDir()
+	v := s.server(dir)
+	shelf := v.collection()
+	first := s.add(book{title: "The Long Road", author: "Ada Marsh", openLibrary: 1})
+	second := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh"})
+	s.ensure(first)
+	bookID := s.ensure(second)
+	v.says(shelf, bookID, 5, 3)
+	read := func(when string) {
+		t.Helper()
+		v = s.server(dir)
+		v.must(v.ListFavorites(t.Context(), fileProfile, 10, 0))
+		v.wantStored(when, inFile(bookID, 5, 3))
+	}
+	moved := s.edited(s.service.MoveEditionOut(t.Context(), Change{BookID: bookID, ContentID: first}))
+	read("after the move")
+	if entry, err := v.GetFavorite(t.Context(), fileProfile, first); err != nil || entry != nil {
+		t.Fatalf("favorite of the edition that left = %+v, %v; want none", entry, err)
+	}
+	s.edited(s.service.UndoChange(t.Context(), Change{BookID: bookID}, moved.Undo.ID))
+	read("after the undo")
+	for _, id := range []string{first, second} {
+		if entry, err := v.GetFavorite(t.Context(), fileProfile, id); err != nil || entry == nil {
+			t.Fatalf("favorite by edition %s = %+v, %v; want the book's", id, entry, err)
+		}
+	}
+}

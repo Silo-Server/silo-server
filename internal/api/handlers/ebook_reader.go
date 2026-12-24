@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
 
 // EbookReaderProgress is the persisted reader position for one profile and ebook.
@@ -90,10 +91,12 @@ type EbookReaderAnnotationStore interface {
 
 // EbookReaderHandler serves ebook files for the in-app reader.
 type EbookReaderHandler struct {
-	FileAuthorizer  *MediaFileAuthorizer
-	ProgressStore   EbookReaderProgressStore
-	ConfigStore     EbookReaderConfigStore
-	AnnotationStore EbookReaderAnnotationStore
+	FileAuthorizer *MediaFileAuthorizer
+	ProgressStore  EbookReaderProgressStore
+	// CompletionObserver hears about a book finished in the reader.
+	CompletionObserver watchstate.CompletionObserver
+	ConfigStore        EbookReaderConfigStore
+	AnnotationStore    EbookReaderAnnotationStore
 	// Conversion, when set and enabled, transparently converts Kindle-family
 	// files to EPUB on read. Nil means the feature is off.
 	Conversion *EbookConversion

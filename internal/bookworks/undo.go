@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
 // changeRecord is what a change by hand replaced, stored as
@@ -201,12 +202,17 @@ func (e *edit) undo(ctx context.Context, changeID int64) error {
 		  AND EXISTS (SELECT 1 FROM media_items WHERE content_id = d.target_content_id)`, was.Decisions); err != nil {
 		return fmt.Errorf("restoring match decisions: %w", err)
 	}
+	var linked, books []string
 	for _, link := range was.Links {
+		linked, books = append(linked, link.Edition), append(books, works[link.Work])
 		if _, err := e.tx.Exec(ctx, `
 			UPDATE book_editions SET work_content_id = $2, link_source = $3, confidence = $4, created_at = $5, updated_at = now()
 			WHERE edition_content_id = $1`, link.Edition, works[link.Work], link.Source, link.Confidence, link.CreatedAt); err != nil {
 			return fmt.Errorf("restoring the link of edition %s: %w", link.Edition, err)
 		}
+	}
+	if err := reattribute.MoveEditionsToBooks(ctx, e.tx, linked, books); err != nil {
+		return err
 	}
 	for i, work := range was.Works {
 		id := works[work.ID]

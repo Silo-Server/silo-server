@@ -93,15 +93,22 @@ func (s *PostgresUserStore) updateNotInterestedBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting inserted not interested entries: %w", err)
 		}
+		if added, err = namedInserts(ctx, tx, addIDs, added); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	var removed []string
 	if len(removeIDs) > 0 {
+		state, err := lockBookState(ctx, tx, removeIDs)
+		if err != nil {
+			return nil, nil, err
+		}
 		rows, err := tx.Query(ctx, `
 			DELETE FROM user_not_interested
 			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
 			RETURNING media_item_id`,
-			s.userID, profileID, removeIDs,
+			s.userID, profileID, state.All(removeIDs),
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("deleting not interested batch: %w", err)
@@ -110,6 +117,7 @@ func (s *PostgresUserStore) updateNotInterestedBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting deleted not interested entries: %w", err)
 		}
+		removed = state.Named(removeIDs, removed)
 	}
 
 	if err := tx.Commit(ctx); err != nil {

@@ -94,9 +94,15 @@ func (h *ItemsHandler) setEbookReadState(
 	if !read {
 		return h.ebookReadStateStore.Delete(ctx, userID, profileID, contentID)
 	}
-	return markEbookRead(ctx, h.ebookReadStateStore, userID, profileID, contentID, time.Now().UTC(), func(ctx context.Context) (int, error) {
+	if err := markEbookRead(ctx, h.ebookReadStateStore, userID, profileID, contentID, time.Now().UTC(), func(ctx context.Context) (int, error) {
 		return h.defaultEbookFileID(ctx, contentID, filter)
-	})
+	}); err != nil {
+		return err
+	}
+	if h.watchState != nil {
+		h.watchState.NotifyCompleted(ctx, userID, profileID, contentID)
+	}
+	return nil
 }
 
 // defaultEbookFileID resolves the file a fresh mark-read progress row should

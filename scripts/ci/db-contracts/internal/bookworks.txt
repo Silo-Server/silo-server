@@ -24,12 +24,21 @@
 ./internal/bookworks TestEnsureWorkSettlesDB
 # A book whose link failed once stays apart, or in the wrong place, for good.
 ./internal/bookworks TestFailedLinksAreTriedAgainDB
+# With userdb.backend=sqlite, a server that stops between a link and the
+# account's file loses favorites, applies a move twice, or gives one book's
+# favorites to another.
+./internal/bookworks TestFileStateFollowsTheBookDB
+./internal/bookworks TestFileStateKnowsWhichBookHadAnIDDB
+./internal/bookworks TestFileStateRacesLinksOnTwoServersDB
+./internal/bookworks TestFileStateWriteStartsOverDB
 # A scan or a match fails because the other one is changing the same book.
 ./internal/bookworks TestItemMergeAndRemovalDoNotDeadlockDB
 # Merging two items loses a book's favorites.
+./internal/bookworks TestItemMergeKeepsStateOfUnlinkedEditionsDB
 ./internal/bookworks TestItemMergeKeepsTheBookDB
 ./internal/bookworks TestLinkBookAndUndoDB
 ./internal/bookworks TestMoveEditionOutAndUndoDB
+./internal/bookworks TestMoveEditionOutKeepsFileStateDB
 # A book stays in a library, or keeps a cover, that its editions left.
 ./internal/bookworks TestNewWorkSeesRacingLibrariesDB
 ./internal/bookworks TestRacingMergesKeepBookStateDB
@@ -37,6 +46,13 @@
 ./internal/bookworks TestRefreshPendingWorksOffEveryBatchDB
 # Search lists an edition beside its book, or finds neither.
 ./internal/bookworks TestSearchIndexHearsOfLinkedEditionsDB
+# Linking, renaming, merging or splitting a book loses someone's favorites,
+# rating or collection, or copies them.
+./internal/bookworks TestStateFollowsTheBookDB
+# A favorite set while a book is linked or renamed is lost, or a removed one
+# comes back.
+./internal/bookworks TestStateWritesRaceLinksDB
+./internal/bookworks TestStateWritesRaceRenamesDB
 # The update leaves old audiobooks and ebooks without a book, lists them as new,
 # or pays for their embeddings again.
 ./internal/bookworks TestUpgradeFinishesWhereItStoppedDB

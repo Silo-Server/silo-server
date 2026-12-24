@@ -95,10 +95,17 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting inserted watchlist entries: %w", err)
 		}
+		if added, err = namedInserts(ctx, tx, addIDs, added); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	var removed []string
 	if len(removeIDs) > 0 {
+		state, err := lockBookState(ctx, tx, removeIDs)
+		if err != nil {
+			return nil, nil, err
+		}
 		// A promotion inserts the watchlist entry before recording the
 		// arrival. Delete both while a replacement still waits on our row.
 		rows, err := tx.Query(ctx, `
@@ -111,7 +118,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 				WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = r.media_item_id
 			)
 			SELECT media_item_id FROM removed`,
-			s.userID, profileID, removeIDs,
+			s.userID, profileID, state.All(removeIDs),
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("deleting watchlist batch: %w", err)
@@ -120,6 +127,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting deleted watchlist entries: %w", err)
 		}
+		removed = state.Named(removeIDs, removed)
 	}
 
 	if err := tx.Commit(ctx); err != nil {

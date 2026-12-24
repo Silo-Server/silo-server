@@ -127,5 +127,7 @@ func (h *PersonalDataHandler) notifyNotInterestedChange(ctx context.Context, vie
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), listChangeNoticeTimeout)
 	defer cancel()
 	notifySignalsChanged(ctx, h.signalsNotifier, viewer.UserID, viewer.ProfileID)
-	publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, itemID, "", "not_interested", userStateEventState{NotInterested: &marked})
+	for _, id := range h.books.withBooks(ctx, itemID) {
+		publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, id, "", "not_interested", userStateEventState{NotInterested: &marked})
+	}
 }

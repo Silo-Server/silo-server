@@ -1020,6 +1020,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 		ratingsRepo = catalog.NewRatingsRepo(deps.DB)
 	}
 
+	bookEditions := handlers.NewBookEditions(deps.DB)
+
 	// Build browse/search/items handlers if DB is available.
 	var itemsHandler *handlers.ItemsHandler
 	var catalogResourceHandler *handlers.CatalogResourceHandler
@@ -1131,7 +1133,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			itemRepo,
 			episodeRepo,
 			seasonRepo,
-			ratingsRepo,
+			handlers.NewBookRatings(ratingsRepo, bookEditions),
 			episodeFileProvider,
 			deps.UserStoreProvider,
 			detailSvc,
@@ -1181,6 +1183,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if ebookProgressStore != nil {
 				ebookReaderHandler.ProgressStore = ebookProgressStore
 			}
+			ebookReaderHandler.CompletionObserver = deps.WatchCompletionObserver
 			if ebookConfigStore != nil {
 				ebookReaderHandler.ConfigStore = ebookConfigStore
 			}
@@ -1470,6 +1473,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if ebookProgressStore != nil {
 			personalDataHandler.SetEbookReaderProgressStore(ebookProgressStore)
 		}
+		personalDataHandler.SetBookEditions(bookEditions)
 		personalDataHandler.SetEpisodeRepo(episodeRepo)
 		personalDataHandler.SetSeasonRepo(seasonRepo)
 		if watchlistTitles != nil {
@@ -1602,7 +1606,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// Build ratings handler if both repo and itemRepo are available.
 	var ratingsHandler *handlers.RatingsHandler
 	if ratingsRepo != nil && itemRepo != nil {
-		ratingsHandler = handlers.NewRatingsHandler(ratingsRepo, itemRepo)
+		ratingsHandler = handlers.NewRatingsHandler(handlers.NewBookRatings(ratingsRepo, bookEditions), itemRepo)
 		if dispatcher, ok := deps.WatchProviderService.(handlers.LocalRatingEventDispatcher); ok {
 			ratingsHandler.SetLocalRatingEventDispatcher(dispatcher)
 		}
@@ -2519,6 +2523,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionHandler.DetailSvc = detailSvc
 		if ebookProgressStore != nil {
 			sectionHandler.EbookProgress = ebookProgressStore
+			sectionHandler.Books = bookEditions
 		}
 		if userRepo != nil {
 			sectionHandler.UserRepo = userRepo
@@ -2589,6 +2594,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			itemRepo,
 			nil,
 		)
+		libraryCollectionHandler.Books = bookEditions
 		libraryCollectionHandler.ArtworkStore = deps.Blobs.Assets
 		libraryCollectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 		libraryCollectionHandler.ArtworkResolver = deps.ArtworkResolver

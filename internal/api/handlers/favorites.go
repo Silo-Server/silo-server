@@ -52,6 +52,7 @@ type PersonalDataHandler struct {
 	localListDispatcher LocalListEventDispatcher
 	signalsNotifier     SignalsChangedNotifier
 	ebookProgressStore  EbookReaderProgressLister
+	books               *BookEditions
 	watchlistTitles     *watchlist.Titles
 }
 
@@ -66,6 +67,11 @@ func NewPersonalDataHandler(provider userstore.UserStoreProvider, itemRepo perso
 // SetDetailService configures the detail service for image URL resolution.
 func (h *PersonalDataHandler) SetDetailService(svc *catalog.DetailService) {
 	h.detailSvc = svc
+}
+
+// SetBookEditions configures how the handler finds a book's editions.
+func (h *PersonalDataHandler) SetBookEditions(books *BookEditions) {
+	h.books = books
 }
 
 func (h *PersonalDataHandler) SetEbookReaderProgressStore(store EbookReaderProgressLister) {
@@ -238,7 +244,9 @@ func (h *PersonalDataHandler) notifyListChange(ctx context.Context, list watchsy
 	if list == watchsync.ListKindWatchlist {
 		state, stateChange = userStateEventState{InWatchlist: &member}, "watchlist"
 	}
-	publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, itemID, "", stateChange, state)
+	for _, id := range h.books.withBooks(ctx, itemID) {
+		publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, id, "", stateChange, state)
+	}
 }
 
 func (h *PersonalDataHandler) dispatchLocalListEvent(ctx context.Context, list watchsync.ListKind, change watchsync.ListChange, userID int, profileID string, itemID string) {
@@ -710,7 +718,7 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	}
 
 	notifySignalsChanged(ctx, h.signalsNotifier, userID, profileID)
-	for _, mediaItemID := range mediaItemIDs {
+	for _, mediaItemID := range h.books.withBooks(ctx, mediaItemIDs...) {
 		publishUserStateEvent(
 			ctx,
 			h.EventsHub,
@@ -780,6 +788,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 		if resolvedStates, err := resolveItemUserStatesWithOptions(ctx, store, profileID, h.episodeRepo, accessibleItems, itemUserStateOptions{
 			UserID:             viewer.UserID,
 			EbookProgressStore: h.ebookProgressStore,
+			Books:              h.books,
 		}); err == nil {
 			userStates = resolvedStates
 		}
@@ -924,12 +933,15 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 	if h.itemRepo != nil {
 		item, err := h.itemRepo.GetByID(ctx, contentID)
 		switch {
+		case err == nil && item != nil && item.Type == itemTypeBook:
+			ids, err := h.visibleEditions(ctx, contentID, filter)
+			return ids, nil, err
 		case err == nil && item != nil:
 			if err := h.itemRepo.EnsureAccessible(ctx, item.ContentID, filter); err != nil {
 				return nil, nil, err
 			}
 			switch item.Type {
-			case "movie", "ebook":
+			case itemTypeMovie, itemTypeEbook, itemTypeAudiobook:
 				// Hiding an ebook gates ebook_reader_progress reads via
 				// user_history_hidden_items (updated_at <= hidden_before)
 				// without deleting the progress row, so the reader position
@@ -974,6 +986,32 @@ func (h *PersonalDataHandler) resolveHistoryRemovalMediaItemIDs(
 		return h.seriesEpisodeIDs(ctx, episode.SeriesID)
 	}
 	return []string{episode.ContentID}, nil, nil
+}
+
+// visibleEditions returns the editions of a book that the viewer may see, or
+// catalog.ErrItemNotFound when there is none: they decide whether the viewer
+// may see the book.
+func (h *PersonalDataHandler) visibleEditions(ctx context.Context, bookID string, filter catalog.AccessFilter) ([]string, error) {
+	editions, err := h.books.editionsOf(ctx, []string{bookID})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(editions[bookID]))
+	for _, edition := range editions[bookID] {
+		ids = append(ids, edition.ContentID)
+	}
+	if len(ids) == 0 {
+		return nil, catalog.ErrItemNotFound
+	}
+	visible, err := h.itemRepo.EnsureAccessibleIDs(ctx, ids, filter)
+	if err != nil {
+		return nil, err
+	}
+	ids = slices.DeleteFunc(ids, func(id string) bool { return !visible[id] })
+	if len(ids) == 0 {
+		return nil, catalog.ErrItemNotFound
+	}
+	return ids, nil
 }
 
 // seriesEpisodeIDs returns the series' episodes that have a library file,

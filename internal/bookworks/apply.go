@@ -93,6 +93,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 		if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, linked); err != nil {
 			return "", fmt.Errorf("queueing the search update of linked editions: %w", err)
 		}
+		if err := reattribute.MoveEditionsToBooks(ctx, tx, editions, works); err != nil {
+			return "", err
+		}
 	}
 	ids := make([]string, 0, len(touched))
 	for w := range touched {
@@ -140,10 +143,16 @@ func createWork(ctx context.Context, tx pgx.Tx, editionID, workID string) (strin
 	if _, err := tx.Exec(ctx, `INSERT INTO book_works (work_content_id) VALUES ($1)`, workID); err != nil {
 		return "", fmt.Errorf("creating work %s: %w", workID, err)
 	}
+	if err := reattribute.NoteBookCreated(ctx, tx, workID); err != nil {
+		return "", err
+	}
 	return workID, nil
 }
 
 func renameWork(ctx context.Context, tx pgx.Tx, from, to string) error {
+	if err := reattribute.MoveRenamedBook(ctx, tx, from, to); err != nil {
+		return err
+	}
 	if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{from}, []string{to}); err != nil {
 		return err
 	}
@@ -168,6 +177,9 @@ func mergeWork(ctx context.Context, tx pgx.Tx, from, to string) error {
 	}
 	if _, err := reattribute.Run(ctx, tx, reattribute.Options{FromContentID: from, ToContentID: to, WholeItem: true}); err != nil {
 		return fmt.Errorf("moving user state from work %s to %s: %w", from, to, err)
+	}
+	if err := reattribute.NoteBookMove(ctx, tx, from, to); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1 AND type = 'book'`, from); err != nil {
 		return fmt.Errorf("deleting merged work %s: %w", from, err)

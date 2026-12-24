@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
 // Why a change by hand is refused.
@@ -223,6 +224,9 @@ func (s *Service) LinkEdition(ctx context.Context, c Change) (*BookEditions, err
 			       created_at = CASE WHEN work_content_id = $2 THEN created_at ELSE now() END
 			WHERE edition_content_id = ANY($1::text[])`, named, c.BookID); err != nil {
 			return fmt.Errorf("linking editions to book %s: %w", c.BookID, err)
+		}
+		if err := reattribute.MoveEditionsToBooks(ctx, e.tx, named, slices.Repeat([]string{c.BookID}, len(named))); err != nil {
+			return err
 		}
 		e.done(ActionLink, named[0], anchor)
 		return nil
@@ -534,7 +538,7 @@ func (e *edit) ownBook(ctx context.Context, editionID, wantID string) (string, e
 		return "", fmt.Errorf("moving edition %s to its own book: %w", editionID, err)
 	}
 	e.touched[id] = true
-	return id, nil
+	return id, reattribute.MoveEditionsToBooks(ctx, e.tx, []string{editionID}, []string{id})
 }
 
 func (e *edit) isFree(ctx context.Context, id string) (free bool, err error) {
