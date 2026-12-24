@@ -1,0 +1,3 @@
+# A group that adds a title opened from another library starts over instead of
+# resuming where it stopped.
+./internal/watchtogether TestStagingFromAnotherLibraryKeepsTheGroupsPlacePG

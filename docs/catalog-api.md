@@ -1497,9 +1497,12 @@ movies themselves; clients show matching box sets ahead of them.
 
 `GET /api/v2/catalog/items/{id}/box-set?library_id=` (`getCatalogItemBoxSet`)
 answers the box set a movie's page shows, as `getCatalogBoxSet` would answer
-it: from `library_id`, or else the first of the movie's libraries with box sets
-on, when the viewer can see the movie and at least `box_set_min_movies` of the
-collection's movies there. `box_set` is absent when there is none, including
+it. When `library_id` names a library the viewer can open that holds the movie,
+only that library counts, even if it has no box set to show. Any other
+`library_id` is ignored as if none were sent; without one, the first of the
+movie's libraries with box sets on is used. In either case, `box_set` is
+included when the viewer can see the movie and at least `box_set_min_movies` of
+the collection's movies there. `box_set` is absent when there is none, including
 for a title that is not a movie (a series or an audiobook); like the
 membership reads (see personal-lists in the API contract), that ordinary
 answer is a `200`. `404` is kept for an ID that is missing, hidden from the
@@ -1545,8 +1548,9 @@ the row when `preview_items` is empty, as for a collection that holds only this 
 several collections `preview_items` is empty and the page shows every card. `preview_items` is
 empty, never null.
 
-`library_id` is the library the page was opened from; it only picks the box set, as on
-`getCatalogItemBoxSet`. A title that is missing or that the viewer cannot see answers `404`, whatever collections hold it, and so does an
+`library_id` is the library the page was opened from. It only picks the box set whose synced
+copy is left out, and is ignored in the same cases as on `getCatalogItemBoxSet`. A title that is
+missing or that the viewer cannot see answers `404`, whatever collections hold it, and so does an
 episode or season ID. The Jellyfin surface's `GET /Items/{id}/Collections` lists server
 collections only (see the Jellyfin compatibility notes).
 

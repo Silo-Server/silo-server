@@ -488,14 +488,27 @@ type MovieBoxSet struct {
 	LibraryID int
 }
 
-// MovieBoxSet returns the box set of a movie as the viewer sees it: the
-// movie's current collection in the first of its libraries with box sets on
-// (only libraryID when it is not 0) where the viewer sees the movie and at
-// least that library's minimum of the collection's movies. ok is false when
-// there is none.
-func (r *CatalogResolver) MovieBoxSet(ctx context.Context, contentID string, libraryID int, access AccessFilter) (MovieBoxSet, bool, error) {
+// MovieBoxSet returns the box set a movie's page shows: the first of the
+// movie's libraries with box sets on where the viewer sees the movie and at
+// least that library's minimum of the collection's movies. When access names a
+// presentation library that the viewer can open and that holds the movie, only
+// that library counts; any other is ignored, so the answer never tells what a
+// library the viewer cannot open holds. ok is false when there is none.
+func (r *CatalogResolver) MovieBoxSet(ctx context.Context, contentID string, access AccessFilter) (MovieBoxSet, bool, error) {
 	if r == nil || r.itemRepo == nil {
 		return MovieBoxSet{}, false, errors.New("catalog resolver requires an item repository")
+	}
+	libraryID := 0
+	if named := access.PresentationLibraryID; named != nil {
+		if _, none := access.LibraryScope([]int{*named}); !none {
+			holds, err := r.itemRepo.GetItemsInLibrary(ctx, []string{contentID}, *named)
+			if err != nil {
+				return MovieBoxSet{}, false, err
+			}
+			if holds[contentID] {
+				libraryID = *named
+			}
+		}
 	}
 	return r.queryExecutorForScope(playableTypeMovie, nil).movieBoxSet(ctx, contentID, libraryID, access)
 }

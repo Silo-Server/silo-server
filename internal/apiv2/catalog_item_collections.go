@@ -22,7 +22,7 @@ type ItemCollectionService interface {
 // CatalogItemCollectionsInput names the title whose collections a page shows.
 type CatalogItemCollectionsInput struct {
 	ID        string `path:"id" doc:"Content id of the movie or series" example:"movie:heat-1995"`
-	LibraryID ID     `query:"library_id" doc:"The library the title is being viewed in. It picks the box set whose synced copy is left out, as getCatalogItemBoxSet does. Absent uses the first of the title's libraries with box sets on" example:"1"`
+	LibraryID ID     `query:"library_id" doc:"The library the title is being viewed in. It picks the box set whose synced copy is left out, as getCatalogItemBoxSet does. Absent, or a library that does not hold the title or that the viewer cannot open, uses the first of the title's libraries with box sets on" example:"1"`
 	ArtworkQuery
 }
 
