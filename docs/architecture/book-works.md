@@ -243,6 +243,8 @@ see, the card has the edition's own.
   has not opened in any edition and may see.
 - A curated list saved with an edition's ID, or an ID that a book gave up, shows the
   book.
+- Similar titles compare books. Audiobookshelf clients get the audiobooks of the nearest
+  books, each recording for itself.
 - The people and studios that editorial rows pick from are those of movies and series.
   Books credit no director or actor, and a publisher belongs to an edition.
 

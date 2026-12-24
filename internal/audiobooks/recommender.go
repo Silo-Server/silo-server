@@ -8,16 +8,18 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // ABSRecommender implements abs.Recommender by reusing the catalog
 // recommendations pipeline. Embedding-based nearest-neighbor search is
-// preferred (extended to audiobooks via gemini-embedding-001); when the
-// source item has no embedding yet, we fall back to a shared-genre
-// audiobook lookup so the /items/{id}/similar surface always returns
-// something useful.
+// preferred: an audiobook has the embedding of its book, whose nearest books
+// answer with their audiobooks. When the book has no embedding yet, we fall
+// back to a shared-genre audiobook lookup so the /items/{id}/similar surface
+// always returns something useful.
 type ABSRecommender struct {
 	Pool *pgxpool.Pool
 	Recs *recommendations.Repo
@@ -33,25 +35,15 @@ func (r *ABSRecommender) Similar(ctx context.Context, contentID string, limit in
 	if limit <= 0 {
 		limit = 10
 	}
-	if r.Recs != nil {
-		if emb, err := r.Recs.GetEmbedding(ctx, contentID); err == nil && emb != nil {
-			scored, err := r.Recs.FindSimilar(ctx, emb, []string{contentID}, "audiobook", limit*3, catalog.AccessFilter{})
-			if err == nil && len(scored) > 0 {
-				ids := make([]string, 0, limit)
-				for _, s := range scored {
-					ids = append(ids, s.MediaItemID)
-					if len(ids) >= limit {
-						break
-					}
-				}
-				return ids, nil
-			}
-		}
-	}
-	// Fallback: shared-genre + same-language + different-author lookup.
 	if r.Pool == nil {
 		return nil, nil
 	}
+	if r.Recs != nil {
+		if ids, err := r.nearestAudiobooks(ctx, contentID, limit); err == nil && len(ids) > 0 {
+			return ids, nil
+		}
+	}
+	// Fallback: shared-genre + same-language + different-author lookup.
 	const q = `
 		WITH this_genres AS (
 			SELECT unnest(genres) AS g FROM media_items WHERE content_id = $1
@@ -90,4 +82,44 @@ func (r *ABSRecommender) Similar(ctx context.Context, contentID string, limit in
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// nearestAudiobooks returns up to limit audiobooks of the books nearest to the
+// one contentID belongs to, nearest first. Each recording of a book is an item of
+// its own to Audiobookshelf, so all of them are listed. It returns none when the
+// book has no embedding.
+func (r *ABSRecommender) nearestAudiobooks(ctx context.Context, contentID string, limit int) ([]string, error) {
+	books, err := catalog.BooksOfEditions(ctx, r.Pool, []string{contentID})
+	if err != nil {
+		return nil, err
+	}
+	bookID := userstore.BookState(books).Of(contentID)
+	embedding, err := r.Recs.GetEmbedding(ctx, bookID)
+	if err != nil || embedding == nil {
+		return nil, err
+	}
+	nearest, err := r.Recs.FindSimilar(ctx, embedding, []string{bookID}, []string{"book", librarykind.FormatAudiobook}, limit*3, catalog.AccessFilter{})
+	if err != nil {
+		return nil, err
+	}
+	bookIDs := make([]string, len(nearest))
+	for i, item := range nearest {
+		bookIDs[i] = item.MediaItemID
+	}
+	editions, err := catalog.EditionsOfBooks(ctx, r.Pool, bookIDs)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, limit)
+	for _, id := range bookIDs {
+		if len(editions[id]) == 0 { // an audiobook without a book
+			ids = append(ids, id)
+		}
+		for _, edition := range editions[id] {
+			if edition.Type == librarykind.FormatAudiobook {
+				ids = append(ids, edition.ContentID)
+			}
+		}
+	}
+	return ids[:min(limit, len(ids))], nil
 }
