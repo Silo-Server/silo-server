@@ -209,7 +209,6 @@
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
 ./internal/historyimport TestMatchAllEpisodeReadBudget
-./internal/historyimport TestReimportWritesOnlyChangedRecordsDB
 
 # Playback progress: every player reports every few seconds, so one report has a
 # fixed number of statements and re-reads the attempt only when it raced.

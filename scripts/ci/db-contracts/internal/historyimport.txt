@@ -1,0 +1,2 @@
+# Importing a source again would lose a rewatch or a play Silo no longer holds.
+./internal/historyimport TestReimportWritesOnlyPlaysSiloLacks
