@@ -46928,6 +46928,8 @@ export interface components {
       text_provider: "none" | "set" | "unknown";
     };
     WatchCompanionTarget: {
+      /** @description True when the profile started the title and has not watched it for three days, so the page may offer to catch the viewer up. For an episode, a play of any episode of its season or the season before counts. It says nothing of whether a recap is stored */
+      catch_up_suggested: boolean;
       /**
        * @description The movie or episode Play starts for the profile: the item's own id, or for a series the episode its Play button opens
        * @example episode:example-s03e15

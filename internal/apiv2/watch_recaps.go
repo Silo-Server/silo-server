@@ -117,6 +117,8 @@ type WatchCompanionTarget struct {
 	ContentID     string  `json:"content_id" doc:"The movie or episode Play starts for the profile: the item's own id, or for a series the episode its Play button opens" example:"episode:example-s03e15"`
 	FileID        ID      `json:"file_id" doc:"The version Play starts: the file_id the request names, else the one the profile last played while it is listed, else the recommended edition's default file" example:"48213"`
 	ResumeSeconds float64 `json:"resume_seconds" doc:"The profile's resume point in that version, in seconds; 0 with none" example:"1325.5"`
+
+	CatchUpSuggested bool `json:"catch_up_suggested" doc:"True when the profile started the title and has not watched it for three days, so the page may offer to catch the viewer up. For an episode, a play of any episode of its season or the season before counts. It says nothing of whether a recap is stored"`
 }
 
 // WatchCompanionBody is the getWatchCompanion response.
@@ -287,7 +289,7 @@ func (reg *Registry) getWatchCompanion(ctx context.Context, in *WatchCompanionIn
 		LastSeason:       recapSectionOf(view.LastSeason),
 	}
 	if t := view.Target; t != nil {
-		body.Target = &WatchCompanionTarget{ContentID: t.ContentID, FileID: IDFromInt(int64(t.FileID)), ResumeSeconds: t.ResumeSeconds}
+		body.Target = &WatchCompanionTarget{ContentID: t.ContentID, FileID: IDFromInt(int64(t.FileID)), ResumeSeconds: t.ResumeSeconds, CatchUpSuggested: t.CatchUpSuggested}
 	}
 	if view.SoFar != nil {
 		soFar := recapSectionOf(*view.SoFar)

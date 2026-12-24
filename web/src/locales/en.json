@@ -121627,6 +121627,26 @@
       "value": "."
     }
   ],
+  "web.detail.catchMeUp.offerEpisode": [
+    {
+      "type": 0,
+      "value": "Catch up before "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.offerMovie": [
+    {
+      "type": 0,
+      "value": "Recap up to "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.detail.catchMeUp.playEpisode": [
     {
       "type": 0,

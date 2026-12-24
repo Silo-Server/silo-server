@@ -20,6 +20,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
+// awayWindow is how long a viewer has not watched a title they started before
+// its page offers to catch them up.
+const awayWindow = 72 * time.Hour
+
 // SetWatchCompanion turns on the Watch Companion's reads with lines; the
 // router sets it while dialogue is on.
 func (h *CatalogResourceHandler) SetWatchCompanion(lines *companion.Lines) { h.companionLines = lines }
@@ -319,6 +323,7 @@ func (h *WatchCompanionHandler) WatchCompanion(ctx context.Context, v ItemViewer
 	if titlePage {
 		resume := target.Resume()
 		at = &resume
+		target.CatchUpSuggested = h.away(ctx, v, in, target.ContentID)
 		view.Target = &target
 	}
 	if at != nil {
@@ -529,6 +534,45 @@ func (h *WatchCompanionHandler) bingeHidden(ctx context.Context, v ItemViewer, i
 		return false
 	}
 	return !finished.IsZero() && age < bingeWindow
+}
+
+// away reports whether the viewer started the title contentID plays from and has
+// not watched it for awayWindow by the database's clock. For an episode, any
+// play in its season or the one before counts, so a viewer who jumps around is
+// not away. A profile whose watch state cannot be read is not away.
+func (h *WatchCompanionHandler) away(ctx context.Context, v ItemViewer, in companion.PlanInput, contentID string) bool {
+	store, profileID, ok := h.items.viewerUserStore(ctx, v)
+	if !ok {
+		return false
+	}
+	ids := []string{contentID}
+	for _, e := range slices.Concat(in.Seasons.Current, in.Seasons.Previous) {
+		ids = append(ids, e.ContentID)
+	}
+	rows, err := userstore.ListProgressWithCompletedHistory(ctx, store, profileID, ids)
+	var last time.Time
+	for _, row := range rows {
+		if !row.Completed && row.PositionSeconds <= 0 {
+			continue // marked unwatched
+		}
+		at := row.UpdatedAtTime
+		// A finished play folded in from the history moves only UpdatedAt.
+		if parsed, perr := time.Parse(time.RFC3339Nano, row.UpdatedAt); perr == nil && parsed.After(at) {
+			at = parsed
+		}
+		if at.After(last) {
+			last = at
+		}
+	}
+	var age time.Duration
+	if err == nil && !last.IsZero() {
+		age, err = h.Recaps.Age(ctx, last)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "read watch state for the catch up offer", "component", "dialogue", "error", err)
+		return false
+	}
+	return !last.IsZero() && age >= awayWindow
 }
 
 // finishedAt is when the profile last finished item: the zero time when it has

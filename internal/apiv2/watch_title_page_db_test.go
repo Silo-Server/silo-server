@@ -91,6 +91,8 @@ type titleTargetJSON struct {
 	ContentID     string  `json:"content_id"`
 	FileID        string  `json:"file_id"`
 	ResumeSeconds float64 `json:"resume_seconds"`
+
+	CatchUpSuggested bool `json:"catch_up_suggested"`
 }
 
 type titlePageJSON struct {
@@ -128,6 +130,39 @@ func TestTheTitlePageTargetIsTheEpisodePlayStartsDB(t *testing.T) {
 		if _, got := w.titlePageOf(profile, s); got.ContentID != s.episodes[0] {
 			t.Fatalf("the title page targets %s for %s, who has not moved past episode 1, want %s", got.ContentID, profile, s.episodes[0])
 		}
+	}
+}
+
+// TestTheTitlePageOffersToCatchUpAfterAWhileDB: the page offers to catch up a
+// profile that started the series and has been away three days, not one that
+// has not started or that watched another episode since.
+func TestTheTitlePageOffersToCatchUpAfterAWhileDB(t *testing.T) {
+	w, s := titleWorld(t, "PG", pgAge)
+	store := w.stores.(singleStoreProvider).store
+	watched := func(episode int, ago time.Duration) {
+		t.Helper()
+		if err := store.SetProgressAt(t.Context(), dialogueOwner, s.episodes[episode], ownerStop, 1500, false, time.Now().Add(-ago)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offered := func(profile string) bool {
+		t.Helper()
+		_, target := w.titlePageOf(profile, s)
+		return target.CatchUpSuggested
+	}
+	if offered(dialogueP1) {
+		t.Fatal("the page offers to catch up a profile that has not started")
+	}
+	if offered(dialogueOwner) {
+		t.Fatal("the page offers to catch up a profile that just stopped")
+	}
+	watched(2, 4*24*time.Hour)
+	if !offered(dialogueOwner) {
+		t.Fatal("the page does not offer to catch up a profile away for four days")
+	}
+	watched(0, time.Hour)
+	if offered(dialogueOwner) {
+		t.Fatal("the page offers to catch up a profile that watched another episode an hour ago")
 	}
 }
 

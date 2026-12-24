@@ -1,6 +1,9 @@
 import { useCallback, useRef, useState } from "react";
 
 import type { ItemDetail } from "@/api/types";
+import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
+import { useT } from "@/i18n";
+import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
 import {
   requestRecap,
   useWatchCompanionCapability,
@@ -9,6 +12,7 @@ import {
   type CompanionRead,
   type RecapSection,
 } from "@/player/companion/useWatchCompanion";
+import { formatTime } from "@/player/utils/formatTime";
 
 /** The recaps a title page's "Catch me up" asks for, in the order the dialog shows them. */
 const KINDS = ["so_far", "previously", "last_season"] as const;
@@ -100,6 +104,31 @@ export function useCatchMeUp(item: Pick<ItemDetail, "content_id" | "type">, file
 
 /** What the title page's "Catch me up" holds; the dialog draws it. */
 export type CatchMeUp = ReturnType<typeof useCatchMeUp>;
+
+/**
+ * The quiet line that offers the recap on the page, for a viewer who has been away from a title
+ * they started; undefined for anyone else, who finds the recap in the More menu.
+ */
+export function useCatchUpLine({ available, isMovie, read }: CatchMeUp): string | undefined {
+  const t = useT();
+  const target = available && read?.target?.catch_up_suggested ? read.target : undefined;
+  // Play's own episode, named by its code: the read gives its id and nothing else.
+  const episode = useCatalogItemDetail(isMovie ? undefined : target?.content_id).data;
+  if (!target) return undefined;
+  if (isMovie) {
+    return target.resume_seconds > 0
+      ? t("web.detail.catchMeUp.offerMovie", { time: formatTime(target.resume_seconds) })
+      : undefined;
+  }
+  if (episode?.season_number == null || episode.episode_number == null) return undefined;
+  const code = formatEpisodeLabel({
+    season_number: episode.season_number,
+    episode_number: episode.episode_number,
+    episode_labels: episode.episode_labels,
+    air_date: episode.air_date,
+  });
+  return code ? t("web.detail.catchMeUp.offerEpisode", { code }) : undefined;
+}
 
 /**
  * Names a recap by the title Play starts, which watch state moves: what was accepted for one

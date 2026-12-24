@@ -19,7 +19,7 @@ import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import ActionBar, { type ActionBarProps } from "./ActionBar";
 import { issueTargetOfItem } from "@/lib/issueText";
 import { buildPrePlayStartInput } from "./prePlayStart";
-import { useCatchMeUp } from "./useCatchMeUp";
+import { useCatchMeUp, useCatchUpLine } from "./useCatchMeUp";
 import { useDetailWatchedActions } from "./useDetailWatchedActions";
 
 // The dialog and the recap rows it draws load on the first tap.
@@ -87,6 +87,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
   // Series and movie pages only: the hook reads nothing for any other type. It recaps the version
   // the page will play, which the dialog's Play starts too.
   const catchMeUp = useCatchMeUp(item, props.selectedVersion?.file_id);
+  const catchUpLine = useCatchUpLine(catchMeUp);
   const catchMeUpMounted = useOpenedOnce(catchMeUp.open);
   const playbackController = useWatchPlaybackController();
   const location = useLocation();
@@ -135,18 +136,8 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
         }
         rating={item.user_rating ?? null}
         onRatingChange={handleRatingChange}
-        secondaryActions={
-          catchMeUp.available
-            ? [
-                ...(props.secondaryActions ?? []),
-                {
-                  id: "catch-me-up",
-                  label: t("web.detail.actions.catchMeUp"),
-                  onClick: catchMeUp.tap,
-                },
-              ]
-            : props.secondaryActions
-        }
+        onCatchUp={catchMeUp.available ? catchMeUp.tap : undefined}
+        catchUpLine={catchUpLine}
       />
       {catchMeUpMounted && (
         <Suspense fallback={null}>

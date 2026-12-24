@@ -72222,6 +72222,10 @@
       "WatchCompanionTarget": {
         "additionalProperties": false,
         "properties": {
+          "catch_up_suggested": {
+            "description": "True when the profile started the title and has not watched it for three days, so the page may offer to catch the viewer up. For an episode, a play of any episode of its season or the season before counts. It says nothing of whether a recap is stored",
+            "type": "boolean"
+          },
           "content_id": {
             "description": "The movie or episode Play starts for the profile: the item's own id, or for a series the episode its Play button opens",
             "examples": [
@@ -72249,7 +72253,8 @@
         "required": [
           "content_id",
           "file_id",
-          "resume_seconds"
+          "resume_seconds",
+          "catch_up_suggested"
         ],
         "type": "object"
       },

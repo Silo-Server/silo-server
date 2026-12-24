@@ -64,3 +64,5 @@
 ./internal/apiv2 TestTheTitlePageTargetResumesWhereTheProfileStoppedDB
 # The Watch Companion's "Just said" read refuses a file the viewer may not play under the item (a quality ceiling, a rating ceiling, another title's file, a denied library, a probe-rejected file) before any transcript read or queued build, and answers the last three lines that ended in the 30 seconds before the playhead, a repeated line once.
 ./internal/apiv2 TestWatchDialogueLinesDB
+# A title page offers to catch up a profile that started the title and has been away three days, and no other profile.
+./internal/apiv2 TestTheTitlePageOffersToCatchUpAfterAWhileDB

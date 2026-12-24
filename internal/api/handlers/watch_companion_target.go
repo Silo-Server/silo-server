@@ -22,6 +22,9 @@ type PlayTarget struct {
 	// ResumeSeconds is the profile's resume point in that version, 0 with none
 	// and for a part of a split title.
 	ResumeSeconds float64
+	// CatchUpSuggested is set when the profile started the title and has not
+	// watched it for a while (awayWindow). Only the read sets it.
+	CatchUpSuggested bool
 }
 
 // Resume is ResumeSeconds as a position.

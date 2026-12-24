@@ -127675,6 +127675,26 @@
       "value": "\u202E.\u202C"
     }
   ],
+  "web.detail.catchMeUp.offerEpisode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECatch up before \u202C"
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.offerMovie": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecap up to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.detail.catchMeUp.playEpisode": [
     {
       "type": 0,

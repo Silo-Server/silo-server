@@ -40,15 +40,16 @@ vi.mock("@/playback/watchPlaybackContext", () => ({
 vi.mock("@/hooks/queries/catalogRead", () => ({
   useCatalogItemDetail: (id: string | undefined) => ({ data: id ? mocks.episodes[id] : undefined }),
 }));
-// The action bar's own controls are not under test: it draws the extra actions it is given.
+// The action bar's own controls are not under test: it draws the recap's menu entry and line.
 vi.mock("./ActionBar", () => ({
-  default: ({ secondaryActions }: ActionBarProps) => (
+  default: ({ onCatchUp, catchUpLine }: ActionBarProps) => (
     <div>
-      {secondaryActions?.map((action) => (
-        <button key={action.id} type="button" onClick={action.onClick}>
-          {action.label}
+      {onCatchUp && (
+        <button type="button" onClick={onCatchUp}>
+          Catch Me Up
         </button>
-      ))}
+      )}
+      {catchUpLine && <p>{catchUpLine}</p>}
     </div>
   ),
 }));
@@ -358,6 +359,20 @@ describe("the button on a title page", () => {
     renderBars([makeItemDetail(type, { content_id: `${type}:one` })]);
 
     expect(await screen.findByRole("button", BUTTON)).toBeInTheDocument();
+  });
+
+  it("comes with a line that names the episode only for a viewer who has been away", async () => {
+    let away = false;
+    serve({ read: () => titleRead({ target: { ...target(0), catch_up_suggested: away } }) });
+    const first = renderBars([series()]);
+    await screen.findByRole("button", BUTTON);
+    expect(screen.queryByText(/S12E10/), "the line for a viewer who watched lately").toBeNull();
+    first.unmount();
+
+    away = true;
+    renderBars([series()]);
+
+    expect(await screen.findByText(/S12E10/)).toBeInTheDocument();
   });
 
   it("is left out when no recap can be shown", async () => {
