@@ -23,16 +23,14 @@ type MatroskaTrackBackfiller interface {
 // BackfillMatroskaTrackNumbersTask gives embedded MKV subtitle tracks scanned
 // before Silo read Matroska track numbers or FlagHearingImpaired their
 // container track ID and hearing-impaired flag, so native clients can render
-// them from the stream they direct play and identify SDH tracks (including PGS
-// and other embedded codecs). Scans record both themselves; this task covers
-// files no scan has reprobed since.
+// them from the stream they direct play and tell SDH tracks apart. Scans record
+// both themselves; this task covers files no scan has reprobed since.
 //
 // It runs at startup. It reads MKV files with a text or unrecognized-codec
-// subtitle track lacking a track number, or any embedded subtitle track not yet
-// marked hearing_impaired, and each file once until the file or its stored
-// tracks change, so after the first pass it reads only new or changed files.
-// Every API process runs the task manager, so an advisory lock keeps one pass
-// reading media across the cluster.
+// subtitle track lacking a track number, and those probed before scans recorded
+// hearing_impaired with a track not marked so. It reads each file once until
+// the file or its stored tracks change. Every API process runs the task
+// manager, so an advisory lock keeps one pass reading media across the cluster.
 type BackfillMatroskaTrackNumbersTask struct {
 	backfiller MatroskaTrackBackfiller
 	lock       clusterLock
@@ -51,7 +49,7 @@ func (t *BackfillMatroskaTrackNumbersTask) Name() string {
 	return "Record Matroska Subtitle Track Numbers"
 }
 func (t *BackfillMatroskaTrackNumbersTask) Description() string {
-	return "Reads the track list of MKV files with embedded subtitles scanned before Silo recorded subtitle track numbers or hearing-impaired flags, once per file, so apps can show embedded subtitles without server extraction and identify SDH tracks."
+	return "Reads the track list of MKV files with text subtitles scanned before Silo recorded subtitle track numbers, once per file, so apps can show embedded subtitles without server extraction."
 }
 func (t *BackfillMatroskaTrackNumbersTask) Category() taskmanager.TaskCategory {
 	return taskmanager.TaskCategoryLibrary

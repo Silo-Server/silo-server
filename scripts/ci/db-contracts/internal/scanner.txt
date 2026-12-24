@@ -46,3 +46,6 @@
 ./internal/scanner TestOverlappingEbookReadsDB
 # A manga chapter keeps ignoring its info file after the file was repaired.
 ./internal/scanner TestMangaChapterReadsRepairedInfoFileDB
+
+# Older files keep their subtitles marked as for the hearing impaired, or are read again on every start.
+./internal/scanner TestMatroskaTrackBackfillRecordsHearingImpairedDB

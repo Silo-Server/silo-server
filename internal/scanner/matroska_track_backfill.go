@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
@@ -35,16 +36,20 @@ const (
 	// hearing_impaired from Matroska FlagHearingImpaired on subtitle tracks
 	// probed before Silo read that disposition.
 	matroskaTrackMatcherVersion = 3
+	// hearingImpairedProbeMigration is the first migration to reach main after
+	// scans began to record hearing_impaired (#5290). A file probed since this
+	// deployment applied it already has the flag its container sets, so only
+	// older probes are read for it.
+	hearingImpairedProbeMigration = 20261122142104
 )
 
 // matroskaBackfillTrackCodecs are the subtitle codecs, as FFmpeg names them,
-// that still require a container track ID even when hearing_impaired is
-// already true: the two a client plays from the stream by Matroska track
-// number (today Android, which renders these two), and none, a CodecID FFprobe
-// doesn't recognize, which the match turns into a track the server reads
-// through the index (matroska.IndexOnlySubtitleCodec). Files with other
-// codecs, such as PGS, are still read once while any subtitle track is not
-// marked hearing_impaired, so FlagHearingImpaired is backfilled too.
+// of the tracks a read can give an ID to: the two a client plays from the
+// stream by Matroska track number (today Android, which renders these two),
+// and none, a CodecID FFprobe doesn't recognize, which the match turns into
+// a track the server reads through the index (matroska.IndexOnlySubtitleCodec).
+// A file whose tracks without an ID are all other codecs, such as PGS, is read
+// only for hearing_impaired.
 var matroskaBackfillTrackCodecs = []string{ffmpegCodecSubRip, ffmpegCodecASS, ""}
 
 // SQL shared by the statements that record a check. matroskaTrackProbeMD5
@@ -109,12 +114,13 @@ type MatroskaTrackBackfillResult struct {
 // only each file's Tracks element and leaves the rest of the probe alone.
 //
 // Candidates are present MKV files with a subtitle track in
-// matroskaBackfillTrackCodecs lacking a container track ID, or any subtitle
-// track not yet marked hearing_impaired, and no check recorded for the row as
-// it now stands. A pass is resumable by construction: a file drops out once it
-// is checked, and an interrupted pass resumes with the files it did not reach.
-// A check is recorded against the file's size and mtime and its stored tracks,
-// so a file is read again only when a scan reprobes it or its tracks change.
+// matroskaBackfillTrackCodecs lacking a container track ID, or probed before
+// scans recorded hearing_impaired and with a track not marked so, and no check
+// recorded for the row as it now stands. A pass is resumable by construction:
+// a file drops out once it is checked, and an interrupted pass resumes with
+// the files it did not reach. A check is recorded against the file's size and
+// mtime and its stored tracks, so a file is read again only when a scan
+// reprobes it or its tracks change.
 type MatroskaTrackBackfiller struct {
 	pool    *pgxpool.Pool
 	workers int
@@ -165,11 +171,15 @@ func (b *MatroskaTrackBackfiller) Run(ctx context.Context, progress func(Matrosk
 	if err := b.pool.QueryRow(ctx, `SELECT COALESCE(MAX(id), 0) FROM media_files`).Scan(&maxID); err != nil {
 		return result, fmt.Errorf("reading media_files id range: %w", err)
 	}
+	flagProbedBefore, err := b.hearingImpairedProbedSince(ctx)
+	if err != nil {
+		return result, err
+	}
 	afterID := 0
 	// Timeouts in a row, in completion order across all workers.
 	consecutiveTimeouts := 0
 	for {
-		candidates, lastID, rowCount, err := b.loadCandidates(ctx, afterID)
+		candidates, lastID, rowCount, err := b.loadCandidates(ctx, afterID, flagProbedBefore)
 		if err != nil {
 			return result, err
 		}
@@ -230,10 +240,26 @@ func (b *MatroskaTrackBackfiller) Run(ctx context.Context, progress func(Matrosk
 	}
 }
 
+// hearingImpairedProbedSince returns when this deployment began to record
+// hearing_impaired on scan: when hearingImpairedProbeMigration was applied, or
+// infinity when that is unknown, so every file is read. tstamp has no time
+// zone and is written in the session's, so it is read back in that zone.
+func (b *MatroskaTrackBackfiller) hearingImpairedProbedSince(ctx context.Context) (pgtype.Timestamptz, error) {
+	var since pgtype.Timestamptz
+	if err := b.pool.QueryRow(ctx, `
+		SELECT COALESCE(min(tstamp::timestamptz), 'infinity')
+		FROM public.goose_db_version WHERE version_id = $1 AND is_applied`,
+		hearingImpairedProbeMigration).Scan(&since); err != nil {
+		return since, fmt.Errorf("reading when hearing_impaired was first recorded: %w", err)
+	}
+	return since, nil
+}
+
 // loadCandidates returns the next batch after afterID, the last row ID it
 // read, and how many rows it read, which can exceed len(candidates) when a
-// row's tracks do not decode.
-func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID int) (candidates []matroskaTrackCandidate, lastID, rowCount int, err error) {
+// row's tracks do not decode. Only files probed before flagProbedBefore are
+// read for a missing hearing_impaired.
+func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID int, flagProbedBefore pgtype.Timestamptz) (candidates []matroskaTrackCandidate, lastID, rowCount int, err error) {
 	rows, err := b.pool.Query(ctx, `
 		SELECT mf.id, mf.file_path, mf.file_size, mf.file_modified_at, mf.video_tracks, mf.audio_tracks, mf.subtitle_tracks,
 		       `+matroskaTrackProbeMD5+`
@@ -247,7 +273,8 @@ func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID in
 			SELECT 1 FROM jsonb_array_elements(mf.subtitle_tracks) t
 			WHERE (COALESCE(t->>'container_track_id', '') = ''
 			  AND lower(COALESCE(t->>'codec', '')) = ANY($3::text[]))
-			   OR COALESCE(t->>'hearing_impaired', '') <> 'true'
+			   OR (COALESCE(t->>'hearing_impaired', '') <> 'true'
+			  AND COALESCE(mf.probe_updated_at, '-infinity') < $5)
 		  )
 		  AND NOT EXISTS (
 			SELECT 1 FROM matroska_track_backfill_checks c
@@ -258,7 +285,7 @@ func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID in
 			  AND c.probe_md5 = `+matroskaTrackProbeMD5+`
 		  )
 		ORDER BY mf.id
-		LIMIT $2`, afterID, b.batch, matroskaBackfillTrackCodecs, matroskaTrackMatcherVersion)
+		LIMIT $2`, afterID, b.batch, matroskaBackfillTrackCodecs, matroskaTrackMatcherVersion, flagProbedBefore)
 	if err != nil {
 		return nil, afterID, 0, fmt.Errorf("loading matroska track backfill candidates: %w", err)
 	}
@@ -408,23 +435,28 @@ func (b *MatroskaTrackBackfiller) recordCheck(ctx context.Context, c matroskaTra
 	return outcome, nil
 }
 
+// buildMatroskaSubtitlePatches returns, for each track, the fields its match
+// adds: a missing ID, and hearing_impaired when the entry sets it. It never
+// clears a flag. changed reports whether any track gains a field, and missingID
+// whether a track in matroskaBackfillTrackCodecs still has no ID.
 func buildMatroskaSubtitlePatches(tracks []models.SubtitleTrack, matches []matroskaSubtitleMatch) (patches []map[string]any, changed, missingID bool) {
 	patches = make([]map[string]any, len(tracks))
 	for i, track := range tracks {
 		patch := map[string]any{}
-		if track.ContainerTrackID == "" && matches[i].ID != "" {
-			patch["container_track_id"] = matches[i].ID
-			if matches[i].IndexOnly {
-				patch["codec"], patch["index_only"] = matches[i].Codec, true
+		if track.ContainerTrackID == "" {
+			if matches[i].ID != "" {
+				patch["container_track_id"] = matches[i].ID
+				if matches[i].IndexOnly {
+					patch["codec"], patch["index_only"] = matches[i].Codec, true
+				}
+			} else if slices.Contains(matroskaBackfillTrackCodecs, strings.ToLower(track.Codec)) {
+				missingID = true
 			}
-			changed = true
-		} else if track.ContainerTrackID == "" && slices.Contains(matroskaBackfillTrackCodecs, strings.ToLower(track.Codec)) {
-			missingID = true
 		}
 		if !track.HearingImpaired && matches[i].HearingImpaired {
 			patch["hearing_impaired"] = true
-			changed = true
 		}
+		changed = changed || len(patch) > 0
 		patches[i] = patch
 	}
 	return patches, changed, missingID

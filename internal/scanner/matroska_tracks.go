@@ -317,7 +317,7 @@ func mergeMatroskaSubtitleTracks(tracks []mediaprobe.MatroskaTrack, probe *Probe
 	}
 	subtitles := make([]matroskaSubtitleStream, len(probe.SubtitleTracks))
 	for i, track := range probe.SubtitleTracks {
-		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec, IndexOnly: track.IndexOnly}
+		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec}
 	}
 	matches, err := matroskaSubtitleTrackIDs(tracks, len(probe.VideoTracks), len(probe.AudioTracks), subtitles)
 	if err != nil {
@@ -327,9 +327,6 @@ func mergeMatroskaSubtitleTracks(tracks []mediaprobe.MatroskaTrack, probe *Probe
 		track := &probe.SubtitleTracks[i]
 		if matches[i].Language != "" {
 			track.Language = matches[i].Language
-		}
-		if matches[i].HearingImpaired {
-			track.HearingImpaired = true
 		}
 		if track.ContainerTrackID != "" {
 			continue
