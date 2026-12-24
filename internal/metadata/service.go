@@ -4448,8 +4448,14 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 	}
 	if result == nil || !result.Updated {
 		item, itemErr := s.itemRepo.GetByID(ctx, contentID)
-		if itemErr != nil || item == nil ||
-			!s.refreshAskedNobody(ctx, RefreshTargetItem, contentID, contentID, parseProcessFolderID(req.FolderID), item.Type) {
+		var levels []string
+		if itemErr == nil && item != nil {
+			levels = []string{item.Type}
+			if item.Type == "series" {
+				levels = append(levels, "season", "episode")
+			}
+		}
+		if levels == nil || !s.refreshAskedNobody(ctx, RefreshTargetItem, contentID, contentID, parseProcessFolderID(req.FolderID), levels...) {
 			s.recordRefreshFailure(ctx, contentID, ErrMetadataNotFound, incrementDebtAttempt)
 		}
 		return ErrMetadataNotFound

@@ -277,7 +277,38 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	if err := debts.RequestDue(ctx, RefreshTargetItem, seriesUnset, priority, RefreshDebtReasonCoreMetadataIncomplete, time.Now().Add(-time.Minute), 0); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{queue(priority, on), queue(priority, unset), queue(priority, off, on), seriesUnset}
+	// An enabled entry of a disabled plugin asks nobody.
+	pluginOff := f
+	pluginOff.installation = insertTestInstallation(t, f.pool, "plugin", false)
+	pluginDisabled := queue(priority+1, pluginOff.library(t, true, "movie"))
+	request := func(target, id string, reason int64) string {
+		t.Helper()
+		if err := debts.RequestDue(ctx, target, id, priority, reason, time.Now().Add(-time.Minute), 0); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// A series refresh asks the season and episode providers too.
+	seasonsOnly := request(RefreshTargetItem, f.item(t, "series", f.libraryWith(t, map[string]bool{"series": false, "season": true, "episode": false})),
+		RefreshDebtReasonCoreMetadataIncomplete)
+	// An episode whose own library asks nobody still has the series' other one.
+	shared := f.item(t, "series", f.library(t, false, "series", "season", "episode"), f.library(t, true, "episode"))
+	episode := shared + "-e1"
+	if _, err := f.pool.Exec(ctx, `
+		WITH s AS (INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1 || '-s1', $1, 1, '') RETURNING content_id),
+		     e AS (INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title)
+		           SELECT $2, $1, content_id, 1, 1, '' FROM s RETURNING content_id)
+		INSERT INTO episode_libraries (episode_id, media_folder_id)
+		SELECT e.content_id, (SELECT min(media_folder_id) FROM media_item_libraries WHERE content_id = $1) FROM e`, shared, episode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM metadata_refresh_debt WHERE content_id = $1`, episode)
+	})
+	request(RefreshTargetEpisode, episode, RefreshDebtReasonEpisodeIncomplete)
+	// A viewer's trailer request is settled either way, to free their slot.
+	trailers := request(RefreshTargetItem, f.item(t, "movie", off), RefreshDebtReasonTrailersRequested)
+	want := []string{queue(priority, on), queue(priority, unset), queue(priority, off, on), seriesUnset, seasonsOnly, episode, trailers}
 	slices.Sort(want)
 	metrics, err := debts.GetMetrics(ctx, 1)
 	if err != nil {
@@ -287,7 +318,7 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 		t.Errorf("due sample = %+v, want one the task would claim", metrics.DueSamples)
 	}
 	if got := claim(len(want)); !slices.Equal(got, want) {
-		t.Fatalf("claimed %v, want %v without %v", got, want, []string{offItem, movieOff, matched})
+		t.Fatalf("claimed %v, want %v without %v", got, want, []string{offItem, movieOff, matched, pluginDisabled})
 	}
 
 	if err := NewChainRepository(f.pool).SetChain(ctx, off, []ChainEntry{
@@ -303,22 +334,32 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 }
 
 // Refreshing an item by hand with every provider off finds nothing, which is
-// not a failure to count or retry. A provider that ran and found nothing is.
+// not a failure to count or retry. A provider that ran and found nothing is,
+// also one that a series refresh only asks for seasons.
 func TestRefreshWithEveryProviderOffRecordsNoFailure(t *testing.T) {
 	f := newProvidersOffFixture(t)
-	for _, enabled := range []bool{false, true} {
+	for _, tc := range []struct {
+		kind    string
+		levels  map[string]bool
+		records bool
+	}{
+		{"movie", map[string]bool{"movie": false}, false},
+		{"movie", map[string]bool{"movie": true}, true},
+		{"series", map[string]bool{"series": false, "season": false, "episode": false}, false},
+		{"series", map[string]bool{"series": false, "season": true, "episode": false}, true},
+	} {
 		h := newTestHarness()
 		h.service.chainRepo = NewChainRepository(f.pool)
 		h.service.chainCache = map[string]chainCacheEntry{}
 		debts := newFakeRefreshDebtRepo()
 		h.service.refreshDebtRepo = debts
-		h.itemRepo.items["movie"] = &models.MediaItem{ContentID: "movie", Type: "movie", Title: "Movie", Status: "matched"}
-		err := h.service.RefreshTargetForLibrary(t.Context(), RefreshTargetItem, "movie", f.library(t, enabled, "movie"))
+		h.itemRepo.items["title"] = &models.MediaItem{ContentID: "title", Type: tc.kind, Title: "Title", Status: "matched"}
+		err := h.service.RefreshTargetForLibrary(t.Context(), RefreshTargetItem, "title", f.libraryWith(t, tc.levels))
 		if !errors.Is(err, ErrMetadataNotFound) {
-			t.Fatalf("enabled=%t: err = %v, want %v", enabled, err, ErrMetadataNotFound)
+			t.Fatalf("%s %v: err = %v, want %v", tc.kind, tc.levels, err, ErrMetadataNotFound)
 		}
-		if recorded := len(debts.debts) > 0; recorded != enabled {
-			t.Errorf("enabled=%t: failure recorded = %t", enabled, recorded)
+		if recorded := len(debts.debts) > 0; recorded != tc.records {
+			t.Errorf("%s %v: failure recorded = %t, want %t", tc.kind, tc.levels, recorded, tc.records)
 		}
 	}
 }

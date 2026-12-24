@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,10 +77,12 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 
 // libraryAsksProviderSQL reports whether the library folders asks a provider at
 // a content level, by the rule ResolveChain follows: the level's own entries
-// decide, else the legacy unlevelled ones, else the default providers apply.
+// decide, else the legacy unlevelled ones, else the default providers apply. An
+// entry of a disabled plugin still counts as an entry but asks nobody.
 func libraryAsksProviderSQL(level string) string {
 	return `(EXISTS (
 				SELECT 1 FROM library_provider_chains c
+				JOIN plugin_installations pi ON pi.id = c.plugin_installation_id AND pi.enabled
 				WHERE c.media_folder_id = folders.id AND c.enabled
 				  AND c.content_level = CASE WHEN EXISTS (
 					SELECT 1 FROM library_provider_chains l
@@ -94,9 +97,13 @@ func libraryAsksProviderSQL(level string) string {
 // metadataRefreshDebtProvidersPredicate leaves out a target when no library
 // that could refresh it asks a provider: its refresh would ask nobody and only
 // record a failure. The row stays, so the target is due again once a provider
-// is switched on. A saved match is refreshed by its own library alone. A season
-// or episode refresh asks the providers of both levels.
+// is switched on. A saved match is refreshed by its own library alone. A series
+// refresh asks the providers of its seasons and episodes too, and a season or
+// episode refresh those of both levels, in any library of the series. A trailer
+// request is always claimed: settling it hands back the viewer's cooldown slot.
 var metadataRefreshDebtProvidersPredicate = `(
+		((d.reason_mask & ` + strconv.FormatInt(RefreshDebtReasonTrailersRequested, 10) + `) <> 0 AND ` + metadataRefreshDebtEnabledAccessPredicate + `)
+		OR
 		(d.target_type = 'item' AND EXISTS (
 			SELECT 1
 			FROM media_item_libraries mil
@@ -105,7 +112,8 @@ var metadataRefreshDebtProvidersPredicate = `(
 			WHERE mil.content_id = d.content_id
 			  AND folders.enabled = TRUE
 			  AND (d.match_folder_id IS NULL OR folders.id = d.match_folder_id)
-			  AND ` + libraryAsksProviderSQL("mi.type") + `
+			  AND (` + libraryAsksProviderSQL("mi.type") + `
+			    OR (mi.type = 'series' AND (` + libraryAsksProviderSQL("'season'") + ` OR ` + libraryAsksProviderSQL("'episode'") + `)))
 		))
 		OR (d.target_type = 'season' AND EXISTS (
 			SELECT 1
@@ -118,10 +126,16 @@ var metadataRefreshDebtProvidersPredicate = `(
 		))
 		OR (d.target_type = 'episode' AND EXISTS (
 			SELECT 1
-			FROM episode_libraries el
-			JOIN media_folders folders ON folders.id = el.media_folder_id
-			WHERE el.episode_id = d.content_id
+			FROM episodes e
+			JOIN media_item_libraries mil ON mil.content_id = e.series_id
+			JOIN media_folders folders ON folders.id = mil.media_folder_id
+			WHERE e.content_id = d.content_id
 			  AND folders.enabled = TRUE
+			  AND EXISTS (
+				SELECT 1 FROM episode_libraries el
+				JOIN media_folders own ON own.id = el.media_folder_id AND own.enabled
+				WHERE el.episode_id = e.content_id
+			  )
 			  AND (` + libraryAsksProviderSQL("'season'") + ` OR ` + libraryAsksProviderSQL("'episode'") + `)
 		))
 	)`
