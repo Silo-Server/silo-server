@@ -69,6 +69,7 @@ func markerOccurrences(segments []models.MarkerSegment, previews ...[]catalogpkg
 type MarkerSegmentSet struct {
 	StartSeconds *float64 `json:"start_seconds,omitempty" nullable:"false" minimum:"0" doc:"Defaults to zero for intro and recap; required for credits and preview"`
 	EndSeconds   *float64 `json:"end_seconds,omitempty" nullable:"false" minimum:"0" doc:"Required for intro and recap; defaults to file duration for credits and preview"`
+	Automatic    bool     `json:"automatic,omitempty" enum:"true" doc:"true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1."`
 }
 
 type MarkerUpdate struct {
@@ -185,11 +186,14 @@ func (reg *Registry) markerWrite(ctx context.Context, target handlers.MarkerTarg
 			return nil, NewProblem(TypeValidationFailed, "Invalid marker segment.")
 		}
 		for field, value := range segment {
+			if patch.Value.Automatic && field != "automatic" {
+				return nil, NewProblem(TypeValidationFailed, "An automatic segment cannot have boundaries.").WithErrors(ProblemError{Location: "body." + name + "." + field, Code: codeInvalid, Detail: "omit the boundaries to hand the segment back to automatic sources"})
+			}
 			if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 				return nil, NewProblem(TypeValidationFailed, "Segment boundaries cannot be null.").WithErrors(ProblemError{Location: "body." + name + "." + field, Code: codeInvalid, Detail: "omit a boundary to use its default; clear the segment with null"})
 			}
 		}
-		changes[name] = &handlers.MarkerSegmentInput{Start: patch.Value.StartSeconds, End: patch.Value.EndSeconds}
+		changes[name] = &handlers.MarkerSegmentInput{Start: patch.Value.StartSeconds, End: patch.Value.EndSeconds, Automatic: patch.Value.Automatic}
 	}
 	view, err := reg.deps.Markers.SetMarkers(ctx, access, target, changes)
 	return markerOutput(view, err)

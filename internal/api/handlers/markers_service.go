@@ -110,6 +110,7 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 	}
 	update := scanner.MarkerUpdate{MarkersSource: models.MarkerSourceManual, MarkersConfidence: &manualMarkerConfidence, MarkersAlgorithm: markers.ManualAlgorithm}
 	var clears, sets []string
+	refill := false
 	// Intro comes before credits in markerSegmentNames, so by the credits
 	// check this is the intro the change leaves the file with.
 	introEnd := file.IntroEnd
@@ -123,6 +124,18 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 				introEnd = nil
 			}
 			clears = append(clears, segment)
+			continue
+		}
+		if value.Automatic {
+			// A reset keeps a kind that is not manual: credits still have to
+			// clear that intro, and providers have nothing new to answer.
+			if holdsManualMarker(file, segment) {
+				refill = true
+				if segment == models.MarkerSegmentIntro {
+					introEnd = nil
+				}
+			}
+			update.ResetSegments = append(update.ResetSegments, segment)
 			continue
 		}
 		start, end, err := normalizeManualSegment(segment, *value, float64(file.Duration))
@@ -143,7 +156,8 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 	if len(sets) > 0 || len(clears) > 0 {
 		h.withholdKeptProviderMarkers(ctx, file, &update, clears)
 	}
-	if _, err := h.Writer.UpsertAndClearMarkers(ctx, file.ID, update, clears); err != nil {
+	wrote, err := h.Writer.UpsertAndClearMarkers(ctx, file.ID, update, clears)
+	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return FileMarkersView{}, err
 		}
@@ -160,7 +174,41 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 	}
 	// A clear goes to providers that accept absent submissions.
 	h.maybeContribute(refreshed, slices.Concat(sets, clears))
+	if wrote && refill {
+		h.refillFromProviders(refreshed)
+	}
 	return h.fileMarkersView(ctx, refreshed), nil
+}
+
+// holdsManualMarker reports whether a person set or deleted the kind on file.
+func holdsManualMarker(file *models.MediaFile, segment string) bool {
+	source := map[string]*string{
+		models.MarkerSegmentIntro: file.IntroMarkersSource, models.MarkerSegmentCredits: file.CreditsMarkersSource,
+		models.MarkerSegmentRecap: file.RecapMarkersSource, models.MarkerSegmentPreview: file.PreviewMarkersSource,
+	}[segment]
+	return source != nil && *source == models.MarkerSourceManual
+}
+
+// refillFromProviders asks the online marker providers about a file whose
+// manual markers were just handed back, in the background. Detection, and the
+// scheduled provider sync if this stops early, find the file on their own.
+func (h *MarkersHandler) refillFromProviders(file *models.MediaFile) {
+	providers, ok := h.MarkerPopulation.(MarkerRefreshService)
+	if !ok {
+		return
+	}
+	base := h.BaseContext
+	if base == nil {
+		base = context.Background()
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(base, markerRefillTimeout)
+		defer cancel()
+		// The refresh tells active playback about the markers it finds.
+		if _, _, err := providers.Refresh(ctx, file); err != nil {
+			h.logger.WarnContext(ctx, "markers: provider lookup after a reset failed", "file_id", file.ID, "error", err)
+		}
+	}()
 }
 
 // markerStorageReader reports whether a player is shown only a file's stored

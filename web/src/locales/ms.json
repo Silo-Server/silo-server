@@ -27765,6 +27765,16 @@
       "value": "Tugas gagal. Periksa diagnostik pentadbir untuk butiran."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Dihentikan selepas mencapai masa jalan maksimum "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -48840,6 +48850,12 @@
       "value": "Keyakinan"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Laluan fail"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50094,6 +50110,110 @@
       "value": "Tidak dapat membuat asal"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Fail ini milik siri tetapi tidak dipautkan kepada episod, jadi fail ini tidak dipaparkan dalam mana-mana musim. Namakan semula fail supaya mengandungi nombor musim dan episod seperti "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", atau "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " untuk episod khas ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " tidak disokong), kemudian imbas pustaka. Jika nama fail sudah betul, gunakan Muat semula metadata pada halaman siri sebagai ganti."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Tiada fail episod yang tidak dipautkan."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Tapis mengikut tajuk, laluan atau pustaka…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan fail episod yang tidak dipautkan."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Tiada fail episod tidak dipautkan yang sepadan dengan penapis anda."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menunjukkan "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fail"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Fail episod tidak dipautkan"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -50980,6 +51100,12 @@
     {
       "type": 0,
       "value": "Dikosongkan"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Ditetapkan semula"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -61701,13 +61827,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Permintaan AI teks yang layak dalam Silo menggunakan pelan ChatGPT anda. Anda boleh mengurus akses dan had penggunaan Silo dalam tetapan ChatGPT."
+      "value": "Untuk menggunakan pelan anda bagi permintaan AI teks yang layak, pilih Pelan ChatGPT sebagai pembekal Model teks, pilih model dan simpan. Anda boleh mengurus akses dan had penggunaan Silo dalam tetapan ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Anda kini menggunakan pelan ChatGPT anda"
+      "value": "Pelan ChatGPT anda telah disambungkan"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62477,6 +62603,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Sambungkan atau urus akaun ChatGPT anda di bawah Pembekal."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -81472,10 +81604,46 @@
       "value": "Tidak dapat menyediakan pemindahan storan."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Storan S3 menolak akses. Semak nama bucket, kunci akses dan kunci rahsia. Kunci ini memerlukan kebenaran untuk menyenaraikan fail dalam bucket, serta membaca, menulis dan memadam fail tersebut."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menemui bucket S3. Semak nama bucket dan titik akhir."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Tidak dapat mengesahkan storan destinasi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menulis ke folder baharu. Berikan akses tulis kepada pengguna sistem yang menjalankan Silo. Dalam Docker, semak juga bahawa folder itu dilekapkan ke dalam bekas."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Folder baharu hanya boleh dibaca. Lekapkan folder itu dengan akses tulis, kemudian cuba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Ruang kosong tidak mencukupi untuk folder baharu. Kosongkan ruang, naikkan sebarang kuota storan atau pilih cakera lain, kemudian cuba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mencapai storan S3. Semak titik akhir dan pastikan pelayan ini boleh menyambung ke titik akhir itu."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -97633,6 +97801,20 @@
       "value": "Susunan koleksi"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Lalai ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106797,6 +106979,12 @@
       "value": "Gagal menyusun semula item"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat bertukar kepada isihan lalai"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -108967,6 +109155,18 @@
     {
       "type": 0,
       "value": "Tidak dapat menetapkan semula baris anda"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Penanda manual dialih keluar. Pengesanan dan pembekal penanda boleh meletakkannya semula."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menetapkan semula penanda"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -126093,6 +126293,24 @@
       "value": "mula"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda automatik"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tindakan ini membuang setiap perubahan penanda yang dibuat secara manual pada versi ini. Penanda itu kekal tiada sehingga pengesanan atau pembekal penanda menemuinya, dan perkara ini mungkin tidak berlaku."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda automatik?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -126133,6 +126351,16 @@
     {
       "type": 0,
       "value": "tiada"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " ditetapkan semula kepada automatik"
     }
   ],
   "web.markers.history.set": [

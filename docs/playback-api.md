@@ -33,7 +33,7 @@ and `allowed` is `true`; a server without playback wired answers
 `not_configured` with `allowed: false`. `installation_id` is the persisted
 server instance UUID that diagnostics also report. `protocol_versions` is
 `[3]`. `features` is the v3 server feature set plus `sequenced_progress_v1`,
-`fixed_media_file_v1`, `marker_segments_v1`, `trickplay_v1`,
+`fixed_media_file_v1`, `marker_segments_v1`, `manual_marker_reset_v1`, `trickplay_v1`,
 `bandwidth_probe_v1`, `connection_speed_v1` and `parallel_bandwidth_probe_v1`.
 The v3 features `explicit_codec_lists_v1` and `codec_managed_dynamic_range_v1`
 indicate support for authoritative per-delivery codec lists and codec-specific

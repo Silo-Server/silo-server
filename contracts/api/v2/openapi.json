@@ -20460,15 +20460,17 @@
         "additionalProperties": false,
         "properties": {
           "action": {
+            "description": "set saved a manual marker, clear saved a manual deletion, and reset handed the segment back to automatic sources",
             "enum": [
               "set",
-              "clear"
+              "clear",
+              "reset"
             ],
             "type": "string"
           },
           "after": {
             "$ref": "#/components/schemas/MarkerSegment",
-            "description": "Absent when the marker was cleared."
+            "description": "Absent when the marker was cleared or reset."
           },
           "api_key_id": {
             "description": "Opaque identifier",
@@ -53246,6 +53248,13 @@
       "MarkerSegmentSet": {
         "additionalProperties": false,
         "properties": {
+          "automatic": {
+            "description": "true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.",
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
           "end_seconds": {
             "description": "Required for intro and recap; defaults to file duration for credits and preview",
             "format": "double",
@@ -53268,6 +53277,13 @@
             "additionalProperties": false,
             "description": "Omitted leaves unchanged; null clears the segment",
             "properties": {
+              "automatic": {
+                "description": "true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.",
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "end_seconds": {
                 "description": "Required for intro and recap; defaults to file duration for credits and preview",
                 "format": "double",
@@ -53290,6 +53306,13 @@
             "additionalProperties": false,
             "description": "Omitted leaves unchanged; null clears the segment",
             "properties": {
+              "automatic": {
+                "description": "true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.",
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "end_seconds": {
                 "description": "Required for intro and recap; defaults to file duration for credits and preview",
                 "format": "double",
@@ -53312,6 +53335,13 @@
             "additionalProperties": false,
             "description": "Omitted leaves unchanged; null clears the segment",
             "properties": {
+              "automatic": {
+                "description": "true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.",
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "end_seconds": {
                 "description": "Required for intro and recap; defaults to file duration for credits and preview",
                 "format": "double",
@@ -53334,6 +53364,13 @@
             "additionalProperties": false,
             "description": "Omitted leaves unchanged; null clears the segment",
             "properties": {
+              "automatic": {
+                "description": "true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.",
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "end_seconds": {
                 "description": "Required for intro and recap; defaults to file duration for credits and preview",
                 "format": "double",

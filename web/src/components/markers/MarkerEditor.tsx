@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Loader2, RotateCcw, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -33,6 +34,8 @@ import {
   useFileMarkers,
   useItemMarkerHistory,
   useItemMarkers,
+  useManualMarkerReset,
+  useResetFileMarkers,
   useSetFileMarkers,
 } from "@/hooks/queries/markers";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
@@ -200,7 +203,9 @@ function MarkerEditorBody({
   const itemHistory = useItemMarkerHistory(itemId, { enabled: isAdmin && !byFile, limit: 25 });
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setFileMarkers = useSetFileMarkers(itemId);
-  const saving = setFileMarkers.isPending;
+  const resetFileMarkers = useResetFileMarkers(itemId);
+  const canReset = useManualMarkerReset();
+  const saving = setFileMarkers.isPending || resetFileMarkers.isPending;
   const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;
 
@@ -256,6 +261,12 @@ function MarkerEditorBody({
           save={(body, onSaved) =>
             setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
           }
+          reset={
+            canReset
+              ? (kinds) =>
+                  resetFileMarkers.mutate({ fileId: data.file_id, kinds }, { onSuccess: onClose })
+              : undefined
+          }
           saving={saving}
           history={isAdmin ? (history.data ?? []) : []}
           historyLoading={isAdmin && history.isLoading}
@@ -270,6 +281,7 @@ function MarkerEditorBody({
 function MarkerEditorForm({
   data,
   save,
+  reset,
   saving,
   history,
   historyLoading,
@@ -278,6 +290,8 @@ function MarkerEditorForm({
 }: {
   data: FileMarkersResponse;
   save: (body: SetMarkersRequest, onSaved: () => void) => void;
+  /** Absent when the server can't hand markers back to automatic sources. */
+  reset?: (kinds: MarkerKind[]) => void;
   saving: boolean;
   history: MarkerEditAuditEntry[];
   historyLoading: boolean;
@@ -291,6 +305,11 @@ function MarkerEditorForm({
   const [initialMarkers] = useState(data);
   const [fields, setFields] = useState<FieldState>(() => fieldsFromResponse(initialMarkers));
   const [error, setError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  // Set or removed by hand: detection and providers leave these alone.
+  const manualKinds = MARKER_KINDS.filter((kind) => initialMarkers[kind].source === "manual");
 
   const setField = (kind: MarkerKind, edge: "start" | "end", value: string) => {
     setFields((prev) => ({ ...prev, [kind]: { ...prev[kind], [edge]: value } }));
@@ -378,8 +397,20 @@ function MarkerEditorForm({
 
       {showHistory && <MarkerHistory rows={history} isLoading={historyLoading} />}
 
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
+      <DialogFooter className="sm:flex-wrap">
+        {reset && manualKinds.length > 0 && (
+          <Button
+            ref={resetButton}
+            variant="ghost"
+            className="sm:me-auto"
+            disabled={saving}
+            onClick={() => setConfirmReset(true)}
+          >
+            <RotateCcw className="size-4" />
+            {t("web.markers.dialog.useAutomatic")}
+          </Button>
+        )}
+        <Button ref={cancelButton} variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>
         <Button onClick={handleSave} disabled={saving}>
@@ -387,9 +418,32 @@ function MarkerEditorForm({
           {t("web.markers.save")}
         </Button>
       </DialogFooter>
+
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title={t("web.markers.dialog.useAutomaticTitle")}
+        description={t("web.markers.dialog.useAutomaticDescription")}
+        confirmLabel={t("web.markers.dialog.useAutomatic")}
+        variant="destructive"
+        irreversible
+        isPending={saving}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          // Off while the reset runs, and a button that is off can't take focus.
+          (resetButton.current?.disabled ? cancelButton : resetButton).current?.focus();
+        }}
+        onConfirm={() => reset?.(manualKinds)}
+      />
     </>
   );
 }
+
+const HISTORY_ACTION_KEYS: Record<MarkerEditAuditEntry["action"], MessageKey> = {
+  set: "web.markers.history.set",
+  clear: "web.markers.history.cleared",
+  reset: "web.markers.history.reset",
+};
 
 function MarkerHistory({ rows, isLoading }: { rows: MarkerEditAuditEntry[]; isLoading: boolean }) {
   const t = useT();
@@ -414,12 +468,7 @@ function MarkerHistory({ rows, isLoading }: { rows: MarkerEditAuditEntry[]; isLo
               </div>
               <div className="text-sm">
                 <div className="font-medium">
-                  {t(
-                    row.action === "clear"
-                      ? "web.markers.history.cleared"
-                      : "web.markers.history.set",
-                    { kind: segmentLabel(t, row.segment) },
-                  )}
+                  {t(HISTORY_ACTION_KEYS[row.action], { kind: segmentLabel(t, row.segment) })}
                 </div>
                 <div className="text-muted-foreground font-mono text-xs">
                   {t("web.markers.history.change", {

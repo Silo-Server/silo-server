@@ -160,7 +160,20 @@ marker.
 A manual deletion removes every occurrence of that kind for the selected file.
 The empty range retains manual provenance: provider lookups, local detection,
 rescans, and file-identity changes cannot restore it. An explicit manual set
-adds the kind again. Other marker kinds are unchanged.
+adds the kind again, and `{"automatic":true}` hands it back to automatic
+sources. Other marker kinds are unchanged.
+
+Handing a kind back removes its manual marker or manual deletion, and the
+marker edit history records it with action `reset`. A kind from any other
+source keeps its marker. The response shows the file right after the change,
+usually without a marker of that kind. The server then asks the enabled online
+providers about the file in the background and tells active playback what they
+return. Local detection analyzes the file on its next scheduled run. If the
+provider lookup fails, it waits out that provider's backoff. Then
+**Sync online markers** retries it in `stored` mode, and the next read does in
+`on_demand` mode. Nothing guarantees that a source finds the marker again. A
+manual marker already shared with a provider stays there, so that provider can
+return it.
 
 Manual writes require a Movie or Series library, including their mixed-library
 variants. Unsupported library kinds return `422 validation_failed` without
@@ -251,7 +264,10 @@ populate markers after access checks according to the configured provider mode;
 provider failures preserve the existing readable marker state.
 
 PUT accepts a partial update: omit a segment to leave it unchanged, send `null`
-to clear it, or send an object to set it. For example:
+to clear it, or send an object to set it. The object `{"automatic":true}`,
+without boundaries, hands a manual segment back to automatic sources; send it
+only when the playback capability `manual_marker_reset_v1` is present, since
+older servers refuse it. For example:
 
 ```json
 {"intro":{"end_seconds":48.5},"credits":null}

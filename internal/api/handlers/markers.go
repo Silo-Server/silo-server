@@ -86,11 +86,18 @@ var manualMarkerConfidence = 1.0
 // a manual save so a slow or rate-limited provider can't leak goroutines.
 const markerContributeTimeout = 30 * time.Second
 
+// markerRefillTimeout bounds the provider lookup after a reset. The lookup
+// limits its own pass; this also covers the reads before it.
+const markerRefillTimeout = 2 * time.Minute
+
 var markerSegmentNames = []string{"intro", "credits", "recap", "preview"}
 
 type segmentInput struct {
 	Start *float64 `json:"start"`
 	End   *float64 `json:"end"`
+	// Automatic hands the kind back to detection and providers. It carries no
+	// bounds.
+	Automatic bool `json:"-"`
 }
 
 type segmentMarker struct {

@@ -30622,6 +30622,16 @@
       "value": "Uppgiften misslyckades. Se administratörsdiagnostiken för mer information."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Stoppades efter att ha nått den maximala körtiden på "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -54835,6 +54845,12 @@
       "value": "Säkerhet"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Filsökväg"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56219,6 +56235,126 @@
       "value": "Det gick inte att ångra"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "De här filerna hör till en serie men är inte kopplade till något avsnitt, så de visas inte i någon säsong. Byt namn på en fil så att namnet innehåller ett säsongs- och avsnittsnummer som "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", eller "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " för ett specialavsnitt ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " stöds inte), och skanna sedan biblioteket. Om filnamnet redan är rätt använder du i stället Uppdatera metadata på seriens sida."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Inga okopplade avsnittsfiler."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrera efter titel, sökväg eller bibliotek…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in okopplade avsnittsfiler."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Inga okopplade avsnittsfiler matchar filtret."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " filer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Okopplade avsnittsfiler"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -57105,6 +57241,12 @@
     {
       "type": 0,
       "value": "Rensad"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Återställd"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -68757,13 +68899,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Godkända AI-förfrågningar för text i Silo använder ditt ChatGPT-abonnemang. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
+      "value": "Om du vill använda ditt abonnemang för de AI-förfrågningar för text som omfattas väljer du ChatGPT-abonnemang som leverantör för Textmodell, väljer en modell och sparar. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du använder ditt ChatGPT-abonnemang"
+      "value": "Ditt ChatGPT-abonnemang är anslutet"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69600,6 +69742,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Anslut eller hantera ditt ChatGPT-konto under Leverantörer."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -89060,10 +89208,46 @@
       "value": "Det gick inte att förbereda lagringsmigreringen."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-lagringen nekade åtkomst. Kontrollera bucketnamnet, åtkomstnyckeln och den hemliga nyckeln. Nycklarna behöver behörighet att lista filerna i bucketen och att läsa, skriva och radera dem."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Det gick inte att hitta S3-bucketen. Kontrollera bucketnamnet och slutpunkten."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Det gick inte att verifiera mållagringen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kan inte skriva till den nya mappen. Ge skrivbehörighet till den systemanvändare som kör Silo. I Docker kontrollerar du också att mappen är monterad i containern."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Den nya mappen är skrivskyddad. Montera den med skrivbehörighet och försök sedan igen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Det finns inte tillräckligt med ledigt utrymme för den nya mappen. Frigör utrymme, höj eventuell lagringskvot eller välj en annan disk och försök sedan igen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Det gick inte att nå S3-lagringen. Kontrollera slutpunkten och att den här servern kan ansluta till den."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -106401,6 +106585,20 @@
       "value": "Samlingens ordning"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Standard ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117025,6 +117223,12 @@
       "value": "Det gick inte att ändra ordningen på objekten"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att byta till standardsorteringen"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -119379,6 +119583,18 @@
     {
       "type": 0,
       "value": "Det gick inte att återställa dina rader"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "De manuella markörerna har tagits bort. Identifiering och markörleverantörer kan placera ut dem igen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att återställa markörerna"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -137811,6 +138027,24 @@
       "value": "början"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Använd automatiska markörer"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Det här förkastar alla markörändringar som har gjorts för hand i den här versionen. De markörerna saknas sedan tills identifieringen eller en markörleverantör hittar dem, vilket kanske inte sker."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Vill du använda automatiska markörer?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137851,6 +138085,20 @@
     {
       "type": 0,
       "value": "ingen"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Återställde "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " till automatiskt läge"
     }
   ],
   "web.markers.history.set": [

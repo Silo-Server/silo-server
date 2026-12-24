@@ -27981,6 +27981,20 @@
       "value": "任务失败。请查看管理员诊断信息了解详情。"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "已达到最长运行时间"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "，已停止"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -49228,6 +49242,12 @@
       "value": "置信度"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "文件路径"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50486,6 +50506,110 @@
       "value": "无法撤销"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "这些文件属于某部剧集，但未关联到任何一集，因此不会出现在任何一季中。请重命名文件，使其包含季和集编号，例如"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "，特别篇则用"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "（不支持"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "），然后扫描媒体库。如果文件名已经正确，请改为在剧集页面使用刷新元数据。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "没有未关联的单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "按标题、路径或媒体库筛选……"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载未关联的单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "没有符合筛选条件的未关联单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "正在显示"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "个文件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "未关联的单集文件"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -51376,6 +51500,12 @@
     {
       "type": 0,
       "value": "已清除"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "已重置"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -62221,13 +62351,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo中符合条件的文本AI请求将使用你的ChatGPT套餐。你可以在ChatGPT设置中管理Silo的访问权限和用量限额。"
+      "value": "要将你的套餐用于符合条件的文本AI请求，请选择“ChatGPT套餐”作为“文本模型”的提供商，选择一个模型并保存。你可以在ChatGPT设置中管理Silo的访问权限和用量限额。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "你正在使用你的ChatGPT套餐"
+      "value": "你的ChatGPT套餐已连接"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63025,6 +63155,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "请在提供商下连接或管理你的ChatGPT账户。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -82144,10 +82280,46 @@
       "value": "无法准备存储迁移。"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3存储拒绝了访问。请检查存储桶名称、访问密钥和秘密密钥。这些密钥需要拥有列出存储桶中文件以及读取、写入和删除这些文件的权限。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "找不到S3存储桶。请检查存储桶名称和端点。"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "无法验证目标存储。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo无法写入新文件夹。请为运行Silo的系统用户授予写入权限。如果使用Docker，还请检查该文件夹是否已挂载到容器中。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "新文件夹为只读。请以可写方式挂载，然后重试。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "新文件夹所在位置的可用空间不足。请释放空间、提高存储配额或选择其他磁盘，然后重试。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "无法连接到S3存储。请检查端点，并确认此服务器可以连接到它。"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -98477,6 +98649,20 @@
       "value": "合集顺序"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "默认（"
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -107699,6 +107885,12 @@
       "value": "无法调整项目顺序"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "无法切换到默认排序"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -109893,6 +110085,18 @@
     {
       "type": 0,
       "value": "无法重置你的行"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "手动标记已移除。检测和标记提供商可以重新放置它们。"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "无法重置标记"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -127143,6 +127347,24 @@
       "value": "开始"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "使用自动标记"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "这会丢弃此版本上所有手动做出的标记更改。这些标记将一直缺失，直到检测或标记提供商找到它们，而这未必会发生。"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "使用自动标记？"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -127183,6 +127405,20 @@
     {
       "type": 0,
       "value": "无"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "已将"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "重置为自动"
     }
   ],
   "web.markers.history.set": [

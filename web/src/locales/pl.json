@@ -37330,6 +37330,16 @@
       "value": "Zadanie nie powiodło się. Sprawdź szczegóły w diagnostyce administratora."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Zatrzymano po osiągnięciu maksymalnego czasu działania: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -67925,6 +67935,12 @@
       "value": "Pewność"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Ścieżka pliku"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69569,6 +69585,158 @@
       "value": "Nie udało się cofnąć"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Te pliki należą do serialu, ale nie są powiązane z odcinkiem, więc nie pojawiają się w żadnym sezonie. Zmień nazwę pliku tak, aby zawierała numer sezonu i odcinka, np. "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", albo "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " w przypadku odcinka specjalnego ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nie jest obsługiwane), a potem przeskanuj bibliotekę. Jeśli nazwa pliku jest już poprawna, użyj zamiast tego akcji „Odśwież metadane” na stronie serialu."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Brak niepowiązanych plików odcinków."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtruj według tytułu, ścieżki lub biblioteki…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać niepowiązanych plików odcinków."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Żaden niepowiązany plik odcinka nie pasuje do filtra."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plik"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliki"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plików"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliku"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Niepowiązane pliki odcinków"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -70455,6 +70623,12 @@
     {
       "type": 0,
       "value": "Wyczyszczono"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Zresetowano"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -84273,13 +84447,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Kwalifikujące się tekstowe żądania AI w aplikacji Silo korzystają z twojego planu ChatGPT. Dostępem Silo i limitami użycia możesz zarządzać w ustawieniach ChatGPT."
+      "value": "Aby używać swojego planu do kwalifikujących się tekstowych żądań AI, w sekcji Model tekstowy ustaw „Plan ChatGPT” jako dostawcę, wybierz model i zapisz. Dostępem aplikacji Silo i limitami użycia możesz zarządzać w ustawieniach ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Korzystasz z planu ChatGPT"
+      "value": "Twój plan ChatGPT jest połączony"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -85266,6 +85440,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Połącz konto ChatGPT lub zarządzaj nim w sekcji Dostawcy."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -105732,10 +105912,46 @@
       "value": "Nie udało się przygotować migracji magazynu."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Magazyn S3 odmówił dostępu. Sprawdź nazwę zasobnika, klucz dostępu i klucz tajny. Klucze muszą mieć uprawnienia do wyświetlania listy plików w zasobniku oraz do ich odczytu, zapisu i usuwania."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nie udało się znaleźć zasobnika S3. Sprawdź nazwę zasobnika i punkt końcowy."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nie udało się zweryfikować magazynu docelowego."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nie może zapisywać w nowym folderze. Przyznaj uprawnienia do zapisu użytkownikowi systemowemu, na którym działa Silo. W środowisku Docker sprawdź też, czy folder jest zamontowany w kontenerze."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nowy folder jest tylko do odczytu. Zamontuj go z uprawnieniami do zapisu, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Brakuje wolnego miejsca na nowy folder. Zwolnij miejsce, zwiększ ewentualny limit przestrzeni dyskowej lub wybierz inny dysk, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nie udało się połączyć z magazynem S3. Sprawdź punkt końcowy i to, czy ten serwer może się z nim połączyć."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -125369,6 +125585,20 @@
       "value": "Kolejność kolekcji"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Domyślnie ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -138651,6 +138881,12 @@
       "value": "Nie udało się zmienić kolejności elementów"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się przełączyć na domyślne sortowanie"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -141385,6 +141621,18 @@
     {
       "type": 0,
       "value": "Nie udało się zresetować twoich rzędów"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Usunięto ręczne znaczniki. Wykrywanie i dostawcy znaczników mogą je ponownie umieścić."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zresetować znaczników"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -162491,6 +162739,24 @@
       "value": "początek"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Użyj automatycznych znaczników"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Spowoduje to odrzucenie wszystkich ręcznych zmian znaczników w tej wersji. Tych znaczników nie będzie, dopóki nie znajdzie ich wykrywanie lub dostawca znaczników – a to może nie nastąpić."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Użyć automatycznych znaczników?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -162531,6 +162797,16 @@
     {
       "type": 0,
       "value": "brak"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Przywrócono automatyczne wykrywanie: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

@@ -33587,6 +33587,16 @@
       "value": "La tâche a échoué. Consultez les diagnostics d’administration pour plus de détails."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Arrêtée après avoir atteint la durée d’exécution maximale de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -60865,6 +60875,12 @@
       "value": "Confiance"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Chemin du fichier"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -62367,6 +62383,130 @@
       "value": "Impossible d’annuler"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ces fichiers appartiennent à une série, mais ne sont liés à aucun épisode : ils n’apparaissent donc dans aucune saison. Renommez le fichier pour y inclure un numéro de saison et d’épisode, comme "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ou "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pour un épisode spécial ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " n’est pas pris en charge), puis analysez la bibliothèque. Si le nom du fichier est déjà correct, utilisez plutôt Actualiser les métadonnées sur la page de la série."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Aucun fichier d’épisode non lié."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrer par titre, chemin ou bibliothèque…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les fichiers d’épisodes non liés."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Aucun fichier d’épisode non lié ne correspond à votre filtre."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fichier affiché"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de fichiers affichés"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fichiers affichés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Fichiers d’épisodes non liés"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -63253,6 +63393,12 @@
     {
       "type": 0,
       "value": "Effacé"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Réinitialisé"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -75854,13 +76000,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Les demandes d’IA textuelle éligibles dans Silo utilisent votre forfait ChatGPT. Vous pouvez gérer l’accès de Silo et les limites d’utilisation dans les paramètres de ChatGPT."
+      "value": "Pour utiliser votre forfait pour les demandes d’IA textuelle éligibles, sélectionnez Forfait ChatGPT comme fournisseur du Modèle de texte, choisissez un modèle, puis enregistrez. Vous pouvez gérer l’accès de Silo et les limites d’utilisation dans les paramètres de ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Vous utilisez votre forfait ChatGPT"
+      "value": "Votre forfait ChatGPT est connecté"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76764,6 +76910,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Connectez ou gérez votre compte ChatGPT dans Fournisseurs."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -96641,10 +96793,46 @@
       "value": "Impossible de préparer la migration de stockage."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Le stockage S3 a refusé l’accès. Vérifiez le nom du bucket, la clé d’accès et la clé secrète. Les clés doivent avoir l’autorisation de lister les fichiers du bucket, ainsi que de les lire, de les écrire et de les supprimer."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Impossible de trouver le bucket S3. Vérifiez le nom du bucket et le point de terminaison."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Impossible de vérifier le stockage de destination."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo ne peut pas écrire dans le nouveau dossier. Accordez l’accès en écriture à l’utilisateur système qui exécute Silo. Dans Docker, vérifiez aussi que le dossier est monté dans le conteneur."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Le nouveau dossier est en lecture seule. Montez-le avec l’accès en écriture, puis réessayez."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "L’espace libre est insuffisant pour le nouveau dossier. Libérez de l’espace, augmentez le quota de stockage le cas échéant ou choisissez un autre disque, puis réessayez."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Impossible de joindre le stockage S3. Vérifiez le point de terminaison et assurez-vous que ce serveur peut s’y connecter."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -115143,6 +115331,20 @@
       "value": "Ordre de la collection"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Par défaut ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -126987,6 +127189,12 @@
       "value": "Impossible de réorganiser les éléments"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de passer au tri par défaut"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -129513,6 +129721,18 @@
     {
       "type": 0,
       "value": "Impossible de réinitialiser vos rangées"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marqueurs manuels supprimés. La détection et les fournisseurs de marqueurs peuvent à nouveau les placer."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de réinitialiser les marqueurs"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -149186,6 +149406,24 @@
       "value": "début"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Utiliser les marqueurs automatiques"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Cette action annule toutes les modifications de marqueurs faites manuellement sur cette version. Ces marqueurs restent absents jusqu’à ce que la détection ou un fournisseur de marqueurs les trouve, ce qui n’arrivera peut-être pas."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Utiliser les marqueurs automatiques ?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -149226,6 +149464,16 @@
     {
       "type": 0,
       "value": "aucun"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Remise en automatique : "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

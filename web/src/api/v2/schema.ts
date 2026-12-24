@@ -25317,9 +25317,12 @@ export interface components {
       segments?: ("intro" | "credits" | "recap" | "preview")[];
     };
     AdminMarkerEdit: {
-      /** @enum {string} */
-      action: "set" | "clear";
-      /** @description Absent when the marker was cleared. */
+      /**
+       * @description set saved a manual marker, clear saved a manual deletion, and reset handed the segment back to automatic sources
+       * @enum {string}
+       */
+      action: "set" | "clear" | "reset";
+      /** @description Absent when the marker was cleared or reset. */
       after?: components["schemas"]["MarkerSegment"];
       /**
        * @description Opaque identifier
@@ -38645,6 +38648,11 @@ export interface components {
     };
     MarkerSegmentSet: {
       /**
+       * @description true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.
+       * @enum {boolean}
+       */
+      automatic?: true;
+      /**
        * Format: double
        * @description Required for intro and recap; defaults to file duration for credits and preview
        */
@@ -38659,6 +38667,11 @@ export interface components {
       /** @description Omitted leaves unchanged; null clears the segment */
       credits?: {
         /**
+         * @description true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.
+         * @enum {boolean}
+         */
+        automatic?: true;
+        /**
          * Format: double
          * @description Required for intro and recap; defaults to file duration for credits and preview
          */
@@ -38671,6 +38684,11 @@ export interface components {
       } | null;
       /** @description Omitted leaves unchanged; null clears the segment */
       intro?: {
+        /**
+         * @description true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.
+         * @enum {boolean}
+         */
+        automatic?: true;
         /**
          * Format: double
          * @description Required for intro and recap; defaults to file duration for credits and preview
@@ -38685,6 +38703,11 @@ export interface components {
       /** @description Omitted leaves unchanged; null clears the segment */
       preview?: {
         /**
+         * @description true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.
+         * @enum {boolean}
+         */
+        automatic?: true;
+        /**
          * Format: double
          * @description Required for intro and recap; defaults to file duration for credits and preview
          */
@@ -38697,6 +38720,11 @@ export interface components {
       } | null;
       /** @description Omitted leaves unchanged; null clears the segment */
       recap?: {
+        /**
+         * @description true, without bounds, removes a manual marker or manual deletion so detection and marker providers may fill the segment again; a segment from another source is unchanged. Needs the playback capability manual_marker_reset_v1.
+         * @enum {boolean}
+         */
+        automatic?: true;
         /**
          * Format: double
          * @description Required for intro and recap; defaults to file duration for credits and preview

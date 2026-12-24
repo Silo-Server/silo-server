@@ -1,6 +1,6 @@
 /** The title page's marker editor saves only what was edited, to the file it loaded. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,6 +66,11 @@ function answerMarkers() {
     fileMarkers(call.path.split("/").pop() ?? "", 5),
   );
   v2Recorder.answer("GET /api/v2/admin/markers/files/{fileId}/history", { history: [] });
+  answerFeatures("manual_marker_reset_v1");
+}
+
+function answerFeatures(...features: string[]) {
+  v2Recorder.answer("GET /api/v2/playback/capabilities", { features });
 }
 
 function renderEditor(props: Partial<Parameters<typeof MarkerEditor>[0]> = {}) {
@@ -95,6 +100,7 @@ describe("MarkerEditor", () => {
     v2Recorder.answer("PUT /api/v2/markers/items/{item_id}", fileMarkers("2", 5));
     v2Recorder.answer("PUT /api/v2/markers/files/{file_id}", fileMarkers(fileId, 5));
     v2Recorder.answer("GET /api/v2/admin/markers/items/{id}/history", { history: [] });
+    answerFeatures();
     renderEditor();
 
     await userEvent.clear(await screen.findByLabelText("Intro start"));
@@ -130,5 +136,44 @@ describe("MarkerEditor", () => {
     expect(v2Recorder.writes()[0]?.body).toEqual({
       credits: { start_seconds: 90, end_seconds: 110 },
     });
+  });
+
+  it("hands only the manual markers back, then reopens on what replaced them", async () => {
+    answerMarkers();
+    // The credits came from a provider, so they aren't the reset's to touch.
+    const provided = { start_seconds: 100, end_seconds: 110, source: "online" };
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", {
+      ...fileMarkers("2", 60),
+      credits: provided,
+    });
+    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Use automatic markers" }));
+    const confirm = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(confirm.getByRole("button", { name: "Use automatic markers" }));
+
+    await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
+    expect(v2Recorder.writes()[0]).toMatchObject({
+      path: "/api/v2/markers/files/2",
+      body: { intro: { automatic: true } },
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // A provider fills the intro in after the reset answered.
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", fileMarkers("2", 90));
+    await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:30");
+  });
+
+  it("offers no reset on a server that would refuse it", async () => {
+    answerMarkers();
+    answerFeatures("marker_segments_v1");
+    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:00");
+    await waitFor(() =>
+      expect(v2Recorder.callsOf("GET /api/v2/playback/capabilities")).toHaveLength(1),
+    );
+    expect(screen.queryByRole("button", { name: "Use automatic markers" })).toBeNull();
   });
 });

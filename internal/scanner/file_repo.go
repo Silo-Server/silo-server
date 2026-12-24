@@ -1674,6 +1674,13 @@ func (f markerSegmentFlags) any() bool {
 	return f.intro || f.credits || f.recap || f.preview
 }
 
+func (f markerSegmentFlags) or(g markerSegmentFlags) markerSegmentFlags {
+	return markerSegmentFlags{
+		intro: f.intro || g.intro, credits: f.credits || g.credits,
+		recap: f.recap || g.recap, preview: f.preview || g.preview,
+	}
+}
+
 type markerMutationState struct {
 	file               models.MediaFile
 	duration           float64
@@ -1729,7 +1736,13 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 	if err != nil {
 		return false, err
 	}
-	if !hasUpdate && !clearFlags.any() {
+	var resetFlags markerSegmentFlags
+	if update != nil {
+		if resetFlags, err = markerClearFlags(update.ResetSegments); err != nil {
+			return false, err
+		}
+	}
+	if !hasUpdate && !clearFlags.any() && !resetFlags.any() {
 		return false, nil
 	}
 
@@ -1768,10 +1781,12 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 	if hasUpdate {
 		applyUpdate = update
 	}
+	reset := resetManualSegments(&state, resetFlags)
 	changed, err := applyMarkerMutation(applyUpdate, clearFlags, &state, mutationAt)
 	if err != nil {
 		return false, err
 	}
+	changed = changed.or(reset)
 	if !changed.any() {
 		if err := tx.Commit(ctx); err != nil {
 			return false, fmt.Errorf("commit marker no-op transaction: %w", err)
@@ -1782,6 +1797,11 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 	wrote, err := writeMarkerMutationState(ctx, tx, fileID, state)
 	if err != nil {
 		return false, err
+	}
+	if reset.any() {
+		if err := revisitMarkerSources(ctx, tx, fileID); err != nil {
+			return false, err
+		}
 	}
 	if wrote {
 		if audit, ok := MarkerAuditContextFromContext(ctx); ok {
@@ -2156,6 +2176,43 @@ func clearManualSegmentState(state *segmentState, mutationAt time.Time) bool {
 	return true
 }
 
+// resetManualSegments blanks each kind in flags that a manual write set or
+// cleared, so any source may write it again, and reports which it blanked.
+func resetManualSegments(state *markerMutationState, flags markerSegmentFlags) markerSegmentFlags {
+	reset := func(selected bool, segment *segmentState) bool {
+		return selected && segment.source != nil && *segment.source == models.MarkerSourceManual && clearSegmentState(segment)
+	}
+	done := markerSegmentFlags{
+		intro:   reset(flags.intro, &state.intro),
+		credits: reset(flags.credits, &state.credits),
+		recap:   reset(flags.recap, &state.recap),
+		preview: reset(flags.preview, &state.preview),
+	}
+	if done.any() {
+		// The shared source may be manual only because of the kinds just
+		// blanked. Left in place, it would still protect a kind that has
+		// bounds and no source of its own, which a catalog import writes.
+		state.existingSource, state.existingConfidence = nil, nil
+	}
+	return done
+}
+
+// revisitMarkerSources makes the automatic sources look at a file again after
+// a reset. Detection and provider sync both skip a file they have settled.
+// Failed lookups keep their backoff, and a lookup in flight keeps its lease.
+func revisitMarkerSources(ctx context.Context, tx pgx.Tx, fileID int) error {
+	if _, err := tx.Exec(ctx, `UPDATE media_files SET markers_invalidated_at = NOW() WHERE id = $1`, fileID); err != nil {
+		return fmt.Errorf("invalidating detected markers: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE marker_fetch_state SET retry_at = NOW()
+		WHERE media_file_id = $1 AND provider <> '@population'
+		  AND outcome IN ('hit', 'miss') AND retry_at > NOW()`, fileID); err != nil {
+		return fmt.Errorf("making marker lookups due: %w", err)
+	}
+	return nil
+}
+
 func insertMarkerEditAuditRows(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -2195,7 +2252,10 @@ func insertMarkerEditAuditRows(
 			return err
 		}
 		action := "set"
-		if len(afterJSON) == 0 {
+		switch {
+		case segment.after.source == nil:
+			action = "reset"
+		case len(afterJSON) == 0:
 			action = "clear"
 		}
 		_, err = tx.Exec(ctx, `

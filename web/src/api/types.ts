@@ -1052,7 +1052,7 @@ export interface MarkerEditAuditEntry {
   media_title?: string;
   file_path?: string;
   segment: MarkerKind;
-  action: "set" | "clear";
+  action: "set" | "clear" | "reset";
   before: MarkerSegment | null;
   after: MarkerSegment | null;
   user_id?: string;
@@ -1071,10 +1071,12 @@ export type MarkerSegmentInput = { start?: number | null; end?: number | null };
 
 /**
  * Request body for PUT /markers/{items,files}/{id}. Only present keys are
- * acted on: an object sets the segment, null clears it, an absent key is
- * left unchanged.
+ * acted on: an object sets the segment, null clears it, "automatic" hands a
+ * manual one back to detection and providers, an absent key is left unchanged.
  */
-export type SetMarkersRequest = Partial<Record<MarkerKind, MarkerSegmentInput | null>>;
+export type SetMarkersRequest = Partial<
+  Record<MarkerKind, MarkerSegmentInput | "automatic" | null>
+>;
 
 /**
  * Remote provider video (trailer, teaser, featurette, ...) attached to an

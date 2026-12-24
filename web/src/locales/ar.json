@@ -42350,6 +42350,16 @@
       "value": "فشلت المهمة. راجع تشخيصات المسؤول للاطلاع على التفاصيل."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "أُوقفت بعد بلوغ الحد الأقصى لمدة التشغيل: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -78052,6 +78062,12 @@
       "value": "الثقة"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "مسار الملف"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -79878,6 +79894,166 @@
       "value": "تعذّر التراجع"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "تنتمي هذه الملفات إلى مسلسل لكنها غير مرتبطة بحلقة، لذا لا تظهر في أي موسم. أعد تسمية الملف ليتضمن رقم الموسم والحلقة مثل "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "، أو "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " للحلقة الخاصة ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " غير مدعوم)، ثم افحص المكتبة. إذا كان اسم الملف صحيحًا بالفعل، فاستخدم «تحديث البيانات الوصفية» في صفحة المسلسل بدلًا من ذلك."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "لا توجد ملفات حلقات غير مرتبطة."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "التصفية حسب العنوان أو المسار أو المكتبة..."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل ملفات الحلقات غير المرتبطة."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "لا توجد ملفات حلقات غير مرتبطة تطابق عامل التصفية."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا تُعرض أي ملفات"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض ملف واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض ملفان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملفات"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملفًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملف"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "ملفات حلقات غير مرتبطة"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -80764,6 +80940,12 @@
     {
       "type": 0,
       "value": "تم المسح"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "تمت إعادة التعيين"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -95976,13 +96158,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "تستخدم طلبات الذكاء الاصطناعي النصية المؤهلة في Silo خطة ChatGPT الخاصة بك. يمكنك إدارة وصول Silo وحدود استخدامه في إعدادات ChatGPT."
+      "value": "لاستخدام خطتك في طلبات الذكاء الاصطناعي النصية المؤهلة، اختر «خطة ChatGPT» مزودًا لـ«نموذج النص»، ثم اختر نموذجًا واحفظ. يمكنك إدارة وصول Silo وحدود استخدامه في إعدادات ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "أنت تستخدم خطة ChatGPT الخاصة بك"
+      "value": "تم ربط خطة ChatGPT الخاصة بك"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -97091,6 +97273,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "اربط حساب ChatGPT أو أدره ضمن «المزودون»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -118174,10 +118362,46 @@
       "value": "تعذّر تجهيز نقل التخزين."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "رفض تخزين S3 الوصول. تحقق من اسم الحاوية ومفتاح الوصول والمفتاح السري. يجب أن تملك المفاتيح صلاحية سرد الملفات في الحاوية، وقراءتها والكتابة فيها وحذفها."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "تعذّر العثور على حاوية S3. تحقق من اسم الحاوية ونقطة النهاية."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "تعذّر التحقق من تخزين الوجهة."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "لا يستطيع Silo الكتابة في المجلد الجديد. امنح صلاحية الكتابة لمستخدم النظام الذي يشغّل Silo. في Docker، تحقق أيضًا من أن المجلد مركّب داخل الحاوية."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "المجلد الجديد للقراءة فقط. ركّبه مع صلاحية الكتابة، ثم حاول مرة أخرى."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "لا تتوفر مساحة خالية كافية للمجلد الجديد. حرّر بعض المساحة، أو ارفع أي حصة تخزين، أو اختر قرصًا آخر، ثم حاول مرة أخرى."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "تعذّر الوصول إلى تخزين S3. تحقق من نقطة النهاية ومن أن هذا الخادم يستطيع الاتصال بها."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -139605,6 +139829,20 @@
       "value": "ترتيب المجموعة"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "الافتراضي ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -155608,6 +155846,12 @@
       "value": "تعذّرت إعادة ترتيب العناصر"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر التبديل إلى الفرز الافتراضي"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -158678,6 +158922,18 @@
     {
       "type": 0,
       "value": "تعذّرت إعادة تعيين صفوفك"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "تمت إزالة العلامات اليدوية. يمكن للاكتشاف ومزودي العلامات وضعها مجددًا."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "فشلت إعادة تعيين العلامات"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -181708,6 +181964,24 @@
       "value": "البداية"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "استخدام العلامات التلقائية"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "يؤدي هذا إلى تجاهل كل التغييرات اليدوية على العلامات في هذا الإصدار. تبقى تلك العلامات مفقودة حتى يعثر عليها الاكتشاف أو مزود علامات، وقد لا يحدث ذلك."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "استخدام العلامات التلقائية؟"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -181748,6 +182022,20 @@
     {
       "type": 0,
       "value": "لا شيء"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "تمت إعادة "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " إلى الوضع التلقائي"
     }
   ],
   "web.markers.history.set": [

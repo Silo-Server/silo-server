@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"testing"
+	"testing/synctest"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -111,6 +112,21 @@ func TestMarkerServiceValidatesWholeChangeBeforeWriting(t *testing.T) {
 	}
 }
 
+// Credits that overlap the stored intro are saved only when the same request
+// takes that intro away. A reset keeps a provider's intro, and the writer would
+// then drop the credits without telling the caller.
+func TestMarkerServiceChecksCreditsAgainstTheIntroAResetLeaves(t *testing.T) {
+	for source, saved := range map[string]bool{models.MarkerSourceManual: true, models.MarkerSourceOnline: false} {
+		h, w, _ := markerServiceFixture()
+		file, _ := h.Files.GetByID(t.Context(), 5)
+		file.IntroStart, file.IntroEnd, file.IntroMarkersSource = new(5.0), new(80.0), &source
+		_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"intro": {Automatic: true}, "credits": {Start: new(76.0)}})
+		if (err == nil) != saved || (w.calls == 1) != saved {
+			t.Fatalf("%s intro: err=%v writes=%d, want saved=%v", source, err, w.calls, saved)
+		}
+	}
+}
+
 // A long movie's end credits can start before the 15-minute window automatic
 // sources keep to (issue #5798): here 27½ minutes before the end of 3:48:11.
 func TestMarkerServiceAcceptsLongMovieCredits(t *testing.T) {
@@ -122,4 +138,37 @@ func TestMarkerServiceAcceptsLongMovieCredits(t *testing.T) {
 	if err != nil || w.calls != 1 {
 		t.Fatalf("err=%v writes=%d, want the credits saved", err, w.calls)
 	}
+}
+
+type markerResetProviders struct{ refreshed chan int }
+
+func (p markerResetProviders) Populate(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
+	return file, false, nil
+}
+
+func (p markerResetProviders) Refresh(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
+	p.refreshed <- file.ID
+	return file, false, nil
+}
+
+// A reset leaves the kind empty, so the providers must be asked again at once.
+// Naming a kind that is not manual must not spend a request at every provider,
+// even when the same request saves another kind.
+func TestMarkerServiceResetAsksProvidersOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for source, want := range map[string]int{models.MarkerSourceManual: 1, models.MarkerSourceOnline: 0} {
+			h, _, _ := markerServiceFixture()
+			file, _ := h.Files.GetByID(t.Context(), 5)
+			file.IntroMarkersSource = &source
+			providers := markerResetProviders{refreshed: make(chan int, 2)}
+			h.MarkerPopulation = providers
+			if _, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"intro": {Automatic: true}, "recap": {End: new(10.0)}}); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if got := len(providers.refreshed); got != want {
+				t.Fatalf("reset of a %s intro asked the providers %d times, want %d", source, got, want)
+			}
+		}
+	})
 }

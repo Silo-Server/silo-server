@@ -33607,6 +33607,16 @@
       "value": "Sarcina nu a reușit. Consultați diagnosticarea pentru administratori pentru detalii."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "S-a oprit după atingerea duratei maxime de rulare de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -61085,6 +61095,12 @@
       "value": "Încredere"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Calea fișierului"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -62587,6 +62603,142 @@
       "value": "Nu s-a putut anula"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Aceste fișiere aparțin unui serial, dar nu sunt legate de un episod, așa că nu apar în niciun sezon. Redenumiți fișierul astfel încât să includă un număr de sezon și de episod, de exemplu "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", sau "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pentru un episod special ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nu este acceptat), apoi scanați biblioteca. Dacă numele fișierului este deja corect, folosiți în schimb Reîmprospătați metadatele pe pagina serialului."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nu există fișiere de episod nelegate."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrați după titlu, cale sau bibliotecă…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca fișierele de episod nelegate."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Niciun fișier de episod nelegat nu corespunde filtrului."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se afișează "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fișier"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se afișează "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fișiere"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se afișează "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de fișiere"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Fișiere de episod nelegate"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -63473,6 +63625,12 @@
     {
       "type": 0,
       "value": "Eliminare"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Resetare"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -76194,13 +76352,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Cererile AI eligibile pentru text din Silo folosesc abonamentul dvs. ChatGPT. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
+      "value": "Pentru a folosi abonamentul dvs. pentru cererile AI de text eligibile, selectați „Abonament ChatGPT” ca furnizor pentru „Model text”, alegeți un model și salvați. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Acum folosiți abonamentul dvs. ChatGPT"
+      "value": "Abonamentul dvs. ChatGPT este conectat"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77120,6 +77278,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conectați sau gestionați contul ChatGPT în secțiunea Furnizori."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -97125,10 +97289,46 @@
       "value": "Nu s-a putut pregăti migrarea stocării."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Stocarea S3 a refuzat accesul. Verificați numele bucketului, cheia de acces și cheia secretă. Cheile au nevoie de permisiunea de a lista fișierele din bucket și de a le citi, scrie și șterge."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut găsi bucketul S3. Verificați numele bucketului și endpointul."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nu s-a putut verifica stocarea de destinație."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nu poate scrie în noul dosar. Acordați acces de scriere utilizatorului de sistem care rulează Silo. În Docker, verificați și dacă dosarul este montat în container."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Noul dosar este doar pentru citire. Montați-l cu acces de scriere, apoi încercați din nou."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Nu există suficient spațiu liber pentru noul dosar. Eliberați spațiu, măriți orice cotă de stocare sau alegeți alt disc, apoi încercați din nou."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut accesa stocarea S3. Verificați endpointul și dacă acest server se poate conecta la ea."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -115641,6 +115841,20 @@
       "value": "Ordinea colecției"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Implicit ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127689,6 +127903,12 @@
       "value": "Nu s-au putut reordona elementele"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut trece la sortarea implicită"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -130275,6 +130495,18 @@
     {
       "type": 0,
       "value": "Nu s-au putut reseta rândurile dvs."
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marcajele manuale au fost eliminate. Detectarea și furnizorii de marcaje le pot plasa din nou."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut reseta marcajele"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -150086,6 +150318,24 @@
       "value": "început"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Folosiți marcajele automate"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Astfel se renunță la toate modificările de marcaje făcute manual pe această versiune. Marcajele respective vor lipsi până când le găsește detectarea sau un furnizor de marcaje, lucru care s-ar putea să nu se întâmple."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Folosiți marcajele automate?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -150126,6 +150376,16 @@
     {
       "type": 0,
       "value": "niciunul"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Marcaj resetat la automat: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

@@ -5091,7 +5091,7 @@
     {
       "name": "clear_file_marker_segment_ok",
       "operation_id": "clearFileMarkerSegment",
-      "scenario": "Synthetic marker projection; supplied segments update or clear while omitted segments remain unchanged.",
+      "scenario": "Synthetic marker projection; supplied segments update, clear or return to automatic while omitted segments remain unchanged.",
       "request": {
         "method": "DELETE",
         "path": "/api/v2/markers/files/5/intro",
@@ -8428,7 +8428,7 @@
     {
       "name": "get_file_markers_ok",
       "operation_id": "getFileMarkers",
-      "scenario": "Synthetic marker projection; supplied segments update or clear while omitted segments remain unchanged.",
+      "scenario": "Synthetic marker projection; supplied segments update, clear or return to automatic while omitted segments remain unchanged.",
       "request": {
         "method": "GET",
         "path": "/api/v2/markers/files/5",
@@ -8782,7 +8782,7 @@
     {
       "name": "get_item_markers_ok",
       "operation_id": "getItemMarkers",
-      "scenario": "Synthetic marker projection; supplied segments update or clear while omitted segments remain unchanged.",
+      "scenario": "Synthetic marker projection; supplied segments update, clear or return to automatic while omitted segments remain unchanged.",
       "request": {
         "method": "GET",
         "path": "/api/v2/markers/items/movie:one",
@@ -16471,14 +16471,14 @@
     {
       "name": "set_file_markers_ok",
       "operation_id": "setFileMarkers",
-      "scenario": "Synthetic marker projection; supplied segments update or clear while omitted segments remain unchanged.",
+      "scenario": "Synthetic marker projection; supplied segments update, clear or return to automatic while omitted segments remain unchanged.",
       "request": {
         "method": "PUT",
         "path": "/api/v2/markers/files/5",
         "headers": {
           "Authorization": "Bearer tok-admin"
         },
-        "body": "{\"intro\":{\"end_seconds\":12},\"credits\":null}"
+        "body": "{\"intro\":{\"end_seconds\":12},\"credits\":null,\"recap\":{\"automatic\":true}}"
       },
       "expected_status": 200,
       "response_headers": {
@@ -16513,7 +16513,7 @@
     {
       "name": "set_item_markers_ok",
       "operation_id": "setItemMarkers",
-      "scenario": "Synthetic marker projection; supplied segments update or clear while omitted segments remain unchanged.",
+      "scenario": "Synthetic marker projection; supplied segments update, clear or return to automatic while omitted segments remain unchanged.",
       "request": {
         "method": "PUT",
         "path": "/api/v2/markers/items/movie:one",

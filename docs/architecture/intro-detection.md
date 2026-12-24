@@ -449,6 +449,12 @@ chapter rule lets a chapter replace it, and lazy playback does not ask local
 analysis for the kind. Playback, jellycompat, and the APIs read bounds, so a
 tombstone is no marker to clients, as a manual clear is.
 
+Only another manual write ends manual provenance. Handing a kind back to
+automatic sources (`MarkerUpdate.ResetSegments`) blanks its bounds and
+provenance, advances `markers_invalidated_at` so local detection analyzes the
+file again, and makes its settled provider lookups due. Failed lookups keep
+their backoff.
+
 ## Versions and caches
 
 - `AlgorithmVersion` and `Config.ConfigHash` key the fingerprint cache.

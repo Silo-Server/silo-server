@@ -30714,6 +30714,16 @@
       "value": "A feladat sikertelen. A részletekért tekintse meg a rendszergazdai diagnosztikát."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Leállítva, miután elérte a maximális futási időt: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -54707,6 +54717,12 @@
       "value": "Megbízhatóság"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Fájlútvonal"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56083,6 +56099,118 @@
       "value": "Nem sikerült visszavonni"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ezek a fájlok egy sorozathoz tartoznak, de nincsenek epizódhoz kapcsolva, ezért egyik évadban sem jelennek meg. Nevezze át a fájlt úgy, hogy tartalmazza az évad és az epizód számát, például "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", különleges epizód esetén pedig "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " (az "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nem támogatott), majd vizsgálja meg a könyvtárat. Ha a fájlnév már helyes, használja inkább a sorozat oldalán a Metaadatok frissítése műveletet."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nincs nem kapcsolt epizódfájl."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Szűrés cím, útvonal vagy könyvtár szerint…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a nem kapcsolt epizódfájlokat."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Egy nem kapcsolt epizódfájl sem felel meg a szűrőnek."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fájl megjelenítve"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fájl megjelenítve"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nem kapcsolt epizódfájlok"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56969,6 +57097,12 @@
     {
       "type": 0,
       "value": "Törölve"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Visszaállítva"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -68645,13 +68779,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "A Silo jogosult szöveges AI-kérései az Ön ChatGPT-csomagját használják. A Silo hozzáférését és használati korlátait a ChatGPT beállításaiban kezelheti."
+      "value": "Ha a csomagját a jogosult szöveges AI-kérésekhez szeretné használni, válassza a ChatGPT-csomag lehetőséget a Szövegmodell szolgáltatójaként, válasszon modellt, és mentse a beállításokat. A Silo hozzáférését és használati korlátait a ChatGPT beállításaiban kezelheti."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Már a ChatGPT-csomagját használja"
+      "value": "A ChatGPT-csomag csatlakoztatva van"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69488,6 +69622,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "A ChatGPT-fiókot a Szolgáltatók alatt csatlakoztathatja vagy kezelheti."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -88996,10 +89136,46 @@
       "value": "Nem sikerült előkészíteni a tárhely-áttelepítést."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Az S3-tárhely megtagadta a hozzáférést. Ellenőrizze a bucket nevét, a hozzáférési kulcsot és a titkos kulcsot. A kulcsoknak jogosultsággal kell rendelkezniük a bucketben lévő fájlok listázásához, olvasásához, írásához és törléséhez."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megtalálni az S3-bucketet. Ellenőrizze a bucket nevét és a végpontot."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nem sikerült ellenőrizni a céltárhelyet."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "A Silo nem tud írni az új mappába. Adjon írási jogosultságot annak a rendszerfelhasználónak, amely a Silót futtatja. Dockerben azt is ellenőrizze, hogy a mappa csatlakoztatva van-e a konténerbe."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Az új mappa csak olvasható. Csatlakoztassa írási hozzáféréssel, majd próbálja újra."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Nincs elég szabad hely az új mappához. Szabadítson fel helyet, növelje az esetleges tárhelykvótát, vagy válasszon másik lemezt, majd próbálja újra."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nem sikerült elérni az S3-tárhelyet. Ellenőrizze a végpontot, és azt, hogy ez a szerver tud-e csatlakozni hozzá."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -106299,6 +106475,20 @@
       "value": "Gyűjtemény sorrendje"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Alapértelmezett ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -116749,6 +116939,12 @@
       "value": "Nem sikerült átrendezni az elemeket"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült átváltani az alapértelmezett rendezésre"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -119083,6 +119279,18 @@
     {
       "type": 0,
       "value": "Nem sikerült visszaállítani a sorokat"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Kézi jelölők eltávolítva. Az észlelés és a jelölőszolgáltatók újra elhelyezhetik őket."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült visszaállítani a jelölőket"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -137521,6 +137729,24 @@
       "value": "kezdet"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Automatikus jelölők használata"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Ez elveti az ezen a verzión kézzel végzett összes jelölőmódosítást. Ezek a jelölők addig hiányoznak, amíg az észlelés vagy egy jelölőszolgáltató meg nem találja őket, és előfordulhat, hogy ez nem történik meg."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Automatikus jelölőket használ?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137561,6 +137787,16 @@
     {
       "type": 0,
       "value": "nincs"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Visszaállítva automatikusra: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

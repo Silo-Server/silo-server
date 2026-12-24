@@ -219,6 +219,12 @@ type MarkerUpdate struct {
 	// on another version. The copy must still match it at commit time.
 	IntroCopySource *models.MediaFile
 
+	// ResetSegments names kinds to hand back to automatic sources: a manual
+	// marker or a manual deletion of the kind is removed, so detection and
+	// providers may fill it again. A kind from any other source keeps its
+	// marker. Resets apply before the update's own ranges.
+	ResetSegments []string
+
 	// Optional per-segment provenance overrides. When set for a segment,
 	// UpsertMarkers writes these source/provider/confidence/algorithm values
 	// for that segment instead of the shared Markers* fields above. Used by
