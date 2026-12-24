@@ -26,11 +26,15 @@ import (
 
 // listAudiobookGroupsFromStats answers a cursor page from
 // audiobook_group_stats. served is false when the live query must answer
-// instead: the viewer has library or maturity limits, or the view has not
-// reached the library yet.
+// instead: the viewer has library or maturity limits, the library does not
+// show audiobooks, whose groups the view keeps until its next refresh, or the
+// view has not reached the library yet.
 func listAudiobookGroupsFromStats(ctx context.Context, pool *pgxpool.Pool, q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (result AudiobookGroupsResult, served bool, err error) {
 	if !audiobookGroupStatsServe(q.LibraryID, filter) {
 		return AudiobookGroupsResult{}, false, nil
+	}
+	if shown, err := librariesHoldAudiobooks(ctx, pool, []int{q.LibraryID}); err != nil || !shown {
+		return AudiobookGroupsResult{}, false, err
 	}
 	probeProgress, err := viewerHasLongProgressHistory(ctx, pool, filter)
 	if err != nil {
