@@ -38123,7 +38123,7 @@ export interface components {
       levels: components["schemas"]["ProviderChainLevel"][];
     };
     LibraryProviders: {
-      /** @description One entry per content level with a chain, in level-name order */
+      /** @description One entry per content level with a chain, or per format named in book_formats, in level-name order */
       levels: components["schemas"]["ProviderChainLevel"][];
     };
     LibraryProvidersSet: {
@@ -156337,7 +156337,10 @@ export interface operations {
   };
   getLibraryProviders: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Answers the levels of these book formats only, one parameter per format, whether or not the library holds them: the saved chain, which a format keeps while it is off, or the default chain when none is saved. Absent, a books library answers the formats it holds */
+        book_formats?: ("audiobook" | "ebook")[];
+      };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;

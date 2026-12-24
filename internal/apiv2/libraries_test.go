@@ -303,6 +303,10 @@ func bookLibraryFixtureCases() []fixtureCase {
 			scenario: "A library that holds files cannot become a books library: a conflict whose errors[] entry names body.type.",
 			method:   http.MethodPatch, path: "/api/v2/libraries/1", headers: bearer(adminToken), body: `{"type":"books"}`,
 			status: http.StatusConflict, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		{name: "get_library_providers_book_formats_ok", operationID: "getLibraryProviders",
+			scenario: "The chains of the book formats named, one level each, whether or not the library holds them now.",
+			method:   http.MethodGet, path: "/api/v2/libraries/1/providers?book_formats=audiobook&book_formats=ebook", headers: bearer(adminToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/LibraryProviders"},
 	}
 }
 

@@ -9028,6 +9028,26 @@
       "body_file": "get_library_provider_defaults_type_required.json"
     },
     {
+      "name": "get_library_providers_book_formats_ok",
+      "operation_id": "getLibraryProviders",
+      "scenario": "The chains of the book formats named, one level each, whether or not the library holds them now.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/1/providers?book_formats=audiobook&book_formats=ebook",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/LibraryProviders",
+      "body_file": "get_library_providers_book_formats_ok.json"
+    },
+    {
       "name": "get_library_providers_ok",
       "operation_id": "getLibraryProviders",
       "scenario": "The library's provider chain per content level.",

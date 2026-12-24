@@ -32,6 +32,11 @@ library resource and on `GET /api/v2/user/libraries`.
 `GET /api/v2/libraries/provider-defaults` accepts repeated `book_formats` for the
 `books` type. `GET /api/v2/libraries/{id}/providers` lists the levels of the
 formats the library holds; saving it keeps the chain of a format that is off.
+The same read with repeated `book_formats`, as in
+`?book_formats=audiobook&book_formats=ebook`, answers one level for each format it
+names, held or not. That is the saved chain, or the default chain when none is
+saved. Switching a format on keeps the first and saves the second.
+
 `getLibraryCapabilities` reports `book_formats`, and
 `getUserLibraryCapabilities` reports `supports_book_formats`. The rules are in
 [architecture/books-library.md](architecture/books-library.md).

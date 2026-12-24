@@ -122,7 +122,7 @@ not read again.
 - **Exports** carry hidden memberships with their added dates. The import
   inserts them as memberships, and the trigger hides them again.
 - **Provider chains** of a hidden format are kept, and left out of the library's
-  provider list.
+  provider list unless the read names the format.
 
 A book that another library also shows stays visible there.
 

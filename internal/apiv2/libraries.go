@@ -545,9 +545,15 @@ type LibraryRefreshInput struct {
 	Body *LibraryRefresh `required:"false" doc:"Absent picks a quick refresh"`
 }
 
+// LibraryProvidersInput is the getLibraryProviders request.
+type LibraryProvidersInput struct {
+	ID          ID       `path:"id" doc:"The library" example:"1"`
+	BookFormats []string `query:"book_formats,explode" enum:"audiobook,ebook" doc:"Answers the levels of these book formats only, one parameter per format, whether or not the library holds them: the saved chain, which a format keeps while it is off, or the default chain when none is saved. Absent, a books library answers the formats it holds" example:"[\"audiobook\",\"ebook\"]"`
+}
+
 // LibraryProviders is a library's provider chain.
 type LibraryProviders struct {
-	Levels []ProviderChainLevel `json:"levels" doc:"One entry per content level with a chain, in level-name order"`
+	Levels []ProviderChainLevel `json:"levels" doc:"One entry per content level with a chain, or per format named in book_formats, in level-name order"`
 }
 
 // LibraryProvidersOutput is the getLibraryProviders response.
@@ -925,7 +931,7 @@ func (reg *Registry) refreshLibraryMetadata(ctx context.Context, in *LibraryRefr
 	return acceptedJob(job), nil
 }
 
-func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryIDInput) (*LibraryProvidersOutput, error) {
+func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryProvidersInput) (*LibraryProvidersOutput, error) {
 	svc, p := reg.libraryAdmin()
 	if p != nil {
 		return nil, p
@@ -934,7 +940,7 @@ func (reg *Registry) getLibraryProviders(ctx context.Context, in *LibraryIDInput
 	if p != nil {
 		return nil, p
 	}
-	levels, err := svc.LibraryProviders(ctx, id)
+	levels, err := svc.LibraryProviders(ctx, id, in.BookFormats)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
@@ -976,7 +982,7 @@ func (reg *Registry) setLibraryProviders(ctx context.Context, in *LibraryProvide
 	// hides the legacy level, so carry the legacy rows across unchanged:
 	// v1 clients round-trip them, and dropping them would change which
 	// chain GetChain's legacy fallback resolves for a level left empty.
-	current, err := svc.LibraryProviders(ctx, id)
+	current, err := svc.LibraryProviders(ctx, id, nil)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
