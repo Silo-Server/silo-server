@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
@@ -1668,8 +1669,9 @@ func (p *MeilisearchSearchProvider) visibleMultiSearch(ctx context.Context, req 
 
 // dropHiddenHits removes the hits that req's viewer may not see, on the
 // database's word. The index filter leaves out most of them, but the index
-// knows no rating, advisory age or tag, nor which edition of a book passes every
-// limit, and it may lag behind the catalog.
+// knows no rating or advisory age except those of a book's editions, no tag, and
+// not whether a single edition passes every limit, and it may lag behind the
+// catalog.
 //
 // It must run before anything else reads the hits. The first hit sets how well
 // the others must match, and the number of hits sets the total and the next
@@ -1697,8 +1699,9 @@ func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req Cata
 }
 
 func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
-	access = access.withoutAbsentBooks(compactNonEmptyStrings(itemTypes))
-	parts := make([]string, 0, 4)
+	types := compactNonEmptyStrings(itemTypes)
+	access = access.withoutAbsentBooks(types)
+	parts := make([]string, 0, 5)
 	if typeFilter := meilisearchTypeFilter(itemTypes); typeFilter != "" {
 		parts = append(parts, typeFilter)
 	}
@@ -1712,7 +1715,7 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 		// A book in a disabled library may have an edition in another one, so the
 		// database decides (dropHiddenHits), as it does for the rating limits.
 		outside := "library_ids NOT IN [" + joinMeilisearchIntFilterValues(access.DisabledLibraryIDs) + "]"
-		if rowsJudgedAmong(compactNonEmptyStrings(itemTypes), access) != everyRow {
+		if rowsJudgedAmong(types, access) != everyRow {
 			outside = "(" + outside + ` OR type = "` + bookItemType + `")`
 		}
 		parts = append(parts, outside)
@@ -1722,6 +1725,43 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 			excluded[i] = strconv.Quote(itemType)
 		}
 		parts = append(parts, "type NOT IN ["+strings.Join(excluded, ", ")+"]")
+	}
+	if rowsJudgedAmong(types, access) != everyRow {
+		if books := meilisearchBookFilter(access.inFormatOf(types)); books != "" {
+			parts = append(parts, `(type != "`+bookItemType+`" OR `+books+")")
+		}
+	}
+	return strings.Join(parts, " AND ")
+}
+
+// meilisearchBookFilter is what a book's document can tell of the viewer's limits:
+// that for each limit it has an edition within it. The one search answers with a
+// bounded number of hits, so without this filter hidden books could take the places
+// of all visible ones. The editions it lets a book pass by can differ from limit to
+// limit, which dropHiddenHits then finds.
+func meilisearchBookFilter(viewer AccessFilter) string {
+	var parts []string
+	if formats := slices.DeleteFunc(slices.Clone(editionItemTypes), func(format string) bool {
+		return slices.Contains(viewer.ExcludedMediaTypes, format)
+	}); len(formats) < len(editionItemTypes) {
+		for i, format := range formats {
+			formats[i] = strconv.Quote(format)
+		}
+		parts = append(parts, "edition_formats IN ["+strings.Join(formats, ", ")+"]")
+	}
+	within := func(field string, age int, withoutAge bool) {
+		lowest := 0
+		if withoutAge {
+			lowest = noEditionAge
+		}
+		parts = append(parts, fmt.Sprintf("%s %d TO %d", field, lowest, age))
+	}
+	limits := viewer.MaturityLimits
+	if age, ok := access.AgeForCeiling(limits.MaxContentRating); ok && access.HasCeiling(limits.MaxContentRating) {
+		within("edition_rating_ages", *age, limits.AllowUnratedContent)
+	}
+	if limits.MaxAdvisoryAge > 0 {
+		within("edition_advisory_ages", limits.MaxAdvisoryAge, !limits.HidesUnadvised())
 	}
 	return strings.Join(parts, " AND ")
 }

@@ -174,15 +174,20 @@ items, in one step for the page, and costs a viewer without limits nothing.
 it. **Code that turns items into cards, or resolves their covers, without them must call
 it itself.** A query that reads only covers uses
 `shownPosterSQL`, and `ListBookAuthors` reads the authors of the shown edition.
+`ListSortNames` reads the author, narrator or series that a card names beside a list sorted by it.
 
 Lists still filter and sort by the book's own row. So a book can be found by a genre, or
-stand at a place in the alphabet, that its page does not explain to that viewer. The names
+stand at a place in the alphabet, that its page does not explain to that viewer. The
+cursor of a page can hold such a value, so cursors are encrypted. The names
 in the Authors, Narrators and Series tabs, facets and person pages come from the row too.
 
 ## The page of a book
 
 The page lists the editions that the viewer may see, each with its own details, files and
-progress. A book is finished when one of these editions is.
+progress.
+
+A book is finished when one of its editions is, also one that the viewer may not see: that
+is the person's own history. In progress, and how far, come from the editions they may see.
 
 `catalog.PlayEdition` chooses the edition that the play button opens: the one the
 profile used last, else the one the book is described by, else the first. Only
@@ -236,11 +241,13 @@ A copy of the filter with a field emptied, to check that field elsewhere, breaks
 rule: a book is judged by its editions under all limits together. Empty a field only
 where the query returns no books.
 
-A search index cannot apply the rule. It knows the libraries of all of a book's
-editions, but not which one passes every limit. So a Meilisearch search asks the
+A search index cannot apply the rule. It knows the libraries, formats, ratings and
+advisory ages of all of a book's editions, but not whether one edition passes every limit.
+So a Meilisearch search asks the
 database which hits the viewer may see before it reads anything else off them
 (`dropHiddenHits`). Otherwise the total, the next page, or how well the best hit
-matches would tell of a hidden title.
+matches would tell of a hidden title. The filter on what the index does know still matters:
+a search returns a bounded number of hits, and hidden books could take up all of them.
 
 ## Lists
 
@@ -283,6 +290,7 @@ editions:
 
 | Rule or sort | A book |
 | --- | --- |
+| `type` | has a format when one edition has it; two rules are a test each, so a book can match both |
 | `resolution`, `hdr`, `dolby_vision`, `bitrate`, `audio_language`, `subtitle_language`, `runtime` | matches when one edition does, and sorts by the highest value of any |
 | `watched`, `last_watched`, `date_viewed` | is finished when any edition is, at the latest date of any |
 | `in_progress`, `progress` | is in progress when any edition is, and sorts by the one used last |
@@ -290,13 +298,16 @@ editions:
 | `author`, `narrator`, `series`, `favorited`, `in_watchlist` | has these itself |
 
 Rules on files and length read the editions that the list shows the book for: under
-`audiobook`, its audiobooks. Rules on what a profile did read every edition the viewer
-may see, because a book finished as an ebook is finished.
+`audiobook`, its audiobooks. Of their files they read the ones that the viewer may have,
+which `filesOfEditionsSQL` selects: an edition can have files in two libraries. A finished
+book is finished in any edition, a hidden one too. In progress reads the editions that the
+viewer may see.
 
 PostgreSQL cannot use a join for "a file of this item, or of one of its editions". So a
 definition that needs editions is read in parts (`query_parts.go`): the books, by
 rules that look at editions, and everything else, by the query as it was before there
-were books. A page merges the first rows of each part, and a count adds them up.
+were books. A page merges the first rows of each part, and a count adds them up. Where the
+editions alone decide which books match, a count reads only them (`countBooksSQL`).
 
 A scope that names books also has to find the audiobooks and ebooks that have no book
 yet. That takes a pass over all of them, so each node notes for a minute whether there

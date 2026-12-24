@@ -3,7 +3,9 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,6 +99,89 @@ func TestSearchFindsABookByItsEditionsDB(t *testing.T) {
 	}
 	if !slices.Contains(docs[0].TitleVariants, "Thistledown Meridian") || !slices.Contains(docs[0].People, "Ottoline Quarrington") {
 		t.Errorf("the book's document lacks its edition's title or narrator: %+v", docs[0])
+	}
+	if !slices.Equal(docs[0].EditionFormats, []string{"audiobook", "ebook"}) || !slices.Equal(docs[0].EditionRatingAges, []int32{noEditionAge}) || !slices.Equal(docs[0].EditionAdvisoryAges, []int32{noEditionAge}) {
+		t.Errorf("the book's document lacks what its editions have: %+v", docs[0])
+	}
+}
+
+// A search engine answers with a bounded number of hits. Books that the viewer may
+// not see must not take up all of it.
+func TestHiddenBooksLeaveRoomInASearchDB(t *testing.T) {
+	if os.Getenv("SILO_TEST_MEILISEARCH_URL") == "" {
+		t.Skip("SILO_TEST_MEILISEARCH_URL is not set: only a search engine applies the filter")
+	}
+	shelf := newBookshelf(t)
+	ctx := t.Context()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := shelf.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	type edition struct {
+		format        string
+		age, advisory any
+	}
+	var books []string
+	add := func(name string, editions ...edition) {
+		t.Helper()
+		book := shelf.id(name)
+		books = append(books, book)
+		exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'book', 'Marzipan')`, book)
+		for i, e := range editions {
+			id := fmt.Sprintf("%s/%d", book, i)
+			exec(`INSERT INTO media_items (content_id, type, title, content_rating_age, advisory_age) VALUES ($1, $2, 'Marzipan', $3, $4)`, id, e.format, e.age, e.advisory)
+			exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, shelf.folders["a"])
+			exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1, $2, 'manual')`, id, book)
+			exec(`UPDATE media_item_libraries SET first_seen_at = now() WHERE content_id = $1`, id) // Gives the book the library.
+		}
+	}
+	for i := range 4 {
+		add(fmt.Sprintf("a hidden recording %d", i), edition{"audiobook", 17, 17})
+	}
+	add("b visible", edition{"audiobook", 17, 17}, edition{"ebook", 8, 8})
+	add("c without ages", edition{"audiobook", 17, 17}, edition{"ebook", nil, nil})
+	index := newSearchIndexOf(t, shelf.pool, shelf.prefix+"room", books)
+	client, err := newMeilisearchClient(index.url, "", 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := client.UpdateSettings(ctx, index.uid, map[string]any{"pagination": map[string]any{"maxTotalHits": 2}})
+	if err == nil {
+		err = client.WaitTask(ctx, task)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	search := index.search(t, books)
+	for name, tc := range map[string]struct {
+		limit func(*AccessFilter)
+		scope string
+		want  []string
+	}{
+		"rating":                     {limit: func(f *AccessFilter) { f.MaxContentRating = "PG-13" }, want: []string{"b-visible"}},
+		"rating or none":             {limit: func(f *AccessFilter) { f.MaxContentRating, f.AllowUnratedContent = "PG-13", true }, want: []string{"b-visible", "c-without-ages"}},
+		"advisory age or none":       {limit: func(f *AccessFilter) { f.MaxAdvisoryAge = 10 }, want: []string{"b-visible", "c-without-ages"}},
+		"advisory age":               {limit: func(f *AccessFilter) { f.MaxAdvisoryAge, f.RequireAdvisoryAge = 10, true }, want: []string{"b-visible"}},
+		"no audiobooks":              {limit: func(f *AccessFilter) { f.ExcludedMediaTypes = []string{"audiobook"} }, want: []string{"b-visible", "c-without-ages"}},
+		"a rating, and only ebooks":  {limit: func(f *AccessFilter) { f.MaxContentRating = "R" }, scope: "ebook", want: []string{"b-visible"}},
+		"a rating, and among ebooks": {limit: func(f *AccessFilter) { f.MaxContentRating, f.AllowUnratedContent = "R", true }, scope: "ebook", want: []string{"b-visible", "c-without-ages"}},
+	} {
+		filter := AccessFilter{UserID: shelf.userID}
+		tc.limit(&filter)
+		found, err := search.Search(ctx, CatalogSearchRequest{Query: "marzipan", ItemTypes: MediaScopeItemTypes(tc.scope), Access: filter, CursorPaging: true, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := contentIDsFromMediaItems(found.Items)
+		for i := range got {
+			got[i] = strings.TrimPrefix(got[i], shelf.prefix+"-")
+		}
+		slices.Sort(got)
+		if found.Provider != SearchProviderMeilisearch || !slices.Equal(got, tc.want) || found.Total != len(tc.want) {
+			t.Errorf("limited by %s, %s found %v, total %d, want %v", name, found.Provider, got, found.Total, tc.want)
+		}
 	}
 }
 

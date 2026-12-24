@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -342,6 +343,16 @@ func TestBookShowsNothingOfAHiddenEditionDB(t *testing.T) {
 	}
 	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id("book"), b.id("secret"))
 
+	// The book has no cover when that of the hidden edition is gone, and another
+	// edition's stands in.
+	b.exec(`UPDATE media_items SET poster_path = '' WHERE content_id = $1`, b.id("secret"))
+	b.refresh("secret")
+	for _, name := range []string{"library collage", "personal collages", "cover of a tab group"} {
+		if shown := read(t, name, b.hidingRecording()["rating"]); !strings.Contains(shown, "/print.jpg") {
+			t.Errorf("without a cover of its own, %s of the book has not the ebook's: %s", name, shown)
+		}
+	}
+
 	// What an admin locked is theirs, not the edition's.
 	b.exec(`UPDATE media_items SET title = 'admin title', poster_path = 'https://img.example/admin.jpg', locked_fields = '{0,14}' WHERE content_id = $1`, b.id("book"))
 	page := read(t, "its page", b.hidingRecording()["rating"])
@@ -518,6 +529,167 @@ func TestBookPageEditionsDB(t *testing.T) {
 	}
 	if got := names(editions(t, limited)); got != "print,second" {
 		t.Errorf("without the file of one, the editions are %s", got)
+	}
+}
+
+// The value a card names beside a sorted list is of what the card shows, though the
+// list is in the order of the book's own.
+func TestSortedCardsNameWhatTheyShowDB(t *testing.T) {
+	b := newBookTable(t)
+	b.addBooks()
+	b.exec(`UPDATE people SET name = 'a secret narrator' || $1 WHERE name = 'secret narrator' || $1`, b.tag)
+	b.exec(`UPDATE media_items SET release_date = make_date(year, 1, 2) WHERE content_id LIKE $1 || '%'`, b.tag)
+	b.refresh("print")
+	browse, items := catalog.NewBrowseRepository(b.pool), catalog.NewItemRepository(b.pool)
+	lists := handlers.NewCatalogHandler(catalog.NewCatalogResolver(browse, items), handlers.NewItemsHandler(browse, items, catalog.NewEpisodeRepository(b.pool),
+		catalog.NewSeasonRepository(b.pool), nil, scanner.NewFileRepository(b.pool), nil, b.details, nil))
+	for viewer, want := range map[string]map[string]string{
+		"anyone":  {"author": `{"author":"secret author"}`, "narrator": `{"narrator":"a secret narrator"}`, "series": `{"series_name":"secret saga"}`, "release_date": `{"release_date":"1902-01-02"}`},
+		"limited": {"author": `{"author":"print author"}`, "narrator": `{"narrator":"second narrator"}`, "series": `{"series_name":"saga"}`, "release_date": `{"release_date":"1901-01-02"}`},
+	} {
+		filter := b.viewer(nil)
+		if viewer == "limited" {
+			filter = b.hidingRecording()["rating"]
+		}
+		for field, metrics := range want {
+			page, err := lists.Browse(t.Context(), handlers.ItemViewer{Access: filter}, catalog.CatalogRequest{Source: catalog.CatalogSourceQuery, CursorPaging: true, Limit: 20,
+				Query: catalog.QueryDefinition{MediaScope: "book", LibraryIDs: []int{b.libraries["open"]}, Sort: catalog.QuerySort{Field: field, Order: "asc"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := "no such book"
+			for _, item := range page.Items {
+				if item.ContentID == b.id("book") {
+					told, _ := json.Marshal(item.SortMetrics)
+					got = strings.ReplaceAll(string(told), b.tag, "")
+				}
+			}
+			if got != metrics {
+				t.Errorf("%s, sorted by %s: the card of the book tells %s, want %s", viewer, field, got, metrics)
+			}
+		}
+	}
+
+	// A page read before the viewer's access changed can hold a book of which they
+	// see no edition by now.
+	none := b.viewer(func(f *catalog.AccessFilter) { f.MaxAdvisoryAge = 1 })
+	stored, err := items.GetByIDs(t.Context(), []string{b.id("book")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"author", "narrator", "series"} {
+		if names, err := catalog.ListSortNames(t.Context(), b.pool, b.details.ShowBooksTo(t.Context(), stored, none), field, none); err != nil || len(names) != 0 {
+			t.Errorf("a book without a visible edition names its %s: %v, %v", field, names, err)
+		}
+	}
+}
+
+// An edition can have files in several libraries. Rules, sorts and facets read
+// those that its page offers the viewer.
+func TestRulesReadTheFilesOfAPageDB(t *testing.T) {
+	b := newBookTable(t)
+	b.add("in two libraries", tableEdition{name: "recording", kind: "audiobook", library: "open", age: 8})
+	b.add("in one", tableEdition{name: "other", kind: "audiobook", library: "open", age: 8})
+	file := func(edition, library, language string, bitrate int) {
+		b.exec(`DELETE FROM media_files WHERE content_id = $1 AND media_folder_id = $2`, b.id(edition), b.libraries[library])
+		b.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, bitrate, audio_tracks) VALUES ($1, $2, $1 || $3, $4, jsonb_build_array(jsonb_build_object('language', $3::text)))`,
+			b.id(edition), b.libraries[library], language, bitrate)
+	}
+	file("recording", "open", "en", 64)
+	file("recording", "closed", "de", 320)
+	b.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, b.id("recording"), b.libraries["closed"])
+	file("other", "open", "en", 128)
+	tells := func(filter catalog.AccessFilter) string {
+		t.Helper()
+		resolver := catalog.NewCatalogResolver(catalog.NewBrowseRepository(b.pool), catalog.NewItemRepository(b.pool)) // It keeps facets for a while.
+		req := catalog.CatalogRequest{Source: catalog.CatalogSourceQuery, CursorPaging: true, Limit: 100,
+			Query: catalog.QueryDefinition{MediaScope: "book", Sort: catalog.QuerySort{Field: "bitrate", Order: "desc"}}}
+		facets, err := resolver.ListFiltersWithOptions(t.Context(), req, filter, catalog.CatalogFilterOptions{IncludeTechnical: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ranked, err := resolver.Resolve(t.Context(), req, filter)
+		if err != nil || len(ranked.Items) != 2 {
+			t.Fatalf("%+v, %v", ranked, err)
+		}
+		req.Query.Groups = []catalog.QueryGroup{{Match: "all", Rules: []catalog.QueryRule{{Field: "audio_language", Op: "is", Value: "de"}}}}
+		found, err := resolver.Resolve(t.Context(), req, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("languages %v, highest bitrate %s, %d in German", facets.AudioLanguages, strings.TrimPrefix(ranked.Items[0].ContentID, b.tag+"-"), found.Total)
+	}
+	const all, open = "languages [de en], highest bitrate in two libraries, 1 in German", "languages [en], highest bitrate in one, 0 in German"
+	if got := tells(b.viewer(nil)); got != all {
+		t.Errorf("without limits: %s, want %s", got, all)
+	}
+	for _, limit := range []string{"allowed library", "disabled library"} {
+		filter := b.hidingRecording()[limit]
+		if limit == "disabled library" {
+			// Otherwise the edition itself is hidden.
+			b.exec(`DELETE FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`, b.id("recording"), b.libraries["closed"])
+		}
+		if got := tells(filter); got != open {
+			t.Errorf("limited by %s: %s, want %s", limit, got, open)
+		}
+	}
+	if _, err := catalog.NewFolderRepository(b.pool).Update(t.Context(), b.libraries["closed"], catalog.UpdateFolderInput{BookFormats: &[]string{"ebook"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := tells(b.viewer(nil)); got != open {
+		t.Errorf("with audiobooks switched off in the other library: %s, want %s", got, open)
+	}
+}
+
+// Beside a book, one whose text is another edition's has that edition's place in
+// the series, or none. What the profile finished in a hidden edition is finished,
+// and what it only started there is not told.
+func TestBooksBesideABookOfHiddenEditionsDB(t *testing.T) {
+	b := newBookTable(t)
+	b.add("companion", tableEdition{name: "companion print", kind: "ebook", library: "open", author: "writer", series: "Shelf", index: 1, age: 8})
+	b.add("two places", tableEdition{name: "hidden place", kind: "audiobook", library: "open", author: "writer", series: "Shelf", index: 107, age: 17, matched: true},
+		tableEdition{name: "shown place", kind: "ebook", library: "open", author: "writer", series: "shelf", index: 5, age: 8})
+	b.add("elsewhere", tableEdition{name: "hidden there", kind: "audiobook", library: "open", author: "writer", series: "Shelf", index: 108, age: 17, matched: true},
+		tableEdition{name: "shown elsewhere", kind: "ebook", library: "open", author: "writer", series: "another", index: 3, age: 8})
+	b.exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed) VALUES
+		($1, 'reader', $2, 100, 100, true), ($1, 'reader', $3, 50, 100, false)`, b.userID, b.id("hidden place"), b.id("hidden there"))
+	for viewer, want := range map[string]struct{ row, tab string }{
+		"anyone":  {"companion 1, two places 107 finished, elsewhere 108 at 0.5", "3 books, 1 finished, 1 started"},
+		"limited": {"companion 1, two places 5 finished, elsewhere", "3 books, 1 finished, 0 started"},
+	} {
+		filter := b.viewer(nil)
+		if viewer == "limited" {
+			filter = b.hidingRecording()["rating"]
+		}
+		detail, err := b.details.GetItemDetail(t.Context(), b.id("companion"), filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var row []string
+		for _, entry := range detail.Book.Series.Entries {
+			told := strings.TrimPrefix(entry.ContentID, b.tag+"-")
+			if entry.SeriesIndex != nil {
+				told += fmt.Sprintf(" %d", *entry.SeriesIndex)
+			}
+			if entry.Played {
+				told += " finished"
+			}
+			if entry.ProgressRatio != nil {
+				told += fmt.Sprintf(" at %v", *entry.ProgressRatio)
+			}
+			row = append(row, told)
+		}
+		if got := strings.Join(row, ", "); got != want.row {
+			t.Errorf("%s: the series is %s, want %s", viewer, got, want.row)
+		}
+		groups, err := catalog.ListAudiobookGroups(t.Context(), b.pool, catalog.AudiobookGroupsQuery{LibraryID: b.libraries["open"], GroupBy: catalog.AudiobookGroupByAuthor, CursorPaging: true}, filter)
+		if err != nil || len(groups.Groups) != 1 {
+			t.Fatalf("%+v, %v", groups, err)
+		}
+		writer := groups.Groups[0]
+		if got := fmt.Sprintf("%d books, %d finished, %d started", writer.ItemCount, writer.FinishedCount, writer.InProgressCount); got != want.tab {
+			t.Errorf("%s: the author's group has %s, want %s", viewer, got, want.tab)
+		}
 	}
 }
 

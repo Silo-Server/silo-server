@@ -3417,7 +3417,7 @@
       "scenario": "A valid signed document continuation returns explicit terminal page state.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/admin/policy/documents?limit=2&cursor=eyJ2IjoxLCJwIjoxfQ.A5GWUuZfLWdFmiaQByIla-YHbNfRuPukwNzDY_R2IwQ",
+        "path": "/api/v2/admin/policy/documents?limit=2&cursor=zG2Nv8lBhmoFyLd7BV4LCw_gAOD4coK0DV8Qgfk",
         "headers": {
           "Authorization": "Bearer tok-admin"
         }
@@ -3620,7 +3620,7 @@
       "scenario": "A signed version continuation cannot be used for another document.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/admin/policy/documents/99/versions?cursor=eyJ2IjoxLCJwIjoxfQ.RhM3sMBznT8RqsTr4dlnXqAQ5VSfz5fvf_b67Ku68uA",
+        "path": "/api/v2/admin/policy/documents/99/versions?cursor=B2lPYHdTOfGX0BvM7B6rubDletVZZ-dvwN-JFrA",
         "headers": {
           "Authorization": "Bearer tok-admin"
         }
@@ -3658,7 +3658,7 @@
       "scenario": "A valid version continuation bound to document 1 returns terminal page state.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/admin/policy/documents/1/versions?limit=2&cursor=eyJ2IjoxLCJwIjoxfQ.RhM3sMBznT8RqsTr4dlnXqAQ5VSfz5fvf_b67Ku68uA",
+        "path": "/api/v2/admin/policy/documents/1/versions?limit=2&cursor=B2lPYHdTOfGX0BvM7B6rubDletVZZ-dvwN-JFrA",
         "headers": {
           "Authorization": "Bearer tok-admin"
         }
@@ -14455,7 +14455,7 @@
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"
         },
-        "body": "{\"through\":\"eyJ2IjoxLCJwIjp7IkNyZWF0ZWRBdCI6IjIwMjYtMDEtMDJUMDM6MDQ6MDUuNjc4MTIzWiIsIklEIjoiMDFKWjhUN1FLM1ZYMlc0TTVONlA3UjhTOVQifX0.lPa83unes_lknmFlXZPQBPp0wcOlT0zbmlDkTDOsWuA\"}"
+        "body": "{\"through\":\"X7nFmWO4nqWvHebeTGwTiRFufLTkMNZPDuY-HRP_AiIdCOkafQAYj3Y5X73FyVhe3WVm5JeQ0yAGKyJd37ESSrJjxW5vlfYwKwyVdmudofD-HFIqEY3IBTuMRnnGtB3Qb_3-5BzAEhsj\"}"
       },
       "expected_status": 204,
       "response_headers": {
@@ -15607,7 +15607,7 @@
       "scenario": "The terminal page carries a completion receipt rather than a next cursor.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/sync/progress/snapshots/5e6af827-e7fc-4ebc-84f3-597c888b77ae?cursor=eyJ2IjoxLCJwIjp7InBvc2l0aW9uIjp7IlNuYXBzaG90SUQiOiI1ZTZhZjgyNy1lN2ZjLTRlYmMtODRmMy01OTdjODg4Yjc3YWUiLCJJbnN0YWxsYXRpb25JRCI6Imluc3RhbGxhdGlvbiIsIkdlbmVyYXRpb24iOiJnZW5lcmF0aW9uIiwiQWNjZXNzRGlnZXN0IjoiYWNjZXNzIiwiVXNlcklEIjoxLCJQcm9maWxlSUQiOiJwLW93bmVyIiwiUGFnZVNpemUiOjEsIkFmdGVyIjoxfSwiZXhwaXJlc19hdCI6IjIwOTktMDEtMDFUMDA6MTU6MDBaIiwibW9kZSI6ImZ1bGxfcmVwbGFjZSJ9fQ.JS1JpM-ywrw37v_3pXbPdhLINTnY_SNig69-nNEQIIo",
+        "path": "/api/v2/sync/progress/snapshots/5e6af827-e7fc-4ebc-84f3-597c888b77ae?cursor=T95d97lWVzwZ3rogAwakuzJHOXZfJqANl2HGoTyvYj2IGK1H-P09qAJRkPYGQq-H6eLcP221-JxKrWdwjhjDI2o5ueGkxlGIMyIUh7pRbEAzT1gz72sSyfC0ufxiIjn5yVKBmiMtZBBpWZC5yVdDtWWmM-iWi3nC_H9KdaPn-HxDrQaFEXArbL3VyGH-B1kZaUs87Q8jj1YNulBiRKILnmL6xu9CJ4L4GJZ3etc5Um8OF-vixFqRcMaHkxruI6qHzC2GjpzRQdG8om6oA6H3BTwdwVK7AS1UAo8UvXL01WLS3wdIliYVH4tfP8QvCv84tGE2KolwIpqG7C_Ggxev-rrFpGg4S9nTNFEiVc10VcdXROTaz-VXEkyy77eaUg1N3NM",
         "headers": {
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"

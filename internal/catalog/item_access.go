@@ -44,7 +44,8 @@ type ItemRead struct {
 	ByKey bool
 	// Fenced keeps the planner from turning the library conditions into joins,
 	// for a search or a history. A join can hash a whole library to check a few
-	// items.
+	// items. Until the first scan of a server has been analyzed, the planner takes a
+	// library for small, and would start from all of it.
 	Fenced bool
 }
 
@@ -124,8 +125,8 @@ func (b *accessBinds) itemConditions(alias string, read ItemRead) []string {
 	id := alias + ".content_id"
 	judged := rowsJudgedAmong(read.Types, b.filter)
 	conditions := b.libraryConditions(alias, id, read, judged)
-	if read.Fenced && len(conditions) > 0 {
-		conditions = []string{"COALESCE((SELECT " + strings.Join(conditions, " AND ") + " OFFSET 0), FALSE)"}
+	if read.Fenced {
+		conditions = fenced(conditions)
 	}
 	conditions = append(conditions, b.limitConditions(alias, id, judged)...)
 	// A book is in the libraries of its editions. With no limit but a list of
@@ -141,6 +142,15 @@ func (b *accessBinds) itemConditions(alias string, read ItemRead) []string {
 		conditions = append(conditions, LinkedEditionExclusionWhere(alias))
 	}
 	return conditions
+}
+
+// fenced makes one condition of conditions that is tested row by row, see
+// ItemRead.Fenced.
+func fenced(conditions []string) []string {
+	if len(conditions) == 0 {
+		return nil
+	}
+	return []string{"COALESCE((SELECT " + strings.Join(conditions, " AND ") + " OFFSET 0), FALSE)"}
 }
 
 // libraryConditions are the library limits of the item id. They are separate

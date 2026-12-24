@@ -81,15 +81,15 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 		SELECT c.id, src.poster_path
 		FROM unnest($1::text[]) WITH ORDINALITY AS c(id, ord)
 		CROSS JOIN LATERAL (
-			SELECT ` + poster + ` AS poster_path, lci.position, lci.source_rank, lci.media_item_id
+			SELECT shown.poster_path, lci.position, lci.source_rank, lci.media_item_id
 			FROM library_collection_items lci
 			JOIN media_items mi ON mi.content_id = lci.media_item_id
+			CROSS JOIN LATERAL (SELECT ` + poster + ` AS poster_path) shown
 			WHERE lci.collection_id = c.id
-			  AND mi.poster_path <> ''` + memberWhere.String() + `
+			  AND shown.poster_path <> ''` + memberWhere.String() + `
 			ORDER BY lci.position, lci.source_rank, lci.media_item_id
 			LIMIT $2
 		) src
-		WHERE src.poster_path <> ''
 		ORDER BY c.ord, src.position, src.source_rank, src.media_item_id`, args
 }
 

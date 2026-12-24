@@ -31,14 +31,16 @@ func bookTypeOf(value any) (string, bool) {
 	return text, text == bookItemType || slices.Contains(editionItemTypes, text)
 }
 
-// namesBookType reports whether a rule tells books by their format.
-func (q QueryDefinition) namesBookType() bool {
-	return slices.ContainsFunc(q.Groups, func(group QueryGroup) bool {
-		return slices.ContainsFunc(group.Rules, func(rule QueryRule) bool {
-			_, named := bookTypeOf(rule.Value)
-			return named && rule.Field == "type"
-		})
-	})
+// bookTypeRules counts the rules that tell books by their format.
+func (q QueryDefinition) bookTypeRules() (count int) {
+	for _, group := range q.Groups {
+		for _, rule := range group.Rules {
+			if _, named := bookTypeOf(rule.Value); named && rule.Field == "type" {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 // scopedByType is the definition with a media scope in place of a rule that every
@@ -46,6 +48,10 @@ func (q QueryDefinition) namesBookType() bool {
 // means the same, and PostgreSQL reads a scope by an index. ok is false when def
 // has a scope or no such rule, or when a rule beside it does not go with the
 // scope.
+//
+// The scope of one format also keeps the rules on files and length to it. Beside a
+// second rule about formats, neither can be the scope: the matches are books, and
+// each rule is its own test.
 func (q QueryDefinition) scopedByType() (scoped QueryDefinition, ok bool) {
 	all := func(match string) bool { return match == "" || match == "all" }
 	if q.MediaScope != "" || !all(q.Match) && len(q.Groups) > 1 {
@@ -61,6 +67,10 @@ func (q QueryDefinition) scopedByType() (scoped QueryDefinition, ok bool) {
 				continue
 			}
 			scoped = q
+			if q.bookTypeRules() > 1 {
+				scoped.MediaScope = bookItemType
+				return scoped, scoped.Validate() == nil
+			}
 			scoped.MediaScope = format
 			scoped.Groups = slices.Clone(q.Groups)
 			scoped.Groups[g].Rules = slices.Delete(slices.Clone(group.Rules), r, r+1)

@@ -1718,7 +1718,7 @@ func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText str
 				FROM book_editions be
 				JOIN media_items edition ON edition.content_id = be.edition_content_id
 				WHERE be.work_content_id = ANY($1)
-				  AND `+editionConditions(filter, true, &args, &argIdx)+`
+				  AND `+foundEditionConditions(filter, &args, &argIdx)+`
 			) mia
 			CROSS JOIN LATERAL (
 				SELECT sum(strict_word_similarity(word, mia.normalized_title)) AS score
@@ -2486,7 +2486,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			FROM media_items edition
 			JOIN book_editions be ON be.edition_content_id = edition.content_id
 			WHERE $2 <<% edition.title_normalized
-			  AND ` + editionConditions(filter, true, &args, &argIdx)
+			  AND ` + foundEditionConditions(filter, &args, &argIdx)
 	}
 	scoredCTE := fmt.Sprintf(`
 		WITH alias_candidates AS MATERIALIZED (

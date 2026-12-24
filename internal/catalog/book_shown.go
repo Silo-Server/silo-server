@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -117,7 +118,7 @@ func (r *ItemRepository) booksShownTo(ctx context.Context, items []*models.Media
 		}
 		text := texts[item.ContentID]
 		if text == nil {
-			text = &models.MediaItem{}
+			text = &models.MediaItem{TextFrom: noEdition}
 		}
 		shown[i] = withTextOf(item, text)
 	}
@@ -194,6 +195,13 @@ func (r *ItemRepository) bookTexts(ctx context.Context, bookIDs []string, filter
 	return texts, nil
 }
 
+// anyPosterSQL holds for the book bookID when one of its editions has a cover. The
+// viewer may not see that edition, so shownPosterSQL decides.
+func anyPosterSQL(bookID string) string {
+	return "EXISTS (SELECT 1 FROM book_editions be JOIN media_items edition ON edition.content_id = be.edition_content_id" +
+		" WHERE be.work_content_id = " + bookID + " AND edition.poster_path <> '')"
+}
+
 // shownPosterSQL is the poster path of the item alias as the viewer may see it,
 // for a query that reads only posters.
 func shownPosterSQL(alias string, filter AccessFilter, args *[]any, argIdx *int) string {
@@ -205,11 +213,15 @@ func shownPosterSQL(alias string, filter AccessFilter, args *[]any, argIdx *int)
 		shownEditionSQL(alias+".content_id", "edition.poster_path", editionConditions(filter, false, args, argIdx)) + ") END"
 }
 
+// noEdition is the TextFrom of a book that has no text here, so that what reads
+// more of the edition it names finds nothing, and does not take the book's own.
+const noEdition = "none"
+
 // BookAs returns a copy of book with the text and cover of edition, except the
-// fields an admin locked on the book.
+// fields an admin locked on the book. An edition without an ID is none.
 func BookAs(book, edition *models.MediaItem) *models.MediaItem {
 	text := cloneMediaItem(edition)
-	text.TextFrom, text.LockedFields = edition.ContentID, book.LockedFields
+	text.TextFrom, text.LockedFields = cmp.Or(edition.ContentID, noEdition), book.LockedFields
 	// The source of the edition's cover is the edition's to download and repair.
 	text.PosterSourcePath = ""
 	locked := func(field int) bool { return slices.Contains(book.LockedFields, field) }

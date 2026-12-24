@@ -36,7 +36,8 @@ func (f audiobookGroupsFixture) access() AccessFilter {
 // credited under a padded spelling of his name, one more only in the other
 // library), Ann Leckie and Ben Aaronovitch (two books each, one of Leckie's
 // also in the other library), and Zed Author (one book). Five King books form
-// The Dark Tower series. The viewer has one King book in progress and one
+// The Dark Tower series. Another person whose name is Leckie's in capitals has a
+// credit on one of hers. The viewer has one King book in progress and one
 // finished; the sibling profile has progress on three more King books and on
 // a Leckie book.
 func seedAudiobookGroups(t *testing.T) audiobookGroupsFixture {
@@ -67,7 +68,7 @@ func seedAudiobookGroups(t *testing.T) audiobookGroupsFixture {
 	})
 
 	people := map[string]int64{}
-	for i, name := range []string{"Stephen King", "  Stephen King ", "Ann Leckie", "Ben Aaronovitch", "Zed Author"} {
+	for i, name := range []string{"Stephen King", "  Stephen King ", "Ann Leckie", "Ben Aaronovitch", "Zed Author", "ANN LECKIE"} {
 		people[name] = personBase + int64(i)
 		batchEquivExec(t, pool, `INSERT INTO people (id, name) VALUES ($1, $2)`, people[name], name)
 	}
@@ -103,6 +104,7 @@ func seedAudiobookGroups(t *testing.T) audiobookGroupsFixture {
 		}
 		batchEquivExec(t, pool, `INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $3, 7)`, personBase+int64(i), id(b.name), people[b.author])
 	}
+	batchEquivExec(t, pool, `INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $3, 7)`, personBase+int64(len(books)), id("sword"), people["ANN LECKIE"])
 	for _, s := range []struct {
 		book  string
 		index any
@@ -250,10 +252,12 @@ func checkAudiobookGroups(t *testing.T, f audiobookGroupsFixture, precomputed bo
 		allowed []int
 		denied  []int
 		want    int
+		groups  int
 	}{
-		{"allowed only another library", []int{f.other}, nil, 1},
-		{"another library disabled", nil, []int{f.other}, 1},
-		{"allowed the browsed library", []int{f.library}, nil, 2},
+		// Of the browsed library, only what is also in one the viewer may use.
+		{"allowed only another library", []int{f.other}, nil, 1, 1},
+		{"another library disabled", nil, []int{f.other}, 1, 4},
+		{"allowed the browsed library", []int{f.library}, nil, 2, 4},
 	} {
 		t.Run("library access/"+c.name, func(t *testing.T) {
 			filter := f.access()
@@ -262,6 +266,9 @@ func checkAudiobookGroups(t *testing.T, f audiobookGroupsFixture, precomputed bo
 			result := list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, SearchPrefix: "ann"}, filter, false)
 			if len(result.Groups) != 1 || result.Groups[0].ItemCount != c.want {
 				t.Fatalf("Leckie groups %+v, want one with %d books", result.Groups, c.want)
+			}
+			if all := list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, IncludeTotal: true}, filter, false); len(all.Groups) != c.groups || all.Total != c.groups {
+				t.Fatalf("groups %v of %d, want %d", audiobookGroupKeys(all.Groups), all.Total, c.groups)
 			}
 		})
 	}

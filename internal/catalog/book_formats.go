@@ -50,6 +50,17 @@ func FileHiddenByFormatSQL(file string) string {
 			  AND ` + HidesFormatSQL("file_library", "file_item.type") + `))`
 }
 
+// fileShownByFormatSQL is NOT FileHiddenByFormatSQL for a query that knows the
+// format of the file's book, an audiobook or an ebook: the expression format. The
+// libraries that hide each are read once.
+func fileShownByFormatSQL(file, format string) string {
+	hiding := func(format string) string {
+		return "ARRAY(SELECT hiding.id FROM media_folders hiding WHERE " + HidesFormatSQL("hiding", "'"+format+"'") + ")"
+	}
+	return file + ".media_folder_id <> ALL (CASE " + format + " WHEN '" + librarykind.FormatAudiobook + "' THEN " +
+		hiding(librarykind.FormatAudiobook) + " ELSE " + hiding(librarykind.FormatEbook) + " END)"
+}
+
 // ErrFormatNotShown reports that a library is not, or no longer, a books
 // library that shows a format. A scan of the format then has nothing to do.
 var ErrFormatNotShown = errors.New("the library does not show books of this format")

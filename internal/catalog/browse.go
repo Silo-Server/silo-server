@@ -768,6 +768,7 @@ func (f BrowseFilters) facetViewer() AccessFilter {
 	viewer := AccessFilter{
 		AllowedLibraryIDs: f.LibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs,
 		MaturityLimits: f.MaturityLimits, ExcludedMediaTypes: f.ExcludedMediaTypes,
+		MaxPlaybackQuality: f.MaxPlaybackQuality,
 	}
 	if f.LibraryID > 0 {
 		viewer.AllowedLibraryIDs = []int{f.LibraryID}
@@ -1411,8 +1412,9 @@ func listDistinctJSONBLanguageWithSource(
 			// A book has the languages of its editions' files.
 			argIdx := len(args) + 1
 			viewer := filters.facetViewer().inFormatOf(splitTypes(filters.Type))
-			query += "\n\t\t\tUNION" + languagesOf("JOIN ("+editionsSQL(viewer, &args, &argIdx)+
-				") le ON le.work_content_id = mi.content_id JOIN media_files mf ON mf.content_id = le.edition_content_id")
+			editions := "(" + editionsSQL(viewer, &args, &argIdx) + ")"
+			query += "\n\t\t\tUNION" + languagesOf("JOIN ("+filesOfEditionsSQL(editions, viewer, &args, &argIdx)+
+				") mf ON mf.work_content_id = mi.content_id")
 		}
 		query += fmt.Sprintf(`
 			ORDER BY value ASC

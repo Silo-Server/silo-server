@@ -157,9 +157,11 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 	}()
 	go func() {
 		defer responseWG.Done()
+		// Of the items as the viewer may read them: a metric must not tell what
+		// the card leaves out.
 		sortMetrics = h.itemsH.listSortMetrics(
 			ctx,
-			resultItems,
+			localizedItems,
 			sortField,
 			accessFilter,
 			overlaySummaries,
