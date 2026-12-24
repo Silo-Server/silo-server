@@ -11,6 +11,8 @@
 ./internal/api/handlers TestCombiningLibraryRefusesChangesDB
 # A Continue card is in the wrong language, or names an edition out of reach.
 ./internal/api/handlers TestContinueCardShowsItsBookDB
+# A curator changes a book that came to a library they may not edit.
+./internal/api/handlers TestCuratorLosesABookWithItsNewEditionDB
 # An ebook dismissed from Home is missing from the list that brings it back.
 ./internal/api/handlers TestDismissedEbookIsListedDB
 # An admin corrects an edition's title or authors, and the book keeps the old ones.

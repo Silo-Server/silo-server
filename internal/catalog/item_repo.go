@@ -3025,7 +3025,13 @@ func (r *ItemRepository) UpdateProvisionalArtwork(ctx context.Context, read *mod
 // transaction. It lets workflows that also replace durable identity keep the
 // identity, scalar metadata, search-index event, and terminal timestamp in one
 // atomic write.
+//
+// A curator's libraries are checked here, on the locked item: it can have come to
+// another library, or a book to another edition, since the request was let in.
 func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, contentID string, upd *MetadataUpdate) error {
+	if err := GuardMetadataCurationItems(ctx, tx, contentID); err != nil {
+		return err
+	}
 	var setClauses []string
 	var args []any
 	argIdx := 1

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/bookworks"
@@ -24,6 +25,7 @@ import (
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -944,6 +946,57 @@ func TestDismissedEbookIsListedDB(t *testing.T) {
 	read(at.Add(time.Minute))
 	if got, err := h.ListHomeDismissals(ctx, f.user, f.profile); err != nil || len(got) != 0 {
 		t.Fatalf("after reading on, dismissals = %+v, %v; want none", got, err)
+	}
+}
+
+// A curator whose request was let in may not write to the book once it has an
+// edition in a library outside their scope.
+func TestCuratorLosesABookWithItsNewEditionDB(t *testing.T) {
+	for name, write := range map[string]func(f *bookFixture, ctx context.Context) error{
+		"a title": func(f *bookFixture, ctx context.Context) error {
+			h := &AdminHandler{pool: f.pool, DetailSvc: catalog.NewDetailService(catalog.NewItemRepository(f.pool), nil, nil, nil, bookFiles{f.pool})}
+			_, err := h.UpdateCatalogItemMetadata(ctx, f.book, UpdateItemMetadataRequest{Title: new("Changed")}, nil)
+			return err
+		},
+		"credits": func(f *bookFixture, ctx context.Context) error {
+			return (&AdminHandler{pool: f.pool}).ReplaceItemCredits(ctx, f.book, models.PersonKindAuthor, []string{f.profile}, []int{1})
+		},
+		"a cover": func(f *bookFixture, ctx context.Context) error {
+			h := &AdminImageHandler{items: catalog.NewItemRepository(f.pool), detailSvc: f.items.books.details}
+			_, err := h.publishItemImage(ctx, f.book, &resolvedItem{contentType: itemTypeBook, parentItem: f.item(f.book)}, metadata.ImagePoster, &metadata.ApplyItemImageResult{StoredPath: "local/changed"}, "")
+			return err
+		},
+		"a translation": func(f *bookFixture, ctx context.Context) error {
+			return translation.NewPgRepository(f.pool).InsertJob(ctx, &translation.Job{TargetKind: translation.TargetItem, ContentID: f.book, TargetLanguage: "de", IdempotencyKey: f.book})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newBookFixture(t)
+			t.Cleanup(func() {
+				_, _ = f.pool.Exec(context.Background(), `DELETE FROM metadata_translation_jobs WHERE content_id = $1`, f.book)
+			})
+			f.exec(`DELETE FROM book_editions WHERE edition_content_id = $1`, f.away)
+			scope := access.MetadataCurationScope{LibraryIDs: f.viewer.AllowedLibraryIDs}
+			ctx := access.WithMetadataCurationAuthorizer(access.WithMetadataCurationScope(t.Context(), scope), scope.Authorizer())
+			state := func() (text string) {
+				f.scan(&text, `SELECT concat_ws(' ', title, poster_path, locked_fields::text, (SELECT count(*) FROM item_people WHERE content_id = $1),
+					(SELECT count(*) FROM metadata_translation_jobs WHERE content_id = $1)) FROM media_items WHERE content_id = $1`, f.book)
+				return text
+			}
+			before := state()
+			f.exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1, $2, 'manual')`, f.away, f.book)
+			err := write(f, ctx)
+			if refused, ok := errors.AsType[*APIError](err); !errors.Is(err, access.ErrMetadataCurationScope) && (!ok || refused.Status != http.StatusForbidden) {
+				t.Errorf("writing %s = %v, want it refused", name, err)
+			}
+			if after := state(); after != before {
+				t.Errorf("the refused write changed the book from %q to %q", before, after)
+			}
+			f.exec(`DELETE FROM book_editions WHERE edition_content_id = $1`, f.away)
+			if err := write(f, ctx); err != nil || state() == before {
+				t.Errorf("writing %s to a book in scope = %v and the book is %q", name, err, state())
+			}
+		})
 	}
 }
 

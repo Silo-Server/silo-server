@@ -147,9 +147,6 @@ func (r *ItemRepository) UnlockBook(ctx context.Context, bookID string, created 
 	if tag.RowsAffected() == 0 {
 		return false, nil
 	}
-	if err := GuardMetadataCurationItems(ctx, tx, bookID); err != nil {
-		return false, err
-	}
 	if err := r.UpdateMetadataTx(ctx, tx, bookID, &MetadataUpdate{LockedFields: &[]int{}}); err != nil {
 		return false, err
 	}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -40,6 +41,9 @@ func (h *AdminHandler) ReplaceItemCredits(ctx context.Context, contentID string,
 	if err := items.UpdateMetadataTx(ctx, tx, contentID, &catalog.MetadataUpdate{LockedFields: &locked}); err != nil {
 		if errors.Is(err, catalog.ErrItemNotFound) {
 			return apiError(http.StatusNotFound, "not_found", "Item not found")
+		}
+		if errors.Is(err, access.ErrMetadataCurationScope) {
+			return metadataCurationForbidden()
 		}
 		return err
 	}

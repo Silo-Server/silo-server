@@ -488,7 +488,9 @@ Each of these on an edition also clears cached copies of its book and tells clie
 the book changed.
 
 A curator needs access to every library that holds an edition of the book, also one that
-hides it because its format is switched off (`LockMetadataCurationItems`). When a book is
+hides it because its format is switched off (`LockMetadataCurationItems`). Every write to
+the book checks that again on the locked row, since the book can have got an edition from
+another library after the request was let in. When a book is
 merged into another one during its reset, the other one keeps its locks.
 
 ## Concurrency
