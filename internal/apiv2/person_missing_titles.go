@@ -26,7 +26,7 @@ type PersonMissingTitle struct {
 // PersonMissingTitles is the listPersonMissingTitles response.
 type PersonMissingTitles struct {
 	TMDBLinked bool                 `json:"tmdb_linked" doc:"Whether the person has a TMDB ID. A person without one has no filmography to read, so items is empty" example:"true"`
-	Items      []PersonMissingTitle `json:"items" doc:"Movies and series the library does not have, newest first and undated titles last. A page can be shorter than the limit while page.has_more is true, but is empty only when no titles are left. Empty, never null"`
+	Items      []PersonMissingTitle `json:"items" doc:"Movies and series the library does not have, newest first and undated titles last. A page can be shorter than the limit, or rarely empty, while page.has_more is true. Empty, never null"`
 	Page       PageInfo             `json:"page" doc:"Cursor state"`
 }
 

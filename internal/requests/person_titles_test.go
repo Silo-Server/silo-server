@@ -101,6 +101,16 @@ func TestPersonMissingTitlesKeepsProfileLimits(t *testing.T) {
 	if err != nil || len(page.Titles) != 1 || page.Titles[0].TMDBID != 1 {
 		t.Fatalf("PG-13 profile: titles %+v, err %v; want only title 1", page.Titles, err)
 	}
+	// A strict limit does not make one page look up a whole filmography.
+	long := &creditsTMDBClient{}
+	for id := 1; id <= 1000; id++ {
+		long.credits = append(long.credits, movie(id))
+	}
+	page, err = newPersonTitlesService(long, nil, "PG-13").PersonMissingTitles(t.Context(), parentViewer, query)
+	if calls := long.certCalls.Load(); err != nil || page.Next == 0 || calls > personTitlesReadLimit {
+		t.Fatalf("1,000 titles above the limit: next %d after %d lookups, err %v; want more to read after at most %d", page.Next, calls, err, personTitlesReadLimit)
+	}
+
 	service.store.(*fakeStore).settings.RequestsEnabled = false
 	page, err = service.PersonMissingTitles(t.Context(), parentViewer, query)
 	if err != nil || len(page.Titles) != 1 || page.Titles[0].Request.Requestable {

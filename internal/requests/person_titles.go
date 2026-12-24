@@ -14,10 +14,12 @@ const (
 	// personTitlesPageSize is the most titles a page holds, however many the
 	// client asks for: like a Discover page, each title can cost a TMDB lookup.
 	personTitlesPageSize = 20
-	// personTitlesReadBudget is how many credits a page reads before it settles
-	// for the titles it has. A page without any reads on, so it is empty only
-	// when nothing is left.
+	// personTitlesReadBudget is how many titles a page looks up at TMDB before it
+	// settles for those it has. A page that has none yet looks up three times as
+	// many, because apps can take an empty page for the end of the list; only a
+	// strict rating limit gets that far.
 	personTitlesReadBudget = sectionBackfillBudgetSingle * personTitlesPageSize
+	personTitlesReadLimit  = 3 * personTitlesReadBudget
 )
 
 // TMDBPersonCreditsClient lists a TMDB person's movie and series credits.
@@ -99,8 +101,9 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 	if err != nil {
 		return page, err
 	}
-	budgetEnd := next + personTitlesReadBudget
-	for next < len(credits) && len(page.Titles) < limit && (next < budgetEnd || len(page.Titles) == 0) {
+	lookedUp := 0
+	for next < len(credits) && len(page.Titles) < limit &&
+		(lookedUp < personTitlesReadBudget || len(page.Titles) == 0 && lookedUp < personTitlesReadLimit) {
 		batch := credits[next:min(next+personTitlesPageSize, len(credits))]
 		missing, err := s.missingCredits(ctx, viewer, batch, held, ceiling)
 		if err != nil {
@@ -111,6 +114,9 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 				break
 			}
 			next++
+			if !held[certKey{MediaType(credit.MediaType), credit.ID}] {
+				lookedUp++
+			}
 			if result, ok := missing[certKey{MediaType(credit.MediaType), credit.ID}]; ok {
 				page.Titles = append(page.Titles, PersonTitle{MediaResult: result, Roles: credit.Roles})
 			}

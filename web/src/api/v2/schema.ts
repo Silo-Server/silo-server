@@ -41003,7 +41003,7 @@ export interface components {
       year?: number;
     };
     PersonMissingTitles: {
-      /** @description Movies and series the library does not have, newest first and undated titles last. A page can be shorter than the limit while page.has_more is true, but is empty only when no titles are left. Empty, never null */
+      /** @description Movies and series the library does not have, newest first and undated titles last. A page can be shorter than the limit, or rarely empty, while page.has_more is true. Empty, never null */
       items: components["schemas"]["PersonMissingTitle"][];
       /** @description Cursor state */
       page: components["schemas"]["PageInfo"];

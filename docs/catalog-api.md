@@ -248,7 +248,8 @@ characters and then crew jobs as display text in TMDB's wording. Items are newes
 first, undated titles last. `media_type` is `movie`, `series` or `all`.
 
 - **Pages.** A page holds at most 20 titles, whatever `limit` says, and can hold
-  fewer while `page.has_more` is true. Follow `page.next_cursor` until it is
+  fewer while `page.has_more` is true. It can even be empty when a strict rating
+  limit hides hundreds of titles in a row. Follow `page.next_cursor` until it is
   absent. TMDB can change the filmography between pages, so drop a `media_type`
   and `tmdb_id` pair already shown. On `400 invalid_cursor`, start again from the
   first page.
