@@ -98,6 +98,8 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 	tmdb.episodes["fr"] = []EpisodeResult{
 		{SeasonNumber: 1, EpisodeNumber: 1, ProviderIDs: id("tmdb", "m5")},
 		{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: id("tmdb", "m3")},
+		// The numbering provider has no French S1E8, so this can be any episode.
+		{SeasonNumber: 1, EpisodeNumber: 8, Title: "Autre épisode"},
 	}
 	refresh()
 	if got := numbers(); len(got) != 5 || got[3] != 5 || got[4] != 8 {
@@ -123,6 +125,14 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 	}
 	if tvdbKept != "t21"+fx.tvdbID || tmdbKept != "m3"+fx.tvdbID {
 		t.Errorf("S2E1 TVDB ID = %q, S1E3 TMDB ID = %q; want both kept", tvdbKept, tmdbKept)
+	}
+	var foreign int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episode_localizations l JOIN episodes e ON e.content_id = l.episode_content_id
+		WHERE e.series_id = $1 AND e.episode_number = 8 AND l.title = 'Autre épisode'`, fx.series).Scan(&foreign); err != nil {
+		t.Fatal(err)
+	}
+	if foreign != 0 {
+		t.Error("S1E8 took French text the numbering provider doesn't list")
 	}
 }
 

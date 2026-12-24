@@ -81,23 +81,29 @@ func (n *newSiblings) keepStored(created seriesChildWrites) (lost bool) {
 
 // retainTarget returns the target and the siblings to add from a season's
 // episodes. A sibling must be listed by the series' numbering provider
-// (defaultOrderListingFor), since another provider may number it differently.
+// (defaultOrderListingFor) in this language, to be translated too, since
+// another provider may number it differently.
 func (s *MetadataService) retainTarget(ctx context.Context, episodes []EpisodeResult, structures *providerStructures, episodeNumber int, siblings *newSiblings) []EpisodeResult {
+	listed := make(map[int]bool)
 	if siblings != nil {
 		for number := range siblings.added {
 			siblings.added[number] = siblingTranslate
 		}
-	}
-	if siblings != nil && siblings.canAdd {
-		if err := s.findNewSiblings(ctx, episodes, structures, episodeNumber, siblings); err != nil {
-			slog.WarnContext(ctx, "metadata: checking a season for new episodes failed; refreshing only the target", "component", "metadata",
-				"series_id", siblings.seriesID, "episode", episodeNumber, "error", err)
+		listing, _ := defaultOrderListingFor(structures, siblings.preferred)
+		for i := range listing.listed {
+			listed[listing.listed[i].EpisodeNumber] = true
+		}
+		if siblings.canAdd && len(listed) > 0 {
+			if err := s.findNewSiblings(ctx, episodes, listing, episodeNumber, siblings); err != nil {
+				slog.WarnContext(ctx, "metadata: checking a season for new episodes failed; refreshing only the target", "component", "metadata",
+					"series_id", siblings.seriesID, "episode", episodeNumber, "error", err)
+			}
 		}
 	}
 	kept := episodes[:0]
 	for _, episode := range episodes {
 		if episode.EpisodeNumber != episodeNumber {
-			if siblings == nil || siblings.added[episode.EpisodeNumber] == siblingNone {
+			if !listed[episode.EpisodeNumber] || siblings.added[episode.EpisodeNumber] == siblingNone {
 				continue
 			}
 			episode.sibling = siblings.added[episode.EpisodeNumber]
@@ -112,12 +118,8 @@ func (s *MetadataService) retainTarget(ctx context.Context, episodes []EpisodeRe
 	return kept
 }
 
-// findNewSiblings records which of episodes can be added.
-func (s *MetadataService) findNewSiblings(ctx context.Context, episodes []EpisodeResult, structures *providerStructures, episodeNumber int, siblings *newSiblings) error {
-	listing, ok := defaultOrderListingFor(structures, siblings.preferred)
-	if !ok {
-		return nil
-	}
+// findNewSiblings records which of episodes, those in listing, can be added.
+func (s *MetadataService) findNewSiblings(ctx context.Context, episodes []EpisodeResult, listing defaultOrderListing, episodeNumber int, siblings *newSiblings) error {
 	seasons, numbers, _ := listing.numbers()
 	rows, err := s.episodeRepo.ListBySeriesAndNumbers(ctx, siblings.seriesID, seasons, numbers)
 	if err != nil {
