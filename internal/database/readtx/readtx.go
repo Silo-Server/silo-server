@@ -21,6 +21,9 @@ const (
 	// CustomPlan plans the statement again for each call's values. Use it
 	// where a generic plan can suit the average value and fail a rare one.
 	CustomPlan = "SET LOCAL plan_cache_mode = force_custom_plan"
+	// NoSort makes the planner read rows in index order where it can, instead
+	// of reading them all to sort them. Sorts no index can replace still run.
+	NoSort = "SET LOCAL enable_sort = off"
 )
 
 // Query runs query after the SET LOCAL settings and hands its rows to read.

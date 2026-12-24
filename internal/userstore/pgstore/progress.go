@@ -1904,8 +1904,10 @@ func (s *PostgresUserStore) ListHistory(ctx context.Context, profileID string, l
 // finds the page's last row in raw order; everything from the start of that
 // row's second on, ties included, holds the page, and only those rows are
 // sorted. The upper bound restates the key's comparison for the index.
-// The plan is always made for this profile: a generic one can look for the
-// last row of a short history among every profile's plays.
+//
+// Two settings steer the search for that last row to the profile's own index.
+// A generic plan can look for the end of a short history among every
+// profile's plays, and an underestimate can sort all the remaining plays.
 func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID string, after *userstore.HistoryKey, limit int) ([]userstore.WatchHistoryEntry, error) {
 	args := []any{s.userID, profileID}
 	keyset := ""
@@ -1935,7 +1937,7 @@ func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID strin
 		var err error
 		results, err = scanHistoryRows(rows)
 		return err
-	}, readtx.CustomPlan)
+	}, readtx.CustomPlan, readtx.NoSort)
 	if err != nil {
 		return nil, fmt.Errorf("listing history page: %w", err)
 	}
