@@ -6,16 +6,20 @@ import { reportOfflineSettingFailure } from "@/hooks/queries/settingWriteOffline
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { CATALOG_REQUEST_PAGE_PARAM } from "@/pages/catalogSearchParams";
 
-/** Coarse search scope: "video" = movies & series, "audiobook" = books. */
-export type SearchMediaScope = "all" | "video" | "audiobook";
+/** Coarse search scope: "video" = movies & series, "book" = audiobooks & ebooks. */
+export type SearchMediaScope = "all" | "video" | "book";
 
 export const DEFAULT_SEARCH_MEDIA_SCOPE: SearchMediaScope = "video";
 
 /** `search.media_scope` is profile-wide in the contract (no device scope). */
 const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
 
+// The setting's contract, which the apps share, has no "book"; its "audiobook" is the books choice.
+const STORED_BOOK_SCOPE = "audiobook";
+
 export function parseSearchMediaScope(value: string | null | undefined): SearchMediaScope | null {
-  return value === "all" || value === "video" || value === "audiobook" ? value : null;
+  if (value === STORED_BOOK_SCOPE) return "book";
+  return value === "all" || value === "video" ? value : null;
 }
 
 /**
@@ -35,7 +39,11 @@ export function useSearchMediaScope() {
       // Attached to the request, so the failure is still reported if the page
       // unmounts first; a per-call mutate callback would not run then.
       setSetting
-        .mutateAsync({ key: SETTING_KEYS.SEARCH_MEDIA_SCOPE, value: next, identity: PROFILE_SCOPE })
+        .mutateAsync({
+          key: SETTING_KEYS.SEARCH_MEDIA_SCOPE,
+          value: next === "book" ? STORED_BOOK_SCOPE : next,
+          identity: PROFILE_SCOPE,
+        })
         .catch(reportOfflineSettingFailure);
     },
     [setSetting],
@@ -59,7 +67,11 @@ export function useSearchScopeChips(
 ) {
   const { setScope } = useSearchMediaScope();
   const activeScope: SearchMediaScope =
-    mediaScope === "audiobook" ? "audiobook" : mediaScope ? "video" : "all";
+    mediaScope === "book" || mediaScope === "audiobook" || mediaScope === "ebook"
+      ? "book"
+      : mediaScope
+        ? "video"
+        : "all";
   const onScopeChange = useCallback(
     (scope: SearchMediaScope) => {
       setScope(scope);

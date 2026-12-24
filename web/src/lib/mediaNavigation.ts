@@ -3,6 +3,7 @@ type PlayableMediaType =
   | "series"
   | "season"
   | "episode"
+  | "book"
   | "audiobook"
   | "ebook"
   | "manga"
@@ -75,10 +76,18 @@ export function buildMediaPlayHref({
   if (type === "ebook") {
     return appendQuery(`/reader/ebook/${encodeURIComponent(contentId)}`, { libraryId, backTo });
   }
-  // Manga series (and series/season) are not directly playable: you open the
-  // detail page and read an individual chapter (itself an ebook item) from
-  // there. Fall through to the item href.
+  // A book is opened, not played: its page offers its editions. Manga series
+  // (and series/season) are not directly playable either: you open the detail
+  // page and read an individual chapter (itself an ebook item) from there.
   return buildItemHref({ contentId, libraryId });
+}
+
+/**
+ * The movie or episode a card's play button starts. A book names the edition its page would open,
+ * which the video player can't play.
+ */
+export function cardVideoId(item: { type: string; play_content_id?: string }): string | undefined {
+  return item.type === "book" ? undefined : item.play_content_id;
 }
 
 export function isVideoWatchHref(href: string) {

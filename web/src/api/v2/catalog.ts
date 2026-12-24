@@ -48,6 +48,7 @@ export function catalogItemFromV2(item: CatalogItemV2): CatalogCardItem {
   return {
     content_id: item.content_id,
     play_content_id: item.play_content_id,
+    work_id: item.work_id,
     type: item.type as CatalogCardItem["type"],
     title: item.title,
     series_id: item.series_id,

@@ -1,5 +1,5 @@
 import type { PersonalizedSorts } from "@/lib/querySortOptions";
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import {
   createEmptyQueryDefinition,
@@ -39,6 +39,8 @@ export interface CatalogFiltersPanelProps {
   sortRelevanceScope?: QuerySortRelevanceScope;
   resultCountLabel?: string;
   resultCountLoading?: boolean;
+  /** Shown before the toolbar's controls, such as a library's format filter. */
+  leading?: ReactNode;
   libraryType?: string;
   /**
    * Offer Relevance as the sort, for a text search. It is the sort until the
@@ -58,6 +60,7 @@ export default function CatalogFiltersPanel({
   sortRelevanceScope,
   resultCountLabel,
   resultCountLoading = false,
+  leading,
   libraryType,
   relevanceSort = false,
 }: CatalogFiltersPanelProps) {
@@ -90,17 +93,13 @@ export default function CatalogFiltersPanel({
       ? { ...guidedState, sortField: CATALOG_SOURCE_ORDER_SORT_FIELD }
       : guidedState;
   const isAudiobookLibrary = libraryType === "audiobook" || guidedState.mediaScope === "audiobook";
-  const isBooksLibrary = libraryType === "books";
   // Guided badges list every rule only when Guided can show them all. Otherwise
   // they would hide rules, and clearing one would rebuild the definition
   // without them, so the count comes from the rules and no badges show.
   const badges = useMemo(
-    () =>
-      guidedAvailable
-        ? getActiveFilterBadges(guidedState, { isAudiobookLibrary, isBooksLibrary })
-        : [],
+    () => (guidedAvailable ? getActiveFilterBadges(guidedState, { isAudiobookLibrary }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the labels' language
-    [guidedAvailable, guidedState, isAudiobookLibrary, isBooksLibrary, language],
+    [guidedAvailable, guidedState, isAudiobookLibrary, language],
   );
   const activeCount = guidedAvailable
     ? badges.length
@@ -196,6 +195,7 @@ export default function CatalogFiltersPanel({
         sortRelevanceScope={sortRelevanceScope}
         resultCountLabel={resultCountLabel}
         resultCountLoading={resultCountLoading}
+        leading={leading}
         sourceOrderLabel={
           relevanceSort
             ? t("web.catalog.sort.relevance")
@@ -239,7 +239,8 @@ export default function CatalogFiltersPanel({
   );
 }
 
-function withoutNarratorRules(groups: QueryGroup[]): QueryGroup[] {
+/** The server refuses narrator rules for ebooks. */
+export function withoutNarratorRules(groups: QueryGroup[]): QueryGroup[] {
   return groups
     .map((group) => ({ ...group, rules: group.rules.filter((rule) => rule.field !== "narrator") }))
     .filter((group) => group.rules.length > 0);

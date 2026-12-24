@@ -43,9 +43,14 @@ const DECADE_OPTIONS = Array.from({ length: 15 }, (_, index) => 2030 - index * 1
   (year) => year >= 1900,
 );
 
+/** Whether titles of this media type can have a narrator. The server refuses the rule for ebooks. */
+export function scopeHasNarrators(mediaScope: string | undefined): boolean {
+  return mediaScope === "audiobook" || mediaScope === "book";
+}
+
 /** Flat form state that maps 1-to-1 with friendly form fields. */
 export interface GuidedFormState {
-  mediaScope: "all" | "video" | "movie" | "series" | "episode" | "audiobook" | "ebook" | "manga";
+  mediaScope: "all" | NonNullable<QueryDefinition["media_scope"]>;
   libraryIds: number[];
   genres: string[];
   decade: string;
@@ -194,7 +199,7 @@ export function queryDefinitionToGuidedState(
         if (rule.op === "is") state.author = String(rule.value);
         break;
       case "narrator":
-        if (rule.op === "is" && normalized.media_scope === "audiobook") {
+        if (rule.op === "is" && scopeHasNarrators(normalized.media_scope)) {
           state.narrator = String(rule.value);
         }
         break;
@@ -305,7 +310,7 @@ export function guidedStateToQueryDefinition(
   if (state.author) {
     rules.push({ field: "author", op: "is", value: state.author });
   }
-  if (state.narrator && state.mediaScope === "audiobook") {
+  if (state.narrator && scopeHasNarrators(state.mediaScope)) {
     rules.push({ field: "narrator", op: "is", value: state.narrator });
   }
   if (state.series) {
@@ -431,6 +436,7 @@ export default function CollectionGuidedRulesEditor({
     libraryType === "ebook" ||
     libraryType === "books" ||
     libraryType === "manga" ||
+    state.mediaScope === "book" ||
     state.mediaScope === "ebook" ||
     state.mediaScope === "manga";
   const isBookLibrary = isAudiobookLibrary || isEbookLibrary;
@@ -528,6 +534,7 @@ export default function CollectionGuidedRulesEditor({
                   <SelectItem value="episode">
                     {t("web.collections.rules.mediaEpisodes")}
                   </SelectItem>
+                  <SelectItem value="book">{t("web.collections.rules.mediaBooks")}</SelectItem>
                   <SelectItem value="audiobook">
                     {t("web.collections.rules.mediaAudiobooks")}
                   </SelectItem>
@@ -743,7 +750,7 @@ export default function CollectionGuidedRulesEditor({
                 />
               )}
             </div>
-            {isAudiobookLibrary ? (
+            {scopeHasNarrators(state.mediaScope) ? (
               <div className="space-y-2">
                 <Label>{t("web.collections.guidedRules.narrator")}</Label>
                 {catalogState ? (

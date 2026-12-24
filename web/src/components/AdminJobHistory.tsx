@@ -11,6 +11,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { numberText, useT, type MessageKey, type Translate } from "@/i18n";
 
 const JOB_TYPE_LABELS: Record<string, MessageKey> = {
+  combine_libraries: "web.admin.common.jobHistory.jobType.combineLibraries",
   delete_library: "web.admin.common.jobHistory.jobType.deleteLibrary",
   image_cache_cleanup: "web.admin.common.jobHistory.jobType.imageCacheCleanup",
   catalog_export: "web.admin.common.jobHistory.jobType.catalogExport",
@@ -47,6 +48,7 @@ function countValues(count: number) {
 function jobDescription(job: AdminJob, t: Translate) {
   const payload = job.request_payload as Record<string, unknown>;
   switch (job.job_type) {
+    case "combine_libraries":
     case "delete_library":
     case "image_cache_cleanup":
       return payload.library_name
@@ -140,6 +142,10 @@ function jobResult(job: AdminJob, t: Translate) {
         ? t("web.admin.common.jobHistory.result.deleted", { parts: joinList(parts) })
         : t("web.admin.common.jobHistory.result.deletedEmpty");
     }
+    case "combine_libraries":
+      return typeof result.moved_items === "number"
+        ? t("web.admin.common.jobHistory.result.combined", countValues(result.moved_items))
+        : null;
     case "image_cache_cleanup":
       return t(
         "web.admin.common.jobHistory.result.cleanupDone",

@@ -90,6 +90,11 @@ export function LibraryAccessSelector({
                         {t("web.profiles.libraryAccess.disabled")}
                       </Badge>
                     )}
+                    {library.combining && (
+                      <Badge variant="outline" className="px-1 py-0 text-[0.625rem]">
+                        {t("web.profiles.libraryAccess.combining")}
+                      </Badge>
+                    )}
                     <span className="text-muted-foreground text-xs">
                       {libraryTypeLabel(library.type)}
                     </span>
@@ -103,6 +108,9 @@ export function LibraryAccessSelector({
               );
             })
           )}
+          {libraries.some((library) => library.combining) ? (
+            <p className="text-warning text-xs">{t("web.profiles.libraryAccess.combiningHelp")}</p>
+          ) : null}
         </div>
       )}
     </div>

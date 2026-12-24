@@ -41,6 +41,15 @@ export function libraryFromV2(library: LibraryV2): Library {
     paths: library.paths,
     type: library.type,
     book_formats: library.book_formats,
+    ...(library.combining
+      ? {
+          combining: {
+            target_library_id: Number(library.combining.target_library_id),
+            source_library_id: Number(library.combining.source_library_id),
+            interrupted: library.combining.interrupted,
+          },
+        }
+      : {}),
     name: library.name,
     enabled: library.enabled,
     metadata_language: library.metadata_language,
@@ -112,6 +121,19 @@ export function isLibraryTypeRefusal(error: unknown): boolean {
     error instanceof V2ProblemError &&
     (error.problem.errors?.some((detail) => detail.location === "body.type") ?? false)
   );
+}
+
+/** Why the server refused to preview or start combining two libraries, as docs/libraries-api.md lists it. */
+export interface LibraryCombineRefusal {
+  code: string;
+  /** The library it is about. */
+  library: "target" | "source";
+}
+
+export function libraryCombineRefusal(error: unknown): LibraryCombineRefusal | null {
+  const detail = error instanceof V2ProblemError ? error.problem.errors?.[0] : undefined;
+  if (!detail) return null;
+  return { code: detail.code, library: detail.location === "path.id" ? "target" : "source" };
 }
 
 export function libraryRealtimeMonitoringFromV2(
@@ -242,7 +264,7 @@ export function adminJobFromV2(job: AdminJobV2): AdminJob {
     status: status as AdminJob["status"],
     created_by_user_id: 0,
     request_payload: {},
-    result_payload: job.refresh_result ?? job.deletion_result ?? {},
+    result_payload: job.refresh_result ?? job.deletion_result ?? job.combine_result ?? {},
     message: job.state === "canceling" ? t("web.common.job.cancellationRequested") : "",
     error_message: job.failure?.detail,
     progress_current: job.progress?.current ?? 0,

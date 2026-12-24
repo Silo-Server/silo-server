@@ -151,6 +151,13 @@ export const VARIANT_FAMILIES: Readonly<Record<string, VariantFamily>> = {
         hint: "web.home.rows.variants.options.listeningHint",
         values: { continue_type: "listening" },
       },
+      {
+        presetKey: "continue_reading_default",
+        chip: "web.home.rows.sections.reading",
+        label: "web.home.rows.sections.reading",
+        hint: "web.home.rows.variants.options.readingHint",
+        values: { continue_type: "reading" },
+      },
     ],
   },
   trending_on_server: {
@@ -382,9 +389,6 @@ export function variantOption(sectionType: string, presetKey: string): VariantOp
  */
 export function showsLabel(sectionType: string, config: Config): string {
   if (NOT_OFFERED_FOR_NEW_ROWS.has(sectionType)) return retiredKindLabel(sectionType, config);
-  if (sectionType === "continue_watching" && config.continue_type === "reading") {
-    return t("web.home.rows.variants.continueReading");
-  }
   const kind = rowKindLabel(sectionType);
   const presetKey = variantOf(sectionType, config);
   const chip = presetKey ? variantOption(sectionType, presetKey)?.chip : undefined;
@@ -395,11 +399,6 @@ export function showsLabel(sectionType: string, config: Config): string {
       ? SEASONAL_THEME_LABELS[config.theme]
       : undefined;
   return holiday ? t("web.home.rows.variants.kindOneHoliday", { kind, holiday: t(holiday) }) : kind;
-}
-
-/** Rows whose variant cannot change: Continue Reading (ebooks, beta), which has no preset. */
-export function variantLocked(sectionType: string, config: Config): boolean {
-  return sectionType === "continue_watching" && config.continue_type === "reading";
 }
 
 const SUMMARY_CHIPS = 3;

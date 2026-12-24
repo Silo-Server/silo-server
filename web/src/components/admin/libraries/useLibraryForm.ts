@@ -240,7 +240,10 @@ export function useLibraryForm({
   const createMutation = useCreateLibrary();
   const updateMutation = useUpdateLibrary();
   const setChainMutation = useSetLibraryProviders();
-  const { data: currentChain } = useLibraryProviders(library?.id ?? null);
+  const { data: currentChain } = useLibraryProviders(
+    library?.id ?? null,
+    library && isBooksLibraryType(library.type) ? BOOK_FORMATS : undefined,
+  );
   // The server computes default chains (same logic that seeds them on create),
   // so the form never re-derives defaults from plugin manifests client-side.
   const { data: providerDefaults, isLoading: defaultsLoading } = useLibraryProviderDefaults(type);

@@ -17,7 +17,7 @@ import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
 import { formatDate as formatPreferredDate } from "@/lib/datetime";
 import { formatBitrate } from "@/lib/mediaFormat";
 import { formatOutOfTen, formatPercent } from "@/components/ratings/ratings";
-import { buildItemHref } from "@/lib/mediaNavigation";
+import { buildItemHref, cardVideoId } from "@/lib/mediaNavigation";
 import { joinList } from "@/lib/appLocale";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import WatchProgressBar from "@/components/WatchProgressBar";
@@ -262,10 +262,13 @@ export default function ItemCard({
   const headingType = headingHref === itemHref ? item.type : "series";
   const mangaCountLabel = mangaCountChipLabel(t, item);
   const listening = audiobookProgress(item);
-  // An audiobook card names its author, unless the listing is sorted by
-  // author and the detail line already does.
+  const playId = cardVideoId(item);
+  // A book's card names its author, unless the listing is sorted by author and
+  // the detail line already does.
   const authorLine =
-    item.type === "audiobook" && sortField !== "author" && item.authors?.length
+    (item.type === "book" || item.type === "audiobook") &&
+    sortField !== "author" &&
+    item.authors?.length
       ? joinList(item.authors)
       : null;
   const mangaStatus = mangaStatusChip(t, item);
@@ -286,7 +289,6 @@ export default function ItemCard({
             alt={displayTitle}
             mediaType={item.type}
             thumbhash={item.poster_thumbhash}
-            square={item.type === "audiobook"}
             scrim="background"
             lazy
           >
@@ -348,9 +350,9 @@ export default function ItemCard({
             )}
           </MediaCardArtwork>
         </ViewTransitionLink>
-        {!selectionMode && item.play_content_id ? (
+        {!selectionMode && playId ? (
           <CardPlayOverlay
-            contentId={item.play_content_id}
+            contentId={playId}
             title={displayTitle}
             type={item.type === "movie" ? "movie" : "episode"}
             libraryId={libraryId}
