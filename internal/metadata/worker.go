@@ -2010,6 +2010,13 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 				"folder_id", folderID,
 				"path_prefix", pathPrefix,
 				"error", processErr)
+			if effectiveContentID != contentID {
+				// Merging onto another series cleared the files' episode links.
+				if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, effectiveContentID); fbErr != nil {
+					slog.WarnContext(ctx, "metadata: fallback episode synthesis failed after scoped retry error", "component", "metadata",
+						"content_id", effectiveContentID, "error", fbErr)
+				}
+			}
 			continue
 		}
 		if result == nil || !result.Updated {
@@ -2182,7 +2189,8 @@ func (w *MatchWorker) FlushTVQuietWindow(ctx context.Context, folderID int, path
 // matcher can match an item and rekey it (local-… to series-tvdb-…) either
 // before the retry loads it, which fails Process with ErrItemNotFound, or
 // while Process waits on providers, which ends in an Updated: false result.
-// Such an item is resolved, not still unmatched.
+// Such an item is resolved, not still unmatched. When this retry moved the item
+// itself and then failed, contentID is the ID it moved to.
 //
 // The not-found error alone is not trusted: the item must also be absent on a
 // fresh lookup, so a not-found from some other row inside Process still counts

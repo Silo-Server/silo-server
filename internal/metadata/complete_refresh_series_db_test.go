@@ -369,8 +369,8 @@ func (h *seriesRefreshHarness) rejectStaleRefreshAfterClear(t *testing.T, stale 
 // the scanned series to its provider ID, then the save fails. The file must
 // still get an episode on the series it moved to. A new series becomes
 // unmatched. One that was already matched stays matched and keeps its own
-// episodes; there the queue never retries the file, so without an episode it
-// stayed hidden.
+// episodes. A scoped retry of an unmatched series can join a matched one the
+// same way.
 func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -380,9 +380,11 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 	for i, tc := range []struct {
 		name, wantStatus string
 		alreadyMatched   bool
+		scopedRetry      bool
 	}{
 		{name: "new series", wantStatus: "unmatched"},
 		{name: "joins a matched series", wantStatus: "matched", alreadyMatched: true},
+		{name: "scoped retry joins a matched series", wantStatus: "matched", alreadyMatched: true, scopedRetry: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -393,9 +395,9 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 				_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, seriesID)
 			})
 			// match scans a new library holding one episode and runs its match.
-			match := func(episode int) (folderID int, file string) {
+			match := func(episode int) (folderID int, root, file string) {
 				t.Helper()
-				root := t.TempDir()
+				root = t.TempDir()
 				file = fmt.Sprintf("Moved Show (2020) - S01E%02d.mkv", episode)
 				writeMovieFile(t, filepath.Join(root, "Moved Show (2020)", "Season 01"), file)
 				folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{
@@ -415,15 +417,30 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 				if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
 					t.Fatal(err)
 				}
-				return folder.ID, file
+				return folder.ID, root, file
 			}
 
 			if tc.alreadyMatched {
 				match(1)
 			}
 			// Postgres refuses a NUL, so the item write fails after the move.
-			show.overview = "\x00"
-			folderID, file := match(7)
+			const unsavable = "\x00"
+			if tc.scopedRetry {
+				show.title = "Unrelated"
+			} else {
+				show.overview = unsavable
+			}
+			folderID, root, file := match(7)
+			if tc.scopedRetry {
+				if got := h.links(t, folderID)[file]; got[0] == seriesID || got[1] == "" {
+					t.Fatalf("file linked to %v before the retry, want an unmatched series with an episode", got)
+				}
+				show.title, show.overview = "Moved Show", unsavable
+				retried, unmatched, err := h.worker.RetryUnmatchedItemsByFolderAndPathPrefix(ctx, folderID, root)
+				if err != nil || retried != 1 || unmatched != 1 {
+					t.Fatalf("scoped retry = %d retried, %d unmatched, %v; want 1, 1", retried, unmatched, err)
+				}
+			}
 
 			want := [2]string{seriesID, fmt.Sprintf("episode-tvdb-%s-1-7", show.tvdb)}
 			if got := h.links(t, folderID)[file]; got != want {
