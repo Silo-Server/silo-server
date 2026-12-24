@@ -178,7 +178,7 @@ export class EnginePlayer {
   private endedValue = false;
   private seekingValue = false;
   private waitingValue = false;
-  /** The audio ran dry; `waiting` follows once the last of it has been heard. */
+  /** The audio ran dry since the last start, so a stop the viewer hears is a wait. */
   private audioDry = false;
   private ready = 0;
   private loadedData = false;
@@ -717,8 +717,7 @@ export class EnginePlayer {
         this.clock.onAnchor(message);
         if (message.advancing && this.audioClockAt !== null) {
           this.audioClockAt = performance.now();
-          this.audioDry = false;
-          this.setWaiting(false);
+          if (!this.audioDry) this.setWaiting(false);
         }
         return;
       case "underrun":
@@ -1010,11 +1009,8 @@ export class EnginePlayer {
     this.lastAdvance = steppedAt;
     if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
     // The player takes a position that moves after `waiting` as playback
-    // resuming, so the wait begins where the picture stops.
-    if (this.audioDry && clock.held) {
-      this.audioDry = false;
-      this.setWaiting(true);
-    }
+    // resuming, so a wait lasts exactly as long as the picture stands still.
+    if (this.audioDry && !this.audioDrained) this.setWaiting(clock.held);
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {

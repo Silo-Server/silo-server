@@ -111,27 +111,34 @@ export class EngineClock {
     }
     if (this.history.length === 0) return this.origin;
     const audible = this.audibleTime(this.audible);
-    let index = this.history.length - 1;
-    while (index > 0 && this.history[index]!.contextTime > audible) index--;
+    const index = this.anchorAt(audible);
     const base = this.history[index]!;
-    const next = this.history[index + 1];
-    if (!base.advancing) {
-      this.lastReading = base.mediaTime;
-      return base.mediaTime;
+    let reading = base.mediaTime;
+    if (base.advancing) {
+      reading += (audible - base.contextTime) * (base.rate ?? this.rate);
+      // Chunk timestamps can be a little off the samples before them, so the
+      // audio may stop short of where the anchor before it points.
+      const next = this.history[index + 1];
+      if (next && !next.advancing) reading = Math.min(reading, next.mediaTime);
     }
-    let reading = base.mediaTime + (audible - base.contextTime) * (base.rate ?? this.rate);
-    // Chunk timestamps can be a little off the samples before them, so the
-    // audio may stop short of where the anchor before it points.
-    if (next && !next.advancing) reading = Math.min(reading, next.mediaTime);
-    // Anchors arrive every few milliseconds with independent jitter; never
-    // let the picture step backwards between them.
+    // Anchors arrive every few milliseconds with independent jitter, and a new
+    // output device can move the audible time back; never let the picture step
+    // backwards.
     this.lastReading = Math.max(this.lastReading, reading);
     return this.lastReading;
   }
 
-  /** Whether the audio has stopped and the last of it has been heard. */
+  /** Whether the audible moment falls in a stop, so the clock stands still. */
   get held(): boolean {
-    return this.audible !== null && this.stopped !== null && this.now() >= this.stopped.mediaTime;
+    if (!this.audible || this.history.length === 0) return false;
+    return !this.history[this.anchorAt(this.audibleTime(this.audible))]!.advancing;
+  }
+
+  /** The newest anchor at or before `audible`, or the oldest one kept. */
+  private anchorAt(audible: number): number {
+    let index = this.history.length - 1;
+    while (index > 0 && this.history[index]!.contextTime > audible) index--;
+    return index;
   }
 
   /**
