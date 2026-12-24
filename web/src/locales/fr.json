@@ -131649,6 +131649,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Aucun fichier de livre numérique trouvé."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -134094,6 +134100,12 @@
     {
       "type": 0,
       "value": "Distribution et équipe"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Fichiers"
     }
   ],
   "web.detail.sections.mediaLocations": [

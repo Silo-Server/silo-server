@@ -110747,6 +110747,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Tiada fail e-buku ditemui."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -112778,6 +112784,12 @@
     {
       "type": 0,
       "value": "Pelakon & Kru"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Fail"
     }
   ],
   "web.detail.sections.mediaLocations": [

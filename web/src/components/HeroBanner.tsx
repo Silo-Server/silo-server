@@ -22,7 +22,7 @@ import { joinList } from "@/lib/appLocale";
 import { hasArabicScript } from "@/lib/direction";
 import { cn } from "@/lib/utils";
 import type { SectionItem } from "@/api/types";
-import { buildItemHref, buildMediaPlayHref, cardTarget } from "@/lib/mediaNavigation";
+import { buildItemHref, buildMediaPlayHref, cardPlay, cardTarget } from "@/lib/mediaNavigation";
 import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiobookPlaybackContext";
 import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import { markPlaybackIntent } from "@/player/first-frame";
@@ -143,10 +143,11 @@ function heroPlayLabel(
   item: SectionItem,
   activeAudiobookPlaying?: boolean | null,
 ): string {
-  if (item.type === "ebook") {
+  const type = item.book?.format ?? item.type;
+  if (type === "ebook") {
     return t("web.home.hero.read");
   }
-  if (item.type !== "audiobook") {
+  if (type !== "audiobook") {
     return t("web.home.hero.play");
   }
   if (activeAudiobookPlaying === true) {
@@ -157,7 +158,7 @@ function heroPlayLabel(
   }
   const position = item.position_seconds ?? 0;
   const duration = item.duration_seconds ?? 0;
-  if (position > 0 && (duration <= 0 || position < duration)) {
+  if (item.book?.progress_ratio || (position > 0 && (duration <= 0 || position < duration))) {
     return t("web.home.hero.resume");
   }
   if (item.user_state?.played) {
@@ -363,17 +364,19 @@ export default function HeroBanner({
 
   const slideCount = slides.length;
   const padded = (n: number) => numberText(String(n).padStart(2, "0"));
+  // Play on a book starts or opens the edition that its page would.
+  const bookPlay = current.type === "book" ? cardPlay(current) : undefined;
+  const play = bookPlay ?? {
+    contentId: current.content_id,
+    type: current.type,
+    workId: current.work_id,
+  };
   const activeAudiobookPlaying =
-    current.type === "audiobook" && audiobookPlayback?.active?.contentId === current.content_id
+    play.type === "audiobook" && audiobookPlayback?.active?.contentId === play.contentId
       ? audiobookPlayback.active.playing
       : null;
   const playLabel = heroPlayLabel(t, current, activeAudiobookPlaying);
-  const playHref = buildMediaPlayHref({
-    contentId: current.content_id,
-    type: current.type,
-    libraryId,
-    workId: current.work_id,
-  });
+  const playHref = buildMediaPlayHref({ ...play, libraryId });
 
   const moreInfo = cardTarget(current);
 

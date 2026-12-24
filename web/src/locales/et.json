@@ -122205,6 +122205,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "E-raamatu faile ei leitud."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -124453,6 +124459,12 @@
     {
       "type": 0,
       "value": "Näitlejad ja tegijad"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Failid"
     }
   ],
   "web.detail.sections.mediaLocations": [

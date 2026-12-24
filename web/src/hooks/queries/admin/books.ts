@@ -17,30 +17,37 @@ interface AdminBook extends BookEditions {
 
 const KEEP_UNDO_MS = 12_000;
 
-async function readAdminBook(id: string, signal?: AbortSignal): Promise<AdminBook> {
+/** Adds the validator of an answer to the book in it. */
+async function withETag(
+  request: (onResponse: (response: Response) => void) => Promise<BookEditions>,
+): Promise<AdminBook> {
   let etag = "";
-  const book = await v2("GET /api/v2/admin/books/{id}/editions", {
-    path: { id },
-    signal,
-    onResponse: (response) => {
-      etag = response.headers.get("ETag") ?? "";
-    },
+  const book = await request((response) => {
+    etag = response.headers.get("ETag") ?? "";
   });
   return { ...book, etag };
 }
 
+function readAdminBook(id: string, signal?: AbortSignal): Promise<AdminBook> {
+  return withETag((onResponse) =>
+    v2("GET /api/v2/admin/books/{id}/editions", { path: { id }, signal, onResponse }),
+  );
+}
+
 /**
- * A book's editions for a curator. The server answers only one who may edit every library that
- * holds one of them, so no data means that the page offers no change.
+ * Whether the viewer may change the book's editions. The server answers only a curator who may edit
+ * every library that holds one of them, and that can end while the page is open.
  */
-export function useAdminBook(id: string, enabled: boolean) {
-  return useQuery({
+export function useCanChangeBook(id: string, enabled: boolean): boolean {
+  const { data, error } = useQuery({
     queryKey: adminKeys.bookEditions(id),
     queryFn: ({ signal }) => readAdminBook(id, signal),
     enabled,
     retry: false,
     staleTime: 0,
   });
+  const refused = error instanceof V2ProblemError && error.status === 403;
+  return data !== undefined && !refused;
 }
 
 const REFUSALS: Readonly<Record<string, MessageKey>> = {
@@ -122,37 +129,44 @@ export function useChangeBook(bookId: string) {
     // Sent even offline, so it fails at once instead of changing the book later.
     networkMode: "always",
     retry: false,
-    mutationFn: async ({ action, contentId }: BookChange): Promise<AdminBook> => {
+    mutationFn: async ({ action, contentId }: BookChange) => {
       const known = queryClient.getQueryData<AdminBook>(adminKeys.bookEditions(bookId));
       const { etag } = known ?? (await readAdminBook(bookId));
       const headers = { "If-Match": etag };
-      const edition = { id: bookId, content_id: contentId };
-      if (action === "link") {
-        await v2("PUT /api/v2/admin/books/{id}/editions/{content_id}", {
-          path: edition,
-          headers,
-          retryAuthentication: false,
-        });
-      } else if (action === "moveOut") {
+      if (action === "moveOut") {
         await v2("DELETE /api/v2/admin/books/{id}/editions/{content_id}", {
-          path: edition,
+          path: { id: bookId, content_id: contentId },
           headers,
           retryAuthentication: false,
         });
-      } else {
-        await v2("PUT /api/v2/admin/books/{id}/chosen-edition", {
-          path: { id: bookId },
-          body: { content_id: contentId },
-          headers,
-          retryAuthentication: false,
-        });
+        // The answer is empty. An edition leaves a book once, so this names the change.
+        const book = await readAdminBook(bookId);
+        const { undo } = book;
+        const own = undo?.action === "move_out" && undo.content_id === contentId;
+        return { book, change: own ? undo : undefined };
       }
-      return readAdminBook(bookId);
+      const book = await withETag((onResponse) =>
+        action === "link"
+          ? v2("PUT /api/v2/admin/books/{id}/editions/{content_id}", {
+              path: { id: bookId, content_id: contentId },
+              headers,
+              retryAuthentication: false,
+              onResponse,
+            })
+          : v2("PUT /api/v2/admin/books/{id}/chosen-edition", {
+              path: { id: bookId },
+              body: { content_id: contentId },
+              headers,
+              retryAuthentication: false,
+              onResponse,
+            }),
+      );
+      return { book, change: book.change };
     },
-    onSuccess: (book, { message }) => {
-      const change = book.undo;
+    onSuccess: ({ book, change }, { message }) => {
       toast.success(message, {
         duration: KEEP_UNDO_MS,
+        // Only this change: undo in the answer can be an earlier one.
         action: change && {
           label: t("web.detail.books.link.undo"),
           onClick: () => undo.mutate({ bookId, change }),

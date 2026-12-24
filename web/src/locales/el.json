@@ -121983,6 +121983,12 @@
       "value": " λ."
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Δεν βρέθηκαν αρχεία ηλεκτρονικών βιβλίων."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -124231,6 +124237,12 @@
     {
       "type": 0,
       "value": "Ηθοποιοί και συντελεστές"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Αρχεία"
     }
   ],
   "web.detail.sections.mediaLocations": [

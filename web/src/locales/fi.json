@@ -121617,6 +121617,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "E-kirjatiedostoja ei löytynyt."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -123849,6 +123855,12 @@
     {
       "type": 0,
       "value": "Näyttelijät ja tekijät"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Tiedostot"
     }
   ],
   "web.detail.sections.mediaLocations": [

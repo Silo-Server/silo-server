@@ -132419,6 +132419,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Nu s-au găsit fișiere ebook."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -134868,6 +134874,12 @@
     {
       "type": 0,
       "value": "Distribuție și echipă"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Fișiere"
     }
   ],
   "web.detail.sections.mediaLocations": [

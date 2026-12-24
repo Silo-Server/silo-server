@@ -15,6 +15,8 @@ import { readEbookBlob } from "@/api/v2/ebookFile";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { FileVersion } from "@/api/types";
 import { ebookKeys } from "@/hooks/queries/keys";
+import { expireEditionProgress } from "@/hooks/queries/mediaSurfaceRefresh";
+import { applyEditionProgress } from "@/hooks/queries/playbackProgressCache";
 import { useT } from "@/i18n";
 import type { EbookReaderAnnotation } from "@/reader/ebookReaderApi";
 import { DocumentLoader, type BookDoc, type TOCItem } from "@/reader/readest/libs/document";
@@ -202,6 +204,9 @@ export function cacheEbookReaderProgress(
   progress: EbookReaderProgress,
 ) {
   queryClient.setQueryData(ebookReaderProgressQueryKey(contentID), progress);
+  applyEditionProgress(queryClient, contentID, progress.progress);
+  // The server decides when a book counts as read.
+  expireEditionProgress(queryClient, contentID, "book");
 }
 
 type ReaderFile = Pick<FileVersion, "file_name" | "file_path" | "container">;

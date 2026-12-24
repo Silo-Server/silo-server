@@ -132321,6 +132321,12 @@
       "value": "ɱ~~⟧"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "⟦Ñö éƀööķ ƒîļéš ƒöûñđ.~~~~~~~~~⟧"
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -134845,6 +134851,12 @@
     {
       "type": 0,
       "value": "⟦Çåšţ & Çŕéŵ~~~~~⟧"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļéš~~⟧"
     }
   ],
   "web.detail.sections.mediaLocations": [

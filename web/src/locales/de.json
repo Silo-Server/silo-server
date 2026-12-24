@@ -120925,6 +120925,12 @@
       "value": " Min."
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Keine E-Book-Dateien gefunden."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -123165,6 +123171,12 @@
     {
       "type": 0,
       "value": "Besetzung & Crew"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Dateien"
     }
   ],
   "web.detail.sections.mediaLocations": [

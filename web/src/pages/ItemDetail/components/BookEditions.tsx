@@ -27,6 +27,8 @@ export interface EditionActions {
   /** Only for a curator who may change every edition of the book. */
   onDescribeBook?: (edition: BookEdition) => void;
   onMoveOut?: (edition: BookEdition) => void;
+  /** Only for an administrator. */
+  onHistory?: (edition: BookEdition) => void;
 }
 
 /** The audiobooks and ebooks of a book, by format; the selected one is what the page describes. */
@@ -171,7 +173,7 @@ function EditionRow({
 
 function EditionMenu({ edition, actions }: { edition: BookEdition; actions: EditionActions }) {
   const t = useT();
-  const { onDescribeBook, onMoveOut, onEdit, onMatch } = actions;
+  const { onDescribeBook, onMoveOut, onEdit, onMatch, onHistory } = actions;
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -205,6 +207,12 @@ function EditionMenu({ edition, actions }: { edition: BookEdition; actions: Edit
           <MediaActionIcon action="matchItem" />
           {t("web.detail.actions.matchItem")}
         </DropdownMenuItem>
+        {onHistory ? (
+          <DropdownMenuItem onSelect={() => onHistory(edition)}>
+            <MediaActionIcon action="viewPlayHistory" />
+            {t("web.item.menu.viewPlayHistory")}
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

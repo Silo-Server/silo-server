@@ -112181,6 +112181,12 @@
       "value": " นาที"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "ไม่พบไฟล์อีบุ๊ก"
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -114236,6 +114242,12 @@
     {
       "type": 0,
       "value": "นักแสดงและทีมงาน"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "ไฟล์"
     }
   ],
   "web.detail.sections.mediaLocations": [

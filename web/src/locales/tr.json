@@ -120135,6 +120135,12 @@
       "value": " dk"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "E-kitap dosyası bulunamadı."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -122371,6 +122377,12 @@
     {
       "type": 0,
       "value": "Oyuncular ve ekip"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Dosyalar"
     }
   ],
   "web.detail.sections.mediaLocations": [

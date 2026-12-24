@@ -110873,6 +110873,12 @@
       "value": " mnt"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Tidak ada file ebook yang ditemukan."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -112904,6 +112910,12 @@
     {
       "type": 0,
       "value": "Pemeran & Kru"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "File"
     }
   ],
   "web.detail.sections.mediaLocations": [

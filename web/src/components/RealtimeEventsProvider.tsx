@@ -80,6 +80,7 @@ import {
 } from "@/hooks/queries/keys";
 import {
   dropInactiveWatchDetail,
+  expireEditionProgress,
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "@/hooks/queries/mediaSurfaceRefresh";
@@ -600,6 +601,10 @@ function handleUserStateEvent(
     payload.content_id && (payload.change === "progress" || payload.change === "watched")
       ? dropInactiveWatchDetail(queryClient, payload.content_id)
       : undefined;
+  // The page of a book resumes from its cached detail in the same way.
+  if (payload.content_id && (payload.change === "progress" || payload.change === "watched")) {
+    expireEditionProgress(queryClient, payload.content_id, "none");
+  }
   scheduleMediaSurfaceInvalidation(
     queryClient,
     payload.content_id

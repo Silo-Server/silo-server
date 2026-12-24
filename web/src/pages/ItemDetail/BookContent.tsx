@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import type { BookDetail, BookEdition, ItemDetail } from "@/api/types";
 import MediaCardArtwork from "@/components/MediaCardArtwork";
@@ -16,6 +16,7 @@ import BookActions from "./components/BookActions";
 import BookEditions from "./components/BookEditions";
 import { ebookFormats, namesOf } from "./components/bookText";
 import DetailOverview from "./components/DetailOverview";
+import EditionFiles from "./components/EditionFiles";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import MetadataBadges from "./components/MetadataBadges";
 import ScoreRow from "./components/ScoreRow";
@@ -67,17 +68,34 @@ function useSelectedEdition(item: ItemDetail, book: BookDetail) {
   return [selected, select] as const;
 }
 
-/** Starts an audiobook that a link asked to play. */
-function usePlayFromAddress(edition: BookEdition | undefined, player: BookPlayer) {
-  const [searchParams] = useSearchParams();
-  const done = useRef(false);
+/**
+ * Starts the audiobook that a link asked to play, once: the address then no longer asks for it, so
+ * neither a reload nor Back plays it again. An edition that the book has no longer plays nothing.
+ */
+function usePlayFromAddress(book: BookDetail, shown: BookEdition | undefined, player: BookPlayer) {
+  const navigate = useNavigate();
+  const { key, pathname, search, state } = useLocation();
+  const handled = useRef<string>(undefined);
   useEffect(() => {
-    if (done.current || searchParams.get("play") !== "1") return;
-    if (edition?.format !== "audiobook" || edition.files.length === 0) return;
-    done.current = true;
-    if (searchParams.get("restart") === "1") player.playAt(edition, 0);
-    else if (!player.isPlaying(edition)) player.toggle(edition);
-  }, [edition, player, searchParams]);
+    const params = new URLSearchParams(search);
+    if (params.get("play") !== "1" || handled.current === key) return;
+    handled.current = key;
+    const editionId = params.get("edition") ?? shown?.content_id;
+    const restart = params.get("restart") === "1";
+    params.delete("play");
+    params.delete("restart");
+    navigate({ pathname, search: params.toString() }, { replace: true, state });
+
+    function play(edition: BookEdition | undefined) {
+      if (edition?.format !== "audiobook" || edition.files.length === 0) return;
+      if (restart) player.playAt(edition, 0);
+      else if (!player.isPlaying(edition)) void player.toggle(edition);
+    }
+    const edition = book.editions.find(({ content_id: id }) => id === editionId);
+    if (edition || !editionId) play(edition);
+    // It can be newer than this copy of the page.
+    else player.readAgain(editionId).then(play, () => undefined);
+  }, [book, key, navigate, pathname, player, search, shown, state]);
 }
 
 /** The page of a book. An audiobook or ebook that has no book yet is shown as one. */
@@ -93,9 +111,9 @@ export default function BookContent({
   const t = useT();
   useAmbientColor(item.poster_thumbhash);
   const book = useMemo(() => bookOf(item), [item]);
-  const player = useBookPlayer(item, book);
+  const player = useBookPlayer(item, book, libraryId);
   const [edition, select] = useSelectedEdition(item, book);
-  usePlayFromAddress(edition, player);
+  usePlayFromAddress(book, edition, player);
   const curator = useBookCurator(item, book, libraryId);
   const audio = edition?.format === "audiobook";
   const files = useMemo(() => (edition ? playerFilesOf(edition) : []), [edition]);
@@ -240,6 +258,8 @@ export default function BookContent({
           ) : null}
 
           <BookRails item={item} book={book} authors={authors} />
+
+          {edition ? <EditionFiles edition={edition} /> : null}
         </div>
       </div>
       {curator.dialogs}

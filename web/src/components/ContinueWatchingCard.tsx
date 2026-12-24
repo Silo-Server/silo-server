@@ -366,6 +366,7 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
               ? props.sectionItem.content_id
               : props.detail.content_id
           }
+          workId={"sectionItem" in props ? props.sectionItem?.work_id : undefined}
           mediaType={
             "sectionItem" in props && props.sectionItem ? props.sectionItem.type : props.detail.type
           }

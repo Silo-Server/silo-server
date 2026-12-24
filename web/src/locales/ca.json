@@ -132327,6 +132327,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "No s’ha trobat cap fitxer de llibre electrònic."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -134776,6 +134782,12 @@
     {
       "type": 0,
       "value": "Repartiment i equip"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Fitxers"
     }
   ],
   "web.detail.sections.mediaLocations": [

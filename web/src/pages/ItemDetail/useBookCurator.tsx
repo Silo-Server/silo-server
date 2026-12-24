@@ -14,23 +14,28 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { bookChangeErrorText, useAdminBook, useChangeBook } from "@/hooks/queries/admin/books";
+import { bookChangeErrorText, useCanChangeBook, useChangeBook } from "@/hooks/queries/admin/books";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useT, type Translate } from "@/i18n";
-import { canCurateMetadata as canCurateMetadataForUser } from "@/lib/permissions";
+import { buildPlaybackHistoryHref } from "@/lib/mediaNavigation";
+import { canCurateMetadata as canCurateMetadataForUser, isActingAdmin } from "@/lib/permissions";
 
 import type { EditionActions } from "./components/BookEditions";
 import { editionName, namesOf } from "./components/bookText";
 import LinkEditionDialog from "./components/LinkEditionDialog";
 
-function useCanCurate(): boolean {
+function useRights() {
   const { user } = useAuth();
   const { profile, hasSelectedProfile } = useCurrentProfile();
   // Until a stored profile resolves, the null profile would read as "no profile selected" and
-  // grant an admin's curation rights to any profile.
-  return (!hasSelectedProfile || Boolean(profile)) && canCurateMetadataForUser(user, profile);
+  // grant an admin's rights to any profile.
+  const resolved = !hasSelectedProfile || Boolean(profile);
+  return {
+    canCurate: resolved && canCurateMetadataForUser(user, profile),
+    seesHistory: resolved && isActingAdmin(user, profile),
+  };
 }
 
 /** What was moved or chosen, as the message about it names it. */
@@ -59,16 +64,15 @@ export function useBookCurator(
   const navigate = useNavigate();
   const { search } = useLocation();
   const [dialog, setDialog] = useState<CuratorDialog>(null);
-  const canCurate = useCanCurate();
+  const { canCurate, seesHistory } = useRights();
   const isBook = item.type === "book";
-  const admin = useAdminBook(item.content_id, canCurate && isBook);
+  const canLink = useCanChangeBook(item.content_id, canCurate && isBook);
   const change = useChangeBook(item.content_id);
   const refresh = useRefreshItemMetadata();
   if (!canCurate) return {};
 
-  const canLink = isBook && admin.data !== undefined;
   const close = () => setDialog(null);
-  // A match is an edition's. With only one, this menu is that edition's as well.
+  // A match and a history are an edition's. With only one, this menu is that edition's as well.
   const onlyEdition = book.editions.length === 1 ? book.editions[0] : undefined;
   const changeEdition = (edition: BookEdition, action: "choose" | "moveOut") =>
     change.mutate(
@@ -83,6 +87,11 @@ export function useBookCurator(
   const editionActions: EditionActions = {
     onEdit: ({ content_id: contentId }) => setDialog({ kind: "edit", contentId }),
     onMatch: ({ content_id: contentId }) => setDialog({ kind: "match", contentId }),
+    // The history has plays of an edition, none of a book.
+    onHistory: seesHistory
+      ? ({ content_id: contentId, format }) =>
+          navigate(buildPlaybackHistoryHref({ contentId, type: format }))
+      : undefined,
     onDescribeBook: canLink ? (edition) => changeEdition(edition, "choose") : undefined,
     onMoveOut: canLink ? (edition) => changeEdition(edition, "moveOut") : undefined,
   };
@@ -115,6 +124,12 @@ export function useBookCurator(
           <DropdownMenuItem onSelect={() => editionActions.onMatch(onlyEdition)}>
             <MediaActionIcon action="matchItem" />
             {t("web.detail.actions.matchItem")}
+          </DropdownMenuItem>
+        ) : null}
+        {onlyEdition && editionActions.onHistory ? (
+          <DropdownMenuItem onSelect={() => editionActions.onHistory?.(onlyEdition)}>
+            <MediaActionIcon action="viewPlayHistory" />
+            {t("web.item.menu.viewPlayHistory")}
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem

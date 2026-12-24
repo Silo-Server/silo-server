@@ -127969,6 +127969,12 @@
       "value": "\u202Em\u202C"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo ebook files found.\u202C"
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -130389,6 +130395,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECast & Crew\u202C"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFiles\u202C"
     }
   ],
   "web.detail.sections.mediaLocations": [

@@ -133877,6 +133877,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Nav atrasts neviens e-grāmatas fails."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -136346,6 +136352,12 @@
     {
       "type": 0,
       "value": "Aktieri un veidotāji"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Faili"
     }
   ],
   "web.detail.sections.mediaLocations": [

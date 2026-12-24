@@ -121337,6 +121337,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Inga e-boksfiler hittades."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -123573,6 +123579,12 @@
     {
       "type": 0,
       "value": "Rollista och team"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Filer"
     }
   ],
   "web.detail.sections.mediaLocations": [

@@ -45,17 +45,17 @@ export default function CardPlayOverlay({
         event.metaKey ||
         event.altKey ||
         event.ctrlKey ||
-        event.shiftKey ||
-        !isVideoWatchHref(watchHref)
+        event.shiftKey
       ) {
         return;
       }
 
-      const parsed = parseWatchHref(watchHref);
+      onPlaybackStart?.();
+      // An audiobook plays on the page of its book, and an ebook opens in the reader.
+      const parsed = isVideoWatchHref(watchHref) ? parseWatchHref(watchHref) : null;
       if (!parsed) return;
 
       event.preventDefault();
-      onPlaybackStart?.();
       playbackController.startPlayback(
         {
           contentId: parsed.contentId,

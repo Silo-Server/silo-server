@@ -121921,6 +121921,12 @@
       "value": "m"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "No ebook files found."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -124157,6 +124163,12 @@
     {
       "type": 0,
       "value": "Cast & Crew"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Files"
     }
   ],
   "web.detail.sections.mediaLocations": [

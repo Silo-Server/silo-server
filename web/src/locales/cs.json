@@ -143269,6 +143269,12 @@
       "value": " min"
     }
   ],
+  "web.detail.ebook.noFiles": [
+    {
+      "type": 0,
+      "value": "Nebyly nalezeny žádné soubory e-knih."
+    }
+  ],
   "web.detail.ebook.pageCount": [
     {
       "type": 6,
@@ -145915,6 +145921,12 @@
     {
       "type": 0,
       "value": "Obsazení a štáb"
+    }
+  ],
+  "web.detail.sections.files": [
+    {
+      "type": 0,
+      "value": "Soubory"
     }
   ],
   "web.detail.sections.mediaLocations": [
