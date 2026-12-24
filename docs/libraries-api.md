@@ -57,6 +57,7 @@ A refusal of either operation has one entry in `errors`, whose `code` is the rea
 | --- | --- | --- |
 | `422` | `same_library` | Both IDs name the same library |
 | `422` | `not_a_books_library` | One of them is not of type `books` |
+| `409` | `sqlite_user_store` | The server keeps user data in SQLite files (`userdb.backend=sqlite`) |
 | `409` | `folders_overlap` | A folder of one is, or is inside, a folder of the other |
 | `409` | `library_scanning` | A scan is running. A scan that waits in the queue is no obstacle |
 | `409` | `library_refreshing` | A metadata refresh of the library is queued or running |
@@ -71,8 +72,8 @@ Clients word the types they know and show the count of any other.
 | Type | Meaning |
 | --- | --- |
 | `accounts_lose_access` | Accounts that can see only one of the libraries, `library`, by their own list or their access group's. They will see neither until an administrator adds the combined one |
-| `groups_lose_access`, `profiles_lose_access`, `invitations_lose_access` | The same for access groups, limited profiles, and invitations that nobody has accepted yet |
-| `profiles_hide_library` | Profiles that hid one of the two from themselves. The combined library is hidden for them |
+| `groups_lose_access`, `profiles_lose_access`, `invitations_lose_access` | The same for access groups, limited profiles, and invitations that can still be accepted or sent again |
+| `profiles_hide_library` | Profiles that hid one of the two, `library`, from themselves. The combined library is hidden for them |
 | `policies_to_review` | Active custom access policies that may name one of the libraries. They stay as they are |
 | `books_in_both` | Books that both libraries have. Each is there once afterwards, with the earlier added date |
 | `books_become_visible` | Hidden books that people will see. `reason` is `format_switched_on` when one library hides a format that the other shows, and `library_disabled` when the source is switched off and the target is not |
@@ -87,9 +88,11 @@ Clients word the types they know and show the count of any other.
 | `library_settings_removed` | `settings` names those of the source that differ from the target's |
 | `profile_settings_moved`, `profile_settings_removed` | What profiles chose for the source: playback languages and changes to its page. Where a profile chose something for both, its choice for the target stays |
 
-From the start until the job is done, both libraries can be used, and scans of either
-wait. Editing, refreshing and deleting either returns `409`. No media file is changed
-or read again.
+Access changes when the job is accepted, before any book moves. From then until the
+job is done, an access list that is saved with only one of the two libraries loses it,
+so read the list again after saving. Both libraries can be used, and scans of either
+wait. Editing, refreshing and deleting either returns `409`. No media file is changed or
+read again.
 
 A job that fails or stops leaves books in both libraries. `listLibraries` then has
 `combining` on both, with the two IDs and `interrupted: true`. While a job works on

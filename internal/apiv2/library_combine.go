@@ -63,7 +63,7 @@ type LibraryCombineSide struct {
 type LibraryCombineConsequence struct {
 	Type     string   `json:"type" doc:"What it is about: accounts_lose_access, groups_lose_access, profiles_lose_access, invitations_lose_access (they can see only one of the two libraries now, and will see neither until an administrator adds the combined one), profiles_hide_library, policies_to_review, books_in_both, books_become_visible, books_become_hidden, books_stay_hidden, home_rows_updated, home_rows_removed, library_rows_moved, library_rows_removed, collections_moved, collections_removed, personal_collections_updated, rules_widened, providers_moved, providers_removed, library_settings_removed, profile_settings_moved or profile_settings_removed. Open vocabulary; docs/libraries-api.md explains each. Show an unknown type by its count" example:"accounts_lose_access"`
 	Count    int      `json:"count" doc:"How many accounts, books, rows and so on, always 1 or more" example:"3"`
-	Library  string   `json:"library,omitempty" enum:"source,target" doc:"The one of the two libraries that it concerns. For a loss of access, the one they can see now" example:"source"`
+	Library  string   `json:"library,omitempty" enum:"source,target" doc:"The one of the two libraries that it concerns. For a loss of access, the one they can see now, and for profiles_hide_library the one they hid" example:"source"`
 	Format   string   `json:"format,omitempty" doc:"The book format that it concerns: audiobook or ebook" example:"ebook"`
 	Reason   string   `json:"reason,omitempty" doc:"Why books become visible or hidden: format_switched_on (the library hides the format, and the other one shows it) or library_disabled (one of the libraries is switched off). Open vocabulary" example:"format_switched_on"`
 	Settings []string `json:"settings,omitempty" doc:"For library_settings_removed, the settings of the source that differ from the target's: metadata_language, auto_translate_metadata, realtime_monitoring or poster. Open vocabulary" example:"[\"metadata_language\"]"`
@@ -181,6 +181,8 @@ func libraryCombineProblem(err error, source int, sourceLocation string) error {
 		kind, detail = TypeValidationFailed, "Choose two different libraries."
 	case librarycombine.RefusedNotBooks:
 		kind, detail = TypeValidationFailed, "Only books libraries can be combined."
+	case librarycombine.RefusedUserStore:
+		detail = "This server keeps user data in SQLite files, so libraries cannot be combined."
 	case librarycombine.RefusedOverlap:
 		detail = "A folder of one library is inside a folder of the other. Change the folders first."
 	case librarycombine.RefusedScanning:

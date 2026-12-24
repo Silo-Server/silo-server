@@ -961,6 +961,8 @@ func (r *Repository) CreateLibraryDeletion(ctx context.Context, userID int, req 
 	if tag.RowsAffected() != 1 {
 		return nil, ErrJobNotFound
 	}
+	// The database refuses to switch such a library off. One that was off
+	// already comes this far, and the job would delete its books.
 	if err := catalog.CheckNotCombining(ctx, tx, req.LibraryID); err != nil {
 		return nil, err
 	}

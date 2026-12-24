@@ -45,19 +45,21 @@ func (r *Repository) CreateLibraryCombine(ctx context.Context, userID int, req C
 	if err != nil {
 		return nil, fmt.Errorf("generate job id: %w", err)
 	}
-	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if req.CombineID, err = begin(ctx, tx); err != nil {
+	err = librarycombine.Retrying(ctx, func() error {
+		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			if req.CombineID, err = begin(ctx, tx); err != nil {
+				return err
+			}
+			payload, err := marshalPayload(req)
+			if err != nil {
+				return err
+			}
+			job, err = scanAdminJob(tx.QueryRow(ctx, `
+				INSERT INTO admin_jobs (id, job_type, status, created_by_user_id, request_payload, message)
+				VALUES ($1, $2, $3, $4, $5, 'Queued combining libraries') RETURNING `+adminJobColumns,
+				id, JobTypeCombineLibraries, StatusQueued, userID, payload))
 			return err
-		}
-		payload, err := marshalPayload(req)
-		if err != nil {
-			return err
-		}
-		job, err = scanAdminJob(tx.QueryRow(ctx, `
-			INSERT INTO admin_jobs (id, job_type, status, created_by_user_id, request_payload, message)
-			VALUES ($1, $2, $3, $4, $5, 'Queued combining libraries') RETURNING `+adminJobColumns,
-			id, JobTypeCombineLibraries, StatusQueued, userID, payload))
-		return err
+		})
 	})
 	return job, err
 }

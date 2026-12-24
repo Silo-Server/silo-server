@@ -83,7 +83,6 @@ type Library struct {
 	Audiobooks int `json:"audiobooks"`
 	Ebooks     int `json:"ebooks"`
 
-	hidden map[string]int // by format
 	// settings are those that a books library uses, as text.
 	settings  map[string]string
 	hasPoster bool
@@ -161,12 +160,16 @@ const (
 const (
 	RefusedSameLibrary = "same_library"
 	RefusedNotBooks    = "not_a_books_library"
-	RefusedOverlap     = "folders_overlap"
-	RefusedScanning    = "library_scanning"
-	RefusedRefreshing  = "library_refreshing"
-	RefusedDeleting    = "library_deleting"
-	RefusedCombining   = "library_combining"
-	RefusedOutdated    = "preview_outdated"
+	// RefusedUserStore: each account has a file of its own
+	// (userdb.backend=sqlite), so what profiles may see and chose cannot change
+	// in one transaction with the rest. Backups refuse it as well.
+	RefusedUserStore  = "sqlite_user_store"
+	RefusedOverlap    = "folders_overlap"
+	RefusedScanning   = "library_scanning"
+	RefusedRefreshing = "library_refreshing"
+	RefusedDeleting   = "library_deleting"
+	RefusedCombining  = "library_combining"
+	RefusedOutdated   = "preview_outdated"
 )
 
 // Refusal says why two libraries cannot be combined, or not now.
@@ -181,15 +184,13 @@ func (r *Refusal) Error() string {
 }
 
 // planner collects a plan, and in seen what the counts were made of. The
-// revision covers both, so that a plan for one account does not stand for
+// revision covers both, so that a plan for one profile does not stand for
 // another.
 type planner struct {
-	*Service
+	querier
 	plan Plan
 	m    mapping
 	seen []string
-	// widened counts what was limited to one of the two libraries.
-	widened int
 }
 
 func (p *planner) add(c Consequence) {
@@ -198,22 +199,35 @@ func (p *planner) add(c Consequence) {
 	}
 }
 
-func (p *planner) note(kind string, id any) { p.seen = append(p.seen, fmt.Sprint(kind, ":", id)) }
+// addAll adds a consequence for the things with these IDs.
+func (p *planner) addAll(kind string, ids []string) {
+	p.add(Consequence{Type: kind, Count: len(ids)})
+	p.seen = append(append(p.seen, kind), ids...)
+}
 
 // Preview returns what combining the source into the target would do. It
 // returns a *Refusal, or catalog.ErrFolderNotFound, when they cannot be
 // combined.
 func (s *Service) Preview(ctx context.Context, target, source int) (*Plan, error) {
-	begun, err := s.interrupted(ctx, s.pool, target, source)
-	if err != nil || begun != nil {
-		return planOf(begun), err
+	if shared, ok := s.stores.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); !ok || !shared.StoresAccountsIn(s.pool) {
+		return nil, &Refusal{Reason: RefusedUserStore}
 	}
-	p := &planner{Service: s, plan: Plan{Consequences: []Consequence{}}, m: mapping{source: source, target: target}}
-	if p.plan.Target, p.plan.Source, err = check(ctx, s.pool, target, source); err != nil {
+	begun, err := interrupted(ctx, s.pool, target, source)
+	if begun != nil {
+		return &begun.plan, nil
+	}
+	if err != nil {
 		return nil, err
 	}
-	p.m.targetName = p.plan.Target.Name
-	for _, step := range []func(context.Context) error{p.accounts, p.countBooks, p.pages, p.libraries, p.people} {
+	return makePlan(ctx, s.pool, target, source)
+}
+
+func makePlan(ctx context.Context, q querier, target, source int) (_ *Plan, err error) {
+	p := &planner{querier: q, plan: Plan{Consequences: []Consequence{}}, m: mapping{source: source, target: target}}
+	if p.plan.Target, p.plan.Source, err = check(ctx, q, target, source); err != nil {
+		return nil, err
+	}
+	for _, step := range []func(context.Context) error{p.access, p.countBooks, p.pages, p.libraries} {
 		if err := step(ctx); err != nil {
 			return nil, err
 		}
@@ -298,42 +312,55 @@ func oneOfSQL(list string) string {
 	return `(($1::int = ANY(` + list + `)) <> ($2::int = ANY(` + list + `)))`
 }
 
-// openInvitationSQL is true for an invitation that someone can still accept.
-const openInvitationSQL = `accepted_at IS NULL AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`
+// limitedToOneSQL selects the profiles whose list has exactly one of them, as a.
+const limitedToOneSQL = `user_profile_allowed_libraries a WHERE a.library_id IN ($1::int, $2::int) AND NOT EXISTS (
+	SELECT 1 FROM user_profile_allowed_libraries b WHERE b.user_id = a.user_id AND b.profile_id = a.profile_id
+	AND b.library_id IN ($1::int, $2::int) AND b.library_id <> a.library_id)`
 
-// accounts counts who can see only one of the libraries. The stricter reading
-// wins, so they will see neither until an administrator decides.
-func (p *planner) accounts(ctx context.Context) error {
+// hidesOneSQL is true for the setting of a profile that hid exactly one of them
+// from itself.
+const hidesOneSQL = `key = '` + settingHiddenLibraries + `' AND (value @> to_jsonb($1::int)) <> (value @> to_jsonb($2::int))`
+
+// access counts who can see only one of the libraries. The stricter reading
+// wins, so they will see neither until an administrator decides. An invitation
+// counts while it can be accepted or sent again.
+func (p *planner) access(ctx context.Context) error {
 	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
-	rows, err := p.pool.Query(ctx, `
+	rows, err := p.Query(ctx, `
 		SELECT '`+AccountsLoseAccess+`', u.id::text, $1 = ANY(COALESCE(u.library_ids, g.library_ids))
 		FROM users u LEFT JOIN access_groups g ON g.id = u.access_group_id
 		WHERE `+oneOfSQL("COALESCE(u.library_ids, g.library_ids)")+`
 		UNION ALL
 		SELECT '`+GroupsLoseAccess+`', id::text, $1 = ANY(library_ids) FROM access_groups WHERE `+oneOfSQL("library_ids")+`
 		UNION ALL
-		SELECT '`+InvitationsLoseAccess+`', id::text, $1 = ANY(library_ids) FROM invitations WHERE `+oneOfSQL("library_ids")+` AND `+openInvitationSQL+`
-		ORDER BY 1, 2`, p.m.source, p.m.target)
+		SELECT '`+ProfilesLoseAccess+`', a.user_id || '/' || a.profile_id, a.library_id = $1 FROM `+limitedToOneSQL+`
+		  AND EXISTS (SELECT 1 FROM user_profiles p WHERE p.user_id = a.user_id AND p.id = a.profile_id AND p.library_restrictions_enabled)
+		UNION ALL
+		SELECT '`+InvitationsLoseAccess+`', id::text, $1 = ANY(library_ids) FROM invitations
+		WHERE `+oneOfSQL("library_ids")+` AND accepted_at IS NULL AND revoked_at IS NULL
+		UNION ALL
+		SELECT '`+ProfilesHideLibrary+`', user_id || '/' || profile_id, value @> to_jsonb($1::int) FROM user_setting_values WHERE `+hidesOneSQL+`
+		ORDER BY 1, 3 DESC, 2`, p.m.source, p.m.target)
 	if err != nil {
 		return fmt.Errorf("reading access lists: %w", err)
 	}
-	counts := make(map[[2]string]int)
 	var kind, id string
 	var source bool
 	if _, err := pgx.ForEachRow(rows, []any{&kind, &id, &source}, func() error {
-		counts[[2]string{kind, side(source)}]++
-		p.note(kind+" "+side(source), id)
+		c := Consequence{Type: kind, Library: side(source)}
+		if last := len(p.plan.Consequences) - 1; last >= 0 && p.plan.Consequences[last].Type == c.Type && p.plan.Consequences[last].Library == c.Library {
+			p.plan.Consequences[last].Count++
+		} else {
+			c.Count = 1
+			p.plan.Consequences = append(p.plan.Consequences, c)
+		}
+		p.seen = append(p.seen, kind, c.Library, id)
 		return nil
 	}); err != nil {
 		return fmt.Errorf("reading access lists: %w", err)
 	}
-	for _, kind := range []string{AccountsLoseAccess, GroupsLoseAccess, InvitationsLoseAccess} {
-		for _, library := range []string{LibrarySource, LibraryTarget} {
-			p.add(Consequence{Type: kind, Library: library, Count: counts[[2]string{kind, library}]})
-		}
-	}
 	var policies int
-	if err := p.pool.QueryRow(ctx, `
+	if err := p.QueryRow(ctx, `
 		SELECT count(*) FROM policy_documents d JOIN policy_document_versions v ON v.id = d.active_version_id
 		WHERE d.enabled AND v.rego_source ILIKE '%librar%' AND v.rego_source ~ ('\m(' || $1::int || '|' || $2::int || ')\M')`,
 		p.m.source, p.m.target).Scan(&policies); err != nil {
@@ -350,43 +377,54 @@ func side(source bool) string {
 	return LibraryTarget
 }
 
-// unlinkedSQL is true for an audiobook or ebook that has no book yet and is
-// listed itself.
-const unlinkedSQL = `mi.type <> 'book' AND NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)`
+// listedSQL is true for what a library lists as a book: a book, or an audiobook
+// or ebook that has none yet. It goes with a left join of book_editions as be.
+const listedSQL = `(mi.type = 'book' OR be.edition_content_id IS NULL)`
 
 func (p *planner) countBooks(ctx context.Context) error {
 	source, target := &p.plan.Source, &p.plan.Target
-	for _, library := range []*Library{source, target} {
-		if err := p.pool.QueryRow(ctx, `
-			SELECT count(*) FILTER (WHERE mi.type = 'book' OR `+unlinkedSQL+`),
-			       count(*) FILTER (WHERE mi.type = 'audiobook'), count(*) FILTER (WHERE mi.type = 'ebook')
-			FROM media_item_libraries mil JOIN media_items mi ON mi.content_id = mil.content_id
-			WHERE mil.media_folder_id = $1`, library.ID).Scan(&library.Books, &library.Audiobooks, &library.Ebooks); err != nil {
-			return fmt.Errorf("counting the books of library %d: %w", library.ID, err)
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+	rows, err := p.Query(ctx, `
+		SELECT held.media_folder_id = $1, held.hidden, mi.type, count(*), count(*) FILTER (WHERE `+listedSQL+`)
+		FROM (SELECT content_id, media_folder_id, false AS hidden FROM media_item_libraries
+		      UNION ALL SELECT content_id, media_folder_id, true FROM book_format_hidden_items) held
+		JOIN media_items mi ON mi.content_id = held.content_id
+		LEFT JOIN book_editions be ON be.edition_content_id = held.content_id
+		WHERE held.media_folder_id IN ($1, $2) GROUP BY 1, 2, 3`, source.ID, target.ID)
+	if err != nil {
+		return fmt.Errorf("counting books: %w", err)
+	}
+	hidden := map[*Library]map[string]int{source: {}, target: {}}
+	var ofSource, isHidden bool
+	var kind string
+	var count, listed int
+	if _, err := pgx.ForEachRow(rows, []any{&ofSource, &isHidden, &kind, &count, &listed}, func() error {
+		library := target
+		if ofSource {
+			library = source
 		}
-		//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
-		rows, err := p.pool.Query(ctx, `
-			SELECT mi.type, count(*) FROM book_format_hidden_items h JOIN media_items mi ON mi.content_id = h.content_id
-			WHERE h.media_folder_id = $1 GROUP BY 1`, library.ID)
-		if err != nil {
-			return fmt.Errorf("counting the hidden books of library %d: %w", library.ID, err)
-		}
-		library.hidden = make(map[string]int)
-		var format string
-		var count int
-		if _, err := pgx.ForEachRow(rows, []any{&format, &count}, func() error {
-			library.hidden[format] = count
+		if isHidden {
+			hidden[library][kind] = count
 			return nil
-		}); err != nil {
-			return fmt.Errorf("counting the hidden books of library %d: %w", library.ID, err)
 		}
+		library.Books += listed
+		switch kind {
+		case librarykind.FormatAudiobook:
+			library.Audiobooks = count
+		case librarykind.FormatEbook:
+			library.Ebooks = count
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("counting books: %w", err)
 	}
 	var both int
-	if err := p.pool.QueryRow(ctx, `
+	if err := p.QueryRow(ctx, `
 		SELECT count(*) FROM media_item_libraries s
 		JOIN media_item_libraries t ON t.content_id = s.content_id AND t.media_folder_id = $2
 		JOIN media_items mi ON mi.content_id = s.content_id
-		WHERE s.media_folder_id = $1 AND (mi.type = 'book' OR `+unlinkedSQL+`)`, source.ID, target.ID).Scan(&both); err != nil {
+		LEFT JOIN book_editions be ON be.edition_content_id = s.content_id
+		WHERE s.media_folder_id = $1 AND `+listedSQL, source.ID, target.ID).Scan(&both); err != nil {
 		return fmt.Errorf("counting the books in both libraries: %w", err)
 	}
 	p.add(Consequence{Type: BooksInBoth, Count: both})
@@ -403,7 +441,7 @@ func (p *planner) countBooks(ctx context.Context) error {
 			p.plan.BookFormats = append(p.plan.BookFormats, format)
 		}
 		for _, library := range []*Library{source, target} {
-			c := Consequence{Type: BooksStayHidden, Library: side(library == source), Format: format, Count: library.hidden[format]}
+			c := Consequence{Type: BooksStayHidden, Library: side(library == source), Format: format, Count: hidden[library][format]}
 			if shown && target.Enabled {
 				c.Type, c.Reason = BooksBecomeVisible, ReasonFormatOn
 			}
@@ -413,46 +451,59 @@ func (p *planner) countBooks(ctx context.Context) error {
 	return nil
 }
 
+// pages counts what changes on pages, in collections and in what profiles chose.
 func (p *planner) pages(ctx context.Context) error {
-	collections, err := p.m.planCollections(ctx, p.pool)
+	collections, err := p.m.planCollections(ctx, p)
 	if err != nil {
 		return err
 	}
 	p.m.collections = collections.twins
-	rows, err := p.m.planRows(ctx, p.pool)
+	rows, err := p.m.planRows(ctx, p)
 	if err != nil {
 		return err
 	}
 	p.m.sections = rows.twins
-	p.widened += collections.widened + rows.widened
-	for _, c := range []struct {
-		kind string
-		ids  []string
-	}{
-		{HomeRowsUpdated, rows.home}, {HomeRowsRemoved, rows.generated},
-		{LibraryRowsMoved, rows.moved}, {LibraryRowsRemoved, slices.Sorted(maps.Keys(rows.twins))},
-		{CollectionsMoved, collections.moved}, {CollectionsRemoved, slices.Sorted(maps.Keys(collections.twins))},
-	} {
-		p.add(Consequence{Type: c.kind, Count: len(c.ids)})
-		p.note(c.kind, c.ids)
+	personal, widened, err := p.m.personalCollections(ctx, p, false)
+	if err != nil {
+		return err
 	}
+	moved, removed, err := p.m.countChoices(ctx, p)
+	if err != nil {
+		return err
+	}
+	p.addAll(HomeRowsUpdated, rows.home)
+	p.addAll(HomeRowsRemoved, rows.generated)
+	p.addAll(LibraryRowsMoved, rows.moved)
+	p.addAll(LibraryRowsRemoved, slices.Sorted(maps.Keys(rows.twins)))
+	p.addAll(CollectionsMoved, collections.moved)
+	p.addAll(CollectionsRemoved, slices.Sorted(maps.Keys(collections.twins)))
+	p.addAll(PersonalCollections, personal)
+	p.add(Consequence{Type: RulesWidened, Count: collections.widened + rows.widened + widened})
+	p.add(Consequence{Type: ProfileSettingsMoved, Count: moved})
+	p.add(Consequence{Type: ProfileSettingsRemoved, Count: removed})
 	return nil
+}
+
+// effectiveChainSQL selects the metadata providers that a library uses for a
+// format, as c. A library without a chain for the format uses its old one for
+// everything (metadata.ChainRepository.GetChain).
+func effectiveChainSQL(library, format string) string {
+	return `library_provider_chains c WHERE c.media_folder_id = ` + library + ` AND c.content_level = CASE
+		WHEN EXISTS (SELECT 1 FROM library_provider_chains own WHERE own.media_folder_id = ` + library + ` AND own.content_level = ` + format + `)
+		THEN ` + format + ` ELSE '' END`
 }
 
 // libraries compares the settings of the two libraries.
 func (p *planner) libraries(ctx context.Context) error {
 	source, target := p.plan.Source, p.plan.Target
+	const providers = `(SELECT jsonb_agg(jsonb_build_array(c.plugin_installation_id, c.capability_id, c.enabled) ORDER BY c.priority, c.plugin_installation_id, c.capability_id) FROM `
 	for _, format := range p.plan.BookFormats {
 		if !source.shows(format) {
 			continue
 		}
 		var differs bool
-		if err := p.pool.QueryRow(ctx, `
-			SELECT (SELECT jsonb_agg(jsonb_build_array(plugin_installation_id, capability_id, enabled) ORDER BY priority, plugin_installation_id, capability_id)
-			        FROM library_provider_chains WHERE media_folder_id = $1 AND content_level = $3)
-			   IS DISTINCT FROM
-			       (SELECT jsonb_agg(jsonb_build_array(plugin_installation_id, capability_id, enabled) ORDER BY priority, plugin_installation_id, capability_id)
-			        FROM library_provider_chains WHERE media_folder_id = $2 AND content_level = $3)`, source.ID, target.ID, format).Scan(&differs); err != nil {
+		if err := p.QueryRow(ctx, `SELECT `+providers+effectiveChainSQL("$1", "$3::text")+`) IS DISTINCT FROM `+providers+effectiveChainSQL("$2", "$3::text")+`)`,
+			source.ID, target.ID, format).Scan(&differs); err != nil {
 			return fmt.Errorf("comparing metadata providers: %w", err)
 		}
 		if differs {
@@ -474,36 +525,5 @@ func (p *planner) libraries(ctx context.Context) error {
 	}
 	slices.Sort(names)
 	p.add(Consequence{Type: LibrarySettingsRemoved, Count: len(names), Settings: names})
-	return nil
-}
-
-// people counts what changes for the profiles.
-func (p *planner) people(ctx context.Context) error {
-	var total profileChanges
-	if err := p.eachUser(ctx, p.m, func(ctx context.Context, userID int, store userstore.UserStore) error {
-		changes, err := p.m.restrict(ctx, store, false)
-		if err != nil {
-			return err
-		}
-		settled, err := p.m.settle(ctx, store, false)
-		if err != nil {
-			return err
-		}
-		changes.add(settled)
-		if changes != (profileChanges{}) {
-			p.note("profiles of", fmt.Sprint(userID, changes))
-		}
-		total.add(changes)
-		return nil
-	}); err != nil {
-		return err
-	}
-	p.add(Consequence{Type: ProfilesLoseAccess, Library: LibrarySource, Count: total.loseSource})
-	p.add(Consequence{Type: ProfilesLoseAccess, Library: LibraryTarget, Count: total.loseTarget})
-	p.add(Consequence{Type: ProfilesHideLibrary, Count: total.hide})
-	p.add(Consequence{Type: ProfileSettingsMoved, Count: total.settingsMoved})
-	p.add(Consequence{Type: ProfileSettingsRemoved, Count: total.settingsRemoved})
-	p.add(Consequence{Type: PersonalCollections, Count: total.collections})
-	p.add(Consequence{Type: RulesWidened, Count: p.widened + total.widened})
 	return nil
 }

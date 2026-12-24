@@ -21,7 +21,7 @@ var errMoreToMove = errors.New("the library that goes still holds something")
 func (r *run) finish(ctx context.Context) error {
 	r.report(r.total, r.total, "Moving folders, rows and collections")
 	for range 10 {
-		err := r.tx(ctx, func(tx pgx.Tx) error { return r.finishTx(ctx, tx) })
+		err := r.tx(ctx, r.finishTx)
 		if !errors.Is(err, errMoreToMove) {
 			return err
 		}
@@ -39,13 +39,8 @@ func (r *run) finishTx(ctx context.Context, tx pgx.Tx) error {
 	if err := scanqueue.HoldClaimsTx(ctx, tx); err != nil {
 		return err
 	}
-	// Writers of collections lock those first, in this order, and then the
-	// library (catalog.moveCollectionsOffFolder).
-	if _, err := tx.Exec(ctx, `
-		SELECT 1 FROM library_collections c WHERE c.library_id = $1
-		   OR EXISTS (SELECT 1 FROM library_collection_libraries l WHERE l.collection_id = c.id AND l.library_id = $1)
-		ORDER BY c.id FOR UPDATE`, r.source); err != nil {
-		return fmt.Errorf("locking collections: %w", err)
+	if err := lockPages(ctx, tx); err != nil {
+		return err
 	}
 	// From here on nothing can be added to the source.
 	if _, err := catalog.LockFolderForUpdateTx(ctx, tx, r.source, nil); err != nil {
@@ -69,11 +64,11 @@ func (r *run) finishTx(ctx context.Context, tx pgx.Tx) error {
 		} else if n == rowBatch {
 			return errMoreToMove
 		}
+		if err := ref.dropRows(ctx, tx, r.source); err != nil {
+			return err
+		}
 	}
-	if err := r.finishCollections(ctx, tx); err != nil {
-		return err
-	}
-	if err := r.finishRows(ctx, tx); err != nil {
+	if err := r.renameInDefinitions(ctx, tx); err != nil {
 		return err
 	}
 	for _, step := range []struct{ what, sql string }{
@@ -91,19 +86,38 @@ func (r *run) finishTx(ctx context.Context, tx pgx.Tx) error {
 			return fmt.Errorf("moving %s: %w", step.what, err)
 		}
 	}
-	for _, step := range []struct{ what, sql string }{
-		{"announced books", `DELETE FROM item_availability WHERE library_id = $1`},
-		// A trigger queues the picture for removal.
-		{"poster", `UPDATE media_folders SET poster_path = '' WHERE id = $1 AND poster_path <> ''`},
-		// Another trigger takes the ID out of the access lists that have both.
-		{"library", `DELETE FROM media_folders WHERE id = $1`},
-	} {
-		if _, err := tx.Exec(ctx, step.sql, r.source); err != nil {
-			return fmt.Errorf("removing the %s of library %d: %w", step.what, r.source, err)
-		}
-	}
+	// The guards end with the combine. A trigger takes the source out of the
+	// access lists, which all have the target too.
 	if _, err := tx.Exec(ctx, `UPDATE library_combines SET finished_at = now() WHERE id = $1`, r.id); err != nil {
 		return fmt.Errorf("recording the end: %w", err)
+	}
+	// Another trigger queues the picture for removal.
+	if _, err := tx.Exec(ctx, `UPDATE media_folders SET poster_path = '' WHERE id = $1 AND poster_path <> ''`, r.source); err != nil {
+		return fmt.Errorf("removing the poster of library %d: %w", r.source, err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, r.source); err != nil {
+		return fmt.Errorf("removing library %d: %w", r.source, err)
+	}
+	return nil
+}
+
+// lockPages keeps writers of rows and collections out from reading a rule to
+// writing it back. An edit in between would be lost. The writers take these
+// tables before the library too.
+func lockPages(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `LOCK TABLE library_collections, library_collection_groups, library_collection_libraries, page_sections IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		return fmt.Errorf("locking pages: %w", err)
+	}
+	return nil
+}
+
+// renameInDefinitions moves the source's collections, rows and choices, and puts
+// the target in its place wherever they name it.
+func (r *run) renameInDefinitions(ctx context.Context, tx pgx.Tx) error {
+	for _, step := range []func(context.Context, pgx.Tx) error{lockPages, r.finishCollections, r.finishRows, r.choices} {
+		if err := step(ctx, tx); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -113,7 +127,7 @@ func (r *run) finishCollections(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	r.m.collections = changes.twins
+	maps.Copy(r.m.collections, changes.twins)
 	if _, err := tx.Exec(ctx, `DELETE FROM library_collections WHERE id = ANY($1::text[])`, slices.Collect(maps.Keys(changes.twins))); err != nil {
 		return fmt.Errorf("removing collections that both libraries had: %w", err)
 	}
@@ -209,6 +223,7 @@ func (r *run) finishRows(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
+	maps.Copy(r.m.sections, changes.twins)
 	if _, err := tx.Exec(ctx, `DELETE FROM page_sections WHERE id = ANY($1::text[])`,
 		slices.AppendSeq(slices.Clone(changes.generated), maps.Keys(changes.twins))); err != nil {
 		return fmt.Errorf("removing rows: %w", err)

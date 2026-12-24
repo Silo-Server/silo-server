@@ -5,18 +5,23 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -64,6 +69,8 @@ echo '{"format":{"format_name":"mp3","duration":"60.0","size":"1","bit_rate":"64
 	p.target, p.source = p.library(dir, "Listening"), p.library(dir, "Reading")
 	t.Cleanup(func() {
 		ctx := context.Background()
+		// After a failed test, the libraries may still be guarded.
+		_, _ = pool.Exec(ctx, `UPDATE library_combines SET finished_at = now() WHERE target_library_id = $1`, p.target)
 		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_files WHERE file_path LIKE $1)
 			OR content_id IN (SELECT work_content_id FROM book_editions WHERE edition_content_id IN (SELECT content_id FROM media_files WHERE file_path LIKE $1))`, dir+"%")
 		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE name LIKE $1`, p.tag+"%")
@@ -161,14 +168,21 @@ func (p *pair) begin(revision func(*Plan)) int64 {
 	if revision != nil {
 		revision(plan)
 	}
-	var id int64
-	if err := pgx.BeginFunc(p.t.Context(), p.pool, func(tx pgx.Tx) (err error) {
-		id, err = p.service.Begin(p.t.Context(), tx, plan, 0)
-		return err
-	}); err != nil {
+	id, err := p.start(plan)
+	if err != nil {
 		p.t.Fatal(err)
 	}
 	return id
+}
+
+func (p *pair) start(plan *Plan) (id int64, err error) {
+	err = Retrying(p.t.Context(), func() error {
+		return pgx.BeginFunc(p.t.Context(), p.pool, func(tx pgx.Tx) (err error) {
+			id, err = p.service.Begin(p.t.Context(), tx, plan, 0)
+			return err
+		})
+	})
+	return id, err
 }
 
 // finish runs the combine, and stops it a little later each time, as a server
@@ -241,6 +255,14 @@ func TestCombineLibrariesDB(t *testing.T) {
 	seesBoth := p.user("both", fmt.Sprintf("{%d,%d}", p.target, p.source))
 	member := scan[int](p, `INSERT INTO users (username, email, password_hash, role, access_group_id) VALUES ($1::text, $1::text || '@example.com', '', 'user', $2) RETURNING id`, p.tag+"member", group)
 
+	// It could be sent again.
+	invitation := scan[int](p, `INSERT INTO invitations (email, token_hash, role, library_ids, created_at, expires_at, delivery, invited_by)
+		VALUES ($1::text || '@example.com', $1::text, 'user', ARRAY[$2::int], now() - interval '2 days', now() - interval '1 day', 'link', $3) RETURNING id`, p.tag, p.target, member)
+
+	// The source still has one chain for everything, as older servers wrote it.
+	p.exec(`INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, capability_type, content_level, priority, enabled)
+		SELECT $1, id, 'old', 'metadata_provider.v1', '', 1, true FROM plugin_installations ORDER BY id LIMIT 1`, p.source)
+
 	// Pages, collections, scans.
 	config := func(v string) string {
 		return strings.NewReplacer("S", fmt.Sprint(p.source), "T", fmt.Sprint(p.target)).Replace(v)
@@ -252,6 +274,7 @@ func TestCombineLibrariesDB(t *testing.T) {
 	}
 	row("-made", "home", nil, "recently_added", `{"filter_library_id":S,"generated_source":"home_library_recent"}`)
 	row("-home", "home", nil, "custom_filter", `{"library_ids":[S],"match":"all"}`)
+	row("-posters", "home", nil, "collection_posters", `{"collections":[{"library_collection_id":"`+p.tag+`-kept-s"},{"library_collection_id":"`+p.tag+`-kept-t"},{"library_collection_id":"`+p.tag+`-mine"}]}`)
 	row("-own", "library", p.target, "recently_added", `{}`)
 	row("-same", "library", p.source, "recently_added", `{}`)
 	row("-more", "library", p.source, "custom_filter", `{"library_ids":[S,T]}`)
@@ -275,6 +298,9 @@ func TestCombineLibrariesDB(t *testing.T) {
 	}(); !reflect.DeepEqual(problem, &Refusal{Reason: RefusedSameLibrary, LibraryID: p.target}) {
 		t.Errorf("a library with itself: %v", problem)
 	}
+	if _, err := p.start(&Plan{Target: Library{ID: p.target}, Source: Library{ID: p.source}, Revision: "old"}); !reflect.DeepEqual(err, &Refusal{Reason: RefusedOutdated}) {
+		t.Errorf("starting with another plan than the present one: %v", err)
+	}
 	var revision string
 	id := p.begin(func(plan *Plan) {
 		revision = plan.Revision
@@ -282,12 +308,13 @@ func TestCombineLibrariesDB(t *testing.T) {
 			{Type: AccountsLoseAccess, Library: LibrarySource, Count: 2},
 			{Type: AccountsLoseAccess, Library: LibraryTarget, Count: 1},
 			{Type: GroupsLoseAccess, Library: LibrarySource, Count: 1},
+			{Type: InvitationsLoseAccess, Library: LibraryTarget, Count: 1},
 			{Type: BooksBecomeVisible, Library: LibraryTarget, Format: "ebook", Reason: ReasonFormatOn, Count: 1},
 			{Type: BooksInBoth, Count: 1},
-			{Type: HomeRowsUpdated, Count: 1}, {Type: HomeRowsRemoved, Count: 1},
+			{Type: HomeRowsUpdated, Count: 2}, {Type: HomeRowsRemoved, Count: 1},
 			{Type: LibraryRowsMoved, Count: 1}, {Type: LibraryRowsRemoved, Count: 1},
 			{Type: CollectionsMoved, Count: 1}, {Type: CollectionsRemoved, Count: 1},
-			{Type: RulesWidened, Count: 2},
+			{Type: RulesWidened, Count: 2}, {Type: ProvidersMoved, Format: "ebook", Count: 1},
 		}
 		got := slices.DeleteFunc(slices.Clone(plan.Consequences), func(c Consequence) bool { return c.Type == PoliciesToReview })
 		slices.SortStableFunc(got, byType)
@@ -314,9 +341,12 @@ func TestCombineLibrariesDB(t *testing.T) {
 	if run, err := queue.ClaimNextAccepted(t.Context(), 1000, 1000); err != nil || run != nil && run.MediaFolderID == p.source {
 		t.Errorf("a worker claimed %+v, %v", run, err)
 	}
-	if err := catalog.CheckNotCombining(t.Context(), p.pool, p.source); !errors.Is(err, catalog.ErrLibraryCombining) {
-		t.Errorf("an edit of a library that is being combined: %v", err)
+	if _, err := p.pool.Exec(t.Context(), `DELETE FROM library_provider_chains WHERE media_folder_id = $1`, p.source); !catalog.IsLibraryCombining(err) {
+		t.Errorf("replacing the providers of a library that is being combined: %v", err)
 	}
+	// Every start of the server does this.
+	p.exec(`INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, capability_type, content_level, priority, enabled)
+		SELECT $1, id, 'new', 'metadata_provider.v1', 'audiobook', 1, true FROM plugin_installations ORDER BY id LIMIT 1`, p.target)
 	if unfinished, err := p.service.Unfinished(t.Context()); err != nil || !slices.Contains(unfinished, Unfinished{Target: p.target, Source: p.source, Interrupted: true}) {
 		t.Errorf("an administrator cannot see the combine that has no job: %+v, %v", unfinished, err)
 	}
@@ -344,12 +374,15 @@ func TestCombineLibrariesDB(t *testing.T) {
 
 	p.want("the access lists", fmt.Sprintf("%d {}\n%d {}\n%d {%d}\n%d group", onlySource, onlyTarget, seesBoth, p.target, member),
 		`SELECT string_agg(id || ' ' || COALESCE(library_ids::text, 'group'), E'\n' ORDER BY id) FROM users WHERE username LIKE $1`, p.tag+"%")
+	p.want("the expired invitation", "{}", `SELECT library_ids FROM invitations WHERE id = $1`, invitation)
+	p.want("the providers", "audiobook new, ebook old", `SELECT string_agg(content_level || ' ' || capability_id, ', ' ORDER BY content_level) FROM library_provider_chains WHERE media_folder_id = $1`, p.target)
 	p.want("the group", "{}", `SELECT library_ids FROM access_groups WHERE id = $1`, group)
 	p.want("sessions that must be checked again", 3, `SELECT count(*) FROM users WHERE username LIKE $1 AND access_policy_revision > 1`, p.tag+"%")
 
 	p.want("the rows", config(`-home home {"match": "all", "library_ids": [T]}
 -more T {"library_ids": [T]}
--own T {}`), `SELECT string_agg(replace(id, $1, '') || ' ' || COALESCE(library_id::text, 'home') || ' ' || config, E'\n' ORDER BY id) FROM page_sections WHERE title = $1`, p.tag)
+-own T {}
+-posters home {"collections": [{"library_collection_id": "-kept-t"}, {"library_collection_id": "-mine"}]}`), `SELECT string_agg(replace(id, $1, '') || ' ' || COALESCE(library_id::text, 'home') || ' ' || replace(config::text, $1, ''), E'\n' ORDER BY id) FROM page_sections WHERE title = $1`, p.tag)
 	p.want("the collections", config(`-kept-t kept {T}
 -mine shelf-2 {T}
 -theirs shelf {T}`), `SELECT string_agg(replace(id, $1, '') || ' ' || slug || ' ' || (SELECT array_agg(library_id)::text FROM library_collection_libraries WHERE collection_id = c.id), E'\n' ORDER BY id)
@@ -375,113 +408,282 @@ func byType(a, b Consequence) int {
 	return strings.Compare(a.Type+a.Library, b.Type+b.Library)
 }
 
-// What profiles chose moves in both user stores, and a profile that saw only
-// one of the libraries sees neither.
+// What profiles chose moves, and a profile that saw only one of the libraries
+// sees neither. A server that keeps this in files refuses.
 func TestCombineProfilesDB(t *testing.T) {
-	for name, open := range map[string]func(t *testing.T, p *pair) userstore.UserStoreProvider{
-		"postgres": func(_ *testing.T, p *pair) userstore.UserStoreProvider { return pgstore.NewPostgresProvider(p.pool) },
-		"files": func(t *testing.T, _ *pair) userstore.UserStoreProvider {
-			provider := userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()}))
-			t.Cleanup(func() { _ = provider.Close() })
-			return provider
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p := newPair(t)
-			p.use(open(t, p))
-			ctx := t.Context()
-			store, err := p.stores.ForUser(ctx, scan[int](p, `INSERT INTO users (username, email, password_hash, role) VALUES ($1::text, $1::text || '@example.com', '', 'user') RETURNING id`, p.tag))
-			if err != nil {
-				t.Fatal(err)
-			}
-			must := func(err error) {
-				t.Helper()
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			ids := map[string]string{}
-			for name, libraries := range map[string][]int{"all": nil, "both": {p.source, p.target}, "reader": {p.source}, "listener": {p.target}} {
-				ids[name] = uuid.NewString()
-				must(store.CreateProfile(ctx, userstore.Profile{ID: ids[name], Name: name, IsPrimary: name == "all", LibraryRestrictionsEnabled: libraries != nil, AllowedLibraryIDs: libraries}))
-			}
-			all := ids["all"]
-			config := func(v string) string {
-				return strings.NewReplacer("S", fmt.Sprint(p.source), "T", fmt.Sprint(p.target)).Replace(v)
-			}
-			set := func(key string, scope settingscontract.Scope, library int, value string) {
-				t.Helper()
-				_, err := store.UpsertSettingValue(ctx, userstore.SettingIdentity{Key: key, Scope: scope, ProfileID: all, LibraryID: library}, json.RawMessage(config(value)))
-				must(err)
-			}
-			set(settingHiddenLibraries, settingscontract.ScopeProfile, 0, `[S]`)
-			set(settingLibraryOrder, settingscontract.ScopeProfile, 0, `[S,T]`)
-			set(settingShortcuts, settingscontract.ScopeProfile, 0, `{"items":[{"type":"library","library_id":S,"label":"Reading"},{"type":"section","library_id":S,"section_id":"row","label":"Row"},{"type":"library","library_id":T,"label":"Mine"}]}`)
-			set("playback.audio_language", settingscontract.ScopeProfileLibrary, p.source, `"de"`)
-			set("playback.subtitle_language", settingscontract.ScopeProfileLibrary, p.source, `"de"`)
-			set("playback.subtitle_language", settingscontract.ScopeProfileLibrary, p.target, `"en"`)
-			must(store.UpsertLibraryPlaybackPreference(ctx, userstore.LibraryPlaybackPreference{ProfileID: all, LibraryID: p.source, AudioLanguage: "de", HasAudioLanguage: true}))
-			place := 3
-			must(store.SaveSectionOverrides(ctx, all, "library", fmt.Sprint(p.source), nil, []userstore.SectionOverride{{ID: "o1", ProfileID: all, Scope: "library", LibraryID: fmt.Sprint(p.source), SectionID: "row", Hidden: true, Position: &place}}))
-			must(store.SaveSectionOverrides(ctx, all, "home", "", nil, []userstore.SectionOverride{{ID: "o2", ProfileID: all, Scope: "home", IsUserAdded: true, UserSectionType: "custom_filter", UserConfig: config(`{"library_ids":[S]}`)}}))
-			made, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: all, Name: "Mine", CollectionType: "smart", QueryDefinition: config(`{"library_ids":[S]}`)})
-			must(err)
+	p := newPair(t)
+	ctx := t.Context()
+	store, err := p.stores.ForUser(ctx, scan[int](p, `INSERT INTO users (username, email, password_hash, role) VALUES ($1::text, $1::text || '@example.com', '', 'user') RETURNING id`, p.tag))
+	if err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids := map[string]string{}
+	for name, libraries := range map[string][]int{"all": nil, "both": {p.source, p.target}, "reader": {p.source}, "listener": {p.target}} {
+		ids[name] = uuid.NewString()
+		must(store.CreateProfile(ctx, userstore.Profile{ID: ids[name], Name: name, IsPrimary: name == "all", LibraryRestrictionsEnabled: libraries != nil, AllowedLibraryIDs: libraries}))
+	}
+	all := ids["all"]
+	config := func(v string) string {
+		return strings.NewReplacer("S", fmt.Sprint(p.source), "T", fmt.Sprint(p.target)).Replace(v)
+	}
+	set := func(key string, scope settingscontract.Scope, library int, value string) {
+		t.Helper()
+		_, err := store.UpsertSettingValue(ctx, userstore.SettingIdentity{Key: key, Scope: scope, ProfileID: all, LibraryID: library}, json.RawMessage(config(value)))
+		must(err)
+	}
+	set(settingHiddenLibraries, settingscontract.ScopeProfile, 0, `[S]`)
+	set(settingLibraryOrder, settingscontract.ScopeProfile, 0, `[S,T]`)
+	set(settingShortcuts, settingscontract.ScopeProfile, 0, `{"items":[{"type":"library","library_id":S,"label":"Reading"},{"type":"section","library_id":S,"section_id":"row","label":"Row"},{"type":"library","library_id":T,"label":"Mine"}]}`)
+	set("playback.audio_language", settingscontract.ScopeProfileLibrary, p.source, `"de"`)
+	set("playback.subtitle_language", settingscontract.ScopeProfileLibrary, p.source, `"de"`)
+	set("playback.subtitle_language", settingscontract.ScopeProfileLibrary, p.target, `"en"`)
+	must(store.UpsertLibraryPlaybackPreference(ctx, userstore.LibraryPlaybackPreference{ProfileID: all, LibraryID: p.source, AudioLanguage: "de", HasAudioLanguage: true}))
+	place := 3
+	must(store.SaveSectionOverrides(ctx, all, "library", fmt.Sprint(p.source), nil, []userstore.SectionOverride{{ID: "o1", ProfileID: all, Scope: "library", LibraryID: fmt.Sprint(p.source), SectionID: "row", Hidden: true, Position: &place}}))
+	must(store.SaveSectionOverrides(ctx, all, "home", "", nil, []userstore.SectionOverride{{ID: "o2", ProfileID: all, Scope: "home", IsUserAdded: true, UserSectionType: "custom_filter", UserConfig: config(`{"library_ids":[S]}`)}}))
+	made, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: all, Name: "Mine", CollectionType: "smart", QueryDefinition: config(`{"library_ids":[S]}`)})
+	must(err)
 
-			id := p.begin(func(plan *Plan) {
-				want := []Consequence{
-					{Type: ProfilesLoseAccess, Library: LibrarySource, Count: 1}, {Type: ProfilesLoseAccess, Library: LibraryTarget, Count: 1},
-					{Type: ProfilesHideLibrary, Count: 1}, {Type: ProfileSettingsMoved, Count: 3}, {Type: ProfileSettingsRemoved, Count: 1},
-					{Type: PersonalCollections, Count: 1}, {Type: RulesWidened, Count: 1},
-				}
-				if got := slices.DeleteFunc(slices.Clone(plan.Consequences), func(c Consequence) bool { return c.Type == PoliciesToReview }); !reflect.DeepEqual(got, want) {
-					t.Errorf("the preview says\n%+v\nwant\n%+v", got, want)
-				}
-			})
-			p.finish(id)
+	// As many profiles lose access when two of them change places, but others.
+	first, err := p.service.Preview(ctx, p.target, p.source)
+	must(err)
+	lists := func(one, both string) {
+		must(store.UpdateProfile(ctx, ids[one], userstore.UpdateProfileInput{AllowedLibraryIDs: &[]int{p.target}}))
+		must(store.UpdateProfile(ctx, ids[both], userstore.UpdateProfileInput{AllowedLibraryIDs: &[]int{p.source, p.target}}))
+	}
+	lists("both", "listener")
+	second, err := p.service.Preview(ctx, p.target, p.source)
+	must(err)
+	if first.Revision == second.Revision || !reflect.DeepEqual(first.Consequences, second.Consequences) {
+		t.Errorf("a preview for other profiles has the revision %s as well, or other counts: %+v", second.Revision, second.Consequences)
+	}
+	lists("listener", "both")
 
-			for name, want := range map[string][]int{"all": nil, "both": {p.target}, "reader": nil, "listener": nil} {
-				profile, err := store.GetProfile(ctx, ids[name])
-				must(err)
-				if len(profile.AllowedLibraryIDs)+len(want) > 0 && !slices.Equal(profile.AllowedLibraryIDs, want) || profile.LibraryRestrictionsEnabled != (name != "all") {
-					t.Errorf("profile %s may see %v (limited: %v), want %v", name, profile.AllowedLibraryIDs, profile.LibraryRestrictionsEnabled, want)
-				}
-			}
-			values, err := store.ListAllSettingValues(ctx)
-			must(err)
-			var got []string
-			for _, v := range values {
-				got = append(got, fmt.Sprint(v.Key, " ", v.LibraryID, " ", string(encode(decode(v.Value)))))
-			}
-			want := strings.Split(config(`nav.shortcuts 0 {"items":[{"label":"`+p.tag+` Listening","library_id":T,"type":"library"},{"label":"Row","library_id":T,"section_id":"row","type":"section"}]}
+	id := p.begin(func(plan *Plan) {
+		want := []Consequence{
+			{Type: ProfilesHideLibrary, Library: LibrarySource, Count: 1},
+			{Type: ProfilesLoseAccess, Library: LibrarySource, Count: 1}, {Type: ProfilesLoseAccess, Library: LibraryTarget, Count: 1},
+			{Type: PersonalCollections, Count: 1}, {Type: RulesWidened, Count: 1}, {Type: ProfileSettingsMoved, Count: 3}, {Type: ProfileSettingsRemoved, Count: 1},
+		}
+		if got := slices.DeleteFunc(slices.Clone(plan.Consequences), func(c Consequence) bool { return c.Type == PoliciesToReview }); !reflect.DeepEqual(got, want) {
+			t.Errorf("the preview says\n%+v\nwant\n%+v", got, want)
+		}
+	})
+	p.finish(id)
+
+	for name, want := range map[string][]int{"all": nil, "both": {p.target}, "reader": nil, "listener": nil} {
+		profile, err := store.GetProfile(ctx, ids[name])
+		must(err)
+		if len(profile.AllowedLibraryIDs)+len(want) > 0 && !slices.Equal(profile.AllowedLibraryIDs, want) || profile.LibraryRestrictionsEnabled != (name != "all") {
+			t.Errorf("profile %s may see %v (limited: %v), want %v", name, profile.AllowedLibraryIDs, profile.LibraryRestrictionsEnabled, want)
+		}
+	}
+	values, err := store.ListAllSettingValues(ctx)
+	must(err)
+	var got []string
+	for _, v := range values {
+		got = append(got, fmt.Sprint(v.Key, " ", v.LibraryID, " ", string(encode(decode(v.Value)))))
+	}
+	want := strings.Split(config(`nav.shortcuts 0 {"items":[{"label":"`+p.tag+` Listening","library_id":T,"type":"library"},{"label":"Row","library_id":T,"section_id":"row","type":"section"}]}
 playback.audio_language T "de"
 playback.subtitle_language T "en"
 ui.disabled_library_ids 0 [T]
 ui.library_order 0 [T]`), "\n")
-			if slices.Sort(got); !slices.Equal(got, want) {
-				t.Errorf("the settings are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-			}
-			playback, err := store.ListLibraryPlaybackPreferences(ctx, all)
-			must(err)
-			if len(playback) != 1 || playback[0].LibraryID != p.target || playback[0].AudioLanguage != "de" {
-				t.Errorf("the playback preferences are %+v", playback)
-			}
-			page, err := store.ListSectionOverrides(ctx, all, "library", fmt.Sprint(p.target))
-			must(err)
-			if len(page) != 1 || page[0].SectionID != "row" || !page[0].Hidden || page[0].Position != nil {
-				t.Errorf("the changes to the library page are %+v", page)
-			}
-			home, err := store.ListSectionOverrides(ctx, all, "home", "")
-			must(err)
-			if len(home) != 1 || home[0].UserConfig != config(`{"library_ids":[T]}`) {
-				t.Errorf("the changes to the home page are %+v", home)
-			}
-			collection, err := store.GetCollection(ctx, made.ID)
-			must(err)
-			if got := string(encode(decode([]byte(collection.QueryDefinition)))); got != config(`{"library_ids":[T]}`) {
-				t.Errorf("the rule of a personal collection is %s", got)
+	if slices.Sort(got); !slices.Equal(got, want) {
+		t.Errorf("the settings are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	playback, err := store.ListLibraryPlaybackPreferences(ctx, all)
+	must(err)
+	if len(playback) != 1 || playback[0].LibraryID != p.target || playback[0].AudioLanguage != "de" {
+		t.Errorf("the playback preferences are %+v", playback)
+	}
+	page, err := store.ListSectionOverrides(ctx, all, "library", fmt.Sprint(p.target))
+	must(err)
+	if len(page) != 1 || page[0].SectionID != "row" || !page[0].Hidden || page[0].Position != nil {
+		t.Errorf("the changes to the library page are %+v", page)
+	}
+	home, err := store.ListSectionOverrides(ctx, all, "home", "")
+	must(err)
+	if len(home) != 1 || home[0].UserConfig != config(`{"library_ids":[T]}`) {
+		t.Errorf("the changes to the home page are %+v", home)
+	}
+	collection, err := store.GetCollection(ctx, made.ID)
+	must(err)
+	if got := string(encode(decode([]byte(collection.QueryDefinition)))); got != config(`{"library_ids":[T]}`) {
+		t.Errorf("the rule of a personal collection is %s", got)
+	}
+
+	files := userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()}))
+	t.Cleanup(func() { _ = files.Close() })
+	if _, err := NewService(p.pool, files, bookworks.NewService(p.pool)).Preview(ctx, p.target, p.source); !reflect.DeepEqual(err, &Refusal{Reason: RefusedUserStore}) {
+		t.Errorf("a server with a file for each account: %v", err)
+	}
+}
+
+// Others change access, rows, settings and the libraries themselves all the time
+// while the job runs, stops and goes on. At no moment does anyone have exactly
+// one of the two libraries. In the end those who were left alone see what the
+// preview said, and the others what their last change says.
+func TestCombineBesideOtherWritersDB(t *testing.T) {
+	p := newPair(t)
+	ctx := t.Context()
+	for i := range 9 {
+		p.book(p.source, fmt.Sprintf("Ada Marsh/Tale %d/Tale %d.pdf", i, i))
+	}
+	p.scan(p.source)
+	other := p.library(t.TempDir(), "Other")
+	lists := [][]int{{}, {p.source}, {p.target}, {p.source, p.target}, {other}, {p.source, other}, {p.target, other}, {p.source, p.target, other}}
+	type account struct {
+		user    int
+		store   userstore.UserStore
+		profile string
+		// want are the lists of the account and the profile as last written.
+		account, limited []int
+	}
+	accounts := make([]*account, 2*len(lists))
+	for i := range accounts {
+		a := &account{user: p.user(fmt.Sprint(i), "{}"), profile: uuid.NewString(), account: lists[i%len(lists)], limited: lists[(i*3+1)%len(lists)]}
+		p.exec(`UPDATE users SET library_ids = $2 WHERE id = $1`, a.user, a.account)
+		var err error
+		if a.store, err = p.stores.ForUser(ctx, a.user); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(a.store.CreateProfile(ctx, userstore.Profile{ID: uuid.NewString(), Name: "First", IsPrimary: true}),
+			a.store.CreateProfile(ctx, userstore.Profile{ID: a.profile, Name: "Limited", LibraryRestrictionsEnabled: true, AllowedLibraryIDs: a.limited})); err != nil {
+			t.Fatal(err)
+		}
+		accounts[i] = a
+	}
+	id := p.begin(nil)
+	alone, busy := accounts[:len(lists)], accounts[len(lists):]
+
+	running, stop := context.WithCancel(ctx)
+	defer stop()
+	var writers sync.WaitGroup
+	write := func(what string, once func(n int) error) {
+		writers.Go(func() {
+			for n := 0; running.Err() == nil; n++ {
+				if err := once(n); err != nil && running.Err() == nil {
+					t.Errorf("%s: %v", what, err)
+					return
+				}
 			}
 		})
 	}
+	write("changing accounts", func(n int) error {
+		a := busy[n%len(busy)]
+		if err := p.pool.QueryRow(ctx, `UPDATE users SET library_ids = $2 WHERE id = $1 RETURNING library_ids`, a.user, lists[rand.IntN(len(lists))]).Scan(&a.account); err != nil {
+			return err
+		}
+		_, err := p.pool.Exec(ctx, `INSERT INTO invitations (email, token_hash, role, library_ids, expires_at, delivery, invited_by) VALUES ($1::text || '@example.com', $1::text, 'user', $2, now(), 'link', $3)`,
+			uuid.NewString(), lists[rand.IntN(len(lists))], a.user)
+		return err
+	})
+	write("changing profiles", func(n int) error {
+		a := busy[n%len(busy)]
+		list := slices.Clone(lists[rand.IntN(len(lists))])
+		err := a.store.UpdateProfile(ctx, a.profile, userstore.UpdateProfileInput{AllowedLibraryIDs: &list})
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
+			return nil // the source is gone
+		}
+		if err != nil {
+			return err
+		}
+		now, err := a.store.GetProfile(ctx, a.profile)
+		if err == nil {
+			a.limited = now.AllowedLibraryIDs
+		}
+		return err
+	})
+	write("adding rows and choices", func(n int) error {
+		a := busy[n%len(busy)]
+		if _, err := p.pool.Exec(ctx, `INSERT INTO page_sections (id, scope, position, section_type, title, featured, item_limit, config)
+			VALUES ($1::text || $2::int, 'home', 900, 'custom_filter', $1, false, 20, jsonb_build_object('library_ids', ARRAY[$3::int]))`, p.tag, n, p.source); err != nil {
+			return err
+		}
+		if _, err := a.store.UpsertSettingValue(ctx, userstore.SettingIdentity{Key: settingLibraryOrder, Scope: settingscontract.ScopeProfile, ProfileID: a.profile},
+			fmt.Appendf(nil, "[%d,%d]", p.source, other)); err != nil {
+			return err
+		}
+		return a.store.UpsertLibraryPlaybackPreference(ctx, userstore.LibraryPlaybackPreference{ProfileID: a.profile, LibraryID: p.source, AudioLanguage: "de", HasAudioLanguage: true})
+	})
+	write("editing a library", func(n int) error {
+		library := []int{p.source, p.target}[n%2]
+		_, err := p.pool.Exec(ctx, []string{
+			`UPDATE media_folders SET name = name || 'x' WHERE id = $1`,
+			`UPDATE media_folder_paths SET path = path || 'x' WHERE media_folder_id = $1`,
+		}[n/2%2], library)
+		var finished bool
+		if err == nil {
+			err = p.pool.QueryRow(ctx, `SELECT finished_at IS NOT NULL FROM library_combines WHERE id = $1`, id).Scan(&finished)
+			if err == nil && !finished {
+				return errors.New("it was accepted")
+			}
+			<-running.Done()
+			return err
+		}
+		if catalog.IsLibraryCombining(err) {
+			return nil
+		}
+		return err
+	})
+	write("looking for someone with one of the libraries", func(int) error {
+		var one int
+		err := p.pool.QueryRow(ctx, `
+			SELECT count(*) FROM library_combines c, LATERAL (
+				SELECT library_ids FROM users UNION ALL SELECT library_ids FROM invitations UNION ALL SELECT library_ids FROM access_groups
+				UNION ALL SELECT array_agg(library_id) FROM user_profile_allowed_libraries GROUP BY user_id, profile_id) list
+			WHERE c.id = $1 AND c.finished_at IS NULL
+			  AND (c.source_library_id = ANY(list.library_ids)) <> (c.target_library_id = ANY(list.library_ids))`, id).Scan(&one)
+		if err == nil && one > 0 {
+			return fmt.Errorf("%d lists have", one)
+		}
+		return err
+	})
+	stops := p.finish(id)
+	stop()
+	writers.Wait()
+	t.Logf("the job was stopped %d times", stops)
+	// The writers went on for a moment after the job ended. Another run finds that.
+	if _, err := p.service.Run(ctx, id, func(int, int, string) {}); err != nil {
+		t.Fatal(err)
+	}
+
+	resolver := access.NewResolver(auth.NewUserRepository(p.pool), p.stores, nil, access.NewGroupStore(p.pool))
+	both := func(list []int) bool { return slices.Contains(list, p.source) && slices.Contains(list, p.target) }
+	check := func(a *account, target bool) {
+		scope, err := resolver.Resolve(ctx, access.ResolveInput{UserID: a.user, ProfileID: a.profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []int
+		if target {
+			want = append(want, p.target)
+		}
+		if slices.Contains(a.account, other) && slices.Contains(a.limited, other) {
+			want = append(want, other)
+		}
+		if got := slices.Sorted(slices.Values(scope.AllowedLibraryIDs)); !scope.LibrariesRestricted || !slices.Equal(got, want) {
+			t.Errorf("an account with %v and a profile with %v sees %v, want %v", a.account, a.limited, got, want)
+		}
+	}
+	for _, a := range alone {
+		check(a, both(a.account) && both(a.limited))
+	}
+	for _, a := range busy {
+		// Their lists were read back, so they are already as the rule left them.
+		check(a, slices.Contains(a.account, p.target) && slices.Contains(a.limited, p.target))
+	}
+	p.want("rows that name the source", 0, `SELECT count(*) FROM page_sections WHERE title = $1 AND config->'library_ids' @> to_jsonb($2::int)`, p.tag, p.source)
+	p.want("choices that name the source", 0, `SELECT (SELECT count(*) FROM user_library_playback_preferences WHERE library_id = $1)
+		+ (SELECT count(*) FROM user_setting_values WHERE library_id = $1 OR key = 'ui.library_order' AND value @> to_jsonb($1::int))`, p.source)
+	p.want("books in the target", 9, `SELECT count(*) FROM media_item_libraries mil JOIN media_items mi USING (content_id) WHERE media_folder_id = $1 AND mi.type = 'ebook'`, p.target)
 }
 
 // Every column that can hold a library's ID has to say what happens to it.

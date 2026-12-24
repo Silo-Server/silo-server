@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -20,9 +21,15 @@ type mapping struct {
 	sections       map[string]string
 }
 
-// definitionKeysSQL matches the text of a stored definition that can name a
-// library.
-const definitionKeysSQL = `'"(library_ids|filter_library_ids|filter_library_id|library_id|generated_library_id)"'`
+// replaced returns the IDs that the combine replaces with others.
+func (m mapping) replaced() []string {
+	ids := []string{strconv.Itoa(m.source)}
+	ids = slices.AppendSeq(ids, maps.Keys(m.collections))
+	return slices.AppendSeq(ids, maps.Keys(m.sections))
+}
+
+// concerned returns those and the library that stays, whose own rules widen.
+func (m mapping) concerned() []string { return append(m.replaced(), strconv.Itoa(m.target)) }
 
 // decode returns nil for text that is no JSON. What nobody can read names no
 // library, and must not keep the rest from moving.
@@ -38,7 +45,7 @@ func decode(raw []byte) (v any) {
 func encode(v any) []byte {
 	raw, err := json.Marshal(v)
 	if err != nil {
-		panic(err) // v came out of decode
+		panic(err) // v is plain data
 	}
 	return raw
 }
@@ -98,10 +105,30 @@ func (m mapping) definition(raw string) (out string, changed, widened bool) {
 			doc[key] = m.library(id)
 		}
 	}
+	// A row of collections has a list of them.
 	replace(doc, "library_collection_id", m.collections)
+	if entries, ok := doc["collections"].([]any); ok {
+		doc["collections"] = m.collectionList(entries)
+	}
 	source, target := m.names(filter)
 	after := encode(doc)
 	return string(after), !bytes.Equal(before, after), source != target
+}
+
+// collectionList maps the collections of a row and names each one once.
+func (m mapping) collectionList(entries []any) []any {
+	seen := make(map[string]bool)
+	return slices.DeleteFunc(entries, func(entry any) bool {
+		collection, ok := entry.(map[string]any)
+		if !ok {
+			return false
+		}
+		replace(collection, "library_collection_id", m.collections)
+		id, _ := collection["library_collection_id"].(string)
+		again := id != "" && seen[id]
+		seen[id] = true
+		return again
+	})
 }
 
 // managementKey maps the libraries that the key of a managed collection names,

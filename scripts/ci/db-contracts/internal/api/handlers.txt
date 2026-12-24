@@ -1,5 +1,7 @@
 # Switching a format off and on leaves books with another edition's text, or undoes an admin's choice.
 ./internal/api/handlers TestBookFormatRoundTripKeepsBooksDB
+# An admin deletes or edits a library whose books are partly in another one.
+./internal/api/handlers TestCombiningLibraryRefusesChangesDB
 # A library that hides a book's format offers none of its files, though another library shows the book.
 ./internal/api/handlers TestFilesOfHiddenBooksDB
 # Saving providers while a book format is off keeps that format's chain.

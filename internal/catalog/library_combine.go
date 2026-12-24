@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Two books libraries can be combined into one (internal/librarycombine). This
@@ -16,18 +17,24 @@ import (
 // with another.
 var ErrLibraryCombining = errors.New("the library is being combined with another")
 
+// IsLibraryCombining reports that a write was refused for that reason, by
+// CheckNotCombining or by the database (refuse_change_of_combining_library).
+func IsLibraryCombining(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return errors.Is(err, ErrLibraryCombining) || ok && pgErr.Code == "SL409"
+}
+
 // CombiningSQL is true for a library that is being combined with another, or
 // was when the server stopped. Its files and books are then partly in one and
-// partly in the other, so nothing may scan, edit or delete either.
+// partly in the other, so nothing may scan or refresh either. The database
+// itself refuses edits.
 func CombiningSQL(libraryIDExpr string) string {
 	return `EXISTS (SELECT 1 FROM library_combines combining
 		WHERE combining.finished_at IS NULL
 		  AND ` + libraryIDExpr + ` IN (combining.source_library_id, combining.target_library_id))`
 }
 
-// CheckNotCombining returns ErrLibraryCombining for such a library. In a
-// transaction, the caller holds the library's row, which a combine locks when
-// it starts.
+// CheckNotCombining returns ErrLibraryCombining for such a library.
 func CheckNotCombining(ctx context.Context, q interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }, libraryID int) error {

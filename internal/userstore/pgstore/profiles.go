@@ -759,10 +759,10 @@ func deleteProfileSectionOverrides(ctx context.Context, tx pgx.Tx, userID int, p
 }
 
 // rewriteSectionOverrides passes each of the account's section-override
-// settings through rewrite under lockSectionOverrides, and writes back the
+// settings through rewrite under LockSectionOverrides, and writes back the
 // ones it reports changed. A value left with no entries is deleted.
 func rewriteSectionOverrides(ctx context.Context, tx pgx.Tx, userID int, rewrite func([]userstore.SectionOverride) ([]userstore.SectionOverride, bool)) error {
-	if err := lockSectionOverrides(ctx, tx, userID); err != nil {
+	if err := LockSectionOverrides(ctx, tx, userID); err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx,

@@ -40,8 +40,8 @@ type rowChanges struct {
 func (m mapping) planRows(ctx context.Context, q querier) (*rowChanges, error) {
 	rows, err := q.Query(ctx, `
 		SELECT id, scope, COALESCE(library_id, 0)::int, section_type, media_types, config::text FROM page_sections
-		WHERE library_id IN ($1::int, $2::int) OR config::text ~ `+definitionKeysSQL+`
-		ORDER BY position, id`, m.source, m.target)
+		WHERE library_id IN ($2::int, $3::int) OR `+mentionsSQL("config::text")+`
+		ORDER BY position, id`, m.concerned(), m.source, m.target)
 	if err != nil {
 		return nil, fmt.Errorf("reading page rows: %w", err)
 	}
@@ -112,11 +112,10 @@ func (m mapping) planCollections(ctx context.Context, q querier) (*collectionCha
 		SELECT c.id, c.collection_type, c.management_mode, c.management_key, c.query_definition::text, c.source_config::text,
 		       COALESCE((SELECT array_agg(l.library_id) FROM library_collection_libraries l WHERE l.collection_id = c.id), ARRAY[c.library_id])
 		FROM library_collections c
-		WHERE c.library_id IN ($1::int, $2::int)
-		   OR EXISTS (SELECT 1 FROM library_collection_libraries l WHERE l.collection_id = c.id AND l.library_id IN ($1::int, $2::int))
-		   OR c.management_key ~ ('library:' || $1::int || '(:|$)')
-		   OR c.query_definition::text ~ `+definitionKeysSQL+` OR c.source_config::text ~ `+definitionKeysSQL+`
-		ORDER BY c.id`, m.source, m.target)
+		WHERE c.library_id IN ($2::int, $3::int)
+		   OR EXISTS (SELECT 1 FROM library_collection_libraries l WHERE l.collection_id = c.id AND l.library_id IN ($2::int, $3::int))
+		   OR `+mentionsSQL("concat(c.management_key, c.query_definition, c.source_config)")+`
+		ORDER BY c.id`, m.concerned(), m.source, m.target)
 	if err != nil {
 		return nil, fmt.Errorf("reading collections: %w", err)
 	}

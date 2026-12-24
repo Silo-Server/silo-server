@@ -150,7 +150,10 @@ menus and other JSON are mapped in `definitions.go`.
 **The order** matters, because the job can stop anywhere and both libraries stay in
 use:
 
-1. Access lists are tightened before any book moves.
+1. `Begin` applies the stricter reading, in the transaction that creates the job. It
+   locks the access tables and both libraries, makes the plan again, and refuses when
+   its revision is not the one the administrator agreed to. The revision covers the
+   identity of everyone and everything the preview counts.
 2. The target gets the formats, the metadata providers of a new format, and the
    record of which books were announced.
 3. Books move in batches of up to 100 editions and 300 files. One transaction moves
@@ -158,19 +161,38 @@ use:
    edition is in exactly one library. A book with editions in both libraries is in
    both until then, and lists show it once.
 4. Files without a book, and what scans remember, move.
-5. What profiles chose moves, through the user store.
+5. What profiles chose moves.
 6. One transaction moves the folders, rows and collections and deletes the source. It
-   locks the source first and starts over when something was added to it.
+   locks the source first and starts over when something was added to it. Rules and
+   choices that were written meanwhile are mapped once more after it.
 
-Every step works on what is still in the source, so a run needs no other record of
-its progress. `library_combines` holds the plan, which step 2 needs, and whether
-step 1 is done, so that a later decision of an administrator is not undone.
+Every step works on what is still in the source, so a run needs no other record of its
+progress. `library_combines` holds the plan, which step 2 needs.
 
-**What waits.** `catalog.CombiningSQL` is true for both libraries until the row has
-`finished_at`. The scan queue does not claim their scans, a direct scan does not
-start, and edits, refreshes and deletes are refused. Waiting scans of the source
-move to the target. The job holds the refresh lock of both libraries, which also
-keeps a second server from running the same combine.
+**The database guards both libraries** while `library_combines` has their row without
+`finished_at`, so no code path can forget to:
+
+- Triggers on `users`, `access_groups`, `invitations` and
+  `user_profile_allowed_libraries` take both libraries out of a list that names exactly
+  one. Everyone therefore has both or neither from the start of the job to its end. The
+  rows of a profile are judged when their transaction commits.
+- Triggers on `media_folders`, `media_folder_paths` and `library_provider_chains` refuse
+  changes with the code `SL409`, which `catalog.IsLibraryCombining` recognizes and the
+  API answers with `409`. The job names its row in `silo.combining` and is let through.
+  What scans note about a library and its place in the order may change. New providers
+  may be added to a chain, because every start of the server does that.
+
+A later migration that changes one of the guarded columns must expect a combine that was
+interrupted.
+
+**What waits.** `catalog.CombiningSQL` is true for both libraries for as long. The scan
+queue does not claim their scans, a direct scan does not start, and refreshes are
+refused. Waiting scans of the source move to the target. The job holds the refresh lock
+of both libraries, which also keeps a second server from running the same combine.
+
+**Not with the SQLite user store.** What profiles may see and what they chose is in a
+file for each account there, so it cannot change in one transaction with the rest.
+Combining refuses, as backups do.
 
 **Folders move last.** Until then a moved book's file is outside the folders of its
 library. `LibraryRootsForContent` therefore adds the source's folders for a target

@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"math"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,7 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 const (
@@ -28,6 +30,8 @@ const (
 	// how long others wait for the batch.
 	lockWait = 250 * time.Millisecond
 	attempts = 40
+	// beginWait is that for Begin, while others wait for it to lock the lists.
+	beginWait = 500 * time.Millisecond
 	// syncEvery is how many batches of books share a sync of the search index.
 	syncEvery = 5
 )
@@ -37,22 +41,14 @@ type combine struct {
 	id             int64
 	target, source int
 	plan           Plan
-	accessDone     bool
 	finished       bool
 }
 
-func planOf(c *combine) *Plan {
-	if c == nil {
-		return nil
-	}
-	return &c.plan
-}
-
-const combineColumns = `id, target_library_id, source_library_id, plan, revision, access_done, finished_at IS NOT NULL`
+const combineColumns = `id, target_library_id, source_library_id, plan, revision, finished_at IS NOT NULL`
 
 func scanCombine(row pgx.Row) (*combine, error) {
 	var c combine
-	if err := row.Scan(&c.id, &c.target, &c.source, &c.plan, &c.plan.Revision, &c.accessDone, &c.finished); err != nil {
+	if err := row.Scan(&c.id, &c.target, &c.source, &c.plan, &c.plan.Revision, &c.finished); err != nil {
 		return nil, err
 	}
 	c.plan.Interrupted = !c.finished
@@ -65,7 +61,7 @@ const activeJobSQL = `EXISTS (SELECT 1 FROM admin_jobs j WHERE j.job_type = '` +
 
 // interrupted returns the combine of the two libraries that began and has no
 // job any more, or nil. It returns a *Refusal while a job works on it.
-func (s *Service) interrupted(ctx context.Context, q querier, target, source int) (*combine, error) {
+func interrupted(ctx context.Context, q querier, target, source int) (*combine, error) {
 	c, err := scanCombine(q.QueryRow(ctx, `SELECT `+combineColumns+` FROM library_combines c
 		WHERE finished_at IS NULL AND target_library_id = $1 AND source_library_id = $2 FOR UPDATE`, target, source))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -103,34 +99,63 @@ func (s *Service) Unfinished(ctx context.Context) ([]Unfinished, error) {
 	return unfinished, nil
 }
 
-// Begin records, in the transaction that creates its job, that the two
-// libraries are being combined as in the plan of that revision. From then on
-// nothing else scans, edits or deletes them. It returns the ID for Run. For a
-// combine that stopped, that is the one it had.
+// Begin starts a combine, in the transaction that creates its job. It keeps
+// every other writer of access lists and of the two libraries out, makes the
+// plan again, and refuses when that is not the one the administrator agreed to.
+// Then it applies the stricter reading: who may see only one of the libraries
+// sees neither. From its commit on, everyone has both or none, and the database
+// keeps it so (keep_combining_libraries_together).
+//
+// It returns the ID for Run. For a combine that stopped, that is the one it had.
 func (s *Service) Begin(ctx context.Context, tx pgx.Tx, plan *Plan, userID int) (int64, error) {
 	target, source := plan.Target.ID, plan.Source.ID
+	if err := limitWaits(ctx, tx, beginWait, 0); err != nil {
+		return 0, err
+	}
 	if err := scanqueue.HoldClaimsTx(ctx, tx); err != nil {
 		return 0, err
+	}
+	// The tables first: a writer of a list holds its table when it asks for the
+	// row of a library.
+	if _, err := tx.Exec(ctx, `LOCK TABLE users, access_groups, invitations, user_profile_allowed_libraries IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		return 0, fmt.Errorf("locking access lists: %w", err)
 	}
 	for _, id := range []int{min(target, source), max(target, source)} {
 		if _, err := catalog.LockFolderForUpdateTx(ctx, tx, id, nil); err != nil {
 			return 0, err
 		}
 	}
-	if begun, err := s.interrupted(ctx, tx, target, source); err != nil || begun != nil {
-		if err == nil {
-			return begun.id, nil
-		}
+	begun, err := interrupted(ctx, tx, target, source)
+	if begun != nil {
+		return begun.id, nil
+	}
+	if err != nil {
 		return 0, err
 	}
-	if err := checkIdle(ctx, tx, target, source); err != nil {
+	now, err := makePlan(ctx, tx, target, source)
+	if err != nil {
 		return 0, err
+	}
+	if now.Revision != plan.Revision {
+		return 0, &Refusal{Reason: RefusedOutdated}
 	}
 	var id int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO library_combines (target_library_id, source_library_id, revision, plan, created_by)
-		VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5)) RETURNING id`, target, source, plan.Revision, plan, userID).Scan(&id); err != nil {
+		VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5)) RETURNING id`, target, source, now.Revision, now, userID).Scan(&id); err != nil {
 		return 0, fmt.Errorf("recording the combine: %w", err)
+	}
+	// The row makes the triggers rewrite the lists that are written here.
+	if _, err := tx.Exec(ctx, `
+		WITH groups AS (UPDATE access_groups SET library_ids = library_ids, updated_at = now() WHERE `+oneOfSQL("library_ids")+` RETURNING id),
+		invited AS (UPDATE invitations SET library_ids = library_ids, updated_at = now() WHERE `+oneOfSQL("library_ids")+`),
+		limited AS (DELETE FROM `+limitedToOneSQL+` RETURNING a.user_id),
+		hidden AS (UPDATE user_setting_values SET value = value || to_jsonb(CASE WHEN value @> to_jsonb($1::int) THEN $2::int ELSE $1::int END),
+			revision = revision + 1, updated_at = now() WHERE `+hidesOneSQL+`)
+		UPDATE users SET library_ids = library_ids, access_policy_revision = access_policy_revision + 1, updated_at = now()
+		WHERE `+oneOfSQL("library_ids")+` OR library_ids IS NULL AND access_group_id IN (SELECT id FROM groups) OR id IN (SELECT user_id FROM limited)`,
+		source, target); err != nil {
+		return 0, fmt.Errorf("updating access lists: %w", err)
 	}
 	return id, nil
 }
@@ -165,34 +190,44 @@ func (s *Service) Run(ctx context.Context, id int64, report Progress) (*Result, 
 		return nil, fmt.Errorf("reading combine %d: %w", id, err)
 	}
 	r := &run{Service: s, combine: c, report: report, search: bookworks.SearchPacer{Books: s.books, Index: s.Search},
-		m:      mapping{source: c.source, target: c.target, targetName: c.plan.Target.Name},
+		m: mapping{source: c.source, target: c.target, targetName: c.plan.Target.Name,
+			collections: make(map[string]string), sections: make(map[string]string)},
 		result: Result{Target: c.target, Source: c.source}}
-	if c.finished {
-		return &r.result, nil
-	}
-	for _, step := range []func(context.Context) error{r.restrictAccess, r.showFormats, r.moveAnnounced, r.moveBooks, r.moveTheRest, r.settleProfiles, r.finish} {
-		if err := step(ctx); err != nil {
-			return nil, err
+	if !c.finished {
+		for _, step := range []func(context.Context) error{r.showFormats, r.moveAnnounced, r.moveBooks, r.moveTheRest, r.moveChoices, r.finish} {
+			if err := step(ctx); err != nil {
+				return nil, err
+			}
 		}
+		catalog.NoteFoldersChanged()
 	}
-	catalog.NoteFoldersChanged()
-	// A book whose format is shown again may take its text from another edition.
-	if err := s.books.RefreshPending(ctx); err != nil {
-		slog.WarnContext(ctx, "refreshing books after combining libraries failed", "component", "librarycombine", "library_id", c.target, "error", err)
-	}
-	if err := r.search.Finish(ctx); err != nil {
-		slog.WarnContext(ctx, "updating the search index after combining libraries failed", "component", "librarycombine", "library_id", c.target, "error", err)
+	// The libraries are one now. What follows only tidies up, so it does not fail
+	// the job.
+	for _, step := range []struct {
+		what string
+		do   func(context.Context) error
+	}{
+		// Rules and choices need no library to exist, so some can have been written
+		// for the source while finish ran.
+		{"renaming the library in late changes", func(ctx context.Context) error { return r.tx(ctx, r.renameInDefinitions) }},
+		// A book whose format is shown again may take its text from another edition.
+		{"refreshing books", s.books.RefreshPending},
+		{"updating the search index", r.search.Finish},
+	} {
+		if err := step.do(ctx); err != nil {
+			slog.WarnContext(ctx, "a step after combining libraries failed", "component", "librarycombine", "step", step.what, "library_id", c.target, "error", err)
+		}
 	}
 	return &r.result, nil
 }
 
-// retrying runs fn, and starts over while another writer holds one of its rows.
-func retrying(ctx context.Context, fn func() error) error {
+// Retrying runs fn, a whole transaction, and starts over while another writer
+// holds what it needs.
+func Retrying(ctx context.Context, fn func() error) error {
 	for attempt := 1; ; attempt++ {
 		err := fn()
 		pgErr, _ := errors.AsType[*pgconn.PgError](err)
-		if err == nil || attempt == attempts || !errors.Is(err, errChosenMeanwhile) &&
-			(pgErr == nil || !slices.Contains([]string{"55P03", "40P01", "40001"}, pgErr.Code)) {
+		if err == nil || attempt == attempts || pgErr == nil || !slices.Contains([]string{"55P03", "40P01", "40001"}, pgErr.Code) {
 			return err
 		}
 		select {
@@ -203,58 +238,33 @@ func retrying(ctx context.Context, fn func() error) error {
 	}
 }
 
-// tx runs fn in a transaction that waits only briefly for other writers.
-func (r *run) tx(ctx context.Context, fn func(pgx.Tx) error) error {
-	return retrying(ctx, func() error {
-		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, fmt.Sprintf(`SET LOCAL lock_timeout = %d`, lockWait.Milliseconds())); err != nil {
-				return fmt.Errorf("limiting lock waits: %w", err)
-			}
-			return fn(tx)
-		})
-	})
-}
-
-// restrictAccess applies the stricter reading before any book moves: who may see
-// only one of the libraries sees neither. It runs once, so that what an
-// administrator decides from then on stays.
-func (r *run) restrictAccess(ctx context.Context) error {
-	if r.accessDone {
-		return nil
-	}
-	r.report(0, 0, "Updating who can see the libraries")
-	const without = `library_ids = array_remove(array_remove(library_ids, $1::int), $2::int), updated_at = now()`
-	if err := r.tx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `
-			WITH groups AS (UPDATE access_groups SET `+without+` WHERE `+oneOfSQL("library_ids")+` RETURNING id),
-			invited AS (UPDATE invitations SET `+without+` WHERE `+oneOfSQL("library_ids")+` AND `+openInvitationSQL+`)
-			UPDATE users SET `+without+`, access_policy_revision = access_policy_revision + 1
-			WHERE `+oneOfSQL("library_ids")+` OR library_ids IS NULL AND access_group_id IN (SELECT id FROM groups)`, r.source, r.target); err != nil {
-			return fmt.Errorf("updating access lists: %w", err)
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	if err := r.eachUser(ctx, r.m, func(ctx context.Context, _ int, store userstore.UserStore) error {
-		return retrying(ctx, func() error {
-			_, err := r.m.restrict(ctx, store, true)
-			return err
-		})
-	}); err != nil {
-		return err
-	}
-	if _, err := r.pool.Exec(ctx, `UPDATE library_combines SET access_done = true WHERE id = $1`, r.id); err != nil {
-		return fmt.Errorf("recording the access step: %w", err)
+// limitWaits bounds how long the transaction waits for other writers, and names
+// the combine that may change its two libraries.
+func limitWaits(ctx context.Context, tx pgx.Tx, wait time.Duration, combineID int64) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true), set_config('silo.combining', $2, true)`,
+		strconv.FormatInt(wait.Milliseconds(), 10), strconv.FormatInt(combineID, 10)); err != nil {
+		return fmt.Errorf("limiting lock waits: %w", err)
 	}
 	return nil
+}
+
+// tx runs fn in a transaction that waits only briefly for other writers.
+func (r *run) tx(ctx context.Context, fn func(context.Context, pgx.Tx) error) error {
+	return Retrying(ctx, func() error {
+		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			if err := limitWaits(ctx, tx, lockWait, r.id); err != nil {
+				return err
+			}
+			return fn(ctx, tx)
+		})
+	})
 }
 
 // showFormats gives the target the formats of both, with the metadata providers
 // of the source for those that it did not show, and shows the books of these
 // formats that the target already holds.
 func (r *run) showFormats(ctx context.Context) error {
-	if err := r.tx(ctx, func(tx pgx.Tx) error {
+	if err := r.tx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		if _, err := catalog.LockFolderForUpdateTx(ctx, tx, r.target, nil); err != nil {
 			return err
 		}
@@ -269,11 +279,13 @@ func (r *run) showFormats(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM library_provider_chains WHERE media_folder_id = $1 AND content_level = ANY($2)`, r.target, added); err != nil {
 			return fmt.Errorf("replacing metadata providers: %w", err)
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, capability_type, content_level, priority, enabled)
-			SELECT $1, plugin_installation_id, capability_id, capability_type, content_level, priority, enabled
-			FROM library_provider_chains WHERE media_folder_id = $2 AND content_level = ANY($3)`, r.target, r.source, added); err != nil {
-			return fmt.Errorf("taking over metadata providers: %w", err)
+		for _, format := range added {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, capability_type, content_level, priority, enabled)
+				SELECT $1, c.plugin_installation_id, c.capability_id, c.capability_type, $3, c.priority, c.enabled FROM `+effectiveChainSQL("$2", "$3::text"),
+				r.target, r.source, format); err != nil {
+				return fmt.Errorf("taking over metadata providers: %w", err)
+			}
 		}
 		return nil
 	}); err != nil {
@@ -281,8 +293,8 @@ func (r *run) showFormats(ctx context.Context) error {
 	}
 	for {
 		var ids []string
-		if err := r.tx(ctx, func(tx pgx.Tx) (err error) {
-			ids, err = collect(ctx, tx, `
+		if err := r.tx(ctx, func(ctx context.Context, tx pgx.Tx) (err error) {
+			ids, err = collect[string](ctx, tx, `
 				SELECT h.content_id FROM book_format_hidden_items h JOIN media_items mi ON mi.content_id = h.content_id
 				WHERE h.media_folder_id = $1 AND mi.type = ANY($2) LIMIT $3`, r.target, r.plan.BookFormats, r.batch)
 			if err != nil || len(ids) == 0 {
@@ -302,12 +314,12 @@ func (r *run) showFormats(ctx context.Context) error {
 	}
 }
 
-func collect(ctx context.Context, q querier, query string, args ...any) ([]string, error) {
+func collect[T any](ctx context.Context, q querier, query string, args ...any) ([]T, error) {
 	rows, err := q.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("reading what to move: %w", err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[T])
 	if err != nil {
 		return nil, fmt.Errorf("reading what to move: %w", err)
 	}
@@ -372,7 +384,7 @@ func (r *run) moveAnnounced(ctx context.Context) error {
 func (r *run) moveTable(ctx context.Context, ref reference) error {
 	for {
 		var n int64
-		if err := r.tx(ctx, func(tx pgx.Tx) (err error) {
+		if err := r.tx(ctx, func(ctx context.Context, tx pgx.Tx) (err error) {
 			n, err = ref.moveRows(ctx, tx, r.source, r.target, rowBatch, nil)
 			return err
 		}); err != nil || n < rowBatch {
@@ -410,7 +422,7 @@ func (r *run) moveBooks(ctx context.Context) error {
 			continue
 		}
 		r.report(i+1-len(batch), r.total, "Moving books")
-		if err := r.tx(ctx, func(tx pgx.Tx) error { return r.moveBatch(ctx, tx, batch) }); err != nil {
+		if err := r.tx(ctx, func(ctx context.Context, tx pgx.Tx) error { return r.moveBatch(ctx, tx, batch) }); err != nil {
 			return err
 		}
 		r.result.Moved += len(batch)
@@ -499,7 +511,7 @@ func (r *run) moveFiles(ctx context.Context, tx pgx.Tx, books []string) (int, er
 func (r *run) moveTheRest(ctx context.Context) error {
 	r.report(r.total, r.total, "Moving what scans remember")
 	for n := rowBatch; n == rowBatch; {
-		if err := r.tx(ctx, func(tx pgx.Tx) (err error) {
+		if err := r.tx(ctx, func(ctx context.Context, tx pgx.Tx) (err error) {
 			n, err = r.moveFiles(ctx, tx, nil)
 			return err
 		}); err != nil {
@@ -539,22 +551,40 @@ func (r *run) moveTheRest(ctx context.Context) error {
 	return nil
 }
 
-func (r *run) settleProfiles(ctx context.Context) error {
+// moveChoices moves what profiles chose, most of it before finish holds more.
+func (r *run) moveChoices(ctx context.Context) error {
 	r.report(r.total, r.total, "Updating profile settings")
 	collections, err := r.m.planCollections(ctx, r.pool)
 	if err != nil {
 		return err
 	}
-	r.m.collections = collections.twins
+	maps.Copy(r.m.collections, collections.twins)
 	rows, err := r.m.planRows(ctx, r.pool)
 	if err != nil {
 		return err
 	}
-	r.m.sections = rows.twins
-	return r.eachUser(ctx, r.m, func(ctx context.Context, _ int, store userstore.UserStore) error {
-		return retrying(ctx, func() error {
-			_, err := r.m.settle(ctx, store, true)
+	maps.Copy(r.m.sections, rows.twins)
+	return r.tx(ctx, r.choices)
+}
+
+func (r *run) choices(ctx context.Context, tx pgx.Tx) error {
+	for _, ref := range references {
+		if ref.table != "user_library_playback_preferences" && ref.table != "user_setting_values" {
+			continue
+		}
+		if _, err := ref.moveRows(ctx, tx, r.source, r.target, math.MaxInt32, nil); err != nil {
 			return err
-		})
-	})
+		}
+		if err := ref.dropRows(ctx, tx, r.source); err != nil {
+			return err
+		}
+	}
+	if err := r.m.moveSettings(ctx, tx); err != nil {
+		return err
+	}
+	if err := r.m.movePageChanges(ctx, tx); err != nil {
+		return err
+	}
+	_, _, err := r.m.personalCollections(ctx, tx, true)
+	return err
 }

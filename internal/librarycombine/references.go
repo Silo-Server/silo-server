@@ -70,6 +70,9 @@ var references = []reference{
 	{"watch_together_rooms", "selected_library_id", moved, nil},
 	{"user_personal_collections", "abs_library_id", moved, nil},
 
+	{"user_library_playback_preferences", "library_id", moved, []string{"user_id", "profile_id"}},
+	{"user_setting_values", "library_id", moved, []string{"user_id", "profile_id", "key"}},
+
 	{"media_folder_paths", "media_folder_id", special, nil},
 	{"scan_runs", "media_folder_id", special, nil}, // files name the run that found them
 	{"library_provider_chains", "media_folder_id", special, nil},
@@ -84,8 +87,6 @@ var references = []reference{
 	{"users", "library_ids", special, nil},
 	{"invitations", "library_ids", special, nil},
 	{"user_profile_allowed_libraries", "library_id", special, nil},
-	{"user_library_playback_preferences", "library_id", special, nil},
-	{"user_setting_values", "library_id", special, nil},
 
 	{"audiobook_item_file_stats", "media_folder_id", derived, nil},
 
@@ -131,4 +132,12 @@ func (r reference) moveRows(ctx context.Context, q querier, source, target, limi
 		return 0, fmt.Errorf("moving the rows of %s: %w", r.table, err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+// dropRows deletes the rows that are left because the target had its own.
+func (r reference) dropRows(ctx context.Context, q querier, source int) error {
+	if _, err := q.Exec(ctx, `DELETE FROM `+r.table+` WHERE `+r.column+` = $1`, source); err != nil {
+		return fmt.Errorf("removing the rows of %s: %w", r.table, err)
+	}
+	return nil
 }

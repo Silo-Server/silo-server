@@ -37973,7 +37973,7 @@ export interface components {
        */
       format?: string;
       /**
-       * @description The one of the two libraries that it concerns. For a loss of access, the one they can see now
+       * @description The one of the two libraries that it concerns. For a loss of access, the one they can see now, and for profiles_hide_library the one they hid
        * @example source
        * @enum {string}
        */

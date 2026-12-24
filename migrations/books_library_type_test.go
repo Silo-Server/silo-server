@@ -36,6 +36,9 @@ func TestBooksLibraryTypeConversionPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Another package may be combining two libraries, which guards them.
+	exec(`LOCK TABLE media_folders IN SHARE ROW EXCLUSIVE MODE`)
+	exec(`UPDATE library_combines SET finished_at = now() WHERE finished_at IS NULL`)
 	exec(down)
 
 	spellings := []string{
