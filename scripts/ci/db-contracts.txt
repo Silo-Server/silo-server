@@ -1190,7 +1190,6 @@
 # move, and reports a renumber that failed. A reordered series whose provider
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
-./internal/metadata TestRefreshMovesDatedFilesOffASwitchedOffProviderDB
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
 ./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB

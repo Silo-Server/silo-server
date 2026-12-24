@@ -410,10 +410,11 @@ type sidecarProvider struct{ *languageTextProvider }
 func (sidecarProvider) IdentityHints(context.Context, SearchQuery) map[string]string { return nil }
 
 // A library that switched from TVDB to a plugin keeps by-date files on TVDB's
-// episodes. A refresh moves each to the plugin's episode for its date with its
-// watch progress, although the file's NFO is read at the numbers it is linked
-// at. It leaves files it can't place for certain, files named by
-// number, and every file while a library of the series still asks TVDB.
+// episodes. A refresh moves each to the plugin's episode with its date and
+// title, with its watch progress, although the file's NFO is read at the
+// numbers it is linked at. Nothing moves a file back, so it leaves any file it
+// can't place for certain, and every file unless TVDB is switched off: an
+// uninstalled TVDB has no entry in the chain.
 func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
@@ -427,12 +428,11 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
 		t.Fatal(err)
 	}
-	setTVDB := func(enabled bool) {
+	setChain := func(tvdb ...ChainEntry) {
 		t.Helper()
-		if err := NewChainRepository(pool).SetChain(ctx, folder, []ChainEntry{
+		if err := NewChainRepository(pool).SetChain(ctx, folder, append([]ChainEntry{
 			{PluginInstallationID: installation, CapabilityID: "videos", ContentLevel: "episode", Priority: 1, Enabled: true},
-			{PluginInstallationID: installation, CapabilityID: "tvdb", ContentLevel: "episode", Priority: 2, Enabled: enabled},
-		}); err != nil {
+		}, tvdb...)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -470,12 +470,21 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = $1`, series)
 	})
-	const clear, twoThatDay, byNumber, unknownDay = "2020-01-02 - First upload.mkv", "2020-01-03 - Something else.mkv",
-		"Channel - S2020E03.mkv", "2020-01-09 - Deleted upload.mkv"
+	const clear = "2020-01-02 - First upload.mkv"
 	first := stored(1, "2020-01-02", clear)
-	stored(2, "2020-01-03", twoThatDay)
-	stored(3, "2020-01-04", byNumber)
-	stored(4, "2020-01-09", unknownDay)
+	stored(2, "2020-01-02", "2020-01-02 - Not on the plugin.mkv")
+	stored(3, "2020-01-03", "Channel - S2020E03.mkv")
+	stored(4, "2020-01-04", "2020-01-04 - Listed a day later.mkv")
+	// Two episodes that pick one would merge.
+	stored(5, "2020-01-06", "2020-01-06 - Twice.mkv")
+	stored(6, "2020-01-06", "2020-01-06 - Twice [copy].mkv")
+	// The missing file's plays belong to the old episode too.
+	unmounted := stored(7, "2020-01-07", "2020-01-07 - Half there.mkv")
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number, missing_since)
+		VALUES ($1, $2, 1, $3, $4, 2020, 7, now())`, folder, fmt.Sprintf("/tv/Channel-%d/Channel - S2020E07.mkv", nonce), series, unmounted); err != nil {
+		t.Fatal(err)
+	}
 	userID := insertRenumberTestProgress(t, pool, "channel", nonce, first, 300, 1440)
 
 	videos := &languageTextProvider{slug: "videos", types: []string{"series"},
@@ -483,9 +492,11 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
 		episodes: map[string][]EpisodeResult{"en": {
 			{SeasonNumber: 1, EpisodeNumber: 1, Title: "First upload", AirDate: "2020-01-02"},
-			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Morning", AirDate: "2020-01-03"},
-			{SeasonNumber: 1, EpisodeNumber: 3, Title: "Evening", AirDate: "2020-01-03"},
-			{SeasonNumber: 1, EpisodeNumber: 4, Title: "Third upload", AirDate: "2020-01-04"},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Third upload", AirDate: "2020-01-03"},
+			{SeasonNumber: 1, EpisodeNumber: 3, Title: "Another upload", AirDate: "2020-01-04"},
+			{SeasonNumber: 1, EpisodeNumber: 4, Title: "Listed a day later", AirDate: "2020-01-05"},
+			{SeasonNumber: 1, EpisodeNumber: 5, Title: "Twice", AirDate: "2020-01-06"},
+			{SeasonNumber: 1, EpisodeNumber: 6, Title: "Half there", AirDate: "2020-01-07"},
 		}},
 	}
 	nfo := sidecarProvider{&languageTextProvider{slug: "nfo", types: []string{"series"},
@@ -505,11 +516,16 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 		}
 	}
 
-	setTVDB(true)
+	tvdb := ChainEntry{PluginInstallationID: installation, CapabilityID: "tvdb", ContentLevel: "episode", Priority: 2, Enabled: true}
+	setChain(tvdb)
 	refreshSeriesWith(t, f, series, nfo, videos)
 	check("TVDB on", files)
+	setChain()
+	refreshSeriesWith(t, f, series, nfo, videos)
+	check("TVDB uninstalled", files)
 
-	setTVDB(false)
+	tvdb.Enabled = false
+	setChain(tvdb)
 	refreshSeriesWith(t, f, series, nfo, videos)
 	upload, err := f.episodes.GetBySeriesAndNumber(ctx, series, 1, 1)
 	if err != nil {

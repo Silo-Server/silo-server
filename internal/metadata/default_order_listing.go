@@ -499,27 +499,29 @@ func markDefaultListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, 
 	return tag.RowsAffected(), nil
 }
 
-// disabledEpisodeProviders returns which of TVDB and TMDB no enabled library
-// of the series asks for episodes. It reads the saved chains, so a provider
-// that is down or failed to load is not off. A library with nothing switched
-// on for episodes counts as asking both.
+// disabledEpisodeProviders returns which of TVDB and TMDB every library of
+// the series has switched off for episodes. It reads the saved chains and
+// needs an entry that is off in each: a provider that is down, disabled as a
+// plugin, or uninstalled (which deletes its entries) is not switched off. A
+// library with nothing switched on for episodes counts as asking both.
 func disabledEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) (map[string]bool, error) {
 	rows, err := tx.Query(ctx, `
 		WITH folders AS (
-			SELECT f.id FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
-			WHERE mil.content_id = $1 AND f.enabled
+			SELECT media_folder_id AS id FROM media_item_libraries WHERE content_id = $1
 		), entries AS (
-			SELECT c.media_folder_id, c.capability_id
+			SELECT c.media_folder_id, c.capability_id, c.enabled
 			FROM library_provider_chains c JOIN folders f ON f.id = c.media_folder_id
-			WHERE c.enabled AND c.capability_type = 'metadata_provider.v1'
+			WHERE c.capability_type = 'metadata_provider.v1'
 			  AND c.content_level = CASE WHEN EXISTS (
 				SELECT 1 FROM library_provider_chains l WHERE l.media_folder_id = f.id AND l.content_level = 'episode'
 			  ) THEN 'episode' ELSE '' END
 		)
 		SELECT p.slug FROM unnest($2::text[]) AS p(slug)
 		WHERE EXISTS (SELECT 1 FROM folders)
-		  AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.capability_id = p.slug)
-		  AND NOT EXISTS (SELECT 1 FROM folders f WHERE NOT EXISTS (SELECT 1 FROM entries e WHERE e.media_folder_id = f.id))`,
+		  AND NOT EXISTS (
+			SELECT 1 FROM folders f WHERE NOT COALESCE((
+				SELECT bool_or(e.enabled) AND NOT bool_or(e.enabled AND e.capability_id = p.slug) AND bool_or(e.capability_id = p.slug)
+				FROM entries e WHERE e.media_folder_id = f.id), false))`,
 		seriesID, []string{contentid.ProviderTVDB, contentid.ProviderTMDB})
 	if err != nil {
 		return nil, fmt.Errorf("reading switched-off episode providers of %s: %w", seriesID, err)
@@ -535,52 +537,80 @@ func disabledEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) (
 	return off, nil
 }
 
+// datedTitle is an air date and a comparable episode title.
+type datedTitle struct{ date, title string }
+
+// datedTitleOf returns the zero datedTitle when the date is missing or the
+// title says nothing ("Episode 5", "TBA").
+func datedTitleOf(date, title string) datedTitle {
+	title = cleanEpisodeMatchTitle(title)
+	if date == "" || !airDateTitleIsEvidence(title) {
+		return datedTitle{}
+	}
+	return datedTitle{date, normalizeTitleForScoring(title)}
+}
+
 // moveFilesOffDisabledProviders moves by-date files from episodes only a
-// switched-off provider numbered to the episode the series' numbering provider
-// has for the file's date (own, every episode it lists), inside tx, with the
-// episode's user state.
-// The link pass reads only unlinked files, so nothing else would move them. An
-// episode moves whole or not at all: every file on it must be named by date
-// and pick the same listed episode by the link pass's own rules. The row it
-// leaves stays stored, unlisted. It returns how many episodes moved.
+// switched-off provider numbered to the same episode of the series' numbering
+// provider (own, every episode it lists), inside tx, with the episode's user
+// state. The link pass reads only unlinked files, so nothing else would move
+// them.
+//
+// Nothing moves a file back, so a date alone is not enough: providers can date
+// a show a day apart, or list one of two videos of a day. The new episode must
+// also have the title in the file's name or, when the name has none, the old
+// episode's. An episode moves whole or not at all: all its files must pick the
+// same episode, no missing or multi-episode file may still belong to it, and
+// no other episode may pick the same one. The row it leaves stays stored,
+// unlisted. It returns how many episodes moved.
 func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx pgx.Tx, seriesID string, own []EpisodeResult) (int, error) {
 	off, err := disabledEpisodeProviders(ctx, tx, seriesID)
 	if err != nil || len(off) == 0 {
 		return 0, err
 	}
-	numbered := make(map[episodeSlot]bool, len(own))
+	numbered := make(map[episodeSlot]EpisodeResult, len(own))
 	for _, ep := range own {
-		numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] = true
+		numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] = ep
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT e.content_id, e.season_number, e.episode_number, e.title, COALESCE(e.air_date::text, ''),
-		       e.tvdb_id, e.tmdb_id, e.unlisted
+		SELECT e.content_id, e.season_number, e.episode_number, e.title, COALESCE(e.air_date::text, ''), e.tvdb_id, e.tmdb_id,
+		       EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id AND f.missing_since IS NOT NULL)
+		         OR EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
 		FROM episodes e WHERE e.series_id = $1`, seriesID)
 	if err != nil {
 		return 0, fmt.Errorf("listing episodes of %s: %w", seriesID, err)
 	}
-	stale := make(map[string]bool)
-	byDate := make(map[string][]*models.Episode)
+	staleTitles := make(map[string]string)
+	listedDates := make(map[string]string)
+	places := make(map[datedTitle]*models.Episode) // nil: two episodes share it
 	for rows.Next() {
 		ep := &models.Episode{}
 		var airDate string
-		if err := rows.Scan(&ep.ContentID, &ep.SeasonNumber, &ep.EpisodeNumber, &ep.Title, &airDate,
-			&ep.TvdbID, &ep.TmdbID, &ep.Unlisted); err != nil {
+		var otherFiles bool
+		if err := rows.Scan(&ep.ContentID, &ep.SeasonNumber, &ep.EpisodeNumber, &ep.Title, &airDate, &ep.TvdbID, &ep.TmdbID, &otherFiles); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scanning an episode of %s: %w", seriesID, err)
 		}
-		if numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] {
-			byDate[airDate] = append(byDate[airDate], ep)
-		} else if (ep.TvdbID != "" || ep.TmdbID != "") &&
+		if listed, ok := numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
+			listedDates[ep.ContentID] = listed.AirDate
+			// A refresh that only fills gaps can leave another provider's
+			// episode stored at these numbers.
+			if key := datedTitleOf(listed.AirDate, listed.Title); key != (datedTitle{}) && airDate == listed.AirDate {
+				if _, shared := places[key]; shared {
+					ep = nil
+				}
+				places[key] = ep
+			}
+		} else if !otherFiles && (ep.TvdbID != "" || ep.TmdbID != "") &&
 			(ep.TvdbID == "" || off[contentid.ProviderTVDB]) && (ep.TmdbID == "" || off[contentid.ProviderTMDB]) {
-			stale[ep.ContentID] = true
+			staleTitles[ep.ContentID] = ep.Title
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return 0, fmt.Errorf("listing episodes of %s: %w", seriesID, err)
 	}
-	if len(stale) == 0 {
+	if len(staleTitles) == 0 {
 		return 0, nil
 	}
 	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID)
@@ -588,51 +618,52 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 		return 0, err
 	}
 	target := make(map[string]*models.Episode) // nil: the episode stays
+	pickedBy := make(map[string]string)        // "": taken, nothing moves there
 	for _, file := range files {
-		if !stale[file.EpisodeID] {
+		if date, ok := listedDates[file.EpisodeID]; ok && file.Dated.airDate != "" && file.Dated.airDate != date {
+			pickedBy[file.EpisodeID] = ""
+		}
+	}
+	for _, file := range files {
+		staleTitle, stale := staleTitles[file.EpisodeID]
+		if !stale {
 			continue
 		}
-		var to *models.Episode
-		if file.Dated.airDate != "" {
-			to, _ = selectAirDateEpisodeCandidate(byDate[file.Dated.airDate], nil, file.Dated)
+		title := file.Dated.title
+		if !airDateTitleIsEvidence(title) {
+			title = staleTitle
 		}
+		to := places[datedTitleOf(file.Dated.airDate, title)]
 		if before, seen := target[file.EpisodeID]; seen && before != to {
 			to = nil
 		}
 		target[file.EpisodeID] = to
+		if to != nil {
+			if from, picked := pickedBy[to.ContentID]; picked && from != file.EpisodeID {
+				pickedBy[to.ContentID] = ""
+			} else {
+				pickedBy[to.ContentID] = file.EpisodeID
+			}
+		}
 	}
 	var from []string
+	var pairs []reattribute.IDPair
 	for id, to := range target {
-		if to != nil {
+		if to != nil && pickedBy[to.ContentID] == id {
 			from = append(from, id)
+			pairs = append(pairs, reattribute.IDPair{From: id, To: to.ContentID})
+		} else {
+			target[id] = nil
 		}
 	}
 	if len(from) == 0 {
 		return 0, nil
 	}
-	slices.Sort(from)
 	if _, err := tx.Exec(ctx, `UPDATE episodes SET unlisted = true, updated_at = NOW() WHERE content_id = ANY($1::text[]) AND NOT unlisted`, from); err != nil {
 		return 0, fmt.Errorf("unlisting moved episodes of %s: %w", seriesID, err)
 	}
-	// TVDB's and TMDB's row of one day can both move to one episode, and
-	// MovePairs merges into a target once per call.
-	for left := from; len(left) > 0; {
-		var pairs []reattribute.IDPair
-		var next []string
-		taken := make(map[string]bool)
-		for _, id := range left {
-			to := target[id].ContentID
-			if taken[to] {
-				next = append(next, id)
-				continue
-			}
-			taken[to] = true
-			pairs = append(pairs, reattribute.IDPair{From: id, To: to})
-		}
-		if _, err := reattribute.MovePairs(ctx, tx, pairs); err != nil {
-			return 0, fmt.Errorf("moving user state of %s: %w", seriesID, err)
-		}
-		left = next
+	if _, err := reattribute.MovePairs(ctx, tx, pairs); err != nil {
+		return 0, fmt.Errorf("moving user state of %s: %w", seriesID, err)
 	}
 	var relinks []fileRelink
 	for _, file := range files {

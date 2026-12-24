@@ -1,0 +1,4 @@
+# A refresh moves by-date files off a switched-off provider's episodes, with
+# their watch progress, and leaves every file it can't place for certain: a
+# wrong move gives one video another's plays, and nothing moves it back.
+./internal/metadata TestRefreshMovesDatedFilesOffASwitchedOffProviderDB

@@ -46,11 +46,14 @@ its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
 A provider switched off for every library of the series leaves its rows behind,
-and the link pass reads only unlinked files, so files would stay on them. The
-same pass therefore moves by-date files, with the episode's user state, from a
-row that only switched-off TVDB or TMDB numbered to the numbering provider's row for the
-file's date (`moveFilesOffDisabledProviders`). The row moves whole or not at
-all: every file on it must be named by date and pick the same listed row. It
+and the link pass reads only unlinked files, so files would stay on them. A
+full refresh therefore moves by-date files, with the episode's user state, from
+a row that only switched-off TVDB or TMDB numbered to the numbering provider's
+row with the same date and title (`moveFilesOffDisabledProviders`). Nothing
+moves them back, so it moves only what is certain: the provider must have an
+entry that is off in each library, since an uninstalled one has none, and the
+title must match the file's or, when its name has none, the old row's. A row
+moves whole or not at all, and only when no other row picks the same one. It
 stays stored, unlisted. Files named by number keep their row.
 
 One provider numbers a series with an explicit order: its **structure
