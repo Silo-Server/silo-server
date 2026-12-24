@@ -2217,7 +2217,7 @@ func (f *Fetcher) fetchFormatShowcase(ctx context.Context, s ResolvedSection, li
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching format showcase: %w", err)
 	}
@@ -2263,7 +2263,7 @@ func (f *Fetcher) fetchAdminCuratedList(ctx context.Context, s ResolvedSection, 
 		itemColumns("mi"), fromClause, whereClause,
 	)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching admin curated list: %w", err)
 	}
@@ -2478,7 +2478,7 @@ func (f *Fetcher) topPersonCandidates(ctx context.Context, kind int, libraryID *
 		LIMIT $%d
 	`, argIdx, fromClause, whereClause, argIdx+1)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, fmt.Errorf("querying top persons (kind=%d): %w", kind, err)
 	}
@@ -2526,7 +2526,7 @@ func (f *Fetcher) topStudioCandidates(ctx context.Context, libraryID *int, libra
 		LIMIT $%d
 	`, fromClause, whereClause, argIdx)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, fmt.Errorf("querying top studios: %w", err)
 	}
@@ -2600,7 +2600,7 @@ func (f *Fetcher) fetchRecentlyAdded(ctx context.Context, s ResolvedSection, lib
 		return items, total, err
 	}
 	query, args := buildRecentlyAddedQuery(s, libraryID, libraryIDs, filter)
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -2709,7 +2709,7 @@ func (f *Fetcher) fetchMixedRecentlyAdded(
 		otherSection := s
 		otherSection.ItemLimit = limit + 1
 		query, args := buildRecentlyAddedMultiLibraryQuery(otherSection, otherFilters, nil, libraryIDs, filter)
-		rows, err := f.pool.Query(ctx, query, args...)
+		rows, err := f.query(ctx, query, args)
 		if err != nil {
 			return nil, 0, true, err
 		}
@@ -3011,7 +3011,7 @@ func (f *Fetcher) fetchRecentlyReleased(ctx context.Context, s ResolvedSection, 
 	}
 	query, args := buildRecentlyReleasedQuery(s, libraryID, libraryIDs, filter)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -3153,13 +3153,18 @@ func buildRandomQuery(s ResolvedSection, libraryID *int, libraryIDs []int, filte
 	return query, args, limit
 }
 
+// query runs a row's statement (catalog.CeilingQueryArgs).
+func (f *Fetcher) query(ctx context.Context, sql string, args []any) (pgx.Rows, error) {
+	return f.pool.Query(ctx, sql, catalog.CeilingQueryArgs(f.pool, sql, args)...)
+}
+
 func (f *Fetcher) fetchRandom(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
 	if items, total, handled, err := f.fetchEpisodeScopeRow(ctx, s, libraryID, libraryIDs, filter, "random"); handled {
 		return items, total, err
 	}
 	query, args, limit := buildRandomQuery(s, libraryID, libraryIDs, filter)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -3240,7 +3245,7 @@ func (f *Fetcher) fetchItemsByContentIDsFiltered(ctx context.Context, contentIDs
 		itemColumns("mi"), fromClause, strings.Join(conditions, " AND "),
 	)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, err
 	}
@@ -3271,7 +3276,7 @@ func (f *Fetcher) fetchItemsInListOrder(ctx context.Context, contentIDs []string
 		query += fmt.Sprintf(" LIMIT $%d", len(args))
 	}
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, err
 	}
@@ -3423,7 +3428,7 @@ func (f *Fetcher) fetchEpisodeTargets(ctx context.Context, contentIDs []string, 
 		WHERE %s
 	`, fromClause, strings.Join(conditions, " AND "))
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -3949,7 +3954,7 @@ func (r watchActivityRank) sql() (aggregate, orderBy string) {
 }
 
 func (f *Fetcher) queryWatchActivity(ctx context.Context, rail, query string, args []any) ([]*models.MediaItem, int, error) {
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching %s: %w", rail, err)
 	}
@@ -4031,7 +4036,7 @@ func (f *Fetcher) fetchNewToLibrary(ctx context.Context, s ResolvedSection, libr
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching new to library: %w", err)
 	}
@@ -4400,7 +4405,7 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching anniversaries: %w", err)
 	}
@@ -4618,7 +4623,7 @@ var genreRouletteTypes = []string{"movie", "series"}
 // topStudioCandidates.
 func (f *Fetcher) genreRouletteCandidates(ctx context.Context, minRating float64, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]string, error) {
 	query, args := genreRouletteCandidatesQuery(minRating, libraryID, libraryIDs, filter)
-	rows, err := f.pool.Query(ctx, query, args...)
+	rows, err := f.query(ctx, query, args)
 	if err != nil {
 		return nil, fmt.Errorf("querying top genres: %w", err)
 	}
