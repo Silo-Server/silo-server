@@ -79,9 +79,6 @@ func (s *Titles) ScheduleChecks(ctx context.Context, titles []Title) {
 	}()
 }
 
-// waitChecks blocks until background checks finish. Tests use it.
-func (s *Titles) waitChecks() { s.checks.Wait() }
-
 // checkTitle asks TMDB about the title's current ID and records the outcome.
 func (s *Titles) checkTitle(ctx context.Context, titleID int64) error {
 	t, err := s.repo.titleByID(ctx, titleID)

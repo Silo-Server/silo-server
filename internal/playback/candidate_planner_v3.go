@@ -32,6 +32,9 @@ const (
 	// the original file, so it comes first.
 	candidateSurroundBitstreamV3 candidateRouteV3 = iota
 	candidateOriginalV3
+	// Rank the web player's preferred native remuxes before the managed
+	// original, and both before the remaining remuxes and any DV strip.
+	candidateWebHDRV3
 	candidateRemuxV3
 	candidateTranscodeV3
 )
@@ -43,7 +46,7 @@ const (
 	candidateClientHDR10V3
 	candidateServerDV81V3
 	candidateCopyV3
-	candidateDV8BaseLayerV3
+	candidateDVBaseLayerV3
 	candidateClientManagedV3
 	candidateServerStripV3
 	candidateEncodeHEVCV3

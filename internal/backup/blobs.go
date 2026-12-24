@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
@@ -60,43 +61,369 @@ type blobCopyResult struct {
 func writeBlobTar(ctx context.Context, w io.Writer, stores blobStores, refs []blobRef) (blobCopyResult, error) {
 	var result blobCopyResult
 	tw := tar.NewWriter(w)
-	written := make(map[string]bool)
+	copies := make([]blobCopy, 0, len(refs))
 	for _, ref := range refs {
-		if err := ctx.Err(); err != nil {
-			return result, err
-		}
 		store := stores[ref.store]
-		if store == nil {
-			result.missing = append(result.missing, MissingBlob{Store: ref.store, Key: ref.key, Source: ref.source})
-			continue
-		}
-		if !allowedBlobKey(ref.store, ref.key) {
+		if store != nil && !allowedBlobKey(ref.store, ref.key) {
 			// Provider artwork a collection borrows, for example: it can be
 			// fetched again, so it is not a backup's to carry.
 			continue
 		}
-		found, err := copyBlobAs(ctx, tw, store, ref.store+"/"+ref.key, ref.key, written, &result)
-		if err != nil {
-			return result, err
-		}
-		if !found {
-			result.missing = append(result.missing, MissingBlob{Store: ref.store, Key: ref.key, Source: ref.source})
-			continue
-		}
-		if !ref.ladder {
-			continue
-		}
-		siblings, err := ladderSiblings(ctx, store, ref.key)
-		if err != nil {
-			return result, err
-		}
-		for _, key := range siblings {
-			if _, err := copyBlobAs(ctx, tw, store, ref.store+"/"+key, key, written, &result); err != nil {
-				return result, err
-			}
-		}
+		copies = append(copies, blobCopy{ref: ref, store: store, dir: ref.store + "/"})
+	}
+	err := copyBlobs(ctx, tw, copies, blobReadAheadBytes, &result, func(ref blobRef) {
+		result.missing = append(result.missing, MissingBlob{Store: ref.store, Key: ref.key, Source: ref.source})
+	})
+	if err != nil {
+		return result, err
 	}
 	return result, tw.Close()
+}
+
+// blobReadWorkers is how many store reads a blob copy keeps in flight. A
+// remote store answers each read in tens to hundreds of milliseconds, and an
+// uploaded image takes several (the original, a listing of its variants, and
+// each variant), so reading one at a time kept a server with tens of
+// thousands of uploaded images at "Writing the restore set" for hours
+// (#6316). It stays below the S3 client's connections per host
+// (s3client.s3MaxConnsPerHost), which artwork requests and the backup's own
+// upload share.
+const blobReadWorkers = 8
+
+// blobReadAhead is how many refs the reads may run ahead of the one being
+// written.
+const blobReadAhead = 4 * blobReadWorkers
+
+// blobReadAheadBytes bounds the bytes read ahead and not yet written. The
+// ref being written always reads, so its objects can take memory past the
+// bound. An object larger than the whole bound is never read ahead: it is
+// copied straight from the store when its turn comes.
+const blobReadAheadBytes = 64 << 20
+
+// blobCopy is one ref to copy: the store it is read from (nil when the
+// server has no such store, which reports the ref missing) and the tar
+// directory its objects are written under.
+type blobCopy struct {
+	ref   blobRef
+	store blobstore.Store
+	dir   string
+}
+
+// blobRead is what a worker read for one ref: the referenced object, then
+// its ladder variants. err is a failed read or listing, which fails the copy.
+type blobRead struct {
+	objects []readObject
+	err     error
+}
+
+// readObject is one object read ahead of its turn. data is nil for an
+// object too large to read ahead. shared marks an object another ref reads
+// and writes: this ref leaves it alone.
+type readObject struct {
+	key    string
+	found  bool
+	shared bool
+	info   blobstore.ObjectInfo
+	data   []byte
+}
+
+// copyBlobs writes each copy's object, and a ladder ref's variants, into tw
+// in order, while blobReadWorkers goroutines read the refs ahead of it,
+// keeping about budgetBytes (blobReadAheadBytes) read and not yet written.
+// missing is called, in order, for each ref whose object is gone; a variant
+// gone between the listing and the read is left out. Each object is read
+// and written once: a ref's own object by the first ref that names it, and
+// a variant two ladders share (legacy originals in one directory list each
+// other and the same variants) by the ladder that claims it first. A key
+// some ref names is never taken as another's variant, so its own ref reads
+// it and reports it if it is gone.
+func copyBlobs(ctx context.Context, tw *tar.Writer, copies []blobCopy, budgetBytes int64, result *blobCopyResult, missing func(blobRef)) error {
+	ctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	defer func() {
+		cancel()
+		wg.Wait()
+	}()
+	budget := newReadBudget(ctx, budgetBytes)
+	owners := make(map[string]int, len(copies))
+	for i, c := range copies {
+		if _, ok := owners[c.dir+c.ref.key]; !ok {
+			owners[c.dir+c.ref.key] = i
+		}
+	}
+	var claimed sync.Map
+	reads := make([]chan blobRead, len(copies))
+	for i := range reads {
+		reads[i] = make(chan blobRead, 1)
+	}
+	ahead := make(chan struct{}, blobReadAhead)
+	next := make(chan int)
+	wg.Go(func() {
+		defer close(next)
+		for i := range copies {
+			select {
+			case ahead <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
+			select {
+			case next <- i:
+			case <-ctx.Done():
+				return
+			}
+		}
+	})
+	for range blobReadWorkers {
+		wg.Go(func() {
+			for i := range next {
+				reads[i] <- readBlobs(ctx, i, copies[i], budget, owners, &claimed)
+			}
+		})
+	}
+	written := make(map[string]bool)
+	for i, c := range copies {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		budget.setHead(i)
+		var read blobRead
+		select {
+		case read = <-reads[i]:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		err := writeRead(ctx, tw, c, read, written, result, missing)
+		for _, obj := range read.objects {
+			if obj.data != nil {
+				budget.release(obj.info.Size)
+			}
+		}
+		<-ahead
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// readBudget counts the bytes read ahead and not yet written. A read waits
+// for room unless its ref is the one being written: the refs holding the
+// budget come after it, and are written only once it is.
+type readBudget struct {
+	mu   sync.Mutex
+	cond *sync.Cond
+	size int64
+	left int64
+	head int
+}
+
+// newReadBudget wakes every waiting read when ctx ends.
+func newReadBudget(ctx context.Context, size int64) *readBudget {
+	b := &readBudget{size: size, left: size}
+	b.cond = sync.NewCond(&b.mu)
+	context.AfterFunc(ctx, b.wake)
+	return b
+}
+
+func (b *readBudget) wake() {
+	b.mu.Lock()
+	b.cond.Broadcast()
+	b.mu.Unlock()
+}
+
+// take reserves n bytes for ref i, without waiting.
+func (b *readBudget) take(i int, n int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.left < n && b.head != i {
+		return false
+	}
+	b.left -= n
+	return true
+}
+
+// wait reserves n bytes for ref i once there is room or i is being written.
+// ctx is the one the budget was made with.
+func (b *readBudget) wait(ctx context.Context, i int, n int64) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for b.left < n && b.head != i {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		b.cond.Wait()
+	}
+	b.left -= n
+	return nil
+}
+
+func (b *readBudget) release(n int64) {
+	if n == 0 {
+		return
+	}
+	b.mu.Lock()
+	b.left += n
+	b.cond.Broadcast()
+	b.mu.Unlock()
+}
+
+func (b *readBudget) setHead(i int) {
+	b.mu.Lock()
+	b.head = i
+	b.cond.Broadcast()
+	b.mu.Unlock()
+}
+
+// readBlobs reads ref i's object, unless an earlier ref names the same key
+// (owners maps each named key to the first ref naming it), and, for a ladder
+// ref, its variants: keys no ref names that no other ladder claimed in
+// claimed. Every object it reads is one only this ref writes, so the first
+// failed read fails the copy and ends the ref's reads.
+func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget, owners map[string]int, claimed *sync.Map) blobRead {
+	var read blobRead
+	if c.store == nil {
+		return read
+	}
+	claim := func(key string) bool {
+		if _, named := owners[c.dir+key]; named {
+			return false
+		}
+		_, taken := claimed.LoadOrStore(c.dir+key, struct{}{})
+		return !taken
+	}
+	first := readObject{key: c.ref.key, shared: true}
+	if owners[c.dir+c.ref.key] == i {
+		obj, err := readAhead(ctx, i, c.store, c.dir+c.ref.key, c.ref.key, budget)
+		if err != nil {
+			read.err = err
+			return read
+		}
+		first = obj
+	}
+	read.objects = append(read.objects, first)
+	if (!first.shared && !first.found) || !c.ref.ladder {
+		return read
+	}
+	siblings, err := ladderSiblings(ctx, c.store, c.ref.key)
+	if err != nil {
+		read.err = err
+		return read
+	}
+	for _, key := range siblings {
+		if !claim(key) {
+			continue
+		}
+		obj, err := readAhead(ctx, i, c.store, c.dir+key, key, budget)
+		if err != nil {
+			read.err = err
+			return read
+		}
+		read.objects = append(read.objects, obj)
+	}
+	return read
+}
+
+// readAhead reads one object of ref i into memory, holding its size in the
+// budget. When the budget has no room, the response is closed while the read
+// waits, so no connection sits idle, and the object is read again.
+func readAhead(ctx context.Context, i int, store blobstore.Store, name, key string, budget *readBudget) (readObject, error) {
+	var held int64
+	for {
+		body, info, err := store.Get(ctx, key)
+		if errors.Is(err, blobstore.ErrNotFound) {
+			budget.release(held)
+			return readObject{key: key}, nil
+		}
+		if err != nil {
+			budget.release(held)
+			return readObject{}, fmt.Errorf("reading blob %s: %w", name, err)
+		}
+		obj := readObject{key: key, found: true, info: info}
+		if info.Size < 0 || info.Size > budget.size {
+			_ = body.Close()
+			budget.release(held)
+			return obj, nil
+		}
+		if held != info.Size {
+			// First read, or the object changed size since the last one.
+			budget.release(held)
+			held = 0
+		}
+		if held == 0 && info.Size > 0 && !budget.take(i, info.Size) {
+			_ = body.Close()
+			if err := budget.wait(ctx, i, info.Size); err != nil {
+				return readObject{}, err
+			}
+			held = info.Size
+			continue
+		}
+		held = info.Size
+		data, err := readBody(body, name, info.Size)
+		_ = body.Close()
+		if err != nil {
+			budget.release(held)
+			return readObject{}, err
+		}
+		obj.data = data
+		return obj, nil
+	}
+}
+
+// readBody reads exactly size bytes, failing on a body shorter or longer
+// than the size the store reported.
+func readBody(body io.Reader, name string, size int64) ([]byte, error) {
+	data := make([]byte, size+1)
+	n, err := io.ReadFull(body, data)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("copying blob %s: %w", name, err)
+	}
+	if int64(n) != size {
+		return nil, fmt.Errorf("copying blob %s: read %d of %d bytes", name, n, size)
+	}
+	return data[:n], nil
+}
+
+// writeRead writes what a worker read for c. An object too large to read
+// ahead is copied now, straight from the store.
+func writeRead(ctx context.Context, tw *tar.Writer, c blobCopy, read blobRead, written map[string]bool, result *blobCopyResult, missing func(blobRef)) error {
+	if read.err != nil {
+		return read.err
+	}
+	if c.store == nil {
+		missing(c.ref)
+		return nil
+	}
+	for i, obj := range read.objects {
+		name := c.dir + obj.key
+		switch {
+		case obj.shared || written[name]:
+			continue
+		case obj.data == nil && obj.found:
+			found, err := copyBlobAs(ctx, tw, c.store, name, obj.key, written, result)
+			if err != nil {
+				return err
+			}
+			obj.found = found
+		case obj.found:
+			header := &tar.Header{Name: name, Mode: 0o644, Size: obj.info.Size, ModTime: obj.info.ModTime, Typeflag: tar.TypeReg, Format: tar.FormatPAX}
+			if err := tw.WriteHeader(header); err != nil {
+				return err
+			}
+			if _, err := tw.Write(obj.data); err != nil {
+				return err
+			}
+			written[name] = true
+			result.count++
+			result.bytes += obj.info.Size
+		}
+		if !obj.found && i == 0 {
+			// The ref's own object is gone. Variants read before it went are
+			// still written: another ladder may share them and has left them
+			// to this one.
+			missing(c.ref)
+		}
+	}
+	return nil
 }
 
 // copyBlobAs writes one object as the tar entry name. found is false when

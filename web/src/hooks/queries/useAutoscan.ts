@@ -915,12 +915,6 @@ export function useAutoscanStatus() {
   });
 }
 
-/** A single page of history rows plus the total matching count for pagination. */
-export interface AutoscanPage<T> {
-  rows: T[];
-  total: number;
-}
-
 export function useAutoscanEvents(params: AutoscanEventQuery = {}) {
   const profileContext = captureProfileRequestContext();
   return useQuery({

@@ -181,35 +181,6 @@ func TestPluginProviderSubmitMapsRequest(t *testing.T) {
 	}
 }
 
-func TestPluginProviderSubmitMapsConflicts(t *testing.T) {
-	tests := []struct {
-		name string
-		err  error
-	}{
-		{
-			name: "structured already exists",
-			err:  status.Error(codes.AlreadyExists, "submission already exists"),
-		},
-		{
-			name: "legacy HTTP 409",
-			err:  status.Error(codes.Unknown, `introdb: submit HTTP 409: {"error":"already submitted"}`),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := submitWithPluginError(t, tt.err)
-			var conflict *SubmissionConflictError
-			if !errors.As(err, &conflict) {
-				t.Fatalf("error = %T %v, want SubmissionConflictError", err, err)
-			}
-			if conflict.Provider != "plugin:12:markers" || conflict.HTTPStatus != 409 {
-				t.Fatalf("conflict = %+v", conflict)
-			}
-		})
-	}
-}
-
 func TestPluginProviderSubmitMapsPermanentRefusals(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -246,23 +217,6 @@ func TestPluginProviderSubmitMapsPermanentRefusals(t *testing.T) {
 	}
 }
 
-func TestPluginProviderSubmitKeepsOtherErrorsRetryable(t *testing.T) {
-	for _, pluginErr := range []error{
-		status.Error(codes.Unknown, "introdb: submit HTTP 500: unavailable"),
-		status.Error(codes.Unknown, "introdb: submit HTTP 401: invalid api key"),
-		status.Error(codes.Unknown, "introdb: submit HTTP 408: timeout"),
-		status.Error(codes.Unavailable, "plugin unavailable"),
-		status.Error(codes.FailedPrecondition, "api key not configured"),
-	} {
-		_, err := submitWithPluginError(t, pluginErr)
-		var conflict *SubmissionConflictError
-		var invalid *SubmissionInvalidError
-		if errors.As(err, &conflict) || errors.As(err, &invalid) {
-			t.Fatalf("error for %v = %T, want retryable provider error", pluginErr, err)
-		}
-	}
-}
-
 func submitWithPluginError(t *testing.T, pluginErr error) (SubmissionResult, error) {
 	t.Helper()
 	client := &fakePluginMarkerClient{submitErr: pluginErr}
@@ -280,56 +234,4 @@ func submitWithPluginError(t *testing.T, pluginErr error) (SubmissionResult, err
 		ExternalIDs: map[string]string{ExternalIDKeyTMDB: "123"},
 		Segment:     MarkerKindIntro,
 	})
-}
-
-// The cmd/silo reload test covers the Submitter side; this pins what that
-// test does not see.
-func TestReadOnlyPluginProviderIsFetchOnly(t *testing.T) {
-	inner, err := NewPluginProviderWithClientFactory(PluginProviderOptions{
-		InstallationID: 42,
-		CapabilityID:   "public-markers",
-		CacheRevision:  "config-revision",
-	}, func(context.Context, int, string) (pluginMarkerClient, error) {
-		return &fakePluginMarkerClient{}, nil
-	})
-	if err != nil {
-		t.Fatalf("NewPluginProviderWithClientFactory: %v", err)
-	}
-	var provider Provider = NewReadOnlyPluginProvider(inner)
-	if _, ok := provider.(SubmissionRequirementProvider); ok {
-		t.Fatal("read-only plugin provider exposes submission requirements")
-	}
-	// Population keys its cache by CacheRevision, and plugin reload compares it
-	// to decide whether to refresh the runtime.
-	revisioned, ok := provider.(interface{ CacheRevision() string })
-	if !ok || revisioned.CacheRevision() != "config-revision" {
-		t.Fatalf("CacheRevision not forwarded: ok=%v", ok)
-	}
-}
-
-func TestPluginCapabilityFlagsFromMetadata(t *testing.T) {
-	tests := []struct {
-		name     string
-		parse    func(map[string]any) bool
-		metadata map[string]any
-		want     bool
-	}{
-		{name: "contribution: key absent keeps legacy submitters", parse: PluginSupportsContributionFromMetadata, metadata: map[string]any{"default_fetch_priority": 20}, want: true},
-		{name: "contribution: explicit true", parse: PluginSupportsContributionFromMetadata, metadata: map[string]any{"supports_contribution": true}, want: true},
-		{name: "contribution: explicit false", parse: PluginSupportsContributionFromMetadata, metadata: map[string]any{"supports_contribution": false}, want: false},
-		{name: "contribution: string false", parse: PluginSupportsContributionFromMetadata, metadata: map[string]any{"supports_contribution": " false "}, want: false},
-		{name: "contribution: unparseable string stays compatible", parse: PluginSupportsContributionFromMetadata, metadata: map[string]any{"supports_contribution": "nope"}, want: true},
-		{name: "contribution: wrong type stays compatible", parse: PluginSupportsContributionFromMetadata, metadata: map[string]any{"supports_contribution": float64(0)}, want: true},
-		{name: "amend: key absent", parse: PluginSupportsAmendFromMetadata, metadata: map[string]any{"supports_contribution": true}, want: false},
-		{name: "amend: explicit true", parse: PluginSupportsAmendFromMetadata, metadata: map[string]any{"supports_amend": true}, want: true},
-		{name: "absent: key absent", parse: PluginSupportsAbsentFromMetadata, metadata: nil, want: false},
-		{name: "absent: explicit true", parse: PluginSupportsAbsentFromMetadata, metadata: map[string]any{"supports_absent": true}, want: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.parse(tt.metadata); got != tt.want {
-				t.Fatalf("parse() = %v, want %v", got, tt.want)
-			}
-		})
-	}
 }

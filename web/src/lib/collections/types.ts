@@ -78,15 +78,3 @@ export function syncedSourceOf(
       return null;
   }
 }
-
-/** "Manual", "Smart", or "Synced list · MDBList". */
-export function collectionTypeLabel(collection: {
-  collection_type: string;
-  source_config?: Record<string, unknown> | null;
-}): string {
-  const kind = collectionKindOf(collection.collection_type);
-  const source = syncedSourceOf(collection.collection_type, collection.source_config);
-  return source
-    ? `${collectionKindLabel(kind)} · ${syncedSourceLabel(source)}`
-    : collectionKindLabel(kind);
-}

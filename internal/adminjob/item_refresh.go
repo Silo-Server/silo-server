@@ -1,6 +1,7 @@
 package adminjob
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -129,9 +130,7 @@ type itemRefreshGroupClaimRepo interface {
 }
 
 type itemRefreshSkippedRootRepo interface {
-	Upsert(ctx context.Context, root models.SkippedMediaRoot) error
 	Delete(ctx context.Context, folderID int, rootPath string) error
-	DeleteMissingInScope(ctx context.Context, folderID int, scopePath string, seenRoots []string) error
 }
 
 type ItemRefreshResolver struct {
@@ -161,10 +160,6 @@ func NewItemRefreshResolver(
 
 func (r *ItemRefreshResolver) Resolve(ctx context.Context, contentID string) (*ItemRefreshRequest, error) {
 	return r.ResolveScope(ctx, contentID, 0, ItemRefreshModeQuick)
-}
-
-func (r *ItemRefreshResolver) ResolveWithMode(ctx context.Context, contentID string, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
-	return r.ResolveScope(ctx, contentID, 0, mode)
 }
 
 func (r *ItemRefreshResolver) ResolveForLibrary(ctx context.Context, contentID string, libraryID int) (*ItemRefreshRequest, error) {
@@ -409,8 +404,6 @@ type ItemRefreshArtworkCacher interface {
 // ItemRefreshMetadataRefresher refreshes, resets or rebuilds an item's
 // metadata (metadata.MetadataService).
 type ItemRefreshMetadataRefresher interface {
-	RefreshItem(ctx context.Context, contentID string) error
-	RefreshItemForLibrary(ctx context.Context, contentID string, folderID int) error
 	RefreshTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 	ResetTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 	RebuildItemForLibrary(ctx context.Context, contentID string, folderID int) error
@@ -455,6 +448,8 @@ type ItemRefreshExecutor struct {
 	// itemStatuses lets a complete refresh wait out a series match that
 	// another worker is still running; see SetItemStatusReader.
 	itemStatuses itemRefreshItemStatusReader
+	// seriesRoots wakes a complete refresh's series roots; see wakeSeriesRoots.
+	seriesRoots itemRefreshSeriesRootWaker
 }
 
 // A complete refresh resolves the rebuilt item from the files its scope links
@@ -596,6 +591,7 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		if err := e.prepareCompleteRefresh(ctx, folder, req); err != nil {
 			return nil, fmt.Errorf("prepare complete refresh: %w", err)
 		}
+		e.wakeSeriesRoots(ctx, req)
 	}
 
 	if progress != nil {
@@ -687,10 +683,10 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 			refreshTargetType = "item"
 		}
 	}
-	// The cache invalidation and events below run even when the metadata
-	// refresh fails: a refresh can commit writes (including moving the item to
-	// another content ID) before failing, and an audiobook's tag read (and
-	// reset) are committed by then.
+	// The cache invalidation and events below run even when the refresh fails:
+	// it can commit the item's new values, or move it to another content ID,
+	// before a later write fails, and an audiobook's tag read (and a reset)
+	// are committed by then.
 	var refreshErr error
 	switch {
 	case audiobook && audiobookToken != "" && audiobookErr == nil:
@@ -710,7 +706,6 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		}
 		refreshErr = refreshTarget(refreshCtx, refreshTargetType, refreshContentID, req.ScanFolderID)
 	}
-	movedContentID := metadata.MovedContentID(refreshErr)
 	artworkWarning := ""
 	if cacheArtwork && refreshErr == nil {
 		if progress != nil {
@@ -730,15 +725,15 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		}
 	}
 
-	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), directScanFinishTimeout)
-	defer cancel()
-
-	// Publish scan_complete only after a successful metadata refresh: it
-	// advances the resolved list-cache generation, so emitting it earlier or on
-	// a failed metadata refresh lets a rail rebuild from pre-refresh data.
+	// Publish only after the metadata refresh: scan_complete advances the resolved
+	// list-cache generation, so emitting it earlier lets a rail rebuild from
+	// pre-refresh titles/posters and serve them for the whole cache TTL. After a
+	// failed one the eviction below is enough: the ingest already published
+	// scan_complete if the scan changed files.
 	if refreshErr == nil {
-		e.publishWithContext(publishCtx, cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
+		e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
 	}
+	e.publish(cache.EventMetadataUpdated, refreshContentID)
 	// scan_complete only rotates Recently Added. Every other cached home rail
 	// that lists the item would keep its pre-refresh values, for example the
 	// manual edits a Reset to Provider just replaced. Evict this node's rails
@@ -748,21 +743,15 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	if req.RequestedContentID != "" && req.RequestedContentID != refreshContentID {
 		changed = append(changed, req.RequestedContentID)
 	}
-	if movedContentID != "" && movedContentID != refreshContentID && movedContentID != req.RequestedContentID {
-		changed = append(changed, movedContentID)
-	}
-	for _, contentID := range changed {
-		e.publishWithContext(publishCtx, cache.EventMetadataUpdated, contentID)
-	}
 	if e.evictRails != nil {
 		e.evictRails(changed...)
 	}
 	for _, contentID := range changed {
-		e.publishWithContext(publishCtx, cache.EventCatalogItemChanged, contentID)
+		e.publish(cache.EventCatalogItemChanged, contentID)
 	}
 	if e.realtimeHub != nil {
 		if scanResult != nil && (scanResult.New > 0 || scanResult.Updated > 0 || scanResult.Missing > 0 || matched > 0) {
-			_ = e.realtimeHub.PublishCatalogLibraryChanged(publishCtx, notifications.LibraryChangeEvent{
+			_ = e.realtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{
 				LibraryID:    req.ScanFolderID,
 				Reason:       "item_refresh",
 				New:          scanResult.New,
@@ -771,20 +760,15 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 				MatchedFiles: matched,
 			})
 		}
-		for _, contentID := range changed {
-			_ = e.realtimeHub.PublishCatalogItemChanged(publishCtx, notifications.MetadataUpdateEvent{
-				LibraryID: req.ScanFolderID,
-				ContentID: contentID,
-				Change:    metadataUpdatedChange,
-			})
-		}
+		_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
+			LibraryID: req.ScanFolderID,
+			ContentID: refreshContentID,
+			Change:    metadataUpdatedChange,
+		})
 	}
 
-	if refreshErr != nil {
-		return nil, fmt.Errorf("refresh metadata: %w", refreshErr)
-	}
-	if audiobookErr != nil {
-		return nil, fmt.Errorf("refresh metadata: %w", audiobookErr)
+	if err := cmp.Or(refreshErr, audiobookErr); err != nil {
+		return nil, fmt.Errorf("refresh metadata: %w", err)
 	}
 	return &ItemRefreshResult{
 		RequestedContentID:  req.RequestedContentID,
@@ -969,11 +953,11 @@ func normalizeItemRefreshMode(mode ItemRefreshMode) ItemRefreshMode {
 	return ItemRefreshModeQuick
 }
 
-func (e *ItemRefreshExecutor) publishWithContext(ctx context.Context, eventType, payload string) {
+func (e *ItemRefreshExecutor) publish(eventType, payload string) {
 	if e.eventBus == nil {
 		return
 	}
-	_ = e.eventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{
+	_ = e.eventBus.Publish(context.Background(), cache.ChannelCatalog, cache.Event{
 		Type:    eventType,
 		Payload: payload,
 	})
