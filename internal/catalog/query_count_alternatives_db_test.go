@@ -1,0 +1,259 @@
+package catalog
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+)
+
+// A count splits an OR of file rules into alternatives. It must equal the
+// count of the whole OR for every viewer and item limit, and every file rule
+// must reach PostgreSQL as a join it can plan, not as a subplan of the OR.
+func TestSplitCountsMatchTheWholeOrDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("split-count-%d", time.Now().UnixNano())
+	const profile = "10000000-0000-4000-8000-000000000021"
+
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	libraries := make([]int, 3)
+	for i := range libraries {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('mixed', $1, true) RETURNING id`, fmt.Sprintf("%s-%d", prefix, i)).Scan(&libraries[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		batchEquivExec(t, pool, `DELETE FROM users WHERE id = $1`, userID)
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, libraries)
+	})
+	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'viewer')`, profile, userID)
+
+	// 48 titles vary each property on its own cycle, so the rules overlap in
+	// many combinations: titles without a language, a rating or a file, files
+	// missing from disk, and titles in two libraries.
+	batchEquivExec(t, pool, `
+		INSERT INTO media_items (content_id, type, title, genres, status, original_language, rating_tmdb, content_rating, content_rating_age)
+		SELECT $1 || '-' || i, CASE WHEN i % 4 = 0 THEN 'series' ELSE 'movie' END, 'Title ' || i,
+			CASE WHEN i % 2 = 0 THEN '{Comedy}'::text[] ELSE '{}' END, 'matched',
+			(ARRAY['te', 'en', '', 'en', 'fr'])[1 + i % 5], CASE WHEN i % 3 > 0 THEN i % 10 END,
+			CASE WHEN i % 7 = 0 THEN 'R' ELSE 'PG' END, CASE WHEN i % 7 = 0 THEN 17 ELSE 8 END
+		FROM generate_series(1, 48) i`, prefix)
+	batchEquivExec(t, pool, `
+		INSERT INTO media_item_libraries (content_id, media_folder_id)
+		SELECT $1 || '-' || i, l FROM generate_series(1, 48) i, unnest($2::int[]) WITH ORDINALITY AS lib(l, n)
+		WHERE n = 1 + i % 3 OR (n = 2 AND i % 6 = 0)`, prefix, libraries)
+	batchEquivExec(t, pool, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		SELECT $1 || '-' || i || '-e' || e, $1 || '-' || i, 1, e, 'Episode ' || e
+		FROM generate_series(4, 48, 4) i, generate_series(1, 3) e`, prefix)
+	batchEquivExec(t, pool, `
+		INSERT INTO episode_libraries (episode_id, media_folder_id)
+		SELECT e.content_id, mil.media_folder_id FROM episodes e JOIN media_item_libraries mil ON mil.content_id = e.series_id
+		WHERE e.series_id LIKE $1 || '-%'`, prefix)
+	// Two files a movie and one an episode. Movies numbered 7, 17, 27 and 37
+	// have none.
+	batchEquivExec(t, pool, `
+		INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, resolution, hdr, bitrate, audio_tracks, external_subtitles, video_tracks, missing_since)
+		SELECT f.content_id, f.episode_id, f.folder, '/' || $1 || '/' || f.n || '.mkv',
+			(ARRAY['1080p', '4K', NULL])[1 + n % 3], n % 4 = 0, n * 100,
+			CASE WHEN n % 5 <> 0 THEN jsonb_build_array(jsonb_build_object('language', (ARRAY['te', 'en', 'fr'])[1 + n % 3])) END,
+			CASE WHEN n % 7 = 0 THEN '[{"language":"TE","path":"a.srt"}]'::jsonb END,
+			CASE WHEN n % 6 = 0 THEN '[{"dolby_vision":"Profile 8.1"}]'::jsonb END,
+			CASE WHEN n % 9 = 0 THEN NOW() END
+		FROM (
+			SELECT content_id, episode_id, folder, row_number() OVER (ORDER BY content_id, episode_id, copy) AS n FROM (
+				SELECT mi.content_id, NULL::text AS episode_id, (SELECT max(media_folder_id) FROM media_item_libraries WHERE content_id = mi.content_id) AS folder, copy
+				FROM media_items mi, generate_series(1, 2) copy
+				WHERE mi.content_id LIKE $1 || '-%' AND mi.type = 'movie' AND mi.content_id NOT LIKE '%7'
+				UNION ALL
+				SELECT e.series_id, e.content_id, (SELECT max(media_folder_id) FROM episode_libraries WHERE episode_id = e.content_id), 1
+				FROM episodes e WHERE e.series_id LIKE $1 || '-%'
+			) placed
+		) f`, prefix)
+	// A title with Telugu audio on one file and Dolby Vision on the other, for
+	// a group that needs both on one file.
+	batchEquivExec(t, pool, `
+		INSERT INTO media_files (content_id, media_folder_id, file_path, audio_tracks, video_tracks)
+		VALUES ($1 || '-47', $2, '/' || $1 || '/47-te.mkv', '[{"language":"te"}]', NULL),
+		       ($1 || '-47', $2, '/' || $1 || '/47-dv.mkv', '[{"language":"en"}]', '[{"dolby_vision":"Profile 8.1"}]')`, prefix, libraries[2])
+	batchEquivExec(t, pool, `
+		INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed)
+		SELECT content_id || '-h', $2, $3, content_id, NOW() - INTERVAL '1 day', TRUE
+		FROM media_items WHERE content_id LIKE $1 || '-%' AND type = 'movie' AND original_language = 'fr'`, prefix, userID, profile)
+
+	rule := func(field, op string, value any) QueryRule { return QueryRule{Field: field, Op: op, Value: value} }
+	original, audio := rule("original_language", "is", "te"), rule("audio_language", "is", "te")
+	subtitle, vision := rule("subtitle_language", "is", "te"), rule("dolby_vision", "is", true)
+	comedy, watched := rule("genre", "is", "Comedy"), rule("watched", "is", true)
+	either := func(rules ...QueryRule) QueryGroup { return QueryGroup{Match: "any", Rules: rules} }
+	both := func(rules ...QueryRule) QueryGroup { return QueryGroup{Match: "all", Rules: rules} }
+
+	definitions := []struct {
+		name, scope, match string
+		groups             []QueryGroup
+		// perTitle marks a definition that keeps a lookup per title by
+		// design: a second OR, or a rule about the viewer.
+		perTitle bool
+	}{
+		{"original or audio", "", "any", []QueryGroup{either(original, audio)}, false},
+		{"three languages, match all outside", "movie", "all", []QueryGroup{either(original, audio, subtitle)}, false},
+		{"file rules only", "series", "any", []QueryGroup{either(audio, vision, subtitle)}, false},
+		{"negated file rule", "", "any", []QueryGroup{either(original, rule("audio_language", "is_not", "en"))}, false},
+		{"same-file group with unindexed rules", "", "any", []QueryGroup{both(audio, rule("resolution", "is", "1080p"), rule("bitrate", "gt", 500)), both(comedy)}, false},
+		{"every rule in its own group", "", "any", []QueryGroup{both(original), both(audio), both(rule("rating_tmdb", "gt", 7)), {Match: "all"}}, false},
+		{"same-file group or other groups", "", "any", []QueryGroup{both(audio, vision), both(original, comedy), either(comedy, subtitle)}, false},
+		{"or beside required groups", "", "all", []QueryGroup{both(comedy), either(original, audio)}, false},
+		{"two ors", "", "all", []QueryGroup{either(original, audio), either(comedy, vision)}, true},
+		{"viewer rules", "", "any", []QueryGroup{either(watched, audio, rule("last_watched", "in_last", "7d"))}, true},
+		{"viewer rule beside an or", "movie", "all", []QueryGroup{either(original, audio), both(rule("watched", "is", false))}, true},
+		{"episode file rules", "episode", "any", []QueryGroup{either(audio, subtitle)}, false},
+	}
+	// These stay whole: no index lists the files that decide one alternative,
+	// so a split would read every file.
+	for name, group := range map[string]QueryGroup{
+		"resolution":                     either(audio, rule("resolution", "is", "4k")),
+		"no Dolby Vision":                either(audio, rule("dolby_vision", "is", false)),
+		"language past the index's size": either(comedy, rule("subtitle_language", "is", strings.Repeat("a", maxIndexedLanguageBytes+1))),
+	} {
+		if split := countAlternatives(QueryDefinition{Match: "all", Groups: []QueryGroup{group}}, ""); split != nil {
+			t.Errorf("%s: split into %d counts", name, len(split))
+		}
+	}
+	negated := []QueryGroup{both(comedy), both(rule("audio_language", "is_not", "te"), rule("hdr", "is", true))}
+	if split := countAlternatives(QueryDefinition{Match: "any", Groups: negated}, ""); split != nil {
+		t.Errorf("negated language beside HDR: split into %d counts", len(split))
+	}
+
+	viewer := AccessFilter{UserID: userID, ProfileID: profile}
+	restricted := func(change func(*AccessFilter)) AccessFilter {
+		filter := viewer
+		change(&filter)
+		return filter
+	}
+	viewers := map[string]AccessFilter{
+		"libraries":        restricted(func(f *AccessFilter) { f.AllowedLibraryIDs = libraries }),
+		"one library":      restricted(func(f *AccessFilter) { f.AllowedLibraryIDs = libraries[:1] }),
+		"disabled library": restricted(func(f *AccessFilter) { f.DisabledLibraryIDs = libraries[1:2] }),
+		"rating": restricted(func(f *AccessFilter) {
+			f.AllowedLibraryIDs = libraries
+			f.MaturityLimits = access.MaturityLimits{MaxContentRating: "PG"}
+		}),
+	}
+
+	// One snapshot, so another test's rows cannot land between two counts.
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, tc := range definitions {
+		for viewerName, filter := range viewers {
+			for _, limit := range []int{DefaultSmartCollectionItemLimit, 3} {
+				def := QueryDefinition{MediaScope: tc.scope, Match: tc.match, Groups: tc.groups, Limit: &limit}
+				executor := &QueryExecutor{}
+				name := fmt.Sprintf("%s, %s, limit %d", tc.name, viewerName, limit)
+				whole, err := executor.buildPreviewPagePlan(def, filter, 1, 0)
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				whole.maxResults = limit
+				wholeSQL, wholeArgs := whole.countSQL()
+				splitSQL, splitArgs, err := executor.buildCountQuery(def, filter)
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if tc.scope != "episode" && splitSQL == wholeSQL {
+					t.Fatalf("%s: the count kept the OR whole", name)
+				}
+				var want, got int
+				if err := tx.QueryRow(ctx, wholeSQL, wholeArgs...).Scan(&want); err != nil {
+					t.Fatalf("%s: whole count: %v", name, err)
+				}
+				if err := tx.QueryRow(ctx, splitSQL, splitArgs...).Scan(&got); err != nil {
+					t.Fatalf("%s: split count: %v", name, err)
+				}
+				if got != want {
+					t.Errorf("%s: count = %d, want %d", name, got, want)
+				}
+				if viewerName != "libraries" || limit == 3 {
+					continue
+				}
+				if want == 0 {
+					t.Errorf("%s: matches nothing, so it compares nothing", name)
+				}
+				if plan := explainText(t, tx, splitSQL, splitArgs); !tc.perTitle && strings.Contains(plan, "SubPlan") {
+					t.Errorf("%s: a file rule runs outside a join:\n%s", name, plan)
+				}
+			}
+		}
+	}
+}
+
+// Splitting repeats a definition's required rules and libraries per
+// alternative, so a definition that fits PostgreSQL's parameter limit whole
+// must not stop fitting it split.
+func TestSplitCountFitsTheParameterLimit(t *testing.T) {
+	either := QueryGroup{Match: "any"}
+	for range maxCountFileAlternatives {
+		either.Rules = append(either.Rules, QueryRule{Field: "audio_language", Op: "is", Value: "te"})
+	}
+	def := QueryDefinition{Match: "all", Groups: []QueryGroup{either}, LibraryIDs: make([]int, 100)}
+	for i := range def.LibraryIDs {
+		def.LibraryIDs[i] = i + 1
+	}
+	for range 50 {
+		def.Groups = append(def.Groups, QueryGroup{Match: "all", Rules: []QueryRule{{Field: "audio_language", Op: "is_not", Value: "en"}}})
+	}
+	_, args, err := (&QueryExecutor{}).buildCountQuery(def, AccessFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(args) > maxStatementArgs {
+		t.Fatalf("count binds %d parameters", len(args))
+	}
+}
+
+// One large definition must not push the counts batched with it past the
+// parameter limit, and every count stays in exactly one batch.
+func TestCollectionCountBatchesFitTheParameterLimit(t *testing.T) {
+	var queries []collectionCountStatement
+	for i, args := range []int{1, 40000, 40000, 1, 1, 65534, 1, 1, 1, 1, 1, 1} {
+		queries = append(queries, collectionCountStatement{id: fmt.Sprint(i), args: make([]any, args)})
+	}
+	var ids []string
+	for _, batch := range collectionCountBatches(queries) {
+		total := 0
+		for _, q := range batch {
+			ids = append(ids, q.id)
+			total += len(q.args) + 1
+		}
+		if total > maxStatementArgs || len(batch) > 3 {
+			t.Errorf("a batch holds %d counts and %d parameters", len(batch), total)
+		}
+	}
+	if got := strings.Join(ids, " "); got != "0 1 2 3 4 5 6 7 8 9 10 11" {
+		t.Errorf("batched counts = %s", got)
+	}
+}
+
+func explainText(t *testing.T, tx pgx.Tx, sql string, args []any) string {
+	t.Helper()
+	rows, err := tx.Query(t.Context(), "EXPLAIN (COSTS OFF) "+sql, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
+}

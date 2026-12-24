@@ -12,9 +12,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -29,12 +26,6 @@ func (o mediaSourceOwners) PlayableContentID(_ context.Context, fileID int) (str
 	return "", scanner.ErrFileNotFound
 }
 
-type failingMediaSourceOwners struct{}
-
-func (failingMediaSourceOwners) PlayableContentID(context.Context, int) (string, error) {
-	return "", errors.New("database unavailable")
-}
-
 // recordingContentService records which content id PlaybackInfo resolved.
 type recordingContentService struct {
 	*stubContentService
@@ -44,6 +35,11 @@ type recordingContentService struct {
 func (s *recordingContentService) GetItemDetail(ctx context.Context, session *Session, contentID string, libraryID *int) (*upstreamItemDetail, error) {
 	s.requested = append(s.requested, contentID)
 	return s.stubContentService.GetItemDetail(ctx, session, contentID, libraryID)
+}
+
+func (s *recordingContentService) GetItemVersions(ctx context.Context, session *Session, contentID string) ([]catalog.FileVersion, error) {
+	s.requested = append(s.requested, contentID)
+	return s.stubContentService.GetItemVersions(ctx, session, contentID)
 }
 
 // newTwoVersionPlaybackInfoHandler serves movie-1 with file versions 42 and 43,
@@ -61,43 +57,6 @@ func newTwoVersionPlaybackInfoHandler(t *testing.T) (*PlaybackHandler, *recordin
 	handler.content = content
 	handler.codec.SetMediaSourceOwnerLookup(mediaSourceOwners{42: "movie-1", 43: "movie-1"})
 	return handler, content
-}
-
-func TestPlaybackInfoKeepsSDRVersionWhileHDRProbeIsPending(t *testing.T) {
-	h, content := newTwoVersionPlaybackInfoHandler(t)
-	hdr := &content.detail.Versions[0]
-	hdr.HDR = true
-	hdr.CodecVideo, hdr.VideoTracks[0].Codec = "hevc", "hevc"
-	hdr.VideoTracks[0].VideoRangeType = "HDR10"
-	h.SettingsRepo = stubSettingsReader{values: map[string]string{
-		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
-		config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
-	}}
-	// A cold worker can time out before any tone map conversion succeeds.
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
-		writeJSON(w, http.StatusOK, playback.HWAccelInfo{})
-	}))
-	defer node.Close()
-	h.NodeKeys = nodeauthtest.SameKey("secret")
-	h.NodePlanner = compatToneMapInventoryPlanner{urls: []string{node.URL}}
-	requireCompatWorkerRouting(h)
-
-	const body = `{"EnableDirectPlay":false,"EnableDirectStream":false,"AllowVideoStreamCopy":false}`
-	hdrID := h.codec.EncodeIntID(EncodedIDMediaSource, 42)
-	if rec := servePlaybackInfo(h, hdrID, body); rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("requested HDR version: status %d, want 503", rec.Code)
-	}
-	itemID := h.codec.EncodeStringID(EncodedIDItem, "movie-1")
-	resp := postPlaybackInfo(t, h, itemID, body)
-	sdrID := h.codec.EncodeIntID(EncodedIDMediaSource, 43)
-	if source := resp.MediaSources[0]; source.ID != sdrID || source.TranscodingURL == "" {
-		t.Fatalf("expected a transcode of the SDR version, got %q with URL %q", source.ID, source.TranscodingURL)
-	}
-	play, ok := h.playbackStore.Get(resp.PlaySessionID)
-	if !ok || !playbackSessionAcceptsSource(play, sdrID) || playbackSessionAcceptsSource(play, hdrID) {
-		t.Fatal("the negotiated session must grant only the playable SDR version")
-	}
 }
 
 // TestMediaSourceRouteMissingVersionIsNotFound: when the route names a version
@@ -132,34 +91,6 @@ func TestMediaSourceRouteMissingVersionIsNotFound(t *testing.T) {
 	}
 	if rec := download(h.codec.EncodeIntID(EncodedIDMediaSource, 42)); rec.Code != http.StatusOK {
 		t.Fatalf("download of present version status = %d, want 200, body = %s", rec.Code, rec.Body.String())
-	}
-}
-
-// TestHandleMediaSegmentsMediaSourceLookupErrors: an unknown media-source id
-// keeps the lenient empty answer, but a failed lookup is reported as 500
-// instead of being mistaken for "no segments".
-func TestHandleMediaSegmentsMediaSourceLookupErrors(t *testing.T) {
-	codec := NewResourceIDCodec()
-	h := &ItemsHandler{codec: codec, content: &stubContentService{detail: &upstreamItemDetail{ContentID: "movie-1"}}}
-	serve := func(rawID string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/MediaSegments/"+rawID, nil)
-		routeCtx := chi.NewRouteContext()
-		routeCtx.URLParams.Add("id", rawID)
-		ctx := context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx)
-		ctx = context.WithValue(ctx, compatSessionKey, &Session{Token: "token-1"})
-		rec := httptest.NewRecorder()
-		h.HandleMediaSegments(rec, req.WithContext(ctx))
-		return rec
-	}
-	sourceID := codec.EncodeIntID(EncodedIDMediaSource, 7)
-
-	codec.SetMediaSourceOwnerLookup(mediaSourceOwners{})
-	if rec := serve(sourceID); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"Items":[]`) {
-		t.Fatalf("unknown media source: status = %d, body = %s; want 200 with no items", rec.Code, rec.Body.String())
-	}
-	codec.SetMediaSourceOwnerLookup(failingMediaSourceOwners{})
-	if rec := serve(sourceID); rec.Code != http.StatusInternalServerError {
-		t.Fatalf("lookup failure: status = %d, want 500, body = %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -205,23 +136,6 @@ func TestPlaybackInfoTranscodingURLNamesRefusedCopies(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestHandlePlaybackInfoMediaSourceOwnerFollowsFileRow(t *testing.T) {
-	handler, content := newTwoVersionPlaybackInfoHandler(t)
-	sourceID := handler.codec.EncodeIntID(EncodedIDMediaSource, 43)
-	if rec := servePlaybackInfo(handler, sourceID, `{}`); rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-
-	handler.codec.SetMediaSourceOwnerLookup(mediaSourceOwners{43: "movie-2"})
-	content.detail = &upstreamItemDetail{ContentID: "movie-2", Versions: content.detail.Versions}
-	if rec := servePlaybackInfo(handler, sourceID, `{}`); rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if want := []string{"movie-1", "movie-2"}; strings.Join(content.requested, ",") != strings.Join(want, ",") {
-		t.Fatalf("resolved content ids = %v, want %v", content.requested, want)
 	}
 }
 

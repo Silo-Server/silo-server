@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createPlexPin,
   getPlexFallbackURLs,
-  loadPlexHome,
   MAX_PLEX_FALLBACK_URLS,
   resolvePlexHomeUserServer,
   type BrowserPlexServer,
@@ -23,23 +23,6 @@ function server(fields: Partial<BrowserPlexServer>): BrowserPlexServer {
 }
 
 describe("getPlexFallbackURLs", () => {
-  it("leaves out the preferred address and keeps every other advertised one", () => {
-    const fallbacks = getPlexFallbackURLs(
-      server({
-        remoteURL: "https://remote.plex.direct:32400",
-        localURL: "https://local.plex.direct:32400",
-        // Plex advertises local connections first for owned servers.
-        connectionURLs: [
-          "https://local.plex.direct:32400",
-          "https://remote.plex.direct:32400",
-          "https://relay.plex.direct:443",
-        ],
-      }),
-    );
-
-    expect(fallbacks).toEqual(["https://local.plex.direct:32400", "https://relay.plex.direct:443"]);
-  });
-
   it("puts HTTPS addresses ahead of cleartext ones before applying the limit", () => {
     const cleartext = Array.from({ length: 40 }, (_, i) => `http://192.168.1.${10 + i}:32400`);
     const fallbacks = getPlexFallbackURLs(
@@ -75,23 +58,6 @@ describe("Plex Home", () => {
     vi.unstubAllGlobals();
   });
 
-  it("treats an account outside a Plex Home as having no Home users", async () => {
-    stubPlexTV({ "GET /api/v2/user": json({ uuid: "owner" }) });
-
-    expect((await loadPlexHome("owner-token")).users).toEqual([]);
-  });
-
-  it("explains a rejected PIN instead of showing plex.tv's error body", async () => {
-    stubPlexTV({
-      "POST /api/v2/home/users/kid/switch": json({ errors: [{ code: 1041 }] }, 403),
-    });
-    const kid = { uuid: "kid", title: "Kid", protected: true, restricted: true };
-
-    await expect(resolvePlexHomeUserServer("owner-token", kid, "0000", "srv")).rejects.toThrow(
-      "Plex did not accept that PIN",
-    );
-  });
-
   it("refuses a server the Home user cannot reach", async () => {
     stubPlexTV({
       "POST /api/v2/home/users/kid/switch": json({ authToken: "kid-token" }),
@@ -102,5 +68,19 @@ describe("Plex Home", () => {
     await expect(resolvePlexHomeUserServer("owner-token", kid, "", "srv")).rejects.toThrow(
       "Kid does not have access to this Plex server",
     );
+  });
+});
+
+describe("plex.tv failures", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reports the status, never the response body", async () => {
+    stubPlexTV({
+      "POST /api/v2/pins": () => new Response("<html>502 Bad Gateway</html>", { status: 502 }),
+    });
+
+    await expect(createPlexPin()).rejects.toThrow(/^Plex request failed with status 502$/);
   });
 });

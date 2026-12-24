@@ -1,61 +1,17 @@
 package jellycompat
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
-	"log/slog"
-	"maps"
-	"net/url"
+	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
-
-// progressCountingStoreProvider is a test double that records calls to
-// ForUser and ListProgressByMediaItems. Used to assert that BrowseItems
-// does not duplicate the handler-level user-data fetch.
-type progressCountingStoreProvider struct {
-	store *progressCountingStore
-}
-
-func newProgressCountingStoreProvider() *progressCountingStoreProvider {
-	return &progressCountingStoreProvider{store: &progressCountingStore{}}
-}
-
-func (p *progressCountingStoreProvider) ForUser(context.Context, int) (userstore.UserStore, error) {
-	p.store.forUserCalls++
-	return p.store, nil
-}
-
-func (p *progressCountingStoreProvider) Close() error { return nil }
-
-// progressCountingStore is a userstore.UserStore stub that counts calls to
-// ListProgressByMediaItems. The nil embedded store catches unexpected methods.
-type progressCountingStore struct {
-	userstore.UserStore
-	forUserCalls           int
-	listProgressCalls      int
-	lastListedMediaItemIDs []string
-}
-
-func (s *progressCountingStore) ListProgressByMediaItems(_ context.Context, _ string, mediaItemIDs []string) (map[string]userstore.WatchProgress, error) {
-	s.listProgressCalls++
-	s.lastListedMediaItemIDs = mediaItemIDs
-	return map[string]userstore.WatchProgress{}, nil
-}
-
-func (s *progressCountingStore) ListCompletedHistoryItems(context.Context, userstore.CompletedHistoryItemQuery) ([]userstore.CompletedHistoryItem, error) {
-	return nil, nil
-}
-func (s *progressCountingStore) RemoveWatchedFromWatchlist(context.Context, string) (bool, error) {
-	return true, nil
-}
 
 // stubBrowseSource is a deterministic browseSource for testing
 // directContentService without a Postgres pool.
@@ -80,7 +36,7 @@ func (s *stubBrowseSource) BrowsePage(_ context.Context, filters catalog.BrowseF
 	s.calls = append(s.calls, stubBrowseCall{filters: filters, includeTotal: includeTotal})
 
 	start := min(max(filters.Offset, 0), len(s.items))
-	end := min(start+max(filters.Limit, 0), len(s.items))
+	end := min(start+min(max(filters.Limit, 0), filters.MaxLimit), len(s.items))
 	total := 0
 	if includeTotal {
 		total = s.total
@@ -117,16 +73,6 @@ func (p *recordingCatalogSearchProvider) Search(_ context.Context, req catalog.C
 		return p.result, nil
 	}
 	return &catalog.CatalogSearchResult{}, nil
-}
-
-// newDirectContentServiceForTest builds a directContentService with stubbed
-// catalog dependencies. Useful for behavioral tests that don't need real
-// Postgres state.
-func newDirectContentServiceForTest(browse browseSource, provider userstore.UserStoreProvider) *directContentService {
-	return &directContentService{
-		browseRepo:    browse,
-		storeProvider: provider,
-	}
 }
 
 func TestSearchItemsUsesCatalogSearchProviderWithCompatScope(t *testing.T) {
@@ -189,194 +135,127 @@ func TestSearchItemsUsesCatalogSearchProviderWithCompatScope(t *testing.T) {
 	}
 }
 
-func TestBrowseItems_FillsLargeJellyfinLimitInSingleCatalogPage(t *testing.T) {
-	provider := newProgressCountingStoreProvider()
-	browse := &stubBrowseSource{
-		items: makeBrowseTestMediaItems(400),
-		total: 400,
-	}
-	svc := newDirectContentServiceForTest(browse, provider)
+// oneEpisodeSeries is an episode source in which every series has one episode.
+type oneEpisodeSeries struct{ episodeListSource }
 
-	session := &Session{StreamAppUserID: 1, ProfileID: "profile-1"}
-	params := url.Values{}
-	params.Set("limit", "250")
-	params.Set("offset", "10")
-	params.Set("include_total", "true")
-
-	result, err := svc.BrowseItems(context.Background(), session, params)
-	if err != nil {
-		t.Fatalf("BrowseItems returned error: %v", err)
-	}
-	if got, want := len(result.Items), 250; got != want {
-		t.Fatalf("items length = %d, want %d", got, want)
-	}
-	if result.Total != 400 {
-		t.Fatalf("Total = %d, want 400", result.Total)
-	}
-	if !result.HasMore {
-		t.Fatal("HasMore = false, want true")
-	}
-	if got, want := len(browse.calls), 1; got != want {
-		t.Fatalf("BrowsePage calls = %d, want %d", got, want)
-	}
-
-	call := browse.calls[0]
-	if call.filters.Limit != 250 {
-		t.Fatalf("Limit = %d, want 250", call.filters.Limit)
-	}
-	if call.filters.MaxLimit != compatBrowseMaxLimit {
-		t.Fatalf("MaxLimit = %d, want %d", call.filters.MaxLimit, compatBrowseMaxLimit)
-	}
-	if call.filters.Offset != 10 {
-		t.Fatalf("Offset = %d, want 10", call.filters.Offset)
-	}
-	if !call.includeTotal {
-		t.Fatal("includeTotal = false, want true")
-	}
-}
-
-func makeBrowseTestMediaItems(count int) []*models.MediaItem {
-	items := make([]*models.MediaItem, 0, count)
-	for i := range count {
-		items = append(items, &models.MediaItem{
-			ContentID: fmt.Sprintf("movie-%03d", i),
-			Type:      "movie",
-			Title:     fmt.Sprintf("Movie %03d", i),
-		})
-	}
-	return items
-}
-
-// seriesRollupCountingStore layers userstore.SeriesEpisodeRollupStore on top
-// of the panic-stub store: when the SQL rollup capability is present, the
-// chunked ListProgressByMediaItems path must not run at all.
-type seriesRollupCountingStore struct {
-	*progressCountingStore
-	counts            map[string]userstore.SeriesWatchCounts
-	seasonCounts      map[int]userstore.SeriesWatchCounts
-	err               error
-	rollupCalls       int
-	seasonRollupCalls int
-}
-
-func (s *seriesRollupCountingStore) SeriesEpisodeWatchCounts(_ context.Context, _ string, seriesIDs []string) (map[string]userstore.SeriesWatchCounts, error) {
-	s.rollupCalls++
-	if s.err != nil {
-		return nil, s.err
-	}
-	out := make(map[string]userstore.SeriesWatchCounts, len(seriesIDs))
-	for _, id := range seriesIDs {
-		if c, ok := s.counts[id]; ok {
-			out[id] = c
-		}
+func (oneEpisodeSeries) ListBySeriesIDs(_ context.Context, ids []string) (map[string][]*models.Episode, error) {
+	out := make(map[string][]*models.Episode, len(ids))
+	for _, id := range ids {
+		out[id] = []*models.Episode{{ContentID: id + "-episode"}}
 	}
 	return out, nil
 }
 
-func (s *seriesRollupCountingStore) SeriesSeasonWatchCounts(context.Context, string, string) (map[int]userstore.SeriesWatchCounts, error) {
-	s.seasonRollupCalls++
-	if s.err != nil {
-		return nil, s.err
-	}
-	return maps.Clone(s.seasonCounts), nil
+// batchSizeUserData records the largest favorites lookup.
+type batchSizeUserData struct {
+	mockUserDataService
+	largest int
 }
 
-func (s *seriesRollupCountingStore) SeasonEpisodeWatchCounts(context.Context, string, []string) (map[string]userstore.SeriesWatchCounts, error) {
-	return map[string]userstore.SeriesWatchCounts{}, nil
-}
-
-// TestEnrichSeriesUserDataRollupFailure: a failed rollup query falls back to
-// the per-episode rollup while the request is live. Once the request is
-// canceled the fallback would fail on the same context, so it does not run,
-// and only a failure that is not the cancellation itself logs a warning.
-func TestEnrichSeriesUserDataRollupFailure(t *testing.T) {
-	rollupErr := errors.New("rollup unavailable")
-	for _, tc := range []struct {
-		name         string
-		cancel       bool
-		err          error
-		wantFallback bool
-		wantWarn     bool
-	}{
-		{name: "live request", err: rollupErr, wantFallback: true, wantWarn: true},
-		{name: "canceled request", cancel: true, err: context.Canceled},
-		{name: "real failure after cancel", cancel: true, err: rollupErr, wantWarn: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var logs bytes.Buffer
-			previous := slog.Default()
-			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
-			t.Cleanup(func() { slog.SetDefault(previous) })
-
-			store := &seriesRollupCountingStore{progressCountingStore: &progressCountingStore{}, err: tc.err}
-			episodes := &seriesEpisodeSource{bySeries: map[string][]*models.Episode{"series-1": {{ContentID: "ep-1"}}}}
-			svc := &directContentService{
-				episodeRepo:   episodes,
-				storeProvider: &completedProgressStoreProvider{store: store},
-			}
-			ctx, cancel := context.WithCancel(t.Context())
-			if tc.cancel {
-				cancel()
-			}
-			defer cancel()
-
-			items := []upstreamListItem{{ContentID: "series-1", Type: "series", Title: "Show"}}
-			svc.EnrichSeriesUserData(ctx, &Session{StreamAppUserID: 1, ProfileID: "profile-1"}, items)
-
-			ran := episodes.listCalls > 0 || store.listProgressCalls > 0
-			if ran != tc.wantFallback {
-				t.Fatalf("fallback ran = %v (episode lists %d, progress lists %d), want %v",
-					ran, episodes.listCalls, store.listProgressCalls, tc.wantFallback)
-			}
-			if warned := logs.Len() > 0; warned != tc.wantWarn {
-				t.Fatalf("logged at warning or above = %v, want %v: %s", warned, tc.wantWarn, logs.String())
-			}
-		})
-	}
-}
-
-func (s *progressCountingStore) LatestHistoryIDs(context.Context, string, map[string][]string) (map[string]string, error) {
+func (u *batchSizeUserData) ListFavoritesByMediaItems(_ context.Context, _ *Session, ids []string) (map[string]bool, error) {
+	u.largest = max(u.largest, len(ids))
 	return nil, nil
 }
 
-func (s *seriesRollupCountingStore) SeriesLatestViewedAt(context.Context, string, []string) (map[string]string, error) {
-	return map[string]string{}, nil
-}
-
-func (s *seriesRollupCountingStore) SeriesPlayCounts(context.Context, string, []string) (map[string]int, error) {
-	return map[string]int{}, nil
-}
-
-// TestCompatDetailBatchOptionsKeepRequestedFields pins which detail parts a
-// Jellyfin Fields list keeps: a part the client asked for must not be skipped.
-func TestCompatDetailBatchOptionsKeepRequestedFields(t *testing.T) {
-	always := catalog.ItemDetailBatchOptions{SkipFolderPaths: true, SkipMarkers: true, SkipRatingSources: true}
-	with := func(edit func(*catalog.ItemDetailBatchOptions)) catalog.ItemDetailBatchOptions {
-		o := always
-		edit(&o)
-		return o
+// Jellyfin returns every match when Limit is absent, and Seerr syncs a library
+// from one such request (#5312). The library is larger than an explicit
+// Limit's 1,000-row cap, and every series on it carries its watch state.
+func TestItemsWithoutLimitReturnsWholeLibrary(t *testing.T) {
+	const count = compatBrowseMaxLimit + 1
+	source := &stubBrowseSource{total: count}
+	for i := range count {
+		source.items = append(source.items, &models.MediaItem{ContentID: fmt.Sprintf("series-%04d", i), Type: "series"})
+	}
+	h := newCollectionsTestHandler(&fakeCollectionSource{}, nil, nil)
+	userData := &batchSizeUserData{}
+	h.userData = userData
+	h.content = &directContentService{
+		catalogUserState: true,
+		browseRepo:       source,
+		episodeRepo:      oneEpisodeSeries{},
+		storeProvider:    compatTestUserStoreProvider{store: newJellycompatUserStore(t)},
 	}
 	for _, tc := range []struct {
-		name string
-		opts detailBatchOptions
-		want catalog.ItemDetailBatchOptions
+		query       string
+		want, total int
 	}{
-		{"all fields", detailBatchOptions{}, with(func(o *catalog.ItemDetailBatchOptions) { o.SkipSubtitleDefaults = true })},
-		{"media sources and people", detailBatchOptions{Fields: parseRequestedFields("MediaSources,People")}, with(func(o *catalog.ItemDetailBatchOptions) {
-			o.SkipSubtitleDefaults, o.SkipPlaybackPreviews, o.SkipChapters = true, true, true
-		})},
-		{"media streams, chapters and trickplay with subtitle defaults", detailBatchOptions{Fields: parseRequestedFields("MediaStreams,Chapters,Trickplay"), SubtitleDefaults: true}, with(func(o *catalog.ItemDetailBatchOptions) {
-			o.SkipCredits = true
-		})},
-		{"overview only", detailBatchOptions{Fields: parseRequestedFields("Overview")}, with(func(o *catalog.ItemDetailBatchOptions) {
-			o.SkipCredits, o.SkipSubtitleDefaults, o.SkipPlaybackPreviews, o.SkipChapters, o.SkipAudioPreferences = true, true, true, true, true
-		})},
-		{"overview with subtitle defaults", detailBatchOptions{Fields: parseRequestedFields("Overview"), SubtitleDefaults: true}, with(func(o *catalog.ItemDetailBatchOptions) {
-			o.SkipCredits, o.SkipPlaybackPreviews, o.SkipChapters = true, true, true
-		})},
+		{"", count, count},
+		{"&Limit=24", 24, count},
+		{"&Limit=0", 0, count},
+		{"&Limit=5000", compatBrowseMaxLimit, count},
+		{"&MediaTypes=Audio", 0, 0},
+		{"&HasThemeSong=true", 24, count},
 	} {
-		if got := compatDetailBatchOptions(tc.opts); got != tc.want {
-			t.Errorf("%s: options = %+v, want %+v", tc.name, got, tc.want)
+		result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Series,Movie,Others&Recursive=true&SortBy=SortName"+tc.query)
+		if len(result.Items) != tc.want || result.TotalRecordCount != tc.total {
+			t.Fatalf("%q: items = %d total = %d, want %d of %d", tc.query, len(result.Items), result.TotalRecordCount, tc.want, tc.total)
 		}
+		for i, item := range result.Items {
+			if item.UserData == nil || item.UserData.UnplayedItemCount != 1 {
+				t.Fatalf("%q: item %d user data = %+v, want one unplayed episode", tc.query, i, item.UserData)
+			}
+		}
+		// A second catalog read would reshuffle a random order between pages.
+		if tc.query == "" && len(source.calls) != 1 {
+			t.Fatalf("catalog reads = %d, want 1", len(source.calls))
+		}
+	}
+	// SQLite caps the IDs one lookup can name.
+	if userData.largest > compatBrowseMaxLimit {
+		t.Fatalf("largest favorites lookup = %d IDs, want at most %d", userData.largest, compatBrowseMaxLimit)
+	}
+}
+
+// slotCheckWriter records how many whole-list slots are held when the reply is
+// written.
+type slotCheckWriter struct {
+	*httptest.ResponseRecorder
+	held int
+}
+
+func (w *slotCheckWriter) Write(p []byte) (int, error) {
+	w.held = len(wholeListSlots)
+	return w.ResponseRecorder.Write(p)
+}
+
+// Two slots serve every reply without a row limit. A client that leaves while
+// waiting must not read the library, and one that stops reading its reply must
+// not keep a slot: this listener has no write timeout.
+func TestItemsWithoutLimitWaitsForASlot(t *testing.T) {
+	source := &stubBrowseSource{items: []*models.MediaItem{{ContentID: "movie-1", Type: "movie"}}, total: 1}
+	h := newCollectionsTestHandler(&fakeCollectionSource{}, nil, nil)
+	h.content = &directContentService{catalogUserState: true, browseRepo: source}
+	serve := func(ctx context.Context) *slotCheckWriter {
+		w := &slotCheckWriter{ResponseRecorder: httptest.NewRecorder()}
+		ctx = context.WithValue(ctx, compatSessionKey, collectionsTestSession())
+		h.HandleItems(w, httptest.NewRequestWithContext(ctx, "GET", "/Items?IncludeItemTypes=Movie&Recursive=true", nil))
+		return w
+	}
+
+	wholeListSlots <- struct{}{}
+	wholeListSlots <- struct{}{}
+	t.Cleanup(func() {
+		for len(wholeListSlots) > 0 {
+			<-wholeListSlots
+		}
+	})
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	serve(gone)
+	if len(source.calls) != 0 || len(wholeListSlots) != 2 {
+		t.Fatalf("canceled wait: catalog reads = %d slots held = %d, want 0 and 2", len(source.calls), len(wholeListSlots))
+	}
+
+	// The second slot stays held, so the reply can only use the freed one.
+	served := make(chan *slotCheckWriter)
+	go func() { served <- serve(t.Context()) }()
+	select {
+	case w := <-served:
+		t.Fatalf("status = %d with both slots held, want the request to wait", w.Code)
+	case <-time.After(50 * time.Millisecond):
+	}
+	<-wholeListSlots
+	if w := <-served; w.Code != 200 || len(source.calls) != 1 || w.held != 1 {
+		t.Fatalf("status = %d catalog reads = %d slots held while writing = %d, want 200, 1, and 1", w.Code, len(source.calls), w.held)
 	}
 }

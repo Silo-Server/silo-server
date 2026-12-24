@@ -291,7 +291,15 @@ type Keep struct {
 	// MaxContentRating is the profile's rating ceiling for watchlisted
 	// titles outside the library; "" keeps every title (HasTitle).
 	MaxContentRating string
+	// MaxBytes stops an export whose document grows past it with
+	// ErrTooLarge, so a document its caller would refuse is not built whole
+	// first; 0 sets no limit. Only a type whose documents are large checks
+	// it: the caller still checks the size it gets.
+	MaxBytes int
 }
+
+// ErrTooLarge reports an export stopped at Keep.MaxBytes.
+var ErrTooLarge = errors.New("the document is over the export's size limit")
 
 // Has reports whether rows about item are kept.
 func (k Keep) Has(item string) bool { return k.Item == nil || k.Item(item) }

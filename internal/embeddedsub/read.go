@@ -366,7 +366,7 @@ func (t *Track) readable(opts ReadOptions) error {
 	case t.Completeness == CompletenessNone:
 		return ErrNoCues
 	case t.Completeness == CompletenessIncomplete && !opts.AllowIncomplete:
-		return fmt.Errorf("%w: %d cues, %d frames", ErrIncompleteCues, len(t.Cues), t.FrameCount)
+		return fmt.Errorf("%w: %d cues, %d frames", ErrIncompleteCues, t.Cues.Len(), t.FrameCount)
 	}
 	return nil
 }

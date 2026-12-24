@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -262,31 +264,125 @@ func lockEpisodeOrderWritesTx(ctx context.Context, tx pgx.Tx, seriesID string) e
 	return nil
 }
 
+// episodeOrderWritesPoll is the pause between tries of an episode order writes
+// lock another session holds.
+const episodeOrderWritesPoll = 100 * time.Millisecond
+
+func awaitEpisodeOrderWritesRetry(ctx context.Context) error {
+	select {
+	case <-time.After(episodeOrderWritesPoll):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // lockEpisodeOrderWrites holds the series' episode order writes lock on a
-// connection of its own until release is called. The writes it guards run on
+// session of its own until release is called. The writes it guards run on
 // other connections and transactions; none of them takes this lock, so they
 // cannot wait on it.
+//
+// They do need a connection each, so orderWriteSlots bounds the locks held at
+// once to a share of the pool: with one per refresh worker the locks could pin
+// every connection, and each refresh would wait for one forever. A wait for
+// another holder keeps neither slot nor connection between tries.
 func (s *MetadataService) lockEpisodeOrderWrites(ctx context.Context, seriesID string) (release func(), err error) {
-	conn, err := s.dbPool.Acquire(ctx)
-	if err != nil {
+	// Hashed by PostgreSQL, as lockEpisodeOrderWritesTx does.
+	var key int64
+	if err := s.dbPool.QueryRow(ctx, `SELECT hashtextextended($1, 0)`, episodeOrderWritesLock(seriesID)).Scan(&key); err != nil {
 		return nil, fmt.Errorf("lock the episode order writes of %s: %w", seriesID, err)
 	}
-	key := episodeOrderWritesLock(seriesID)
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, key); err != nil {
-		conn.Release()
-		return nil, fmt.Errorf("lock the episode order writes of %s: %w", seriesID, err)
+	for {
+		release, err := s.tryEpisodeOrderWrites(ctx, key)
+		if release != nil {
+			return release, nil
+		}
+		if err == nil {
+			err = awaitEpisodeOrderWritesRetry(ctx)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("lock the episode order writes of %s: %w", seriesID, err)
+		}
+	}
+}
+
+// tryEpisodeOrderWrites takes the lock without waiting for another holder. It
+// returns a nil release when one has it.
+func (s *MetadataService) tryEpisodeOrderWrites(ctx context.Context, key int64) (func(), error) {
+	freeSlot := func() {}
+	if s.orderWriteSlots != nil {
+		select {
+		case s.orderWriteSlots <- struct{}{}:
+			freeSlot = func() { <-s.orderWriteSlots }
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	var held interface {
+		Release(ctx context.Context) error
+	}
+	var acquired bool
+	var err error
+	if s.dbPool.Config().MaxConns <= 2 {
+		// Such a pool has none to spare, as for the local artwork lock.
+		held, acquired, err = pglock.TryAcquireSession(ctx, s.dbPool, key)
+	} else {
+		held, acquired, err = pglock.TryAcquire(ctx, s.dbPool, key)
+	}
+	if err != nil || !acquired {
+		freeSlot()
+		return nil, err
 	}
 	return func() {
-		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		var unlocked bool
-		if err := conn.QueryRow(unlockCtx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key).Scan(&unlocked); err != nil || !unlocked {
-			// Closing the session releases the lock.
-			_ = conn.Hijack().Close(unlockCtx)
-			return
+		defer freeSlot()
+		if err := held.Release(ctx); err != nil {
+			slog.WarnContext(ctx, "metadata: releasing the episode order writes lock failed", "component", "metadata", "error", err)
 		}
-		conn.Release()
 	}, nil
+}
+
+// episodeOrderTxOptions is for transactions that check the episode order
+// (checkEpisodeOrderCurrent) after they waited for a lock: each statement has to
+// see what was committed by then, whatever isolation the server defaults to.
+var episodeOrderTxOptions = pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
+
+// beginEpisodeOrderWrites begins a transaction that holds the series' episode
+// order writes lock. A refresh that has the lock needs more connections to
+// finish, so a wait for it must not keep one: between tries the transaction is
+// rolled back. A caller must not hold the lock already.
+func (s *MetadataService) beginEpisodeOrderWrites(ctx context.Context, seriesID string) (pgx.Tx, error) {
+	for {
+		tx, err := s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
+		if err != nil {
+			return nil, err
+		}
+		var locked bool
+		err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`, episodeOrderWritesLock(seriesID)).Scan(&locked)
+		if err == nil && locked {
+			return tx, nil
+		}
+		_ = tx.Rollback(ctx)
+		if err == nil {
+			err = awaitEpisodeOrderWritesRetry(ctx)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("lock the episode order writes of %s: %w", seriesID, err)
+		}
+	}
+}
+
+// withEpisodeOrderWrites runs write in a transaction that holds the series'
+// episode order writes lock (beginEpisodeOrderWrites) and commits it.
+func (s *MetadataService) withEpisodeOrderWrites(ctx context.Context, seriesID string, write func(pgx.Tx) error) error {
+	tx, err := s.beginEpisodeOrderWrites(ctx, seriesID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := write(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // checkEpisodeOrderCurrent returns errEpisodeOrderSuperseded when the order
@@ -311,9 +407,18 @@ func (s *MetadataService) checkEpisodeOrderCurrent(ctx context.Context, db rowQu
 		return errEpisodeOrderSuperseded
 	}
 	if order.FollowsLibrary {
-		provider, err := s.seriesEpisodeOrderProvider(ctx, seriesID)
-		if err != nil {
-			return err
+		// seriesEpisodeOrderProvider's answer, read through db: a caller in a
+		// transaction must not wait for a second connection.
+		var provider string
+		if s.libraryRepo != nil && s.folderRepo != nil {
+			if err := db.QueryRow(ctx, `
+				SELECT COALESCE((
+					SELECT f.episode_order_provider
+					FROM media_item_libraries l JOIN media_folders f ON f.id = l.media_folder_id
+					WHERE l.content_id = $1 AND f.enabled AND f.episode_order_provider <> ''
+					ORDER BY f.sort_order, f.id LIMIT 1), '')`, seriesID).Scan(&provider); err != nil {
+				return fmt.Errorf("renumber: read the library order of %s: %w", seriesID, err)
+			}
 		}
 		if provider != order.Provider {
 			return errEpisodeOrderSuperseded

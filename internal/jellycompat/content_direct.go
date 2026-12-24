@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,7 +71,10 @@ type browseSource interface {
 const (
 	compatBrowseChunkLimit = 100
 	compatBrowseMaxLimit   = 1000
-	// compatDefaultBrowseLimit is the page size used when a client omits Limit.
+	// compatBrowseNoLimit is BrowseItems' limit for every matching item.
+	compatBrowseNoLimit = "none"
+	// compatDefaultBrowseLimit is the page size of the lists that keep one when
+	// a client omits Limit.
 	// Shared by BrowseItems and the /Items/Latest section fast path so the two
 	// paths always agree on the default page size.
 	compatDefaultBrowseLimit = 24
@@ -208,8 +213,7 @@ type itemAccessSource interface {
 // directContentService relies on. Defined as an interface so tests can
 // substitute a stub without standing up a Postgres pool.
 type folderListSource interface {
-	GetEnabled(ctx context.Context) ([]*models.MediaFolder, error)
-	ListByIDs(ctx context.Context, ids []int) ([]*models.MediaFolder, error)
+	ListEnabledWithoutPaths(ctx context.Context, ids []int) ([]*models.MediaFolder, error)
 }
 
 // seasonListSource is the subset of *catalog.SeasonRepository that
@@ -244,6 +248,8 @@ type directContentService struct {
 	storeProvider    userstore.UserStoreProvider
 	accessFilter     AccessFilterResolver
 	libraryArtwork   LibraryArtworkResolver
+	// files places a list entry's position on a multipart item.
+	files catalog.FileVersionFetcher
 }
 
 func newDirectContentService(
@@ -364,10 +370,7 @@ func (s *directContentService) accessibleFolders(ctx context.Context, filter cat
 	if none {
 		return nil, nil
 	}
-	if libraryIDs != nil {
-		return s.folderRepo.ListByIDs(ctx, libraryIDs)
-	}
-	return s.folderRepo.GetEnabled(ctx)
+	return s.folderRepo.ListEnabledWithoutPaths(ctx, libraryIDs)
 }
 
 // accessibleLibraryIDs resolves the library IDs the viewer may browse, applying
@@ -412,13 +415,15 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 	contentIDs := parseContentIDParam(params.Get("content_ids"))
 	includeTotal := parseBool(params.Get("include_total"), true)
 
+	maxLimit := compatBrowseMaxLimit
 	requestedLimit := catalog.ParseIntParam(params.Get("limit"))
+	if params.Get("limit") == compatBrowseNoLimit {
+		requestedLimit, maxLimit = math.MaxInt32, math.MaxInt32
+	}
 	if requestedLimit <= 0 {
 		requestedLimit = compatDefaultBrowseLimit
 	}
-	if requestedLimit > compatBrowseMaxLimit {
-		requestedLimit = compatBrowseMaxLimit
-	}
+	requestedLimit = min(requestedLimit, maxLimit)
 	requestedOffset := max(catalog.ParseIntParam(params.Get("offset")), 0)
 
 	fetchLimit := requestedLimit
@@ -459,7 +464,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		Sort:                    params.Get("sort"),
 		Order:                   params.Get("order"),
 		Limit:                   fetchLimit,
-		MaxLimit:                compatBrowseMaxLimit,
+		MaxLimit:                maxLimit,
 		Offset:                  requestedOffset,
 		RequireBackdrop:         parseBool(params.Get("require_backdrop"), false),
 		AudioLanguages:          splitCommaValues([]string{params.Get("audio_languages")}),
@@ -748,6 +753,25 @@ func (s *directContentService) GetItemDetail(ctx context.Context, session *Sessi
 	return &result, nil
 }
 
+// GetItemVersions refuses audiobooks and podcasts as GetItemDetail does. The
+// viewer filter excludes both types by their exact names only.
+func (s *directContentService) GetItemVersions(ctx context.Context, session *Session, contentID string) ([]catalog.FileVersion, error) {
+	versions, err := s.detailSvc.GetItemVersionsWithOptions(ctx, contentID, s.resolveFilter(ctx, session), catalog.ItemVersionsOptions{RefuseType: isCompatExcludedMediaType})
+	if err != nil {
+		return nil, wrapCatalogError(err)
+	}
+	sortCompatVersions(versions, true)
+	// The saved point decides which part of a split item comes first. Other
+	// items skip the progress read.
+	if s.storeProvider != nil && slices.ContainsFunc(versions, isVideoPartVersion) {
+		if store, storeErr := s.storeProvider.ForUser(ctx, session.StreamAppUserID); storeErr == nil {
+			progress, _ := userstore.GetProgressWithCompletedHistory(ctx, store, session.ProfileID, contentID)
+			openResumedPart(&upstreamItemDetail{Versions: versions, UserData: seasonUserDataFromProgress(progress)})
+		}
+	}
+	return versions, nil
+}
+
 // enrichDetailUserData populates the per-profile UserData on an item detail from
 // the user store: leaf progress for movies/episodes, and an episode rollup for
 // series (which never own a progress row of their own). Shared by GetItemDetail
@@ -756,6 +780,7 @@ func (s *directContentService) GetItemDetail(ctx context.Context, session *Sessi
 func (s *directContentService) enrichDetailUserData(ctx context.Context, store userstore.UserStore, profileID, contentID string, result *upstreamItemDetail) {
 	progress, _ := userstore.GetProgressWithCompletedHistory(ctx, store, profileID, contentID)
 	result.UserData = seasonUserDataFromProgress(progress)
+	openResumedPart(result)
 
 	// A series never has a progress row of its own, so roll watch state up from
 	// its episodes (mirrors applySeasonUserData) to give clients Played/
@@ -971,6 +996,7 @@ func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Contex
 				s.enrichDetailUserData(ctx, store, session.ProfileID, id, &upstream)
 			default:
 				upstream.UserData = seasonUserDataFromProgress(wp)
+				openResumedPart(&upstream)
 			}
 		}
 		out[id] = &upstream
@@ -1221,6 +1247,7 @@ func (s *directContentService) ListEpisodes(ctx context.Context, session *Sessio
 		ue := modelEpisodeToUpstream(ep, seriesID)
 		if progress, ok := progressMap[ep.ContentID]; ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			ue.UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 		result = append(result, ue)
@@ -1313,6 +1340,7 @@ func (s *directContentService) enrichListItemsUserData(ctx context.Context, sess
 		progress, ok := progressMap[items[i].ContentID]
 		if ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			items[i].UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 	}
@@ -1345,23 +1373,27 @@ func (s *directContentService) enrichSeriesListUserData(ctx context.Context, ses
 	if s.episodeRepo == nil {
 		return
 	}
-	seriesIDs := make([]string, 0, len(items))
+	series := make([]*upstreamListItem, 0, len(items))
 	for i := range items {
 		if items[i].UserData == nil && items[i].ContentID != "" && strings.EqualFold(items[i].Type, "series") {
-			seriesIDs = append(seriesIDs, items[i].ContentID)
+			series = append(series, &items[i])
 		}
 	}
-	if len(seriesIDs) == 0 {
-		return
+	// A browse can list a whole series library. Batches keep the per-episode
+	// path from holding every episode of that library at once.
+	const seriesUserDataBatch = 250
+	for batch := range slices.Chunk(series, seriesUserDataBatch) {
+		if ctx.Err() != nil {
+			return
+		}
+		s.enrichSeriesBatchUserData(ctx, session, store, batch)
 	}
-	// Cap the rollup so a max-limit browse (compatBrowseMaxLimit) of a
-	// series-only library can't materialize hundreds of thousands of episode
-	// rows in one request. Series past the cap keep a nil UserData — the same
-	// shape they had before series aggregation existed. Real clients page at
-	// 20-100 items, well under the cap.
-	const maxSeriesUserDataRollups = 250
-	if len(seriesIDs) > maxSeriesUserDataRollups {
-		seriesIDs = seriesIDs[:maxSeriesUserDataRollups]
+}
+
+func (s *directContentService) enrichSeriesBatchUserData(ctx context.Context, session *Session, store userstore.UserStore, series []*upstreamListItem) {
+	seriesIDs := make([]string, 0, len(series))
+	for _, item := range series {
+		seriesIDs = append(seriesIDs, item.ContentID)
 	}
 
 	// Fast path: Postgres-backed stores aggregate the rollup in one SQL query
@@ -1372,12 +1404,9 @@ func (s *directContentService) enrichSeriesListUserData(ctx context.Context, ses
 	if rollupStore, ok := store.(userstore.SeriesEpisodeRollupStore); ok {
 		counts, err := rollupStore.SeriesEpisodeWatchCounts(ctx, session.ProfileID, seriesIDs)
 		if err == nil {
-			for i := range items {
-				if items[i].UserData != nil || !strings.EqualFold(items[i].Type, "series") {
-					continue
-				}
-				if c, ok := counts[items[i].ContentID]; ok {
-					items[i].UserData = catalog.SeasonUserDataFromCounts(c)
+			for _, item := range series {
+				if c, ok := counts[item.ContentID]; ok {
+					item.UserData = catalog.SeasonUserDataFromCounts(c)
 				}
 			}
 			return
@@ -1400,12 +1429,9 @@ func (s *directContentService) enrichSeriesListUserData(ctx context.Context, ses
 		episodeIDs = append(episodeIDs, modelEpisodeContentIDs(episodes)...)
 	}
 	progressMap := chunkedProgressByMediaItems(ctx, store, session.ProfileID, episodeIDs)
-	for i := range items {
-		if items[i].UserData != nil || !strings.EqualFold(items[i].Type, "series") {
-			continue
-		}
-		if episodes, ok := episodesBySeries[items[i].ContentID]; ok {
-			items[i].UserData = catalog.EpisodeRollupUserData(episodes, progressMap)
+	for _, item := range series {
+		if episodes, ok := episodesBySeries[item.ContentID]; ok {
+			item.UserData = catalog.EpisodeRollupUserData(episodes, progressMap)
 		}
 	}
 }
@@ -1480,6 +1506,7 @@ func (s *directContentService) enrichEpisodeUserData(ctx context.Context, sessio
 	if progressMap, err := s.progressForContentIDs(ctx, session, []string{ep.ContentID}); err == nil {
 		if progress, ok := progressMap[ep.ContentID]; ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			ep.UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 	}
@@ -1513,6 +1540,9 @@ func seasonUserDataFromProgress(progress *userstore.WatchProgress) *catalog.Seas
 		DurationSeconds: progress.DurationSeconds,
 		Played:          progress.Completed,
 		IsInProgress:    progress.PositionSeconds > 0,
+
+		LastFileID:          progress.LastFileID,
+		FilePositionSeconds: progress.FilePositionSeconds,
 	}
 }
 
@@ -1606,14 +1636,11 @@ func mediaItemToListItem(mi *models.MediaItem) upstreamListItem {
 	return item
 }
 
-func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
-	versions := append([]catalog.FileVersion(nil), d.Versions...)
-	// applyListFileFields picks the same first version in SQL (widest first
-	// track, ties in file id order); keep the two orders in step. The catalog
-	// ranks movie, episode and extra versions best first, so those break ties
-	// by file id here. Other types arrive in their builder's order (an
-	// audiobook's or ebook's parts in sequence), which ties keep.
-	idTieBreak := d.Type == compatMovieType || d.Type == compatEpisodeType || d.Type == "extra"
+// sortCompatVersions puts the widest version first. applyListFileFields picks
+// the same first version in SQL (widest first track, ties in file id order);
+// keep the two orders in step. For a multipart item, openResumedPart can then
+// list the resumed part first.
+func sortCompatVersions(versions []catalog.FileVersion, idTieBreak bool) {
 	sort.SliceStable(versions, func(i, j int) bool {
 		wi, wj := compatPrimaryVideoTrack(versions[i]).Width, compatPrimaryVideoTrack(versions[j]).Width
 		if wi != wj {
@@ -1621,6 +1648,14 @@ func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
 		}
 		return idTieBreak && versions[i].FileID < versions[j].FileID
 	})
+}
+
+func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
+	versions := append([]catalog.FileVersion(nil), d.Versions...)
+	// The catalog ranks movie, episode and extra versions best first, so those
+	// break ties by file id here. Other types arrive in their builder's order
+	// (an audiobook's or ebook's parts in sequence), which ties keep.
+	sortCompatVersions(versions, d.Type == compatMovieType || d.Type == compatEpisodeType || d.Type == "extra")
 	detail := upstreamItemDetail{
 		ContentID:        d.ContentID,
 		Type:             d.Type,

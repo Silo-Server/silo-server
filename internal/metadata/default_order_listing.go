@@ -266,17 +266,14 @@ func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID st
 		listing = &defaultOrderListing{}
 	}
 	seasons, numbers, loaded := listing.numbers()
-	tx, err := s.dbPool.Begin(ctx)
+	// A localization pass doesn't hold the episode order writes lock, so
+	// this takes it and leaves the rows alone once an order was saved
+	// since the pass read it.
+	tx, err := s.beginEpisodeOrderWrites(ctx, seriesID)
 	if err != nil {
 		return fmt.Errorf("default listing: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// A localization pass doesn't hold the episode order writes lock, so
-	// this takes it and leaves the rows alone once an order was saved
-	// since the pass read it.
-	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
-		return err
-	}
 	if current, err := episodeOrderRevision(ctx, tx, seriesID); err != nil || current != episodeStructureOf(ctx).order.Revision {
 		return err
 	}
@@ -333,8 +330,9 @@ func (s *MetadataService) seriesDefaultStructureChain(ctx context.Context, conte
 
 // scopedDefaultOrder is what a season or episode refresh needs to mark the
 // listing of a series without an explicit order: the series' order (for
-// checkEpisodeOrderCurrent) and its numbering provider. ok is false for a
-// series with an explicit order.
+// checkEpisodeOrderCurrent) and its numbering provider. ok is false when the
+// refresh can't mark the listing. preferred is empty for a series with an
+// explicit order.
 type scopedDefaultOrder struct {
 	order     episodeOrderSettings
 	preferred string
@@ -370,7 +368,7 @@ func (s *MetadataService) scopedDefaultOrderFor(ctx context.Context, seriesID st
 		return scopedDefaultOrder{}, err
 	}
 	if !slices.ContainsFunc(seasonChain, func(p Provider) bool { return p != nil && p.Slug() == preferred }) {
-		return scopedDefaultOrder{}, nil
+		return scopedDefaultOrder{preferred: preferred}, nil
 	}
 	return scopedDefaultOrder{order: order, preferred: preferred, ok: true}, nil
 }
@@ -418,16 +416,17 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 	if s == nil || s.dbPool == nil {
 		return nil
 	}
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	var tx pgx.Tx
+	var err error
+	if lockOrder {
+		tx, err = s.beginEpisodeOrderWrites(ctx, seriesID)
+	} else {
+		tx, err = s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
+	}
 	if err != nil {
 		return fmt.Errorf("default listing: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if lockOrder {
-		if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
-			return err
-		}
-	}
 	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
 		if errors.Is(err, errEpisodeOrderSuperseded) {
 			return nil
@@ -503,14 +502,11 @@ func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, ser
 	if err != nil || explicit {
 		return err
 	}
-	tx, err := s.dbPool.Begin(ctx)
+	tx, err := s.beginEpisodeOrderWrites(ctx, seriesID)
 	if err != nil {
 		return fmt.Errorf("relisting default-order episode %s: %w", contentID, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
-		return err
-	}
 	if revision, err := episodeOrderRevision(ctx, tx, seriesID); err != nil || revision != order.Revision {
 		return err
 	}

@@ -437,7 +437,7 @@ func (s *MetadataService) canonicalizeProviderIDDuplicate(
 	return canonicalizeProviderIDDuplicate(ctx, s.dbPool, s.recsStaler, leftContentID, rightContentID, allowMatchedSource, merge)
 }
 
-// clearProvisionalProviderIDsLocked removes provider ID rows and work id claims
+// clearProvisionalProviderIDsLocked removes provider ID rows and their work id claims
 // for an item only after re-confirming, under a row-level lock, that the item is
 // still in a provisional ownership status. Without the lock, a parallel goroutine could
 // promote the item to matched between the caller's status check and our
@@ -476,7 +476,7 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 	if _, err := tx.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, contentID); err != nil {
 		return fmt.Errorf("clearing provisional provider IDs from %s: %w", contentID, err)
 	}
-	// A book's work id claims came with the provider IDs and go with them.
+	// The work id claims that came with a book's provider IDs go with them.
 	if err := catalog.DeleteWorkClaimsTx(ctx, tx, contentID); err != nil {
 		return err
 	}
@@ -503,7 +503,7 @@ type conflictMerge struct {
 // canonicalizeMediaItemReferencesTx copies them onto the item kept.
 func (m conflictMerge) clearSource(ctx context.Context, tx pgx.Tx, sourceID string) error {
 	if lc := m.clearSourceLocalizations; lc != nil {
-		return catalog.ClearLocalizedMatchTx(ctx, tx, sourceID, lc.keepTitle, lc.keepText)
+		return catalog.ClearLocalizedMatchTx(ctx, tx, sourceID, lc.keepText)
 	}
 	return nil
 }
@@ -771,9 +771,8 @@ func maxPlaceholder(sql string) int {
 // $2) makes pgx reject the Exec with "mismatched param and argument count"
 // under the default QueryExecModeCacheStatement, aborting the whole merge
 // transaction. Every merge step binds $1 (source) and optionally $2
-// (canonical); TestMergeStepPlaceholdersAreBounded enforces that contract, so
-// the default branch is unreachable for the defined steps and fails loud if a
-// future step violates it.
+// (canonical), so the default branch is unreachable for the defined steps and
+// fails loud if a future step binds more.
 func mergeStepArgs(sql, sourceID, canonicalID string) []any {
 	switch n := maxPlaceholder(sql); n {
 	case 1:
@@ -803,7 +802,9 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			  AND provider NOT IN (SELECT provider FROM media_item_provider_ids WHERE content_id = $2)`},
 	{"drop source provider ids", `DELETE FROM media_item_provider_ids WHERE content_id = $1`},
 	// Work id claims are not unique across items; move those for works the
-	// canonical item claims nothing for, as with provider IDs.
+	// canonical item claims nothing for, as with provider IDs. A claim read
+	// from the source's files comes with those files and replaces a provider's.
+	{"drop provider work ids a source file names", catalog.DeleteOutrankedWorkClaimsSQL},
 	{"merge work ids", `
 			UPDATE media_item_work_ids
 			SET content_id = $2, updated_at = NOW()
@@ -821,6 +822,7 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			FROM media_items src
 			WHERE dest.content_id = $2 AND src.content_id = $1`},
 	{"move media files", `UPDATE media_files SET content_id = $2, updated_at = NOW() WHERE content_id = $1`},
+	{"move book info files", `UPDATE book_info_files SET content_id = $2 WHERE content_id = $1`},
 	{"move seasons", `UPDATE seasons SET series_id = $2, updated_at = NOW() WHERE series_id = $1`},
 	{"move episodes", `UPDATE episodes SET series_id = $2, updated_at = NOW() WHERE series_id = $1`},
 	{"merge library memberships", `
@@ -912,10 +914,10 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 	{"merge progress", `
 			INSERT INTO user_watch_progress (
 				user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed,
-				updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+				updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 			)
 			SELECT user_id, profile_id, $2, position_seconds, duration_seconds, completed,
-			       updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+			       updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 			FROM user_watch_progress
 			WHERE media_item_id = $1
 			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
@@ -927,7 +929,8 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    last_resolution = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_resolution ELSE user_watch_progress.last_resolution END,
 			    last_hdr = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_hdr ELSE user_watch_progress.last_hdr END,
 			    last_codec_video = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_codec_video ELSE user_watch_progress.last_codec_video END,
-			    last_edition_key = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_edition_key ELSE user_watch_progress.last_edition_key END`},
+			    last_edition_key = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_edition_key ELSE user_watch_progress.last_edition_key END,
+			    last_file_position_seconds = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_file_position_seconds ELSE user_watch_progress.last_file_position_seconds END`},
 	{"delete source progress", `DELETE FROM user_watch_progress WHERE media_item_id = $1`},
 	{"merge ebook reader progress", `
 			INSERT INTO ebook_reader_progress (
@@ -1005,13 +1008,41 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 	{"merge item localizations", `
 			INSERT INTO media_item_localizations (
 				content_id, language, title, sort_title, overview, overview_source, tagline, tagline_source,
-				poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path, created_at, updated_at
+				poster_path, poster_source_path, poster_thumbhash,
+				backdrop_path, backdrop_source_path, backdrop_thumbhash,
+				logo_path, logo_source_path, created_at, updated_at
 			)
 			SELECT $2, language, title, sort_title, overview, overview_source, tagline, tagline_source,
-			       poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path, created_at, NOW()
+			       poster_path, poster_source_path, poster_thumbhash,
+				backdrop_path, backdrop_source_path, backdrop_thumbhash,
+				logo_path, logo_source_path, created_at, NOW()
 			FROM media_item_localizations
 			WHERE content_id = $1
-			ON CONFLICT (content_id, language) DO NOTHING`},
+			-- A refresh stores titles in every language, so the target usually has
+			-- a row that holds nothing else. It takes what it lacks from the source.
+			ON CONFLICT (content_id, language) DO UPDATE SET
+				title = COALESCE(NULLIF(media_item_localizations.title, ''), EXCLUDED.title),
+				sort_title = CASE WHEN COALESCE(media_item_localizations.title, '') = ''
+					THEN EXCLUDED.sort_title ELSE media_item_localizations.sort_title END,
+				overview = COALESCE(NULLIF(media_item_localizations.overview, ''), EXCLUDED.overview),
+				overview_source = CASE WHEN COALESCE(media_item_localizations.overview, '') = ''
+					THEN EXCLUDED.overview_source ELSE media_item_localizations.overview_source END,
+				tagline = COALESCE(NULLIF(media_item_localizations.tagline, ''), EXCLUDED.tagline),
+				tagline_source = CASE WHEN COALESCE(media_item_localizations.tagline, '') = ''
+					THEN EXCLUDED.tagline_source ELSE media_item_localizations.tagline_source END,
+				poster_path = COALESCE(NULLIF(media_item_localizations.poster_path, ''), EXCLUDED.poster_path),
+				poster_source_path = CASE WHEN COALESCE(media_item_localizations.poster_path, '') = ''
+					THEN EXCLUDED.poster_source_path ELSE media_item_localizations.poster_source_path END,
+				poster_thumbhash = CASE WHEN COALESCE(media_item_localizations.poster_path, '') = ''
+					THEN EXCLUDED.poster_thumbhash ELSE media_item_localizations.poster_thumbhash END,
+				backdrop_path = COALESCE(NULLIF(media_item_localizations.backdrop_path, ''), EXCLUDED.backdrop_path),
+				backdrop_source_path = CASE WHEN COALESCE(media_item_localizations.backdrop_path, '') = ''
+					THEN EXCLUDED.backdrop_source_path ELSE media_item_localizations.backdrop_source_path END,
+				backdrop_thumbhash = CASE WHEN COALESCE(media_item_localizations.backdrop_path, '') = ''
+					THEN EXCLUDED.backdrop_thumbhash ELSE media_item_localizations.backdrop_thumbhash END,
+				logo_path = COALESCE(NULLIF(media_item_localizations.logo_path, ''), EXCLUDED.logo_path),
+				logo_source_path = CASE WHEN COALESCE(media_item_localizations.logo_path, '') = ''
+					THEN EXCLUDED.logo_source_path ELSE media_item_localizations.logo_source_path END`},
 	{"delete source localizations", `DELETE FROM media_item_localizations WHERE content_id = $1`},
 	{"dedupe people", `
 			DELETE FROM item_people src
@@ -1052,7 +1083,17 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			SET first_seen_at = LEAST(stale_media_ids.first_seen_at, EXCLUDED.first_seen_at),
 			    last_seen_at = GREATEST(stale_media_ids.last_seen_at, EXCLUDED.last_seen_at)`},
 	{"delete source stale media ids", `DELETE FROM stale_media_ids WHERE content_id = $1`},
-	{"move watch provider history exports", `UPDATE watch_provider_history_exports SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
+	// Locked in the order a provider sync locks them, so the two cannot deadlock,
+	// and in one statement, so a play added meanwhile is not locked out of order.
+	{"move watch provider history exports", `
+			WITH locked AS (
+				SELECT id FROM watch_provider_history_exports
+				WHERE media_item_id = $1
+				ORDER BY connection_id, history_id
+				FOR NO KEY UPDATE
+			)
+			UPDATE watch_provider_history_exports e SET media_item_id = $2, updated_at = NOW()
+			FROM locked WHERE e.id = locked.id`},
 	// updated_at stays: it dates the play, and it is a delivery's lease token.
 	{"move watch provider scrobble sessions", `UPDATE watch_provider_scrobble_sessions SET media_item_id = $2 WHERE media_item_id = $1`},
 	{"merge watch provider list items by provider key", `

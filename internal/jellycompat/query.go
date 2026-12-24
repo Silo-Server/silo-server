@@ -68,7 +68,8 @@ type itemsQuery struct {
 	// Jellyfin browse filters served by catalog compat predicates.
 	nameLessThan            string
 	nameStartsWithOrGreater string
-	excludeIDs              []string // decoded content IDs from ExcludeItemIds
+	excludeIDs              []string // decoded content IDs from ExcludeItemIds, and the favorites when excludesFavorites
+	excludesFavorites       bool     // IsFavorite=false applies; set by HandleItems
 	studios                 []string // decoded studio names from StudioIds
 	officialRatings         []string
 	minCommunityRating      float64
@@ -77,6 +78,7 @@ type itemsQuery struct {
 	maxPremiereDate         string  // YYYY-MM-DD
 	countOnly               bool    // Limit=0 was sent: only TotalRecordCount is wanted
 	limitDefaulted          bool    // Limit was absent, so limit holds the default page size
+	hasIgnoredFilter        bool    // a filter the browse cannot apply was sent; see ignoredFilterParams
 }
 
 // parseItemsQuery parses a request with the Rotten Tomatoes critic score
@@ -236,6 +238,7 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 		result.subtitleLanguages = splitCommaValues(q.Values("SubtitleLanguages"))
 	}
 	result.hasRootFilter = hasAnyNonEmptyParam(q, jellyfinRootFilterParams)
+	result.hasIgnoredFilter = hasAnyNonEmptyParam(q, ignoredFilterParams)
 	result.isFavorite = hasFilter(q.Get("Filters"), "IsFavorite") || parseBool(q.Get("IsFavorite"), false)
 	result.isResumable = hasFilter(q.Get("Filters"), "IsResumable")
 	result.isNotFolder = hasFilter(q.Get("Filters"), "IsNotFolder") || strings.EqualFold(strings.TrimSpace(q.Get("IsFolder")), "false")
@@ -475,6 +478,31 @@ var jellyfinRootFilterParams = []string{
 	"MaxWidth", "MaxHeight", "MinPremiereDate", "MaxPremiereDate", "MinDateLastSaved",
 	"MinDateLastSavedForUser", "AdjacentTo", "NameStartsWith", "NameStartsWithOrGreater",
 	"NameLessThan", "SearchTerm",
+}
+
+// ignoredFilterParams are the GET /Items filters the catalog browse does not
+// apply. Ids is one only when it reaches the browse: IDs that name items are
+// looked up instead. IsMissing, IsUnaired, and LocationTypes are left out: Silo
+// has no missing items, and Kodi sends IsMissing=false on its full listings.
+//
+//nolint:goconst // Jellyfin GET /Items parameter names, listed verbatim.
+var ignoredFilterParams = []string{
+	"Ids", "VideoTypes", "Tags", "Studios", "Artists", "ArtistIds", "AlbumArtistIds",
+	"ContributingArtistIds", "ExcludeArtistIds", "Albums", "AlbumIds", "Person",
+	"SeriesStatus", "Is3D", "IsHd", "Is4K", "IsLocked", "IsPlaceHolder", "IsMovie",
+	"IsSports", "IsKids", "IsNews", "IsSeries", "HasImdbId", "HasTmdbId", "HasTvdbId",
+	"HasOverview", "HasOfficialRating", "HasParentalRating", "HasThemeSong",
+	"HasThemeVideo", "HasSubtitles", "HasSpecialFeature", "HasTrailer",
+	"MinOfficialRating", "IndexNumber", "ParentIndexNumber", "MinWidth", "MinHeight",
+	"MaxWidth", "MaxHeight", "MinDateLastSaved", "MinDateLastSavedForUser", "AdjacentTo",
+}
+
+// listsEveryMatch reports whether a browse returns every match, as Jellyfin
+// does when Limit is absent. Jellyfin caps a search at 100. A request with a
+// filter Silo ignores matches too much, so it keeps the default page: Kodi asks
+// for HasThemeSong and then fetches the themes of every item it gets.
+func (q itemsQuery) listsEveryMatch() bool {
+	return q.limitDefaulted && q.searchTerm == "" && !q.hasIgnoredFilter
 }
 
 func hasAnyNonEmptyParam(q caseInsensitiveQuery, keys []string) bool {
@@ -908,7 +936,7 @@ func (q caseInsensitiveQuery) Values(key string) []string {
 // hasCompatBrowseFilters reports Jellyfin filters that only the catalog browse
 // path applies.
 func (q itemsQuery) hasCompatBrowseFilters() bool {
-	return q.nameLessThan != "" || q.nameStartsWithOrGreater != "" || len(q.excludeIDs) > 0 || len(q.studios) > 0 ||
+	return q.nameLessThan != "" || q.nameStartsWithOrGreater != "" || len(q.excludeIDs) > 0 || q.excludesFavorites || len(q.studios) > 0 ||
 		len(q.officialRatings) > 0 || q.minCommunityRating > 0 || q.minCriticRating > 0 || q.minPremiereDate != "" || q.maxPremiereDate != ""
 }
 

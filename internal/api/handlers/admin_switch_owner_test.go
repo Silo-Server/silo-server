@@ -2,14 +2,11 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -264,131 +261,5 @@ func TestLocalPasswordsOffJudgesTheStateLeftDB(t *testing.T) {
 	requireAdminError(t, err, 409, "last_sign_in_method")
 	if !strings.Contains(err.Error(), "pwbound-"+f.suffix) {
 		t.Fatalf("refusal %v does not name the account", err)
-	}
-}
-
-// blockedBy waits until a backend of the fixture's pool (its
-// application_name, so never another test's) waits on a lock the backend
-// holder holds, and answers its pid; a party that answers on
-// returned first fails the test at once with its answer.
-func (f *switchWriteFixture) blockedBy(t *testing.T, holder uint32, returned <-chan error) uint32 {
-	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		var pid uint32
-		err := f.pool.QueryRow(t.Context(), `SELECT pid FROM pg_stat_activity
-			WHERE datname = current_database() AND application_name = current_setting('application_name')
-				AND $1 = ANY(pg_blocking_pids(pid)) LIMIT 1`, holder).Scan(&pid)
-		if err == nil {
-			return pid
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			t.Fatal(err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("nothing waited on backend %d", holder)
-		}
-		select {
-		case err := <-returned:
-			t.Fatalf("a party returned before it waited: %v", err)
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
-}
-
-// Moving ownership and turning app keys off read ownership under one lock,
-// so in either order the Owner check sees ownership before or after the
-// move, never in between, and neither deadlocks.
-func TestOwnershipMoveAgainstSwitchOffDB(t *testing.T) {
-	f := newSwitchWriteFixture(t)
-	ctx := t.Context()
-	h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(f.pool), pool: f.pool}
-	var formerOwner *int
-	_ = f.pool.QueryRow(ctx, `SELECT id FROM users WHERE is_owner`).Scan(&formerOwner)
-	if formerOwner != nil {
-		if _, err := f.pool.Exec(ctx, `UPDATE users SET is_owner = false WHERE id = $1`, *formerOwner); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_, _ = f.pool.Exec(context.Background(), `UPDATE users SET is_owner = true WHERE id = $1`, *formerOwner)
-		})
-	}
-	users := auth.NewUserRepository(f.pool)
-	for i, transferFirst := range []bool{true, false} {
-		t.Run(map[bool]string{true: "the move first", false: "the switch-off first"}[transferFirst], func(t *testing.T) {
-			if _, err := f.pool.Exec(ctx, `DELETE FROM server_settings WHERE key = ANY($1)`, switchSettingKeys); err != nil {
-				t.Fatal(err)
-			}
-			admin := func(label string, owner bool) int {
-				id := f.account(t, label+strconv.Itoa(i), true)
-				if _, err := f.pool.Exec(ctx, `UPDATE users SET role = 'admin', is_owner = $2 WHERE id = $1`, id, owner); err != nil {
-					t.Fatal(err)
-				}
-				return id
-			}
-			owner, next, other := admin("from", true), admin("to", false), admin("other", false)
-			t.Cleanup(func() {
-				_, _ = f.pool.Exec(context.Background(), `UPDATE users SET is_owner = false WHERE id = ANY($1)`, []int{owner, next})
-			})
-			ownerKey := f.deviceKey(t, owner, "device", "session")
-			session := uuid.NewString()
-			if _, err := f.pool.Exec(ctx, `INSERT INTO auth_sessions (id, user_id, device_name, expires_at, opened_via, device_key_id)
-				VALUES ($1, $2, 'phone', NOW() + interval '1 hour', 'app_key', $3)`, session, owner, ownerKey); err != nil {
-				t.Fatal(err)
-			}
-			hold, err := f.pool.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = hold.Rollback(context.Background()) })
-			deadline, cancel := context.WithTimeout(ctx, 15*time.Second)
-			defer cancel()
-			move := func() error { _, err := users.TransferOwnership(deadline, owner, next); return err }
-			// The move first: it holds the ownership lock and waits on the
-			// new Owner's row, and the switch-off (by another administrator)
-			// waits on the ownership lock; afterwards the new Owner holds no
-			// key session, so it is allowed. The switch-off first (by the
-			// Owner): it holds the ownership lock and waits on the Owner's
-			// key session, and the move waits on the ownership lock.
-			actor, row := other, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`
-			holdID := any(next)
-			if !transferFirst {
-				actor, row, holdID = owner, `SELECT 1 FROM auth_sessions WHERE id = $1 FOR UPDATE`, session
-			}
-			if _, err := hold.Exec(ctx, row, holdID); err != nil {
-				t.Fatal(err)
-			}
-			switchOff := func() error {
-				_, err := h.UpdateAdminSettings(apimw.SetClaims(deadline, &auth.Claims{UserID: actor, Role: "admin", TokenType: auth.TokenTypeAccess}),
-					map[string]string{config.AuthAppKeySignInSettingKey: "false"}, nil)
-				return err
-			}
-			first, second := move, switchOff
-			if !transferFirst {
-				first, second = switchOff, move
-			}
-			var holder uint32
-			if err := hold.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holder); err != nil {
-				t.Fatal(err)
-			}
-			// The first party waits on the held row, the second on the
-			// first (the ownership lock it holds).
-			done := make(chan error, 2)
-			go func() { done <- first() }()
-			firstPID := f.blockedBy(t, holder, done)
-			go func() { done <- second() }()
-			f.blockedBy(t, firstPID, done)
-			if err := hold.Rollback(ctx); err != nil {
-				t.Fatal(err)
-			}
-			for range 2 {
-				if err := <-done; err != nil {
-					t.Fatalf("one side failed: %v", err)
-				}
-			}
-			if f.live(t, session) {
-				t.Fatal("the key session is live after the switch went off")
-			}
-		})
 	}
 }

@@ -76,6 +76,10 @@ const frontendContentSecurityPolicy = "default-src 'self'; " +
 	"base-uri 'self'; " +
 	"form-action 'self'"
 
+// presetAvatarsDeprecated is when the public /profile-avatars/ files were
+// deprecated, 2026-12-22, in the RFC 9745 date form.
+const presetAvatarsDeprecated = "@1797897600"
+
 // FrontendHandler returns an http.Handler that serves the embedded SPA.
 // It serves static files from WebDistFS and falls back to index.html for
 // SPA routing (any path that doesn't match a file).
@@ -286,6 +290,12 @@ func (h *frontendHandler) serveStaticFile(w http.ResponseWriter, r *http.Request
 		// validator of its own: without the ETag, no-cache would force a full
 		// re-download on every use instead of a 304.
 		w.Header().Set("Cache-Control", "no-cache")
+	}
+	if strings.HasPrefix(path, "/profile-avatars/") {
+		// Retired in favor of the signed links the API hands out
+		// (internal/apiv2/preset_avatars.go). Released apps still request it.
+		w.Header().Set("Deprecation", presetAvatarsDeprecated)
+		w.Header().Set("Link", `<https://siloserver.org/docs/api/>; rel="deprecation"`)
 	}
 	file := h.staticFile(path)
 	if file == nil { // a directory
