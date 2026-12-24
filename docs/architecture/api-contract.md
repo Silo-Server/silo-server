@@ -652,8 +652,9 @@ maximum is 200; an operation may set a lower maximum. Cursors are URL-safe, tamp
 bound to the operation, security scope, filters, effective sort, and unique tiebreaker, and to the
 viewer's effective access policy where the collection is access-filtered. Clients do not decode or
 construct them. Malformed, tampered, or context-mismatched cursors receive `400`
-with the invalid-cursor problem type. Cursors contain no credentials or sensitive metadata in
-reversibly encoded unsigned form. All API processes use the same configured signing secret;
+with the invalid-cursor problem type, as do cursors in the form of another server version. The
+position in a cursor is encrypted, because a sort key can name what the viewer may not read.
+All API processes use the same configured secret;
 the cursor service never substitutes a process-local random key. Missing signing configuration
 returns `503 dependency_unavailable` when encoding or verifying a cursor, after authorization.
 

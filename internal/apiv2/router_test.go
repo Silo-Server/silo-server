@@ -3,6 +3,7 @@ package apiv2
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net"
@@ -409,12 +410,21 @@ func TestCursors(t *testing.T) {
 	c := NewCursors([]byte("k"))
 	scope := CursorScope{OperationID: "listX", Security: "u1", Filter: "a=1", Sort: "name", Tiebreaker: "id"}
 	type pos struct{ Name, ID string }
-	cur, err := c.Encode(scope, pos{"n", "7"})
+	at := pos{"a title the viewer may not see", "7"}
+	cur, err := c.Encode(scope, at)
 	if err != nil || strings.ContainsAny(cur, "+/=") {
 		t.Fatalf("encode: %v %q", err, cur)
 	}
+	for part := range strings.SplitSeq(cur, ".") {
+		if raw, _ := base64.RawURLEncoding.DecodeString(part); strings.Contains(string(raw), at.Name) {
+			t.Errorf("the cursor tells its position: %s", raw)
+		}
+	}
+	if again, _ := c.Encode(scope, at); again != cur {
+		t.Errorf("the same position gave %q, then %q", cur, again)
+	}
 	var got pos
-	if p := c.Decode(scope, cur, &got); p != nil || got != (pos{"n", "7"}) {
+	if p := c.Decode(scope, cur, &got); p != nil || got != at {
 		t.Fatalf("decode: %v %+v", p, got)
 	}
 	other := scope
@@ -426,7 +436,10 @@ func TestCursors(t *testing.T) {
 		"other scope": {other, cur},
 		"tampered":    {scope, "x" + cur[1:]},
 		"garbage":     {scope, "not-a-cursor"},
-		"other key":   {scope, func() string { k, _ := NewCursors([]byte("k2")).Encode(scope, pos{}); return k }()},
+		"empty":       {scope, ""},
+		// As servers made them that signed a cursor and did not encrypt it.
+		"older form": {scope, "eyJ2IjoxLCJwIjp7Ik5hbWUiOiJuIiwiSUQiOiI3In19.q1pHTWxWbXh3cWZ6d0ZyT0x5dGZ1dGFyVnJ0"},
+		"other key":  {scope, func() string { k, _ := NewCursors([]byte("k2")).Encode(scope, pos{}); return k }()},
 	} {
 		if p := c.Decode(bad.s, bad.c, &got); p == nil || p.Type != TypeInvalidCursor.URI() || p.Status != 400 {
 			t.Errorf("%s: %+v", name, p)
