@@ -19,6 +19,7 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -110,7 +111,17 @@ func playbackPersistenceOperationError(err error) error {
 	if errors.As(err, &operationErr) {
 		return operationErr
 	}
-	return playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to persist the playback decision")
+	return playbackAttemptStoreOperationError(err, "Failed to persist the playback decision")
+}
+
+// playbackAttemptStoreOperationError answers a failed read or write of the
+// attempt a start is identified by: a 503 when the database is only
+// temporarily away, since repeating the start is safe, and a 500 otherwise.
+func playbackAttemptStoreOperationError(err error, message string) *PlaybackOperationError {
+	if pgfault.Transient(err) {
+		return dependencyUnavailableErrorV3(message)
+	}
+	return playbackOperationError(http.StatusInternalServerError, "internal_error", message)
 }
 func playbackSessionNotFoundOperationError() *PlaybackOperationError {
 	return playbackOperationError(http.StatusNotFound, "session_not_found", "Playback session not found")
@@ -544,6 +555,13 @@ func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *p
 	if !ok {
 		return
 	}
+	owner, err := h.playbackHistory(ctx, sess)
+	if err != nil || !owner.Writer {
+		return
+	}
+	if owner.ViewingID != "" {
+		event.PlaybackSessionID = owner.ViewingID
+	}
 	if sess.IsPaused {
 		if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
 			slog.WarnContext(ctx, "failed to queue watch provider pause scrobble", "component", "api", "session", sess.ID, "error", err)
@@ -643,6 +661,10 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 					return replay
 				}
 				receipt = replay
+			} else if errors.Is(err, playback.ErrSessionNotFound) {
+				// Cleanup may have reclaimed a retained stop after the other
+				// finalizer finished. There is no lease left to take over.
+				return receipt
 			}
 			if !receipt.FinalizingUntil.IsZero() && !time.Now().Before(receipt.FinalizingUntil) {
 				leaseUntil = time.Now().Add(stopFinalizationLease)

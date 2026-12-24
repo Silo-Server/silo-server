@@ -338,6 +338,7 @@ export const v2Operations = {
   "GET /api/v2/admin/sessions/summary": "getAdminPlaybackSummary",
   "GET /api/v2/admin/settings": "getAdminStoredSettings",
   "GET /api/v2/admin/settings/effective": "getAdminEffectiveSettings",
+  "GET /api/v2/admin/settings/profile-metadata-languages": "getAdminProfileMetadataLanguages",
   "GET /api/v2/admin/settings/restart-keys": "getAdminRestartKeys",
   "GET /api/v2/admin/settings/sensitive-status": "getAdminSensitiveSettingsStatus",
   "GET /api/v2/admin/settings/{key}": "getAdminSetting",
@@ -1094,6 +1095,9 @@ export const v2Operations = {
   "POST /api/v2/password-resets/lookup": "lookupPasswordResetLink",
   "POST /api/v2/password-resets/{token}/complete": "completePasswordReset",
   "POST /api/v2/playback/bandwidth-probe/results": "reportPlaybackBandwidthProbe",
+  "POST /api/v2/playback/remote/operations": "requestRemotePlayback",
+  "POST /api/v2/playback/remote/responses": "respondRemotePlayback",
+  "POST /api/v2/playback/remote/sync": "syncRemotePlayback",
   "POST /api/v2/playback/route-events": "reportPlaybackRouteEvent",
   "POST /api/v2/playback/sessions/{session_id}/control/ws-ticket":
     "createPlaybackControlSocketTicket",

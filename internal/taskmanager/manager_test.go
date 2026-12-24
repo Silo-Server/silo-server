@@ -1,14 +1,19 @@
 package taskmanager_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
@@ -279,58 +284,68 @@ func TestTaskManagerRegisterAndUnregisterAfterStart(t *testing.T) {
 	}
 }
 
-// gatedTask blocks its first run until release closes, then counts runs.
-type gatedTask struct {
-	stubTask
-	entered chan struct{}
-	release chan struct{}
-	runs    chan struct{}
-}
-
-func (t gatedTask) Execute(ctx context.Context, _ taskmanager.ProgressReporter) error {
-	select {
-	case t.entered <- struct{}{}:
-		select {
-		case <-t.release:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	default:
-	}
-	t.runs <- struct{}{}
-	return nil
-}
-
 // interruptedMessage is taskmanager.InterruptedExecutionMessage, spelled out.
 const interruptedMessage = "Interrupted: the server stopped before the task finished"
 
-// Stop waits for the run it cancels and records it as interrupted, not as a
-// failure of the task.
-func TestStopRecordsTheRunItCancelsAsInterrupted(t *testing.T) {
-	history := &recordingExecutionRepository{}
-	manager := taskmanager.New(&fakeTriggerRepository{}, history, newFakeTrigger, slog.New(slog.DiscardHandler))
-	task := gatedTask{
-		stubTask: stubTask{key: "scan"},
-		entered:  make(chan struct{}, 1),
-		release:  make(chan struct{}),
-		runs:     make(chan struct{}, 1),
-	}
-	manager.Register(task)
-	manager.Start(context.Background())
-	if _, err := manager.StartTask(task.Key()); err != nil {
-		t.Fatalf("StartTask() error = %v", err)
-	}
-	<-task.entered
+// errorOnCancelTask returns cancelErr once its context is canceled.
+type errorOnCancelTask struct {
+	stubTask
+	entered   chan struct{}
+	cancelErr func(ctx context.Context) error
+}
 
-	manager.Stop()
+func (t errorOnCancelTask) Execute(ctx context.Context, _ taskmanager.ProgressReporter) error {
+	t.entered <- struct{}{}
+	<-ctx.Done()
+	return t.cancelErr(ctx)
+}
 
-	history.mu.Lock()
-	defer history.mu.Unlock()
-	if len(history.inserts) != 1 {
-		t.Fatalf("recorded runs after Stop = %d, want 1", len(history.inserts))
+// Stop waits for the run it cancels. A run that ends only on that cancellation
+// is recorded as interrupted, however the cancellation reaches the task; a task
+// that fails with its own error keeps it, and only that failure is logged.
+func TestStopLabelsOnlyACanceledRunInterrupted(t *testing.T) {
+	tests := []struct {
+		name      string
+		cancelErr func(ctx context.Context) error
+		want      string
+		logged    bool
+	}{
+		{"wrapped cancellation", func(ctx context.Context) error { return fmt.Errorf("scan: %w", ctx.Err()) }, interruptedMessage, false},
+		{"plugin call canceled", func(context.Context) error {
+			return fmt.Errorf("run plugin task index: %w", status.Error(codes.Canceled, "context canceled"))
+		}, interruptedMessage, false},
+		{"own error joined with the cancellation", func(ctx context.Context) error {
+			return errors.Join(errors.New("flushing the index failed: api_key=hunter2"), ctx.Err())
+		}, "flushing the index failed: api_key=hunter2\ncontext canceled", true},
 	}
-	if got := history.inserts[0]; got.Status != "failed" || got.ErrorMessage != interruptedMessage {
-		t.Fatalf("recorded run = %s %q, want failed %q", got.Status, got.ErrorMessage, interruptedMessage)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			history := &recordingExecutionRepository{}
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+			manager := taskmanager.New(&fakeTriggerRepository{}, history, newFakeTrigger, logger)
+			task := errorOnCancelTask{stubTask: stubTask{key: "index"}, entered: make(chan struct{}, 1), cancelErr: tt.cancelErr}
+			manager.Register(task)
+			manager.Start(context.Background())
+			if _, err := manager.StartTask(task.Key()); err != nil {
+				t.Fatalf("StartTask() error = %v", err)
+			}
+			<-task.entered
+
+			manager.Stop()
+
+			history.mu.Lock()
+			defer history.mu.Unlock()
+			if len(history.inserts) != 1 || history.inserts[0].Status != "failed" || history.inserts[0].ErrorMessage != tt.want {
+				t.Fatalf("recorded runs = %#v, want one failed with %q", history.inserts, tt.want)
+			}
+			if logged := logs.Len() > 0; logged != tt.logged {
+				t.Fatalf("logs = %q, want the failure logged: %t", logs.String(), tt.logged)
+			}
+			if bytes.Contains(logs.Bytes(), []byte("hunter2")) {
+				t.Fatalf("logs = %q, want the credential masked", logs.String())
+			}
+		})
 	}
 }
 
