@@ -115,9 +115,6 @@ func (e *QueryExecutor) LetterIndex(ctx context.Context, def QueryDefinition, ac
 	if e == nil || e.Pool == nil {
 		return LetterIndex{}, fmt.Errorf("query executor requires a database pool")
 	}
-	if e.GroupByWork {
-		return LetterIndex{}, fmt.Errorf("%w: the letter index does not group by work", ErrInvalidCatalogRequest)
-	}
 	if NormalizeQuerySort(def.Sort).Field != querySortTitle {
 		return LetterIndex{}, fmt.Errorf("%w: the letter index needs title order", ErrInvalidCatalogRequest)
 	}

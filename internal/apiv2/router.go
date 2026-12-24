@@ -1262,7 +1262,7 @@ type CatalogAccessService interface {
 // CatalogBrowseService is the slice of *handlers.CatalogHandler the browse,
 // facet, and audiobook-group operations use.
 type CatalogBrowseService interface {
-	Browse(ctx context.Context, v handlers.ItemViewer, req mediacatalog.CatalogRequest, groupedByWork bool) (handlers.CatalogBrowseView, error)
+	Browse(ctx context.Context, v handlers.ItemViewer, req mediacatalog.CatalogRequest) (handlers.CatalogBrowseView, error)
 	Filters(ctx context.Context, v handlers.ItemViewer, req mediacatalog.CatalogRequest, includeTechnical bool) (handlers.CatalogFiltersView, error)
 	SearchFacet(ctx context.Context, v handlers.ItemViewer, req mediacatalog.CatalogRequest, facet, q string, limit int) (handlers.CatalogFacetSearchView, error)
 	AudiobookGroups(ctx context.Context, v handlers.ItemViewer, query mediacatalog.AudiobookGroupsQuery) (handlers.AudiobookGroupsView, error)

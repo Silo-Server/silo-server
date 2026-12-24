@@ -418,8 +418,8 @@ func (r *CatalogResolver) resolveDirectSearchSource(ctx context.Context, req Cat
 		definition.MediaScope = ""
 	}
 	result, err := provider.Search(ctx, CatalogSearchRequest{
-		Definition:   definition,
-		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork,
+		Definition:     definition,
+		CursorPaging:   req.CursorPaging,
 		Continuation:   catalogSearchContinuation(req.After),
 		Seek:           req.Seek,
 		Query:          req.SearchQuery,
@@ -479,7 +479,6 @@ func (r *CatalogResolver) previewQuerySource(ctx context.Context, req CatalogReq
 			return nil, err
 		}
 		pager := newExecutor()
-		pager.GroupByWork = req.GroupByWork
 		if req.SnapshotAt != nil {
 			// The client pins this snapshot for the whole browse, so its
 			// later jumps reuse the anchors.
@@ -529,7 +528,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 				CollectionID: userCollID,
 				Limit:        req.Limit,
 				Offset:       req.Offset,
-				CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+				CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 				ResolvedSort:   req.ResolvedSort,
 				SkipTotal:      req.SkipTotal,
 				UseSourceOrder: true,
@@ -544,7 +543,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			CollectionID: collectionID,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
-			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+			CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 			ResolvedSort:   req.ResolvedSort,
 			SkipTotal:      req.SkipTotal,
 			UseSourceOrder: true,
@@ -578,7 +577,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			Query:        query,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
-			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+			CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 			ResolvedSort:   req.ResolvedSort,
 			SkipTotal:      req.SkipTotal,
 			UseSourceOrder: useSourceOrder,
@@ -625,7 +624,7 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			Query:        plan.Def,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
-			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+			CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 			SkipTotal: req.SkipTotal,
 		}
 		if plan.HasSource() {
@@ -786,7 +785,7 @@ func (r *CatalogResolver) resolveSectionBrowseSource(ctx context.Context, req Ca
 		Query:        query,
 		Limit:        req.Limit,
 		Offset:       req.Offset,
-		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 		NamePrefix: req.NamePrefix,
 		SnapshotAt: &snapshot,
 		SkipTotal:  req.SkipTotal,
@@ -924,7 +923,7 @@ func (r *CatalogResolver) resolveLiveLibraryCollectionSource(ctx context.Context
 		Query:        def,
 		Limit:        req.Limit,
 		Offset:       req.Offset,
-		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 		SkipTotal: req.SkipTotal,
 	}, stripCatalogUserScope(access))
 }
@@ -1022,7 +1021,7 @@ func (r *CatalogResolver) resolveUserCollectionItems(
 			Query:        def,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
-			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+			CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 			SkipTotal: req.SkipTotal,
 		}, access)
 	}
@@ -1265,7 +1264,6 @@ func (r *CatalogResolver) resolveCandidateItemsWithQuery(
 	queryAccess.AllowedContentIDs = contentIDs
 
 	executor := r.queryExecutorForScope(req.Query.MediaScope, req.SnapshotAt)
-	executor.GroupByWork = req.GroupByWork
 	if req.CursorPaging {
 		if err := r.requireQueryStore(ctx, req.Query, access); err != nil {
 			return nil, err
@@ -2525,7 +2523,7 @@ func catalogBaseCollectionRequest(req CatalogRequest) CatalogRequest {
 		CollectionID: req.CollectionID,
 		Limit:        req.Limit,
 		Offset:       req.Offset,
-		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
+		CursorPaging: req.CursorPaging, After: req.After, Seek: req.Seek,
 		SkipTotal:      req.SkipTotal,
 		UseSourceOrder: true,
 	}

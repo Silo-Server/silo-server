@@ -268,7 +268,6 @@ func (p *MeilisearchSearchProvider) rankingWindowExecutor(req CatalogSearchReque
 	if err != nil {
 		return nil, QueryDefinition{}, AccessFilter{}, err
 	}
-	executor.GroupByWork = req.GroupByWork
 	if relevance {
 		executor.SourceOrder = []queryCursorTerm{
 			{expression: "array_position($1::text[],mi.content_id)", kind: cursorKindNumber, nullsLast: true},

@@ -22,7 +22,6 @@ const (
 )
 
 type QueryExecutor struct {
-	GroupByWork bool
 	// SourceWhere and SourceArgs are trusted internal source predicates. The
 	// predicate numbers its parameters from $1; the executor rebinds them.
 	SourceWhere string
@@ -165,7 +164,7 @@ func (e *QueryExecutor) buildCountQuery(def QueryDefinition, access AccessFilter
 	if err != nil {
 		return "", nil, err
 	}
-	if def.Limit != nil && !e.GroupByWork {
+	if def.Limit != nil {
 		plan.maxResults = *def.Limit
 	}
 	countSQL, countArgs := plan.countSQL()
@@ -680,9 +679,6 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		deferEpisodeHydration: isEpisodeCatalogScope(effectiveScope) && offset > 0 &&
 			titleOrder && len(sortPlan.Joins) == 0 && len(ctes) == 0 && e.SourceJoin == "",
 	}
-	if e.GroupByWork {
-		return plan.groupedByWork(), nil
-	}
 	return plan, nil
 }
 
@@ -796,7 +792,7 @@ type scopeTypeTest struct {
 // and merges them. The merge rejoins media_items, so only a plan whose order
 // reads media_items alone qualifies.
 func (e *QueryExecutor) perTypeWheres(test *scopeTypeTest, conditions []string, baseRelation, sourceJoin string, sortPlan QuerySortPlan) []string {
-	if test == nil || e.GroupByWork || baseRelation != mediaItemsBaseRelation || sourceJoin != "" ||
+	if test == nil || baseRelation != mediaItemsBaseRelation || sourceJoin != "" ||
 		len(e.SourceOrder) > 0 || len(sortPlan.Joins) > 0 || len(sortPlan.terms) == 0 ||
 		sortPlan.terms[0].expression != "mi.created_at" {
 		return nil

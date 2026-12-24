@@ -209,7 +209,7 @@ func (e *QueryExecutor) prepareCursorPagePlan(def QueryDefinition, access Access
 			return previewPagePlan{}, 0, false, errors.New("invalid cursor consumed count")
 		}
 	}
-	if def.Limit != nil && !e.GroupByWork {
+	if def.Limit != nil {
 		if *def.Limit <= 0 {
 			return previewPagePlan{}, 0, false, errors.New("query limit must be positive")
 		}
@@ -222,7 +222,7 @@ func (e *QueryExecutor) prepareCursorPagePlan(def QueryDefinition, access Access
 	if err != nil {
 		return previewPagePlan{}, 0, false, err
 	}
-	if def.Limit != nil && !e.GroupByWork {
+	if def.Limit != nil {
 		plan.maxResults = *def.Limit - consumed
 	}
 	return plan, consumed, false, nil

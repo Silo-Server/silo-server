@@ -354,32 +354,12 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	// The alphabetical jump narrows the ranked rows only. Applying it while
 	// matching would let a letter with no title hits fall back to overview
 	// matches the unfiltered search never returns.
-	grouped := cursor != nil && cursor.request.GroupByWork
 	prefixCondition := ""
 	if prefix := strings.TrimSpace(filter.NamePrefix); prefix != "" {
-		relation := "scored"
-		if grouped {
-			relation = "source_scored"
-		}
 		var arg any
-		prefixCondition, arg = searchNamePrefixCondition(relation, prefix, argIdx)
+		prefixCondition, arg = searchNamePrefixCondition("scored", prefix, argIdx)
 		args = append(args, arg)
 		argIdx++
-	}
-	if grouped {
-		if prefixCondition != "" || cursor.request.Definition.Limit != nil {
-			// Like the combined path: prefix, then cap, then work representative.
-			scoredBody = "SELECT * FROM (" + scoredBody + ") source_scored"
-			if prefixCondition != "" {
-				scoredBody += " WHERE " + prefixCondition
-			}
-		}
-		if cap := cursor.request.Definition.Limit; cap != nil {
-			scoredBody += fmt.Sprintf(" ORDER BY %s LIMIT $%d", mixedSearchOrder(""), argIdx)
-			args = append(args, *cap)
-			argIdx++
-		}
-		scoredCTE = "WITH raw_scored AS (" + scoredBody + "), work_scored AS (SELECT raw_scored.*, ROW_NUMBER() OVER (PARTITION BY CASE WHEN raw_scored.type IN ('ebook','audiobook') AND work_link.work_id IS NOT NULL THEN 'work:' || work_link.work_id ELSE 'item:' || raw_scored.content_id END ORDER BY " + mixedSearchOrder("raw_scored.") + ") AS work_rank FROM raw_scored LEFT JOIN literary_work_items work_link ON work_link.content_id=raw_scored.content_id), scored AS (SELECT * FROM work_scored WHERE work_rank=1)"
 	}
 	postFilter := `FROM scored`
 	if narrowTitleLookup {
@@ -392,8 +372,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		// one-time filter without widening either indexed title lookup.
 		postFilter += ` WHERE $1::text IS NOT NULL`
 	}
-	if prefixCondition != "" && !grouped {
-		// Grouped rows already passed the prefix in source_scored.
+	if prefixCondition != "" {
 		if narrowTitleLookup {
 			postFilter += " AND " + prefixCondition
 		} else {
@@ -465,7 +444,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		JOIN %s ON true
 		ORDER BY %s`, qualifiedItemColumns("hydrated"), finalTotalColumn, hydratedRelation, mixedSearchOrder("page."))
 	countSQL = scoredCTE + fmt.Sprintf("\nSELECT COUNT(*)\n%s", countPostFilter)
-	if !grouped && prefixCondition == "" {
+	if prefixCondition == "" {
 		countSQL = buildMixedSearchCountSQL(mediaTitleConditions, mediaOverviewConditions, includeMediaItems,
 			episodeTitle, episodeOverview, lookup, yearIdx, phraseIdx)
 	}

@@ -1086,7 +1086,7 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 	req.After = pos.After
 	req.ResolvedSort = pos.Sort
 	req.Limit = in.Limit
-	view, err := svc.Browse(ctx, viewer, req, in.Group == "work")
+	view, err := svc.Browse(ctx, viewer, req)
 	if err != nil {
 		return nil, catalogProblem(err, "query.source")
 	}

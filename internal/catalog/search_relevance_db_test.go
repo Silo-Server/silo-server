@@ -318,13 +318,11 @@ func TestSearchNamePrefixNarrowsTextSearchDB(t *testing.T) {
 	for _, tc := range []struct {
 		name, query string
 		resolver    *CatalogResolver
-		grouped     bool
 		want        []string
 	}{
 		{name: "relevance", query: "q=zephyr", resolver: postgres, want: matches},
 		{name: "title order", query: "q=zephyr&sort=title", resolver: postgres, want: matches},
 		{name: "genre rule", query: "q=zephyr&genre=Drama", resolver: postgres, want: matches},
-		{name: "grouped by work", query: "q=zephyr", resolver: postgres, grouped: true, want: matches},
 		{name: "unfinished word", query: "q=aurora+ze", resolver: postgres, want: titles},
 		{name: "exact title", query: "q=the+zephyr", resolver: postgres, want: []string{"Dawn"}},
 		{name: "typo", query: "q=zephir", resolver: postgres, want: typoMatches},
@@ -342,7 +340,7 @@ func TestSearchNamePrefixNarrowsTextSearchDB(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				req.NamePrefix, req.GroupByWork = prefix, tc.grouped
+				req.NamePrefix = prefix
 				want := []string{}
 				for _, key := range tc.want {
 					if prefix == "" || letterOf(key) == strings.ToUpper(prefix) {

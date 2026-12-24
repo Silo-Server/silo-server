@@ -79,7 +79,6 @@ var ErrSearchProviderFallback = errors.New("catalog search provider fallback")
 
 type CatalogSearchRequest struct {
 	Definition   QueryDefinition
-	GroupByWork  bool
 	CursorPaging bool
 	Continuation *CatalogSearchCursor
 	Seek         *int

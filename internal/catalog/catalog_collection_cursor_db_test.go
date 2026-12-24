@@ -67,9 +67,6 @@ func TestCatalogManualCollectionCursorDB(t *testing.T) {
 		libraryReq := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: tied.ID, CursorPaging: true, UseSourceOrder: true, Limit: 1}
 		want := []string{ids[4], ids[0], ids[1], ids[2], ids[3]}
 		walkCollectionPages(t, resolver, libraryReq, access, want)
-		grouped := libraryReq
-		grouped.GroupByWork = true
-		walkCollectionPages(t, resolver, grouped, access, want)
 	})
 }
 
