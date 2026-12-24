@@ -14,7 +14,8 @@
 -- Triggers keep the values, so every writer is covered, including a server
 -- still running the previous version during an update.
 -- catalog.SmartCountRefresher repairs what they miss, and fills the columns
--- shortly after this migration. Until then every movie is listed, as before.
+-- shortly after this migration. Until then a movie is listed as before, unless a
+-- trigger has already updated it.
 --
 -- Each statement commits on its own. One transaction would hold the membership
 -- table while it waits for media_files, which deadlocks with a scan on another
