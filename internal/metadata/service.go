@@ -3763,7 +3763,8 @@ func (s *MetadataService) mergeAndPersist(
 	// A book's work ids came from the match a reset or a correction replaces.
 	// corrected compares only TMDB, TVDB and IMDb ids, which books lack, so an
 	// Identify of a book, the admin naming the book, counts as one too; the
-	// answers it fetches supply the claims again.
+	// answers it fetches supply the claims again. Ids read from the book's own
+	// files are not the match's and stay (DeleteWorkClaimsTx).
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
 	// A correction empties what it keeps outside the item row. The credits go
 	// before the new identity is stored: afterwards a retry is no correction,
@@ -10801,6 +10802,16 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 					  AND other.item_type = (SELECT type FROM media_items WHERE content_id = $2)
 				  )
 			`,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "drop provider work ids a source file names",
+			sql:  catalog.DeleteOutrankedWorkClaimsSQL,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "move book info files",
+			sql:  `UPDATE book_info_files SET content_id = $2 WHERE content_id = $1`,
 			args: []any{fromContentID, toContentID},
 		},
 		{

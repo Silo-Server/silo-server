@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -173,6 +174,7 @@ func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, seasonIDs
 	if page.candidates, err = scanCandidates(rows); err != nil {
 		return err
 	}
+	groupUntaggedAudio(page.candidates, page.candidates)
 	// The attempts are no part of the digest: they only order the page's work.
 	return page.readStates(ctx, tx, seasonIDs, append([]string{seasonAttemptHash(kindIntro), seasonAttemptHash(kindCredits)}, rules.analysisHashes...))
 }
@@ -216,7 +218,47 @@ func (r *Repository) ListCandidatesForEpisode(ctx context.Context, episodeID str
 	if err != nil {
 		return nil, fmt.Errorf("listing intro marker candidates for episode %s: %w", episodeID, err)
 	}
-	return scanCandidates(rows)
+	return r.scanGroupedCandidates(ctx, rows)
+}
+
+// scanGroupedCandidates scans candidates that may be part of their seasons, and
+// reads the audio languages of the seasons that have a file without one, for
+// groupUntaggedAudio.
+func (r *Repository) scanGroupedCandidates(ctx context.Context, rows pgx.Rows) ([]Candidate, error) {
+	candidates, err := scanCandidates(rows)
+	if err != nil {
+		return nil, err
+	}
+	var seasonIDs []string
+	for i := range candidates {
+		if candidates[i].audioUntagged() && !slices.Contains(seasonIDs, candidates[i].SeasonID) {
+			seasonIDs = append(seasonIDs, candidates[i].SeasonID)
+		}
+	}
+	if len(seasonIDs) == 0 {
+		return candidates, nil
+	}
+	rows, err = r.pool.Query(ctx, `
+		SELECT mf.media_folder_id, e.season_id, mf.episode_id, COALESCE(mf.edition_key, ''), mf.audio_tracks`+
+		baseCandidateFrom+baseCandidateWhere+`
+		  AND e.season_id = ANY($1::text[])`, seasonIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing season audio languages: %w", err)
+	}
+	season, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Candidate, error) {
+		var (
+			c      Candidate
+			tracks []audioTrackLanguage
+		)
+		err := row.Scan(&c.MediaFolderID, &c.SeasonID, &c.EpisodeID, &c.EditionKey, &tracks)
+		c.AudioLanguage = effectiveAudioLanguage(tracks)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading season audio languages: %w", err)
+	}
+	groupUntaggedAudio(candidates, season)
+	return candidates, nil
 }
 
 func (r *Repository) ListCandidatesForGroup(ctx context.Context, mediaFolderID int, seasonID, analysisGroupKey string) ([]Candidate, error) {
@@ -231,6 +273,7 @@ func (r *Repository) ListCandidatesForGroup(ctx context.Context, mediaFolderID i
 	if err != nil {
 		return nil, err
 	}
+	groupUntaggedAudio(candidates, candidates)
 	filtered := candidates[:0]
 	for _, candidate := range candidates {
 		if candidate.AnalysisGroupKey() == analysisGroupKey {
@@ -287,7 +330,7 @@ func (r *Repository) ListChapterSilenceBackfillCandidates(ctx context.Context, l
 	if err != nil {
 		return nil, fmt.Errorf("listing intro marker silence backfill candidates: %w", err)
 	}
-	return scanCandidates(rows)
+	return r.scanGroupedCandidates(ctx, rows)
 }
 
 func (r *Repository) LoadSilenceRefinementAttempt(ctx context.Context, fileID int) (*SilenceRefinementAttempt, error) {

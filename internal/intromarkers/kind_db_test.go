@@ -188,6 +188,25 @@ func TestPartNamedEpisodeIsComparedWithItsSeasonPostgres(t *testing.T) {
 	}
 }
 
+// An episode whose audio has no language is compared with its season, in the
+// scheduled run and on playback. In season 1 two episodes are Japanese and one
+// of them also English, so the untagged file joins the Japanese ones and the
+// English file stays alone.
+func TestUntaggedAudioIsComparedWithItsSeasonPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	f.exec(t, addSeasonCheckFiles+` AND season_number = 1`, f.prefix, f.folderID, " jpn")
+	f.exec(t, `UPDATE media_files SET audio_tracks = jsonb_build_array(jsonb_build_object('language',
+			CASE WHEN file_path LIKE '% jpn.mkv' THEN 'jpn' WHEN episode_number = 1 THEN 'eng' ELSE '' END))
+		WHERE starts_with(episode_id, $1)`, f.prefix)
+	if _, summary := f.run(t, EpisodeMarkerKinds{Intro: true}); summary.SeasonGroupsConsidered != 2 {
+		t.Fatalf("scheduled run compared %d season groups, want the Japanese one and season 2", summary.SeasonGroupsConsidered)
+	}
+	summary, err := f.analyzer.AnalyzeEpisodeForPlayback(t.Context(), f.prefix+"2e2", EpisodeMarkerKinds{Intro: true})
+	if err != nil || summary.SeasonGroupsConsidered != 1 {
+		t.Fatalf("playing the untagged episode compared %d season groups (err %v), want its season", summary.SeasonGroupsConsidered, err)
+	}
+}
+
 // cancelingExtractor cancels the run that asks it for a fingerprint.
 type cancelingExtractor struct {
 	benchExtractor
