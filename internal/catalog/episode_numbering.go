@@ -85,7 +85,7 @@ func ReadSeasonRequestOrder(ctx context.Context, db interface {
 			  ) THEN 'episode' ELSE '' END
 		), fallback AS (
 			SELECT id FROM folders f WHERE NOT EXISTS (
-				SELECT 1 FROM entries e WHERE e.media_folder_id = f.id AND e.enabled)
+				SELECT 1 FROM entries e WHERE e.media_folder_id = f.id)
 		), candidates AS (
 			SELECT e.media_folder_id AS folder, pi.id AS installation, e.capability_id AS slug,
 			       pi.kind = 'builtin' AS builtin, e.priority, false AS fallback, NULL::jsonb AS metadata
@@ -96,9 +96,6 @@ func ReadSeasonRequestOrder(ctx context.Context, db interface {
 			FROM fallback f CROSS JOIN plugin_capabilities pc
 			JOIN plugin_installations pi ON pi.id = pc.plugin_installation_id
 			WHERE pc.capability_type = 'metadata_provider.v1' AND pi.enabled
-			  AND NOT (pi.kind = 'builtin' AND EXISTS (
-			    SELECT 1 FROM entries e WHERE e.media_folder_id = f.id
-			      AND e.plugin_installation_id = pi.id AND e.capability_id = pc.capability_id))
 		)
 		SELECT COALESCE((SELECT revision FROM series_episode_orders WHERE series_id = $1), 0),
 		    EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+renumberingEpisodeOrder+`)

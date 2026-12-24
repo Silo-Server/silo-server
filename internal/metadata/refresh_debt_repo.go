@@ -74,6 +74,19 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 		))
 	)`
 
+// metadataRefreshDebtProvidersPredicate leaves out a target when every library
+// that could refresh it has a provider list with every entry switched off: its
+// refresh would ask nobody and only record a failure. The row stays, so the
+// target is due again once a provider is switched on. A library without a list
+// uses the default providers (see ResolveChain).
+var metadataRefreshDebtProvidersPredicate = strings.ReplaceAll(metadataRefreshDebtEnabledAccessPredicate,
+	"folders.enabled = TRUE", `folders.enabled = TRUE
+			  AND (EXISTS (
+				SELECT 1 FROM library_provider_chains c WHERE c.media_folder_id = folders.id AND c.enabled
+			  ) OR NOT EXISTS (
+				SELECT 1 FROM library_provider_chains c WHERE c.media_folder_id = folders.id
+			  ))`)
+
 const matchFolderAvailable = `(d.match_folder_id IS NULL OR EXISTS (
 	SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id
 	WHERE l.content_id=d.content_id AND l.media_folder_id=d.match_folder_id AND f.enabled
@@ -303,7 +316,7 @@ func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*mod
 			FROM metadata_refresh_debt d
 			WHERE d.next_refresh_at <= NOW()
 			  AND (d.lease_expires_at IS NULL OR d.lease_expires_at < NOW())
-			  AND `+metadataRefreshDebtEnabledAccessPredicate+`
+			  AND `+metadataRefreshDebtProvidersPredicate+`
 			  AND `+matchFolderAvailable+`
 			ORDER BY d.priority DESC, d.next_refresh_at ASC, d.updated_at ASC
 			LIMIT $1
@@ -825,11 +838,11 @@ func (r *RefreshDebtRepository) GetMetrics(ctx context.Context, sampleLimit int)
 	if err := r.pool.QueryRow(ctx, `
 		SELECT
 			COUNT(*) AS total,
-			COUNT(*) FILTER (WHERE next_refresh_at <= NOW()) AS due,
+			COUNT(*) FILTER (WHERE next_refresh_at <= NOW() AND `+metadataRefreshDebtProvidersPredicate+`) AS due,
 			COUNT(*) FILTER (WHERE lease_expires_at IS NOT NULL AND lease_expires_at >= NOW()) AS leased,
-			MIN(next_refresh_at) FILTER (WHERE next_refresh_at <= NOW()) AS oldest_due_at,
+			MIN(next_refresh_at) FILTER (WHERE next_refresh_at <= NOW() AND `+metadataRefreshDebtProvidersPredicate+`) AS oldest_due_at,
 			MIN(lease_expires_at) FILTER (WHERE lease_expires_at IS NOT NULL AND lease_expires_at >= NOW()) AS oldest_lease_expires_at
-		FROM metadata_refresh_debt
+		FROM metadata_refresh_debt d
 	`).Scan(
 		&metrics.Total,
 		&metrics.Due,
@@ -881,6 +894,7 @@ func (r *RefreshDebtRepository) GetMetrics(ctx context.Context, sampleLimit int)
 
 	dueSamples, err := r.querySamples(ctx, metadataRefreshDebtSampleSelect+`
 		WHERE d.next_refresh_at <= NOW()
+		  AND `+metadataRefreshDebtProvidersPredicate+`
 		ORDER BY d.priority DESC, d.next_refresh_at ASC, d.updated_at ASC
 		LIMIT $1
 	`, sampleLimit)
