@@ -262,7 +262,22 @@ layer that owns each sink, which is the intended cloud-native split:
   and set retention on the backend.
 
 - **opslog (Postgres)** self-prunes: daily partitions with per-component retention and
-  size caps (`internal/opslog/cleanup.go`). No operator action needed.
+  size caps (`internal/opslog/cleanup.go`). No operator action needed. When the whole log is
+  over its row cap, the oldest `apiv2` info lines go first, then other debug and info lines,
+  and warnings, errors and `component=auth` lines go last. A server whose other lines fill the
+  row cap on their own therefore keeps `apiv2` info lines only until the next cleanup pass.
+  The size caps, for the whole log and for each component and level, add up the size of every
+  line in their scope and delete the oldest lines of any kind until the rest fit. The whole-log
+  size cap runs before the row cap, and deletes only when fewer of the newest lines fit it than
+  the row cap allows. A log that is over its size cap while the row cap is the tighter limit is
+  left to the row cap and then measured again, so the size cap still applies when the row cap
+  keeps longer lines or fails. A pass that is cut off while it deletes for the row cap can
+  leave a log in which the next pass finds the size cap tighter and deletes the oldest lines of
+  any kind, warnings included. One server deletes at a time: a server that finds another one
+  cleaning deletes nothing and tries again at its next cleanup pass, and one whose attempt to
+  take the cleanup lock fails does the same and logs a warning. Passes can still overlap while
+  servers on an earlier version, which take no lock, are running, or if the lock's database
+  session ends during a pass.
 
 An in-process rotating file sink (e.g. lumberjack) was deliberately **not** added — it
 would re-introduce a custom sink the OTLP + runtime split already covers.
