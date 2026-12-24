@@ -35,9 +35,10 @@ interface SubtitleTrackCarryover {
 function stripVTTTags(text: string): string {
   const stripped = text.replace(/<[^>]+>/g, "");
   if (!stripped.includes("&")) return stripped;
-  // A "<" left over is text, not the start of an element.
-  const escaped = stripped.replaceAll("<", "&lt;");
-  return new DOMParser().parseFromString(escaped, "text/html").body.textContent ?? "";
+  // A "<" left over is text, not the start of an element. Without <body>, the
+  // parser drops spaces and line breaks before the first word.
+  const html = `<body>${stripped.replaceAll("<", "&lt;")}`;
+  return new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 }
 
 /**
