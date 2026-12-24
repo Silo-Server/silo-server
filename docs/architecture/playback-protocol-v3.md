@@ -3171,8 +3171,8 @@ without the feature neither records nor applies learned limits.
 
 A learned limit is kept for the authenticated account, `X-Silo-Device-Id` and
 connection. A request without a device ID neither records nor applies one. The
-connection is the trusted network-access provider, `local` for a private or
-loopback client, or an HMAC of the public IPv4 address or IPv6 /64 keyed by
+connection is the trusted network-access provider, `local` for a client whose
+address is private, loopback, link-local or in `clientip.local_networks`, or an HMAC of the public IPv4 address or IPv6 /64 keyed by
 the server secret. Raw public addresses are never stored. Rows are deleted 30
 days after their last update and when the device's last registration on the
 account is deleted, in either user store: forgetting the device and deleting a

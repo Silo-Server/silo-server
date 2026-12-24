@@ -192,11 +192,11 @@ across background reads and 412 responses. Changing acting authority clears
 local drafts. The diagnostics upload toggle uses the same guarded single-setting
 writer.
 
-Trusted-proxy reloads serialize each authoritative read and resolver application
-within an API process. Direct settings callbacks, Redis notifications and config
-watchers use that same ordering; a failed read keeps the previous trusted set.
-This prevents an older local read from overwriting a newer applied value. It does
-not make settings notifications a durable queue or provide simultaneous trust
+Trusted-proxy and local-network reloads each serialize their authoritative read
+and its application within an API process. Direct settings callbacks, Redis
+notifications and config watchers use that same ordering; a failed read keeps
+that setting's previous list. This prevents an older local read from overwriting a newer applied value. It does
+not make settings notifications a durable queue or provide simultaneous
 updates across replicas.
 
 ## Connection checks

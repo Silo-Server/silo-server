@@ -71516,6 +71516,18 @@
       "value": "Show on the local network"
     }
   ],
+  "web.admin.settings.general.network.localNetworks.description": [
+    {
+      "type": 0,
+      "value": "Comma-separated CIDR ranges that count as local, besides private networks. Clients in them get the local bitrate limit. Some internet providers change your IPv6 prefix, so update the list if home devices start showing as remote."
+    }
+  ],
+  "web.admin.settings.general.network.localNetworks.label": [
+    {
+      "type": 0,
+      "value": "Local networks"
+    }
+  ],
   "web.admin.settings.general.network.localUrl.description": [
     {
       "type": 0,
@@ -84116,6 +84128,12 @@
     {
       "type": 0,
       "value": "Local network address"
+    }
+  ],
+  "web.admin.settings.search.general.setting.localNetworks": [
+    {
+      "type": 0,
+      "value": "Local networks"
     }
   ],
   "web.admin.settings.search.general.setting.loginSubtitle": [

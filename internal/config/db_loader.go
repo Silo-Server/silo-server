@@ -220,9 +220,11 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 	cfg.S3.UserDB.AccessKey = stringOr(m, "s3.user_db_access_key", "")
 	cfg.S3.UserDB.SecretKey = stringOr(m, "s3.user_db_secret_key", "")
 
-	// Client IP resolution ("" = clientip package defaults). Kept in the
-	// config snapshot so the nodeconfig watcher hot-reloads the resolver.
+	// Client IP resolution ("" = clientip package defaults) and the networks
+	// that count as local ("" = none added). Kept in the config snapshot so
+	// its watchers hot-reload both.
 	cfg.ClientIP.TrustedProxies = stringOr(m, "clientip.trusted_proxies", "")
+	cfg.ClientIP.LocalNetworks = stringOr(m, "clientip.local_networks", "")
 	cfg.Server.PublicURL = stringOr(m, "server.public_url", "")
 	cfg.Server.LocalURL = stringOr(m, ServerLocalURLSettingKey, "")
 	lanDiscovery, err := boolOr(m, ServerLANDiscoverySettingKey, true)

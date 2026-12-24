@@ -77884,6 +77884,18 @@
       "value": "⟦Šĥöŵ öñ ţĥé ļöçåļ ñéţŵöŕķ~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.general.network.localNetworks.description": [
+    {
+      "type": 0,
+      "value": "⟦Çöɱɱå-šéþåŕåţéđ ÇÎĐŔ ŕåñĝéš ţĥåţ çöûñţ åš ļöçåļ, ƀéšîđéš þŕîṽåţé ñéţŵöŕķš. Çļîéñţš îñ ţĥéɱ ĝéţ ţĥé ļöçåļ ƀîţŕåţé ļîɱîţ. Šöɱé îñţéŕñéţ þŕöṽîđéŕš çĥåñĝé ýöûŕ ÎÞṽ6 þŕéƒîẋ, šö ûþđåţé ţĥé ļîšţ îƒ ĥöɱé đéṽîçéš šţåŕţ šĥöŵîñĝ åš ŕéɱöţé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.general.network.localNetworks.label": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçåļ ñéţŵöŕķš~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.general.network.localUrl.description": [
     {
       "type": 0,
@@ -91576,6 +91588,12 @@
     {
       "type": 0,
       "value": "⟦Ļöçåļ ñéţŵöŕķ åđđŕéšš~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.search.general.setting.localNetworks": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçåļ ñéţŵöŕķš~~~~~~⟧"
     }
   ],
   "web.admin.settings.search.general.setting.loginSubtitle": [

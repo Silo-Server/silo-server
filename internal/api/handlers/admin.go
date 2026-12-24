@@ -1327,10 +1327,10 @@ func (h *AdminHandler) normalizeBatchSetting(
 	case markers.SettingMode, markers.SettingLazyPlayback, markers.SettingOnlineStorage,
 		markers.SettingDetectIntros, markers.SettingDetectCredits, markers.SettingShareByDefault:
 		normalized, err = markers.NormalizeSetting(key, normalized)
-	case clientip.SettingTrustedProxies:
+	case clientip.SettingTrustedProxies, clientip.SettingLocalNetworks:
 		normalized, err = clientip.NormalizeCIDRList(normalized)
 		if err != nil {
-			err = fmt.Errorf("clientip.trusted_proxies must be a comma-separated list of CIDRs: %w", err)
+			err = fmt.Errorf("%s must be a comma-separated list of CIDRs: %w", key, err)
 		}
 	case diagnostics.KeyUploadsEnabled:
 		if normalized == "true" {
@@ -2004,10 +2004,10 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 		} else {
 			req.Value = normalized
 		}
-	case clientip.SettingTrustedProxies:
+	case clientip.SettingTrustedProxies, clientip.SettingLocalNetworks:
 		normalized, err := clientip.NormalizeCIDRList(req.Value)
 		if err != nil {
-			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "clientip.trusted_proxies must be a comma-separated list of CIDRs: " + err.Error()}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " must be a comma-separated list of CIDRs: " + err.Error()}
 		}
 		req.Value = normalized
 	case "ai.base_url", "ai.asr_base_url", "ai.chat_model", "ai.asr_model":

@@ -341,9 +341,15 @@ playing, read [the peers list](direct-connections-api.md#peers-read).
 
 `stream_location` on each admin session row reports `local` or `remote` using
 the same trusted client-IP and provider-path classification as the bitrate
-policy. Private, loopback, and link-local clients on the default path are local;
-provider paths and public or unknown client addresses are remote. A client is
-also unknown, and so remote, when its request came through a forwarder outside
+policy. On the default path, private, loopback, and link-local clients are local,
+and so are clients in `clientip.local_networks` (`SILO_LOCAL_NETWORKS`), a
+comma-separated list of CIDR ranges an administrator adds, such as the public
+IPv6 prefix a home network uses. Listed clients are local everywhere: they get
+the local bitrate limit and Auto quality planning, and Jellyfin clients are told
+they are in network. The list trusts no forwarder and changes no sign-in or rate
+limit. Provider paths and all other
+public or unknown client addresses are remote. A client is also unknown, and so
+remote, when its request came through a forwarder outside
 `clientip.trusted_proxies`, or a trusted proxy's forwarding headers name no
 usable client address: the resolved address is then the forwarder's own. The web
 Activity panel shows this separately from the access-network badge.
