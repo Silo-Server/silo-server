@@ -503,6 +503,29 @@ tombstone is no marker to clients, as a manual clear is.
   `groupInputSignature` and `creditsInputSignature` produce must not change:
   an upgrade that changes them analyzes every season on every server again.
   `TestStoredSeasonSignaturesDoNotChange` pins them.
+- The scheduled run hands season groups to its workers in a fixed order: the
+  seasons no run has tried yet, then the ones tried longest ago
+  (`ListEpisodeSeasons`). A season's intro and credits groups go next to each
+  other, again the untried ones first and then those tried longest ago
+  (`sortGroupJobs`). Workers overlap, so groups can finish in another order. The
+  seasons are listed once at the start of a run: one added later waits for the
+  next run, and a new episode in a season already tried waits behind the untried
+  seasons.
+- Before a worker starts on a group it stores the attempt, as a row of
+  `intro_season_analysis_state` for that group and marker kind under
+  `seasonAttemptHash` instead of an analysis hash. A group that fails, comes due
+  or is cut off on every run therefore moves its season behind the others, and
+  itself behind the season's other groups. Runs that a restart keeps cutting
+  short while they analyze groups still get to every group, even at one group a
+  run. The attempt only sets the order. Whether an analysis stands, and whether a
+  season check holds, depends on the rows under the analysis hashes alone.
+- This does not cover the chapter passes, which run over a whole page before its
+  first group is handed out and can refine boundaries with ffmpeg. They record no
+  attempt, so a run cut short there leaves the page where it was in the order.
+- The task's progress counts the seasons whose files the current run has
+  checked. It moves a page at a time and before the page's groups are analyzed,
+  starts over with each run, and says nothing about how much of the library is
+  analyzed.
 - The scheduled run records in `marker_season_checks` each season it finds
   nothing to do in, and does not load that season's files again while the
   record holds. Finding nothing to do means that every season group's stored

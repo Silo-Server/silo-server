@@ -48,26 +48,25 @@ func (f *fakeIntroRepository) CountEnabledLibraries(context.Context) (int, error
 	return f.enabledLibraries, nil
 }
 
-func (f *fakeIntroRepository) CountEpisodeSeasons(context.Context) (int, error) {
-	return 1, nil
-}
-
-// ListEligibleCandidatePage pages eligibleCandidates by season ID, keeping
-// their order within a page. Unlike the query, it keeps an empty season ID,
-// on the first page.
-func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
+// ListEpisodeSeasons lists the seasons of eligibleCandidates by ID.
+func (f *fakeIntroRepository) ListEpisodeSeasons(context.Context) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var seasonIDs []string
 	for _, candidate := range f.eligibleCandidates {
-		if !slices.Contains(seasonIDs, candidate.SeasonID) && (after == nil || candidate.SeasonID > after.seasonID) {
+		if !slices.Contains(seasonIDs, candidate.SeasonID) {
 			seasonIDs = append(seasonIDs, candidate.SeasonID)
 		}
 	}
 	slices.Sort(seasonIDs)
-	if len(seasonIDs) > seasons {
-		seasonIDs = seasonIDs[:seasons]
-	}
+	return seasonIDs, nil
+}
+
+// ListEligibleCandidatePage returns the eligibleCandidates of seasonIDs,
+// keeping their order.
+func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, seasonIDs []string, rules seasonCheckRules) (episodeCandidatePage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	page := episodeCandidatePage{states: map[seasonStateKey]SeasonState{}}
 	for _, candidate := range f.eligibleCandidates {
 		if slices.Contains(seasonIDs, candidate.SeasonID) {
@@ -78,9 +77,6 @@ func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after
 				}
 			}
 		}
-	}
-	if len(seasonIDs) == seasons {
-		page.next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
 	}
 	return page, nil
 }
@@ -206,9 +202,13 @@ func (f *fakeIntroRepository) LoadSeasonState(_ context.Context, _ SeasonState, 
 	return &state, nil
 }
 
+// UpsertSeasonState keeps the analyses, not the attempts recorded before them.
 func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonState, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if state.Status == seasonStatusAttempted {
+		return nil
+	}
 	f.upsertedStates = append(f.upsertedStates, state)
 	return nil
 }
