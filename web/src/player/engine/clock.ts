@@ -88,9 +88,7 @@ export class EngineClock {
    */
   detachAudio(running: boolean): void {
     if (!this.audible) return;
-    // Paused, nothing would carry the clock on to a stop still on its way to
-    // the speakers.
-    this.wallBase = !running && this.stopped ? this.stopped.mediaTime : this.now();
+    this.wallBase = this.now();
     this.audible = null;
     this.wallStartedAt = running ? performance.now() : null;
   }

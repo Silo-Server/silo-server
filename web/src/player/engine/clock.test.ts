@@ -95,12 +95,6 @@ describe("EngineClock stopping with output latency", () => {
     vi.advanceTimersByTime(150);
     expect(clock.now()).toBe(70);
   });
-
-  it("forgets the stop on a seek to where there is no more audio", () => {
-    clock.reset(20);
-    clock.detachAudio(false);
-    expect(clock.now()).toBe(20);
-  });
 });
 
 describe("EngineClock without audio", () => {

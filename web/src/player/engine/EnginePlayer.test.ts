@@ -325,6 +325,7 @@ describe("EnginePlayer", () => {
     worklet.onWorklet({ type: "underrun", generation, contextTime: 1, mediaTime: 1 });
     await vi.advanceTimersByTimeAsync(100);
     expect(waits).toEqual([]);
+    audioOutput.contextTime = 1;
     await vi.advanceTimersByTimeAsync(1_000);
     // Moving on after `waiting` would read as playback resuming.
     expect(waits).toEqual([1]);
