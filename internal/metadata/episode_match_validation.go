@@ -23,16 +23,21 @@ const (
 	maxEpisodeValidationSamples    = 3
 	maxEpisodeValidationSeasons    = 3
 	episodeValidationTimeout       = 10 * time.Second
+
+	// sonarrRevisionWords matches what Sonarr writes after a quality name:
+	// Proper or vN, then REAL. Requiring one inside parentheses keeps a title
+	// such as "Made for HDTV(s)" whole.
+	sonarrRevisionWords = `(?:(?:proper|repack|v[0-9]+)(?:[ ._-]real)?|real)`
 )
 
 var (
 	episodeReleaseSuffixPattern = regexp.MustCompile(
-		`(?i)(?:^|[ ._-])(?:2160p|1080p|720p|576p|480p|webrip|web[ ._-]?dl|bluray|blu[ ._-]?ray|bdrip|hdtv|sdtv|dvdrip|remux|x26[45]|h26[45]|hevc|av1|aac|ac3|eac3|dts(?:[ ._-]?hd)?|flac|hdr10?|dolby[ ._-]?vision)(?:$|[ ._-])`,
+		`(?i)(?:^|[ ._-])(?:2160p|1080p|720p|576p|480p|webrip|web[ ._-]?dl|bluray|blu[ ._-]?ray|bdrip|hdtv|sdtv|dvdrip|remux|x26[45]|h26[45]|hevc|av1|aac|ac3|eac3|dts(?:[ ._-]?hd)?|flac|hdr10?|dolby[ ._-]?vision)(?:$|[ ._-]|\(` + sonarrRevisionWords + `\))`,
 	)
 	// sonarrTitleWordQualityPattern matches the Sonarr quality names that are
 	// also title words, at the end of a title, with any revision words after
-	// them ({Quality Full} writes Proper or vN, then REAL).
-	sonarrTitleWordQualityPattern = regexp.MustCompile(`(?i) (?:dvd|raw-hd|unknown)(?: (?:proper|repack|v[0-9]+))?(?: real)?$`)
+	// them, which a custom naming format can put in parentheses.
+	sonarrTitleWordQualityPattern = regexp.MustCompile(`(?i) (?:dvd|raw-hd|unknown)(?: ` + sonarrRevisionWords + `| ?\(` + sonarrRevisionWords + `\))?$`)
 	episodeGenericTitlePattern    = regexp.MustCompile(`(?i)^(?:tba|tbd|pilot|episode|episode\s+\d+|ep\.?\s*\d+|part\s+\d+|chapter\s+\d+|\d+)$`)
 	episodeTechnicalTitlePattern  = regexp.MustCompile(`(?i)^(?:\d{3,4}p|web(?:rip|dl)?|bluray|hdtv|remux|x26[45]|h26[45]|hevc)(?:\b|[ ._-])`)
 )
