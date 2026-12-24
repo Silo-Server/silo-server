@@ -72989,13 +72989,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Sparar film- och serietitlar från leverantörer på alla språk så att profiler ser och söker efter dem på sitt eget språk. Använder cirka 4 MB databasutrymme per 1 000 objekt. Befintliga objekt uppdateras vid nästa metadatauppdatering."
+      "value": "Sparar film- och serietitlar från leverantörer på alla språk, och beskrivningar på de språk som dina profiler använder. AI-översättning fyller bara i det som saknas. Använder cirka 5 MB databasutrymme per 1 000 objekt. Befintliga objekt uppdateras vid nästa metadatauppdatering."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Spara titlar på alla språk"
+      "value": "Spara titlar och beskrivningar på andra språk"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -143527,6 +143527,12 @@
     {
       "type": 0,
       "value": "Konfigurera privat S3-lagring för avatarer för att kunna ladda upp egna profilavatarer."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Använd initialer"
     }
   ],
   "web.profiles.excludedTags.hint": [

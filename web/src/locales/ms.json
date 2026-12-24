@@ -65839,13 +65839,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Menyimpan tajuk filem dan siri daripada pembekal dalam setiap bahasa supaya profil boleh melihat dan mencarinya dalam bahasa mereka sendiri. Menggunakan kira-kira 4 MB ruang pangkalan data bagi setiap 1,000 item. Item sedia ada akan dikemas kini semasa muat semula seterusnya."
+      "value": "Menyimpan tajuk filem dan siri daripada pembekal dalam setiap bahasa, serta penerangan dalam bahasa yang digunakan oleh profil anda. Terjemahan AI hanya mengisi perkara yang tiada. Menggunakan kira-kira 5 MB ruang pangkalan data bagi setiap 1,000 item. Item sedia ada akan dikemas kini semasa muat semula seterusnya."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Penyimpanan tajuk dalam semua bahasa"
+      "value": "Penyimpanan tajuk dan penerangan dalam bahasa lain"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -131407,6 +131407,12 @@
     {
       "type": 0,
       "value": "Konfigurasikan storan avatar S3 peribadi untuk mendayakan avatar profil yang dimuat naik."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Gunakan huruf awal"
     }
   ],
   "web.profiles.excludedTags.hint": [

@@ -333,52 +333,27 @@ func TestPopulationCanceledLookupIsNotAProviderFailure(t *testing.T) {
 	}
 }
 
-// A sync run before the setup wizard is finished says it was paused for that,
-// not that it found nothing to do, and the scheduler leaves such runs out
-// (#5479).
-func TestPopulationSyncReportsPauseForSetup(t *testing.T) {
-	provider := &populationProvider{id: "provider", fetch: func() (Result, error) { t.Fatal("request before setup completion"); return Result{}, nil }}
-	service, _ := populationFixture(t, OnlineStorageStored, provider)
-	service.opts.LoadFile = func(context.Context, int) (*models.MediaFile, error) { return &models.MediaFile{ID: 1}, nil }
-	settings := service.opts.Settings.(populationSettings)
-	settings["setup.completed"] = ""
-	var message string
-	summary, err := service.Sync(t.Context(), func(_ float64, m string) { message = m })
-	if err != nil || !summary.Skipped || summary.SkipReason != SyncSkipSetupIncomplete {
-		t.Fatalf("summary=%+v err=%v, want skipped for setup", summary, err)
-	}
-	if !strings.Contains(message, "paused until the setup wizard is finished") {
-		t.Fatalf("progress = %q, want the setup pause", message)
-	}
-	if service.SyncCanRun(t.Context()) {
-		t.Fatal("SyncCanRun before setup = true, want false")
-	}
-	settings[SettingMode] = "local"
-	if summary, _ := service.Sync(t.Context(), nil); summary.SkipReason != SyncSkipDisabled {
-		t.Fatalf("local mode reason = %q, want %q", summary.SkipReason, SyncSkipDisabled)
-	}
-	settings[SettingMode] = "online"
-	settings["setup.completed"] = "true"
-	if !service.SyncCanRun(t.Context()) {
-		t.Fatal("SyncCanRun after setup = false, want true")
-	}
-	service.opts.RefreshProviders = func(context.Context) error {
-		service.opts.Registry = NewRegistry(nil)
-		return nil
-	}
-	if service.SyncCanRun(t.Context()) {
-		t.Fatal("SyncCanRun without providers = true, want false")
-	}
-	if summary, _ := service.Sync(t.Context(), nil); summary.SkipReason != SyncSkipNoProviders {
-		t.Fatalf("reason without providers = %q, want %q", summary.SkipReason, SyncSkipNoProviders)
-	}
-	// A run that can't load its providers must start, so its failure shows in
-	// the task history.
-	service.opts.RefreshProviders = func(context.Context) error { return errors.New("reload failed") }
-	if !service.SyncCanRun(t.Context()) {
-		t.Fatal("SyncCanRun with a failed reload = false, want true")
-	}
-	if _, err := service.Sync(t.Context(), nil); err == nil {
-		t.Fatal("Sync with a failed reload succeeded, want its error")
+// An administrator learns from the reason why a sync did nothing, so a pause
+// for setup must not read as lookups being off, or as an ordinary run (#5479).
+func TestPopulationSyncSaysWhyItWasSkipped(t *testing.T) {
+	for want, change := range map[string]map[string]string{
+		SyncSkipSetupIncomplete: {"setup.completed": ""},
+		SyncSkipDisabled:        {SettingMode: "local", "setup.completed": ""},
+		SyncSkipNotStored:       {SettingOnlineStorage: string(OnlineStorageOnDemand)},
+		SyncSkipNoProviders:     {},
+	} {
+		provider := &populationProvider{id: "provider", fetch: func() (Result, error) { t.Error("a skipped sync contacted a provider"); return Result{}, nil }}
+		service, _ := populationFixture(t, OnlineStorageStored, provider)
+		service.opts.LoadFile = func(context.Context, int) (*models.MediaFile, error) { return &models.MediaFile{ID: 1}, nil }
+		for key, value := range change {
+			service.opts.Settings.(populationSettings)[key] = value
+		}
+		if want == SyncSkipNoProviders {
+			service.opts.Registry = NewRegistry(nil)
+		}
+		summary, err := service.Sync(t.Context(), nil)
+		if err != nil || !summary.Skipped || summary.SkipReason != want {
+			t.Errorf("summary = %+v, err = %v, want skipped for %s", summary, err, want)
+		}
 	}
 }

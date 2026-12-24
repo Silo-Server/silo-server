@@ -80532,13 +80532,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Desa els títols de pel·lícules i sèries dels proveïdors en tots els idiomes perquè els perfils els vegin i els cerquin en el seu idioma. Ocupa uns 4 MB d’espai de la base de dades per cada 1,000 elements. Els elements existents s’actualitzaran en la pròxima actualització."
+      "value": "Desa els títols de pel·lícules i sèries dels proveïdors en tots els idiomes, i les descripcions en els idiomes que utilitzen els perfils. La traducció amb IA només completa el que falta. Ocupa uns 5 MB d’espai de la base de dades per cada 1,000 elements. Els elements existents s’actualitzaran en la pròxima actualització."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Desa els títols en tots els idiomes"
+      "value": "Desa els títols i les descripcions en altres idiomes"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -156118,6 +156118,12 @@
     {
       "type": 0,
       "value": "Configura un emmagatzematge privat d’avatars a S3 per poder penjar avatars de perfil."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Utilitza les inicials"
     }
   ],
   "web.profiles.excludedTags.hint": [

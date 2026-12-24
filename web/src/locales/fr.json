@@ -80168,13 +80168,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Enregistre dans toutes les langues les titres de films et de séries des fournisseurs, afin que les profils les voient et les recherchent dans leur propre langue. Utilise environ 4 Mo d’espace de base de données pour 1 000 éléments. Les éléments existants sont mis à jour lors de leur prochaine actualisation."
+      "value": "Enregistre dans toutes les langues les titres de films et de séries des fournisseurs, ainsi que les descriptions dans les langues utilisées par vos profils. La traduction par IA ne complète que ce qui manque. Utilise environ 5 Mo d’espace de base de données pour 1 000 éléments. Les éléments existants sont mis à jour lors de leur prochaine actualisation."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Enregistrer les titres dans toutes les langues"
+      "value": "Enregistrer les titres et les descriptions dans d’autres langues"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -155276,6 +155276,12 @@
     {
       "type": 0,
       "value": "Configurez un stockage S3 privé pour les avatars afin d’autoriser l’importation d’avatars de profil."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Utiliser les initiales"
     }
   ],
   "web.profiles.excludedTags.hint": [

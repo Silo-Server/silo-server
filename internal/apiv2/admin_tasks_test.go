@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
@@ -160,18 +161,11 @@ func TestJobPollsFollowActingProfile(t *testing.T) {
 	}
 }
 
-// A marker sync that did nothing completes like one that found nothing to do.
-// Its reason is what tells an administrator the two apart (#5479).
-func TestTaskExecutionSaysWhyAMarkerSyncWasSkipped(t *testing.T) {
-	for data, want := range map[string]string{
-		`{"skipped":true,"skip_reason":"setup_incomplete"}`: "Online marker lookups are paused until the setup wizard is finished",
-		`{"skipped":true,"skip_reason":"no_providers"}`:     "No online marker providers are enabled",
-		`{"skipped":true,"skip_reason":"disabled"}`:         "Online marker sync is disabled",
-		`{"considered":3,"updated":1}`:                      "",
-	} {
-		got := taskExecutionOf(taskmanager.ExecutionResult{TaskKey: "sync_markers", Status: "completed", ResultData: json.RawMessage(data)})
-		if got.ErrorMessage != want {
-			t.Errorf("%s: message = %q, want %q", data, got.ErrorMessage, want)
-		}
+// Without its reason, a marker sync that did nothing reads as an ordinary
+// completed run (#5479).
+func TestTaskExecutionCarriesMarkerSyncSkipReason(t *testing.T) {
+	got := taskExecutionOf(taskmanager.ExecutionResult{TaskKey: "sync_markers", Status: "completed", ResultData: json.RawMessage(`{"skipped":true,"skip_reason":"setup_incomplete"}`)})
+	if got.SkipReason != markers.SyncSkipSetupIncomplete || got.ErrorMessage != "" {
+		t.Fatalf("skip_reason = %q, error_message = %q, want the reason and no error", got.SkipReason, got.ErrorMessage)
 	}
 }

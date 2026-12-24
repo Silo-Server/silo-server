@@ -65987,13 +65987,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "プロバイダーから取得した映画とシリーズのタイトルをすべての言語で保存し、各プロフィールが自分の言語でタイトルを表示・検索できるようにします。データベース容量を1,000項目あたり約4 MB使用します。既存の項目は次回の更新時に反映されます。"
+      "value": "プロバイダーから取得した映画とシリーズのタイトルをすべての言語で保存し、説明は各プロフィールが使用する言語で保存します。AI翻訳は不足している分のみを補います。データベース容量を1,000項目あたり約5 MB使用します。既存の項目は次回の更新時に反映されます。"
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "すべての言語でタイトルを保存"
+      "value": "他の言語でタイトルと説明を保存"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -131105,6 +131105,12 @@
     {
       "type": 0,
       "value": "プロフィールのアバターをアップロードするには、非公開のS3アバターストレージを設定してください。"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "イニシャルを使用"
     }
   ],
   "web.profiles.excludedTags.hint": [

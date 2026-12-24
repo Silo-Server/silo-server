@@ -66443,13 +66443,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "제공자의 영화 및 시리즈 제목을 모든 언어로 저장해 각 프로필에서 자기 언어로 제목을 보고 검색할 수 있게 해요. 항목 1,000개당 데이터베이스 공간을 약 4 MB 사용해요. 기존 항목은 다음 새로고침 때 업데이트돼요."
+      "value": "제공자의 영화 및 시리즈 제목은 모든 언어로, 설명은 프로필에서 사용하는 언어로 저장해요. AI 번역은 빠진 내용만 채워요. 항목 1,000개당 데이터베이스 공간을 약 5 MB 사용해요. 기존 항목은 다음 새로고침 때 업데이트돼요."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "모든 언어로 제목 저장"
+      "value": "다른 언어로 제목 및 설명 저장"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -132265,6 +132265,12 @@
     {
       "type": 0,
       "value": "업로드한 프로필 아바타를 사용하려면 비공개 S3 아바타 저장소를 구성하세요."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "이니셜 사용"
     }
   ],
   "web.profiles.excludedTags.hint": [

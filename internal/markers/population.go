@@ -115,11 +115,10 @@ func ParseOnlineStorage(raw string) (OnlineStorage, error) {
 	return OnlineStorage(normalized), err
 }
 
-// Reasons a sync run is skipped, reported in its summary.
+// Reasons a sync run is skipped. The admin API sends them as skip_reason.
 const (
-	SyncSkipUnavailable     = "unavailable"
-	SyncSkipDisabled        = "disabled"
 	SyncSkipSetupIncomplete = "setup_incomplete"
+	SyncSkipDisabled        = "disabled"
 	SyncSkipNotStored       = "not_stored"
 	SyncSkipNoProviders     = "no_providers"
 )
@@ -159,7 +158,7 @@ func (s *PopulationService) settings(ctx context.Context) (map[string]string, er
 
 func (s *PopulationService) policy(ctx context.Context) (populationPolicy, error) {
 	if s == nil || s.opts.Registry == nil || s.opts.Resolver == nil || s.opts.Store == nil || s.opts.Settings == nil {
-		return populationPolicy{offReason: SyncSkipUnavailable, storage: OnlineStorageStored}, nil
+		return populationPolicy{offReason: SyncSkipDisabled, storage: OnlineStorageStored}, nil
 	}
 	values, err := s.settings(ctx)
 	if err != nil {
@@ -196,60 +195,6 @@ func (s *PopulationService) lookupsOffReason(ctx context.Context, rawMode, compl
 		return SyncSkipSetupIncomplete
 	}
 	return ""
-}
-
-// syncSkipReason is why a sync run would do nothing, or "" when it can run.
-func (s *PopulationService) syncSkipReason(ctx context.Context) (string, error) {
-	policy, err := s.policy(ctx)
-	switch {
-	case err != nil:
-		return "", err
-	case !policy.enabled:
-		return policy.offReason, nil
-	case policy.storage != OnlineStorageStored:
-		return SyncSkipNotStored, nil
-	case s.opts.LoadFile == nil:
-		return SyncSkipUnavailable, nil
-	}
-	return "", nil
-}
-
-// SyncSkipMessage says why a sync run was skipped, for administrators.
-func SyncSkipMessage(reason string) string {
-	switch reason {
-	case SyncSkipSetupIncomplete:
-		return "Online marker lookups are paused until the setup wizard is finished"
-	case SyncSkipNoProviders:
-		return "No online marker providers are enabled"
-	}
-	return "Online marker sync is disabled"
-}
-
-// syncProviders returns the revision of each provider a sync run fetches from.
-func (s *PopulationService) syncProviders(ctx context.Context) (map[string]string, error) {
-	if s.opts.RefreshProviders != nil {
-		if err := s.opts.RefreshProviders(ctx); err != nil {
-			return nil, err
-		}
-	}
-	entries := s.opts.Registry.fetchEntries()
-	providers := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		providers[entry.provider.ID()] = providerRevision(entry.provider)
-	}
-	return providers, nil
-}
-
-// SyncCanRun reports whether a sync run would look anything up, so the
-// scheduler can leave out runs that would only record a skip. When it can't
-// tell, the run starts and records the failure in the task history.
-func (s *PopulationService) SyncCanRun(ctx context.Context) bool {
-	reason, err := s.syncSkipReason(ctx)
-	if err != nil || reason != "" {
-		return err != nil
-	}
-	providers, err := s.syncProviders(ctx)
-	return err != nil || len(providers) > 0
 }
 
 // Populate returns an effective file even when one provider fails. Stored mode
@@ -838,8 +783,7 @@ type SyncSummary struct {
 	Updated    int  `json:"updated"`
 	Failed     int  `json:"failed"`
 	Skipped    bool `json:"skipped,omitempty"`
-	// SkipReason says why a skipped run did nothing: one of the SyncSkip
-	// constants.
+	// SkipReason is why a skipped run did nothing, one of the SyncSkip reasons.
 	SkipReason string `json:"skip_reason,omitempty"`
 }
 
@@ -878,27 +822,37 @@ func (s *PopulationService) syncFile(ctx context.Context, id int) (bool, error) 
 
 func (s *PopulationService) Sync(ctx context.Context, progress func(float64, string)) (SyncSummary, error) {
 	summary := SyncSummary{}
-	reason, err := s.syncSkipReason(ctx)
+	policy, err := s.policy(ctx)
 	if err != nil {
 		return summary, err
 	}
-	if reason != "" {
+	skip := func(reason string) (SyncSummary, error) {
 		summary.Skipped, summary.SkipReason = true, reason
 		if progress != nil {
-			progress(100, SyncSkipMessage(reason))
+			progress(100, "Online marker sync skipped: "+reason)
 		}
 		return summary, nil
 	}
-	providers, err := s.syncProviders(ctx)
-	if err != nil {
-		return summary, err
+	switch {
+	case !policy.enabled:
+		return skip(policy.offReason)
+	case policy.storage != OnlineStorageStored:
+		return skip(SyncSkipNotStored)
+	case s.opts.LoadFile == nil:
+		return skip(SyncSkipDisabled)
+	}
+	if s.opts.RefreshProviders != nil {
+		if err := s.opts.RefreshProviders(ctx); err != nil {
+			return summary, err
+		}
+	}
+	entries := s.opts.Registry.fetchEntries()
+	providers := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		providers[entry.provider.ID()] = providerRevision(entry.provider)
 	}
 	if len(providers) == 0 {
-		summary.Skipped, summary.SkipReason = true, SyncSkipNoProviders
-		if progress != nil {
-			progress(100, SyncSkipMessage(SyncSkipNoProviders))
-		}
-		return summary, nil
+		return skip(SyncSkipNoProviders)
 	}
 	limited := func(err error) (SyncSummary, error) {
 		if progress != nil {

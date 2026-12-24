@@ -73693,13 +73693,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Salvestab teenusepakkujatelt filmide ja sarjade pealkirjad kõigis keeltes, et profiilid näeksid neid oma keeles ja saaksid neid oma keeles otsida. Kasutab umbes 4 MB andmebaasiruumi 1000 üksuse kohta. Olemasolevad üksused uuenevad nende järgmisel värskendamisel."
+      "value": "Salvestab teenusepakkujatelt filmide ja sarjade pealkirjad kõigis keeltes ning kirjeldused keeltes, mida teie profiilid kasutavad. AI-tõlge lisab ainult selle, mis puudub. Kasutab umbes 5 MB andmebaasiruumi 1000 üksuse kohta. Olemasolevad üksused uuenevad nende järgmisel värskendamisel."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Pealkirjade salvestamine kõigis keeltes"
+      "value": "Pealkirjade ja kirjelduste salvestamine teistes keeltes"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -144587,6 +144587,12 @@
     {
       "type": 0,
       "value": "Üleslaaditud profiiliavataride lubamiseks seadistage avataride jaoks privaatne S3-salvestusruum."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Kasuta initsiaale"
     }
   ],
   "web.profiles.excludedTags.hint": [

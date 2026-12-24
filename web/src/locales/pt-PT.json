@@ -80720,13 +80720,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Guarda os títulos de filmes e séries dos fornecedores em todos os idiomas, para que os perfis os vejam e pesquisem no seu próprio idioma. Usa cerca de 4 MB de espaço na base de dados por cada 1,000 itens. Os itens existentes são atualizados na próxima atualização."
+      "value": "Guarda os títulos de filmes e séries dos fornecedores em todos os idiomas e as descrições nos idiomas que os seus perfis usam. A tradução por IA só preenche o que falta. Usa cerca de 5 MB de espaço na base de dados por cada 1,000 itens. Os itens existentes são atualizados na próxima atualização."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Guardar títulos em todos os idiomas"
+      "value": "Guardar títulos e descrições noutros idiomas"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -156044,6 +156044,12 @@
     {
       "type": 0,
       "value": "Configure o armazenamento S3 privado de avatares para permitir carregar avatares de perfil."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Usar iniciais"
     }
   ],
   "web.profiles.excludedTags.hint": [

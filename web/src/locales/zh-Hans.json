@@ -66395,13 +66395,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "保存提供商提供的所有语言的电影和剧集标题，让每个个人资料都能以自己的语言查看和搜索这些标题。每1,000个项目约占用4 MB数据库空间。现有项目会在下次刷新时更新。"
+      "value": "保存提供商提供的所有语言的电影和剧集标题，以及你的个人资料所用语言的简介。AI翻译只会补充缺失的内容。每1,000个项目约占用5 MB数据库空间。现有项目会在下次刷新时更新。"
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "保存所有语言的标题"
+      "value": "保存其他语言的标题和简介"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -132485,6 +132485,12 @@
     {
       "type": 0,
       "value": "配置私有S3头像存储即可启用上传的个人资料头像。"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "使用首字母"
     }
   ],
   "web.profiles.excludedTags.hint": [

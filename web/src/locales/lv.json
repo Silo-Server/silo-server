@@ -81665,13 +81665,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Saglabā nodrošinātāju sniegtos filmu un seriālu nosaukumus visās valodās, lai katrā profilā tos varētu redzēt un meklēt profila valodā. Izmanto aptuveni 4 MB datubāzes vietas uz katriem 1000 vienumiem. Esošie vienumi tiks atjaunināti nākamajā atsvaidzināšanas reizē."
+      "value": "Saglabā nodrošinātāju sniegtos filmu un seriālu nosaukumus visās valodās, kā arī aprakstus tajās valodās, ko izmanto jūsu profili. AI tulkošana aizpilda tikai to, kas trūkst. Izmanto aptuveni 5 MB datubāzes vietas uz katriem 1000 vienumiem. Esošie vienumi tiks atjaunināti nākamajā atsvaidzināšanas reizē."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Saglabāt nosaukumus visās valodās"
+      "value": "Saglabāt nosaukumus un aprakstus citās valodās"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -158046,6 +158046,12 @@
     {
       "type": 0,
       "value": "Konfigurējiet privātu S3 avatāru krātuvi, lai iespējotu augšupielādētus profilu avatārus."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Izmantot iniciāļus"
     }
   ],
   "web.profiles.excludedTags.hint": [

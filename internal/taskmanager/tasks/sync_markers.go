@@ -23,17 +23,6 @@ func (t *SyncMarkersTask) IsHidden() bool                     { return false }
 func (t *SyncMarkersTask) DefaultTriggers() []taskmanager.TriggerConfig {
 	return []taskmanager.TriggerConfig{{Type: taskmanager.TriggerTypeDaily, TimeOfDay: "03:00"}}
 }
-
-// ShouldRun leaves out scheduled runs while sync can't look anything up, such
-// as before the setup wizard is finished. A manual run still runs and records
-// why it was skipped.
-func (t *SyncMarkersTask) ShouldRun(ctx context.Context) (bool, error) {
-	if t.service == nil {
-		return false, nil
-	}
-	return t.service.SyncCanRun(ctx), nil
-}
-
 func (t *SyncMarkersTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	if t.service == nil {
 		progress.Report(100, "Online markers are unavailable")

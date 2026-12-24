@@ -66553,13 +66553,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "儲存提供者提供的各種語言電影和影集標題，讓每個個人檔案都能以自己的語言檢視和搜尋。每 1,000 個項目約使用 4 MB 資料庫空間。現有項目會在下次重新整理時更新。"
+      "value": "儲存提供者提供的各種語言電影和影集標題，以及你的個人檔案所使用語言的簡介。AI 翻譯只會補上缺少的內容。每 1,000 個項目約使用 5 MB 資料庫空間。現有項目會在下次重新整理時更新。"
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "儲存所有語言的標題"
+      "value": "儲存其他語言的標題和簡介"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -132983,6 +132983,12 @@
     {
       "type": 0,
       "value": "設定私人 S3 頭像儲存空間，即可啟用上傳個人檔案頭像。"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "使用姓名縮寫"
     }
   ],
   "web.profiles.excludedTags.hint": [

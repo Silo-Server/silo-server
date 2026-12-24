@@ -80536,13 +80536,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Salvează titlurile filmelor și ale serialelor de la furnizori în toate limbile, astfel încât fiecare profil să le vadă și să le poată căuta în propria limbă. Ocupă aproximativ 4 MB din spațiul bazei de date la fiecare 1.000 de elemente. Elementele existente se actualizează la următoarea reîmprospătare."
+      "value": "Salvează titlurile filmelor și ale serialelor de la furnizori în toate limbile, iar descrierile în limbile folosite de profilurile dvs. Traducerea AI completează doar ce lipsește. Ocupă aproximativ 5 MB din spațiul bazei de date la fiecare 1.000 de elemente. Elementele existente se actualizează la următoarea reîmprospătare."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Salvarea titlurilor în toate limbile"
+      "value": "Salvarea titlurilor și a descrierilor în alte limbi"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -156212,6 +156212,12 @@
     {
       "type": 0,
       "value": "Configurați stocarea privată S3 pentru avatare pentru a activa avatarele de profil încărcate."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Folosiți inițialele"
     }
   ],
   "web.profiles.excludedTags.hint": [
