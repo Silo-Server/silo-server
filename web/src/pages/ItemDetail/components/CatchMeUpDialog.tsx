@@ -224,7 +224,7 @@ export default function CatchMeUpDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         {...(subtitle === null ? { "aria-describedby": undefined } : {})}
-        className={`${THEMED_HUD} flex max-h-[min(85dvh,40rem)] flex-col gap-0 p-0 sm:max-w-md`}
+        className={`${THEMED_HUD} flex max-h-[min(85dvh,40rem)] flex-col gap-0 p-0 sm:max-w-xl`}
         // Focus starts on Play, not on whichever recap row happens to come first.
         onOpenAutoFocus={(event) => {
           if (!playRef.current) return;
