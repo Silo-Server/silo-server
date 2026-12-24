@@ -1,3 +1,5 @@
+import type { BookFormat } from "@/api/types";
+import { BOOK_FORMATS, holdsBookFormat, isBooksLibraryType } from "@/lib/bookFormats";
 import { sectionLibraryFilterIds } from "@/lib/sectionLibraryFilter";
 import type { RowDraft } from "./rowDraft";
 import type { LibraryPage, PageRef } from "./types";
@@ -53,10 +55,6 @@ const LIBRARY_KINDS: Record<string, string> = {
   tv: "tv",
   show: "tv",
   tvshows: "tv",
-  audiobook: "audiobook",
-  audiobooks: "audiobook",
-  ebook: "ebook",
-  ebooks: "ebook",
   podcast: "podcast",
   podcasts: "podcast",
 };
@@ -66,10 +64,27 @@ function libraryKindOf(page: LibraryPage | undefined): string | undefined {
   return type ? (LIBRARY_KINDS[type] ?? type) : undefined;
 }
 
+/** Whether a library page holds titles of a kind: a book format, or a library kind. */
+function pageHolds(page: LibraryPage, kind: string): boolean {
+  const format = BOOK_FORMATS.find((candidate) => candidate === kind);
+  return format
+    ? holdsBookFormat({ type: page.libraryType ?? "", book_formats: page.bookFormats }, format)
+    : libraryKindOf(page) === kind;
+}
+
+/**
+ * The kind of a row set to a media scope: its page's kind. A books library can hold two formats,
+ * so there a row of one format goes by that format.
+ */
+function scopedRowKind(scope: unknown, page: LibraryPage | undefined): string | undefined {
+  const format = BOOK_FORMATS.find((candidate) => candidate === scope);
+  return format && isBooksLibraryType(page?.libraryType ?? "") ? format : libraryKindOf(page);
+}
+
 /**
  * The library kind a row's titles come from: "page" for a row set to a media
  * scope (a default "Recently Added Movies" row), which fits its own page's
- * kind; the book kind for Continue Listening, Continue Reading, and Next in
+ * kind; the book format for Continue Listening, Continue Reading, and Next in
  * Series, which follows audiobook series; the movie or TV kind for a Trending
  * worldwide row set to show only movies or TV shows; undefined for a row that
  * fits any library.
@@ -77,7 +92,7 @@ function libraryKindOf(page: LibraryPage | undefined): string | undefined {
 function rowLibraryKind(row: {
   sectionType: string;
   config: Record<string, unknown>;
-}): "page" | "movie" | "tv" | "audiobook" | "ebook" | undefined {
+}): "page" | "movie" | "tv" | BookFormat | undefined {
   const { config } = row;
   if (typeof config.media_scope === "string" && config.media_scope !== "") return "page";
   if (row.sectionType === "trending_discover") {
@@ -111,9 +126,14 @@ export function copyTargetPages(
   const rowKind = rowLibraryKind(row);
   if (rowKind === undefined) return [...pages];
   const kind =
-    rowKind === "page" ? libraryKindOf(pages.find((page) => page.id === currentId)) : rowKind;
+    rowKind === "page"
+      ? scopedRowKind(
+          row.config.media_scope,
+          pages.find((page) => page.id === currentId),
+        )
+      : rowKind;
   return pages.filter(
-    (page) => page.id === currentId || (kind !== undefined && libraryKindOf(page) === kind),
+    (page) => page.id === currentId || (kind !== undefined && pageHolds(page, kind)),
   );
 }
 

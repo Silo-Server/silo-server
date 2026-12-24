@@ -16,7 +16,7 @@ export interface ActiveFilterBadge {
  */
 export function getActiveFilterBadges(
   state: GuidedFormState,
-  options: { isAudiobookLibrary?: boolean } = {},
+  options: { isAudiobookLibrary?: boolean; isBooksLibrary?: boolean } = {},
 ): ActiveFilterBadge[] {
   const badges: ActiveFilterBadge[] = [];
 
@@ -173,7 +173,7 @@ export function getActiveFilterBadges(
   if (state.watchStatus) {
     const statusKey = options.isAudiobookLibrary
       ? "web.catalog.filters.badgeListening"
-      : state.mediaScope === "ebook"
+      : state.mediaScope === "ebook" || options.isBooksLibrary
         ? "web.catalog.filters.badgeRead"
         : "web.catalog.filters.badgeWatch";
     badges.push({

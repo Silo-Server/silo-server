@@ -30571,18 +30571,6 @@
       "value": "Tradueix"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiollibres"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Llibres electrònics"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -76190,13 +76178,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Les sol·licituds d’IA de text admissibles de Silo utilitzen el teu pla de ChatGPT. Pots gestionar l’accés de Silo i els límits d’ús a la configuració de ChatGPT."
+      "value": "Per utilitzar el teu pla en les sol·licituds d’IA de text admissibles, selecciona Pla de ChatGPT com a proveïdor de Model de text, tria un model i desa. Pots gestionar l’accés de Silo i els límits d’ús a la configuració de ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Ja utilitzes el teu pla de ChatGPT"
+      "value": "El teu pla de ChatGPT està connectat"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77116,6 +77104,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Connecta o gestiona el compte de ChatGPT a Proveïdors."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -128931,18 +128925,6 @@
     {
       "type": 0,
       "value": "El treball ha fallat"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiollibres"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Llibres electrònics"
     }
   ],
   "web.common.libraryType.manga": [

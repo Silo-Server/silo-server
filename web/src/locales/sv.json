@@ -27956,18 +27956,6 @@
       "value": "Översätt"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Ljudböcker"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-böcker"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -68757,13 +68745,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Godkända AI-förfrågningar för text i Silo använder ditt ChatGPT-abonnemang. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
+      "value": "Om du vill använda ditt abonnemang för de AI-förfrågningar för text som omfattas väljer du ChatGPT-abonnemang som leverantör för Textmodell, väljer en modell och sparar. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du använder ditt ChatGPT-abonnemang"
+      "value": "Ditt ChatGPT-abonnemang är anslutet"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69600,6 +69588,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Anslut eller hantera ditt ChatGPT-konto under Leverantörer."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -118287,18 +118281,6 @@
     {
       "type": 0,
       "value": "Jobbet misslyckades"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Ljudböcker"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-böcker"
     }
   ],
   "web.common.libraryType.manga": [

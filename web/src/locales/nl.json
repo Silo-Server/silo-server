@@ -27916,18 +27916,6 @@
       "value": "Vertalen"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Luisterboeken"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-books"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -68553,13 +68541,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Geschikte AI-verzoeken voor tekst in Silo gebruiken je ChatGPT-abonnement. Je kunt de toegang en gebruikslimieten van Silo beheren in de instellingen van ChatGPT."
+      "value": "Om je abonnement te gebruiken voor geschikte AI-verzoeken voor tekst, selecteer je ChatGPT-abonnement als provider voor Tekstmodel, kies je een model en sla je op. Je kunt de toegang en gebruikslimieten van Silo beheren in de instellingen van ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Je gebruikt je ChatGPT-abonnement"
+      "value": "Je ChatGPT-abonnement is verbonden"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69392,6 +69380,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Verbind of beheer je ChatGPT-account onder Providers."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -117671,18 +117665,6 @@
     {
       "type": 0,
       "value": "Job mislukt"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Luisterboeken"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-books"
     }
   ],
   "web.common.libraryType.manga": [

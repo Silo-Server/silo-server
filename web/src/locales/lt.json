@@ -33478,18 +33478,6 @@
       "value": "Versti"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audioknygos"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Elektroninės knygos"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -84356,13 +84344,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Tinkamos teksto DI užklausos „Silo“ naudoja jūsų „ChatGPT“ planą. „Silo“ prieigą ir naudojimo limitus galite tvarkyti „ChatGPT“ nustatymuose."
+      "value": "Kad naudotumėte savo planą tinkamoms teksto DI užklausoms, kaip skilties „Teksto modelis“ teikėją pasirinkite „‚ChatGPT‘ planas“, tada pasirinkite modelį ir išsaugokite. „Silo“ prieigą ir naudojimo limitus galite tvarkyti „ChatGPT“ nustatymuose."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Naudojate savo „ChatGPT“ planą"
+      "value": "Jūsų „ChatGPT“ planas prijungtas"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -85349,6 +85337,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Prijunkite arba tvarkykite „ChatGPT“ paskyrą skiltyje „Teikėjai“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -140765,18 +140759,6 @@
     {
       "type": 0,
       "value": "Darbas nepavyko"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audioknygos"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "El. knygos"
     }
   ],
   "web.common.libraryType.manga": [

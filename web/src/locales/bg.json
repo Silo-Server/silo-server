@@ -27984,18 +27984,6 @@
       "value": "Превод"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Аудиокниги"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Електронни книги"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -69061,13 +69049,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Допустимите текстови заявки към ИИ в Silo използват плана ви в ChatGPT. Можете да управлявате достъпа на Silo и лимитите за използване в настройките на ChatGPT."
+      "value": "За да използвате плана си за допустимите текстови заявки към ИИ, задайте „План на ChatGPT“ като доставчик за „Текстов модел“, изберете модел и запазете. Можете да управлявате достъпа на Silo и лимитите за използване в настройките на ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Използвате плана си в ChatGPT"
+      "value": "Планът ви в ChatGPT е свързан"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69920,6 +69908,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Свържете или управлявайте акаунта си в ChatGPT в секцията „Доставчици“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -118749,18 +118743,6 @@
     {
       "type": 0,
       "value": "Заданието е неуспешно"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Аудиокниги"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Електронни книги"
     }
   ],
   "web.common.libraryType.manga": [

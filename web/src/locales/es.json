@@ -30535,18 +30535,6 @@
       "value": "Traducir"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiolibros"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Libros electrónicos"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -76090,13 +76078,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Las solicitudes de IA de texto aptas en Silo usan tu plan de ChatGPT. Puedes administrar el acceso de Silo y los límites de uso en la configuración de ChatGPT."
+      "value": "Para usar tu plan en las solicitudes de IA de texto aptas, selecciona Plan de ChatGPT como proveedor de Modelo de texto, elige un modelo y guarda. Puedes administrar el acceso de Silo y los límites de uso en la configuración de ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Estás usando tu plan de ChatGPT"
+      "value": "Tu plan de ChatGPT está conectado"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77016,6 +77004,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conecta o administra tu cuenta de ChatGPT en Proveedores."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -128649,18 +128643,6 @@
     {
       "type": 0,
       "value": "Trabajo fallido"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiolibros"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Libros electrónicos"
     }
   ],
   "web.common.libraryType.manga": [

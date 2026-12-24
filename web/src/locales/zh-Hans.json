@@ -25705,18 +25705,6 @@
       "value": "翻译"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "有声书"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "电子书"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -62221,13 +62209,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo中符合条件的文本AI请求将使用你的ChatGPT套餐。你可以在ChatGPT设置中管理Silo的访问权限和用量限额。"
+      "value": "要将你的套餐用于符合条件的文本AI请求，请选择“ChatGPT套餐”作为“文本模型”的提供商，选择一个模型并保存。你可以在ChatGPT设置中管理Silo的访问权限和用量限额。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "你正在使用你的ChatGPT套餐"
+      "value": "你的ChatGPT套餐已连接"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63025,6 +63013,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "请在提供商下连接或管理你的ChatGPT账户。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -108885,18 +108879,6 @@
     {
       "type": 0,
       "value": "作业失败"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "有声书"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "电子书"
     }
   ],
   "web.common.libraryType.manga": [

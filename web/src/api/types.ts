@@ -3310,10 +3310,15 @@ export interface AdminDeviceDetail {
 }
 
 // Libraries
+/** A format a books library can hold; also the item type of its editions. */
+export type BookFormat = NonNullable<V2Components["schemas"]["Library"]["book_formats"]>[number];
+
 export interface Library {
   id: number;
   paths: string[];
   type: string;
+  /** The formats a books library holds; absent on other types. */
+  book_formats?: BookFormat[];
   name: string;
   enabled: boolean;
   metadata_language: string;
@@ -3479,6 +3484,8 @@ export interface CreateLibraryRequest {
   providers?: SetLibraryChainRequest;
   paths: string[];
   type: string;
+  /** Books libraries only; the server refuses it on other types. */
+  book_formats?: BookFormat[];
   name: string;
   enabled?: boolean;
   metadata_language?: string;
@@ -4402,6 +4409,8 @@ export interface UserLibrary {
   id: number;
   name: string;
   type: string;
+  /** The formats a books library holds; absent on other types. */
+  book_formats?: BookFormat[];
   sort_order: number;
   poster_url?: string;
   /** The library gathers a TMDB collection's movies into a box set for movie pages and search. */

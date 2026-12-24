@@ -22,6 +22,7 @@ import { useCatalogVisibleRange } from "@/hooks/useCatalogVisibleRange";
 import type { AudiobookGroupBy } from "@/hooks/queries/audiobookGroups";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
+import { isBooksLibraryType } from "@/lib/bookFormats";
 import { cn } from "@/lib/utils";
 import { normalizeQuerySortForScope } from "@/lib/querySortOptions";
 import type { CatalogSearchState } from "@/pages/catalogSearchParams";
@@ -128,7 +129,13 @@ function countNoun(
     return browseType === "episode" ? "episodes" : "series";
   }
   if (libraryType === "movie" || libraryType === "movies") return "movies";
-  if (isAudiobookLibraryType(libraryType) || isEbookLibraryType(libraryType)) return "books";
+  if (
+    isAudiobookLibraryType(libraryType) ||
+    isEbookLibraryType(libraryType) ||
+    isBooksLibraryType(libraryType)
+  ) {
+    return "books";
+  }
   switch (mediaScope) {
     case "movie":
       return "movies";

@@ -27178,6 +27178,12 @@
       "value": "Saving…"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "This library holds files, so it can't change to or from Books. Create a new library instead."
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -27212,6 +27218,60 @@
     {
       "type": 0,
       "value": "Saving..."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "Audiobooks"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "Scans audiobooks only. Ebook files are skipped."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "Both"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "Scans audiobooks and ebooks. PDFs in an audiobook folder count as extras, not ebooks."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "Ebooks"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "Scans ebooks only. Audiobook files are skipped."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "Turning a format off hides its editions and stops scanning them. Nothing is deleted. Turn it back on to restore them with everyone's progress."
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "Formats"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "Only an empty library can change to or from Books. If this library already holds files, create a new one instead."
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -28074,18 +28134,6 @@
     {
       "type": 0,
       "value": "Translate"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiobooks"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Ebooks"
     }
   ],
   "web.admin.common.libraryEditor.type.manga": [
@@ -68901,13 +68949,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Eligible text AI requests in Silo use your ChatGPT plan. You can manage Silo’s access and usage limits in ChatGPT settings."
+      "value": "To use your plan for eligible text AI requests, select ChatGPT plan as the Text model provider, choose a model, and save. You can manage Silo’s access and usage limits in ChatGPT settings."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "You’re using your ChatGPT plan"
+      "value": "Your ChatGPT plan is connected"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69744,6 +69792,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Connect or manage your ChatGPT account under Providers."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -118393,16 +118447,10 @@
       "value": "Job failed"
     }
   ],
-  "web.common.libraryType.audiobooks": [
+  "web.common.libraryType.books": [
     {
       "type": 0,
-      "value": "Audiobooks"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Ebooks"
+      "value": "Books"
     }
   ],
   "web.common.libraryType.manga": [

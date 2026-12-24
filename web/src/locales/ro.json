@@ -30479,18 +30479,6 @@
       "value": "Traduceți"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Cărți audio"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Cărți electronice"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -76194,13 +76182,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Cererile AI eligibile pentru text din Silo folosesc abonamentul dvs. ChatGPT. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
+      "value": "Pentru a folosi abonamentul dvs. pentru cererile AI de text eligibile, selectați „Abonament ChatGPT” ca furnizor pentru „Model text”, alegeți un model și salvați. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Acum folosiți abonamentul dvs. ChatGPT"
+      "value": "Abonamentul dvs. ChatGPT este conectat"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77120,6 +77108,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conectați sau gestionați contul ChatGPT în secțiunea Furnizori."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -129023,18 +129017,6 @@
     {
       "type": 0,
       "value": "Jobul a eșuat"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Cărți audio"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Cărți electronice"
     }
   ],
   "web.common.libraryType.manga": [

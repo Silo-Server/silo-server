@@ -27840,18 +27840,6 @@
       "value": "Çevir"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Sesli kitaplar"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-kitaplar"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -68273,13 +68261,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo’daki uygun metin yapay zekâ istekleri ChatGPT planınızı kullanır. Silo’nun erişimini ve kullanım sınırlarını ChatGPT ayarlarından yönetebilirsiniz."
+      "value": "Planınızı uygun metin yapay zekâ isteklerinde kullanmak için “Metin modeli” sağlayıcısı olarak “ChatGPT planı” seçeneğini belirleyin, bir model seçin ve kaydedin. Silo’nun erişimini ve kullanım sınırlarını ChatGPT ayarlarından yönetebilirsiniz."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPT planınızı kullanıyorsunuz"
+      "value": "ChatGPT planınız bağlandı"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69120,6 +69108,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "ChatGPT hesabınızı Sağlayıcılar altında bağlayın veya yönetin."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -117149,18 +117143,6 @@
     {
       "type": 0,
       "value": "İş başarısız oldu"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Sesli kitaplar"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-kitaplar"
     }
   ],
   "web.common.libraryType.manga": [

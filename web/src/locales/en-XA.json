@@ -29570,6 +29570,12 @@
       "value": "⟦Šåṽîñĝ…~~~⟧"
     }
   ],
+  "web.admin.common.libraryEditor.errors.booksTypeNotEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļîƀŕåŕý ĥöļđš ƒîļéš, šö îţ çåñ'ţ çĥåñĝé ţö öŕ ƒŕöɱ Ɓööķš. Çŕéåţé å ñéŵ ļîƀŕåŕý îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.common.libraryEditor.errors.nameRequired": [
     {
       "type": 0,
@@ -29604,6 +29610,60 @@
     {
       "type": 0,
       "value": "⟦Šåṽîñĝ...~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooks": [
+    {
+      "type": 0,
+      "value": "⟦Åûđîöƀööķš~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.audiobooksHelp": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñš åûđîöƀööķš öñļý. Éƀööķ ƒîļéš åŕé šķîþþéđ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.both": [
+    {
+      "type": 0,
+      "value": "⟦Ɓöţĥ~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.bothHelp": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñš åûđîöƀööķš åñđ éƀööķš. ÞĐƑš îñ åñ åûđîöƀööķ ƒöļđéŕ çöûñţ åš éẋţŕåš, ñöţ éƀööķš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooks": [
+    {
+      "type": 0,
+      "value": "⟦Éƀööķš~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.ebooksHelp": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñš éƀööķš öñļý. Åûđîöƀööķ ƒîļéš åŕé šķîþþéđ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.switchedOff": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñîñĝ å ƒöŕɱåţ öƒƒ ĥîđéš îţš éđîţîöñš åñđ šţöþš šçåññîñĝ ţĥéɱ. Ñöţĥîñĝ îš đéļéţéđ. Ţûŕñ îţ ƀåçķ öñ ţö ŕéšţöŕé ţĥéɱ ŵîţĥ éṽéŕýöñé'š þŕöĝŕéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.formats.title": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöŕɱåţš~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.general.booksTypeWarning": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý åñ éɱþţý ļîƀŕåŕý çåñ çĥåñĝé ţö öŕ ƒŕöɱ Ɓööķš. Îƒ ţĥîš ļîƀŕåŕý åļŕéåđý ĥöļđš ƒîļéš, çŕéåţé å ñéŵ öñé îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.common.libraryEditor.general.enabled": [
@@ -30534,18 +30594,6 @@
     {
       "type": 0,
       "value": "⟦Ţŕåñšļåţé~~~~⟧"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "⟦Åûđîöƀööķš~~~~⟧"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "⟦Éƀööķš~~~⟧"
     }
   ],
   "web.admin.common.libraryEditor.type.manga": [
@@ -75121,13 +75169,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "⟦Éļîĝîƀļé ţéẋţ ÅÎ ŕéǫûéšţš îñ Šîļö ûšé ýöûŕ ÇĥåţĜÞŢ þļåñ. Ýöû çåñ ɱåñåĝé Šîļö’š åççéšš åñđ ûšåĝé ļîɱîţš îñ ÇĥåţĜÞŢ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţö ûšé ýöûŕ þļåñ ƒöŕ éļîĝîƀļé ţéẋţ ÅÎ ŕéǫûéšţš, šéļéçţ ÇĥåţĜÞŢ þļåñ åš ţĥé Ţéẋţ ɱöđéļ þŕöṽîđéŕ, çĥööšé å ɱöđéļ, åñđ šåṽé. Ýöû çåñ ɱåñåĝé Šîļö’š åççéšš åñđ ûšåĝé ļîɱîţš îñ ÇĥåţĜÞŢ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "⟦Ýöû’ŕé ûšîñĝ ýöûŕ ÇĥåţĜÞŢ þļåñ~~~~~~~~~~~~⟧"
+      "value": "⟦Ýöûŕ ÇĥåţĜÞŢ þļåñ îš çöññéçţéđ~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76028,6 +76076,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "⟦Çöññéçţ öŕ ɱåñåĝé ýöûŕ ÇĥåţĜÞŢ åççöûñţ ûñđéŕ Þŕöṽîđéŕš.~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -128541,16 +128595,10 @@
       "value": "⟦Ĵöƀ ƒåîļéđ~~~~⟧"
     }
   ],
-  "web.common.libraryType.audiobooks": [
+  "web.common.libraryType.books": [
     {
       "type": 0,
-      "value": "⟦Åûđîöƀööķš~~~~⟧"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "⟦Éƀööķš~~~⟧"
+      "value": "⟦Ɓööķš~~⟧"
     }
   ],
   "web.common.libraryType.manga": [

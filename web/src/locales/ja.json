@@ -25629,18 +25629,6 @@
       "value": "翻訳"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "オーディオブック"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "電子書籍"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -61865,13 +61853,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Siloの対象となるテキストAIリクエストには、ChatGPTプランが使用されます。Siloのアクセスと利用上限はChatGPTの設定で管理できます。"
+      "value": "対象となるテキストAIリクエストにプランを使用するには、「テキストモデル」のプロバイダーとして「ChatGPTプラン」を選択し、モデルを選んで保存してください。Siloのアクセスと利用上限はChatGPTの設定で管理できます。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPTプランを使用しています"
+      "value": "ChatGPTプランを接続しました"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62633,6 +62621,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "ChatGPTアカウントの接続と管理は「プロバイダー」で行います。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -107889,18 +107883,6 @@
     {
       "type": 0,
       "value": "ジョブが失敗しました"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "オーディオブック"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "電子書籍"
     }
   ],
   "web.common.libraryType.manga": [

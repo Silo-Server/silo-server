@@ -33022,18 +33022,6 @@
       "value": "Перекласти"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Аудіокниги"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Електронні книги"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -83500,13 +83488,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Відповідні текстові запити до ШІ в Silo використовують ваш план ChatGPT. Керувати доступом Silo й лімітами використання можна в налаштуваннях ChatGPT."
+      "value": "Щоб використовувати свій план для відповідних текстових запитів до ШІ, виберіть «План ChatGPT» як постачальника в розділі «Текстова модель», укажіть модель і збережіть зміни. Керувати доступом Silo й лімітами використання можна в налаштуваннях ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Ви використовуєте свій план ChatGPT"
+      "value": "Ваш план ChatGPT під’єднано"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84477,6 +84465,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Під’єднайте свій обліковий запис ChatGPT або керуйте ним у розділі «Постачальники»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -139281,18 +139275,6 @@
     {
       "type": 0,
       "value": "Не вдалося виконати операцію"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Аудіокниги"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Електронні книги"
     }
   ],
   "web.common.libraryType.manga": [

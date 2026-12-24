@@ -28036,18 +28036,6 @@
       "value": "Fordítás"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Hangoskönyvek"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-könyvek"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -68645,13 +68633,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "A Silo jogosult szöveges AI-kérései az Ön ChatGPT-csomagját használják. A Silo hozzáférését és használati korlátait a ChatGPT beállításaiban kezelheti."
+      "value": "Ha a csomagját a jogosult szöveges AI-kérésekhez szeretné használni, válassza a ChatGPT-csomag lehetőséget a Szövegmodell szolgáltatójaként, válasszon modellt, és mentse a beállításokat. A Silo hozzáférését és használati korlátait a ChatGPT beállításaiban kezelheti."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Már a ChatGPT-csomagját használja"
+      "value": "A ChatGPT-csomag csatlakoztatva van"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69488,6 +69476,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "A ChatGPT-fiókot a Szolgáltatók alatt csatlakoztathatja vagy kezelheti."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -117987,18 +117981,6 @@
     {
       "type": 0,
       "value": "A művelet sikertelen"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Hangoskönyvek"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-könyvek"
     }
   ],
   "web.common.libraryType.manga": [

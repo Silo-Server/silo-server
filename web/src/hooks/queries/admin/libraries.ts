@@ -22,6 +22,7 @@ import type {
 } from "@/api/types";
 import {
   adminJobFromV2,
+  isLibraryTypeRefusal,
   librariesFromV2,
   libraryCreateToV2,
   libraryFromV2,
@@ -407,6 +408,8 @@ export function useUpdateLibrary() {
       }
     },
     onError: (err) => {
+      // The library form shows this one beside the type.
+      if (isLibraryTypeRefusal(err)) return;
       toast.error(err instanceof Error ? err.message : t("web.admin.libraries.toast.saveFailed"));
     },
   });

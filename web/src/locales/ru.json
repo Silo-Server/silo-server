@@ -33798,18 +33798,6 @@
       "value": "Перевести"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Аудиокниги"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Электронные книги"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -84586,13 +84574,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Подходящие текстовые ИИ-запросы в Silo используют ваш тариф ChatGPT. Управлять доступом Silo и лимитами использования можно в настройках ChatGPT."
+      "value": "Чтобы использовать тариф для подходящих текстовых ИИ-запросов, в разделе «Текстовая модель» укажите провайдера «Тариф ChatGPT», выберите модель и сохраните изменения. Управлять доступом Silo и лимитами использования можно в настройках ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Вы используете свой тариф ChatGPT"
+      "value": "Тариф ChatGPT подключён"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -85579,6 +85567,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Подключить аккаунт ChatGPT или управлять им можно в разделе «Провайдеры»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -140659,18 +140653,6 @@
     {
       "type": 0,
       "value": "Не удалось выполнить задание"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Аудиокниги"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Электронные книги"
     }
   ],
   "web.common.libraryType.manga": [
