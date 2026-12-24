@@ -21,6 +21,7 @@ import (
 
 // MacOSVersion is the Silo FFmpeg release a macOS node installs. Release
 // assets are immutable, so the version and MacOSArchiveSHA256 change together.
+// The note beside SILO_FFMPEG_VERSION in the Dockerfile applies to it too.
 const MacOSVersion = "8.1.3-silo8"
 
 // MacOSArchiveURL is the release's self-contained macOS Apple Silicon tarball:

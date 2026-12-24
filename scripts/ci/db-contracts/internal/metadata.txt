@@ -7,3 +7,9 @@
 # A day without an answer from a provider parks every title that still waits
 # for details, so it isn't looked up again for 90 days.
 ./internal/metadata TestUnsettledRefreshClaimIsCountedOnceDB
+# Two passes matching one new show at once leave an empty copy that holds its
+# episodes' provider IDs, so the real show keeps titles like "Episode 1".
+./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
+# A merge that loses a deadlock to an episode write is dropped, which leaves
+# the show in the library twice for good.
+./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
