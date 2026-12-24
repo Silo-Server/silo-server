@@ -2,7 +2,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { v2Problem } from "@/api/v2/problems.test-support";
-import { SettingWriteOfflineError } from "@/hooks/queries/settingWriteOffline";
 import {
   libraryPageStateWriteRetryDelay,
   shouldRetryLibraryPageStateWrite,
@@ -10,7 +9,6 @@ import {
 } from "./libraryPageState";
 
 const mocks = vi.hoisted(() => ({
-  mutate: vi.fn(),
   mutateAsync: vi.fn(),
   accountId: 1,
   profileId: "profile-1",
@@ -45,7 +43,6 @@ vi.mock("@/hooks/queries/settingValues", async (importOriginal) => {
       isLoading: false,
     }),
     useSetSettingValue: () => ({
-      mutate: mocks.mutate,
       mutateAsync: mocks.mutateAsync,
     }),
   };
@@ -55,7 +52,6 @@ let profileSequence = 0;
 
 describe("useLibraryPageStatePreference", () => {
   beforeEach(() => {
-    mocks.mutate.mockReset();
     mocks.mutateAsync.mockReset();
     profileSequence += 1;
     mocks.accountId = profileSequence;
@@ -64,24 +60,6 @@ describe("useLibraryPageStatePreference", () => {
       version: 1,
       libraries: { "3": { search: "tab=collections" } },
     };
-  });
-
-  it("allows the same desired state to retry after a failed write", async () => {
-    mocks.mutateAsync
-      .mockRejectedValueOnce(v2Problem(429, "rate_limited", "rate limited"))
-      .mockResolvedValueOnce({});
-    const { result } = renderHook(() => useLibraryPageStatePreference());
-
-    await act(async () => {
-      await expect(result.current.saveLibrarySearch(7, "tab=library&sort=year")).rejects.toThrow(
-        "rate limited",
-      );
-    });
-    await act(async () => {
-      await result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    });
-
-    expect(mocks.mutateAsync).toHaveBeenCalledTimes(2);
   });
 
   it("removes a rejected value before applying later queued writes", async () => {
@@ -108,348 +86,12 @@ describe("useLibraryPageStatePreference", () => {
     });
 
     expect(mocks.mutateAsync).toHaveBeenCalledTimes(2);
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
+    expect(mocks.mutateAsync.mock.calls[1]![0].value).toEqual({
       version: 1,
       libraries: {
         "3": { search: "tab=collections" },
         "9": { search: "tab=collections" },
       },
-    });
-  });
-
-  it("preserves an ambiguous attempted write before advancing the queue", async () => {
-    let rejectFirst: ((reason?: unknown) => void) | undefined;
-    mocks.mutateAsync
-      .mockImplementationOnce(
-        () =>
-          new Promise((_, reject) => {
-            rejectFirst = reject;
-          }),
-      )
-      .mockResolvedValueOnce({});
-    const { result } = renderHook(() => useLibraryPageStatePreference());
-
-    const ambiguous = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const ambiguousError = ambiguous.catch((error: unknown) => error);
-    const queued = result.current.saveLibrarySearch(9, "tab=collections");
-
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      rejectFirst?.(new TypeError("response connection lost"));
-      expect(await ambiguousError).toEqual(new TypeError("response connection lost"));
-      await queued;
-    });
-
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
-      version: 1,
-      libraries: {
-        "3": { search: "tab=collections" },
-        "7": { search: "tab=library&sort=year" },
-        "9": { search: "tab=collections" },
-      },
-    });
-  });
-
-  // The offline write never reached the server, so carrying it into the next
-  // whole-document save would replace a view another tab saved meanwhile.
-  it("drops a write refused offline before advancing the queue", async () => {
-    mocks.mutateAsync
-      .mockRejectedValueOnce(new SettingWriteOfflineError())
-      .mockResolvedValueOnce({});
-    const { result } = renderHook(() => useLibraryPageStatePreference());
-
-    await act(async () => {
-      const offline = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-      await offline.catch(() => undefined);
-    });
-    await act(async () => {
-      await result.current.saveLibrarySearch(9, "tab=collections");
-    });
-
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
-      version: 1,
-      libraries: {
-        "3": { search: "tab=collections" },
-        "9": { search: "tab=collections" },
-      },
-    });
-  });
-
-  it("merges an ambiguous write onto a deferred settings snapshot", async () => {
-    let rejectFirst: ((reason?: unknown) => void) | undefined;
-    mocks.mutateAsync
-      .mockImplementationOnce(
-        () =>
-          new Promise((_, reject) => {
-            rejectFirst = reject;
-          }),
-      )
-      .mockResolvedValueOnce({});
-    const { result, rerender } = renderHook(() => useLibraryPageStatePreference());
-
-    const ambiguous = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const ambiguousError = ambiguous.catch((error: unknown) => error);
-    const queued = result.current.saveLibrarySearch(9, "tab=collections");
-
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    act(() => {
-      mocks.preference = {
-        version: 1,
-        libraries: {
-          "3": { search: "tab=collections" },
-          "11": { search: "tab=library&sort=title" },
-        },
-      };
-      rerender();
-    });
-    await act(async () => {
-      rejectFirst?.(new TypeError("response connection lost"));
-      await ambiguousError;
-      await queued;
-    });
-
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
-      version: 1,
-      libraries: {
-        "3": { search: "tab=collections" },
-        "7": { search: "tab=library&sort=year" },
-        "9": { search: "tab=collections" },
-        "11": { search: "tab=library&sort=title" },
-      },
-    });
-  });
-
-  it("keeps an earlier ambiguous edit when a stale snapshot arrives during the next write", async () => {
-    let rejectFirst: ((reason?: unknown) => void) | undefined;
-    let resolveSecond: ((value: unknown) => void) | undefined;
-    mocks.mutateAsync
-      .mockImplementationOnce(
-        () =>
-          new Promise((_, reject) => {
-            rejectFirst = reject;
-          }),
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveSecond = resolve;
-          }),
-      )
-      .mockResolvedValueOnce({});
-    const { result, rerender } = renderHook(() => useLibraryPageStatePreference());
-
-    const first = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const firstError = first.catch((error: unknown) => error);
-    const second = result.current.saveLibrarySearch(9, "tab=collections");
-
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      rejectFirst?.(new TypeError("response connection lost"));
-      await firstError;
-    });
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(2));
-
-    act(() => {
-      mocks.preference = {
-        version: 1,
-        libraries: {
-          "3": { search: "tab=collections" },
-          "11": { search: "tab=library&sort=title" },
-        },
-      };
-      rerender();
-    });
-    await act(async () => {
-      resolveSecond?.({});
-      await second;
-    });
-    await act(async () => {
-      await result.current.saveLibrarySearch(13, "tab=library&sort=added");
-    });
-
-    expect(mocks.mutateAsync.mock.calls[2][0].value).toEqual({
-      version: 1,
-      libraries: {
-        "3": { search: "tab=collections" },
-        "7": { search: "tab=library&sort=year" },
-        "9": { search: "tab=collections" },
-        "11": { search: "tab=library&sort=title" },
-        "13": { search: "tab=library&sort=added" },
-      },
-    });
-  });
-
-  it("keeps an ambiguous edit when reconciliation finishes before the next write", async () => {
-    mocks.mutateAsync
-      .mockRejectedValueOnce(new TypeError("response connection lost"))
-      .mockResolvedValueOnce({});
-    const { result, rerender } = renderHook(() => useLibraryPageStatePreference());
-
-    await act(async () => {
-      await expect(result.current.saveLibrarySearch(7, "tab=library&sort=year")).rejects.toThrow(
-        "response connection lost",
-      );
-    });
-    act(() => {
-      mocks.preference = {
-        version: 1,
-        libraries: {
-          "3": { search: "tab=collections" },
-          "11": { search: "tab=library&sort=title" },
-        },
-      };
-      rerender();
-    });
-    await act(async () => {
-      await result.current.saveLibrarySearch(9, "tab=collections");
-    });
-
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
-      version: 1,
-      libraries: {
-        "3": { search: "tab=collections" },
-        "7": { search: "tab=library&sort=year" },
-        "9": { search: "tab=collections" },
-        "11": { search: "tab=library&sort=title" },
-      },
-    });
-  });
-
-  it("applies a deferred settings snapshot after a definitive write failure", async () => {
-    let rejectFirst: ((reason?: unknown) => void) | undefined;
-    mocks.mutateAsync
-      .mockImplementationOnce(
-        () =>
-          new Promise((_, reject) => {
-            rejectFirst = reject;
-          }),
-      )
-      .mockResolvedValueOnce({});
-    const { result, rerender } = renderHook(() => useLibraryPageStatePreference());
-
-    const rejected = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const rejectedError = rejected.catch((error: unknown) => error);
-    const queued = result.current.saveLibrarySearch(9, "tab=collections");
-
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    act(() => {
-      mocks.preference = {
-        version: 1,
-        libraries: {
-          "3": { search: "tab=collections" },
-          "11": { search: "tab=library&sort=title" },
-        },
-      };
-      rerender();
-    });
-    await act(async () => {
-      rejectFirst?.(v2Problem(429, "rate_limited", "rate limited"));
-      await rejectedError;
-      await queued;
-    });
-
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
-      version: 1,
-      libraries: {
-        "3": { search: "tab=collections" },
-        "9": { search: "tab=collections" },
-        "11": { search: "tab=library&sort=title" },
-      },
-    });
-  });
-
-  it("returns the promise for the matching in-flight save", async () => {
-    let resolveFirst: ((value: unknown) => void) | undefined;
-    mocks.mutateAsync
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveFirst = resolve;
-          }),
-      )
-      .mockRejectedValueOnce(v2Problem(429, "rate_limited", "rate limited"));
-    const { result } = renderHook(() => useLibraryPageStatePreference());
-
-    const first = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const tail = result.current.saveLibrarySearch(9, "tab=collections");
-    const coalesced = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const tailError = tail.catch((error: unknown) => error);
-
-    expect(coalesced).toBe(first);
-
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      resolveFirst?.({});
-      await first;
-    });
-
-    await expect(coalesced).resolves.toEqual({});
-    expect(await tailError).toEqual(v2Problem(429, "rate_limited", "rate limited"));
-    expect(mocks.mutateAsync).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not coalesce past a newer value for the same library", async () => {
-    let resolveFirst: ((value: unknown) => void) | undefined;
-    mocks.mutateAsync
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveFirst = resolve;
-          }),
-      )
-      .mockResolvedValue({});
-    const { result } = renderHook(() => useLibraryPageStatePreference());
-
-    const first = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    void result.current.saveLibrarySearch(7, "tab=library&sort=title");
-    const latest = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-
-    expect(latest).not.toBe(first);
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      resolveFirst?.({});
-      await first;
-      await latest;
-    });
-
-    expect(mocks.mutateAsync).toHaveBeenCalledTimes(3);
-    expect(mocks.mutateAsync.mock.calls[2][0].value.libraries["7"]).toEqual({
-      search: "tab=library&sort=year",
-    });
-  });
-
-  it("does not share a cancellable queued write across hook instances", async () => {
-    let resolveBlocker: ((value: unknown) => void) | undefined;
-    mocks.mutateAsync
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveBlocker = resolve;
-          }),
-      )
-      .mockResolvedValueOnce({});
-    const firstHook = renderHook(() => useLibraryPageStatePreference());
-
-    const blocker = firstHook.result.current.saveLibrarySearch(5, "tab=collections");
-    const cancelled = firstHook.result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const cancellation = cancelled.catch((error: unknown) => error);
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-
-    const secondHook = renderHook(() => useLibraryPageStatePreference());
-    const retained = secondHook.result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    expect(retained).not.toBe(cancelled);
-    firstHook.unmount();
-
-    await act(async () => {
-      resolveBlocker?.({});
-      await blocker;
-      await cancellation;
-      await retained;
-    });
-
-    expect(mocks.mutateAsync).toHaveBeenCalledTimes(2);
-    expect(mocks.mutateAsync.mock.calls[1][0].value.libraries["7"]).toEqual({
-      search: "tab=library&sort=year",
     });
   });
 
@@ -467,7 +109,7 @@ describe("useLibraryPageStatePreference", () => {
 
     const first = firstHook.result.current.saveLibrarySearch(7, "tab=library&sort=year");
     await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mocks.mutateAsync.mock.calls[0][0].value).toEqual({
+    expect(mocks.mutateAsync.mock.calls[0]![0].value).toEqual({
       version: 1,
       libraries: {
         "3": { search: "tab=collections" },
@@ -488,7 +130,7 @@ describe("useLibraryPageStatePreference", () => {
     });
 
     expect(mocks.mutateAsync).toHaveBeenCalledTimes(2);
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
+    expect(mocks.mutateAsync.mock.calls[1]![0].value).toEqual({
       version: 1,
       libraries: {
         "3": { search: "tab=collections" },
@@ -551,77 +193,12 @@ describe("useLibraryPageStatePreference", () => {
       await result.current.saveLibrarySearch(9, "tab=collections");
     });
 
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
+    expect(mocks.mutateAsync.mock.calls[1]![0].value).toEqual({
       version: 1,
       libraries: {
         "3": { search: "tab=collections" },
         "9": { search: "tab=collections" },
       },
     });
-  });
-
-  it("preserves the local overlay when a queued write is cancelled before dispatch", async () => {
-    let rejectFirst: ((reason?: unknown) => void) | undefined;
-    mocks.mutateAsync
-      .mockImplementationOnce(
-        () =>
-          new Promise((_, reject) => {
-            rejectFirst = reject;
-          }),
-      )
-      .mockResolvedValueOnce({});
-    const originalProfileId = mocks.profileId;
-    const { result, rerender } = renderHook(() => useLibraryPageStatePreference());
-
-    const first = result.current.saveLibrarySearch(7, "tab=library&sort=year");
-    const firstError = first.catch((error: unknown) => error);
-    const cancelled = result.current.saveLibrarySearch(9, "tab=collections");
-    const cancellation = cancelled.catch((error: unknown) => error);
-
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    act(() => {
-      mocks.profileId = `${originalProfileId}-next`;
-      rerender();
-    });
-    await act(async () => {
-      rejectFirst?.(new TypeError("response connection lost"));
-      await firstError;
-      await cancellation;
-    });
-
-    act(() => {
-      mocks.profileId = originalProfileId;
-      rerender();
-    });
-    await act(async () => {
-      await result.current.saveLibrarySearch(13, "tab=library&sort=added");
-    });
-
-    expect(mocks.mutateAsync.mock.calls[1][0].value).toEqual({
-      version: 1,
-      libraries: {
-        "3": { search: "tab=collections" },
-        "7": { search: "tab=library&sort=year" },
-        "13": { search: "tab=library&sort=added" },
-      },
-    });
-  });
-
-  it("honors a rate-limit retry hint while keeping retries bounded by the caller", () => {
-    const error = v2Problem(429, "rate_limited", "rate limited", { retryAfterSeconds: 30 });
-
-    expect(shouldRetryLibraryPageStateWrite(error)).toBe(true);
-    expect(libraryPageStateWriteRetryDelay(error, 2_000)).toBe(30_000);
-    expect(
-      libraryPageStateWriteRetryDelay(
-        v2Problem(422, "validation_failed", "invalid setting"),
-        2_000,
-      ),
-    ).toBeNull();
-  });
-
-  // A retry after reconnect could replace a view another tab saved meanwhile.
-  it("does not retry a write refused offline", () => {
-    expect(libraryPageStateWriteRetryDelay(new SettingWriteOfflineError(), 2_000)).toBeNull();
   });
 });

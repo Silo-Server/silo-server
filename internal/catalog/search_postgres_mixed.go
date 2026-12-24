@@ -365,9 +365,31 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		scoredBody = "WITH " + strings.Join(innerCTEs, ",\n") + "\n" + scoredBody
 	}
 	scoredCTE := "WITH scored AS (\n" + scoredBody + "\n)"
-	if cursor != nil && cursor.request.GroupByWork {
+	// The alphabetical jump narrows the ranked rows only. Applying it while
+	// matching would let a letter with no title hits fall back to overview
+	// matches the unfiltered search never returns.
+	grouped := cursor != nil && cursor.request.GroupByWork
+	prefixCondition := ""
+	if prefix := strings.TrimSpace(filter.NamePrefix); prefix != "" {
+		relation := "scored"
+		if grouped {
+			relation = "source_scored"
+		}
+		var arg any
+		prefixCondition, arg = searchNamePrefixCondition(relation, prefix, argIdx)
+		args = append(args, arg)
+		argIdx++
+	}
+	if grouped {
+		if prefixCondition != "" || cursor.request.Definition.Limit != nil {
+			// Like the combined path: prefix, then cap, then work representative.
+			scoredBody = "SELECT * FROM (" + scoredBody + ") source_scored"
+			if prefixCondition != "" {
+				scoredBody += " WHERE " + prefixCondition
+			}
+		}
 		if cap := cursor.request.Definition.Limit; cap != nil {
-			scoredBody = "SELECT * FROM (" + scoredBody + ") source_scored" + fmt.Sprintf(" ORDER BY %s LIMIT $%d", mixedSearchOrder(""), argIdx)
+			scoredBody += fmt.Sprintf(" ORDER BY %s LIMIT $%d", mixedSearchOrder(""), argIdx)
 			args = append(args, *cap)
 			argIdx++
 		}
@@ -383,6 +405,14 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		// (empty input returned above), types $1 explicitly, and is planned as a
 		// one-time filter without widening either indexed title lookup.
 		postFilter += ` WHERE $1::text IS NOT NULL`
+	}
+	if prefixCondition != "" && !grouped {
+		// Grouped rows already passed the prefix in source_scored.
+		if narrowTitleLookup {
+			postFilter += " AND " + prefixCondition
+		} else {
+			postFilter += " WHERE " + prefixCondition
+		}
 	}
 
 	if cursor != nil {
@@ -449,11 +479,11 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		JOIN %s ON true
 		ORDER BY %s`, qualifiedItemColumns("hydrated"), finalTotalColumn, hydratedRelation, mixedSearchOrder("page."))
 	countSQL = scoredCTE + fmt.Sprintf("\nSELECT COUNT(*)\n%s", countPostFilter)
-	if cursor == nil || !cursor.request.GroupByWork {
+	if !grouped && prefixCondition == "" {
 		countSQL = buildMixedSearchCountSQL(mediaTitleConditions, mediaOverviewConditions, includeMediaItems,
 			episodeTitle, episodeOverview, lookup, yearIdx, phraseIdx)
 	}
-	if cursor != nil && episodeTitle != nil && !includeMediaItems {
+	if cursor != nil && episodeTitle != nil && !includeMediaItems && prefixCondition == "" {
 		cursor.exactSQL, cursor.exactArgs = buildEpisodeExactTierSQL(parsed, filter, cursor, episodeTitle, lookup, yearIdx, phraseIdx, limit)
 	}
 	return dataSQL, countSQL, args
@@ -768,6 +798,22 @@ func buildMixedSearchCandidateBranch(
 		overviewRankExpr,
 		phraseIdx, titleRankSQL(titleVector, fmt.Sprintf("phraseto_tsquery('simple', public.normalize_search_text($%d))", phraseIdx)),
 		fromClause, strings.Join(conditions, " AND "))
+}
+
+// searchNamePrefixCondition matches a scored search row against the key title
+// sorting orders by: the sort title (or title) for media items, and
+// episodeSortKeySQL for episodes. It returns the condition with its bind
+// argument for $argIdx.
+// Each key is read by a scalar subquery, which runs per matched row on the
+// primary key. PostgreSQL may turn an EXISTS here into a hashed subplan, which
+// reads all of episodes and media_items however few rows matched.
+func searchNamePrefixCondition(alias, prefix string, argIdx int) (string, any) {
+	episode, arg := namePrefixCondition(episodeSortKeySQL, prefix, argIdx)
+	media, _ := sortTitlePrefixCondition(prefix, argIdx)
+	return fmt.Sprintf(`COALESCE(CASE WHEN %[1]s.type = 'episode'
+		THEN (SELECT %[2]s FROM episodes e WHERE e.content_id = %[1]s.content_id)
+		ELSE (SELECT %[3]s FROM media_items mi WHERE mi.content_id = %[1]s.content_id) END, FALSE)`,
+		alias, episode, media), arg
 }
 
 // appendEpisodeCatalogSearchAccess applies episode-library policy directly to
