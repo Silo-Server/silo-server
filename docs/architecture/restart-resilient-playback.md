@@ -283,14 +283,14 @@ It is not a session this server plays (`playback.PlayingSession`):
 
 - Media requests, replans and start replays do not see it. They recover or answer
   `404` as they would without the copy, so a media request still needs a stream
-  token, or a header-authenticated session, to rebuild the play. That rebuild
+  token, or a header-authenticated session, to rebuild the session. That rebuild
   replaces the copy and keeps its control connection, position and pause state.
 - It holds no stream slot and runs no transcode. When it goes idle, the server drops
   it without ending the play, and the [lifecycle sweep](playback-lifecycle.md)
   decides whether to end the play from the activity every server and node recorded.
-- It does not follow a stop on another server. Every control ticket and handshake
-  admitted through one reads the durable attempt last, and the sweep drops the copy
-  once the attempt has stopped.
+- A stop on another server does not remove the copy immediately, so every control
+  ticket and handshake admitted through a control-only copy checks the durable
+  attempt last, and the sweep drops the copy once the attempt has stopped.
 
 Without Redis, no recipe is stored, and control requests still rely on a media
 request to rebuild the session.

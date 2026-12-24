@@ -256,6 +256,12 @@ func waitClosed(t *testing.T, ch <-chan struct{}, what string) {
 // may be admitted: not the request that restored the copy, not a later one, and
 // not a ticket minted before the stop.
 func TestStoppedPlayIsNotAdmittedThroughItsControlCopy(t *testing.T) {
+	for name, rebuilt := range map[string]bool{"control copy": false, "a media request rebuilt the session meanwhile": true} {
+		t.Run(name, func(t *testing.T) { testStoppedPlayIsNotAdmitted(t, rebuilt) })
+	}
+}
+
+func testStoppedPlayIsNotAdmitted(t *testing.T, rebuilt bool) {
 	base := newControlSocketFixture(t)
 	f := newControlRestartFixture(t, true)
 	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
@@ -276,6 +282,20 @@ func TestStoppedPlayIsNotAdmittedThroughItsControlCopy(t *testing.T) {
 	first := make(chan error, 1)
 	go func() { _, err := mint(); first <- err }()
 	waitClosed(t, blocked.reached, "the restored copy")
+	if rebuilt {
+		token := f.recipes.cards[f.sessionID] // what the plan URL's token carries
+		if _, status := restarted.Playback.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, &token); status != playback.SessionLoaded {
+			t.Fatalf("media rebuild = status %v", status)
+		}
+		if _, _, err := f.attempts.StopAttempt(t.Context(), f.sessionID, uuid.NewString(), nil); err != nil {
+			t.Fatal(err)
+		}
+		close(blocked.release)
+		if err := <-first; !errors.Is(err, ErrPlaybackControlSocketSessionEnded) {
+			t.Errorf("the restoring ticket = %v, want the session ended", err)
+		}
+		return
+	}
 	if _, _, err := f.attempts.StopAttempt(t.Context(), f.sessionID, uuid.NewString(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -349,6 +369,21 @@ func (f *controlRestartFixture) requestManifest(t *testing.T, h *PlaybackHandler
 	}
 }
 
+// lowerQuality replans the play on h's server and returns the new plan.
+func (f *controlRestartFixture) lowerQuality(t *testing.T, h *PlaybackHandler, start playback.StartRequestV3, started playback.DecisionResponseV3) *playback.PlanV3 {
+	t.Helper()
+	replanned := replanPlaybackDecisionV2(t, h, f.sessionID, playback.ReplanRequestV3{
+		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationQualityChangeV3, QualityPreference: "720p-medium",
+		PlaybackAttemptID: start.PlaybackAttemptID, ReplanRequestID: "control-restore-replan-0001", FailedPlanID: started.PlaybackPlan.PlanID,
+		PlanAttemptID: "control-restore-attempt-0001", PlanAttemptKey: started.PlaybackPlan.PlanAttemptKey, AttemptCount: 1, PositionSeconds: 12,
+		SelectedTracks: started.PlaybackPlan.SelectedTracks, Capabilities: start.Capabilities, ClientPlaybackContext: start.ClientPlaybackContext,
+	})
+	if replanned.PlaybackPlan == nil {
+		t.Fatalf("replan terminal = %#v", replanned.Terminal)
+	}
+	return replanned.PlaybackPlan
+}
+
 // A control request that restored a session must leave alone what a media
 // request and a replan made of it while the control request was still running.
 func TestControlRestoreKeepsAConcurrentReplan(t *testing.T) {
@@ -364,15 +399,7 @@ func TestControlRestoreKeepsAConcurrentReplan(t *testing.T) {
 	waitClosed(t, blocked.reached, "the restored copy")
 
 	f.requestManifest(t, h)
-	replanned := replanPlaybackDecisionV2(t, h, f.sessionID, playback.ReplanRequestV3{
-		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationQualityChangeV3, QualityPreference: "720p-medium",
-		PlaybackAttemptID: start.PlaybackAttemptID, ReplanRequestID: "control-restore-replan-0001", FailedPlanID: started.PlaybackPlan.PlanID,
-		PlanAttemptID: "control-restore-attempt-0001", PlanAttemptKey: started.PlaybackPlan.PlanAttemptKey, AttemptCount: 1, PositionSeconds: 12,
-		SelectedTracks: started.PlaybackPlan.SelectedTracks, Capabilities: start.Capabilities, ClientPlaybackContext: start.ClientPlaybackContext,
-	})
-	if replanned.PlaybackPlan == nil {
-		t.Fatalf("replan terminal = %#v", replanned.Terminal)
-	}
+	replanned := f.lowerQuality(t, h, start, started)
 	encoder := h.tm.GetTranscodeSession(f.sessionID)
 	close(blocked.release)
 	if err := <-minted; err != nil {
@@ -380,7 +407,7 @@ func TestControlRestoreKeepsAConcurrentReplan(t *testing.T) {
 	}
 
 	session, err := manager.GetSession(f.sessionID)
-	if err != nil || session.PlanID != replanned.PlaybackPlan.PlanID {
+	if err != nil || session.PlanID != replanned.PlanID {
 		t.Fatalf("session after the control request = %+v (err %v), want the replanned one", session, err)
 	}
 	if encoder == nil || h.tm.GetTranscodeSession(f.sessionID) != encoder {
@@ -466,5 +493,40 @@ func TestControlCopyDoesNotServeMedia(t *testing.T) {
 	}
 	if !rebuilt.HasRealtimeConnection || !rebuilt.IsPaused || rebuilt.Position != 321 {
 		t.Fatalf("rebuilt session lost its control copy's state: %+v", rebuilt)
+	}
+}
+
+// The server that ends a play may hold only a control copy of it, which missed
+// the replan and the reports another server handled. The history must be the
+// play's, not the copy's.
+func TestStopThroughAControlCopyRecordsThePlay(t *testing.T) {
+	f, stopping, _, start, started := hlsRestartFixture(t)
+	if _, _, err := stopping.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, serviceInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	playing, manager := f.server(NewPlaybackControlTicketStore(nil))
+	t.Cleanup(func() { playing.Playback.tm.CloseTranscodeSession(f.sessionID, "") })
+	f.requestManifest(t, playing.Playback)
+	f.lowerQuality(t, playing.Playback, start, started)
+	play, err := manager.GetSession(f.sessionID)
+	if err != nil || play.TargetResolution == "" {
+		t.Fatalf("replanned play = %+v (err %v), want a target resolution", play, err)
+	}
+	now := time.Now()
+	admin := &savedWatchAdminStore{watch: playback.WatchTime{Measured: true, PlayedSeconds: 610, Since: now.Add(-12 * time.Minute), Until: now}}
+	stopping.Playback.AdminStore = admin
+
+	if err := stopping.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
+		t.Fatal(err)
+	}
+	if len(admin.history) != 1 {
+		t.Fatalf("history rows = %d, want one", len(admin.history))
+	}
+	entry := admin.history[0]
+	if entry.TargetResolution != play.TargetResolution || entry.TargetBitrateKbps != play.TargetBitrateKbps {
+		t.Errorf("history target = %s at %d kbps, want the replan's %s at %d kbps", entry.TargetResolution, entry.TargetBitrateKbps, play.TargetResolution, play.TargetBitrateKbps)
+	}
+	if entry.Watch.PlayedSeconds != 610 {
+		t.Errorf("history watch time = %v s, want the 610 s the playing server saved", entry.Watch.PlayedSeconds)
 	}
 }

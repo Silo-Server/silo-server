@@ -39,8 +39,10 @@ func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, ses
 	}
 	// The stopped attempt owns the final position. A heartbeat may have
 	// updated this replica's live snapshot after the stop reached PostgreSQL.
-	if receipt != nil && receipt.StopID == stalledStopID(current.ID) {
-		// A replay can win finalization before the reaper records the end.
+	if current.ControlOnly || receipt != nil && receipt.StopID == stalledStopID(current.ID) {
+		// A control-only copy may have missed reports and replans that reached
+		// the server playing the session. For a stalled play, a replay can win
+		// finalization before the reaper records the end.
 		h.restoreStalledFacts(ctx, current, nil)
 	}
 	if receipt != nil && receipt.Accepted != nil {

@@ -507,7 +507,7 @@ out. `replan` sees only the sessions held in memory by the API process that
 answers, so a deployment with several API replicas needs session affinity for it
 and for progress. The reconstruction in §4.1 covers media requests. A control
 ticket or handshake restores the owner's live session from its stored session
-recipe for control requests only, so `replan` still answers `404` until a media
+recipe as a control-only copy, so `replan` still answers `404` until a media
 request rebuilds the session. The control socket frames below have no JSON Schema under
 `docs/design/schemas/playback-v3/`; this section is their contract.
 

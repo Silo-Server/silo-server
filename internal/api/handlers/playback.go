@@ -552,7 +552,13 @@ func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sess
 	if card == nil {
 		return nil, nil
 	}
-	return h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	runtime, err := h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	// A stop or an expiry since the request loaded the session found no
+	// transcode to close, and nothing else would close this one.
+	if runtime != nil && h.tm.CloseTranscodeSessionIfSessionGone(sessionID, runtime, func() bool { return h.playsSession(sessionID) }) {
+		return nil, nil
+	}
+	return runtime, err
 }
 
 // ensurePlaybackProbe repairs probe metadata and stamps the H.264 copy-safety

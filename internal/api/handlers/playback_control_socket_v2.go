@@ -312,10 +312,13 @@ func (h *PlaybackControlSocketV2) startedBy(ctx context.Context, playbackSession
 // hold the whole file.
 //
 // Such a copy does not follow a stop on another server, so the durable attempt
-// has the last word on every ticket and handshake it admits.
+// has the last word on every ticket and handshake that did not find a session
+// this server plays, even if a media request rebuilds one meanwhile.
 func (h *PlaybackControlSocketV2) admitOrRestore(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (PlaybackControlBinding, error) {
+	plays := h.Playback.playsSession(playbackSessionID)
 	binding, err := h.admit(ctx, identity, playbackSessionID, installationID, expected)
 	if errors.Is(err, playback.ErrSessionNotFound) {
+		plays = false
 		state := h.missingSessionError(ctx, identity, playbackSessionID)
 		if !errors.Is(state, ErrPlaybackControlSocketSessionResuming) {
 			return PlaybackControlBinding{}, state
@@ -336,7 +339,7 @@ func (h *PlaybackControlSocketV2) admitOrRestore(ctx context.Context, identity e
 			err = state
 		}
 	}
-	if err != nil || h.Playback.playsSession(playbackSessionID) {
+	if err != nil || plays {
 		return binding, err
 	}
 	if state := h.missingSessionError(ctx, identity, playbackSessionID); !errors.Is(state, ErrPlaybackControlSocketSessionResuming) {
