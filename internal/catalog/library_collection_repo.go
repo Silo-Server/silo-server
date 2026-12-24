@@ -133,8 +133,8 @@ const libraryCollectionColumns = libraryCollectionColumnsToCount + `(SELECT COUN
 	           WHERE lci.collection_id = lc.id
 	             AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id))` + libraryCollectionColumnsFromCount
 
-// A listing counts members for the whole list at once (see
-// listLibraryCollectionsSQL), so the columns come in two parts around the member count.
+// A listing counts the members of all its collections at once (see ListAll),
+// so the columns come in two parts around the member count.
 const (
 	libraryCollectionColumnsToCount = `lc.id, lc.library_id, lc.slug, lc.title, lc.description,
 	lc.collection_type, lc.visibility, COALESCE(scope_lcl.sort_order, lc.sort_order), scope_lcl.group_id, lc.featured, lc.poster_url,
@@ -469,60 +469,87 @@ func (r *LibraryCollectionRepository) ListByLibrary(ctx context.Context, library
 	return r.ListAll(ctx, &libraryID, opts)
 }
 
-func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOptions) (string, []any) {
+// ListAll lists the collections, of one library when libraryID is set, each
+// with its member count. A second statement counts the members, given the
+// listed IDs: PostgreSQL can then estimate how many members they hold. Counted
+// inside the listing, it assumes collections of average size, and starts
+// parallel workers for counts that finish sooner without them.
+func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *int, opts ListLibraryCollectionsOptions) ([]*models.LibraryCollection, error) {
 	var (
-		conditions []string
+		conditions = []string{"1 = 1"}
 		args       []any
 		scopeJoin  = libraryCollectionScopeFallbackJoin
-		counted    = "lc.collection_type <> 'smart'"
 	)
 	if libraryID != nil {
 		scopeJoin = `JOIN library_collection_libraries scope_lcl
 			ON scope_lcl.collection_id = lc.id AND scope_lcl.library_id = $1`
-		counted += " AND lc.id IN (SELECT collection_id FROM library_collection_libraries WHERE library_id = $1)"
 		args = append(args, *libraryID)
 	}
 	if !opts.IncludeHidden {
 		conditions = append(conditions, "lc.visibility = 'visible'")
-		counted += " AND lc.visibility = 'visible'"
 	}
-	if len(conditions) == 0 {
-		conditions = append(conditions, "1 = 1")
-	}
-
-	// One aggregate counts the members of every listed collection that shows
-	// its own count; a smart one shows its cached count. A subquery per
-	// collection looked each member up in media_item_libraries on its own, so
-	// the list cost an index search per member of every collection.
-	return fmt.Sprintf(`
-		WITH members AS MATERIALIZED (
-			SELECT lci.collection_id, COUNT(*) AS items
-			FROM library_collection_items lci
-			WHERE lci.collection_id IN (SELECT lc.id FROM library_collections lc WHERE %s)
-			  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
-			GROUP BY lci.collection_id
-		)
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT %s
 		FROM library_collections lc
 		%s
-		LEFT JOIN members ON members.collection_id = lc.id
 		WHERE %s
 		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC, lc.id ASC
-	`, counted, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount,
-		scopeJoin, strings.Join(conditions, " AND ")), args
-}
-
-func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *int, opts ListLibraryCollectionsOptions) ([]*models.LibraryCollection, error) {
-	query, args := listLibraryCollectionsSQL(libraryID, opts)
-	// A cached statement's generic plan reads every library's members for a
-	// library with few of them.
-	rows, err := r.pool.Query(ctx, query, database.PlanPerRunArgs(r.pool, args)...)
+	`, libraryCollectionColumnsToCount+"0"+libraryCollectionColumnsFromCount, scopeJoin, strings.Join(conditions, " AND ")), args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing library collections: %w", err)
 	}
-	defer rows.Close()
+	collections, err := scanLibraryCollections(rows)
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if err := r.countListedMembers(ctx, collections); err != nil {
+		return nil, err
+	}
+	return collections, nil
+}
 
-	return scanLibraryCollections(rows)
+// listedMemberCountsSQL counts, for each collection in $1, the members that
+// are still in a library. A collection without any has no row.
+const listedMemberCountsSQL = `
+	SELECT lci.collection_id, COUNT(*)
+	FROM library_collection_items lci
+	WHERE lci.collection_id = ANY($1::text[])
+	  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
+	GROUP BY lci.collection_id`
+
+// countListedMembers sets the member count of each listed collection. A smart
+// one keeps its cached count.
+func (r *LibraryCollectionRepository) countListedMembers(ctx context.Context, collections []*models.LibraryCollection) error {
+	stored := make(map[string]*models.LibraryCollection, len(collections))
+	ids := make([]string, 0, len(collections))
+	for _, c := range collections {
+		if !collectionUsesLiveQuery(c) {
+			stored[c.ID] = c
+			ids = append(ids, c.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	// A cached statement's generic plan does not know which collections it counts.
+	rows, err := r.pool.Query(ctx, listedMemberCountsSQL, database.PlanPerRunArgs(r.pool, []any{ids})...)
+	if err != nil {
+		return fmt.Errorf("counting listed library collection members: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var members int
+		if err := rows.Scan(&id, &members); err != nil {
+			return fmt.Errorf("scanning listed library collection member count: %w", err)
+		}
+		stored[id].ItemCount = members
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("counting listed library collection members: %w", err)
+	}
+	return nil
 }
 
 // ListVisibleByIDs returns the visible collections among ids, in no
