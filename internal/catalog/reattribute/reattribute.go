@@ -466,19 +466,21 @@ func moveProgressPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) 
 }
 
 // lockProgress locks the source rows a move takes, those last played from
-// fileIDs unless it is nil, and the destination rows of the same profiles, so
-// a save to one of them is either seen by the move or waits for it. A row a
-// player first saves on the destination during the move can't be locked: the
-// move never replaces it when it is newer, and fails if it can't keep both.
+// fileIDs unless it is nil, and the row of the same profile on each one's
+// destination, so a save to one of them is either seen by the move or waits
+// for it. A row a player first saves on the destination during the move can't
+// be locked: the move never replaces it when it is newer, and fails if it
+// can't keep both.
 func lockProgress(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileIDs []int) error {
 	if _, err := tx.Exec(ctx, `
 		WITH src AS (
-			SELECT user_id, profile_id FROM user_watch_progress
-			WHERE media_item_id = ANY($1::text[]) AND ($3::bigint[] IS NULL OR last_file_id = ANY($3))
+			SELECT t.user_id, t.profile_id, p.from_id, p.to_id
+			FROM user_watch_progress t JOIN `+pairsCTE+` ON t.media_item_id = p.from_id
+			WHERE $3::bigint[] IS NULL OR t.last_file_id = ANY($3)
 		)
 		SELECT 1 FROM user_watch_progress t
-		WHERE (t.media_item_id = ANY($1::text[]) AND ($3::bigint[] IS NULL OR t.last_file_id = ANY($3)))
-		   OR (t.media_item_id = ANY($2::text[]) AND (t.user_id, t.profile_id) IN (SELECT user_id, profile_id FROM src))
+		WHERE (t.user_id, t.profile_id, t.media_item_id) IN (
+			SELECT user_id, profile_id, from_id FROM src UNION ALL SELECT user_id, profile_id, to_id FROM src)
 		ORDER BY t.user_id, t.profile_id, t.media_item_id FOR UPDATE`, fromIDs, toIDs, fileIDs); err != nil {
 		return fmt.Errorf("reattribute: lock progress: %w", err)
 	}

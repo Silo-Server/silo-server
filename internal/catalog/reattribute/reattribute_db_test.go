@@ -101,14 +101,14 @@ func TestMoveStartRefusalsDB(t *testing.T) {
 
 // A player can save a newer resume point on the destination while a move is
 // between reading it and replacing it. The save must survive the move.
-// A profile with nothing to move is not held up.
+// A save on an episode the profile has nothing to move to is not held up.
 func TestMoveKeepsProgressSavedDuringItDB(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		move func(ctx context.Context, tx pgx.Tx, from, to string) error
 	}{
 		{"merge", func(ctx context.Context, tx pgx.Tx, from, to string) error {
-			_, err := MovePairs(ctx, tx, []IDPair{{From: from, To: to}})
+			_, err := MovePairs(ctx, tx, []IDPair{{From: from, To: to}, {From: "none-" + from, To: "other-" + to}})
 			return err
 		}},
 		{"split", func(ctx context.Context, tx pgx.Tx, from, to string) error {
@@ -129,7 +129,7 @@ func testMoveKeepsProgressSavedDuringIt(t *testing.T, moveState func(ctx context
 	if _, err := env.pool.Exec(ctx, `
 		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at, last_file_id)
 		VALUES ($1, $2, $3, 300, 1440, now() - interval '1 hour', 1), ($1, $2, $4, 50, 1440, now() - interval '1 day', 2),
-		       ($1, 'other', $4, 10, 1440, now(), 2)`,
+		       ($1, $2, 'other-' || $4, 10, 1440, now(), 2)`,
 		env.userID, env.profileID, from, to); err != nil {
 		t.Fatal(err)
 	}
@@ -166,15 +166,15 @@ func testMoveKeepsProgressSavedDuringIt(t *testing.T, moveState func(ctx context
 	if err := <-moved; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.pool.Exec(ctx, `SELECT 1 FROM user_watch_progress WHERE user_id = $1 AND profile_id = 'other' FOR UPDATE NOWAIT`, env.userID); err != nil {
-		t.Errorf("the move locked the progress of a profile it doesn't move: %v", err)
+	if _, err := env.pool.Exec(ctx, `SELECT 1 FROM user_watch_progress WHERE user_id = $1 AND media_item_id = 'other-' || $2 FOR UPDATE NOWAIT`, env.userID, to); err != nil {
+		t.Errorf("the move locked progress that it moves nothing to: %v", err)
 	}
 	if err := move.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var position, rows int
-	if err := env.pool.QueryRow(ctx, `SELECT max(position_seconds)::int, count(*) FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2`,
-		env.userID, env.profileID).Scan(&position, &rows); err != nil || position != 700 || rows != 1 {
+	if err := env.pool.QueryRow(ctx, `SELECT max(position_seconds)::int, count(*) FROM user_watch_progress WHERE user_id = $1 AND media_item_id IN ($2, $3)`,
+		env.userID, from, to).Scan(&position, &rows); err != nil || position != 700 || rows != 1 {
 		t.Errorf("resume point = %d in %d rows (%v), want the 700 saved during the move in 1", position, rows, err)
 	}
 }
