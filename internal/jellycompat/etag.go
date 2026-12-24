@@ -63,6 +63,7 @@ func (b *etagBody) Write(p []byte) (int, error) {
 	if n > maxETagBody {
 		b.streaming = true
 		b.w.Header().Set("Content-Type", compatJSONContentType)
+		b.w.Header().Set("Cache-Control", compatJSONCacheControl)
 		b.w.WriteHeader(http.StatusOK)
 		if _, err := b.w.Write(b.buf); err != nil {
 			return 0, err
