@@ -1,0 +1,580 @@
+package catalog_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/bookworks"
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+)
+
+// bookTable is books on the test database, linked and described by bookworks as
+// on a server.
+type bookTable struct {
+	t         *testing.T
+	pool      *pgxpool.Pool
+	works     *bookworks.Service
+	details   *catalog.DetailService
+	tag       string
+	userID    int
+	libraries map[string]int
+	people    int64
+	added     int
+}
+
+func newBookTable(t *testing.T) *bookTable {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	b := &bookTable{t: t, pool: pool, works: bookworks.NewService(pool), people: time.Now().UnixNano(), libraries: map[string]int{}}
+	b.tag = fmt.Sprintf("table%d", b.people)
+	t.Cleanup(func() {
+		for _, sql := range []string{
+			`DELETE FROM media_items WHERE content_id LIKE $1 || '%'`, `DELETE FROM media_folders WHERE name LIKE $1 || '%'`,
+			`DELETE FROM people WHERE name LIKE '%' || $1`, `DELETE FROM users WHERE username = $1`,
+		} {
+			if _, err := pool.Exec(context.Background(), sql, b.tag); err != nil {
+				t.Errorf("cleaning up: %v", err)
+			}
+		}
+	})
+	for _, library := range []string{"open", "closed"} {
+		b.libraries[library] = b.number(`INSERT INTO media_folders (type, name, enabled) VALUES ('books', $1, true) RETURNING id`, b.tag+library)
+	}
+	b.userID = b.number(`INSERT INTO users (username, password_hash, role) VALUES ($1, '', 'user') RETURNING id`, b.tag)
+	b.exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ('reader', $1, 'reader')`, b.userID)
+
+	b.details = catalog.NewDetailService(catalog.NewItemRepository(pool), catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewPersonRepository(pool), scanner.NewFileRepository(pool))
+	b.details.SetUserStoreProvider(pgstore.NewPostgresProvider(pool))
+	return b
+}
+
+func (b *bookTable) exec(sql string, args ...any) {
+	b.t.Helper()
+	if _, err := b.pool.Exec(context.Background(), sql, args...); err != nil {
+		b.t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func (b *bookTable) number(sql string, args ...any) (n int) {
+	b.t.Helper()
+	if err := b.pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		b.t.Fatalf("%s: %v", sql, err)
+	}
+	return n
+}
+
+func (b *bookTable) id(name string) string { return b.tag + "-" + name }
+
+// tableEdition is an edition whose every text starts with its name.
+type tableEdition struct {
+	name, kind, library, author, narrator, series string
+	index                                         int
+	genres                                        []string
+	age                                           int
+	tags                                          []string
+	// matched is what makes bookworks prefer an edition as the book's source.
+	matched bool
+}
+
+// add stores editions, oldest first, and links them to the book.
+func (b *bookTable) add(book string, editions ...tableEdition) {
+	b.t.Helper()
+	b.exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'book', '')`, b.id(book))
+	b.exec(`INSERT INTO book_works (work_content_id) VALUES ($1)`, b.id(book))
+	for _, e := range editions {
+		b.added++
+		id, status := b.id(e.name), ""
+		if e.matched {
+			status = "matched"
+		}
+		if e.tags == nil {
+			e.tags = []string{}
+		}
+		b.exec(`INSERT INTO media_items (content_id, type, status, title, sort_title, original_title, overview, tagline, poster_path, genres, studios,
+				original_language, content_rating_age, advisory_age, custom_tags, year, created_at)
+			VALUES ($1, $2, $3, $4 || ' title', $4 || ' sort title', $4 || ' original title', $4 || ' overview', $4 || ' tagline', 'https://img.example/' || $4 || '.jpg',
+				$5, ARRAY[$4 || ' publisher'], 'en', $6, $6, $7, 1900 + $8, now() - interval '1 day' + $8 * interval '1 minute')`,
+			id, e.kind, status, e.name, e.genres, e.age, e.tags, b.added)
+		for kind, names := range map[models.PersonKind]string{models.PersonKindAuthor: e.author, models.PersonKindNarrator: e.narrator} {
+			for name := range strings.SplitSeq(names, ", ") {
+				if name == "" {
+					continue
+				}
+				b.people++
+				b.exec(`INSERT INTO people (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING`, b.people, name+b.tag)
+				b.exec(`INSERT INTO item_people (id, content_id, person_id, kind) SELECT $1, $2, MIN(id), $3 FROM people WHERE name = $4`, b.people, id, int(kind), name+b.tag)
+			}
+		}
+		if e.series != "" {
+			b.exec(`INSERT INTO `+e.kind+`_series (content_id, series_name, series_index) VALUES ($1, $2, $3)`, id, e.series, e.index)
+		}
+		b.exec(`INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type) VALUES ($1, 'isbn', $1 || ' isbn', $2)`, id, e.kind)
+		if e.library != "" {
+			b.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, duration) VALUES ($1, $2, '/' || $1, 1, 100)`, id, b.libraries[e.library])
+			b.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, b.libraries[e.library])
+		}
+		b.exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, created_at) VALUES ($1, $2, 'manual', now() - interval '1 day' + $3 * interval '1 minute')`,
+			id, b.id(book), b.added)
+		if e.library != "" {
+			b.exec(`UPDATE media_item_libraries SET first_seen_at = now() WHERE content_id = $1`, id) // Gives the book the library.
+		}
+	}
+	b.refresh(editions[0].name)
+}
+
+// refresh has bookworks describe the book of an edition again.
+func (b *bookTable) refresh(edition string) {
+	b.t.Helper()
+	if _, err := b.works.EnsureWork(context.Background(), b.id(edition)); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+func (b *bookTable) viewer(limit func(*catalog.AccessFilter)) catalog.AccessFilter {
+	filter := catalog.AccessFilter{UserID: b.userID, ProfileID: "reader"}
+	if limit != nil {
+		limit(&filter)
+	}
+	return filter
+}
+
+// hidingRecording are the limits that each hide the edition named recording
+// below, and no other edition except where the client has no audiobooks.
+func (b *bookTable) hidingRecording() map[string]catalog.AccessFilter {
+	return map[string]catalog.AccessFilter{
+		"rating":           b.viewer(func(f *catalog.AccessFilter) { f.MaxContentRating = "PG-13" }),
+		"advisory age":     b.viewer(func(f *catalog.AccessFilter) { f.MaxAdvisoryAge = 10 }),
+		"tag":              b.viewer(func(f *catalog.AccessFilter) { f.MaturityLimits = f.WithExcludedTags([]string{"gore"}) }),
+		"allowed library":  b.viewer(func(f *catalog.AccessFilter) { f.AllowedLibraryIDs = []int{b.libraries["open"]} }),
+		"disabled library": b.viewer(func(f *catalog.AccessFilter) { f.DisabledLibraryIDs = []int{b.libraries["closed"]} }),
+		"no audiobooks":    b.viewer(func(f *catalog.AccessFilter) { f.ExcludedMediaTypes = []string{"audiobook"} }),
+	}
+}
+
+// addBooks stores the book of these tests: it shows the text of recording, which
+// the limits of hidingRecording hide, and has a print and a second audiobook. The
+// other books share its author, genre or series.
+func (b *bookTable) addBooks() {
+	b.add("book",
+		tableEdition{name: "print", kind: "ebook", library: "open", author: "print author", series: "saga", index: 2, genres: []string{b.tag + " print genre"}, age: 8},
+		tableEdition{name: "secret", kind: "audiobook", library: "closed", author: "shared author, secret author", narrator: "secret narrator", series: "secret saga", index: 7,
+			genres: []string{b.tag + " secret genre"}, age: 17, tags: []string{"gore"}, matched: true},
+		tableEdition{name: "second", kind: "audiobook", library: "open", author: "second author", narrator: "second narrator", genres: []string{b.tag + " print genre"}, age: 8})
+	b.add("first of saga", tableEdition{name: "prequel", kind: "ebook", library: "open", author: "print author", series: "Saga", index: 1, age: 8},
+		tableEdition{name: "prequel recording", kind: "audiobook", library: "open", author: "print author", series: "Saga", index: 1, age: 8})
+	b.add("third of saga", tableEdition{name: "sequel recording", kind: "audiobook", library: "open", author: "third author", series: "Saga", index: 3, age: 8},
+		tableEdition{name: "sequel", kind: "ebook", library: "open", author: "third author", series: "Saga", index: 3, age: 8})
+	b.add("alike", tableEdition{name: "alike print", kind: "ebook", library: "open", author: "other author", genres: []string{b.tag + " print genre"}, age: 8})
+	b.add("same author", tableEdition{name: "neighbour", kind: "ebook", library: "open", author: "shared author", age: 8})
+	b.exec(`INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, b.id("book"), b.libraries["open"])
+	b.exec(`INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $1)`, b.id("book"))
+	b.exec(`INSERT INTO user_personal_collections (id, user_id, profile_id, name) VALUES ($1, $2, 'reader', $1)`, b.id("book"), b.userID)
+	b.exec(`INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id) VALUES ($1, $2, $2)`, b.userID, b.id("book"))
+}
+
+// surfaces is every way the catalog shows the text or cover of a book.
+func (b *bookTable) surfaces() map[string]func(context.Context, catalog.AccessFilter) (any, error) {
+	ids := []string{b.id("book")}
+	page := func(name string) func(context.Context, catalog.AccessFilter) (any, error) {
+		return func(ctx context.Context, filter catalog.AccessFilter) (any, error) {
+			detail, err := b.details.GetItemDetail(ctx, b.id(name), filter)
+			if err != nil {
+				return nil, err
+			}
+			return []any{detail, detail.Book}, nil
+		}
+	}
+	stored := func(ctx context.Context) ([]*models.MediaItem, error) {
+		return catalog.NewItemRepository(b.pool).GetByIDs(ctx, ids)
+	}
+	return map[string]func(context.Context, catalog.AccessFilter) (any, error){
+		"its page":          page("book"),
+		"an edition's page": page("print"),
+		"an author's other": page("same author"),
+		"a batch of details": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			return b.details.GetItemDetailsByIDs(ctx, ids, f)
+		},
+		"batch cards": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			return b.details.GetCatalogBatchCardsByIDs(ctx, ids, f)
+		},
+		"item cards": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			return b.details.GetItemCardsByIDs(ctx, ids, f)
+		},
+		"cover of a tab group": b.tabCovers,
+		"list cards": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			items, err := stored(ctx)
+			if err != nil {
+				return nil, err
+			}
+			authors, err := catalog.ListBookAuthors(ctx, b.pool, items, 3, f)
+			if err != nil {
+				return nil, err
+			}
+			cards, err := b.details.LocalizeItemModels(ctx, items, f)
+			return []any{cards, authors}, err
+		},
+		"library collage": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			return catalog.NewLibraryCollectionRepository(b.pool).ListCollectionCollageSources(ctx, ids, f)
+		},
+		"personal collages": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			return catalog.NewPersonalCollectionCollages(b.pool, nil).ListSources(ctx, b.userID, []catalog.PersonalCollectionDefinition{
+				{ID: b.id("book"), CollectionType: "manual"},
+				{ID: "smart", CollectionType: "smart", QueryDefinition: `{"match":"all","groups":[{"match":"all","rules":[{"field":"genre","op":"is","value":"` + b.tag + ` secret genre"}]}]}`},
+			}, f)
+		},
+	}
+}
+
+func (b *bookTable) tabCovers(ctx context.Context, filter catalog.AccessFilter) (any, error) {
+	groups, err := catalog.ListAudiobookGroups(ctx, b.pool, catalog.AudiobookGroupsQuery{
+		LibraryID: b.libraries["open"], GroupBy: catalog.AudiobookGroupByAuthor, SearchPrefix: "shared author", CursorPaging: true,
+	}, filter)
+	if err != nil || len(groups.Groups) != 1 {
+		return nil, fmt.Errorf("%d groups: %w", len(groups.Groups), err)
+	}
+	// The name of a group is one a list may be sorted and filtered by, which is
+	// the book's stored one.
+	return groups.Groups[0].PosterPaths, nil
+}
+
+// Nothing that a viewer is shown of a book comes from an edition they may not
+// see: its text, cover, credits and series are those of the best edition they
+// may. A viewer without limits, and one whose book has text an admin locked, sees
+// the book's own.
+func TestBookShowsNothingOfAHiddenEditionDB(t *testing.T) {
+	b := newBookTable(t)
+	b.addBooks()
+	read := func(t *testing.T, name string, filter catalog.AccessFilter) string {
+		t.Helper()
+		shown, err := b.surfaces()[name](t.Context(), filter)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		dump, err := json.Marshal(shown)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(dump), b.tag, "")
+	}
+	for name := range b.surfaces() {
+		if name == "an edition's page" {
+			continue // It has that edition's own text, and rows of other books.
+		}
+		if shown := read(t, name, b.viewer(nil)); !strings.Contains(shown, "secret") {
+			t.Errorf("without limits, %s does not show the edition the book has its text from:\n%s", name, shown)
+		}
+	}
+	for limit, filter := range b.hidingRecording() {
+		for name := range b.surfaces() {
+			shown := read(t, name, filter)
+			if at := strings.Index(shown, "secret"); at >= 0 {
+				t.Errorf("limited by %s, %s shows the hidden edition: …%s", limit, name, shown[max(at-60, 0):min(at+60, len(shown))])
+			}
+			if !strings.Contains(shown, "/print.jpg") {
+				t.Errorf("limited by %s, %s does not show the cover of the ebook:\n%s", limit, name, shown)
+			}
+		}
+		page := read(t, "its page", filter)
+		for _, text := range []string{`"title":"print title"`, `"print overview"`, `"print tagline"`, `print genre`, `print author`, `"SeriesName":"saga","SeriesIndex":2`} {
+			if !strings.Contains(page, text) {
+				t.Errorf("limited by %s, the page of the book has no %s:\n%s", limit, text, page)
+			}
+		}
+	}
+
+	// What an admin locked is theirs, not the edition's.
+	b.exec(`UPDATE media_items SET title = 'admin title', poster_path = 'https://img.example/admin.jpg', locked_fields = '{0,14}' WHERE content_id = $1`, b.id("book"))
+	page := read(t, "its page", b.hidingRecording()["rating"])
+	if !strings.Contains(page, `"title":"admin title"`) || !strings.Contains(page, "/admin.jpg") || !strings.Contains(page, "print overview") {
+		t.Errorf("the page of a book with a locked title and cover:\n%s", page)
+	}
+}
+
+// The edition a book shows to a viewer who may not see its source is the one
+// bookworks would make the source if that one were gone.
+func TestShownEditionIsBookworksNextChoiceDB(t *testing.T) {
+	b := newBookTable(t)
+	random := rand.New(rand.NewPCG(7, 11))
+	const books = 25
+	for i := range books {
+		var editions []tableEdition
+		for j := range 2 + random.IntN(4) {
+			editions = append(editions, tableEdition{
+				name: fmt.Sprintf("edition-%d-%d", i, j), kind: []string{"audiobook", "ebook"}[random.IntN(2)],
+				library: []string{"open", "closed", ""}[random.IntN(3)], matched: random.IntN(2) == 0, age: 8,
+			})
+		}
+		editions[random.IntN(len(editions))].library = "open"
+		book := fmt.Sprintf("book-%d", i)
+		b.add(book, editions...)
+		if random.IntN(2) == 0 {
+			b.exec(`UPDATE book_works SET chosen_edition_id = $2 WHERE work_content_id = $1`, b.id(book), b.id(editions[random.IntN(len(editions))].name))
+			b.exec(`UPDATE book_works SET source_edition_id = NULL WHERE work_content_id = $1`, b.id(book))
+		}
+	}
+	if err := b.works.RefreshPending(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	sources := func() map[string]string {
+		rows, err := b.pool.Query(t.Context(), `SELECT work_content_id, COALESCE(source_edition_id, '') FROM book_works WHERE work_content_id LIKE $1 || '%'`, b.tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		found := map[string]string{}
+		for rows.Next() {
+			var book, source string
+			if err := rows.Scan(&book, &source); err != nil {
+				t.Fatal(err)
+			}
+			found[book] = source
+		}
+		return found
+	}
+	hidden := sources()
+	var bookIDs []string
+	for book, source := range hidden {
+		bookIDs = append(bookIDs, book)
+		b.exec(`UPDATE media_items SET custom_tags = '{gore}' WHERE content_id = $1`, source)
+	}
+	items, err := catalog.NewItemRepository(b.pool).GetByIDs(t.Context(), bookIDs)
+	if err != nil || len(items) != books {
+		t.Fatalf("%d books, %v", len(items), err)
+	}
+	shown := b.details.ShowBooksTo(t.Context(), items, b.hidingRecording()["tag"])
+
+	for _, source := range hidden {
+		b.exec(`DELETE FROM media_items WHERE content_id = $1`, source)
+	}
+	if err := b.works.RefreshPending(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	chosen := sources()
+	compared := 0
+	for _, item := range shown {
+		// bookworks does not describe a book again that is in no library.
+		if chosen[item.ContentID] == "" {
+			continue
+		}
+		compared++
+		if item.TextFrom != chosen[item.ContentID] {
+			t.Errorf("%s shows %q, and bookworks would choose %q", item.ContentID, item.TextFrom, chosen[item.ContentID])
+		}
+	}
+	if compared < books/2 {
+		t.Errorf("only %d of %d books have another edition in a library", compared, books)
+	}
+}
+
+// The page of a book lists the editions a viewer may see, with what sets each
+// apart and what the profile did with it, and names the one its play button
+// opens.
+func TestBookPageEditionsDB(t *testing.T) {
+	b := newBookTable(t)
+	b.addBooks()
+	editions := func(t *testing.T, filter catalog.AccessFilter) []catalog.BookEditionDetail {
+		t.Helper()
+		detail, err := b.details.GetItemDetail(t.Context(), b.id("book"), filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return detail.Book.Editions
+	}
+	names := func(editions []catalog.BookEditionDetail) string {
+		var names []string
+		for _, edition := range editions {
+			names = append(names, strings.TrimPrefix(edition.ContentID, b.tag+"-"))
+		}
+		return strings.Join(names, ",")
+	}
+	store, err := pgstore.NewPostgresProvider(b.pool).ForUser(t.Context(), b.userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plays := func(t *testing.T, filter catalog.AccessFilter) string {
+		t.Helper()
+		card := catalog.PlayableTargetInput{ContentID: b.id("book"), Type: "book"}
+		targets, err := catalog.NewPlayableTargetResolver(b.pool).Resolve(t.Context(), catalog.PlayableTargetQuery{
+			UserID: b.userID, ProfileID: "reader", Access: filter, Items: []catalog.PlayableTargetInput{card}, ProgressStore: store,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimPrefix(targets[card.Key()], b.tag+"-")
+	}
+	limited := b.hidingRecording()["rating"]
+
+	if got := names(editions(t, b.viewer(nil))); got != "print,secret,second" {
+		t.Errorf("without limits the editions are %s", got)
+	}
+	if got := names(editions(t, b.hidingRecording()["no audiobooks"])); got != "print" {
+		t.Errorf("without audiobooks the editions are %s", got)
+	}
+	seen := editions(t, limited)
+	if got := names(seen); got != "print,second" {
+		t.Fatalf("a limited viewer's editions are %s", got)
+	}
+	second := seen[1]
+	if seen[0].Title != "" || second.Title != "second title" {
+		t.Errorf("titles %q and %q: want one only where it is not the book's", seen[0].Title, second.Title)
+	}
+	if second.Format != "audiobook" || second.Publisher != "second publisher" || second.Language != "en" || second.Year == 0 || second.ISBN != b.id("second isbn") ||
+		second.PosterURL != "https://img.example/second.jpg" || len(second.Versions) != 1 || second.DurationSeconds != 100 || second.PageCount != 0 ||
+		len(second.Narrators) != 1 || second.Narrators[0].Name != "second narrator"+b.tag {
+		t.Errorf("the second recording is %+v", second)
+	}
+	if seen[0].PageCount != 100 || seen[0].DurationSeconds != 0 || len(seen[0].Narrators) != 0 {
+		t.Errorf("the print is %+v", seen[0])
+	}
+
+	if got := plays(t, b.viewer(nil)); got != "secret" {
+		t.Errorf("an unused book plays %s without limits, want the edition it shows", got)
+	}
+	if got := plays(t, limited); got != "print" {
+		t.Errorf("an unused book plays %s, want the edition it shows to this viewer", got)
+	}
+	b.exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES
+		($1, 'reader', $2, 25, 100, now() - interval '1 hour'), ($1, 'reader', $3, 50, 100, now())`, b.userID, b.id("second"), b.id("secret"))
+	if got := plays(t, limited); got != "second" {
+		t.Errorf("the book plays %s, want the edition this viewer may see and used last", got)
+	}
+	second = editions(t, limited)[1]
+	if second.Played || second.ProgressRatio == nil || *second.ProgressRatio != 0.25 || second.PositionSeconds != 25 || second.LastUsedAt == nil {
+		t.Errorf("the recording the profile is part way through is %+v", second)
+	}
+	b.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+		SELECT $1, 'reader', content_id, id, '', 1, now() + interval '1 minute' FROM media_files WHERE content_id = $2`, b.userID, b.id("print"))
+	if print := editions(t, limited)[0]; !print.Played || print.ProgressRatio != nil {
+		t.Errorf("the ebook the profile read is %+v", print)
+	}
+	if got := plays(t, limited); got != "print" {
+		t.Errorf("the book plays %s, want the ebook read last", got)
+	}
+	// An edition without a file the viewer may have stays on the page and does
+	// not play.
+	b.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, b.id("print"))
+	if got := plays(t, limited); got != "second" {
+		t.Errorf("the book plays %s, want an edition with a file", got)
+	}
+	if got := names(editions(t, limited)); got != "print,second" {
+		t.Errorf("without the file of one, the editions are %s", got)
+	}
+}
+
+// The rows of a book's page, the tabs of its library and Next in series show
+// each book once, as the book, on the page of an edition too. Finishing the ebook
+// finishes the book.
+func TestBooksBesideABookDB(t *testing.T) {
+	b := newBookTable(t)
+	b.addBooks()
+	b.add("read since", tableEdition{name: "read recording", kind: "audiobook", library: "open", author: "print author", age: 8})
+	b.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress)
+		SELECT $1, 'reader', content_id, id, '', 1 FROM media_files WHERE content_id = $2`, b.userID, b.id("prequel"))
+	limited := b.hidingRecording()["rating"]
+
+	row := func(items []catalog.AudiobookRelatedItem) string {
+		var names []string
+		for _, item := range items {
+			name := strings.TrimPrefix(item.ContentID, b.tag+"-")
+			if item.Played {
+				name += " (played)"
+			}
+			names = append(names, name)
+		}
+		return strings.Join(names, ", ")
+	}
+	for _, page := range []string{"book", "print"} {
+		detail, err := b.details.GetItemDetail(t.Context(), b.id(page), limited)
+		if err != nil {
+			t.Fatal(err)
+		}
+		series, related := (*catalog.AudiobookSeriesGroup)(nil), catalog.AudiobookRelatedContent{}
+		if detail.Book != nil {
+			series, related = detail.Book.Series, detail.Book.Related
+		} else {
+			series, related = detail.Ebook.Series, detail.Ebook.Related
+			if detail.WorkID != b.id("book") {
+				t.Errorf("the ebook belongs to the book %q", detail.WorkID)
+			}
+		}
+		// The series of the book is stored as the hidden edition's, so the book is
+		// not in this one; its own page still leads there.
+		if series == nil || row(series.Entries) != "first of saga (played), third of saga" {
+			t.Errorf("%s: series row %+v", page, series)
+		}
+		if got := row(related.AlsoByAuthor); got != "read since, first of saga (played)" {
+			t.Errorf("%s: also by the author: %s", page, got)
+		}
+		if got := row(related.Similar); got != "alike" {
+			t.Errorf("%s: similar: %s", page, got)
+		}
+	}
+
+	groups := func(t *testing.T, by catalog.AudiobookGroupBy, filter catalog.AccessFilter) string {
+		t.Helper()
+		result, err := catalog.ListAudiobookGroups(t.Context(), b.pool, catalog.AudiobookGroupsQuery{LibraryID: b.libraries["open"], GroupBy: by, CursorPaging: true}, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, group := range result.Groups {
+			names = append(names, fmt.Sprintf("%s %d books %d s %d finished", strings.TrimSuffix(group.Name, b.tag), group.ItemCount, group.TotalDurationSeconds, group.FinishedCount))
+		}
+		return strings.Join(names, ", ")
+	}
+	check := func(t *testing.T) {
+		if got, want := groups(t, catalog.AudiobookGroupByAuthor, b.viewer(nil)), "other author 1 books 0 s 0 finished, print author 2 books 200 s 1 finished, "+
+			"secret author 1 books 100 s 0 finished, shared author 2 books 100 s 0 finished, third author 1 books 100 s 0 finished"; got != want {
+			t.Errorf("authors: %s\nwant %s", got, want)
+		}
+		if got, want := groups(t, catalog.AudiobookGroupBySeries, b.viewer(nil)), "Saga 2 books 200 s 1 finished, secret saga 1 books 100 s 0 finished"; got != want {
+			t.Errorf("series: %s\nwant %s", got, want)
+		}
+	}
+	t.Run("tabs, live", check)
+	if _, err := catalog.RefreshAudiobookGroupStats(t.Context(), b.pool, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("tabs, precomputed", check)
+}
+
+func TestPlayEdition(t *testing.T) {
+	now := time.Now()
+	for name, tc := range map[string]struct {
+		editions []string
+		shown    string
+		lastUse  map[string]time.Time
+		want     string
+	}{
+		"the one used last":                    {[]string{"a", "b", "c"}, "a", map[string]time.Time{"b": now.Add(-time.Hour), "c": now}, "c"},
+		"used last, but it has no file":        {[]string{"a", "b"}, "a", map[string]time.Time{"b": now.Add(-time.Hour), "gone": now}, "b"},
+		"used at a time that was not recorded": {[]string{"a", "b"}, "a", map[string]time.Time{"b": {}}, "b"},
+		"never used: the one the book shows":   {[]string{"a", "b"}, "b", nil, "b"},
+		"never used, and that one has no file": {[]string{"a", "b"}, "gone", nil, "a"},
+		"none has a file":                      {nil, "a", map[string]time.Time{"a": now}, ""},
+	} {
+		if got := catalog.PlayEdition(tc.editions, tc.shown, tc.lastUse); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}

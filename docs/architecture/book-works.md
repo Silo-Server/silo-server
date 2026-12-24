@@ -227,6 +227,13 @@ narrator. An edition that gets a book loses its document, and a change of an edi
 reindexes its book. As for other items, PostgreSQL search finds people in their own
 results only.
 
+The Authors, Narrators and Series tabs count books. A viewer without limits reads them
+from the materialized view `audiobook_group_stats`, and everyone else from a live query
+that must keep matching it. The view is as old as its last refresh, which follows a scan
+within about a minute and any other change within about ten. After an admin switches a
+format on or off, the live query answers until then. A book is as long there as its longest
+audiobook.
+
 ### Scopes, rules and sorts
 
 The media scopes and `type` values `audiobook` and `ebook` mean the books with an
