@@ -57,7 +57,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/issues"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
-	"github.com/Silo-Server/silo-server/internal/librarycombine"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/mail"
@@ -3679,8 +3678,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.AdminPeople = peopleHandler
 	}
 	if deps.DB != nil {
-		v2deps.LibraryCombine = &handlers.LibraryCombineHandler{Combines: librarycombine.NewService(deps.DB, deps.UserStoreProvider, bookworks.NewService(deps.DB)),
-			Jobs: adminjob.NewRepository(deps.DB), EventsHub: deps.EventsHub}
 		v2deps.AdminBooks = &handlers.AdminBooksHandler{Books: bookworks.NewService(deps.DB).
 			WithUserStoreOutsidePostgres(deps.Config != nil && deps.Config.UserDB.Backend == "sqlite"), EventBus: deps.EventBus, RealtimeHub: deps.RealtimeHub}
 	}

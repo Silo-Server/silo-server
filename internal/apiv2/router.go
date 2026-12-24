@@ -267,7 +267,6 @@ type Dependencies struct {
 	AdminPluginCatalogSettings    AdminPluginCatalogSettingsService
 	AdminRecommendations          AdminRecommendationsService
 	AdminBooks                    AdminBooksService
-	LibraryCombine                LibraryCombineService
 	NotificationChannels          NotificationChannelService
 	NotificationDiscordManagement NotificationDiscordManagementService
 	NotificationRelay             NotificationRelayService

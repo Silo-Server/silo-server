@@ -358,9 +358,6 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		if errors.Is(err, catalog.ErrDuplicatePath) {
 			return LibraryView{}, apiError(http.StatusConflict, "conflict", "A library with this path already exists")
 		}
-		if catalog.IsLibraryCombining(err) {
-			return LibraryView{}, errLibraryCombining
-		}
 		if errors.Is(err, catalog.ErrBooksTypeNeedsEmptyFolder) {
 			return LibraryView{}, &APIError{Status: http.StatusConflict, Code: policyErrorConflict, Field: "type",
 				Message: "A library that holds files cannot change to or from the books type; create a new library instead"}
@@ -667,9 +664,6 @@ func (h *LibraryHandler) DeleteLibrary(ctx context.Context, id, userID int) (*mo
 	}
 	job, err := creator.CreateLibraryDeletion(ctx, userID, adminjob.DeleteLibraryRequest{LibraryID: folder.ID, LibraryName: folder.Name})
 	if err != nil {
-		if catalog.IsLibraryCombining(err) {
-			return nil, errLibraryCombining
-		}
 		if errors.Is(err, adminjob.ErrJobNotFound) {
 			return nil, apiError(http.StatusNotFound, "not_found", "Library not found")
 		}
@@ -1719,9 +1713,6 @@ func (h *LibraryHandler) RefreshLibraryMetadata(ctx context.Context, id, userID 
 	if h.JobRepo == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Library refresh jobs are not configured")
 	}
-	if err := h.refuseWhileCombining(ctx, id); err != nil {
-		return nil, err
-	}
 	folder, err := h.folderRepo.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, catalog.ErrFolderNotFound) {
@@ -1843,9 +1834,6 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
 	}
 	if err := h.folderRepo.SetPosterPath(ctx, id, key); err != nil {
-		if catalog.IsLibraryCombining(err) {
-			return LibraryView{}, errLibraryCombining
-		}
 		slog.ErrorContext(ctx, "saving library poster path", "component", "api", "library_id", id, "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to save poster")
 	}
@@ -1871,9 +1859,6 @@ func (h *LibraryHandler) DeleteLibraryPoster(ctx context.Context, id int) error 
 	}
 	if folder.PosterPath != "" {
 		if err := h.folderRepo.ClearPosterPath(ctx, id); err != nil {
-			if catalog.IsLibraryCombining(err) {
-				return errLibraryCombining
-			}
 			slog.ErrorContext(ctx, "clearing library poster path", "component", "api", "library_id", id, "error", err)
 			return apiError(http.StatusInternalServerError, "internal_error", "Failed to clear poster")
 		}
@@ -1993,9 +1978,6 @@ func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels
 	}
 	if err == nil {
 		err = h.ChainRepo.SetChain(ctx, id, entries)
-	}
-	if catalog.IsLibraryCombining(err) {
-		return errLibraryCombining
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "setting provider chain", "component", "api", "error", err)

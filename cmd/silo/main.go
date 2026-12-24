@@ -90,7 +90,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/lantls"
-	"github.com/Silo-Server/silo-server/internal/librarycombine"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/logfilter"
@@ -3633,7 +3632,6 @@ func main() {
 		}
 	}
 
-	var catalogSearchIndexer *catalog.CatalogSearchIndexer
 	// Wire up task manager for admin task API.
 	if needsWorkers && deps.DB != nil {
 		triggerRepo := taskrepository.NewPgTriggerRepository(deps.DB)
@@ -3713,7 +3711,7 @@ func main() {
 				deps.TrickplayAdmin = trickplay.NewAdmin(deps.DB, deps.Blobs.Assets, trickplayService.Kick)
 			}
 		}
-		catalogSearchIndexer = catalog.NewCatalogSearchIndexerFromSettings(deps.DB, settingsRepo, catalogSearchStartupSettings)
+		catalogSearchIndexer := catalog.NewCatalogSearchIndexerFromSettings(deps.DB, settingsRepo, catalogSearchStartupSettings)
 		if recEngine != nil {
 			catalogSearchIndexer.WithSemanticModelProvider(recEngine)
 		}
@@ -4493,10 +4491,6 @@ func main() {
 			deps.RealtimeHub,
 		)
 		adminJobRunner.SetCancelRegistry(adminJobCancelRegistry)
-		combines := librarycombine.NewService(deps.DB, userStoreProvider, bookWorkService)
-		combines.Search = catalogSearchIndexer
-		adminJobRunner.SetLibraryCombineExecutor(&adminjob.LibraryCombineExecutor{Service: combines, Pool: deps.DB, EventBus: deps.EventBus, Hub: deps.RealtimeHub,
-			Monitor: deps.LibraryMonitor, Providers: metadataService})
 		adminJobRunner.SetStorageTransitionExecutor(storageTransitionSvc)
 		if deps.Backups != nil {
 			adminJobRunner.SetBackupRestoreExecutor(backupRestoreExecutor{svc: deps.Backups})

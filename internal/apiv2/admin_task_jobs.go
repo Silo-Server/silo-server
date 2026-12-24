@@ -188,7 +188,7 @@ func (reg *Registry) adminTaskJobOf(ctx context.Context, job *models.AdminJob, a
 		out.BackupRestoreSource = backupRestoreSourceOf(job)
 		out.BackupRestoreResult = backupRestoreReportOf(job)
 	}
-	if job.JobType == adminjob.JobTypeLibraryRefresh || job.JobType == adminjob.JobTypeDeleteLibrary || job.JobType == adminjob.JobTypeImageCacheCleanup || job.JobType == adminjob.JobTypeCombineLibraries {
+	if job.JobType == adminjob.JobTypeLibraryRefresh || job.JobType == adminjob.JobTypeDeleteLibrary || job.JobType == adminjob.JobTypeImageCacheCleanup {
 		var request struct {
 			LibraryID   int64  `json:"library_id"`
 			LibraryName string `json:"library_name"`
@@ -201,7 +201,7 @@ func (reg *Registry) adminTaskJobOf(ctx context.Context, job *models.AdminJob, a
 		}
 		// A canceled image cache cleanup keeps the totals deleted before the
 		// cancel, so report them the same way as a completed job.
-		if job.JobType != adminjob.JobTypeCombineLibraries && job.Status == adminjob.StatusCompleted ||
+		if job.Status == adminjob.StatusCompleted ||
 			(job.JobType == adminjob.JobTypeImageCacheCleanup && job.Status == adminjob.StatusCancelled) {
 			var result AdminTaskJobLibraryResult
 			if json.Unmarshal(job.ResultPayload, &result) == nil {

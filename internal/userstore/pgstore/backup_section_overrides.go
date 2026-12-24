@@ -304,7 +304,7 @@ func importSectionOverrides(ctx context.Context, tx pgx.Tx, target userdata.Targ
 	if len(entries) == 0 {
 		return nil
 	}
-	if err := LockSectionOverrides(ctx, tx, target.UserID); err != nil {
+	if err := lockSectionOverrides(ctx, tx, target.UserID); err != nil {
 		return err
 	}
 	pages, order, err := mapSectionPages(ctx, tx, target, entries, res)
