@@ -16,6 +16,7 @@ import {
 import { makeItemDetail } from "../itemDetail.test-support";
 import type { ActionBarProps } from "./ActionBar";
 import MediaUserActionBar from "./MediaUserActionBar";
+import WatchedActionBar from "./WatchedActionBar";
 
 type Args = {
   path?: { id: string };
@@ -422,14 +423,18 @@ describe("the button on a title page", () => {
     serve({
       read: () => titleRead({ target: { ...target(resume), catch_up_suggested: true } }),
     });
-    const episodePage = () => makeItemDetail("episode", { content_id: EPISODE });
-    const first = renderBars([episodePage()]);
+    const renderEpisode = () =>
+      renderBars(
+        [],
+        <WatchedActionBar item={makeItemDetail("episode", { content_id: EPISODE })} />,
+      );
+    const first = renderEpisode();
     await screen.findByRole("button", BUTTON);
     expect(screen.queryByText(/S12E10/), "the line of an episode not started").toBeNull();
     first.unmount();
 
     resume = 640;
-    renderBars([episodePage()]);
+    renderEpisode();
 
     expect(await screen.findByText(/S12E10/)).toBeInTheDocument();
   });
