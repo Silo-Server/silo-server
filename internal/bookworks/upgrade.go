@@ -74,11 +74,14 @@ func (u *Upgrade) Needed(ctx context.Context) (bool, error) {
 		return err == nil, err
 	}
 	missed := false
-	err := u.Books.missedEmbeddings(ctx, func([]embeddingCopy) (bool, error) {
+	if err := u.Books.missedEmbeddings(ctx, func([]embeddingCopy) (bool, error) {
 		missed = true
 		return false, nil
-	})
-	return missed, err
+	}); err != nil || missed {
+		return err == nil, err
+	}
+	outdated, err := u.Books.outdatedSources(ctx, 1)
+	return len(outdated) > 0, err
 }
 
 // Run links every edition that has no book. With everything set, it goes through
@@ -112,16 +115,18 @@ type upgradeRun struct {
 }
 
 func (r *upgradeRun) run(ctx context.Context) error {
-	// First what a stopped server left half done. A book that fails is logged
-	// and waits for the next call.
+	// First what a stopped server left half done, and the books that another
+	// edition should describe by now. A book that fails is logged and waits for
+	// the next call.
 	if _, err := r.Books.pool.Exec(ctx, `DELETE FROM book_edition_changes WHERE created_at <= now() - `+undoWindow); err != nil {
 		return fmt.Errorf("dropping changes of books that can no longer be undone: %w", err)
 	}
 	var refreshed error
-	if err := r.Books.refreshPending(ctx, func(works []string) {
-		refreshed = errors.Join(refreshed, r.markChanged(ctx, works))
-	}); err != nil && ctx.Err() != nil {
-		return err
+	mark := func(works []string) { refreshed = errors.Join(refreshed, r.markChanged(ctx, works)) }
+	for _, refresh := range []func(context.Context, func([]string)) error{r.Books.refreshPending, r.Books.refreshOutdated} {
+		if err := refresh(ctx, mark); err != nil && ctx.Err() != nil {
+			return err
+		}
 	}
 	if refreshed != nil {
 		return refreshed

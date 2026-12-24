@@ -235,6 +235,14 @@ func InSomeLibraryWhere(contentIDExpr string) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr + ")"
 }
 
+// InBooksLibraryWhere requires the audiobook or ebook whose content ID is
+// contentIDExpr to be in a library that shows books. A manga chapter is an ebook
+// row too, which the scanner can publish before the link that marks it as one.
+func InBooksLibraryWhere(contentIDExpr string) string {
+	return `EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
+				WHERE mil.content_id = ` + contentIDExpr + ` AND lower(btrim(f.type)) <> 'manga')`
+}
+
 // ApplyLibraryAccessFilter appends the library limits of the item keyColumn, for
 // a query that cannot use ApplyItemAccess. It sees no item type, so it fails
 // closed for a book: one edition in a disabled library hides the whole book.

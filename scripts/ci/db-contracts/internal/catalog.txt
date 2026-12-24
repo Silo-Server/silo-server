@@ -10,6 +10,9 @@
 # The rows beside a book list one book twice, once for each edition, or list one
 # the viewer may not see.
 ./internal/catalog TestBooksBesideABookDB
+# The rows beside a book name an author, a series or a book that the viewer may
+# not see.
+./internal/catalog TestBooksBesideABookOfHiddenEditionsDB
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
@@ -21,6 +24,9 @@
 # A library that has just become a books library shows none of its books, or a
 # book is shown on nothing but its own empty rating.
 ./internal/catalog TestReadsOfLibrariesWithoutBooksSkipThemDB
+# A rule or sort on files finds a book by a file in a library the viewer may not
+# use.
+./internal/catalog TestRulesReadTheFilesOfAPageDB
 # A search for a narrator, or for the title an audiobook is sold under, no longer
 # finds the book.
 ./internal/catalog TestSearchFindsABookByItsEditionsDB
@@ -36,6 +42,9 @@
 # A limited viewer sees a book under another edition's title than the one the
 # server would describe it by without the editions they may not see.
 ./internal/catalog TestShownEditionIsBookworksNextChoiceDB
+# A card in a sorted list names the length, bitrate, progress, narrator or author
+# of an edition the viewer may not see, or none.
+./internal/catalog TestSortedCardsNameWhatTheyShowDB
 # A saved smart collection or Home row of audiobooks or ebooks goes empty, lists
 # books in the wrong order, or finds a book by an edition the viewer may not see.
 ./internal/catalog TestStoredDefinitionsListBooksDB

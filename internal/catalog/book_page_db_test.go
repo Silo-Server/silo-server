@@ -95,8 +95,9 @@ type tableEdition struct {
 	genres                                        []string
 	age                                           int
 	tags                                          []string
-	// matched is what makes bookworks prefer an edition as the book's source.
-	matched bool
+	// matched is what makes bookworks prefer an edition as the book's source, and
+	// bare, without a cover, what makes it prefer another.
+	matched, bare bool
 }
 
 // add stores editions, oldest first, and links them to the book.
@@ -115,9 +116,9 @@ func (b *bookTable) add(book string, editions ...tableEdition) {
 		}
 		b.exec(`INSERT INTO media_items (content_id, type, status, title, sort_title, original_title, overview, tagline, poster_path, genres, studios,
 				original_language, content_rating_age, advisory_age, custom_tags, year, created_at)
-			VALUES ($1, $2, $3, $4 || ' title', $4 || ' sort title', $4 || ' original title', $4 || ' overview', $4 || ' tagline', 'https://img.example/' || $4 || '.jpg',
+			VALUES ($1, $2, $3, $4 || ' title', $4 || ' sort title', $4 || ' original title', $4 || ' overview', $4 || ' tagline', CASE WHEN $9 THEN '' ELSE 'https://img.example/' || $4 || '.jpg' END,
 				$5, ARRAY[$4 || ' publisher'], 'en', $6, $6, $7, 1900 + $8, now() - interval '1 day' + $8 * interval '1 minute')`,
-			id, e.kind, status, e.name, e.genres, e.age, e.tags, b.added)
+			id, e.kind, status, e.name, e.genres, e.age, e.tags, b.added, e.bare)
 		for kind, names := range map[models.PersonKind]string{models.PersonKindAuthor: e.author, models.PersonKindNarrator: e.narrator} {
 			for name := range strings.SplitSeq(names, ", ") {
 				if name == "" {
@@ -372,7 +373,7 @@ func TestShownEditionIsBookworksNextChoiceDB(t *testing.T) {
 		for j := range 2 + random.IntN(4) {
 			editions = append(editions, tableEdition{
 				name: fmt.Sprintf("edition-%d-%d", i, j), kind: []string{"audiobook", "ebook"}[random.IntN(2)],
-				library: []string{"open", "closed", ""}[random.IntN(3)], matched: random.IntN(2) == 0, age: 8,
+				library: []string{"open", "closed", ""}[random.IntN(3)], matched: random.IntN(2) == 0, bare: random.IntN(2) == 0, age: 8,
 			})
 		}
 		editions[random.IntN(len(editions))].library = "open"

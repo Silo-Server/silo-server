@@ -301,7 +301,7 @@ func (s *Service) pendingWorks(ctx context.Context, afterID string) (editions []
 		CROSS JOIN LATERAL (
 			SELECT be.edition_content_id AS id FROM book_editions be
 			WHERE be.work_content_id = bw.work_content_id
-			  AND `+inBookLibrarySQL("be.edition_content_id")+`
+			  AND `+catalog.InBooksLibraryWhere("be.edition_content_id")+`
 			  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = be.edition_content_id)
 			ORDER BY be.edition_content_id
 			LIMIT 1
@@ -320,6 +320,51 @@ func (s *Service) pendingWorks(ctx context.Context, afterID string) (editions []
 		return nil, "", fmt.Errorf("listing books waiting for a refresh: %w", err)
 	}
 	return editions, last, nil
+}
+
+// refreshOutdated lets each book choose its source again that another edition
+// should describe now: one that was matched or got a cover since. Whatever does
+// that to an edition mostly calls EnsureWork itself; an uploaded cover does not.
+// refreshed is called with the works of each batch.
+func (s *Service) refreshOutdated(ctx context.Context, refreshed func(works []string)) error {
+	editions, err := s.outdatedSources(ctx, 0)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for batch := range slices.Chunk(editions, s.batch) {
+		works, err := s.ensureAll(ctx, batch)
+		refreshed(works)
+		if ctx.Err() != nil {
+			return err
+		}
+		failed = cmp.Or(failed, err)
+	}
+	return failed
+}
+
+// outdatedSources returns the edition that should describe the book, of up to
+// limit books that another one describes, or of all when limit is 0. It sorts all
+// editions at once, which takes a second or two for 100,000 books; asking book by
+// book takes several times as long.
+func (s *Service) outdatedSources(ctx context.Context, limit int) ([]string, error) {
+	editions, err := s.list(ctx, `
+		SELECT best.edition
+		FROM (
+			SELECT DISTINCT ON (be.work_content_id) edition.content_id AS edition, bw.source_edition_id AS source
+			FROM book_editions be
+			JOIN book_works bw ON bw.work_content_id = be.work_content_id
+			JOIN media_items edition ON edition.content_id = be.edition_content_id
+			ORDER BY be.work_content_id, `+catalog.BestEditionOrder+`
+		) best
+		WHERE best.edition <> best.source
+		  AND `+catalog.InBooksLibraryWhere("best.edition")+`
+		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = best.edition)
+		LIMIT NULLIF($1::int, 0)`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing books that another edition should describe: %w", err)
+	}
+	return editions, nil
 }
 
 // LinkMissing tries the editions of a library again whose link failed and that

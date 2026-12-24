@@ -20,8 +20,22 @@ import (
 // is shown the text and cover of the best one they may see instead: on its page
 // and on every card. Lists still sort and filter by the row.
 
+// BestEditionOrder is the ORDER BY that puts first the edition whose text and
+// cover a book shows: the one an admin chose, else a matched one, else one with a
+// cover, else an ebook, whose cover is upright, else the oldest. One in no library
+// comes after all others.
+//
+// The query names the item of the edition "edition", and the book's row of
+// book_works "bw", which may be missing.
+var BestEditionOrder = InBooksLibraryWhere("edition.content_id") + ` DESC,
+			(edition.content_id = bw.chosen_edition_id) IS TRUE DESC,
+			` + matchedEditionSQL + ` DESC,
+			COALESCE(edition.poster_path, '') <> '' DESC,
+			edition.type = 'ebook' DESC,
+			edition.created_at, edition.content_id`
+
 // matchedEditionSQL holds when a metadata provider or an admin matched the item
-// edition. It repeats the rule of internal/bookworks, which imports this package.
+// edition. ISBN and ASIN also come from the files, so neither is a match.
 const matchedEditionSQL = `(edition.status = 'matched'
 			OR EXISTS (SELECT 1 FROM media_item_provider_ids p WHERE p.content_id = edition.content_id AND p.provider NOT IN ('isbn', 'asin'))
 			OR EXISTS (SELECT 1 FROM audiobook_enrichment_state a WHERE a.content_id = edition.content_id AND a.outcome = 'success')
@@ -29,7 +43,7 @@ const matchedEditionSQL = `(edition.status = 'matched'
 
 // shownEditionSQL selects columns of the edition whose text and cover the book
 // bookID shows, among those conditions admit (editionConditions): its source
-// edition, else the next in the order that chose that one.
+// edition, else the next in BestEditionOrder, which chose that one.
 func shownEditionSQL(bookID, columns, conditions string) string {
 	return `SELECT ` + columns + `
 		FROM book_editions be
@@ -38,9 +52,7 @@ func shownEditionSQL(bookID, columns, conditions string) string {
 		WHERE be.work_content_id = ` + bookID + `
 		  AND ` + conditions + `
 		ORDER BY (edition.content_id = bw.source_edition_id) IS TRUE DESC,
-			` + InSomeLibraryWhere("edition.content_id") + ` DESC,
-			(edition.content_id = bw.chosen_edition_id) IS TRUE DESC,
-			` + matchedEditionSQL + ` DESC, edition.created_at, edition.content_id
+			` + BestEditionOrder + `
 		LIMIT 1`
 }
 

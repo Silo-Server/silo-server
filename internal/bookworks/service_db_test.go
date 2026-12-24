@@ -334,8 +334,8 @@ func TestEnsureWorkJoinsEditionsOfOneBookDB(t *testing.T) {
 		Scan(&got.Title, &got.Status, &got.Rating, &got.Unrated, &got.Dated, &got.Narrators, &got.Authors); err != nil {
 		t.Fatal(err)
 	}
-	if got.Title != "The Long Road" || got.Status != "matched" || !got.Dated || got.Narrators != 2 || got.Authors != 1 {
-		t.Fatalf("work = %+v, want the oldest edition's title, date and author, both narrators, and status matched", got)
+	if got.Title != "Long Road, Illustrated" || got.Status != "matched" || !got.Dated || got.Narrators != 2 || got.Authors != 1 {
+		t.Fatalf("work = %+v, want the ebook's title and author, the oldest edition's date, both narrators, and status matched", got)
 	}
 
 	// The first edition was alone when it was linked; from here on, another

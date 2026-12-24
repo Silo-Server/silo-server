@@ -206,7 +206,7 @@ func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 	}
 
 	f.mark(f.book, true)
-	f.wantFinished("with nothing used and the shown edition out of reach", f.audiobook)
+	f.wantFinished("with nothing used and the shown edition out of reach", f.ebook)
 	f.mark(f.book, false)
 	f.wantFinished("after unmarking")
 
@@ -278,8 +278,11 @@ func TestWatchedBatchTakesBooksDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := f.store.SetProgressAt(t.Context(), f.profile, f.audiobook, 60, 6000, false, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	batch([]string{f.book, f.movie}, nil)
-	f.wantFinished("after a batch", f.audiobook)
+	f.wantFinished("after a batch with the recording used last", f.audiobook)
 	f.mark(f.ebook, true)
 	batch([]string{f.movie}, []string{f.book})
 	f.wantFinished("after a batch cleared the book")
@@ -756,7 +759,7 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 		}
 	}
 
-	check("before it is opened", "[audiobook ebook] audiobook 36720s 0p")
+	check("before it is opened", "[audiobook ebook] ebook 0s 474p")
 	read(0.71)
 	check("after reading", "[audiobook ebook] ebook 0s 474p at 71%")
 	listen(f.audiobook, 14688)

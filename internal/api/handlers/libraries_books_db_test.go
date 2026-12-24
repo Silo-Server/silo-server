@@ -183,7 +183,8 @@ func TestBookFormatRoundTripKeepsBooksDB(t *testing.T) {
 	}
 	author, narrator := person("author"), person("narrator")
 	works := make(map[string]string)
-	// The older edition describes a book, unless an admin chose the other.
+	// The matched recording describes a book. In the last one nothing is matched, and an
+	// admin chose the recording.
 	for name, order := range map[string][]string{
 		"plain": {"audiobook", "ebook"}, "locked": {"audiobook", "ebook"}, "chosen": {"ebook", "audiobook"},
 	} {
@@ -191,7 +192,8 @@ func TestBookFormatRoundTripKeepsBooksDB(t *testing.T) {
 		for i, format := range order {
 			id := fmt.Sprintf("%s-%s-%s", tag, name, format)
 			exec(`INSERT INTO media_items (content_id, type, title, overview, poster_path, status, created_at)
-				VALUES ($1, $2, $3, $2, $4, '', '2020-01-01'::timestamptz + $5 * interval '1 day')`, id, format, name+" "+tag, "local/"+id, i)
+				VALUES ($1, $2, $3, $2, $4, CASE WHEN $6 THEN 'matched' ELSE '' END, '2020-01-01'::timestamptz + $5 * interval '1 day')`,
+				id, format, name+" "+tag, "local/"+id, i, format == "audiobook" && name != "chosen")
 			exec(`INSERT INTO item_people (id, content_id, person_id, kind) SELECT COALESCE(MAX(id), 0) + 1, $1, $2, 7 FROM item_people`, id, author)
 			exec(`INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
 				VALUES ($1, $2, '2021-01-01'::timestamptz + $3 * interval '1 day')`, id, library.ID, i)
