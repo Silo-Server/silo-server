@@ -101,6 +101,8 @@ type BrowseRepository struct {
 	// technicalFacets caches the resolution and track language lists of
 	// scopes; see technicalFacetCache.
 	technicalFacets *technicalFacetCache
+	// bookmarks, when set, resume pages past the first; see PageBookmarks.
+	bookmarks *PageBookmarks
 }
 
 // NewBrowseRepository creates a new BrowseRepository.
@@ -110,6 +112,12 @@ func NewBrowseRepository(pool *pgxpool.Pool) *BrowseRepository {
 		facetValues:     newFacetValueCache(facetValueCacheTTL, facetValueCacheBudget),
 		technicalFacets: newTechnicalFacetCache(),
 	}
+}
+
+// WithPageBookmarks makes later pages of a browse resume from bookmarks.
+func (r *BrowseRepository) WithPageBookmarks(bookmarks *PageBookmarks) *BrowseRepository {
+	r.bookmarks = bookmarks
+	return r
 }
 
 // facetFetcher returns the production facetFetcher over this repository.
@@ -140,18 +148,34 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 		return &BrowseResult{Items: []*models.MediaItem{}, Total: 0, HasMore: false}, nil
 	}
 
-	dataQuery, queryArgs := plan.pagedSQL(false)
-	rows, err := r.pool.Query(ctx, dataQuery, queryArgs...)
-	if err != nil {
-		return nil, fmt.Errorf("browsing media items: %w", err)
+	var list *bookmarkedList
+	if plan.groupByClause == "" {
+		list = r.bookmarks.open(filters, plan.fromClause+" "+plan.whereClause, strings.TrimPrefix(plan.orderBy, "ORDER BY "), plan.args, plan.offset, plan.limit)
+		plan.selectClause += list.keyColumns(func(expression string) string { return expression })
 	}
-	defer rows.Close()
-
 	var (
 		items []*models.MediaItem
 		total int
 	)
-	items, err = scanBrowseItems(rows)
+	read := func(page browseQueryPlan, resumed bool) (int, error) {
+		dataQuery, queryArgs := page.pagedSQL(false)
+		if resumed {
+			queryArgs = database.PlanPerRunArgs(r.pool, queryArgs)
+		}
+		rows, err := r.pool.Query(ctx, dataQuery, queryArgs...)
+		if err != nil {
+			return 0, fmt.Errorf("browsing media items: %w", err)
+		}
+		defer rows.Close()
+		items, err = scanBrowseItems(list.keyedRows(rows))
+		return len(items), err
+	}
+	resumed, err := list.resume(plan.limit+1, plan.limitArgIdx, func(seek string, args []any, skip int) (int, error) {
+		return read(plan.after(seek, args, skip), true)
+	})
+	if err == nil && !resumed {
+		_, err = read(plan, false)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +184,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 	hasExtraRow := len(items) > plan.limit
 	if hasExtraRow {
 		items = items[:plan.limit]
+		list.remember()
 	}
 	if includeTotal {
 		switch {
@@ -169,7 +194,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if err := r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+			if total, err = list.total(ctx, r.pool, countSQL, countArgs); err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
@@ -408,6 +433,16 @@ func (p browseQueryPlan) countSQL() (string, []any) {
 		p.fromClause, p.whereClause, p.groupByClause,
 	)
 	return sql, args
+}
+
+// after returns the plan for the rows that seek keeps, less the first skip of
+// them. The plan must have no order args; args bind seek's placeholders.
+func (p browseQueryPlan) after(seek string, args []any, skip int) browseQueryPlan {
+	p.whereClause = andWhere(p.whereClause, seek)
+	p.args = append(slices.Clone(p.args), args...)
+	p.limitArgIdx += len(args)
+	p.offset = skip
+	return p
 }
 
 // pagedSQL renders the final paged SELECT and returns it together with the

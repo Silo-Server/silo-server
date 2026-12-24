@@ -4,6 +4,9 @@
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
+# A Jellyfin app reading a library page by page misses or repeats titles, or
+# reads on from another viewer's or an earlier reading's place.
+./internal/catalog TestPageBookmarksReadTheListDB
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres

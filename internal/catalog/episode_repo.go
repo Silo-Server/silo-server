@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -21,11 +23,19 @@ var (
 // EpisodeRepository provides CRUD operations for the episodes table.
 type EpisodeRepository struct {
 	pool *pgxpool.Pool
+	// bookmarks, when set, resume pages past the first; see PageBookmarks.
+	bookmarks *PageBookmarks
 }
 
 // NewEpisodeRepository creates a new EpisodeRepository backed by the given pool.
 func NewEpisodeRepository(pool *pgxpool.Pool) *EpisodeRepository {
 	return &EpisodeRepository{pool: pool}
+}
+
+// WithPageBookmarks makes later pages of BrowseEpisodes resume from bookmarks.
+func (r *EpisodeRepository) WithPageBookmarks(bookmarks *PageBookmarks) *EpisodeRepository {
+	r.bookmarks = bookmarks
+	return r
 }
 
 // MaxEpisodePageSize is the most episodes one BrowseEpisodes or
@@ -1778,27 +1788,60 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		index++
 	}
 	from := " FROM episodes e JOIN media_items s ON s.content_id=e.series_id WHERE " + strings.Join(conditions, " AND ")
+	limit, offset := min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0)
+	list := r.bookmarks.open(filters, from, strings.ReplaceAll(order, "series_sort", episodeSeriesSortExpr), args, offset, limit)
 	var total int
 	if includeTotal {
-		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*)"+from, args...).Scan(&total); err != nil {
+		var err error
+		if total, err = list.total(ctx, r.pool, "SELECT COUNT(*)"+from, args); err != nil {
 			return nil, 0, err
 		}
 	}
-	if filters.Limit <= 0 {
+	if limit <= 0 {
 		return []*models.Episode{}, total, nil
 	}
-	args = append(args, min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0))
 	pageOrder := strings.ReplaceAll(order, "e.", "episode_page.")
 	pageOrder = strings.ReplaceAll(pageOrder, "series_sort", "episode_page.series_sort")
-	query := "SELECT " + episodeColumns + " FROM (SELECT e.*, " + strings.ReplaceAll(sortTitleKeyExpr, "mi.", "s.") + " AS series_sort" + from + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, index, index+1) + ") episode_page" + " ORDER BY " + pageOrder
-	rows, err := r.pool.Query(ctx, query, args...)
+	keyColumns := list.keyColumns(func(expression string) string {
+		if expression == episodeSeriesSortExpr {
+			return "episode_page.series_sort"
+		}
+		return strings.ReplaceAll(expression, "e.", "episode_page.")
+	})
+	var episodes []*models.Episode
+	read := func(seek string, seekArgs []any, skip int) (int, error) {
+		where, pageArgs := from, append(append(slices.Clone(args), seekArgs...), limit, skip)
+		if seek != "" {
+			where += " AND " + seek
+		}
+		query := "SELECT " + episodeColumns + keyColumns + " FROM (SELECT e.*, " + episodeSeriesSortExpr + " AS series_sort" + where + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, len(pageArgs)-1, len(pageArgs)) + ") episode_page" + " ORDER BY " + pageOrder
+		if seek != "" {
+			pageArgs = database.PlanPerRunArgs(r.pool, pageArgs)
+		}
+		rows, err := r.pool.Query(ctx, query, pageArgs...)
+		if err != nil {
+			return 0, err
+		}
+		defer rows.Close()
+		episodes, err = scanEpisodes(list.keyedRows(rows))
+		return len(episodes), err
+	}
+	resumed, err := list.resume(limit, index, read)
+	if err == nil && !resumed {
+		_, err = read("", nil, offset)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-	episodes, err := scanEpisodes(rows)
-	return episodes, total, err
+	if len(episodes) == limit {
+		list.remember()
+	}
+	return episodes, total, nil
 }
+
+// episodeSeriesSortExpr is the natural order's first key: the sort-title key of
+// the episode's series, s.
+var episodeSeriesSortExpr = strings.ReplaceAll(sortTitleKeyExpr, "mi.", "s.")
 
 // ListAvailableIDsBySeriesPage pages the same episode set used by completion
 // rollups without loading metadata or all episodes into memory.
