@@ -89,17 +89,40 @@ present files (the most recently read file wins when they differ) and is removed
 when no file gives an ISBN. On a matched ebook, the files only fill a missing
 ISBN.
 
-When a folder is renamed or moved, the scanner first looks in the same library
-for an item with the exact same files (`findMovedAudiobook`): the same file
-count as its last read wrote, matching sizes and modification times, and none of
-the files still at their old paths. If exactly one item matches, the scanner
-reuses it regardless of its credits, year, or [work ids](#work-ids), since
-people often rename a folder to fix those. A copy whose original is still on
-disk becomes its own book. `idx_media_files_book_size` serves the lookup. Moved
-ebook files are recognized the same way.
+The sweep does not run again on a matched book. A book whose fields were
+mixed before this rule existed stays that way until an admin runs an item's
+Refresh Metadata in `reset` mode or Match Item.
 
-If no item or more than one qualifies (for example, when the files were edited
-too), the scanner falls back to looking for the same recording under another
+### Which item a book is
+
+The scanner settles which item a book is, and what its last read said, before it
+reads anything in the book (`internal/scanner/book_home.go`). It takes the first
+that applies:
+
+1. The item whose files are at this place now.
+2. When a folder is renamed or moved, the item in the same library with the
+   exact same files (`findMovedAudiobook`): the same file
+   count as its last read wrote, matching sizes and modification times, and none
+   of the files still at their old paths. If exactly one item matches, the
+   scanner reuses it regardless of its credits, year, or [work ids](#work-ids),
+   since people often rename a folder to fix those. A copy whose original is
+   still on disk becomes its own book. `idx_media_files_book_size` serves the
+   lookup. Moved ebook files are recognized the same way.
+3. The item that went missing from this place. A place the item left before is no
+   claim: what is there now is another book.
+4. The item with the same recording, described below, or for an ebook the item
+   of [another format](#which-files-are-one-ebook).
+
+A file is gone from its old path only when its library root is reachable and not
+empty. If a folder above it is empty, the folder must have changed since the file
+was indexed; otherwise it may be a mount that dropped (`bookProbes.gone`).
+
+The transaction that publishes the book settles this again under its locks. When
+the answer changed, because another scan or an admin's merge came first, the book
+starts over with the new one.
+
+If no item or more than one qualifies in step 2 (for example, when the files were
+edited too), the scanner falls back to looking for the same recording under another
 path. It reuses an item only when the item's credits contain every tagged
 credit, the item's indexed files are gone from disk, and its files do not name a
 different work. The year it compares is the tag year stored on the files
@@ -109,10 +132,6 @@ those the check falls back to `media_items.year`. This second check depends on
 the stored author and narrator matching the tags, so a matched book whose
 provider spells them differently gets a new item when its folder is renamed and
 its files change as well.
-
-The sweep does not run again on a matched book. A book whose fields were
-mixed before this rule existed stays that way until an admin runs an item's
-Refresh Metadata in `reset` mode or Match Item.
 
 ## Info files
 
@@ -175,14 +194,15 @@ exists but cannot be read also keeps what it last said, since that is no sign
 its values are gone, without blocking the book's other files or edits to them;
 each later scan only retries opening it while everything else is unchanged.
 
-Three edge cases apply when an info file cannot be read:
+Three edge cases apply when an info file cannot be used:
 
 - An ebook indexed before `book_info_files` existed has no record of what its
   files said, so the ebook stays as it is while any of its info files cannot be
   read.
 - Earlier builds did not read info files for audiobooks, so a changed audiobook
   is read without the unreadable file.
-- A new ebook whose own `<book name>.opf` cannot be read becomes an item of its
+- An ebook whose own `<book name>.opf` was never usable at any read (unreadable,
+  invalid, too large, or a symlink) is an item of its
   own rather than grouping with sibling formats, because its embedded metadata
   may name a different book than the OPF does; it stays a separate item once the
   OPF becomes readable.
@@ -222,8 +242,8 @@ The transaction acquires its locks in one order: the audiobook's root lock, the
 path lock (`lockBookInfoTx`), the file rows for the item and the book's paths in
 `id` order (`lockBookFilesTx`), and then the item. Admin edits and merges lock
 file rows before items too, so the two wait for each other instead of
-deadlocking. A scan that waited while its book was merged tries the book once
-more and writes to the item it was merged into.
+deadlocking. A scan that waited while its book was merged starts the book over
+and writes to the item it was merged into.
 
 ### Which files are one ebook
 
