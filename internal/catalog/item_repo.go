@@ -1705,7 +1705,7 @@ func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText str
 				FROM book_editions be
 				JOIN media_items edition ON edition.content_id = be.edition_content_id
 				WHERE be.work_content_id = ANY($1)
-				  AND `+editionConditions(filter, &args, &argIdx)+`
+				  AND `+editionConditions(filter, true, &args, &argIdx)+`
 			) mia
 			CROSS JOIN LATERAL (
 				SELECT sum(strict_word_similarity(word, mia.normalized_title)) AS score
@@ -2473,7 +2473,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			FROM media_items edition
 			JOIN book_editions be ON be.edition_content_id = edition.content_id
 			WHERE $2 <<% edition.title_normalized
-			  AND ` + editionConditions(filter, &args, &argIdx)
+			  AND ` + editionConditions(filter, true, &args, &argIdx)
 	}
 	scoredCTE := fmt.Sprintf(`
 		WITH alias_candidates AS MATERIALIZED (
@@ -2743,6 +2743,35 @@ func (r *ItemRepository) GetItemsInLibrary(ctx context.Context, contentIDs []str
 	}
 
 	return result, nil
+}
+
+// booksShownInLibrary returns which of the books the viewer sees in the library:
+// those with an edition there that they may see.
+func (r *ItemRepository) booksShownInLibrary(ctx context.Context, bookIDs []string, libraryID int, filter AccessFilter) (map[string]bool, error) {
+	if len(bookIDs) == 0 {
+		return nil, nil
+	}
+	conditions := []string{
+		"mi.content_id = ANY($1)", "mi.type = '" + bookItemType + "'",
+		"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $2)",
+	}
+	args := []any{bookIDs, libraryID}
+	argIdx := 3
+	read, viewer := ItemRead{ByKey: true, Types: []string{bookItemType}}.inLibrary(libraryID, filter)
+	ApplyItemAccess("mi", read, viewer, &conditions, &args, &argIdx)
+	rows, err := r.pool.Query(ctx, "SELECT mi.content_id FROM media_items mi WHERE "+strings.Join(conditions, " AND "), args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading the books a library shows: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading the books a library shows: %w", err)
+	}
+	shown := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		shown[id] = true
+	}
+	return shown, nil
 }
 
 // ReplacePeople replaces all item_people rows for the given content_id with

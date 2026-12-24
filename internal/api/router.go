@@ -1120,7 +1120,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		detailSvc.SetFolderRepository(folderRepo)
 		detailSvc.SetRootClaimRepository(rootClaimRepo)
 		detailSvc.SetGroupClaimRepository(groupClaimRepo)
-		detailSvc.SetWorkSummaryProvider(literaryRepo)
 		detailSvc.SetLiteraryWorkLinker(bookworks.NewService(deps.DB))
 		detailSvc.SetProbeEnsurer(deps.ProbeEnsurer)
 		detailSvc.SetChapterThumbnailQueuer(deps.ChapterThumbnailQueuer)

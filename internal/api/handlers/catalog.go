@@ -105,7 +105,7 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 		positions        map[string]userstore.WatchProgress
 	)
 	var enrichWG sync.WaitGroup
-	enrichWG.Go(func() { authors = h.itemsH.listBookAuthors(ctx, resultItems) })
+	enrichWG.Go(func() { authors = h.itemsH.listBookAuthors(ctx, resultItems, accessFilter) })
 	enrichWG.Go(func() { positions = h.itemsH.listInProgressPositions(ctx, v, resultItems) })
 	enrichWG.Add(5)
 	go func() {

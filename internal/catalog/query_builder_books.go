@@ -93,15 +93,15 @@ func editionsSQL(filter AccessFilter, args *[]any, argIdx *int) string {
 	// A LEFT JOIN, so that the planner drops it where nothing reads the item.
 	return "SELECT be.edition_content_id, be.work_content_id, edition.type AS format, edition.runtime" +
 		" FROM book_editions be LEFT JOIN media_items edition ON edition.content_id = be.edition_content_id" +
-		" WHERE " + editionConditions(filter, args, argIdx)
+		" WHERE " + editionConditions(filter, true, args, argIdx)
 }
 
 // editionConditions is what the filter demands of the edition be of a book,
-// whose own row is edition.
-func editionConditions(filter AccessFilter, args *[]any, argIdx *int) string {
+// whose own row is edition. listed is ItemRead.Listed.
+func editionConditions(filter AccessFilter, listed bool, args *[]any, argIdx *int) string {
 	const editionID = "be.edition_content_id"
 	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
-	conditions := binds.libraryConditions("edition", editionID, ItemRead{Listed: true}, everyRow)
+	conditions := binds.libraryConditions("edition", editionID, ItemRead{Listed: listed}, everyRow)
 	conditions = append(conditions, binds.limitConditions("edition", editionID, everyRow)...)
 	return strings.Join(conditions, " AND ")
 }

@@ -923,23 +923,13 @@ func (h *ItemsHandler) listItemUserStates(ctx context.Context, v ItemViewer, ite
 // maxCardAuthors caps the author names one browse card carries.
 const maxCardAuthors = 3
 
-// listBookAuthors returns the author names of the audiobooks and ebooks in
-// items, at most maxCardAuthors each, with one query for the page. Other
-// types are not looked up, so a page without books costs nothing.
-func (h *ItemsHandler) listBookAuthors(ctx context.Context, items []*models.MediaItem) map[string][]string {
-	if h == nil || h.browseRepo == nil || h.browseRepo.Pool() == nil {
+// listBookAuthors returns the author names of the books, audiobooks and ebooks
+// in items, at most maxCardAuthors each, with one query for the page.
+func (h *ItemsHandler) listBookAuthors(ctx context.Context, items []*models.MediaItem, filter catalog.AccessFilter) map[string][]string {
+	if h == nil || h.browseRepo == nil {
 		return nil
 	}
-	ids := make([]string, 0, len(items))
-	for _, item := range items {
-		if item != nil && (item.Type == itemTypeAudiobook || item.Type == itemTypeEbook) {
-			ids = append(ids, item.ContentID)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	authors, err := catalog.ListBookAuthors(ctx, h.browseRepo.Pool(), ids, maxCardAuthors)
+	authors, err := catalog.ListBookAuthors(ctx, h.browseRepo.Pool(), items, maxCardAuthors, filter)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing browse card authors", "component", "api", "error", err)
 		return nil

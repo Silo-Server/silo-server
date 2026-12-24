@@ -131,6 +131,32 @@ edition. An edition in no library is used only when all are.
   empty, so no artwork job downloads or repairs the cover a second time.
 - `status` is `matched`, which keeps works off the lists of unmatched titles.
 
+A viewer may see the book and not the edition it is described by. Everything that
+comes from that edition is then replaced by the next one in the same order that they
+may see: title, overview, genres, dates, cover, authors and series. An admin's
+edits of the book itself stay. `DetailService.ShowBooksTo` does this for a finished page of
+items, in one step for the page, and costs a viewer without limits nothing.
+`LocalizeItemModels` and the reads of detail pages and cards call it. **Code that turns
+items into cards without them must call it itself.** A query that reads only covers uses
+`shownPosterSQL`, and `ListBookAuthors` reads the authors of the shown edition.
+
+Lists still filter and sort by the book's own row. So a book can be found by a genre, or
+stand at a place in the alphabet, that its page does not explain to that viewer. The names
+in the Authors, Narrators and Series tabs, facets and person pages come from the row too.
+
+## The page of a book
+
+The page lists the editions that the viewer may see, each with its own details, files and
+progress. A book is finished when one of these editions is.
+
+`catalog.PlayEdition` chooses the edition that the play button opens: the one the
+profile used last, else the one the book is described by, else the first. Only
+editions with a file the viewer may play count. Every surface with a play button
+uses it, so that they all open the same edition.
+
+The rows beside a book hold books: the others of its series and of its authors, and similar
+ones, which share the most genres. The page of an edition has the same rows.
+
 ## Who may see a book
 
 A viewer sees a book when they may see one of its editions. That one edition must
@@ -194,8 +220,8 @@ A book holds its own people, genres and dates, so facets and counts read them fr
 its row and count books.
 
 A search returns the book, and finds it by the title of any edition as well as its
-own. PostgreSQL searches the titles of the editions beside the aliases. The
-Meilisearch index has a document for the book and none for its editions; it holds
+own. PostgreSQL searches the titles of the editions that the viewer may see beside the
+aliases. The Meilisearch index has a document for the book and none for its editions; it holds
 their titles among `title_variants` and the book's own people, who include every
 narrator. An edition that gets a book loses its document, and a change of an edition
 reindexes its book. As for other items, PostgreSQL search finds people in their own

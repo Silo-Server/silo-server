@@ -798,6 +798,9 @@ type MediaItem struct {
 	// PlayContentID is transient presentation metadata populated by resolvers
 	// whose displayed item differs from the leaf item that should play.
 	PlayContentID string
+	// TextFrom is the edition whose text and cover a book has here, set only
+	// when it is not the one its row is copied from (catalog's ShowBooksTo).
+	TextFrom string `json:"-"`
 	// MachineTranslatedFields is transient presentation metadata set by
 	// localization: the fields ("overview", "tagline") whose localized text
 	// came from AI translation rather than a provider or a person.

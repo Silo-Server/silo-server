@@ -68,7 +68,7 @@ func (s *DetailService) GetCatalogBatchCardsByIDs(ctx context.Context, contentID
 		localizedMedia[item.ContentID] = s.localizeItemModelWith(item, langCode, loc)
 	}
 
-	workSummaries, err := s.loadBatchCardWorkSummaries(ctx, visible, filter)
+	books, err := s.booksOfItems(ctx, visible, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -86,9 +86,7 @@ func (s *DetailService) GetCatalogBatchCardsByIDs(ctx context.Context, contentID
 	for _, item := range visible {
 		locItem := localizedMedia[item.ContentID]
 		d := buildDirectCardDetail(locItem, pendingByID[item.ContentID], art)
-		if ws, ok := workSummaries[item.ContentID]; ok {
-			applyWorkSummaryValue(d, ws)
-		}
+		d.WorkID = books[item.ContentID]
 		result[item.ContentID] = d
 	}
 	for _, season := range seasons {
@@ -200,23 +198,6 @@ func collectUniqueCardMedia(visible []*models.MediaItem, parentsByID map[string]
 		}
 	}
 	return all
-}
-
-func (s *DetailService) loadBatchCardWorkSummaries(ctx context.Context, visible []*models.MediaItem, filter AccessFilter) (map[string]*WorkSummary, error) {
-	batchSummary, ok := s.workSummary.(WorkSummaryBatchProvider)
-	if !ok {
-		return nil, nil
-	}
-	var workIDs []string
-	for _, item := range visible {
-		if typeHasLiteraryWork(item.Type) {
-			workIDs = append(workIDs, item.ContentID)
-		}
-	}
-	if len(workIDs) == 0 {
-		return nil, nil
-	}
-	return batchSummary.ListSummariesForContentIDs(ctx, workIDs, filter)
 }
 
 func (s *DetailService) presignBatchCardArtwork(
