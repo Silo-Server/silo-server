@@ -312459,7 +312459,7 @@
             }
           }
         ],
-        "description": "The calling node's configuration document: the server settings it runs with, its own acceleration and download overrides applied. A proxy's document also has a proxy section (trusted proxies and download bandwidth caps), which a transcode node's never has. Revision, also the strong ETag, is the SHA-256 of the rest of the document. If-None-Match naming it answers 304. 404: the node row is gone, or is neither a transcode node nor a proxy. 503 is transient.",
+        "description": "The calling node's configuration document: the server settings it runs with, its own acceleration and download overrides applied. A proxy's document also has a proxy section (trusted proxies, local networks and download bandwidth caps), which a transcode node's never has. Revision, also the strong ETag, is the SHA-256 of the rest of the document. If-None-Match naming it answers 304. 404: the node row is gone, or is neither a transcode node nor a proxy. 503 is transient.",
         "listener": "api",
         "method": "GET",
         "path": "/api/internal/nodes/self/config",
