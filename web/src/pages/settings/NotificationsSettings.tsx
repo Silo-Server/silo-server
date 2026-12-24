@@ -653,8 +653,11 @@ function WebPushSection() {
       setThisEndpoint(sub?.endpoint ?? null);
       toast.success(t("web.settings.notifications.push.enabled"));
     } catch (error) {
-      if (isCapturedProfileAuthorityActive(authority))
+      if (isCapturedProfileAuthorityActive(authority)) {
+        // The toast hides the browser's own reason; keep it for whoever debugs this.
+        console.error("[WebPush]", error);
         toast.error(readableErrorText(error, t("web.settings.notifications.push.enableFailed")));
+      }
     } finally {
       setBusy(false);
       if (isCapturedProfileAuthorityActive(authority))
@@ -673,8 +676,10 @@ function WebPushSection() {
       requireNotificationAuthority(authority);
       setThisEndpoint(null);
     } catch (error) {
-      if (isCapturedProfileAuthorityActive(authority))
+      if (isCapturedProfileAuthorityActive(authority)) {
+        console.error("[WebPush]", error);
         toast.error(readableErrorText(error, t("web.settings.notifications.push.disableFailed")));
+      }
     } finally {
       setBusy(false);
       if (isCapturedProfileAuthorityActive(authority))
