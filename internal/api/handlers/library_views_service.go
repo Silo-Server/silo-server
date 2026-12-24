@@ -119,9 +119,6 @@ type SectionView = resolvedSectionResponse
 // SectionItemView is one catalog item card in a section.
 type SectionItemView = sectionItemResponse
 
-// SectionUpcomingEventView is the next airing on a card.
-type SectionUpcomingEventView = upcomingEventResponse
-
 // ItemUserStateView is the viewer's flags on an item.
 type ItemUserStateView = itemUserStateResponse
 
@@ -466,15 +463,6 @@ func (h *LibraryCollectionHandler) libraryCollectionResponsesOf(ctx context.Cont
 		out = append(out, h.libraryCollectionResponseOf(ctx, collection))
 	}
 	return out
-}
-
-// CollectionItemPage bounds one page of a collection's items: at most
-// Limit items starting Offset positions into the collection's order. The
-// zero value asks for the whole collection in one answer, which is what v1
-// still serves.
-type CollectionItemPage struct {
-	Limit  int
-	Offset int
 }
 
 // collectionSpansLibrary reports whether the collection is a member of the

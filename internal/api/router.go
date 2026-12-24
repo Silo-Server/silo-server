@@ -964,7 +964,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if accessGroupStore != nil {
 			libraryHandler.AccessGroups = accessGroupStore
 		}
-		libraryHandler.EventBus = deps.EventBus
 		libraryHandler.EventsHub = deps.EventsHub
 		libraryHandler.RealtimeHub = deps.RealtimeHub
 		libraryHandler.ScanRegistry = deps.ScanRegistry

@@ -4435,15 +4435,6 @@ func urlValuesFromItemsQuery(query itemsQuery) url.Values {
 	return buildBrowseParams(query)
 }
 
-func progressMap(entries []upstreamProgress) map[string]*upstreamProgress {
-	result := make(map[string]*upstreamProgress, len(entries))
-	for i := range entries {
-		entry := entries[i]
-		result[entry.MediaItemID] = &entry
-	}
-	return result
-}
-
 func decodeContentID(codec *ResourceIDCodec, raw string) (string, error) {
 	if id, err := decodeItemID(codec, raw); err == nil {
 		return id, nil

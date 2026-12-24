@@ -4135,23 +4135,6 @@ func buildLibraryScope(libraryID *int, libraryIDs []int, configLibraryIDs []int,
 	return fromClause, conditions, args, argIdx, rowFilter
 }
 
-func fetchSortClause(sort, order string) string {
-	dir := "DESC"
-	if order == "asc" {
-		dir = "ASC"
-	}
-	switch sort {
-	case "rating":
-		return fmt.Sprintf("ORDER BY mi.rating_imdb %s NULLS LAST", dir)
-	case "year":
-		return fmt.Sprintf("ORDER BY mi.year %s", dir)
-	case "title":
-		return fmt.Sprintf("ORDER BY mi.sort_title %s", dir)
-	default:
-		return fmt.Sprintf("ORDER BY mi.created_at %s", dir)
-	}
-}
-
 // applyConfigTypeFilter adds a WHERE condition for the config's filter_type.
 func applyConfigTypeFilter(alias string, filterType string, conditions *[]string, args *[]any, argIdx *int) {
 	if filterType == "" {
@@ -4181,19 +4164,6 @@ func applyMediaTypesFilter(alias string, types []string, conditions *[]string, a
 	*conditions = append(*conditions, fmt.Sprintf("%s.type = ANY($%d)", alias, *argIdx))
 	*args = append(*args, types)
 	*argIdx++
-}
-
-func matchesContinueWatchingFilter(filterType string, itemType string) bool {
-	switch filterType {
-	case "movie", "series", "episode":
-		return ContinueTypeMatchesItem(ContinueTypeWatching, itemType)
-	case "audiobook":
-		return ContinueTypeMatchesItem(ContinueTypeListening, itemType)
-	case "ebook":
-		return ContinueTypeMatchesItem(ContinueTypeReading, itemType)
-	default:
-		return true
-	}
 }
 
 const (

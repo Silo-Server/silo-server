@@ -2873,21 +2873,6 @@ func scoredItemIDSet(ids []string) map[string]struct{} {
 	return set
 }
 
-func excludeScoredItems(items []ScoredItem, excluded map[string]struct{}) []ScoredItem {
-	if len(items) == 0 || len(excluded) == 0 {
-		return items
-	}
-
-	filtered := make([]ScoredItem, 0, len(items))
-	for _, item := range items {
-		if _, ok := excluded[item.MediaItemID]; ok {
-			continue
-		}
-		filtered = append(filtered, item)
-	}
-	return filtered
-}
-
 // ItemLibraryIDs returns the libraries each of itemIDs is in, keyed by
 // content ID. An item in no library has no entry.
 func (r *Repo) ItemLibraryIDs(ctx context.Context, itemIDs []string) (map[string][]int, error) {
