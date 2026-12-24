@@ -552,19 +552,18 @@ func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
 	reg := NewRegistry(nil)
 	_ = reg.Register(sub)
 	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
-		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true, ContributeAutoLocal: true}}, fixture.store, nil)
-	share := func(auto bool, status, reason string) {
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true}}, fixture.store, nil)
+	share := func(status, reason string) {
 		t.Helper()
-		outcomes, err := svc.ContributeFile(ctx, file, ContributeOptions{Segments: []MarkerKind{MarkerKindCredits}, Auto: auto})
+		outcomes, err := svc.ContributeFile(ctx, file, ContributeOptions{Segments: []MarkerKind{MarkerKindCredits}})
 		if err != nil {
 			t.Fatalf("ContributeFile: %v", err)
 		}
 		if len(outcomes) != 1 || outcomes[0].Status != status || outcomes[0].Reason != reason {
-			t.Errorf("auto %t: outcomes = %+v, want one %s %q", auto, outcomes, status, reason)
+			t.Errorf("outcomes = %+v, want one %s %q", outcomes, status, reason)
 		}
 	}
-	share(true, OutcomeStatusSkipped, contributionSplitPartReason)
-	share(false, OutcomeStatusSkipped, contributionSplitPartReason)
+	share(OutcomeStatusSkipped, contributionSplitPartReason)
 	setParts(nil)
-	share(false, SubmissionStatusPending, "")
+	share(SubmissionStatusPending, "")
 }

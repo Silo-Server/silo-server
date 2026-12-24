@@ -45,7 +45,7 @@ const (
 const (
 	contributionInFlightReason   = "another submission for this item is in flight"
 	contributionSupersededReason = "the file changed since this marker was read"
-	contributionSplitPartReason  = "the file is one part of a split movie or episode, so its marker times do not match the whole title"
+	contributionSplitPartReason  = "the file is one part of a split movie or episode, so markers on it do not apply to the whole title"
 )
 
 // ContributeOptions scopes a contribution run.
