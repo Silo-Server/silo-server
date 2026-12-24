@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
 const providerIDRepairDefaultBatchSize = 250
@@ -1155,6 +1156,10 @@ func canonicalizeMediaItemReferencesTx(ctx context.Context, tx pgx.Tx, sourceID,
 		return err
 	}
 	if err := catalog.MoveBookLinksTx(ctx, tx, sourceID, canonicalID); err != nil {
+		return err
+	}
+	// Most steps keep the canonical item's row where both items have one.
+	if err := reattribute.DropOlderPairs(ctx, tx, []string{sourceID}, []string{canonicalID}); err != nil {
 		return err
 	}
 	for _, step := range mediaItemMergeSteps {

@@ -255,3 +255,30 @@ func waitForMediaItemLockWait(t *testing.T, pool *pgxpool.Pool, done <-chan erro
 		}
 	}
 }
+
+// A merge keeps the track language a profile chose last, on whichever of the
+// two series that was.
+func TestCanonicalizeMediaItemReferencesKeepsNewestPreferencePostgres(t *testing.T) {
+	tx, source, canonical := beginMergeTestTx(t)
+	var userID int
+	if err := tx.QueryRow(t.Context(), `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "merge-test-"+uuid.NewString()).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `
+		INSERT INTO user_audio_preferences (user_id, profile_id, series_id, audio_language, updated_at)
+		VALUES ($1, 'source', $2, 'newest', now()), ($1, 'source', $3, 'older', now() - interval '1 day'),
+		       ($1, 'canonical', $3, 'newest', now()), ($1, 'canonical', $2, 'older', now() - interval '1 day')`,
+		userID, source, canonical); err != nil {
+		t.Fatal(err)
+	}
+	if err := canonicalizeMediaItemReferencesTx(t.Context(), tx, source, canonical); err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+	var kept []string
+	if err := tx.QueryRow(t.Context(), `SELECT array_agg(audio_language) FROM user_audio_preferences WHERE user_id = $1`, userID).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(kept, []string{"newest", "newest"}) {
+		t.Errorf("languages after the merge = %q, want the newest of each profile", kept)
+	}
+}

@@ -186,9 +186,9 @@ var intentTables = []struct {
 	{"custom_overlay_items", "content_id", []string{"overlay_id"}, ""},
 	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}, "dismissed_at"},
 	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}, ""},
-	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}, ""},
-	{"user_subtitle_preferences", colSeriesID, []string{colUserID, colProfileID}, ""},
-	{"user_series_playback_preferences", colSeriesID, []string{colUserID, colProfileID}, ""},
+	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
+	{"user_subtitle_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
+	{"user_series_playback_preferences", colSeriesID, []string{colUserID, colProfileID}, "updated_at"},
 	{"profile_series_notification_mutes", colSeriesID, []string{colUserID, colProfileID}, ""},
 }
 

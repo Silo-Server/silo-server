@@ -6,9 +6,17 @@ import (
 	"time"
 )
 
+// seriesChoices are the tables with what a profile last chose for a series, and
+// a column of each to tell two choices apart.
+var seriesChoices = map[string]string{
+	"user_audio_preferences":           "audio_language",
+	"user_subtitle_preferences":        "subtitle_language",
+	"user_series_playback_preferences": "resolution",
+}
+
 // A profile rated and dismissed both titles of a merge. What it did last is
 // what it meant, whichever title it did it to.
-func TestMergeKeepsNewestRatingAndDismissalDB(t *testing.T) {
+func TestMergeKeepsNewestChoicesDB(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := t.Context()
 	older := time.Now().Add(-time.Hour)
@@ -32,6 +40,12 @@ func TestMergeKeepsNewestRatingAndDismissalDB(t *testing.T) {
 				env.userID, env.profileID, row.id, row.at); err != nil {
 				t.Fatal(err)
 			}
+			for table, choice := range seriesChoices {
+				if _, err := env.pool.Exec(ctx, `INSERT INTO `+table+` (user_id, profile_id, series_id, `+choice+`, updated_at) VALUES ($1, $2, $3, $4, $5)`,
+					env.userID, env.profileID, row.id, fmt.Sprint(row.rating), row.at); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 		tx, err := env.pool.Begin(ctx)
 		if err != nil {
@@ -51,6 +65,15 @@ func TestMergeKeepsNewestRatingAndDismissalDB(t *testing.T) {
 		}
 		if rating != want || !dismissedAt.Equal(older.Truncate(time.Microsecond)) {
 			t.Errorf("newest on the %s: rating %d dismissed at %v, want %d at %v", name, rating, dismissedAt, want, older)
+		}
+		for table, choice := range seriesChoices {
+			var got string
+			if err := env.pool.QueryRow(ctx, `SELECT `+choice+` FROM `+table+` WHERE user_id = $1 AND series_id = $2`, env.userID, to).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != fmt.Sprint(want) {
+				t.Errorf("newest on the %s: %s = %s, want %d", name, table, got, want)
+			}
 		}
 	}
 }
