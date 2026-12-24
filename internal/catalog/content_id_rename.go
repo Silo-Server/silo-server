@@ -27,6 +27,10 @@ func RenameContentIDsTx(ctx context.Context, tx pgx.Tx, from, to []string) (int,
 	if err != nil {
 		return 0, fmt.Errorf("rename content_id %s -> %s: %w", from[0], to[0], err)
 	}
+	// It also keeps a leftover rating or dismissal over a newer one.
+	if err := reattribute.DropOlderPairs(ctx, tx, from, to); err != nil {
+		return 0, fmt.Errorf("rename content_id %s -> %s: %w", from[0], to[0], err)
+	}
 	if _, err := tx.Exec(ctx, `SELECT silo_rename_content_ids($1, $2)`, from, to); err != nil {
 		return 0, fmt.Errorf("rename content_id %s -> %s: %w", from[0], to[0], err)
 	}
