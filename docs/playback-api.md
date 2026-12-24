@@ -737,10 +737,18 @@ Servers advertising `fixed_media_file_v1` accept the optional start field
 requested file through quality, track, output, seek, and recovery replans.
 Transcoding and delivery changes remain available for that file. If it cannot
 play, the server returns an adaptation refusal instead of substituting another
-version with a potentially different timeline. Omitted or `true` retains the
-existing alternate-version behavior. The choice is persisted with the attempt
-and cannot be relaxed by a replan. A multipart resume can open another part of the
-same version ([multipart video](progress-api.md#multipart-video)).
+version with a potentially different timeline. Omitted or `true` allows
+version substitution. The choice is persisted with the attempt and cannot be
+relaxed by a replan. A multipart resume can open another part of the same
+version ([multipart video](progress-api.md#multipart-video)).
+
+On an Auto start that would convert the video, the server can select an
+authorized version of the same edition that plays directly. That version must
+be the same presentation part, have a known duration within five seconds, and
+have a resolution class, bitrate and audio channel count that can stand in for
+the conversion. It must fit the bandwidth budget, keep the selected audio track
+and subtitle, and offer every audio and subtitle language the requested version
+does. The response identifies the chosen version in `effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

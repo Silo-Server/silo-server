@@ -35,6 +35,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -45,6 +46,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/parttimeline"
 	"github.com/Silo-Server/silo-server/internal/playback/remote"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/streamlocation"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -2131,6 +2133,9 @@ type planningV3 struct {
 	attemptedKeys        []string
 	// Only a start with no explicit or saved track can refine this preference on a sibling.
 	preferredAudio *int
+	// serverAudio marks every such start. The search for a version to play
+	// directly refines the track itself, before it rules a version out.
+	serverAudio bool
 	// desired is the attempt's track intent; nil remaps from the effective
 	// file's selection instead. A start whose multipart resume moved to
 	// another part sets it from the original selection, so a copy of that
@@ -2221,7 +2226,7 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 		return pass
 	}
 	pass.learnedLimit = learnedLimit
-	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, desired: resumeTracks}
+	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, desired: resumeTracks, serverAudio: refineAudio}
 	if refineAudio && (settings.ViewerAudioTranscodeDisabled || sourceOutOfReachV3(r.Context(), effectiveFile)) {
 		pass.planning.preferredAudio = &preferredAudio
 	}
@@ -2264,7 +2269,8 @@ func (h *PlaybackHandler) alternateStartAudioV3(ctx context.Context, p planningV
 // first authorized version of alternateBase that plans replaces it, with the
 // warnings that choice adds. A refusal that stands is planned once more as
 // though the item had no lower version. An effectiveFile that is out of reach
-// counts as refused and is never planned.
+// counts as refused and is never planned. On Auto, a requested file whose video
+// would be converted gives way to a version that plays directly.
 func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playback.StartRequestV3, alternateBase, effectiveFile *models.MediaFile, audioIndex int) (alternateCandidateV3, []playback.DegradationWarningV3) {
 	ctx := r.Context()
 	input := h.plannerInputV3(ctx, p, req, effectiveFile, audioIndex)
@@ -2274,6 +2280,14 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		result, toneMapCapabilityErr = h.planPlaybackWithCapabilitiesV3(ctx, input)
 	}
 	planned := alternateCandidateV3{file: effectiveFile, request: req, audioIndex: audioIndex, result: result, toneMapErr: toneMapCapabilityErr}
+	if result.PlayMethod == playback.PlayTranscode && req.QualityPreference == playback.QualityAutoV3 &&
+		req.AllowsAlternateVersions() && effectiveFile.ID == p.plannerRequestedFile.ID {
+		alternates, err := h.findAlternateFiles(ctx, alternateBase, requestAccessFilter(r))
+		if err == nil {
+			planned = h.preferDirectVersionV3(ctx, p, alternates, planned)
+		}
+		return planned, nil
+	}
 	var warnings []playback.DegradationWarningV3
 	if req.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
 		accessFilter := requestAccessFilter(r)
@@ -2314,6 +2328,108 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		}
 	}
 	return planned, warnings
+}
+
+// preferDirectVersionV3 returns the first of alternates that can stand in for
+// planned, whose video the server would convert, or planned when none can. The
+// version must play directly, keep the selected tracks and the choice of
+// others, and be about as good as the conversion. planned already plays, so a
+// version whose metadata needs repair or whose file isn't there is passed over
+// rather than waited for.
+func (h *PlaybackHandler) preferDirectVersionV3(ctx context.Context, p planningV3, alternates []*models.MediaFile, planned alternateCandidateV3) alternateCandidateV3 {
+	source := planned.file
+	alternates = slices.DeleteFunc(alternates, func(file *models.MediaFile) bool {
+		descriptor := playback.SourceDescriptorFromFileV3(file, 0)
+		return source.PresentationPartIndex != file.PresentationPartIndex || source.PresentationPartTotal != file.PresentationPartTotal ||
+			min(source.Duration, file.Duration) <= 0 ||
+			max(source.Duration, file.Duration)-min(source.Duration, file.Duration) > catalog.EditionRuntimeToleranceSeconds ||
+			h.ProbeEnsurer != nil && scanner.NeedsCriticalProbeRepair(file) ||
+			!playback.MatchesConversionQualityV3(planned.result.Plan, descriptor) ||
+			playback.ResolveQualityPolicyV3(planned.request, descriptor).RequiresTranscode
+	})
+	channels := playback.StartAudioOutcomeFromResultV3(planned.result).Channels
+	for _, file := range reachableVersionsV3(ctx, alternates) {
+		candidate := alternateCandidateV3{file: file, request: planned.request, audioIndex: remapAudioIndexV3(source, file, planned.audioIndex)}
+		subtitleDropped, err := h.remapSubtitleSelectionV3(ctx, source, file, &candidate.request)
+		if err != nil || subtitleDropped {
+			continue
+		}
+		input := h.directPlayInputV3(ctx, p, candidate.request, file)
+		plan := func(audioIndex int) playback.PlannerResultV3 {
+			input.AudioTrackIndex = audioIndex
+			return playback.PlanPlaybackV3(input)
+		}
+		if p.serverAudio {
+			candidate.audioIndex = playback.PreferUnconvertedAudioTrackV3(file, candidate.audioIndex, func(index int) playback.StartAudioOutcomeV3 {
+				return playback.StartAudioOutcomeFromResultV3(plan(index))
+			})
+		}
+		candidate.result = plan(candidate.audioIndex)
+		if candidate.result.PlayMethod == playback.PlayDirect &&
+			playback.StartAudioOutcomeFromResultV3(candidate.result).Channels >= channels &&
+			keepsTracksV3(planned, candidate) {
+			return candidate
+		}
+	}
+	return planned
+}
+
+// directPlayInputV3 plans file for direct play only. With no transformation
+// and no lookup to ask, the planner can't reach a tone-map, encoder or node
+// check, or read the file. The request stays whole, so the plan lists the
+// file's usual qualities.
+func (h *PlaybackHandler) directPlayInputV3(ctx context.Context, p planningV3, req playback.StartRequestV3, file *models.MediaFile) playback.PlannerInputV3 {
+	input := playback.PlannerInputV3{
+		Request:              req,
+		RequestedFile:        p.plannerRequestedFile,
+		EffectiveFile:        file,
+		LowerVersion:         lowerVersionForFileV3(p.lowerVersion, file),
+		ServerBitrateCapKbps: serverBitrateCapV3(ctx),
+		Settings:             p.settings,
+		Registry:             playback.NewTransformationRegistryV3(nil),
+		Now:                  time.Now(),
+		AttemptedKeys:        p.attemptedKeys,
+		AdditionalSubtitles:  h.downloadedSubtitleInventoryV3(ctx, file),
+	}
+	if h.SubtitleTrackFacts != nil {
+		input.SubtitleTrackFacts = h.SubtitleTrackFacts.SubtitleTrackFacts(ctx, file)
+	}
+	return input
+}
+
+// keepsTracksV3 reports whether candidate plays the audio track planned
+// selected and offers every audio and subtitle language planned does, forced
+// subtitles counted apart. Tracks without a language prove nothing, and a
+// commentary or description track must carry the same title.
+func keepsTracksV3(planned, candidate alternateCandidateV3) bool {
+	from, to := planned.file.AudioTracks, candidate.file.AudioTracks
+	if planned.audioIndex < 0 || planned.audioIndex >= len(from) || candidate.audioIndex < 0 || candidate.audioIndex >= len(to) {
+		return false
+	}
+	want, got := from[planned.audioIndex], to[candidate.audioIndex]
+	if main := mediatrack.IsMainAudioTrack(want); !sameLanguageTagV3(want.Language, got.Language) || main != mediatrack.IsMainAudioTrack(got) ||
+		!main && !strings.EqualFold(displayedSubtitleTitleV3(want.Title, want.EmbeddedTitle), displayedSubtitleTitleV3(got.Title, got.EmbeddedTitle)) {
+		return false
+	}
+	for _, want := range from {
+		if !slices.ContainsFunc(to, func(got models.AudioTrack) bool { return sameLanguageTagV3(want.Language, got.Language) }) {
+			return false
+		}
+	}
+	for _, want := range planned.result.Plan.Subtitle.Inventory {
+		if !slices.ContainsFunc(candidate.result.Plan.Subtitle.Inventory, func(got playback.SubtitleInventoryItemV3) bool {
+			return want.Forced == got.Forced && sameLanguageTagV3(want.Language, got.Language)
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameLanguageTagV3 compares whole tags, so es-419 isn't es-ES. An unknown
+// language matches nothing.
+func sameLanguageTagV3(a, b string) bool {
+	return lang.PrimaryLanguage(a) != "" && lang.CompatibleTag(a) == lang.CompatibleTag(b)
 }
 
 // alternateFallbackV3 is how a start or a replan looks for another version of
@@ -2766,7 +2882,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	// Matching across files isn't reversible. Remember a refined track on
 	// this version without losing the selection on the requested file.
-	if planning.preferredAudio != nil && effectiveFile.ID != requestedFile.ID &&
+	if planning.serverAudio && effectiveFile.ID != requestedFile.ID &&
 		(intent.audio == nil || intent.audio.ResolveOn(effectiveFile) != audioIndex) {
 		intent.alternateAudio = playback.DesiredAudioFromFile(effectiveFile, audioIndex)
 	}

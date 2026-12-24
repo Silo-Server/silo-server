@@ -2574,6 +2574,32 @@ the refusal and retryability of the file that triggered the alternate search.
 On a replan this can be the mounted version. If the planner tries that file
 again without a lower version, the final attempt determines the refusal.
 
+An Auto start that would convert the requested file's video plays an
+authorized sibling directly instead when one can stand in for the conversion.
+A start that only converts audio keeps the requested file and its picture. The
+sibling must:
+
+- have the same presentation part and total, and a known duration within five
+  seconds;
+- reach the resolution class the conversion delivers, with at least half the
+  conversion's video bitrate counted in the same codec. The conversion counts
+  for no more than its class's highest menu rung. An unknown bitrate doesn't
+  qualify;
+- fit the estimate and any bandwidth or server cap without a reduction;
+- deliver at least as many audio channels as the conversion;
+- keep the selected subtitle without burn-in, and the selected audio track's
+  whole language tag (`es-419` isn't `es-ES`) and role. A commentary or audio
+  description track must have the same title;
+- offer every audio and subtitle language the requested file offers, with
+  forced subtitles counted apart. An unlabeled track matches nothing.
+
+When the server chose the audio track, the sibling's other main tracks in that
+language are tried too. Siblings are tried in the fallback order above. The
+requested file already plays, so this search plans direct play only. It checks
+no encoder, tone-mapping or node capability and reads no media file. A sibling
+whose metadata needs repair is left out, and only siblings whose metadata
+qualifies are looked for on disk, for at most two seconds together.
+
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
 choosing a new alias source. Grouping adds no media probes. When an automatic

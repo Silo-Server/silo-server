@@ -90,6 +90,22 @@ func ladderClassForSize(width, height int) int {
 	return bitrateLadder[0].Height
 }
 
+// MatchesConversionQualityV3 reports whether source, played as it is, can stand
+// in for conversion: it is in at least the resolution class the conversion
+// delivers and has at least half its bitrate, counted in the same codec. The
+// conversion counts for no more than its class's highest menu rung, since an
+// encode without a bandwidth limit repeats the bitrate of the original. A
+// source of unknown size or bitrate doesn't match.
+func MatchesConversionQualityV3(conversion *PlanV3, source SourceDescriptorV3) bool {
+	recipe := conversion.EffectiveRecipe
+	class := ladderClassForSize(optionalValueV3(recipe.Width), optionalValueV3(recipe.Height))
+	if class == 0 || ladderClassForSize(source.Width, source.Height) < class {
+		return false
+	}
+	kbps := int(float64(autoClassCeilingKbpsV3(class)) * codecEfficiency(recipe.VideoCodec))
+	return 2*sourceEquivalentKbps(source, recipe.VideoCodec) >= minPositiveV3(optionalValueV3(recipe.BitrateKbps), kbps)
+}
+
 // FitLadderBox scales a source into a class's 16:9 box, keeping its aspect
 // ratio and never enlarging it. A 3840x1600 scope film fits the 1080p class
 // as 1920x800 rather than 2592x1080. Dimensions are even, as H.264 and HEVC
