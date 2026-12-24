@@ -271,6 +271,13 @@ func (s *shelf) wantGroups(groups ...[]string) {
 	}
 }
 
+func (s *shelf) wantTogether(a, b string) {
+	s.t.Helper()
+	if x, y := s.workOf(a), s.workOf(b); x == "" || x != y {
+		s.t.Fatalf("editions %s and %s have works %q and %q, want one", a, b, x, y)
+	}
+}
+
 func TestEnsureWorkJoinsEditionsOfOneBookDB(t *testing.T) {
 	s := newShelf(t)
 	// Audio files often carry the ISBN of the print edition, so both recordings
@@ -374,10 +381,16 @@ func TestEnsureWorkLinksTitleFolderPairDB(t *testing.T) {
 	// The same shape in the author's folder says nothing about the titles.
 	loose := s.add(book{title: "Harbor", author: "Ben Ford", path: "Ben Ford " + s.tag + "/harbor.m4b"})
 	looseEbook := s.add(book{kind: kindEbook, title: "Lanterns", author: "Ben Ford", path: "Ben Ford " + s.tag + "/lanterns.epub"})
-	for _, id := range []string{audio, ebook, loose, looseEbook} {
+	// Either book leads to the other when one is a folder down.
+	nested := s.add(book{title: "Tides (Unabridged)", author: "Ada Marsh", path: "Marsh/Tides/audio/book.m4b"})
+	above := s.add(book{kind: kindEbook, title: "Tides", author: "Ada Marsh", path: "Marsh/Tides/book.epub"})
+	for _, id := range []string{audio, ebook, loose, looseEbook, nested, above, nested} {
 		s.ensure(id)
+		if id == nested {
+			s.wantTogether(nested, above)
+		}
 	}
-	s.wantGroups([]string{audio, ebook}, []string{loose}, []string{looseEbook})
+	s.wantGroups([]string{audio, ebook}, []string{loose}, []string{looseEbook}, []string{nested, above})
 }
 
 func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
@@ -402,11 +415,15 @@ func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
 		t.Fatalf("favorites after the promotion = %q", got)
 	}
 
-	// A refresh that answers with another work leaves the ID alone.
+	// A refresh that answers with another work leaves the ID alone, also when
+	// another book has that ID.
+	other := s.add(book{title: "Harbor", author: "Ada Marsh", openLibrary: 2})
+	s.ensure(other)
 	s.claim(audio, 2, "7")
 	if got := s.ensure(audio); got != s.openLibraryID(1) {
 		t.Fatalf("work after a refresh = %s, want it to keep %s", got, s.openLibraryID(1))
 	}
+	s.wantGroups([]string{audio, ebook}, []string{other})
 	// A corrected ID in the file moves it.
 	s.claim(audio, 3, claimSourceFile)
 	if got := s.ensure(audio); got != s.openLibraryID(3) {
@@ -419,7 +436,7 @@ func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
 	s.ensure(narration)
 	s.claim(audio, 4, claimSourceFile)
 	s.ensure(audio)
-	s.wantGroups([]string{audio, ebook, narration})
+	s.wantGroups([]string{audio, ebook, narration}, []string{other})
 	if got := s.favorites(); s.workOf(audio) != s.openLibraryID(4) || !slices.Equal(got, []string{s.openLibraryID(4)}) {
 		t.Fatalf("merged work = %s with favorites %q, want both on %s", s.workOf(audio), got, s.openLibraryID(4))
 	}

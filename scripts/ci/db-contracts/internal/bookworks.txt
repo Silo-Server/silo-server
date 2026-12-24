@@ -3,7 +3,7 @@
 ./internal/bookworks TestEnsureWorkConvergesAcrossServersDB
 ./internal/bookworks TestEnsureWorkFollowsIdentifyDB
 # Deleting or editing an edition fails while its book is being refreshed.
-./internal/bookworks TestEnsureWorkGivesWayToEditionWritersDB
+./internal/bookworks TestEnsureWorkGivesWayToOtherWritersDB
 ./internal/bookworks TestEnsureWorkJoinsEditionsOfOneBookDB
 ./internal/bookworks TestEnsureWorkKeepsAdminEditsDB
 ./internal/bookworks TestEnsureWorkKeepsDifferentBooksApartDB
@@ -13,7 +13,11 @@
 ./internal/bookworks TestEnsureWorkNeverMovesManualLinksDB
 ./internal/bookworks TestEnsureWorkPromotesAndMergesDB
 ./internal/bookworks TestEnsureWorkReevaluatesLinksDB
-# Merging two items loses a book's favorites or its editions.
+# A book splits and joins again on every scan, and its ID changes each time.
+./internal/bookworks TestEnsureWorkSettlesDB
+# Merging two items loses a book's favorites.
 ./internal/bookworks TestItemMergeKeepsTheBookDB
 # A book stays in a library, or keeps a cover, that its editions left.
+./internal/bookworks TestNewWorkSeesRacingLibrariesDB
+./internal/bookworks TestRacingMergesKeepBookStateDB
 ./internal/bookworks TestWorkFollowsItsEditionsDB

@@ -1,0 +1,2 @@
+# Merging two titles brings back a rating the profile has since changed.
+./internal/catalog/reattribute TestMergeKeepsNewestRatingAndDismissalDB
