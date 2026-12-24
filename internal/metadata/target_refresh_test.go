@@ -2,10 +2,12 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -141,5 +143,55 @@ func TestRefreshScheduledTargetEpisodePersistsOnlySelectedEpisode(t *testing.T) 
 	}
 	if unchanged.Title != "Old Episode 4" || unchanged.Overview != "" {
 		t.Fatalf("S05E04 changed during episode refresh: (%q, %q)", unchanged.Title, unchanged.Overview)
+	}
+}
+
+// A refresh of one episode adds the season's episodes with no row yet, such as
+// the next one to air. Reset to Provider changes only its target, and a target
+// no provider lists is still not found.
+func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
+	target := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 3, Title: "Provider Episode 3"}
+	upcoming := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 5, Title: "Next week", AirDate: "2099-01-05"}
+	season := []SeasonResult{{SeasonNumber: 5, Title: "Provider Season 5"}}
+	for _, tt := range []struct {
+		name     string
+		seasons  []SeasonResult
+		episodes []EpisodeResult
+		reset    bool
+		wantErr  error
+		wantNew  bool
+	}{
+		{name: "refresh", seasons: season, episodes: []EpisodeResult{target, upcoming}, wantNew: true},
+		{name: "reset", seasons: season, episodes: []EpisodeResult{target, upcoming}, reset: true},
+		{name: "target not listed", episodes: []EpisodeResult{upcoming}, wantErr: ErrMetadataNotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			provider := &targetRefreshProvider{seasons: tt.seasons, episodesBySeason: map[int][]EpisodeResult{5: tt.episodes}}
+			h, seriesID, _, episodeID := seedTargetRefreshHarness(provider)
+			refresh := func(ctx context.Context) error {
+				return h.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetEpisode, episodeID, 0, "")
+			}
+			if tt.reset {
+				refresh = func(ctx context.Context) error {
+					return h.service.ResetTargetForLibrary(ctx, RefreshTargetEpisode, episodeID, 0)
+				}
+			}
+			if err := refresh(t.Context()); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("refresh error = %v, want %v", err, tt.wantErr)
+			}
+			added, err := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 5)
+			if !tt.wantNew {
+				if !errors.Is(err, catalog.ErrEpisodeNotFound) {
+					t.Fatalf("S05E05 = %+v, %v; want it not stored", added, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("S05E05 was not stored: %v", err)
+			}
+			if added.Title != "Next week" || added.AirDate == nil {
+				t.Fatalf("S05E05 = (%q, %v), want the provider's title and air date", added.Title, added.AirDate)
+			}
+		})
 	}
 }

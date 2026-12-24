@@ -647,7 +647,8 @@ func (s *MetadataService) fillTargetChildText(
 		}
 	}
 	if len(episodeSeasons) > 0 {
-		found, _, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, episodeNumber, childCtx, true, reset != nil)
+		// The whole season: an episode refresh can add siblings with gaps too.
+		found, _, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, 0, nil, childCtx, true, reset != nil)
 		switch {
 		case err == nil:
 			fetched.episodes = make(map[episodeResultKey]EpisodeResult)

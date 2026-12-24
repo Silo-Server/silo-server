@@ -5733,8 +5733,15 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// answered, and in the series' own language when the refresh fetches it.
 	seriesLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
 	resetLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
-	if reset != nil {
-		// Its lookups come first, so one that fails leaves the row as it was.
+	// A reset changes only its target. Without a known numbering provider the
+	// season's other numbers may be another provider's.
+	var siblings *newSiblings
+	if episodeNumber > 0 && reset == nil && scoped.preferred != "" {
+		siblings = newSiblingsFor(seriesID, scoped.preferred)
+	}
+	if reset != nil || siblings != nil {
+		// A reset's lookups come first, so one that fails leaves the row as it
+		// was. A sibling is added in the series' own language, then translated.
 		slices.SortStableFunc(languages, func(a, b string) int {
 			switch isA, isB := strings.EqualFold(a, seriesLanguage), strings.EqualFold(b, seriesLanguage); {
 			case isA == isB:
@@ -5755,7 +5762,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if answer.seasons, seasonSearched, answer.seasonsComplete, err = s.fetchTargetSeasonResults(ctx, answer.providerIDs, folderID, language, seasonNumber, childCtx, skipLocal, strict); err != nil {
 			return nil, err
 		}
-		if answer.episodes, answer.structures, episodeSearched, err = s.fetchTargetEpisodeResults(ctx, answer.providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, strict); err != nil {
+		if answer.episodes, answer.structures, episodeSearched, err = s.fetchTargetEpisodeResults(ctx, answer.providerIDs, folderID, language, seasonNumber, episodeNumber, siblings, childCtx, skipLocal, strict); err != nil {
 			return nil, err
 		}
 		answer.searched = seasonSearched | episodeSearched
@@ -5783,6 +5790,11 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		ownText := reset != nil && ownsBaseText(reset.language, language)
 		resets := reset != nil && !resetApplied && (canonical || ownText || !resetLanguageListed)
 
+		if siblings != nil {
+			// A row another language adds has no text of its own, and only a
+			// refresh of the season or series would fill it.
+			siblings.open = canonical || s.lendsBaseText(ctx, seriesID, canonicalLanguage, language)
+		}
 		answer := ownAnswer
 		if answer == nil || !ownText {
 			if answer, err = fetchTarget(language, resets); err != nil {
@@ -5790,7 +5802,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			}
 		}
 		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
-		if len(seasons) == 0 && len(episodes) == 0 {
+		if len(seasons) == 0 && !listsEpisode(episodes, episodeNumber) {
 			continue
 		}
 		if canonical {
@@ -6013,8 +6025,8 @@ func (s *MetadataService) fetchTargetSeasonResults(ctx context.Context, provider
 // fetchTargetEpisodeResults also reports localArtworkEpisode when the local
 // provider answered, as processInternal records it, and each provider's
 // episodes of the season, for listing a default-order series
-// (listScoped).
-func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, *providerStructures, localArtworkLevel, error) {
+// (listScoped). An episode target comes with the siblings to add.
+func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, siblings *newSiblings, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, *providerStructures, localArtworkLevel, error) {
 	episodeChain, err := s.resolveChainCached(ctx, folderID, "episode")
 	if err != nil {
 		return nil, nil, 0, fmt.Errorf("resolve episode provider chain: %w", err)
@@ -6072,11 +6084,11 @@ func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, provide
 				continue
 			}
 			structure.episodes = append(structure.episodes, episode)
-			if episodeNumber > 0 && episode.EpisodeNumber != episodeNumber {
-				continue
-			}
 			accumulateEpisodeResults(episodeResults, []EpisodeResult{episode}, language)
 		}
+	}
+	if episodeNumber > 0 {
+		s.retainTarget(ctx, episodeResults, structures, episodeNumber, siblings)
 	}
 	return flattenEpisodeResults(episodeResults), structures, searched, nil
 }

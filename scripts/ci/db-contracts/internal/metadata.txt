@@ -13,3 +13,6 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# Refreshing one episode leaves a show's next episodes off the calendar, or moves
+# a provider ID away from an episode that already has it.
+./internal/metadata TestEpisodeRefreshAddsNewSiblingsDB
