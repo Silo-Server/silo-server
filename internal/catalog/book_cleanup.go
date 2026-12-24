@@ -21,22 +21,21 @@ type BookCleanupScope struct {
 	ProtectedRoots   []string
 	WalkFailureRoots []string
 	SeenPaths        map[string]bool
-	// OtherFormat is the item type (audiobook or ebook) of the books library's
-	// other format, whose files this scan did not look for. Its items and
-	// files are never cleaned up here. Empty for none.
-	OtherFormat string
+	// Format is the item type the scan looked for, audiobook or ebook. Items
+	// and files of the other are never cleaned up here.
+	Format string
 }
 
 // otherFormatSQL excludes rows whose item, named by contentIDExpr, has the
 // other format.
 func (scope *BookCleanupScope) otherFormatSQL(contentIDExpr string, firstArg int) (string, []any) {
-	if scope == nil || scope.OtherFormat == "" {
+	if scope == nil || scope.Format == "" {
 		return "", nil
 	}
 	return fmt.Sprintf(` AND NOT EXISTS (
 			SELECT 1 FROM media_items other_format
-			WHERE other_format.content_id = %s AND other_format.type = $%d
-		  )`, contentIDExpr, firstArg), []any{scope.OtherFormat}
+			WHERE other_format.content_id = %s AND other_format.type IN ('audiobook', 'ebook') AND other_format.type <> $%d
+		  )`, contentIDExpr, firstArg), []any{scope.Format}
 }
 
 // ReconcileBookCleanupTx stages the walk's observations and reconciles book

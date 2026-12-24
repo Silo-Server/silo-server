@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,28 @@ const LibraryMembershipsWithHidden = `(
 	UNION ALL
 	SELECT content_id, media_folder_id FROM book_format_hidden_items
 )`
+
+// HidesFormatSQL is the rule for what a books library hides: it is true for a
+// media_folders row, aliased library, that does not show books of the type the
+// expression itemType names.
+func HidesFormatSQL(library, itemType string) string {
+	return fmt.Sprintf(`(%[1]s.type = 'books' AND cardinality(%[1]s.book_formats) = 1
+		AND %[2]s = CASE %[1]s.book_formats[1] WHEN 'audiobook' THEN 'ebook' ELSE 'audiobook' END)`, library, itemType)
+}
+
+// LockShownFormatTx reports whether the library still shows books of the
+// format, and keeps it so until the transaction ends: a change of formats
+// locks the row FOR UPDATE, which this waits for and then blocks. A scan calls
+// it before it removes anything, since the formats it started with may be old.
+func LockShownFormatTx(ctx context.Context, tx pgx.Tx, folderID int, format string) (bool, error) {
+	var shown bool
+	err := tx.QueryRow(ctx, `SELECT NOT `+HidesFormatSQL("f", "$2::text")+` FROM media_folders f WHERE f.id = $1 FOR KEY SHARE`,
+		folderID, format).Scan(&shown)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("reading book formats of folder %d: %w", folderID, err)
+	}
+	return shown, nil
+}
 
 // ApplyBookFormatsTx moves the folder's memberships to match its stored type
 // and formats. The caller holds the folder row FOR UPDATE.

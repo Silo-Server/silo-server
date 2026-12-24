@@ -27,6 +27,10 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 	}
 	err = catalog.RetryOnDeadlock(ctx, func() error {
 		return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+			// The format can have been switched off since the scan walked.
+			if shown, err := catalog.LockShownFormatTx(ctx, tx, folder.ID, scope.Format); err != nil || !shown {
+				return err
+			}
 			var err error
 			removedMemberships, deletedItems, orphanedImageDirs, err = s.libraryRepo.ReconcileBookCleanupTx(ctx, tx, folder.ID, scope)
 			if err != nil {
@@ -65,7 +69,7 @@ func (s *Scanner) deleteOrphanedBookArtwork(ctx context.Context, imageDirs []str
 }
 
 func (s *Scanner) sweepVanishedBookFile(ctx context.Context, folder *models.MediaFolder, path string, protectedRoots []string) error {
-	_, _, _, err := s.sweepMissingBooks(ctx, folder, &catalog.BookCleanupScope{ExactPath: path, ProtectedRoots: protectedRoots})
+	_, _, _, err := s.sweepMissingBooks(ctx, folder, &catalog.BookCleanupScope{ExactPath: path, ProtectedRoots: protectedRoots, Format: bookFormatOf(path)})
 	return err
 }
 

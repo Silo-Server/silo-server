@@ -479,6 +479,44 @@ func TestBooksScanKeepsPDFMovedBesideAudioDB(t *testing.T) {
 	}
 }
 
+// A format is switched off after a scan has walked and before it cleans up.
+// The files the walk did not find belong to the hidden format now, so they are
+// neither marked missing nor deleted.
+func TestBooksFormatSwitchedOffDuringScanDB(t *testing.T) {
+	for off, on := range map[string]string{"ebook": "audiobook", "audiobook": "ebook"} {
+		t.Run(off, func(t *testing.T) {
+			ctx := t.Context()
+			l := newBooksLibrary(t)
+			l.noGrace()
+			paths := map[string]string{"audiobook": l.write(t, l.root(), "Title/part.m4b"), "ebook": l.write(t, l.root(), "Title/Title.epub")}
+			l.write(t, l.root(), "Other/part.m4b")
+			l.write(t, l.root(), "Other/Other.epub")
+			l.scan(t)
+			gone := l.requireListed(t, paths[off], off)
+			if err := os.Remove(paths[off]); err != nil {
+				t.Fatal(err)
+			}
+			started := l.folder
+			audiobooks, err := l.scanner.walkAudiobooks(ctx, started, started.Paths, true, true, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ebooks, err := l.scanner.walkEbooks(ctx, started, started.Paths, true, audiobooks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			l.setFormats(t, on)
+			before := l.snapshot(t, gone.contentID)
+			if _, err := l.scanner.finishBooks(ctx, started, audiobooks, ebooks, true); err != nil {
+				t.Fatal(err)
+			}
+			if after := l.snapshot(t, gone.contentID); after != before {
+				t.Fatalf("the hidden book changed from %q to %q", before, after)
+			}
+		})
+	}
+}
+
 // Switching a format off hides its books everywhere a viewer can look and
 // changes nothing else. Scans in between leave them alone. Switching it on
 // again brings them back with their added date and progress, without reading a

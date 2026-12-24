@@ -878,7 +878,7 @@ func (s *Scanner) finishAudiobookScan(ctx context.Context, folder *models.MediaF
 	scope := catalog.BookCleanupScope{
 		Full: fullScan, Roots: reconcileRoots, ExactPath: vanishedPath,
 		SeenPaths: seenPaths, ProtectedRoots: protectedPaths,
-		OtherFormat: otherBookFormat(folder, librarykind.FormatAudiobook),
+		Format: librarykind.FormatAudiobook,
 	}
 	var cleanup audiobookScanCleanup
 	if len(candidates) > 0 {
@@ -1821,6 +1821,11 @@ func noteStaleAudiobookInventory(ctx context.Context, folderID int, folderPath s
 }
 
 func lockAudiobookInventoryTx(ctx context.Context, tx pgx.Tx, folderID int, physical, folderPath string, files []parsedAudiobookFile, inventoryAt time.Time) error {
+	if shown, err := catalog.LockShownFormatTx(ctx, tx, folderID, librarykind.FormatAudiobook); err != nil {
+		return err
+	} else if !shown {
+		return errAudiobookInventoryStale // audiobooks were switched off since the walk
+	}
 	if err := lockAudiobookRoot(ctx, tx, folderID, physical); err != nil {
 		return err
 	}

@@ -181,32 +181,24 @@ func (s *Scanner) scanAudiobookFile(ctx context.Context, folder *models.MediaFol
 	return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
 }
 
-// otherBookFormat returns the format the given pipeline of a books library
-// must leave alone, or "" for a library of another type. The rows of that
-// format belong to the other pipeline, or to nobody while its format is
-// switched off.
-func otherBookFormat(folder *models.MediaFolder, format string) string {
+// bookFormatOf returns the format whose pipeline scans the file, or "".
+func bookFormatOf(path string) string {
 	switch {
-	case !librarykind.IsBooks(folder.Type):
-		return ""
-	case format == librarykind.FormatAudiobook:
+	case SupportsAudioFile(path):
+		return librarykind.FormatAudiobook
+	case SupportsEbookFile(path):
 		return librarykind.FormatEbook
 	default:
-		return librarykind.FormatAudiobook
+		return ""
 	}
 }
 
-// isOtherBookFormatFile reports whether path is a file of the format the given
-// pipeline must leave alone.
+// isOtherBookFormatFile reports whether path is a file the pipeline of the
+// given format must leave alone in a books library: it belongs to the other
+// pipeline, or to nobody while its format is switched off.
 func isOtherBookFormatFile(folder *models.MediaFolder, format, path string) bool {
-	switch otherBookFormat(folder, format) {
-	case librarykind.FormatEbook:
-		return SupportsEbookFile(path)
-	case librarykind.FormatAudiobook:
-		return SupportsAudioFile(path)
-	default:
-		return false
-	}
+	other := bookFormatOf(path)
+	return librarykind.IsBooks(folder.Type) && other != "" && other != format
 }
 
 // IsBookInfoFile reports whether path names a file that describes a book

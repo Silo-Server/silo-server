@@ -6,6 +6,8 @@
 # Switching a book format off hides its books and loses nothing; switching it on
 # brings them back with their dates and progress.
 ./internal/scanner TestBooksFormatOffAndOnDB
+# A scan running while a format is switched off does not clean up its books.
+./internal/scanner TestBooksFormatSwitchedOffDuringScanDB
 # An audiobook does not take over the item of an ebook in its folder.
 ./internal/scanner TestBooksInOneFolderKeepTheirOwnItemsDB
 # One library holding both formats never loses one because of the other.
@@ -14,11 +16,11 @@
 ./internal/scanner TestBooksScanEmptiedLibraryNeedsConfirmationDB
 # Deleting the last book of one format removes it without a confirmation.
 ./internal/scanner TestBooksScanEmptyFormatBesideOtherDB
-# Books on a dropped mount stay listed while the other root still answers.
-./internal/scanner TestBooksScanOfflineRootDB
 # An ebook added while a scan of both formats walks is not taken for deleted.
 ./internal/scanner TestBooksScanKeepsEbookAddedBetweenWalksDB
 # A PDF moved beside an audiobook stays the ebook someone is reading.
 ./internal/scanner TestBooksScanKeepsPDFMovedBesideAudioDB
+# Books on a dropped mount stay listed while the other root still answers.
+./internal/scanner TestBooksScanOfflineRootDB
 # A changed file is scanned by its own format, and only by it.
 ./internal/scanner TestBooksScopedScansRouteByExtensionDB

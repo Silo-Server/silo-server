@@ -604,7 +604,7 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 	if librarykind.IsBooks(folder.Type) {
 		trashed, removedMemberships, deletedItems, err = s.sweepMissingBooks(ctx, folder, &catalog.BookCleanupScope{
 			Full: fullScan, Roots: roots, SeenPaths: seenPaths, ProtectedRoots: protectedRoots,
-			OtherFormat: otherBookFormat(folder, librarykind.FormatEbook),
+			Format: librarykind.FormatEbook,
 		})
 	} else {
 		trashed, removedMemberships, deletedItems, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
