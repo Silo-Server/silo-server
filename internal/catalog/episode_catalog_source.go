@@ -5,6 +5,15 @@ import (
 	"strings"
 )
 
+// episodeSortTitleSQL is an episode's sort title, read from episodes e: its own
+// sort title, else its title, else "Episode N".
+const episodeSortTitleSQL = `COALESCE(NULLIF(BTRIM(e.sort_title), ''), NULLIF(BTRIM(e.title), ''), 'Episode ' || e.episode_number::text)`
+
+// episodeSortKeySQL is the key title sorting orders episodes by. The stored
+// episode_catalog_entries.sort_key and an index on episodes use the same
+// expression, so a change here needs a migration.
+const episodeSortKeySQL = `LOWER(` + episodeSortTitleSQL + `)`
+
 // episodeCatalogSelectBody is the hand-written subquery that hydrates episode
 // rows for the "episode" media scope, aliased "mi" so the shared catalog
 // projection can read it. The `si.type = 'series'` predicate is load-bearing,
@@ -28,8 +37,8 @@ const episodeCatalogSelectBody = `(
 		e.episode_number,
 		'episode'::text AS type,
 		COALESCE(NULLIF(BTRIM(e.title), ''), 'Episode ' || e.episode_number::text) AS title,
-		COALESCE(NULLIF(BTRIM(e.sort_title), ''), NULLIF(BTRIM(e.title), ''), 'Episode ' || e.episode_number::text) AS sort_title,
-		LOWER(COALESCE(NULLIF(BTRIM(e.sort_title), ''), NULLIF(BTRIM(e.title), ''), 'Episode ' || e.episode_number::text)) AS sort_key,
+		` + episodeSortTitleSQL + ` AS sort_title,
+		` + episodeSortKeySQL + ` AS sort_key,
 		COALESCE(NULLIF(BTRIM(e.default_metadata_language), ''), COALESCE(si.default_metadata_language, '')) AS default_metadata_language,
 		''::text AS original_title,
 		COALESCE(si.year, EXTRACT(YEAR FROM e.air_date)::integer, 0) AS year,

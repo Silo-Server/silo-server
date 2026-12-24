@@ -192,18 +192,11 @@ func TestRequestScopeResolvesOncePerRequest(t *testing.T) {
 }
 
 type stubFolderSource struct {
-	enabled       []*models.MediaFolder
-	byIDs         []*models.MediaFolder
-	listByIDsArgs []int
+	enabled []*models.MediaFolder
 }
 
-func (s *stubFolderSource) GetEnabled(context.Context) ([]*models.MediaFolder, error) {
+func (s *stubFolderSource) ListEnabledWithoutPaths(context.Context, []int) ([]*models.MediaFolder, error) {
 	return s.enabled, nil
-}
-
-func (s *stubFolderSource) ListByIDs(_ context.Context, ids []int) ([]*models.MediaFolder, error) {
-	s.listByIDsArgs = ids
-	return s.byIDs, nil
 }
 
 func TestListUserLibrariesFiltersDisabled(t *testing.T) {

@@ -637,3 +637,17 @@ function ensureRule(
   }
   return rule;
 }
+
+/**
+ * Whether the catalog has nothing to list yet, so it opens on the search page.
+ * A query with a library or filters (a studio, a genre) lists its matches
+ * without search text.
+ */
+export function isCatalogSearchLanding(state: ReturnType<typeof parseCatalogSearchParams>) {
+  return (
+    state.source === "query" &&
+    !state.q &&
+    !state.library_id &&
+    state.query_definition.groups.length === 0
+  );
+}

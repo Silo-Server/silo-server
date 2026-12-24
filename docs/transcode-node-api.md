@@ -194,6 +194,16 @@ the playlist form. There is no echo. A node that predates the field ignores it
 and may still send `EXT-X-DEFINE` to a client without the feature, so update
 nodes together with the API server.
 
+## Playlist size limit
+
+`GET /transcode/{id}/master.m3u8` answers `400` when its query is longer than
+16 KiB, or when the playlist would be larger than 128 MiB with the query on
+every URI. The API server and the media proxy pass the `400` on, and don't
+treat it as a node failure. When they rewrite or re-encode a node's playlist
+they also refuse one past 128 MiB, so a node that predates the limit can't make
+them hold more. A node's playlist that needs no change is streamed through
+without a limit.
+
 ## Copied audio codec
 
 `copy_audio_codec` on `POST /transcode/start` names the source codec of the

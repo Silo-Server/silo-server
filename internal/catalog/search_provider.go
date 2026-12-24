@@ -150,10 +150,6 @@ type SemanticCoverageGate interface {
 	CoverageReady(itemTypes []string) (ready bool, reason string)
 }
 
-type CatalogSearchCandidateRetriever interface {
-	CandidateIDs(ctx context.Context, vector []float32, itemTypes []string, limit int) ([]string, error)
-}
-
 type PostgresSearchProvider struct {
 	itemRepo *ItemRepository
 }
