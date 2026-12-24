@@ -73,7 +73,7 @@ A refusal of either operation has one entry in `errors`, whose `code` is the rea
 | `409` | `preview_outdated` | Only for the start: the revision is not the current one |
 
 Each consequence has a `type` and a `count`, and no text. `library` is `source` or
-`target`, `format` is a book format, and `reason` says why books appear or go.
+`target`, `format` is a book format, and `reason` says why books appear, go or stay hidden.
 Clients word the types they know and show the count of any other.
 
 | Type | Meaning |
@@ -85,7 +85,7 @@ Clients word the types they know and show the count of any other.
 | `books_in_both` | Books that both libraries have. Each is there once afterwards, with the earlier added date |
 | `books_become_visible` | Hidden books that people will see. `reason` is `format_switched_on` when one library hides a format that the other shows, and `library_disabled` when the source is switched off and the target is not |
 | `books_become_hidden` | Books that nobody will see, because the target is switched off |
-| `books_stay_hidden` | Books of a format that both libraries hide |
+| `books_stay_hidden` | Books of a hidden format, `format`, that nobody will see. `reason` is `library_disabled` when the combined library shows the format but the target is switched off. Without a `reason`, both libraries hide the format |
 | `home_rows_updated`, `home_rows_removed` | Home rows that name the source, and the ones Silo made for it |
 | `library_rows_moved`, `library_rows_removed` | Rows of the source's page. Those that the target's page has too are removed, and the others go to its end |
 | `collections_moved`, `collections_removed` | Collections shown in the source, and those that Silo keeps for each library, of which the target's stay |
