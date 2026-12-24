@@ -110,8 +110,11 @@ func TestPersonEnrichmentSkipsHeldProviderIDsPostgres(t *testing.T) {
 		models.Person{Name: id("Twin A"), TmdbID: id("tmdb-twin-a")},
 		models.Person{Name: id("Twin B"), TmdbID: id("tmdb-twin-b")},
 		models.Person{Name: id("Raced"), TmdbID: id("tmdb-raced")},
+		models.Person{Name: id("Twin C"), ImdbID: id("nm-twin-c")},
+		models.Person{Name: id("Twin D"), ImdbID: id("nm-twin-d")},
 	)
 	byTMDB, byIMDb, second, twinA, twinB, raced := seeded[0], seeded[1], seeded[2], seeded[3], seeded[4], seeded[5]
+	twinC, twinD := seeded[6], seeded[7]
 	both := models.Person{Name: actor, TmdbID: id("tmdb-actor"), ImdbID: id("nm-actor"), Bio: "actor bio"}
 	secondCredit := models.Person{Name: other, TmdbID: id("tmdb-other"), ImdbID: id("nm-other"), Bio: "other bio"}
 	// The same person under another spelling: their two credits count once.
@@ -136,15 +139,19 @@ func TestPersonEnrichmentSkipsHeldProviderIDsPostgres(t *testing.T) {
 		t.Errorf("FindOrCreate left the birthplace unfilled: %+v, %v", person, err)
 	}
 
-	twins := batch("two people wanting one free ID",
+	twins := batch("two people wanting one free ID, per provider",
 		models.Person{Name: id("Twin A"), TmdbID: id("tmdb-twin-a"), ImdbID: id("nm-twins"), Bio: "a bio"},
 		models.Person{Name: id("Twin B"), TmdbID: id("tmdb-twin-b"), ImdbID: id("nm-twins"), Bio: "b bio"},
+		models.Person{Name: id("Twin C"), TmdbID: id("tmdb-twins"), ImdbID: id("nm-twin-c"), Bio: "c bio"},
+		models.Person{Name: id("Twin D"), TmdbID: id("tmdb-twins"), ImdbID: id("nm-twin-d"), Bio: "d bio"},
 	)
-	if !slices.Equal(twins, []int64{twinA, twinB}) {
-		t.Fatalf("BatchFindOrCreate = %v, want [%d %d]", twins, twinA, twinB)
+	if !slices.Equal(twins, []int64{twinA, twinB, twinC, twinD}) {
+		t.Fatalf("BatchFindOrCreate = %v, want [%d %d %d %d]", twins, twinA, twinB, twinC, twinD)
 	}
 	assertStored(twinA, id("tmdb-twin-a"), "", "a bio")
 	assertStored(twinB, id("tmdb-twin-b"), "", "b bio")
+	assertStored(twinC, "", id("nm-twin-c"), "c bio")
+	assertStored(twinD, "", id("nm-twin-d"), "d bio")
 
 	// Another writer takes a free ID between the lookup and the write.
 	holderID, racedIDs, err := batchBehindUncommittedWriter(t, repo,
