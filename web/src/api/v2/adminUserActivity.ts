@@ -25,6 +25,9 @@ export interface AdminUserDeviceRow {
   device_id: string;
   device_name: string;
   device_platform: string;
+  /** The app version and build the device last reported; empty when it reported none. */
+  client_version: string;
+  client_build: string;
   last_seen_at: string | null;
   last_updated: string | null;
   override_count: number;
@@ -220,6 +223,8 @@ function deviceOf(value: unknown): AdminUserDeviceRow {
     device_id: text(row, "device_id", what),
     device_name: optionalText(row, "device_name", what),
     device_platform: optionalText(row, "device_platform", what),
+    client_version: optionalText(row, "client_version", what),
+    client_build: optionalText(row, "client_build", what),
     last_seen_at: nullableText(row, "last_seen_at", what),
     last_updated: nullableText(row, "last_updated", what),
     override_count: count(row, "override_count", what),

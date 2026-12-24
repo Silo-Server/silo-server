@@ -50,6 +50,8 @@ const PUBLIC_OPERATIONS = new Set<string>([
   "GET /api/v2/auth/signup",
   "GET /api/v2/capabilities/password-reset",
   "GET /api/v2/theme/branding",
+  "POST /api/v2/auth/login",
+  "POST /api/v2/auth/signup",
   "POST /api/v2/auth/refresh",
   "POST /api/v2/auth/sign-in-links/redeem",
   "POST /api/v2/auth/sign-in-links/set-password",

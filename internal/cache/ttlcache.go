@@ -3,6 +3,7 @@
 package cache
 
 import (
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -28,8 +29,10 @@ type TTLCache[V comparable] struct {
 	entries map[string]entry[V]
 	// maxEntries caps the entry count when positive; see NewBoundedTTLCache.
 	maxEntries int
-	stop       chan struct{}
-	once       sync.Once // ensures Close is idempotent
+	// peak is the most entries the current map has held; see shrinkLocked.
+	peak int
+	stop chan struct{}
+	once sync.Once // ensures Close is idempotent
 }
 
 // NewTTLCache creates a new TTLCache and starts the background sweeper
@@ -88,6 +91,7 @@ func (c *TTLCache[V]) Set(key string, value V, ttl time.Duration) {
 		value:     value,
 		expiresAt: time.Now().Add(ttl),
 	}
+	c.peak = max(c.peak, len(c.entries))
 	c.mu.Unlock()
 }
 
@@ -151,5 +155,23 @@ func (c *TTLCache[V]) sweep() {
 			delete(c.entries, k)
 		}
 	}
+	c.shrinkLocked()
 	c.mu.Unlock()
+}
+
+// minShrinkPeak is the entry count below which a map is too small to be worth
+// replacing.
+const minShrinkPeak = 1024
+
+// shrinkLocked replaces a map that holds under a quarter of the entries it
+// once did. A Go map keeps the space of every entry it ever held at once, so
+// a burst of short-lived keys would otherwise stay in memory for good. The
+// caller holds c.mu.
+func (c *TTLCache[V]) shrinkLocked() {
+	if c.peak < minShrinkPeak || len(c.entries) >= c.peak/4 {
+		return
+	}
+	entries := make(map[string]entry[V], len(c.entries))
+	maps.Copy(entries, c.entries)
+	c.entries, c.peak = entries, len(entries)
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -52,8 +53,8 @@ func Stat(name string) (os.FileInfo, error) {
 // osStat is os.Stat; tests swap it to simulate a stat that never returns.
 var osStat = os.Stat
 
-// statCall is one in-flight stat that StatContext or StatOpenContext callers
-// for a path share.
+// statCall is one in-flight stat that StatContext, LstatContext or
+// StatOpenContext callers for a path share.
 type statCall struct {
 	done chan struct{}
 	info os.FileInfo
@@ -61,10 +62,12 @@ type statCall struct {
 }
 
 // statCallKey names one shared call: the same path is shared separately by
-// StatContext and StatOpenContext, which can fail differently.
+// StatContext, LstatContext and StatOpenContext, which can answer differently.
 type statCallKey struct {
-	name string
-	open bool
+	revision bool
+	name     string
+	link     bool
+	open     bool
 }
 
 var (
@@ -81,22 +84,9 @@ func StatContext(ctx context.Context, name string) (os.FileInfo, error) {
 	return sharedStat(ctx, statCallKey{name: name}, Stat, nil)
 }
 
-// StatOpenContext is StatContext through an open: it opens name, stats the
-// open file or directory and closes it. A path this process can see but not
-// read fails here, as it would for FFmpeg: file permissions, or on macOS a
-// network volume the user has not allowed this program to read. While macOS
-// asks the user, the open blocks, and StatOpenContext returns at the end of
-// ctx as StatContext does. The open does not wait for a FIFO's writer or on
-// a device, so either returns at once with a stat that shows it is neither a
-// regular file nor a directory.
-//
-// Only callers of one path share its call, so opens of other paths on a hung
-// mount each stay behind until the kernel answers them, each holding an OS
-// thread blocked in the kernel. A caller that may open many paths bounds how
-// many it leaves behind with an OpenLimit of its own, as a transcode node's
-// job opener and folder check do.
-func StatOpenContext(ctx context.Context, name string) (os.FileInfo, error) {
-	return sharedStat(ctx, statCallKey{name: name, open: true}, statOpen, nil)
+// LstatContext is Lstat that returns at the end of ctx as StatContext does.
+func LstatContext(ctx context.Context, name string) (os.FileInfo, error) {
+	return sharedStat(ctx, statCallKey{name: name, link: true}, Lstat, nil)
 }
 
 // OpenLimit bounds the StatOpenContext opens that one caller starts and that
@@ -109,8 +99,19 @@ type OpenLimit struct{ slots chan struct{} }
 // NewOpenLimit returns a bound of n opens.
 func NewOpenLimit(n int) *OpenLimit { return &OpenLimit{slots: make(chan struct{}, n)} }
 
-// StatOpenContext is fspath.StatOpenContext holding one of l's slots from the
-// start of the open until it returns, whenever ctx ends. While every slot is
+// StatOpenContext is StatContext through an open: it opens name, stats the
+// open file or directory and closes it. A path this process can see but not
+// read fails here, as it would for FFmpeg: file permissions, or on macOS a
+// network volume the user has not allowed this program to read. While macOS
+// asks the user, the open blocks, and StatOpenContext returns at the end of
+// ctx as StatContext does. The open does not wait for a FIFO's writer or on
+// a device, so either returns at once with a stat that shows it is neither a
+// regular file nor a directory.
+//
+// Only callers of one path share its call, so opens of other paths on a hung
+// mount each stay behind until the kernel answers them, each holding an OS
+// thread blocked in the kernel. l bounds how many: an open holds one of its
+// slots from its start until it returns, whenever ctx ends. While every slot is
 // held it fails at once with ErrOpensBusy, except for a path with an open
 // already in flight, which it joins whoever started it, taking no slot: one
 // open holds one slot however many callers wait on it.
@@ -295,13 +296,15 @@ func Readlink(name string) (string, error) {
 // A launch with a relayed input also runs without the HTTP proxy variables
 // of this process, as a second guard behind the -http_proxy the restriction
 // sets: a relay URL is a loopback capability that must not reach a proxy.
-// Every other launch inherits the environment as before.
+// A launch that opens an OpenCL device sleeps while it waits for the GPU (see
+// openCLWaitEnv). Every other launch inherits the environment as before.
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	guarded, relayed := guardArgs(name, args)
 	cmd := procgroup.CommandContext(ctx, name, DecodeAll(guarded)...)
 	if relayed {
 		cmd.Env = withoutProxy(os.Environ())
 	}
+	sleepOnOpenCLWait(cmd)
 	return cmd
 }
 
@@ -358,6 +361,58 @@ func DecodeAll(args []string) []string {
 		return args
 	}
 	return out
+}
+
+// FileStamp identifies the open file and changes to its permissions, ownership or links.
+type FileStamp struct {
+	ID, Device, Links uint64
+	Mode, UID, GID    uint32
+}
+
+// FileRevision identifies a local file and its change time for in-memory
+// caches. The file may be nil when stat reports both. On other platforms
+// a missing handle returns false. A revision is local to this host.
+// The file ID alone can survive metadata updates. It does not establish
+// that the contents are unchanged.
+func FileRevision(file *os.File, info os.FileInfo) (revision string, stamp FileStamp, ok bool) {
+	return fileRevision(file, info)
+}
+
+// CurrentFileRevision rechecks the file at a path without leaving the
+// caller blocked on a stalled mount. Windows needs an open handle to read
+// a file ID. Other platforms can use the ordinary shared stat.
+func CurrentFileRevision(ctx context.Context, name string) (string, error) {
+	if runtime.GOOS != "windows" {
+		info, err := StatContext(ctx, name)
+		if err != nil {
+			return "", err
+		}
+		rev, _, _ := FileRevision(nil, info)
+		return rev, nil
+	}
+
+	type withRevision struct {
+		os.FileInfo
+		revision string
+	}
+	info, err := sharedStat(ctx, statCallKey{name: name, revision: true}, func(name string) (os.FileInfo, error) {
+		f, err := Open(name)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		info, err := f.Stat()
+		if err != nil {
+			return nil, err
+		}
+		rev, _, _ := FileRevision(f, info)
+		return withRevision{info, rev}, nil
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+	local, _ := info.(withRevision)
+	return local.revision, nil
 }
 
 // SameFile is os.SameFile for FileInfo values that may come from this

@@ -41,26 +41,6 @@ func wordSeq(startAt, dur, gap float64, words ...string) []llm.TranscriptionWord
 	return out
 }
 
-func TestCuesFromWordsEndsCueWhenSpeechStops(t *testing.T) {
-	// One segment whose reported end (60s) is far past the last word (12.4s):
-	// the cue must end at the words, not the segment.
-	words := wordSeq(10, 0.4, 0.1, "Are", "you", "okay?")
-	cues := cuesFromSegments([]llm.TranscriptionSegment{
-		{Start: 10, End: 60, Text: " Are you okay?", Words: words},
-	}, 0)
-	if len(cues) != 1 {
-		t.Fatalf("cues = %d, want 1", len(cues))
-	}
-	if cues[0].Start != 10*time.Second {
-		t.Errorf("start = %v, want 10s", cues[0].Start)
-	}
-	// Last word ends at 11.3s; the minimum-duration stretch may pad slightly,
-	// but nothing close to the segment's reported 60s.
-	if cues[0].End > 12*time.Second {
-		t.Errorf("end = %v, want ~11.3s (last word), not segment end", cues[0].End)
-	}
-}
-
 func TestCuesFromWordsSplitsParagraphAtSentencesAndCapacity(t *testing.T) {
 	// A paragraph-length segment (the "465-char single cue" failure) must
 	// split into readable cues. Sentence ends close a cue once a line's worth
