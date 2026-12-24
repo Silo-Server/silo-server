@@ -658,7 +658,7 @@ func (h *ItemsHandler) applyListFileFields(ctx context.Context, session *Session
 		where := " FROM media_files mf WHERE " + strings.Join(conditions, " AND ")
 		sql := "SELECT mf." + column + ", COUNT(*), NULL::jsonb" + where + " GROUP BY mf." + column
 		if wantVideo {
-			// DISTINCT ON keeps the version itemDetailToUpstream lists first:
+			// DISTINCT ON keeps the version itemDetailToUpstream puts first:
 			// widest first track, ties in file id order. The window count is
 			// taken over every matching file before that.
 			sql = "SELECT DISTINCT ON (mf." + column + ") mf." + column + ", COUNT(*) OVER (PARTITION BY mf." + column + "), mf.video_tracks->0" +

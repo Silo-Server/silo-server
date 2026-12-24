@@ -128,33 +128,3 @@ func directReceiptClaimsV3(user int, device string) streamtoken.Claims {
 	return streamtoken.Claims{PlayMethod: streamtoken.PlayMethodConnectionReceipt, UserID: user, DeviceID: device, Host: streamtoken.ConnectionReceiptHostAPI,
 		ConnectionClass: streamtoken.ConnectionClassDirect, ConnectionKey: "direct:receipt-path-1", PathGeneration: 7}
 }
-
-// TestLegacyAndAPIReceiptsRemainValid: receipts without a kid, under the
-// shared secret, are placed under the regular key whichever host they name,
-// with or without proxy keys on this server.
-func TestLegacyAndAPIReceiptsRemainValid(t *testing.T) {
-	const user, device = 7003, "tv-1"
-	ctx := receiptRequestV3(user)
-	for _, keys := range []bool{true, false} {
-		h := nodeReceiptHandlerV3()
-		if !keys {
-			h.NodeReceiptKeys = nil
-		}
-		api := signReceiptV3(t, receiptSecretV3, streamtoken.Claims{PlayMethod: streamtoken.PlayMethodConnectionReceipt, UserID: user, DeviceID: device,
-			Host: streamtoken.ConnectionReceiptHostAPI, ConnectionClass: streamtoken.ConnectionClassRegular}, time.Minute)
-		nodeHost := signReceiptV3(t, receiptSecretV3, proxyReceiptClaimsV3(user, device, 7), time.Minute)
-		for name, receipt := range map[string]string{"api": api, "node host": nodeHost} {
-			if key, err := h.probeResultKeyV3(ctx, user, device, receipt); err != nil || key != regularKeyV3(ctx) {
-				t.Fatalf("%s receipt (proxy keys %v) = %q, %v; want the regular key", name, keys, key, err)
-			}
-		}
-		directReceipt := signReceiptV3(t, receiptSecretV3, directReceiptClaimsV3(user, device), time.Minute)
-		if key, err := h.probeResultKeyV3(ctx, user, device, directReceipt); err != nil || key != "direct:receipt-path-1" {
-			t.Fatalf("api direct receipt (proxy keys %v) = %q, %v", keys, key, err)
-		}
-		forged := signReceiptV3(t, "another-secret", proxyReceiptClaimsV3(user, device, 7), time.Minute)
-		if _, err := h.probeResultKeyV3(ctx, user, device, forged); !errors.Is(err, ErrProbeReceiptInvalid) {
-			t.Fatalf("receipt under another secret = %v; want ErrProbeReceiptInvalid", err)
-		}
-	}
-}

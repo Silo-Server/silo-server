@@ -16,6 +16,11 @@ no-store responses:
   whose changes need a server restart (`internal/config/restart_keys.go`).
   `GET /api/v2/admin/server/status` reports whether such a change is pending
   (see [server status and restarts](admin-api.md#server-status-and-restarts)).
+- `GET /api/v2/admin/settings/profile-metadata-languages`: `languages`, a sorted
+  list of metadata languages set on the server's profiles, to suggest a value
+  for `metadata.saved_languages`. Profiles that follow the library or each
+  title's original language add none. The list is empty when no profile sets a
+  metadata language, and on servers that keep user data in SQLite.
 - `GET /api/v2/admin/settings/sensitive-status`: configured secret key names,
   `managed_by_env` names, and `managed_by_env_vars`. Values are never returned.
   `configured` and `managed_by_env` are arrays and `managed_by_env_vars` is an

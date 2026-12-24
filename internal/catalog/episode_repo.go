@@ -78,10 +78,8 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 // would never reset). The IS DISTINCT FROM guards handle NULL vs non-NULL
 // comparison correctly.
 //
-// MAINTENANCE INVARIANT: The repo has no episode-delete path, and
-// TestNoEpisodeDeletePath_ProtectsLastAirDateDenorm pins that absence.
-// If you add a delete path, also run this for the parent series (or add a
-// DB trigger).
+// MAINTENANCE INVARIANT: The repo has no episode-delete path. If you add
+// one, also run this for the parent series (or add a DB trigger).
 var refreshSeriesAirDatesSQL = `
 	UPDATE media_items mi
 	SET last_air_date_at = sub.last_aired,

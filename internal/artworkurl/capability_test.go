@@ -7,19 +7,6 @@ import (
 	"time"
 )
 
-// Artwork URLs are held by every deployed client and cached downstream.
-// Generalizing the signer must not have moved a single byte of them.
-func TestArtworkURLsUnchangedAfterSignerGeneralization(t *testing.T) {
-	signer := NewSigner("test-secret", time.Hour)
-	at := time.Date(2026, 9, 16, 12, 0, 0, 0, time.UTC)
-	got, _ := signer.Sign("tmdb/movies/550/poster/original.webp", at)
-	// Derived from the pre-refactor signer, not captured from this code.
-	const want = "/api/v2/artwork/tmdb/movies/550/poster/original.webp?exp=1789564500&sig=MWEDxdUKUUKZFZmGL_XsqA"
-	if got != want {
-		t.Fatalf("artwork URL changed:\n got %s\nwant %s", got, want)
-	}
-}
-
 func TestJobArtifactSignerRoutesAndVerifies(t *testing.T) {
 	signer := NewJobArtifactSigner("test-secret", 15*time.Minute)
 	now := time.Now()

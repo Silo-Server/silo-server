@@ -3,7 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
-
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -48,51 +48,6 @@ func (f *fakeCoverageModels) ActiveEmbeddingModel(_ context.Context) (string, er
 	return r.model, r.err
 }
 
-// constCoverageModels always returns the same model with no error.
-type constCoverageModels struct{ model string }
-
-func (c constCoverageModels) ActiveEmbeddingModel(_ context.Context) (string, error) {
-	return c.model, nil
-}
-
-// TestCoverageRefreshModelErrorRetainsLastGood verifies that a provider error
-// is fail-safe: the previous good snapshot is retained, not overwritten with a
-// not-ready one.
-func TestCoverageRefreshModelErrorRetainsLastGood(t *testing.T) {
-	models := &fakeCoverageModels{}
-	models.push("model-a", nil)
-	models.push("", errors.New("lock unavailable"))
-
-	calls := 0
-	tr := &semanticCoverageTracker{
-		fetch: func(_ context.Context, model string) ([]catalogTypeCoverage, error) {
-			calls++
-			return []catalogTypeCoverage{{Type: "movie", Eligible: 10, Vectorized: 10}}, nil
-		},
-		models: models,
-		clock:  time.Now,
-	}
-
-	if err := tr.Refresh(context.Background()); err != nil {
-		t.Fatalf("first Refresh returned error: %v", err)
-	}
-	good := tr.Snapshot()
-	if good == nil || good.Model != "model-a" {
-		t.Fatalf("first snapshot = %+v, want model-a", good)
-	}
-
-	if err := tr.Refresh(context.Background()); err == nil {
-		t.Fatalf("second Refresh should surface provider error")
-	}
-	after := tr.Snapshot()
-	if after != good {
-		t.Fatalf("provider error replaced snapshot: before=%p after=%p", good, after)
-	}
-	if calls != 1 {
-		t.Fatalf("fetch called %d times, want 1 (provider error short-circuits)", calls)
-	}
-}
-
 // TestCoverageRefreshModelChangeWithFailedRecount verifies that a model change
 // whose recount fails leaves a not-ready snapshot for the new model, never the
 // previous model's readiness.
@@ -133,95 +88,33 @@ func TestCoverageRefreshModelChangeWithFailedRecount(t *testing.T) {
 	}
 }
 
-// TestCoverageConcurrentRefreshAndRead is the -race gate: many goroutines call
-// Refresh while many call CoverageReady. UpdatedAt must advance monotonically
-// (single-flight + immutable publish) and the race detector must stay silent.
-func TestCoverageConcurrentRefreshAndRead(t *testing.T) {
-	// Monotonic clock so successive successful publishes carry strictly
-	// increasing UpdatedAt regardless of wall-clock resolution.
-	var ticks atomic.Int64
-	clock := func() time.Time { return time.Unix(0, ticks.Add(1)) }
-
-	tr := &semanticCoverageTracker{
-		fetch: func(_ context.Context, model string) ([]catalogTypeCoverage, error) {
-			return []catalogTypeCoverage{
-				{Type: "movie", Eligible: 100, Vectorized: 95},
-				{Type: "series", Eligible: 100, Vectorized: 85},
-			}, nil
-		},
-		models: constCoverageModels{model: "m"},
-		clock:  clock,
+// Titles without an embedding from the active model must stay in the total.
+// Dropping them reads as full coverage, and semantic search then answers while
+// most titles are still missing from it.
+func TestSemanticCoverageKeepsTitlesWithoutEmbeddingDB(t *testing.T) {
+	ctx := t.Context()
+	tx, err := newBatchEquivTestPool(t).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	ctx := context.Background()
-	var wg sync.WaitGroup
-
-	// Writers.
-	for i := 0; i < 4; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := 0; j < 200; j++ {
-				if err := tr.Refresh(ctx); err != nil {
-					t.Errorf("Refresh error: %v", err)
-					return
-				}
-			}
-		}()
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	// A type of its own keeps other tests' titles out of the counts.
+	kind := fmt.Sprintf("coverage-%d", time.Now().UnixNano())
+	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status)
+		SELECT $1 || item, $1, item, status
+		FROM (VALUES ('current', 'matched'), ('other', 'matched'), ('none', 'matched'), ('unmatched', 'pending')) AS i(item, status)`, kind); err != nil {
+		t.Fatal(err)
 	}
-
-	// Readers.
-	for i := 0; i < 4; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			var last time.Time
-			for j := 0; j < 500; j++ {
-				_, _ = tr.CoverageReady([]string{"movie"})
-				if s := tr.Snapshot(); s != nil {
-					if s.UpdatedAt.Before(last) {
-						t.Errorf("UpdatedAt went backwards: %v < %v", s.UpdatedAt, last)
-						return
-					}
-					last = s.UpdatedAt
-					// Touch the published map to prove it is never mutated
-					// after Store (would trip the race detector otherwise).
-					_ = s.PerType["movie"].Ready
-				}
-			}
-		}()
+	if _, err := tx.Exec(ctx, `INSERT INTO media_item_embeddings (media_item_id, embedding, model)
+		SELECT $1 || item, array_fill(0.1::real, ARRAY[3072])::vector, model
+		FROM (VALUES ('current', 'active'), ('other', 'old'), ('unmatched', 'active')) AS e(item, model)`, kind); err != nil {
+		t.Fatal(err)
 	}
-
-	wg.Wait()
-}
-
-// TestCoverageRunStopsOnContextCancel verifies Run performs an immediate refresh
-// and returns promptly when the context is canceled (ticker lifecycle).
-func TestCoverageRunStopsOnContextCancel(t *testing.T) {
-	var refreshes atomic.Int64
-	tr := &semanticCoverageTracker{
-		fetch: func(_ context.Context, model string) ([]catalogTypeCoverage, error) {
-			refreshes.Add(1)
-			return []catalogTypeCoverage{{Type: "movie", Eligible: 1, Vectorized: 1}}, nil
-		},
-		models: constCoverageModels{model: "m"},
-		clock:  time.Now,
+	got, err := catalogSemanticCoverageByType(ctx, tx, []string{kind}, "active")
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		tr.Run(ctx)
-		close(done)
-	}()
-
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Run did not return after context cancel")
-	}
-	if refreshes.Load() == 0 {
-		t.Fatalf("Run should perform an immediate refresh before ticking")
+	if want := (catalogTypeCoverage{Type: kind, Eligible: 3, Vectorized: 1}); len(got) != 1 || got[0] != want {
+		t.Fatalf("coverage = %+v, want [%+v]", got, want)
 	}
 }

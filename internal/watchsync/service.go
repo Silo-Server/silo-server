@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -627,16 +626,6 @@ func (s *Service) PollDeviceAuth(
 	}
 
 	return conn, nil
-}
-
-func (s *Service) ConnectAPIKey(
-	ctx context.Context,
-	userID int,
-	profileID string,
-	providerKey string,
-	apiKey string,
-) (Connection, error) {
-	return s.ConnectAPIKeyWithConfig(ctx, userID, profileID, providerKey, apiKey, nil)
 }
 
 func (s *Service) ConnectAPIKeyWithConfig(
@@ -2428,11 +2417,6 @@ func intValue(value *int) int {
 		return 0
 	}
 	return *value
-}
-
-func parseInt(value string) int {
-	parsed, _ := strconv.Atoi(value)
-	return parsed
 }
 
 const (
