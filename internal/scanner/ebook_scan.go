@@ -712,16 +712,16 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		}
 		var gaveISBN string
 		if stored != nil {
-			book.previousInfo, gaveISBN = stored.merged(), stored.isbn
+			book.last, gaveISBN = stored, stored.applied.ISBN
 		}
 		var curated bool
 		if curated, added, err = s.writeEbookTx(ctx, tx, file, &book, itemKey, authors, movedFrom != ""); err != nil {
 			return err
 		}
-		if err := upsertEbookSeriesTx(ctx, tx, file.ContentID, &book, curated); err != nil {
-			return fmt.Errorf("upsert ebook series: %w", err)
+		if err := writeBookSeriesTx(ctx, tx, "ebook_series", file.ContentID, book.said(), stored.appliedTo(file.ContentID), curated); err != nil {
+			return err
 		}
-		if err := storeBookInfoTx(ctx, tx, folder.ID, filePath, file.ContentID, read, book.WorkIDs, book.ISBN, nil); err != nil {
+		if err := storeBookInfoTx(ctx, tx, folder.ID, filePath, file.ContentID, read, book.said(), nil); err != nil {
 			return err
 		}
 		return syncEbookISBNTx(ctx, tx, file.ContentID, curated, gaveISBN)
@@ -954,7 +954,7 @@ func (s *Scanner) writeEbookTx(ctx context.Context, tx pgx.Tx, file *models.Medi
 	}
 	// The ebook enricher holds authors under either the crew or the cast lock,
 	// so a rescan does too.
-	if err := s.writeBookCreditsTx(ctx, tx, file.ContentID, authors, curated, lockedFieldCrew, lockedFieldCast); err != nil {
+	if err := s.writeBookCreditsTx(ctx, tx, file.ContentID, authors, book.last.appliedTo(file.ContentID), curated, lockedFieldCrew, lockedFieldCast); err != nil {
 		return false, false, fmt.Errorf("upsert ebook people: %w", err)
 	}
 	return curated, added, nil
@@ -968,10 +968,16 @@ func ebookItemHasCuratedMetadata(item *models.MediaItem) bool {
 }
 
 // applyEbookToMediaItem copies file metadata onto the item, leaving each field
-// an admin locked as it is, even when it is empty.
+// an admin locked as it is, even when it is empty. After a read that was applied,
+// applyBookInfoToItem decides. The rest is the first read, which may find an item
+// an earlier build or another format made.
 func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 	item.Type = "ebook"
-	applyBookInfoToItem(item, &book.info, &book.previousInfo)
+	if before := book.last.appliedTo(item.ContentID); before != nil {
+		applyBookInfoToItem(item, book.said(), *before)
+		return
+	}
+	applyBookInfoToItem(item, book.info, bookInfo{})
 	locked := func(field int) bool { return slices.Contains(item.LockedFields, field) }
 	if !locked(lockedFieldName) {
 		if title := strings.TrimSpace(book.Title); title != "" {
@@ -985,7 +991,7 @@ func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 		if book.Year > 0 {
 			item.Year = book.Year
 		}
-		if !book.PublishedAt.IsZero() && item.ReleaseDate == nil {
+		if !book.PublishedAt.IsZero() && (item.ReleaseDate == nil || book.info.Date != "") {
 			rd := book.PublishedAt.UTC().Format("2006-01-02")
 			item.ReleaseDate = &rd
 		}
@@ -1461,106 +1467,6 @@ func insertEbookLibraryMembership(ctx context.Context, exec ebookSQLExecutor, co
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`, contentID, folderID)
 	return err
-}
-
-func upsertEbookSeriesTx(ctx context.Context, tx pgx.Tx, contentID string, book *parsedEbook, curated bool) error {
-	var currentName *string
-	var currentIdx *float64
-	err := tx.QueryRow(ctx, `
-		SELECT series_name, series_index FROM ebook_series WHERE content_id = $1
-	`, contentID).Scan(&currentName, &currentIdx)
-
-	plan, err := planEbookSeriesWrite(book, currentName, currentIdx, err, curated)
-	if err != nil {
-		return err
-	}
-
-	switch plan.Kind {
-	case ebookSeriesWriteNone:
-		return nil
-	case ebookSeriesWriteDelete:
-		if _, delErr := tx.Exec(ctx,
-			`DELETE FROM ebook_series WHERE content_id = $1`, contentID); delErr != nil {
-			return fmt.Errorf("delete ebook_series row: %w", delErr)
-		}
-		return nil
-	case ebookSeriesWriteUpsert:
-		var idx any
-		if plan.Index != nil {
-			idx = *plan.Index
-		}
-		if _, err := tx.Exec(ctx, `
-		INSERT INTO ebook_series (content_id, series_name, series_index, updated_at)
-		VALUES ($1, $2, $3, NOW())
-		ON CONFLICT (content_id) DO UPDATE SET
-			series_name  = EXCLUDED.series_name,
-			series_index = EXCLUDED.series_index,
-			updated_at   = NOW()
-	`, contentID, plan.Name, idx); err != nil {
-			return fmt.Errorf("upsert ebook_series row: %w", err)
-		}
-		return nil
-	default:
-		return fmt.Errorf("unknown ebook_series write kind: %d", plan.Kind)
-	}
-}
-
-func ebookSeriesDesired(book *parsedEbook) (string, *float64) {
-	if book == nil {
-		return "", nil
-	}
-	return strings.TrimSpace(book.Series), parseSeriesIndex(book.SeriesIndex)
-}
-
-type ebookSeriesWriteKind int
-
-const (
-	ebookSeriesWriteNone ebookSeriesWriteKind = iota
-	ebookSeriesWriteDelete
-	ebookSeriesWriteUpsert
-)
-
-type ebookSeriesWritePlan struct {
-	Kind  ebookSeriesWriteKind
-	Name  string
-	Index *float64
-}
-
-// planEbookSeriesWrite decides how the ebook_series row should change for
-// file-embedded series metadata. fillOnly applies to curated
-// (provider-matched) items: the file may supply a series when the item has
-// none, but must never replace or delete an existing (provider-enriched) row.
-func planEbookSeriesWrite(book *parsedEbook, currentName *string, currentIdx *float64, queryErr error, fillOnly bool) (ebookSeriesWritePlan, error) {
-	if queryErr != nil {
-		if !errors.Is(queryErr, pgx.ErrNoRows) {
-			return ebookSeriesWritePlan{}, fmt.Errorf("query ebook_series: %w", queryErr)
-		}
-		currentName = nil
-		currentIdx = nil
-	}
-
-	desiredName, desiredIdx := ebookSeriesDesired(book)
-	if desiredName == "" {
-		if currentName == nil || fillOnly {
-			return ebookSeriesWritePlan{Kind: ebookSeriesWriteNone}, nil
-		}
-		return ebookSeriesWritePlan{Kind: ebookSeriesWriteDelete}, nil
-	}
-
-	if currentName != nil {
-		if fillOnly {
-			return ebookSeriesWritePlan{Kind: ebookSeriesWriteNone}, nil
-		}
-		if *currentName == desiredName && floatPtrEqual(currentIdx, desiredIdx) {
-			return ebookSeriesWritePlan{Kind: ebookSeriesWriteNone}, nil
-		}
-	}
-
-	return ebookSeriesWritePlan{
-		Kind:  ebookSeriesWriteUpsert,
-		Name:  desiredName,
-		Index: desiredIdx,
-	}, nil
 }
 
 func ebookIdentityConfidence(book *parsedEbook) string {

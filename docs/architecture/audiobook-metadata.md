@@ -51,15 +51,28 @@ uncached remote URL, which image caching fills in later.
 
 Wherever this document says tags, it means what the book's own files say: its
 [info files](#info-files), then its tags, then its path, as
-[Reading the folders](#reading-the-folders) describes. On an unmatched book a
-value from an info file also replaces the stored overview, language, genres,
-studios and release date, which tags alone only fill or add to. When the info
-file stops giving a value, that value is taken back and the tags fill the field
-again. `book_info_files.info` keeps what the info files last gave for this.
-Credits are the exception: they stay until a source names someone else.
+[Reading the folders](#reading-the-folders) describes. The table describes the
+first read of a book, where a value from an info file also replaces the stored
+overview, language, genres, studios and release date.
+
+After that, the files change a field only when what they say about it changed
+(`filesChange`), so a field an admin edited without locking it survives an info
+file that is written again with the same content. `book_info_files.applied` keeps
+what the files said at the last read, each value from the most trusted source that
+gave one. For the title, sort title, overview, language, genres, studios, dates,
+series and credits of an unmatched ebook or audiobook:
+
+- the files say what they said then: the field stays, whatever it holds;
+- they say something else: the field takes it;
+- they no longer say anything: the field is emptied if it still holds what they said.
+
+On a matched audiobook this decides the title and the series, which a match does not
+own. A default sort title follows the title; any other stays. A `reset` starts again
+from a first read.
 
 The scanner stores the files' ASIN as an `asin` row in `media_item_provider_ids`.
-On an unmatched book a corrected ASIN replaces the one the files gave before, and an
+On an unmatched book a corrected ASIN replaces the one the files gave before, in the
+folder name as well, and an
 ASIN another audiobook holds leaves this book without one rather than with the
 superseded one. An ASIN the files never gave stays. On a matched book the files only
 fill a missing ASIN.
@@ -148,13 +161,13 @@ before, so a changed audiobook is read without the file.
 ### Noticing a change
 
 `book_info_files` holds the last read of each book that was applied to its item: what
-each info file said, the work id tags, and a fingerprint of both (name, size and
-modification time of the files). The walk records the info files in each folder it
+each info file said, what all the book's files said together, the work id tags, and a
+fingerprint of the info files and the tags (name, size and modification time of the
+files). The walk records the info files in each folder it
 lists, and the skip check reads the fingerprint in a query it runs anyway, so a rescan
 costs one `lstat` per info file and nothing for a book without any. Any difference
-means the book is read and written again as a whole. Values the last read gave and
-this one does not are taken back; a value the files never gave, such as an admin's
-edit, stays.
+means the book is read again as a whole, and [each field is compared](#who-owns-which-field)
+with what the last read gave it.
 
 A read of an audiobook also stores what its tags said. When only an info file
 changed, the book is written from that and its stored file rows, without probing the
@@ -170,7 +183,7 @@ series, its IDs, the file rows, and last the `book_info_files` row with the
 fingerprint. A write that fails leaves nothing behind, so the next scan does all of
 it again. `lockBookInfoTx` makes reads of one path, on any server, publish one after
 another. Each looks up the item under that lock, so two servers that import one new
-file make one item, and takes what the last one stored as the values to take back.
+file make one item, and compares with what the last one stored.
 When an older read publishes last, its fingerprint does not match the disk and the
 next scan corrects it. Artwork and work linking follow after the commit.
 

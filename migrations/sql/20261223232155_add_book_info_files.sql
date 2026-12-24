@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS public.book_info_files (
     -- What an audiobook's tags said, so a changed info file does not need the
     -- audio probed again. NULL for an ebook.
     tags            JSONB,
+    -- What all the book's files said together: info files over tags over its
+    -- path. The next read changes a field only when this did.
+    applied         JSONB,
     -- The ISBN-13 the book's files give. An ebook's is copied to
     -- media_item_provider_ids; an audiobook's is no provider identity, since files
     -- often carry the print edition's.

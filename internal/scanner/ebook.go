@@ -62,8 +62,21 @@ type parsedEbook struct {
 	// WorkIDs are the work ids the file, its info files or its name give.
 	WorkIDs map[string]string
 	// info is what the book's info files say, already applied to the fields
-	// above, and previousInfo what they said when the file was last read.
-	info, previousInfo bookInfo
+	// above, and last the read applied before this one, if any.
+	info bookInfo
+	last *storedBookInfo
+}
+
+// said is what all the book's files say: its fields as one bookInfo.
+func (b *parsedEbook) said() bookInfo {
+	info := bookInfo{
+		Title: b.Title, Authors: b.Authors, Description: b.Description, Publisher: b.Publisher, Year: b.Year,
+		Language: b.Language, ISBN: b.ISBN, Series: b.Series, SeriesIndex: b.SeriesIndex, Genres: b.Genres, WorkIDs: b.WorkIDs,
+	}
+	if !b.PublishedAt.IsZero() {
+		info.Date = b.PublishedAt.UTC().Format(time.DateOnly)
+	}
+	return info
 }
 
 type parsedEbookCover struct {
@@ -116,18 +129,14 @@ func parseEbookFile(path string) (book parsedEbook, err error) {
 // file. A value they leave empty keeps the embedded one.
 func (b *parsedEbook) applyInfo(info bookInfo) {
 	b.info = info
-	embedded := bookInfo{
-		Title: b.Title, Authors: b.Authors, Description: b.Description, Publisher: b.Publisher,
-		Language: b.Language, ISBN: b.ISBN, Series: b.Series, SeriesIndex: b.SeriesIndex,
-		Genres: b.Genres, WorkIDs: b.WorkIDs,
-	}
+	embedded := b.said()
 	embedded.Authors = slices.DeleteFunc(slices.Clone(embedded.Authors), isCalibreUnknown)
 	embedded.normalize()
 	info.fill(embedded)
 	b.Title, b.Authors, b.Description, b.Publisher = info.Title, info.Authors, info.Description, info.Publisher
 	b.Language, b.ISBN, b.Series, b.SeriesIndex = info.Language, info.ISBN, info.Series, info.SeriesIndex
 	b.Genres, b.WorkIDs = info.Genres, info.WorkIDs
-	if published, ok := parseEbookDate(info.Date); ok && (len(info.Date) > len("2006") || published.Year() != b.PublishedAt.Year()) {
+	if published, ok := parseEbookDate(info.Date); ok {
 		b.PublishedAt, b.Year = published, published.Year()
 	}
 }

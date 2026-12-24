@@ -148,7 +148,7 @@ func TestAudiobookRescanKeepsCrewLockedCreditsDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				return s.writeBookCreditsTx(ctx, tx, id, tagged, false, lockedFieldCrew)
+				return s.writeBookCreditsTx(ctx, tx, id, tagged, nil, false, lockedFieldCrew)
 			}); err != nil {
 				t.Fatal(err)
 			}

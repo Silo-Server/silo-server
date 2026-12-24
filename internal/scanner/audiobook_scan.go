@@ -1337,14 +1337,7 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	if err != nil {
 		return outcome, err
 	}
-	gaveASIN := []string{parsed.tags.ASIN}
-	if stored != nil {
-		parsed.previousInfo = stored.merged()
-		gaveASIN = append(gaveASIN, parsed.previousInfo.ASIN)
-		if stored.tags != nil {
-			gaveASIN = append(gaveASIN, stored.tags.ASIN)
-		}
-	}
+	parsed.last = stored
 	previousIDs, err := previousAudiobookFileLinks(ctx, tx, folder.ID, contentID, parsed.Files)
 	if err != nil {
 		return outcome, err
@@ -1357,8 +1350,11 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	if err != nil {
 		return outcome, err
 	}
-	if err := s.upsertAudiobookSeriesTx(ctx, tx, contentID, parsed); err != nil {
-		return outcome, fmt.Errorf("upsert audiobook series: %w", err)
+	// A match does not own the series, so the files' series follows the same rule
+	// with or without one.
+	said, before := parsed.said(), parsed.last.appliedTo(contentID)
+	if err := writeBookSeriesTx(ctx, tx, "audiobook_series", contentID, said, before, false); err != nil {
+		return outcome, err
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
@@ -1371,13 +1367,17 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	if err != nil {
 		return outcome, err
 	}
-	if err := setBookFileIDTx(ctx, tx, contentID, "audiobook", "asin", parsed.ASIN, matched, gaveASIN...); err != nil {
+	gaveASIN := []string{parsed.tags.ASIN, parsed.pathASIN} // an earlier build stored one of these
+	if before != nil {
+		gaveASIN = []string{before.ASIN}
+	}
+	if err := setBookFileIDTx(ctx, tx, contentID, "audiobook", "asin", said.ASIN, matched, gaveASIN...); err != nil {
 		return outcome, err
 	}
-	if err := s.writeBookCreditsTx(ctx, tx, contentID, people, matched, lockedFieldCrew); err != nil {
+	if err := s.writeBookCreditsTx(ctx, tx, contentID, people, before, matched, lockedFieldCrew); err != nil {
 		return outcome, fmt.Errorf("upsert audiobook people: %w", err)
 	}
-	if err := storeBookInfoTx(ctx, tx, folder.ID, folderPath, contentID, parsed.read, parsed.WorkIDs, parsed.ISBN, &parsed.tags); err != nil {
+	if err := storeBookInfoTx(ctx, tx, folder.ID, folderPath, contentID, parsed.read, said, &parsed.tags); err != nil {
 		return outcome, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1498,14 +1498,10 @@ func (s *Scanner) findAudiobookContentID(ctx context.Context, folderID int, fold
 	if err != nil {
 		return "", false, fmt.Errorf("find audiobook by root path: %w", err)
 	}
-	cleanTitle := stripNarratorSuffix(book.Title)
-	if cleanTitle == "" {
-		cleanTitle = book.Title
-	}
 	if existingID == "" {
 		if existing := s.findAudiobookByFilePath(ctx, folderID, book); existing != nil {
 			existingID = existing.ContentID
-		} else if existing := s.findAudiobookDuplicate(ctx, folderID, book, cleanTitle); existing != nil {
+		} else if existing := s.findAudiobookDuplicate(ctx, folderID, book, book.cleanTitle()); existing != nil {
 			existingID, moved = existing.ContentID, true
 		}
 	}
@@ -1549,8 +1545,10 @@ func (s *Scanner) updateAudiobookMediaItemTx(ctx context.Context, tx pgx.Tx, con
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID); err != nil {
 		return fmt.Errorf("lock audiobook media item %s: %w", contentID, err)
 	}
-	if err := runAudiobookTagRereadReset(ctx, tx, contentID); err != nil {
+	if reset, err := runAudiobookTagRereadReset(ctx, tx, contentID); err != nil {
 		return fmt.Errorf("reset audiobook match %s: %w", contentID, err)
+	} else if reset {
+		book.last = nil // the item no longer shows what that read gave it
 	}
 	item, err := s.itemRepo.GetByIDTx(ctx, tx, contentID)
 	if err != nil {
@@ -1763,25 +1761,30 @@ const (
 // cannot mix a second source into a matched book. Tags here includes the info
 // files, already applied over them (describe).
 //
-// Audiobook titles are stripped of trailing narrator/edition suffixes
-// (`Foo (Read by Bar)`, `Foo - read by Bar`, etc.) since that data is
-// already captured as item_people kind=8. The raw tag value is preserved
-// in OriginalTitle when it differs so the original is never lost.
+// After a read that was applied, the fields the tags own follow
+// applyBookInfoToItem. The rest of this function is the first read, which may
+// find an item an earlier build made.
+//
+// The raw title is preserved in OriginalTitle when cleanTitle differs so the
+// original is never lost.
 func applyBookToMediaItem(item *models.MediaItem, book *parsedAudiobook, providerMatched bool) {
 	item.Type = "audiobook"
-	if !providerMatched {
-		applyBookInfoToItem(item, &book.info, &book.previousInfo)
+	cleaned, titleLocked := book.cleanTitle(), slices.Contains(item.LockedFields, lockedFieldName)
+	if raw := strings.TrimSpace(book.Title); !titleLocked && cleaned != raw && item.OriginalTitle == "" {
+		item.OriginalTitle = raw
 	}
-	if !slices.Contains(item.LockedFields, lockedFieldName) {
-		raw := strings.TrimSpace(book.Title)
-		cleaned := stripNarratorSuffix(raw)
-		if cleaned == "" {
-			cleaned = raw
-		}
+	before := book.last.appliedTo(item.ContentID)
+	switch {
+	case before != nil && !providerMatched:
+		applyBookInfoToItem(item, book.said(), *before)
+		return
+	case before != nil:
+		applyBookInfoToItem(item, bookInfo{Title: cleaned}, bookInfo{Title: before.Title})
+	case !providerMatched:
+		applyBookInfoToItem(item, book.info, bookInfo{})
+	}
+	if before == nil && !titleLocked {
 		item.Title = cleaned
-		if cleaned != raw && item.OriginalTitle == "" {
-			item.OriginalTitle = raw
-		}
 		// The default sort title follows the title: one derived from an
 		// earlier title is derived again, so a book whose title changes does
 		// not keep sorting under its old name. Any other sort title is
@@ -2189,67 +2192,6 @@ func audiobookProviderMatched(ctx context.Context, q fileQueryer, contentID stri
 		return false, fmt.Errorf("read audiobook provider match: %w", err)
 	}
 	return matched, nil
-}
-
-// upsertAudiobookSeries writes the parsed series_name and series_index into
-// the audiobook_series table, overwriting any prior row (e.g. one populated
-// by migration 145's title-pattern backfill). A blank book.Series clears
-// the row so books explicitly retagged out of a series stop appearing in
-// the "In this series" rail on the next scan. The series lock keeps the row
-// an admin set.
-func (s *Scanner) upsertAudiobookSeriesTx(ctx context.Context, tx pgx.Tx, contentID string, book *parsedAudiobook) error {
-	if s.fileRepo == nil {
-		return fmt.Errorf("fileRepo not configured on Scanner")
-	}
-	desiredName := strings.TrimSpace(book.Series)
-	desiredIdx := parseSeriesIndex(book.SeriesPosition)
-
-	// Read current row.
-	var locked bool
-	var currentName *string
-	var currentIdx *float64
-	err := tx.QueryRow(ctx, `
-		SELECT $2 = ANY(COALESCE(mi.locked_fields, '{}'::integer[])), s.series_name, s.series_index
-		FROM media_items mi LEFT JOIN audiobook_series s ON s.content_id = mi.content_id
-		WHERE mi.content_id = $1
-	`, contentID, lockedFieldSeries).Scan(&locked, &currentName, &currentIdx)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("query audiobook_series: %w", err)
-	}
-	if locked {
-		return nil
-	}
-
-	if desiredName == "" {
-		if currentName == nil {
-			return nil // already absent
-		}
-		if _, delErr := tx.Exec(ctx,
-			`DELETE FROM audiobook_series WHERE content_id = $1`, contentID); delErr != nil {
-			return fmt.Errorf("delete audiobook_series row: %w", delErr)
-		}
-		return nil
-	}
-
-	if currentName != nil && *currentName == desiredName && floatPtrEqual(currentIdx, desiredIdx) {
-		return nil // identical row, skip the write
-	}
-
-	var idx any
-	if desiredIdx != nil {
-		idx = *desiredIdx
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO audiobook_series (content_id, series_name, series_index, updated_at)
-		VALUES ($1, $2, $3, NOW())
-		ON CONFLICT (content_id) DO UPDATE SET
-			series_name  = EXCLUDED.series_name,
-			series_index = EXCLUDED.series_index,
-			updated_at   = NOW()
-	`, contentID, desiredName, idx); err != nil {
-		return fmt.Errorf("upsert audiobook_series row: %w", err)
-	}
-	return nil
 }
 
 func audiobookIdentityConfidence(book *parsedAudiobook, file parsedAudiobookFile) string {

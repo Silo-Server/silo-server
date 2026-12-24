@@ -352,8 +352,18 @@ func (r bookInfoRead) merged() bookInfo {
 // storedBookInfo is the last read of a book that was applied to its item.
 type storedBookInfo struct {
 	bookInfoRead
-	tags *bookInfo // what an audiobook's tags said; nil for an ebook
-	isbn string
+	contentID string
+	tags      *bookInfo // what an audiobook's tags said; nil for an ebook
+	applied   bookInfo  // what all its files said: info files over tags over path
+}
+
+// appliedTo is what the last read gave the item contentID, or nil when no read
+// is known to have written to it.
+func (s *storedBookInfo) appliedTo(contentID string) *bookInfo {
+	if s == nil || s.contentID != contentID {
+		return nil
+	}
+	return &s.applied
 }
 
 // loadBookInfo returns the last applied read of the book rooted at root, or nil
@@ -361,9 +371,9 @@ type storedBookInfo struct {
 func loadBookInfo(ctx context.Context, q fileQueryer, folderID int, root string) (*storedBookInfo, error) {
 	var stored storedBookInfo
 	err := q.QueryRow(ctx, `
-		SELECT fingerprint, info, tags, COALESCE(isbn, '') FROM book_info_files
+		SELECT content_id, fingerprint, info, tags, applied FROM book_info_files
 		WHERE media_folder_id = $1 AND root_path = $2 AND info IS NOT NULL
-	`, folderID, root).Scan(&stored.fingerprint, &stored.bookInfoRead, &stored.tags, &stored.isbn)
+	`, folderID, root).Scan(&stored.contentID, &stored.fingerprint, &stored.bookInfoRead, &stored.tags, &stored.applied)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -416,20 +426,21 @@ func carryBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, contentID, ol
 
 // storeBookInfoTx records a read of the book rooted at root as applied to
 // contentID, and sets the item's work id claims to what its files now name.
-// workIDs and isbn are what this book's files give; tags is what an audiobook's
-// tags said. The caller holds the locks lockBookInfoTx names and has written the
-// file rows.
-func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, contentID string, read bookInfoRead, workIDs map[string]string, isbn string, tags *bookInfo) error {
+// applied is what this book's files say together, tags what an audiobook's tags
+// said. The caller holds the locks lockBookInfoTx names and has written the file
+// rows.
+func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, contentID string, read bookInfoRead, applied bookInfo, tags *bookInfo) error {
+	workIDs := applied.WorkIDs
 	if workIDs == nil {
 		workIDs = map[string]string{}
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint, info, tags, isbn, work_ids, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, clock_timestamp())
+		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint, info, tags, applied, isbn, work_ids, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, clock_timestamp())
 		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
 			content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint, info = EXCLUDED.info, tags = EXCLUDED.tags,
-			isbn = EXCLUDED.isbn, work_ids = EXCLUDED.work_ids, updated_at = EXCLUDED.updated_at
-	`, folderID, root, contentID, read.fingerprint, read, tags, isbn, workIDs); err != nil {
+			applied = EXCLUDED.applied, isbn = EXCLUDED.isbn, work_ids = EXCLUDED.work_ids, updated_at = EXCLUDED.updated_at
+	`, folderID, root, contentID, read.fingerprint, read, tags, applied, applied.ISBN, workIDs); err != nil {
 		return fmt.Errorf("store book info: %w", err)
 	}
 	return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)
@@ -582,12 +593,13 @@ func (s *Scanner) resolveBookPeople(ctx context.Context, credits []audiobookCred
 }
 
 // writeBookCreditsTx stores the authors and narrators a book's files credit. On a
-// book without a match, people that differ from the stored credits replace them.
-// On a matched one they only add a kind the book has no credit for. Files that
-// credit nobody leave the stored credits, but for a placeholder an earlier build
-// took for an author. A lock in locks on the item keeps its credits. The caller
-// holds the item's row lock.
-func (s *Scanner) writeBookCreditsTx(ctx context.Context, tx pgx.Tx, contentID string, people []models.ItemPerson, matched bool, locks ...int) error {
+// book without a match each kind follows filesChange; before is what the files
+// said at the last read, or nil, and then people that differ from the stored
+// credits replace them, and files that credit nobody leave them, but for a
+// placeholder an earlier build took for an author. On a matched book people only
+// add a kind it has no credit for. A lock in locks on the item keeps its credits.
+// The caller holds the item's row lock.
+func (s *Scanner) writeBookCreditsTx(ctx context.Context, tx pgx.Tx, contentID string, people []models.ItemPerson, before *bookInfo, matched bool, locks ...int) error {
 	var locked bool
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(locked_fields, '{}'::integer[]) && $2::integer[] FROM media_items WHERE content_id = $1`,
 		contentID, locks).Scan(&locked); err != nil {
@@ -601,74 +613,153 @@ func (s *Scanner) writeBookCreditsTx(ctx context.Context, tx pgx.Tx, contentID s
 		return fmt.Errorf("read credits of %s: %w", contentID, err)
 	}
 	stored := credits[contentID]
-	if len(people) == 0 && (matched || len(stored) == 0 ||
-		slices.ContainsFunc(stored, func(p models.ItemPerson) bool { return !isCalibreUnknown(p.Name) })) {
+	// Names compare without regard to case or order.
+	key := func(names []string) string {
+		names = strings.Split(strings.ToLower(strings.Join(names, "\x00")), "\x00")
+		slices.Sort(names)
+		return strings.Join(names, "\x00")
+	}
+	named := func(people []models.ItemPerson, kind models.PersonKind) string {
+		var names []string
+		for _, p := range people {
+			if p.Kind == kind {
+				names = append(names, p.Name)
+			}
+		}
+		return key(names)
+	}
+	if before == nil && len(people) == 0 && slices.ContainsFunc(stored, func(p models.ItemPerson) bool { return !isCalibreUnknown(p.Name) }) {
 		return nil
 	}
-	kinds := []models.PersonKind{models.PersonKindAuthor, models.PersonKindNarrator}
-	if matched {
-		people = slices.DeleteFunc(slices.Clone(people), func(p models.ItemPerson) bool {
-			return slices.ContainsFunc(stored, func(s models.ItemPerson) bool { return s.Kind == p.Kind })
-		})
-		kinds = catalog.PersonKindsOf(people)
-	} else if len(stored) == len(people) && bookCreditsContain(stored, people) {
-		return nil
+	var kinds []models.PersonKind
+	for _, kind := range []models.PersonKind{models.PersonKindAuthor, models.PersonKindNarrator} {
+		now, shown := named(people, kind), named(stored, kind)
+		write := now != shown
+		switch {
+		case matched:
+			write = now != "" && shown == ""
+		case before != nil:
+			said := before.Authors
+			if kind == models.PersonKindNarrator {
+				said = before.Narrators
+			}
+			write = filesChange(now, key(said), shown)
+		}
+		if write {
+			kinds = append(kinds, kind)
+		}
 	}
+	people = slices.DeleteFunc(slices.Clone(people), func(p models.ItemPerson) bool { return !slices.Contains(kinds, p.Kind) })
 	return s.itemRepo.ReplacePeopleKindsTx(ctx, tx, contentID, kinds, people)
 }
 
-// applyBookInfoToItem gives an item without a provider match the values its
-// info files supply, over what an earlier read stored, and takes back the ones
-// they supplied at the last read (previous) and no longer do, so the caller
-// fills them from the tags again. A field an admin locked stays as it is.
-func applyBookInfoToItem(item *models.MediaItem, info, previous *bookInfo) {
+// writeBookSeriesTx stores the series a book's files put it in, in audiobook_series
+// or ebook_series. before is what they said at the last read, or nil, and then the
+// files' series, or none, takes the place of any other. fillOnly keeps a series the
+// book has. The series lock keeps the row, or its absence. The caller holds the
+// item's row lock.
+func writeBookSeriesTx(ctx context.Context, tx pgx.Tx, table, contentID string, now bookInfo, before *bookInfo, fillOnly bool) error {
+	type series struct {
+		name     string
+		numbered bool
+		index    float64
+	}
+	seriesOf := func(name string, index *float64) series {
+		if name = strings.TrimSpace(name); name == "" || index == nil {
+			return series{name: name}
+		}
+		return series{name, true, *index}
+	}
+	var locked bool
+	var name string
+	var index *float64
+	if err := tx.QueryRow(ctx, `
+		SELECT $2 = ANY(COALESCE(mi.locked_fields, '{}'::integer[])), COALESCE(s.series_name, ''), s.series_index
+		FROM media_items mi LEFT JOIN `+table+` s ON s.content_id = mi.content_id
+		WHERE mi.content_id = $1
+	`, contentID, lockedFieldSeries).Scan(&locked, &name, &index); err != nil {
+		return fmt.Errorf("read series of %s: %w", contentID, err)
+	}
+	stored, desired := seriesOf(name, index), seriesOf(now.Series, parseSeriesIndex(now.SeriesIndex))
+	write := desired != stored
+	switch {
+	case locked:
+		return nil
+	case fillOnly:
+		write = desired.name != "" && stored.name == ""
+	case before != nil:
+		write = filesChange(desired, seriesOf(before.Series, parseSeriesIndex(before.SeriesIndex)), stored)
+	}
+	if !write {
+		return nil
+	}
+	query, args := `DELETE FROM `+table+` WHERE content_id = $1`, []any{contentID}
+	if desired.name != "" {
+		query = `INSERT INTO ` + table + ` (content_id, series_name, series_index, updated_at) VALUES ($1, $2, $3, NOW())
+			ON CONFLICT (content_id) DO UPDATE SET
+				series_name = EXCLUDED.series_name, series_index = EXCLUDED.series_index, updated_at = NOW()`
+		args = append(args, desired.name, parseSeriesIndex(now.SeriesIndex))
+	}
+	if _, err := tx.Exec(ctx, query, args...); err != nil {
+		return fmt.Errorf("write series of %s: %w", contentID, err)
+	}
+	return nil
+}
+
+// filesChange is the one rule for what a book's files do to a field of an item
+// they were read into before. now and before are what they say and said at that
+// read, info files over tags over path; shown is what the item has. The files
+// change the field only when what they say changed, so a value someone set in Silo
+// survives a read that says nothing new. When they stop giving a value, only that
+// value goes.
+func filesChange[T comparable](now, before, shown T) bool {
+	var none T
+	return now != before && (now != none || shown == before)
+}
+
+// applyBookInfoToItem puts what a book's files say now on its item, field by
+// field after filesChange. before is what they said at the last read. A field an
+// admin locked stays as it is.
+func applyBookInfoToItem(item *models.MediaItem, now, before bookInfo) {
 	locked := func(field int) bool { return slices.Contains(item.LockedFields, field) }
-	replace := func(field *string, value, before string) {
-		if value != "" {
-			*field = value
-		} else if before != "" && *field == before {
-			*field = ""
+	set := func(lock int, field *string, now, before string) bool {
+		if locked(lock) || !filesChange(now, before, *field) {
+			return false
+		}
+		*field = now
+		return true
+	}
+	setList := func(lock int, field *[]string, now, before []string) {
+		now = mergeUniqueStrings(nil, now)
+		key := func(values []string) string { return strings.Join(mergeUniqueStrings(nil, values), "\x00") }
+		if !locked(lock) && filesChange(key(now), key(before), key(*field)) {
+			*field = now
 		}
 	}
-	replaceList := func(field *[]string, values, before []string) {
-		if len(values) > 0 {
-			*field = slices.Clone(values)
-			return
-		}
-		*field = slices.DeleteFunc(slices.Clone(*field), func(value string) bool { return slices.Contains(before, value) })
+	// A default sort title follows the title it was derived from. Any other is
+	// someone's own.
+	if now.Title != "" && set(lockedFieldName, &item.Title, now.Title, before.Title) &&
+		(item.SortTitle == "" || titleutil.IsDefaultSortTitle(item.SortTitle)) {
+		item.SortTitle = titleutil.DeriveDefaultSortTitle(item.Title)
 	}
-	single := func(value string) []string {
-		if value == "" {
-			return nil
-		}
-		return []string{value}
+	set(lockedFieldOverview, &item.Overview, now.Description, before.Description)
+	set(lockedFieldLanguage, &item.OriginalLanguage, now.Language, before.Language)
+	setList(lockedFieldGenres, &item.Genres, now.Genres, before.Genres)
+	setList(lockedFieldStudios, &item.Studios, []string{now.Publisher}, []string{before.Publisher})
+	if locked(lockedFieldReleaseDates) {
+		return
 	}
-	// A default sort title follows the title it was derived from.
-	if !locked(lockedFieldName) && info.Title+previous.Title != "" && titleutil.IsDefaultSortTitle(item.SortTitle) {
-		item.SortTitle = ""
+	if filesChange(now.Year, before.Year, item.Year) {
+		item.Year = now.Year
 	}
-	if !locked(lockedFieldOverview) {
-		replace(&item.Overview, info.Description, previous.Description)
+	var released string
+	if item.ReleaseDate != nil {
+		released, _, _ = strings.Cut(*item.ReleaseDate, "T")
 	}
-	if !locked(lockedFieldLanguage) {
-		replace(&item.OriginalLanguage, info.Language, previous.Language)
-	}
-	if !locked(lockedFieldGenres) && len(info.Genres)+len(previous.Genres) > 0 {
-		replaceList(&item.Genres, info.Genres, previous.Genres)
-	}
-	if !locked(lockedFieldStudios) && info.Publisher+previous.Publisher != "" {
-		replaceList(&item.Studios, single(info.Publisher), single(previous.Publisher))
-	}
-	if !locked(lockedFieldReleaseDates) {
-		stored := ""
-		if item.ReleaseDate != nil {
-			stored, _, _ = strings.Cut(*item.ReleaseDate, "T")
-		}
-		if info.Date != "" || previous.Date != "" && stored == normalizeReleaseDateForSQL(previous.Date) {
-			item.ReleaseDate = nil
-		}
-		if info.Year != 0 || previous.Year != 0 && item.Year == previous.Year {
-			item.Year = info.Year
+	if set(lockedFieldReleaseDates, &released, normalizeReleaseDateForSQL(now.Date), normalizeReleaseDateForSQL(before.Date)) {
+		item.ReleaseDate = nil
+		if released != "" {
+			item.ReleaseDate = &released
 		}
 	}
 }

@@ -106,10 +106,13 @@ type parsedAudiobook struct {
 	WorkIDs map[string]string
 	// tags is what the audio tags alone say. read is the read of the info
 	// source and info what its files say, already applied to the fields above;
-	// previousInfo is what they said when the book was last read.
-	tags               bookInfo
-	read               bookInfoRead
-	info, previousInfo bookInfo
+	// last is the read applied before this one, if any.
+	tags bookInfo
+	read bookInfoRead
+	info bookInfo
+	last *storedBookInfo
+	// pathASIN is the ASIN the folder name gives.
+	pathASIN string
 }
 
 // parsedAudiobookFile is one audio file belonging to a parsed audiobook.
@@ -379,6 +382,21 @@ func (b *parsedAudiobook) tagInfo() bookInfo {
 	return info
 }
 
+// said is what all the book's files say, once describe ran, with the title as
+// the item shows it.
+func (b *parsedAudiobook) said() bookInfo {
+	info := b.tagInfo()
+	info.Title, info.WorkIDs = b.cleanTitle(), b.WorkIDs
+	return info
+}
+
+// cleanTitle is the title without a trailing narrator or edition, which the
+// credits hold (`Foo (Read by Bar)`, `Foo - read by Bar`).
+func (b *parsedAudiobook) cleanTitle() string {
+	raw := strings.TrimSpace(b.Title)
+	return cmp.Or(stripNarratorSuffix(raw), raw)
+}
+
 // describe sets the book's fields from its sources in order of trust: its info
 // files, its tags, then its path.
 func (b *parsedAudiobook) describe(tags bookInfo, read bookInfoRead, folderPath string, libraryRoots, audioFiles []string) {
@@ -461,6 +479,7 @@ func (b *parsedAudiobook) applyFilesystemFallbacks(folderPath string, libraryRoo
 	if b.Year == 0 {
 		b.Year = folder.Year
 	}
+	b.pathASIN = folder.ASIN
 	if b.ASIN == "" {
 		b.ASIN = folder.ASIN
 	}

@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -543,17 +544,30 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 
 	// The same files under a corrected tag are the same book. Other files with
 	// the same details that name another work are not.
-	const persuasion = "Persuasion {openlibrary-OL7W}/a.mp3"
+	asin1, asin2 := fmt.Sprintf("P%09d", lib.folder.ID), fmt.Sprintf("Q%09d", lib.folder.ID)
+	from, to := "Persuasion {openlibrary-OL7W} ["+asin1+"]", "Persuasion {openlibrary-OL8W} ["+asin2+"]"
+	persuasion := from + "/a.mp3"
 	lib.audio(persuasion, `"album":"Persuasion","artist":"Tagged Author",`+narrator)
 	lib.scan()
 	before = lib.id(persuasion)
-	lib.rename("Persuasion {openlibrary-OL7W}", "Persuasion {openlibrary-OL8W}")
+	lib.wantValue("ASIN in the folder name", persuasion, providerIDValue+`'asin'`, asin1)
+	lib.rename(from, to)
 	lib.scan()
-	lib.want("corrected tag", "Persuasion {openlibrary-OL8W}/a.mp3", "Persuasion / Tagged Author / OL8W")
-	if after := lib.id("Persuasion {openlibrary-OL8W}/a.mp3"); after != before {
+	lib.want("corrected tag", to+"/a.mp3", "Persuasion / Tagged Author / OL8W")
+	lib.wantValue("corrected ASIN", to+"/a.mp3", providerIDValue+`'asin'`, asin2)
+	if after := lib.id(to + "/a.mp3"); after != before {
 		t.Error("correcting the tag of an audiobook's folder gave it a new item")
 	}
-	lib.rename("Persuasion {openlibrary-OL8W}", "Persuasion {openlibrary-OL9W}")
+	lib.write(to+"/metadata.json", `{"asin":"`+wrong+`"}`)
+	lib.scan()
+	lib.wantValue("another ASIN in the info file", to+"/a.mp3", providerIDValue+`'asin'`, wrong)
+	lib.remove(to + "/metadata.json")
+	lib.scan()
+	lib.forget()
+	lib.write(to+"/metadata.json", `{"asin":"`+wrong+`"}`)
+	lib.scan()
+	lib.wantValue("the same after an upgrade", to+"/a.mp3", providerIDValue+`'asin'`, wrong)
+	lib.rename(to, "Persuasion {openlibrary-OL9W}")
 	lib.scan()
 	if after := lib.id("Persuasion {openlibrary-OL9W}/a.mp3"); after != before {
 		t.Error("correcting the tag a second time gave the audiobook a new item")
@@ -567,6 +581,124 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 	lib.scan()
 	if after := lib.id("Sanditon {openlibrary-OL2W}/a.mp3"); after == before {
 		t.Error("other files, of another work, took over the audiobook's item")
+	}
+}
+
+// An edit an admin made without locking the field survives every read of files
+// that say what they said before. A changed value changes its own field only.
+func TestBookFilesChangeOnlyWhatTheySayDB(t *testing.T) {
+	requireFileModes(t)
+	for _, kind := range []string{"ebooks", "audiobooks"} {
+		t.Run(kind, func(t *testing.T) {
+			lib := newBookInfoLibrary(t, kind)
+			book, table := "Book/book.epub", "ebook_series"
+			if kind == "audiobooks" {
+				book, table = "Book/book.mp3", "audiobook_series"
+				lib.audio(book, `"title":"Tagged","artist":"Tagged Author","description":"Tagged overview"`)
+			} else {
+				lib.epub(book, epubInfo("Tagged", "Tagged Author"))
+			}
+			// The parts of the book, by the metadata.json field that gives them.
+			columns := []struct{ field, sql string }{
+				{"title", `mi.title || ' / ' || mi.sort_title`},
+				{"description", `mi.overview`},
+				{"language", `mi.original_language`},
+				{"genres", `array_to_string(mi.genres, ',')`},
+				{"publisher", `array_to_string(mi.studios, ',')`},
+				{"publishedDate", `mi.year || ' / ' || left(mi.release_date::text, 10)`},
+				{"series", `SELECT series_name || ' #' || series_index FROM ` + table + ` s WHERE s.content_id = mi.content_id`},
+				{"authors", `SELECT string_agg(p.name, ',' ORDER BY p.name) FROM item_people ip JOIN people p ON p.id = ip.person_id
+					WHERE ip.content_id = mi.content_id AND ip.kind = 7`},
+			}
+			info := map[string]any{"title": "The File", "description": "File overview", "language": "en", "genres": []string{"File Genre"},
+				"publisher": "File House", "publishedDate": "2001-02-03", "series": []string{"File Series #1"}, "authors": []string{"File Author"}}
+			rewrites := 0
+			rewrite := func() {
+				data, err := json.Marshal(info)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rewrites++ // another size, the same content
+				lib.write("Book/metadata.json", string(data)+strings.Repeat(" ", rewrites))
+			}
+			want := map[string]string{"title": "The File / File, The", "description": "File overview", "language": "en", "genres": "File Genre",
+				"publisher": "File House", "publishedDate": "2001 / 2001-02-03", "series": "File Series #1", "authors": "File Author"}
+			check := func(step string) {
+				t.Helper()
+				for _, column := range columns {
+					lib.wantValue(step, book, column.sql, want[column.field])
+				}
+			}
+			rewrite()
+			lib.scan()
+			check("first read")
+
+			id := lib.id(book)
+			lib.exec(`UPDATE media_items SET title = 'Mine', sort_title = 'Mine, The', overview = 'My overview', original_language = 'de', genres = '{My Genre}',
+				studios = '{My House}', year = 1901, release_date = '1901-02-03' WHERE content_id = $1`, id)
+			lib.exec(`UPDATE `+table+` SET series_name = 'My Series', series_index = 7 WHERE content_id = $1`, id)
+			people, err := lib.scanner.resolveBookPeople(t.Context(), []audiobookCredit{{Name: "My Author", Kind: models.PersonKindAuthor}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := lib.scanner.itemRepo.ReplacePeople(t.Context(), id, people); err != nil {
+				t.Fatal(err)
+			}
+			want = map[string]string{"title": "Mine / Mine, The", "description": "My overview", "language": "de", "genres": "My Genre",
+				"publisher": "My House", "publishedDate": "1901 / 1901-02-03", "series": "My Series #7", "authors": "My Author"}
+			rewrite()
+			lib.scan()
+			check("same content written again")
+			rewrite()
+			lib.chmod("Book/metadata.json", 0)
+			lib.scan()
+			check("unreadable")
+
+			for _, change := range []struct {
+				field string
+				value any
+				shown string
+			}{
+				{"title", "A Change", "A Change / Change, A"},
+				{"description", "Changed overview", "Changed overview"},
+				{"language", "fr", "fr"},
+				{"genres", []string{"One", "Two"}, "One,Two"},
+				{"publisher", "Changed House", "Changed House"},
+				{"publishedDate", "2002-03-04", "2002 / 2002-03-04"},
+				{"series", []string{"File Series #2"}, "File Series #2"},
+				{"authors", []string{"Changed Author"}, "Changed Author"},
+			} {
+				info[change.field], want[change.field] = change.value, change.shown
+				rewrite()
+				lib.scan()
+				check(change.field + " changed")
+			}
+
+			// Values the file no longer gives: the next source's or none, but
+			// what an admin wrote since stays.
+			lib.exec(`UPDATE media_items SET genres = '{Mine again}' WHERE content_id = $1`, id)
+			for _, field := range []string{"description", "language", "genres", "publisher", "series", "authors"} {
+				delete(info, field)
+				want[field] = ""
+			}
+			want["description"], want["genres"], want["authors"] = "Tagged overview", "Mine again", "Tagged Author"
+			rewrite()
+			lib.scan()
+			check("values removed")
+
+			if kind == "audiobooks" {
+				ctx := WithAudiobookTagRereadReset(t.Context(), id, func(ctx context.Context, tx pgx.Tx) error {
+					_, err := tx.Exec(ctx, `WITH credits AS (DELETE FROM item_people WHERE content_id = $1)
+						UPDATE media_items SET overview = '', genres = '{}', year = 0 WHERE content_id = $1`, id)
+					return err
+				})
+				if _, err := lib.scanner.ScanAudiobookFolder(ctx, lib.folder, true); err != nil {
+					t.Fatal(err)
+				}
+				want["genres"] = ""
+				check("reset")
+			}
+		})
 	}
 }
 

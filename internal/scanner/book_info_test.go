@@ -123,15 +123,16 @@ func TestReadBookInfoFileRejects(t *testing.T) {
 	}
 }
 
-// An info file beats what an earlier read stored, but never a field an admin
-// locked. When it stops giving a value, only its own value is taken back.
-func TestApplyBookInfoToItemKeepsAdminLocks(t *testing.T) {
+// What the files say changes a field only when it changed since the last read,
+// and never one an admin locked. A value they stop giving goes only when the
+// item still shows it.
+func TestApplyBookInfoToItem(t *testing.T) {
 	stored := func(locks ...int) *models.MediaItem {
 		date := "1999-05-06"
-		return &models.MediaItem{Overview: "Stored", OriginalLanguage: "fr", Genres: []string{"Old", "Mine"}, Studios: []string{"Old House"},
-			Year: 1999, ReleaseDate: &date, SortTitle: "Stored, The", LockedFields: locks}
+		return &models.MediaItem{Title: "The Old", SortTitle: "Old, The", Overview: "Stored", OriginalLanguage: "fr", Genres: []string{"Old", "Mine"},
+			Studios: []string{"Old House"}, Year: 1999, ReleaseDate: &date, LockedFields: locks}
 	}
-	old := bookInfo{Title: "Old", Description: "Stored", Language: "fr", Genres: []string{"Old"}, Publisher: "Old House", Date: "1999-05-06", Year: 1999}
+	old := bookInfo{Title: "The Old", Description: "Stored", Language: "fr", Genres: []string{"Old"}, Publisher: "Old House", Date: "1999-05-06", Year: 1999}
 	allLocks := []int{lockedFieldName, lockedFieldOverview, lockedFieldGenres, lockedFieldStudios, lockedFieldReleaseDates, lockedFieldLanguage}
 	for _, tc := range []struct {
 		name  string
@@ -141,12 +142,13 @@ func TestApplyBookInfoToItemKeepsAdminLocks(t *testing.T) {
 	}{
 		{"locked, new values", allLocks, bookInfo{Title: "New", Description: "New", Language: "en", Genres: []string{"New"}, Publisher: "New House", Date: "2001", Year: 2001}, stored(allLocks...)},
 		{"locked, values gone", allLocks, bookInfo{}, stored(allLocks...)},
-		{"new values", nil, bookInfo{Description: "New", Genres: []string{"New"}, Date: "2001", Year: 2001},
-			&models.MediaItem{Overview: "New", Genres: []string{"New"}, Studios: []string{}, Year: 2001}},
-		{"values gone", nil, bookInfo{}, &models.MediaItem{Genres: []string{"Mine"}, Studios: []string{}}},
+		{"new values", nil, bookInfo{Title: "A New", Description: "New", Genres: []string{"New"}, Date: "2001", Year: 2001},
+			&models.MediaItem{Title: "A New", SortTitle: "New, A", Overview: "New", Genres: []string{"New"}, Studios: []string{}, Year: 2001, ReleaseDate: new("2001-01-01")}},
+		{"values gone, one of them edited", nil, bookInfo{Title: "The Old"},
+			&models.MediaItem{Title: "The Old", SortTitle: "Old, The", Genres: []string{"Old", "Mine"}, Studios: []string{}}},
 	} {
 		item := stored(tc.locks...)
-		applyBookInfoToItem(item, &tc.info, &old)
+		applyBookInfoToItem(item, tc.info, old)
 		if !reflect.DeepEqual(item, tc.want) {
 			t.Errorf("%s:\ngot  %+v\nwant %+v", tc.name, item, tc.want)
 		}
