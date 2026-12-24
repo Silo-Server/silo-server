@@ -158,7 +158,7 @@ func (st *state) decide() []*group {
 		again = false
 		for _, g := range groups {
 			if g.work != nil && g.rename == "" && st.settleID(g) {
-				st.renames, again = append(st.renames, g), true
+				again = true
 			}
 		}
 	}
@@ -532,38 +532,42 @@ func (st *state) assignWorks(groups []*group) {
 		g.work = s.work
 	}
 	for _, s := range ranked {
-		if len(s.groups) > 0 && !slices.ContainsFunc(s.groups, func(g *group) bool { return kept[g] == s }) {
-			s.groups[0].dissolve = append(s.groups[0].dissolve, s.work)
-			st.taken[s.id] = false
+		if len(s.groups) == 0 || slices.ContainsFunc(s.groups, func(g *group) bool { return kept[g] == s }) {
+			continue
+		}
+		g := s.groups[0]
+		g.dissolve = append(g.dissolve, s.work)
+		st.taken[s.id] = false
+		// A local work takes over the catalog ID before another can.
+		if g.rename == "" && contentid.IsProviderAnchored(s.id) && !contentid.IsProviderAnchored(g.work.id) {
+			st.rename(g, s.id)
 		}
 	}
 }
 
+func (st *state) rename(g *group, id string) {
+	g.rename = id
+	st.renames = append(st.renames, g)
+	st.taken[id], st.taken[g.work.id] = true, false
+}
+
 // settleID decides the content ID of the group's work, and reports whether it
-// is another one. A local work takes the catalog ID of a work merged into it,
-// or one its editions name. One with a catalog ID takes another only when an
-// edition it already had moves it there. An ID that another item has is left to
-// it.
+// is another one. A local work takes a catalog ID its editions name. One with a
+// catalog ID takes another only when an edition it already had moves it there.
+// An ID that another item has is left to it.
 func (st *state) settleID(g *group) bool {
 	var ids []string
 	if provider, _, ok := contentid.ProviderAnchor(g.work.id); ok {
 		ids = g.work.movesTo(g.editions, provider)
 		g.weighed = slices.ContainsFunc(g.editions, func(e *edition) bool { return e.statedSince(g.work, provider) })
 	} else {
-		for _, w := range g.dissolve {
-			if contentid.IsProviderAnchored(w.id) {
-				ids = append(ids, w.id)
-			}
-		}
-		ids = append(ids, catalogIDs(g.editions)...)
+		ids = catalogIDs(g.editions)
 	}
 	id := st.free(ids)
-	if id == "" {
-		return false
+	if id != "" {
+		st.rename(g, id)
 	}
-	g.rename = id
-	st.taken[id], st.taken[g.work.id] = true, false
-	return true
+	return id != ""
 }
 
 // free returns the first of ids that no item has, or "".

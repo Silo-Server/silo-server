@@ -546,10 +546,10 @@ func TestDecideSettles(t *testing.T) {
 			}
 		})
 	}
-	// Three from further on: a work gives way to one whose editions went to
-	// several books, a local work takes in one with a catalog ID, and a work takes
-	// the ID that another gives up.
-	for _, seed := range []uint64{4807, 13198, 22208} {
+	// Some from further on: a work gives way to one whose editions went to several
+	// books, a local work takes in one with a catalog ID, also while an older book
+	// names that ID, and a work takes the ID that another gives up.
+	for _, seed := range []uint64{4807, 13198, 338998, 22208} {
 		checkWorld(t, seed)
 	}
 }
