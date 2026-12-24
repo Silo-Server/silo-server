@@ -482,6 +482,7 @@ export const adminKeys = {
   apiClientEndpoints: (sessionId: string, hours: number) =>
     ["admin", "dashboard", "api-clients", "endpoints", sessionId, hours] as const,
   restartKeys: () => ["admin", "restartKeys"] as const,
+  profileMetadataLanguages: () => ["admin", "profileMetadataLanguages"] as const,
   catalogSearchStatus: () => ["admin", "catalogSearchStatus"] as const,
   jellyfinCompatStatus: () => ["admin", "jellyfinCompatStatus"] as const,
   networkAccessCapabilities: () => ["admin", "networkAccess", "capabilities"] as const,
