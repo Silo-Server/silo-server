@@ -257,6 +257,32 @@ func checkBookInfoEntries(data []byte) error {
 	return nil
 }
 
+// opfMetadataLimiter passes on the tokens of an EPUB's package document and fails
+// when its metadata holds more entries than any book needs. The manifest and spine
+// around it list every file of the book, which can be many, and do not count.
+type opfMetadataLimiter struct {
+	decoder *xml.Decoder
+	depth   int // of open elements, from the metadata element on
+	entries int
+}
+
+func (l *opfMetadataLimiter) Token() (xml.Token, error) {
+	token, err := l.decoder.RawToken()
+	switch t := token.(type) {
+	case xml.StartElement:
+		if l.depth > 0 || t.Name.Local == "metadata" {
+			l.depth++
+			l.entries += 1 + len(t.Attr)
+		}
+	case xml.EndElement:
+		l.depth = max(l.depth-1, 0)
+	}
+	if l.entries > maxBookInfoEntries {
+		return nil, fmt.Errorf("more than %d entries", maxBookInfoEntries)
+	}
+	return token, err
+}
+
 // openBookInfoFile opens an info file. It never follows a symlink, so metadata
 // cannot be read from outside the library root.
 func openBookInfoFile(path string) (*os.File, error) {
@@ -561,21 +587,22 @@ func opfSeries(meta []opfMeta) (series, index string) {
 		}
 		return m.value(), ""
 	}
+	kinds, positions := make(map[string]string), make(map[string]string) // by "#" and the collection's id
+	for _, m := range meta {
+		switch m.key() {
+		case "collection-type":
+			kinds[m.Refines] = strings.ToLower(m.value())
+		case "group-position":
+			positions[m.Refines] = m.value()
+		}
+	}
 	for _, m := range meta {
 		if m.key() != "belongs-to-collection" || m.value() == "" {
 			continue
 		}
 		kind, position := "", ""
-		for _, refine := range meta {
-			if m.ID == "" || refine.Refines != "#"+m.ID {
-				continue
-			}
-			switch refine.key() {
-			case "collection-type":
-				kind = strings.ToLower(refine.value())
-			case "group-position":
-				position = refine.value()
-			}
+		if m.ID != "" {
+			kind, position = kinds["#"+m.ID], positions["#"+m.ID]
 		}
 		if kind == "" || kind == "series" {
 			return m.value(), position

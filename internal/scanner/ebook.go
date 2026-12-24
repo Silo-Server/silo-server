@@ -872,11 +872,40 @@ func findPDFInfoValue(data []byte, key string) (string, bool) {
 	return "", false
 }
 
+func newEbookXMLDecoder(data []byte) *xml.Decoder {
+	decoder := xml.NewDecoder(&xmlAttributeLimiter{text: bytes.NewReader(normalizeEbookXMLVersion(data))})
+	decoder.CharsetReader = func(charset string, input io.Reader) (io.Reader, error) {
+		text, err := ebookXMLCharsetReader(charset, input)
+		return &xmlAttributeLimiter{text: text}, err
+	}
+	return decoder
+}
+
+// xmlAttributeLimiter fails at an element with more attributes than any document
+// needs. A decoder builds all of them before it hands the element out.
+type xmlAttributeLimiter struct {
+	text       io.Reader
+	attributes int // since the last "<"
+}
+
+func (l *xmlAttributeLimiter) Read(p []byte) (int, error) {
+	n, err := l.text.Read(p)
+	for _, b := range p[:n] {
+		switch b {
+		case '<':
+			l.attributes = 0
+		case '=':
+			l.attributes++
+		}
+		if l.attributes > maxBookInfoEntries {
+			return 0, fmt.Errorf("more than %d attributes", maxBookInfoEntries)
+		}
+	}
+	return n, err
+}
+
 func decodeEbookXML(data []byte, v any) error {
-	data = normalizeEbookXMLVersion(data)
-	decoder := xml.NewDecoder(bytes.NewReader(data))
-	decoder.CharsetReader = ebookXMLCharsetReader
-	return decoder.Decode(v)
+	return newEbookXMLDecoder(data).Decode(v)
 }
 
 func normalizeEbookXMLVersion(data []byte) []byte {
@@ -1110,7 +1139,7 @@ func epubOPFPath(container []byte) (string, error) {
 
 func parseEPUBOPFMetadata(opf []byte, book *parsedEbook) error {
 	var parsed opfPackage
-	if err := decodeEbookXML(opf, &parsed); err != nil {
+	if err := xml.NewTokenDecoder(&opfMetadataLimiter{decoder: newEbookXMLDecoder(opf)}).Decode(&parsed); err != nil {
 		return err
 	}
 	last := func(values []string) string {
