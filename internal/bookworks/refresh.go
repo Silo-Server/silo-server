@@ -174,7 +174,8 @@ func refreshSeries(ctx context.Context, tx pgx.Tx, workID, sourceID, seriesTable
 }
 
 // refreshPeople credits a work with its source edition's authors and with the
-// narrators of every edition, the source's first.
+// narrators of every edition, the source's first. Another edition that is in no
+// library does not count: a library that hides audiobooks names no narrators.
 func (s *Service) refreshPeople(ctx context.Context, tx pgx.Tx, workID, sourceID string) error {
 	credits := func(query string, args ...any) ([]models.ItemPerson, error) {
 		rows, err := tx.Query(ctx, query, args...)
@@ -196,7 +197,8 @@ func (s *Service) refreshPeople(ctx context.Context, tx pgx.Tx, workID, sourceID
 		FROM book_editions be
 		JOIN item_people ip ON ip.content_id = be.edition_content_id
 		WHERE be.work_content_id = $1
-		  AND (ip.kind = $4 OR (ip.kind = $3 AND ip.content_id = $2))
+		  AND (ip.content_id = $2 OR (ip.kind = $4 AND `+inBookLibrarySQL("ip.content_id")+`))
+		  AND ip.kind IN ($3, $4)
 		GROUP BY ip.person_id, ip.kind
 		ORDER BY ip.kind, bool_or(ip.content_id = $2) DESC, MIN(ip.sort_order), ip.person_id`,
 		workID, sourceID, models.PersonKindAuthor, models.PersonKindNarrator)

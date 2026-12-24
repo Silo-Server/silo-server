@@ -76,6 +76,12 @@ type LibraryHandler struct {
 	// RealtimeMonitor, when set, reconciles real-time library monitoring
 	// right after a library create, update or delete handled on this node.
 	RealtimeMonitor libraryMonitorPoker
+	// BookWorks, when set, lets the books that lost or regained an edition
+	// choose their text and cover again after a library's formats changed.
+	// *bookworks.Service implements it.
+	BookWorks interface {
+		RefreshPending(ctx context.Context) error
+	}
 	// Trickplay, when set, queues or removes seek previews right after a
 	// library's trickplay setting changes on this node.
 	Trickplay libraryTrickplayReconciler

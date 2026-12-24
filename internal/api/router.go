@@ -982,6 +982,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		if deps.DB != nil {
 			libraryHandler.JobRepo = adminjob.NewRepository(deps.DB)
+			libraryHandler.BookWorks = bookworks.NewService(deps.DB)
 		}
 
 		// Library poster uploads are writable client-facing assets, so they

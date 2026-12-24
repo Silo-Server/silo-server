@@ -28,4 +28,6 @@
 # A book stays in a library, or keeps a cover, that its editions left.
 ./internal/bookworks TestNewWorkSeesRacingLibrariesDB
 ./internal/bookworks TestRacingMergesKeepBookStateDB
+# Books keep the text and cover of a hidden or deleted edition.
+./internal/bookworks TestRefreshPendingWorksOffEveryBatchDB
 ./internal/bookworks TestWorkFollowsItsEditionsDB

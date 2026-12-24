@@ -941,6 +941,9 @@ func TestWorkFollowsItsEditionsDB(t *testing.T) {
 	}
 	s.exec(`DELETE FROM media_item_libraries WHERE content_id = $1`, second)
 	want(s.library)
+	if err := s.service.RefreshPending(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 
 	// Artwork caching replaces the path after the work was refreshed.
 	s.exec(`UPDATE media_items SET poster_path = 'local/a/original.webp', poster_thumbhash = 'x' WHERE content_id = $1`, first)
@@ -982,6 +985,23 @@ func TestWorkFollowsItsEditionsDB(t *testing.T) {
 	s.scan(&works, `SELECT count(*) FROM media_items WHERE content_id = $1`, workID)
 	if works != 0 {
 		t.Fatal("the work outlived its last edition")
+	}
+}
+
+// A format change can leave more books waiting than one batch reads.
+func TestRefreshPendingWorksOffEveryBatchDB(t *testing.T) {
+	s := newShelf(t)
+	var works []string
+	for i := range 5 {
+		works = append(works, s.ensure(s.add(book{title: fmt.Sprintf("Book %d of %s", i, s.tag), author: "Ada Marsh", series: "Roads", index: float64(i + 1)})))
+	}
+	s.exec(`UPDATE book_works SET source_edition_id = NULL WHERE work_content_id = ANY($1)`, works)
+	s.service.batch = 2
+	if err := s.service.RefreshPending(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if waiting := s.strings(`SELECT work_content_id FROM book_works WHERE work_content_id = ANY($1) AND source_edition_id IS NULL`, works); len(waiting) > 0 {
+		t.Fatalf("%d of %d books still wait for a refresh", len(waiting), len(works))
 	}
 }
 

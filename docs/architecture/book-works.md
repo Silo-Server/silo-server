@@ -163,9 +163,13 @@ Triggers in the migration that created the tables follow them:
 - A work is deleted with its last edition. One that keeps others loses the
   deleted edition's libraries, and its text is refreshed.
 
-When the source edition is deleted or leaves every library, the trigger clears
-`source_edition_id`, and `RefreshPending` gives the work another edition's text.
-Scans and library deletes call it.
+When an edition is deleted, leaves its last library or returns to one, the
+trigger clears `source_edition_id`, and `RefreshPending` lets the work choose its
+source and narrators again. So a format that is switched off and on again gives
+the book from before. Scans, library deletes and format changes call it, and so
+must any other code that takes editions out of libraries or brings them back. It
+works off every waiting book, in ID order, and leaves one that fails for the next
+call.
 
 `EnsureWork` gives up when other writers hold a book for several seconds, and
 later scans skip the edition as unchanged. So it notes the edition in

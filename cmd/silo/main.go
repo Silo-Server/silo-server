@@ -4209,7 +4209,13 @@ func main() {
 		// and log are wired now; the library editor, settings writer, item
 		// editor and test email come from the router once it builds them.
 		absAdmin := abs.AdminServices{
-			Catalog:     &audiobooks.ABSAdminStore{Pool: deps.DB},
+			Catalog: &audiobooks.ABSAdminStore{Pool: deps.DB, RefreshBooks: func() {
+				go func() {
+					if err := bookWorkService.RefreshPending(appCtx); err != nil {
+						slog.WarnContext(appCtx, "refreshing books after removing issue books failed", "component", "audiobooks", "error", err)
+					}
+				}()
+			}},
 			Directories: absDirectoryBrowser{h: handlers.NewFilesystemHandler()},
 		}
 		if deps.Backups != nil {

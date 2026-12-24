@@ -38,9 +38,6 @@ const (
 	lockWait       = 250 * time.Millisecond
 	// noteWait bounds how long a failure may take to be noted.
 	noteWait = 2 * time.Second
-
-	// catchUpBatch bounds each list that RefreshPending or LinkMissing works off.
-	catchUpBatch = 500
 )
 
 // errBooksChanged means another transaction changed the books between reading
@@ -51,10 +48,12 @@ var errBooksChanged = errors.New("books changed while they were being linked")
 type Service struct {
 	pool  *pgxpool.Pool
 	items *catalog.ItemRepository
+	// batch bounds each list that RefreshPending or LinkMissing reads.
+	batch int
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, items: catalog.NewItemRepository(pool)}
+	return &Service{pool: pool, items: catalog.NewItemRepository(pool), batch: 500}
 }
 
 // EnsureWork gives an audiobook or ebook the work it belongs to, and returns
@@ -229,16 +228,43 @@ func (st *state) locked(after *state) bool {
 	return true
 }
 
-// RefreshPending gives works a new source for their text and cover when the
-// edition they came from was deleted or left every library. Scans call it
-// after they removed missing books. A failed work stays pending for the next
-// call.
+// RefreshPending lets every waiting work choose the source of its text and
+// cover again: one of its editions was deleted, left every library, or returned
+// to one. Scans call it after they removed missing books, and so does whatever
+// else takes editions out of libraries or brings them back. A failed work stays
+// pending for the next call.
 func (s *Service) RefreshPending(ctx context.Context) error {
 	if s == nil || s.pool == nil {
 		return nil
 	}
-	editions, err := s.list(ctx, `
-		SELECT remaining.id
+	var failed error
+	// The walk goes through the works in ID order, so it ends and tries none
+	// twice, whatever stays pending behind it.
+	for after := ""; ; {
+		editions, last, err := s.pendingWorks(ctx, after)
+		if err != nil {
+			return err
+		}
+		if err := s.ensureAll(ctx, editions); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			failed = cmp.Or(failed, err)
+		}
+		if len(editions) < s.batch {
+			return failed
+		}
+		after = last
+	}
+}
+
+// pendingWorks returns an edition of each of the next works that wait for a
+// refresh, in the order of the works' IDs from the one after afterID, and the ID
+// of the last of those works.
+func (s *Service) pendingWorks(ctx context.Context, afterID string) (editions []string, last string, err error) {
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+	rows, err := s.pool.Query(ctx, `
+		SELECT bw.work_content_id, remaining.id
 		FROM book_works bw
 		CROSS JOIN LATERAL (
 			SELECT be.edition_content_id AS id FROM book_editions be
@@ -248,13 +274,20 @@ func (s *Service) RefreshPending(ctx context.Context) error {
 			ORDER BY be.edition_content_id
 			LIMIT 1
 		) remaining
-		WHERE bw.source_edition_id IS NULL
+		WHERE bw.source_edition_id IS NULL AND bw.work_content_id > $1
 		ORDER BY bw.work_content_id
-		LIMIT $1`, catchUpBatch)
+		LIMIT $2`, afterID, s.batch)
 	if err != nil {
-		return fmt.Errorf("listing books waiting for a refresh: %w", err)
+		return nil, "", fmt.Errorf("listing books waiting for a refresh: %w", err)
 	}
-	return s.ensureAll(ctx, editions)
+	var edition string
+	if _, err := pgx.ForEachRow(rows, []any{&last, &edition}, func() error {
+		editions = append(editions, edition)
+		return nil
+	}); err != nil {
+		return nil, "", fmt.Errorf("listing books waiting for a refresh: %w", err)
+	}
+	return editions, last, nil
 }
 
 // LinkMissing tries the editions of a library again whose link failed and that
@@ -271,11 +304,11 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 		WHERE r.next_attempt_at <= now()
 		  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = r.edition_content_id AND mil.media_folder_id = $1)
 		ORDER BY r.next_attempt_at, r.edition_content_id
-		LIMIT $2`, folderID, catchUpBatch)
+		LIMIT $2`, folderID, s.batch)
 	if err != nil {
 		return fmt.Errorf("listing editions to link again: %w", err)
 	}
-	missing, err := s.EditionsWithoutWork(ctx, folderID, "", catchUpBatch)
+	missing, err := s.EditionsWithoutWork(ctx, folderID, "", s.batch)
 	if err != nil {
 		return err
 	}

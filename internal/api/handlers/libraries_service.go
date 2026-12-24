@@ -519,17 +519,35 @@ func (h *LibraryHandler) afterBookFormatsChanged(ctx context.Context, before, af
 			slog.WarnContext(ctx, "ensure home continue listening section", "component", "api", "library_id", after.ID, "error", err)
 		}
 	}
+	h.publishBookFormatsChanged(ctx, after.ID)
+	if h.BookWorks != nil {
+		go h.refreshBooksOfChangedFormats(h.appCtx, after.ID)
+	}
+	return len(levels) > 0
+}
+
+// refreshBooksOfChangedFormats gives each book that lost or regained an edition
+// the text and cover of the best one it shows now. In a large library this
+// takes minutes, so it runs beside the request. What a stopping server leaves,
+// the next scan does.
+func (h *LibraryHandler) refreshBooksOfChangedFormats(ctx context.Context, libraryID int) {
+	if err := h.BookWorks.RefreshPending(ctx); err != nil {
+		slog.WarnContext(ctx, "refreshing books after a format change failed", "component", "api", "library_id", libraryID, "error", err)
+	}
+	h.publishBookFormatsChanged(ctx, libraryID)
+}
+
+func (h *LibraryHandler) publishBookFormatsChanged(ctx context.Context, libraryID int) {
 	if h.EventBus != nil {
-		if err := h.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: strconv.Itoa(after.ID)}); err != nil {
-			slog.WarnContext(ctx, "publish book format change", "component", "api", "library_id", after.ID, "error", err)
+		if err := h.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: strconv.Itoa(libraryID)}); err != nil {
+			slog.WarnContext(ctx, "publish book format change", "component", "api", "library_id", libraryID, "error", err)
 		}
 	}
 	if h.RealtimeHub != nil {
-		if err := h.RealtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{LibraryID: after.ID, Reason: "book_formats_changed"}); err != nil {
-			slog.WarnContext(ctx, "publish book format change to clients", "component", "api", "library_id", after.ID, "error", err)
+		if err := h.RealtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{LibraryID: libraryID, Reason: "book_formats_changed"}); err != nil {
+			slog.WarnContext(ctx, "publish book format change to clients", "component", "api", "library_id", libraryID, "error", err)
 		}
 	}
-	return len(levels) > 0
 }
 
 // seedMissingChainLevels gives content levels without a provider chain their
