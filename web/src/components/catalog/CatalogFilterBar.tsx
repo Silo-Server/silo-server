@@ -42,6 +42,7 @@ interface CatalogFilterBarProps {
 
 /** A collection's default sort, for the menu's choice that goes back to it. */
 export interface CollectionDefaultSort {
+  /** Absent without a default, or when its library's list doesn't show the collection. */
   field: unknown;
   onSelect: () => void;
 }
@@ -99,8 +100,8 @@ export default function CatalogFilterBar({
           shownRatingSources,
         },
       );
-  // Without a default, or with one this menu can't offer (a rating the server
-  // hides), the collection keeps its own order, which the menu already lists.
+  // Offered only for a default the menu can name. Without one, or with a rating
+  // the server hides, Collection Order already gives the same list.
   const defaultSortOption = sortOptions.find(
     (option) => option.value === collectionDefaultSort?.field,
   );
