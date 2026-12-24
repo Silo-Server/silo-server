@@ -21,7 +21,6 @@ type fakeCatalog struct {
 	lastViewer handlers.ItemViewer
 	lastGroup  bool
 	lastGroups catalogpkg.AudiobookGroupsQuery
-	lastToday  time.Time
 }
 
 func (f *fakeCatalog) ContextAccessFilter(ctx context.Context, opts handlers.AccessFilterOptions) (catalogpkg.AccessFilter, error) {
@@ -186,19 +185,18 @@ func (f *fakeCatalog) ItemUnavailableEpisodes(_ context.Context, _ handlers.Item
 
 // SeriesUnavailableSeasons answers Signal Harbor with a missing season 2 and an
 // upcoming season 3.
-func (f *fakeCatalog) SeriesUnavailableSeasons(_ context.Context, _ handlers.ItemViewer, id string, today time.Time) ([]handlers.UnavailableSeasonView, error) {
+func (f *fakeCatalog) SeriesUnavailableSeasons(_ context.Context, _ handlers.ItemViewer, id string, _ time.Time) ([]handlers.UnavailableSeasonView, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	if id != "series:signal-harbor" {
 		return nil, notFoundItem()
 	}
-	f.lastToday = today
 	return []handlers.UnavailableSeasonView{
 		{ContentID: "series:signal-harbor-S02", SeasonNumber: 2, Title: "Season 2", PosterURL: "https://images.example/season.webp", PosterThumbhash: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w", State: handlers.UnavailableSeasonMissing,
-			FirstAirDate: "2025-01-17", LastAirDate: "2025-03-21", AiredEpisodeCount: 9},
+			FirstAirDate: "2025-01-17", AiredEpisodeCount: 9},
 		{ContentID: "series:signal-harbor-S03", SeasonNumber: 3, Title: "Season 3", State: handlers.UnavailableSeasonUpcoming,
-			FirstAirDate: "2027-01-16", LastAirDate: "2027-03-20", UpcomingEpisodeCount: 10},
+			FirstAirDate: "2027-01-16"},
 	}, nil
 }
 

@@ -71329,14 +71329,6 @@
             "format": "date",
             "type": "string"
           },
-          "last_air_date": {
-            "description": "Air date of the season's last dated episode, YYYY-MM-DD",
-            "examples": [
-              "2025-03-21"
-            ],
-            "format": "date",
-            "type": "string"
-          },
           "poster_thumbhash": {
             "description": "Absent when the season has no poster",
             "type": "string"
@@ -71370,15 +71362,6 @@
               "Season 2"
             ],
             "type": "string"
-          },
-          "upcoming_episode_count": {
-            "description": "Dated episodes airing today or later",
-            "examples": [
-              1
-            ],
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
           }
         },
         "required": [
@@ -71387,9 +71370,7 @@
           "title",
           "state",
           "first_air_date",
-          "last_air_date",
-          "aired_episode_count",
-          "upcoming_episode_count"
+          "aired_episode_count"
         ],
         "type": "object"
       },
@@ -208742,12 +208723,12 @@
             }
           },
           {
-            "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. While the feature is enabled an empty value is rejected; while the catalog.show_unavailable_episodes setting is off the list is empty and only a value that is not a calendar date is rejected. Omit it to use the server's date. Send it so the list agrees with the season page's own split.",
+            "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. Send it so the list agrees with the season page's own split.",
             "explode": false,
             "in": "query",
             "name": "today",
             "schema": {
-              "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. While the feature is enabled an empty value is rejected; while the catalog.show_unavailable_episodes setting is off the list is empty and only a value that is not a calendar date is rejected. Omit it to use the server's date. Send it so the list agrees with the season page's own split.",
+              "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. Send it so the list agrees with the season page's own split.",
               "examples": [
                 "2027-01-06"
               ],

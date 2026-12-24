@@ -11533,10 +11533,10 @@
     {
       "name": "list_catalog_item_unavailable_seasons_invalid_today",
       "operation_id": "listCatalogItemUnavailableSeasons",
-      "scenario": "A today that is not a calendar date.",
+      "scenario": "A today the server cannot use as a date.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/catalog/items/series:signal-harbor/unavailable-seasons?today=tomorrow",
+        "path": "/api/v2/catalog/items/series:signal-harbor/unavailable-seasons?today=0000-01-01",
         "headers": {
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"

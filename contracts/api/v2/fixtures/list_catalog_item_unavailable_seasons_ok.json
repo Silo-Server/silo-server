@@ -8,9 +8,7 @@
       "poster_thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j2w",
       "state": "missing",
       "first_air_date": "2025-01-17",
-      "last_air_date": "2025-03-21",
-      "aired_episode_count": 9,
-      "upcoming_episode_count": 0
+      "aired_episode_count": 9
     },
     {
       "content_id": "series:signal-harbor-S03",
@@ -18,9 +16,7 @@
       "title": "Season 3",
       "state": "upcoming",
       "first_air_date": "2027-01-16",
-      "last_air_date": "2027-03-20",
-      "aired_episode_count": 0,
-      "upcoming_episode_count": 10
+      "aired_episode_count": 0
     }
   ]
 }

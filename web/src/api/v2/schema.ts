@@ -46512,12 +46512,6 @@ export interface components {
        * @example 2025-01-17
        */
       first_air_date: string;
-      /**
-       * Format: date
-       * @description Air date of the season's last dated episode, YYYY-MM-DD
-       * @example 2025-03-21
-       */
-      last_air_date: string;
       /** @description Absent when the season has no poster */
       poster_thumbhash?: string;
       /**
@@ -46538,12 +46532,6 @@ export interface components {
       state: "missing" | "upcoming";
       /** @example Season 2 */
       title: string;
-      /**
-       * Format: int64
-       * @description Dated episodes airing today or later
-       * @example 1
-       */
-      upcoming_episode_count: number;
     };
     UnavailableSeasonCollection: {
       /** @description The page's items; empty, never null */
@@ -135873,7 +135861,7 @@ export interface operations {
         poster_width?: number;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. While the feature is enabled an empty value is rejected; while the catalog.show_unavailable_episodes setting is off the list is empty and only a value that is not a calendar date is rejected. Omit it to use the server's date. Send it so the list agrees with the season page's own split. */
+        /** @description The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. Send it so the list agrees with the season page's own split. */
         today?: string;
       };
       header: {

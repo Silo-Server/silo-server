@@ -586,29 +586,25 @@ func (r *SeasonRepository) UpdateArtworkIfSourceMatches(ctx context.Context, con
 }
 
 // FilelessSeasonSummary is a listed season of a series with no file in any
-// library: the span and counts of its dated episodes, split at a date.
+// library, with the air date of its first dated episode.
 type FilelessSeasonSummary struct {
+	ContentID    string
 	SeasonNumber int
 	FirstAirDate time.Time
-	LastAirDate  time.Time
-	// Aired counts the dated episodes before the split date; Upcoming the ones
-	// on or after it.
-	Aired    int
-	Upcoming int
+	// Aired counts the dated episodes before the date the list was asked for.
+	Aired int
 }
 
 // ListFilelessSummaries returns, in season order, the series' stored seasons
 // other than specials that have at least one listed, dated episode and no
 // episode in any library, whether it belongs to the season by ID or by number
 // (an admin can edit a season's number without its episodes'; two checks, so
-// each uses its own index), with their
-// dated episodes split at today (a calendar date). Episodes are counted as
-// ListFilelessBySeasonID lists them.
+// each uses its own index). Aired counts the episodes before today (a calendar
+// date), of those ListFilelessBySeasonID lists.
 func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID string, today time.Time) ([]FilelessSeasonSummary, error) {
 	query := `
-		SELECT s.season_number, MIN(e.air_date), MAX(e.air_date),
-		       COUNT(*) FILTER (WHERE e.air_date < $2::date),
-		       COUNT(*) FILTER (WHERE e.air_date >= $2::date)
+		SELECT s.content_id, s.season_number, MIN(e.air_date),
+		       COUNT(*) FILTER (WHERE e.air_date < $2::date)
 		FROM seasons s
 		JOIN episodes e ON e.season_id = s.content_id AND NOT e.unlisted AND e.air_date IS NOT NULL
 		WHERE s.series_id = $1
@@ -625,7 +621,7 @@ func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID s
 			WHERE episodes.series_id = s.series_id AND episodes.season_number = s.season_number
 			  AND ` + episodeAvailabilityPredicate + `
 		  )
-		GROUP BY s.season_number
+		GROUP BY s.content_id, s.season_number
 		ORDER BY s.season_number ASC`
 	rows, err := r.pool.Query(ctx, query, seriesID, today.Format(time.DateOnly))
 	if err != nil {
@@ -635,7 +631,7 @@ func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID s
 	var out []FilelessSeasonSummary
 	for rows.Next() {
 		var s FilelessSeasonSummary
-		if err := rows.Scan(&s.SeasonNumber, &s.FirstAirDate, &s.LastAirDate, &s.Aired, &s.Upcoming); err != nil {
+		if err := rows.Scan(&s.ContentID, &s.SeasonNumber, &s.FirstAirDate, &s.Aired); err != nil {
 			return nil, fmt.Errorf("scanning fileless season: %w", err)
 		}
 		out = append(out, s)

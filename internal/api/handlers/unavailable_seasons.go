@@ -21,16 +21,14 @@ const (
 // UnavailableSeasonView is a season of a series no library has a file for,
 // as the season picker shows it beside the seasons the library has.
 type UnavailableSeasonView struct {
-	ContentID            string
-	SeasonNumber         int
-	Title                string
-	PosterURL            string
-	PosterThumbhash      string
-	State                string
-	FirstAirDate         string
-	LastAirDate          string
-	AiredEpisodeCount    int
-	UpcomingEpisodeCount int
+	ContentID         string
+	SeasonNumber      int
+	Title             string
+	PosterURL         string
+	PosterThumbhash   string
+	State             string
+	FirstAirDate      string
+	AiredEpisodeCount int
 }
 
 // SeriesUnavailableSeasons answers the seasons of a series the viewer can see
@@ -55,11 +53,11 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 	if len(summaries) == 0 {
 		return out, nil
 	}
-	numbers := make([]int32, 0, len(summaries))
-	for _, s := range summaries {
-		numbers = append(numbers, int32(s.SeasonNumber)) //nolint:gosec // Read from an integer column, so it fits.
+	ids := make([]string, len(summaries))
+	for i, s := range summaries {
+		ids[i] = s.ContentID
 	}
-	seasons, err := h.items.seasonRepo.ListBySeriesAndNumbers(ctx, seriesID, numbers)
+	seasons, err := h.items.seasonRepo.GetByIDs(ctx, ids)
 	if err != nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
@@ -68,11 +66,11 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 			seasons = localized
 		}
 	}
-	byNumber := make(map[int]*models.Season, len(seasons))
+	byID := make(map[string]*models.Season, len(seasons))
 	size := v.Access.ImageSizeFor(imagesize.SlotPoster)
 	paths := make([]string, 0, len(seasons))
 	for _, s := range seasons {
-		byNumber[s.SeasonNumber] = s
+		byID[s.ContentID] = s
 		if s.PosterPath != "" {
 			paths = append(paths, sizedPosterPath(s.PosterPath, size))
 		}
@@ -82,8 +80,8 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 		posterURLs = h.items.detailSvc.PresignURLsWithExpiry(ctx, paths, requestVariantHint("featured", size))
 	}
 	for _, summary := range summaries {
-		season := byNumber[summary.SeasonNumber]
-		if season == nil {
+		season := byID[summary.ContentID]
+		if season == nil { // Deleted since the first read.
 			continue
 		}
 		state := UnavailableSeasonUpcoming
@@ -91,14 +89,12 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 			state = UnavailableSeasonMissing
 		}
 		view := UnavailableSeasonView{
-			ContentID:            season.ContentID,
-			SeasonNumber:         season.SeasonNumber,
-			Title:                season.Title,
-			State:                state,
-			FirstAirDate:         summary.FirstAirDate.Format(time.DateOnly),
-			LastAirDate:          summary.LastAirDate.Format(time.DateOnly),
-			AiredEpisodeCount:    summary.Aired,
-			UpcomingEpisodeCount: summary.Upcoming,
+			ContentID:         season.ContentID,
+			SeasonNumber:      summary.SeasonNumber,
+			Title:             season.Title,
+			State:             state,
+			FirstAirDate:      summary.FirstAirDate.Format(time.DateOnly),
+			AiredEpisodeCount: summary.Aired,
 		}
 		if season.PosterPath != "" {
 			view.PosterURL = posterURLs[sizedPosterPath(season.PosterPath, size)].URL

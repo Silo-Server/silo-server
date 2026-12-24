@@ -16,7 +16,7 @@ import (
 // least one dated episode and no file in any library. A season with an aired
 // episode is missing; one whose dated episodes all air today or later is
 // upcoming. A season with no poster carries no thumbhash either, even when one
-// is stored. Skips unless SILO_TEST_DATABASE_URL names a migrated database.
+// is stored.
 func TestSeriesUnavailableSeasonsDB(t *testing.T) {
 	f := newPagingIntegrationFixture(t)
 	ctx := t.Context()
@@ -39,10 +39,11 @@ func TestSeriesUnavailableSeasonsDB(t *testing.T) {
 	}
 	// Specials with no file stay hidden.
 	episode(0, 1, "2020-01-01", false)
-	// Season 1 has a file, so the normal season list shows it.
+	// Season 1's only file is in a library the viewer can't open. The normal
+	// season list shows it, so it is not missing.
 	episode(1, 1, "2020-01-01", false)
 	episode(1, 2, "2020-01-08", false)
-	f.exec(t, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, seriesID+"-s1e1", f.library)
+	f.exec(t, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, seriesID+"-s1e1", f.hidden)
 	// Season 2 aired in full: missing. The unlisted row does not count.
 	episode(2, 1, "2021-01-01", false)
 	episode(2, 2, "2021-01-08", false)
@@ -63,6 +64,12 @@ func TestSeriesUnavailableSeasonsDB(t *testing.T) {
 		VALUES ($1, $2, $3, 9, 1, 'Episode', '2022-01-01', false)`, seriesID+"-renumbered", seriesID, season(6))
 	f.exec(t, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, seriesID+"-renumbered", f.library)
 
+	// Season 7's file belongs to an episode linked to it by number only. Hidden.
+	f.exec(t, `INSERT INTO seasons (content_id, series_id, season_number, title, overview, poster_path, poster_thumbhash, metadata_s3_path, metadata_etag) VALUES ($1, $2, 7, 'Season 7', '', '', '', '', '')`, season(7), seriesID)
+	episode(7, 1, "2023-01-01", false)
+	f.exec(t, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 7, 2, 'Episode')`, seriesID+"-unlinked", seriesID)
+	f.exec(t, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, seriesID+"-unlinked", f.library)
+
 	h := NewCatalogResourceHandler(&ItemsHandler{
 		itemRepo:    catalog.NewItemRepository(f.pool),
 		episodeRepo: catalog.NewEpisodeRepository(f.pool),
@@ -78,13 +85,13 @@ func TestSeriesUnavailableSeasonsDB(t *testing.T) {
 	}
 	var lines []string
 	for _, s := range got {
-		lines = append(lines, fmt.Sprintf("%s S%d %q %s %s..%s aired=%d upcoming=%d thumbhash=%s",
-			s.ContentID[len(seriesID):], s.SeasonNumber, s.Title, s.State, s.FirstAirDate, s.LastAirDate, s.AiredEpisodeCount, s.UpcomingEpisodeCount, s.PosterThumbhash))
+		lines = append(lines, fmt.Sprintf("%s S%d %q %s %s aired=%d thumbhash=%s",
+			s.ContentID[len(seriesID):], s.SeasonNumber, s.Title, s.State, s.FirstAirDate, s.AiredEpisodeCount, s.PosterThumbhash))
 	}
 	want := []string{
-		`-season-2 S2 "Season 2" missing 2021-01-01..2021-01-08 aired=2 upcoming=0 thumbhash=`,
-		`-season-3 S3 "Season 3" missing 2026-05-31..2026-06-07 aired=1 upcoming=1 thumbhash=`,
-		`-season-4 S4 "Season 4" upcoming 2026-06-01..2026-06-08 aired=0 upcoming=2 thumbhash=`,
+		`-season-2 S2 "Season 2" missing 2021-01-01 aired=2 thumbhash=`,
+		`-season-3 S3 "Season 3" missing 2026-05-31 aired=1 thumbhash=`,
+		`-season-4 S4 "Season 4" upcoming 2026-06-01 aired=0 thumbhash=`,
 	}
 	if fmt.Sprint(lines) != fmt.Sprint(want) {
 		t.Fatalf("unavailable seasons =\n%q\nwant\n%q", lines, want)
