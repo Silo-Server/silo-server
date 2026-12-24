@@ -10182,14 +10182,19 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	item.ImdbID = res.ImdbID
 	item.TvdbID = res.TvdbID
 
-	// A forced provider ID can anchor the skeleton on the item that owns the ID.
-	// The lookup above reads only the IDs in the path, so it does not find it.
-	forcedAnchor := groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID)
-	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok && (flatSeriesGroup || forcedAnchor) {
+	// A group override can force the ID of an item that is already matched. The
+	// lookup above reads only the IDs in the path, so it does not find that item,
+	// and Upsert would reset it to a skeleton. Keep its row. The file is still
+	// matched, so a new season's episodes get their titles.
+	var alreadyMatched bool
+	if groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID) {
+		_, alreadyMatched = s.confirmedOwnershipItem(ctx, contentID)
+	}
+
+	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok && flatSeriesGroup {
 		// Another node may have created, and even matched, this group's item
-		// after the group check above. Upsert would reset it, or the forced ID's
-		// matched item, to a skeleton, so only the first creator writes it and
-		// later ones link to it.
+		// after the group check above. Upsert would reset it to a skeleton, so
+		// only the first creator writes it and later ones link to it.
 		inserted, err := inserter.InsertIfAbsent(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("creating skeleton item: %w", err)
@@ -10204,8 +10209,10 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			res.ContentID = contentID
 			return res, nil
 		}
-	} else if err := s.itemRepo.Upsert(ctx, item); err != nil {
-		return nil, fmt.Errorf("creating skeleton item: %w", err)
+	} else if !alreadyMatched {
+		if err := s.itemRepo.Upsert(ctx, item); err != nil {
+			return nil, fmt.Errorf("creating skeleton item: %w", err)
+		}
 	}
 
 	// Link file, claim root, and create library membership.

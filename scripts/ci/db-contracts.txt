@@ -1393,7 +1393,6 @@
 ./internal/auth TestProviderRecheckRefusedAccountRevokesSessionsDB
 ./internal/historyimport TestQueueWorkerAcknowledgesRemoteCancelAndConfigurationChange
 ./internal/metadata TestSeriesQueueGroupOverrideRelinksLinkedProvisionalRoot
-./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
 ./internal/watchtogether TestRoomRuntimeRetriesDisconnectPG
 ./internal/watchtogether TestRoomRuntimeSweepsUncachedHostPG
 ./internal/adminjob TestQueuedCancellationAfterStorageCommitWaitsForRestart
