@@ -22,6 +22,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/lang"
 )
 
 // This file reads what a book's info files say: OPF documents, as Calibre
@@ -111,9 +112,11 @@ func fillWorkIDs(ids, other map[string]string) map[string]string {
 	return merged
 }
 
-// dropUnstorable empties each value PostgreSQL would refuse, so the next source
-// supplies it and the book is not lost.
-func (i *bookInfo) dropUnstorable() {
+// normalize brings the language to its two-letter code and empties a language
+// that is none, as well as each value PostgreSQL would refuse. The next source
+// supplies an emptied field, and the book is not lost.
+func (i *bookInfo) normalize() {
+	i.Language = lang.PrimaryLanguage(lang.RegisteredTag(i.Language))
 	storable := func(value string, limit int) string {
 		value = strings.ToValidUTF8(strings.ReplaceAll(value, "\x00", ""), "")
 		if len(value) > limit {
@@ -122,7 +125,7 @@ func (i *bookInfo) dropUnstorable() {
 		return value
 	}
 	i.Description = storable(i.Description, maxBookDescriptionLen)
-	for _, field := range []*string{&i.Title, &i.Publisher, &i.Date, &i.Language, &i.ISBN, &i.ASIN, &i.Series, &i.SeriesIndex} {
+	for _, field := range []*string{&i.Title, &i.Publisher, &i.Date, &i.ISBN, &i.ASIN, &i.Series, &i.SeriesIndex} {
 		*field = storable(*field, maxBookTextLen)
 	}
 	for _, list := range []*[]string{&i.Authors, &i.Narrators, &i.Genres} {
@@ -147,15 +150,6 @@ func isCalibreUnknown(value string) bool {
 	return slices.Contains(calibreUnknown, strings.ToLower(strings.TrimSpace(value)))
 }
 
-// dropPlaceholders empties what Calibre writes for a missing author or language.
-func (i *bookInfo) dropPlaceholders() {
-	i.Authors = slices.DeleteFunc(slices.Clone(i.Authors), isCalibreUnknown)
-	switch strings.ToLower(strings.TrimSpace(i.Language)) {
-	case "c", "und":
-		i.Language = ""
-	}
-}
-
 var bookInfoASINRE = regexp.MustCompile(`^[A-Z0-9]{10}$`)
 
 // clean makes an info file's values fit to store: no control characters or
@@ -170,7 +164,6 @@ func (i *bookInfo) clean() {
 	i.Authors, i.Narrators = names(i.Authors), names(i.Narrators)
 	i.Description = scrubEbookMetadataText(cleanEbookDescription(i.Description))
 	i.Publisher = scrubEbookMetadataText(i.Publisher)
-	i.Language = scrubEbookMetadataText(i.Language)
 	i.ISBN = normalizeEbookISBN(i.ISBN)
 	if i.ASIN = strings.ToUpper(strings.TrimSpace(i.ASIN)); !bookInfoASINRE.MatchString(i.ASIN) {
 		i.ASIN = ""
@@ -179,11 +172,11 @@ func (i *bookInfo) clean() {
 	i.SeriesIndex = scrubEbookMetadataText(i.SeriesIndex)
 	i.Genres = uniqueTrimmedStrings(scrubEbookMetadataTexts(i.Genres))
 	i.Genres = i.Genres[:min(len(i.Genres), maxBookInfoGenres)]
-	i.dropPlaceholders()
+	i.Authors = slices.DeleteFunc(i.Authors, isCalibreUnknown)
 	if isCalibreUnknown(i.Title) {
 		i.Title = "" // a book really called that has the title in its own tags too
 	}
-	i.dropUnstorable()
+	i.normalize()
 }
 
 // setDate records a published date, keeping the precision it was written in:

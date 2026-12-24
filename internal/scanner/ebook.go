@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -120,8 +121,8 @@ func (b *parsedEbook) applyInfo(info bookInfo) {
 		Language: b.Language, ISBN: b.ISBN, Series: b.Series, SeriesIndex: b.SeriesIndex,
 		Genres: b.Genres, WorkIDs: b.WorkIDs,
 	}
-	embedded.dropPlaceholders()
-	embedded.dropUnstorable()
+	embedded.Authors = slices.DeleteFunc(slices.Clone(embedded.Authors), isCalibreUnknown)
+	embedded.normalize()
 	info.fill(embedded)
 	b.Title, b.Authors, b.Description, b.Publisher = info.Title, info.Authors, info.Description, info.Publisher
 	b.Language, b.ISBN, b.Series, b.SeriesIndex = info.Language, info.ISBN, info.Series, info.SeriesIndex

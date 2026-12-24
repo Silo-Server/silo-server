@@ -375,7 +375,7 @@ func (b *parsedAudiobook) tagInfo() bookInfo {
 		Publisher: b.Publisher, Date: b.ReleaseDate, Year: b.Year, Language: b.Language,
 		ISBN: b.ISBN, ASIN: b.ASIN, Series: b.Series, SeriesIndex: b.SeriesPosition, Genres: b.Genres,
 	}
-	info.dropUnstorable()
+	info.normalize()
 	return info
 }
 

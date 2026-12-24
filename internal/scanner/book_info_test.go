@@ -45,7 +45,7 @@ const calibreOPF = `<?xml version='1.0' encoding='utf-8'?>
 func TestParseBookInfo(t *testing.T) {
 	persuasion := bookInfo{
 		Title: "Persuasion", Authors: []string{"Jane Austen", "Ed Poe"}, Description: "Anne & Wentworth.",
-		Publisher: "John Murray", Date: "1817-12-20", Year: 1817, Language: "eng", ISBN: "9780306406157",
+		Publisher: "John Murray", Date: "1817-12-20", Year: 1817, Language: "en", ISBN: "9780306406157",
 		Series: "Austen Novels", SeriesIndex: "6.5", Genres: []string{"Romance", "Classics"},
 		WorkIDs: map[string]string{bookid.KeyOpenLibraryWork: "OL66534W"},
 	}
@@ -81,6 +81,8 @@ func TestParseBookInfo(t *testing.T) {
 			bookInfo{Publisher: "Press"}},
 		{"year zero", "metadata.json", `{"title":"Emma","authors":["Unknown","Jane Austen"],"publishedYear":"0000","language":"und"}`,
 			bookInfo{Title: "Emma", Authors: []string{"Jane Austen"}}},
+		{"language names", "metadata.json", `{"title":"Emma","language":"English"}`, bookInfo{Title: "Emma", Language: "en"}},
+		{"no language", "metadata.json", `{"title":"Emma","language":"Unabridged"}`, bookInfo{Title: "Emma"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), tc.file)
