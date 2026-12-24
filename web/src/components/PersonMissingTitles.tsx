@@ -71,16 +71,20 @@ export default function PersonMissingTitles({
     query.error instanceof V2ProblemError && query.error.problemType === "invalid_cursor";
   return (
     <div className="space-y-4">
-      {status.data?.requests_enabled === false ? (
-        <p className="text-muted-foreground text-sm">{t("web.person.missingRequestsOff")}</p>
-      ) : null}
+      {requestsOn ? null : (
+        <p className="text-muted-foreground text-sm">
+          {t(
+            status.data ? "web.person.missingRequestsOff" : "web.person.missingRequestStatusFailed",
+          )}
+        </p>
+      )}
       <RequestResultsGrid
         results={results}
         pendingCount={isFetchingNextPage ? pendingPageSize(pages) : 0}
         cardProps={(item) => ({
           detail: item.roles.join(", "),
           linked: requestsOn,
-          onRequest: () => submit(item),
+          onRequest: requestsOn ? () => submit(item) : undefined,
           isRequesting: isSubmitting(item),
           // The server refuses these watchlist changes while requests are off.
           ...(requestsOn ? {} : { onToggleWatchlist: undefined }),

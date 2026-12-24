@@ -237,8 +237,8 @@ parameters, so an older server answers a prefetch read with `422`.
 ## A person's titles outside the library
 
 `GET /api/v2/catalog/people/{id}/missing-titles` (`listPersonMissingTitles`)
-lists the movies and series TMDB credits a person on that no library on the
-server has. Offer it only when `GET /api/v2/capabilities/person-missing-titles`
+lists the movies and series TMDB credits a person on that no enabled library on
+the server has. Offer it only when `GET /api/v2/capabilities/person-missing-titles`
 answers `state: available` and `allowed: true`. `allowed` is `false` for a
 profile blocked from requests, which the list refuses with `403`. A person the
 viewer cannot see answers `404`, as person detail does.
@@ -255,8 +255,8 @@ first, undated titles last. `media_type` is `movie`, `series` or `all`.
   first page.
 - **Credits.** The list keeps cast billed in a movie's top 20, directing, writing
   and production crew, and series creators. It leaves out other series credits
-  for fewer than three episodes, appearances as themselves, archive footage and
-  adult titles. For a series this only estimates who the library would credit.
+  for fewer than three episodes, appearances as themselves, every cast credit on
+  news, reality and talk shows, archive footage and adult titles. For a series this only estimates who the library would credit.
 - **Library match.** Titles are matched as on Discover, across every enabled
   library. A title held only in a library the viewer cannot open is left out.
 - **Rating limit.** Titles above the profile's limit are left out, and so are

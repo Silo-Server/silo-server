@@ -209917,7 +209917,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "The movies and series a person is credited on at TMDB that no library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused.",
+        "summary": "The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused.",
         "tags": [
           "catalog"
         ],

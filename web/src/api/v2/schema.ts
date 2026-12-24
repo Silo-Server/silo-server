@@ -10262,7 +10262,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The movies and series a person is credited on at TMDB that no library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused. */
+    /** The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused. */
     get: operations["listPersonMissingTitles"];
     put?: never;
     post?: never;

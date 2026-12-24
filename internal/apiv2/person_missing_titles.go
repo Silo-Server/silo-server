@@ -55,7 +55,7 @@ func registerPersonMissingTitles(reg *Registry) {
 
 	cursors := NewCursors(reg.deps.CursorSecret)
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/people/{id}/missing-titles", "listPersonMissingTitles", "catalog",
-		"The movies and series a person is credited on at TMDB that no library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused.")), grantedRequests),
+		"The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused.")), grantedRequests),
 		func(ctx context.Context, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
 			return reg.listPersonMissingTitles(ctx, cursors, in)
 		})

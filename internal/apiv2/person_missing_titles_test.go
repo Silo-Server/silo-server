@@ -51,6 +51,10 @@ func TestListPersonMissingTitlesAccess(t *testing.T) {
 	if status, _ := get(svc, list+"?cursor="+first.Page.NextCursor); status != http.StatusOK || svc.lastArgs[0].(mediarequests.PersonTitlesQuery).Offset != 1 {
 		t.Fatalf("second page: status %d, query %+v; want offset 1", status, svc.lastArgs)
 	}
+	svc = &fakeRequests{}
+	if status, body := get(svc, "/catalog/people/9/missing-titles"); status != http.StatusOK || body.TMDBLinked || svc.lastCall != "" {
+		t.Fatalf("person with an unusable TMDB ID: status %d, linked %v, service call %q; want unlinked and no read", status, body.TMDBLinked, svc.lastCall)
+	}
 	for name, tc := range map[string]struct {
 		svc  fakeRequests
 		path string
