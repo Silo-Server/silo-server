@@ -770,7 +770,8 @@ type SeasonUserData struct {
 	LastCodecVideo  *string `json:"last_codec_video,omitempty"`
 	LastEditionKey  *string `json:"last_edition_key,omitempty"`
 	// FilePositionSeconds is the position inside LastFileID for a multipart
-	// item (see userstore.WatchProgress). Only the Jellyfin layer reads it.
+	// item (see userstore.WatchProgress). The Jellyfin layer places the resume
+	// part by it, and a title page withholds the resume point of a saved part.
 	FilePositionSeconds *float64 `json:"-"`
 }
 
@@ -3894,8 +3895,10 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 			aliases = ResolveEditionAliases(files, filter)
 		}
 		files = FilterMediaFilesByAccess(files, filter)
-		files = s.preparePlaybackFiles(ctx, files)
-		s.queueWatchPlaybackFiles(ctx, item.ContentID, item.Type, files)
+		if !filter.OmitWatchPreparation {
+			files = s.preparePlaybackFiles(ctx, files)
+			s.queueWatchPlaybackFiles(ctx, item.ContentID, item.Type, files)
+		}
 		detail := s.newWatchDetail(
 			ctx,
 			item.ContentID,
@@ -3960,8 +3963,10 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 
 	aliases := ResolveEditionAliases(files, filter)
 	files = FilterMediaFilesByAccess(files, filter)
-	files = s.preparePlaybackFiles(ctx, files)
-	s.queueWatchPlaybackFiles(ctx, episode.ContentID, "episode", files)
+	if !filter.OmitWatchPreparation {
+		files = s.preparePlaybackFiles(ctx, files)
+		s.queueWatchPlaybackFiles(ctx, episode.ContentID, "episode", files)
+	}
 	detail := s.newWatchDetail(
 		ctx,
 		episode.ContentID,

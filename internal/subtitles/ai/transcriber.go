@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
 	"github.com/Silo-Server/silo-server/internal/lang"
@@ -165,6 +166,12 @@ func (t *WhisperTranscriber) transcribe(ctx context.Context, req TranscribeJobRe
 	var all []SubtitleCue
 	detected := ""
 	for done, idx := range order {
+		// Hand the AI slot to jobs queued behind this one between chunks.
+		if done > 0 {
+			if err := jobrunner.Yield(ctx); err != nil {
+				return nil, "", fmt.Errorf("wait for AI slot before chunk %d/%d: %w", idx+1, len(chunks), err)
+			}
+		}
 		cues, lang, err := t.transcribeChunk(ctx, chunks[idx], req.LanguageHint, timeout, startOffset)
 		if err != nil {
 			return nil, "", fmt.Errorf("transcribe chunk %d/%d: %w", idx+1, len(chunks), err)
@@ -202,6 +209,12 @@ func (t *WhisperTranscriber) transcribeIncremental(
 	detected := ""
 	done := 0
 	process := func(chunk playback.AudioChunk, chunkOffset float64) error {
+		// Hand the AI slot to jobs queued behind this one between chunks.
+		if done > 0 {
+			if err := jobrunner.Yield(ctx); err != nil {
+				return fmt.Errorf("wait for AI slot before chunk at %.3fs: %w", chunk.Start, err)
+			}
+		}
 		cues, lang, err := t.transcribeChunk(ctx, chunk, req.LanguageHint, timeout, chunkOffset)
 		if err != nil {
 			return fmt.Errorf("transcribe chunk at %.3fs: %w", chunk.Start, err)

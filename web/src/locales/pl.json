@@ -37330,6 +37330,16 @@
       "value": "Zadanie nie powiodło się. Sprawdź szczegóły w diagnostyce administratora."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Zatrzymano po osiągnięciu maksymalnego czasu działania: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -84273,13 +84283,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Kwalifikujące się tekstowe żądania AI w aplikacji Silo korzystają z twojego planu ChatGPT. Dostępem Silo i limitami użycia możesz zarządzać w ustawieniach ChatGPT."
+      "value": "Aby używać swojego planu do kwalifikujących się tekstowych żądań AI, w sekcji Model tekstowy ustaw „Plan ChatGPT” jako dostawcę, wybierz model i zapisz. Dostępem aplikacji Silo i limitami użycia możesz zarządzać w ustawieniach ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Korzystasz z planu ChatGPT"
+      "value": "Twój plan ChatGPT jest połączony"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -85266,6 +85276,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Połącz konto ChatGPT lub zarządzaj nim w sekcji Dostawcy."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -125369,6 +125385,20 @@
       "value": "Kolejność kolekcji"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Domyślnie ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -138649,6 +138679,12 @@
     {
       "type": 0,
       "value": "Nie udało się zmienić kolejności elementów"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się przełączyć na domyślne sortowanie"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

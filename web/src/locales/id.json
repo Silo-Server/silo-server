@@ -27769,6 +27769,16 @@
       "value": "Tugas gagal. Periksa diagnostik administrator untuk melihat detailnya."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Dihentikan setelah mencapai waktu jalan maksimum "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -61713,13 +61723,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Permintaan AI teks yang memenuhi syarat di Silo menggunakan paket ChatGPT Anda. Anda dapat mengelola akses dan batas penggunaan Silo di pengaturan ChatGPT."
+      "value": "Untuk menggunakan paket Anda bagi permintaan AI teks yang memenuhi syarat, pilih Paket ChatGPT sebagai penyedia Model teks, pilih model, lalu simpan. Anda dapat mengelola akses dan batas penggunaan Silo di pengaturan ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Anda kini menggunakan paket ChatGPT"
+      "value": "Paket ChatGPT Anda terhubung"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62489,6 +62499,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Hubungkan atau kelola akun ChatGPT Anda di bagian Penyedia."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -97747,6 +97763,20 @@
       "value": "Urutan koleksi"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Default ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106917,6 +106947,12 @@
     {
       "type": 0,
       "value": "Gagal mengubah urutan item"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat beralih ke urutan default"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

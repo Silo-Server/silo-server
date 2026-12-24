@@ -27765,6 +27765,16 @@
       "value": "Tugas gagal. Periksa diagnostik pentadbir untuk butiran."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Dihentikan selepas mencapai masa jalan maksimum "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -61701,13 +61711,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Permintaan AI teks yang layak dalam Silo menggunakan pelan ChatGPT anda. Anda boleh mengurus akses dan had penggunaan Silo dalam tetapan ChatGPT."
+      "value": "Untuk menggunakan pelan anda bagi permintaan AI teks yang layak, pilih Pelan ChatGPT sebagai pembekal Model teks, pilih model dan simpan. Anda boleh mengurus akses dan had penggunaan Silo dalam tetapan ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Anda kini menggunakan pelan ChatGPT anda"
+      "value": "Pelan ChatGPT anda telah disambungkan"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62477,6 +62487,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Sambungkan atau urus akaun ChatGPT anda di bawah Pembekal."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -97633,6 +97649,20 @@
       "value": "Susunan koleksi"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Lalai ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106795,6 +106825,12 @@
     {
       "type": 0,
       "value": "Gagal menyusun semula item"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat bertukar kepada isihan lalai"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

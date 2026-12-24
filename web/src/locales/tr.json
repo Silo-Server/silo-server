@@ -30466,6 +30466,20 @@
       "value": "Görev başarısız oldu. Ayrıntılar için yönetici tanılamalarını inceleyin."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Azami çalışma süresine ("
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": ") ulaşıldıktan sonra durduruldu"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -68273,13 +68287,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo’daki uygun metin yapay zekâ istekleri ChatGPT planınızı kullanır. Silo’nun erişimini ve kullanım sınırlarını ChatGPT ayarlarından yönetebilirsiniz."
+      "value": "Planınızı uygun metin yapay zekâ isteklerinde kullanmak için “Metin modeli” sağlayıcısı olarak “ChatGPT planı” seçeneğini belirleyin, bir model seçin ve kaydedin. Silo’nun erişimini ve kullanım sınırlarını ChatGPT ayarlarından yönetebilirsiniz."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPT planınızı kullanıyorsunuz"
+      "value": "ChatGPT planınız bağlandı"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69120,6 +69134,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "ChatGPT hesabınızı Sağlayıcılar altında bağlayın veya yönetin."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -105639,6 +105659,20 @@
       "value": "Koleksiyon sırası"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Varsayılan ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -115909,6 +115943,12 @@
     {
       "type": 0,
       "value": "Öğeler yeniden sıralanamadı"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Varsayılan sıralamaya geçilemedi"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

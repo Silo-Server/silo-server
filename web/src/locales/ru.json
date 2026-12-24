@@ -37406,6 +37406,20 @@
       "value": "Задача завершилась с ошибкой. Подробности смотрите в диагностике администратора."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Остановлено: достигнуто максимальное время выполнения ("
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -84586,13 +84600,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Подходящие текстовые ИИ-запросы в Silo используют ваш тариф ChatGPT. Управлять доступом Silo и лимитами использования можно в настройках ChatGPT."
+      "value": "Чтобы использовать тариф для подходящих текстовых ИИ-запросов, в разделе «Текстовая модель» укажите провайдера «Тариф ChatGPT», выберите модель и сохраните изменения. Управлять доступом Silo и лимитами использования можно в настройках ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Вы используете свой тариф ChatGPT"
+      "value": "Тариф ChatGPT подключён"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -85579,6 +85593,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Подключить аккаунт ChatGPT или управлять им можно в разделе «Провайдеры»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -125813,6 +125833,20 @@
       "value": "Порядок коллекции"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "По умолчанию ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -139299,6 +139333,12 @@
     {
       "type": 0,
       "value": "Не удалось изменить порядок элементов"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось вернуть сортировку по умолчанию"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

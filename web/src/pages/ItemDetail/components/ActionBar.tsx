@@ -76,6 +76,7 @@ import type {
   PrePlaySubtitleSelection,
   SubtitleMode,
 } from "@/player/types";
+import { buildPrePlayStartInput as buildPrePlayInput, type PrePlayBase } from "./prePlayStart";
 import RefreshMetadataDialog from "@/components/RefreshMetadataDialog";
 import { MarkerEditor } from "@/components/markers/MarkerEditor";
 import RedetectMarkersDialog from "@/components/markers/RedetectMarkersDialog";
@@ -501,25 +502,17 @@ export default function ActionBar({
     [location.pathname, location.search],
   );
   const buildPrePlayStartInput = useCallback(
-    (base: {
-      contentId: string;
-      fileId?: number;
-      libraryId?: number;
-      restart?: boolean;
-      returnHref?: string;
-    }) => ({
-      ...base,
-      audioTrackIndex:
-        audioSelectionMode === "explicit" &&
-        explicitAudioTrackIndex != null &&
-        explicitAudioTrackIndex >= 0
-          ? explicitAudioTrackIndex
-          : undefined,
-      prePlaySubtitleMode,
-      prePlaySubtitleSelection:
-        prePlaySubtitleMode === "explicit" ? explicitSubtitleSelection : null,
-      versionPicked,
-    }),
+    (base: PrePlayBase) =>
+      buildPrePlayInput(
+        {
+          audioSelectionMode,
+          explicitAudioTrackIndex,
+          prePlaySubtitleMode,
+          explicitSubtitleSelection,
+          versionPicked,
+        },
+        base,
+      ),
     [
       audioSelectionMode,
       explicitAudioTrackIndex,

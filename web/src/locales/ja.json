@@ -27901,6 +27901,20 @@
       "value": "タスクが失敗しました。詳細は管理者向けの診断情報を確認してください。"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "最大実行時間（"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "）に達したため停止しました"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -61865,13 +61879,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Siloの対象となるテキストAIリクエストには、ChatGPTプランが使用されます。Siloのアクセスと利用上限はChatGPTの設定で管理できます。"
+      "value": "対象となるテキストAIリクエストにプランを使用するには、「テキストモデル」のプロバイダーとして「ChatGPTプラン」を選択し、モデルを選んで保存してください。Siloのアクセスと利用上限はChatGPTの設定で管理できます。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPTプランを使用しています"
+      "value": "ChatGPTプランを接続しました"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62633,6 +62647,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "ChatGPTアカウントの接続と管理は「プロバイダー」で行います。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -97713,6 +97733,20 @@
       "value": "コレクションの順序"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "デフォルト（"
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106701,6 +106735,12 @@
     {
       "type": 0,
       "value": "アイテムを並べ替えできませんでした"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "デフォルトの並び順に切り替えられませんでした"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

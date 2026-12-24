@@ -30642,6 +30642,16 @@
       "value": "Opgaven mislykkedes. Se detaljer i administratordiagnostikken."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Stoppet efter at have nået den maksimale kørselstid på "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -68821,13 +68831,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Egnede AI-tekstforespørgsler i Silo bruger dit ChatGPT-abonnement. Du kan administrere Silos adgang og forbrugsgrænser i indstillingerne i ChatGPT."
+      "value": "Hvis du vil bruge dit abonnement til egnede AI-tekstforespørgsler, skal du vælge ChatGPT-abonnement som udbyder for Tekstmodel, vælge en model og gemme. Du kan administrere Silos adgang og forbrugsgrænser i indstillingerne i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du bruger dit ChatGPT-abonnement"
+      "value": "Dit ChatGPT-abonnement er forbundet"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69664,6 +69674,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Forbind eller administrer din ChatGPT-konto under Udbydere."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -106465,6 +106481,20 @@
       "value": "Samlingens rækkefølge"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Standard ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117025,6 +117055,12 @@
     {
       "type": 0,
       "value": "Kunne ikke ændre rækkefølgen af elementerne"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke skifte til standardsorteringen"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

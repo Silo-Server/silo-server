@@ -33939,6 +33939,16 @@
       "value": "Falha na tarefa. Consulte os diagnósticos do administrador para ver os detalhes."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Interrompida após atingir o tempo máximo de execução de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -76182,13 +76192,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "As solicitações de IA de texto qualificadas no Silo usam seu plano do ChatGPT. Você pode gerenciar o acesso e os limites de uso do Silo nas configurações do ChatGPT."
+      "value": "Para usar seu plano em solicitações de IA de texto qualificadas, selecione Plano do ChatGPT como provedor do Modelo de texto, escolha um modelo e salve. Você pode gerenciar o acesso e os limites de uso do Silo nas configurações do ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Você está usando seu plano do ChatGPT"
+      "value": "Seu plano do ChatGPT está conectado"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77092,6 +77102,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conecte ou gerencie sua conta do ChatGPT em Provedores."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -115397,6 +115413,20 @@
       "value": "Ordem da coleção"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Padrão ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127243,6 +127273,12 @@
     {
       "type": 0,
       "value": "Não foi possível reordenar os itens"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível mudar para a ordenação padrão"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

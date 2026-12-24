@@ -1,0 +1,9 @@
+# A source whose transcript failed or has no subtitles reads that episode's synopsis, or fails the recap with no call when there is none.
+./internal/dialogue/companion TestARecapFallsBackToTheSynopsisOfAnUnusableTranscriptDB
+# A recap whose provider, endpoint, model, auth mode or service tier the admin changes between attempts sends nothing to the old destination and ends with no row and no cooldown, while a rotated key goes on.
+./internal/dialogue/companion TestARecapStopsBeforeSendingToAProviderTheAdminReplacedDB
+# A recap run renews its claim while it waits, so a recap that outlives one lease is not taken over by a second worker.
+./internal/dialogue/companion TestARecapThatOutlivesOneLeaseIsNotTakenOverDB
+# The Watch Companion's recap store: one run holds a key and the rest are refused, a lease that ended is taken over and the old holder writes nothing, a failed write starts a 15-minute cooldown, a released claim is free at once, and a translation is claimed once and written or served only for the revision of the recap it translated.
+./internal/dialogue/companion TestRecapStoreClaimAndFenceDB
+./internal/dialogue/companion TestRecapTranslationsFollowTheirRecapDB

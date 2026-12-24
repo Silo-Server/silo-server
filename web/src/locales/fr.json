@@ -33587,6 +33587,16 @@
       "value": "La tâche a échoué. Consultez les diagnostics d’administration pour plus de détails."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Arrêtée après avoir atteint la durée d’exécution maximale de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -75854,13 +75864,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Les demandes d’IA textuelle éligibles dans Silo utilisent votre forfait ChatGPT. Vous pouvez gérer l’accès de Silo et les limites d’utilisation dans les paramètres de ChatGPT."
+      "value": "Pour utiliser votre forfait pour les demandes d’IA textuelle éligibles, sélectionnez Forfait ChatGPT comme fournisseur du Modèle de texte, choisissez un modèle, puis enregistrez. Vous pouvez gérer l’accès de Silo et les limites d’utilisation dans les paramètres de ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Vous utilisez votre forfait ChatGPT"
+      "value": "Votre forfait ChatGPT est connecté"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76764,6 +76774,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Connectez ou gérez votre compte ChatGPT dans Fournisseurs."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -115143,6 +115159,20 @@
       "value": "Ordre de la collection"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Par défaut ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -126985,6 +127015,12 @@
     {
       "type": 0,
       "value": "Impossible de réorganiser les éléments"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de passer au tri par défaut"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -30602,6 +30602,20 @@
       "value": "Aufgabe fehlgeschlagen. Details findest du in der Administratordiagnose."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Nach Erreichen der maximalen Laufzeit von "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " beendet"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -68657,13 +68671,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Geeignete KI-Textanfragen in Silo nutzen dein ChatGPT-Abo. Den Zugriff und die Nutzungslimits von Silo verwaltest du in den Einstellungen von ChatGPT."
+      "value": "Um dein Abo für geeignete KI-Textanfragen zu nutzen, wähle „ChatGPT-Abo“ als Anbieter für das Textmodell, wähle ein Modell aus und speichere. Den Zugriff und die Nutzungslimits von Silo verwaltest du in den Einstellungen von ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du nutzt dein ChatGPT-Abo"
+      "value": "Dein ChatGPT-Abo ist verbunden"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69496,6 +69510,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Verbinde oder verwalte dein ChatGPT-Konto unter „Anbieter“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -106291,6 +106311,20 @@
       "value": "Sammlungsreihenfolge"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Standard ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -116587,6 +116621,12 @@
     {
       "type": 0,
       "value": "Fehler beim Neuordnen der Einträge"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Standardsortierung konnte nicht übernommen werden"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

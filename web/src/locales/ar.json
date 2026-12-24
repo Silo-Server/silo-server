@@ -42350,6 +42350,16 @@
       "value": "فشلت المهمة. راجع تشخيصات المسؤول للاطلاع على التفاصيل."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "أُوقفت بعد بلوغ الحد الأقصى لمدة التشغيل: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -95976,13 +95986,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "تستخدم طلبات الذكاء الاصطناعي النصية المؤهلة في Silo خطة ChatGPT الخاصة بك. يمكنك إدارة وصول Silo وحدود استخدامه في إعدادات ChatGPT."
+      "value": "لاستخدام خطتك في طلبات الذكاء الاصطناعي النصية المؤهلة، اختر «خطة ChatGPT» مزودًا لـ«نموذج النص»، ثم اختر نموذجًا واحفظ. يمكنك إدارة وصول Silo وحدود استخدامه في إعدادات ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "أنت تستخدم خطة ChatGPT الخاصة بك"
+      "value": "تم ربط خطة ChatGPT الخاصة بك"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -97091,6 +97101,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "اربط حساب ChatGPT أو أدره ضمن «المزودون»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -139605,6 +139621,20 @@
       "value": "ترتيب المجموعة"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "الافتراضي ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -155606,6 +155636,12 @@
     {
       "type": 0,
       "value": "تعذّرت إعادة ترتيب العناصر"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر التبديل إلى الفرز الافتراضي"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

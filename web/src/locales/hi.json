@@ -30598,6 +30598,20 @@
       "value": "टास्क विफल रहा। जानकारी के लिए एडमिन डायग्नोस्टिक्स देखें।"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "अधिकतम रनटाइम "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " पूरा होने के बाद रोका गया"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -68501,13 +68515,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo में टेक्स्ट AI के योग्य अनुरोध आपके ChatGPT प्लान का इस्तेमाल करते हैं। Silo की ऐक्सेस और उपयोग की सीमाएँ ChatGPT सेटिंग में मैनेज की जा सकती हैं।"
+      "value": "अपने प्लान को टेक्स्ट AI के योग्य अनुरोधों में इस्तेमाल करने के लिए, टेक्स्ट मॉडल के प्रोवाइडर के रूप में “ChatGPT प्लान” चुनें, कोई मॉडल चुनें और सेव करें। Silo की ऐक्सेस और उपयोग की सीमाएँ ChatGPT सेटिंग में मैनेज की जा सकती हैं।"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "अब आपका ChatGPT प्लान इस्तेमाल हो रहा है"
+      "value": "आपका ChatGPT प्लान कनेक्ट हो गया है"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69348,6 +69362,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "अपना ChatGPT खाता प्रोवाइडर में कनेक्ट या मैनेज करें।"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -106125,6 +106145,20 @@
       "value": "कलेक्शन का क्रम"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -116487,6 +116521,12 @@
     {
       "type": 0,
       "value": "आइटम का क्रम नहीं बदला जा सका"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट क्रम लागू नहीं किया जा सका"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

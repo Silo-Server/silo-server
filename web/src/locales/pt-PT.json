@@ -33959,6 +33959,16 @@
       "value": "A tarefa falhou. Consulte os diagnósticos de administrador para ver os detalhes."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Parou ao atingir o tempo máximo de execução de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -76378,13 +76388,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Os pedidos de IA de texto elegíveis no Silo usam o seu plano ChatGPT. Pode gerir o acesso e os limites de utilização do Silo nas definições do ChatGPT."
+      "value": "Para usar o seu plano em pedidos de IA de texto elegíveis, selecione Plano ChatGPT como fornecedor do Modelo de texto, escolha um modelo e guarde. Pode gerir o acesso e os limites de utilização do Silo nas definições do ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Está a usar o seu plano ChatGPT"
+      "value": "O seu plano ChatGPT está ligado"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77304,6 +77314,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Ligue ou gira a sua conta ChatGPT em Fornecedores."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -115793,6 +115809,20 @@
       "value": "Ordem da coleção"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Predefinição ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127597,6 +127627,12 @@
     {
       "type": 0,
       "value": "Não foi possível reordenar os itens"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível mudar para a ordenação predefinida"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

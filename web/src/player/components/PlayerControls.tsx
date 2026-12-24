@@ -1,5 +1,5 @@
 import type { SubtitleDynamicRange } from "@/lib/subtitleBrightness";
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   AudioLines,
   ListVideo,
@@ -142,6 +142,8 @@ interface PlayerControlsProps {
   /** Absent when fullscreen cannot work, such as engine playback on iPhone. */
   onFullscreenToggle?: () => void;
   onSurfaceTap?: (event: MouseEvent<HTMLElement>) => void;
+  /** The Watch Companion button; absent when the companion is not available. */
+  companionButton?: ReactNode;
 }
 
 /**
@@ -230,6 +232,7 @@ export function PlayerControls({
   onMutedChange,
   onFullscreenToggle,
   onSurfaceTap,
+  companionButton,
 }: PlayerControlsProps) {
   const t = useT();
   const isCoarsePointer = useCoarsePointer();
@@ -577,6 +580,7 @@ export function PlayerControls({
               <TitleBlock {...titleProps} />
             )}
             {subtitleMenu}
+            {companionButton}
             {qualityMenu}
             <button
               type="button"
@@ -626,6 +630,7 @@ export function PlayerControls({
               )}
               {subtitleMenu}
               <ChaptersMenu chapters={chapters ?? []} currentTime={currentTime} onSeek={onSeek} />
+              {companionButton}
               <span aria-hidden="true" className="mx-1.5 h-6 w-px bg-white/15" />
               {qualityMenu}
               <MoreMenu

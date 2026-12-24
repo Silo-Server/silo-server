@@ -30682,6 +30682,20 @@
       "value": "Задачата е неуспешна. Вижте администраторската диагностика за подробности."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Спряно след достигане на максималното време за изпълнение ("
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -69061,13 +69075,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Допустимите текстови заявки към ИИ в Silo използват плана ви в ChatGPT. Можете да управлявате достъпа на Silo и лимитите за използване в настройките на ChatGPT."
+      "value": "За да използвате плана си за допустимите текстови заявки към ИИ, задайте „План на ChatGPT“ като доставчик за „Текстов модел“, изберете модел и запазете. Можете да управлявате достъпа на Silo и лимитите за използване в настройките на ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Използвате плана си в ChatGPT"
+      "value": "Планът ви в ChatGPT е свързан"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69920,6 +69934,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Свържете или управлявайте акаунта си в ChatGPT в секцията „Доставчици“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -106835,6 +106855,20 @@
       "value": "Ред в колекцията"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "По подразбиране ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117485,6 +117519,12 @@
     {
       "type": 0,
       "value": "Неуспешно пренареждане на елементите"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се превключи към сортирането по подразбиране"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

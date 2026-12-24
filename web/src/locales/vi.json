@@ -30758,6 +30758,16 @@
       "value": "Tác vụ không thành công. Xem thông tin chẩn đoán dành cho quản trị viên để biết chi tiết."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Đã dừng sau khi đạt thời gian chạy tối đa "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -69085,13 +69095,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Các yêu cầu AI văn bản đủ điều kiện trong Silo sẽ dùng gói ChatGPT của bạn. Bạn có thể quản lý quyền truy cập và giới hạn sử dụng của Silo trong cài đặt ChatGPT."
+      "value": "Để dùng gói của bạn cho các yêu cầu AI văn bản đủ điều kiện, chọn Gói ChatGPT làm nhà cung cấp cho Mô hình văn bản, chọn một mô hình rồi lưu. Bạn có thể quản lý quyền truy cập và giới hạn sử dụng của Silo trong cài đặt ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Bạn đang dùng gói ChatGPT của mình"
+      "value": "Đã kết nối gói ChatGPT của bạn"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69944,6 +69954,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Kết nối hoặc quản lý tài khoản ChatGPT của bạn trong Nhà cung cấp."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -106807,6 +106823,20 @@
       "value": "Thứ tự bộ sưu tập"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Mặc định ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117453,6 +117483,12 @@
     {
       "type": 0,
       "value": "Không thể sắp xếp lại các mục"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Không thể chuyển sang cách sắp xếp mặc định"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

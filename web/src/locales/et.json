@@ -31066,6 +31066,16 @@
       "value": "Ülesanne ebaõnnestus. Üksikasju vaadake administraatori diagnostikast."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Peatati, kuna saavutati maksimaalne käitusaeg: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -69437,13 +69447,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Sobivad tekstipõhised AI-päringud kasutavad Silos teie ChatGPT paketti. Silo juurdepääsu ja kasutuslimiite saate hallata ChatGPT seadetes."
+      "value": "Kui soovite kasutada oma paketti sobivate tekstipõhiste AI-päringute jaoks, valige jaotises „Tekstimudel“ teenusepakkujaks „ChatGPT pakett“, valige mudel ja salvestage. Silo juurdepääsu ja kasutuslimiite saate hallata ChatGPT seadetes."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Kasutate oma ChatGPT paketti"
+      "value": "Teie ChatGPT pakett on ühendatud"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -70296,6 +70306,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Ühendage või hallake oma ChatGPT kontot jaotises „Teenusepakkujad“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -107279,6 +107295,20 @@
       "value": "Kollektsiooni järjestus"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Vaikimisi ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117859,6 +117889,12 @@
     {
       "type": 0,
       "value": "Üksuste järjestuse muutmine ebaõnnestus"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Vaikimisi sortimisele lülitumine ebaõnnestus"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
+import { useLocation } from "react-router";
 import { joinList } from "@/lib/appLocale";
 import type { ItemDetail } from "@/api/types";
 import { useToggleFavorite } from "@/hooks/queries/favorites";
@@ -11,11 +12,18 @@ import {
   useCanManageTitleAllowances,
   useTitleAllowanceProfiles,
 } from "@/hooks/queries/titleAllowances";
+import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { useT } from "@/i18n";
+import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 
 import ActionBar, { type ActionBarProps } from "./ActionBar";
 import { issueTargetOfItem } from "@/lib/issueText";
+import { buildPrePlayStartInput } from "./prePlayStart";
+import { useCatchMeUp } from "./useCatchMeUp";
 import { useDetailWatchedActions } from "./useDetailWatchedActions";
+
+// The dialog and the recap rows it draws load on the first tap.
+const CatchMeUpDialog = lazy(() => import("./CatchMeUpDialog"));
 
 type UserActionProps =
   | "isWatched"
@@ -76,6 +84,23 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
   const allowedNames = (allowanceProfiles ?? [])
     .filter((p) => p.state === "allowed" || p.state === "allowed_by_collection")
     .map((p) => p.name);
+  // Series and movie pages only: the hook reads nothing for any other type. It recaps the version
+  // the page will play, which the dialog's Play starts too.
+  const catchMeUp = useCatchMeUp(item, props.selectedVersion?.file_id);
+  const catchMeUpMounted = useOpenedOnce(catchMeUp.open);
+  const playbackController = useWatchPlaybackController();
+  const location = useLocation();
+  // The dialog's Play starts what the page's Play would: the selected version and the picks.
+  const playFromCatchMeUp = (target: { content_id: string; file_id: string }) => {
+    playbackController.startPlayback(
+      buildPrePlayStartInput(props, {
+        contentId: target.content_id,
+        fileId: props.selectedVersion?.file_id ?? Number(target.file_id),
+        returnHref: `${location.pathname}${location.search}`,
+      }),
+      "viewer",
+    );
+  };
   const handleRatingChange = useCallback(
     (rating: number | null) => {
       if (rating === null) {
@@ -110,7 +135,28 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
         }
         rating={item.user_rating ?? null}
         onRatingChange={handleRatingChange}
+        secondaryActions={
+          catchMeUp.available
+            ? [
+                ...(props.secondaryActions ?? []),
+                {
+                  id: "catch-me-up",
+                  label: t("web.detail.actions.catchMeUp"),
+                  onClick: catchMeUp.tap,
+                },
+              ]
+            : props.secondaryActions
+        }
       />
+      {catchMeUpMounted && (
+        <Suspense fallback={null}>
+          <CatchMeUpDialog
+            catchMeUp={catchMeUp}
+            splitFilm={(props.selectedVersion?.presentation_part_total ?? 0) > 1}
+            onPlay={playFromCatchMeUp}
+          />
+        </Suspense>
+      )}
       {showAllowFor && (
         <AllowTitleDialog
           open={allowDialogOpen}

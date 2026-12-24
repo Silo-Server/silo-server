@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,4 +96,80 @@ func TestTranscribeIncrementalDoesNotRestartAtBeginningAfterProviderFailure(t *t
 	if len(starts) != 1 || starts[0] != 120 || len(client.requests) != 1 {
 		t.Fatalf("pass starts = %v, ASR calls = %d; provider failure must not restart extraction", starts, len(client.requests))
 	}
+}
+
+// gatedASRClient answers every chunk with one line of speech and records the
+// chunk's file name when its request arrives. It holds the first request
+// until the gate is released.
+type gatedASRClient struct {
+	gate   *gate
+	events *yieldEvents
+}
+
+func (c *gatedASRClient) Transcribe(ctx context.Context, req llm.TranscribeRequest) (*llm.Transcription, error) {
+	c.events.add(req.Filename)
+	c.gate.enter(ctx)
+	return &llm.Transcription{Segments: []llm.TranscriptionSegment{{Start: 0, End: 2, Text: " hello"}}}, nil
+}
+
+// writeTwoAudioChunks writes chunk1.wav and chunk2.wav under dir, 30 s apart
+// from startSec, for an injected extractor to hand to the transcriber.
+func writeTwoAudioChunks(dir string, startSec float64) ([]playback.AudioChunk, error) {
+	var chunks []playback.AudioChunk
+	for i := range 2 {
+		path := filepath.Join(dir, fmt.Sprintf("chunk%d.wav", i+1))
+		if err := os.WriteFile(path, []byte("RIFF"), 0o600); err != nil {
+			return nil, err
+		}
+		chunks = append(chunks, playback.AudioChunk{Path: path, Start: startSec + float64(30*i)})
+	}
+	return chunks, nil
+}
+
+// A whole-file transcription hands its AI slot to a job queued behind it
+// between two chunks.
+func TestWholeFileTranscriptionYieldsItsSlotBetweenChunks(t *testing.T) {
+	g, events := newGate(), &yieldEvents{}
+	t.Cleanup(g.Release)
+	tr := &WhisperTranscriber{
+		client: &gatedASRClient{gate: g, events: events},
+		extract: func(_ context.Context, _ string, _ int, dir, _ string, _ int) ([]playback.AudioChunk, error) {
+			return writeTwoAudioChunks(dir, 0)
+		},
+		probeOffset: func(context.Context, string, int, string) float64 { return 0 },
+	}
+	tr.SetExtraction("", 30)
+	assertQueuedJobRunsBetweenCalls(t, g, events, func(ctx context.Context) error {
+		_, _, err := tr.Transcribe(ctx, TranscribeJobRequest{FilePath: "/synthetic.mkv"}, nil)
+		return err
+	}, []string{"chunk1.wav", "queued", "chunk2.wav"})
+}
+
+// An incremental transcription hands its AI slot to a job queued behind it
+// between two chunks.
+func TestIncrementalTranscriptionYieldsItsSlotBetweenChunks(t *testing.T) {
+	g, events := newGate(), &yieldEvents{}
+	t.Cleanup(g.Release)
+	tr := &WhisperTranscriber{
+		client: &gatedASRClient{gate: g, events: events},
+		incrementalExtract: func(_ context.Context, _ string, _ int, dir, _ string, startSec float64, _ int,
+			onSegment func(playback.AudioChunk) error) error {
+			chunks, err := writeTwoAudioChunks(dir, startSec)
+			if err != nil {
+				return err
+			}
+			for _, chunk := range chunks {
+				if err := onSegment(chunk); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		probeOffset: func(context.Context, string, int, string) float64 { return 0 },
+	}
+	tr.SetExtraction("", 30)
+	assertQueuedJobRunsBetweenCalls(t, g, events, func(ctx context.Context) error {
+		_, _, err := tr.Transcribe(ctx, TranscribeJobRequest{FilePath: "/synthetic.mkv", DurationSeconds: 600, Incremental: true}, nil)
+		return err
+	}, []string{"chunk1.wav", "queued", "chunk2.wav"})
 }
