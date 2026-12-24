@@ -7,3 +7,5 @@
 # A library cannot be created or changed into a type or format that would
 # strand its books.
 ./internal/api/handlers TestLibraryBookFormatsDB
+# Turning a library into a books library waits for a scan storing its first file, and is then refused.
+./internal/api/handlers TestLibraryTypeChangeWaitsForScanDB

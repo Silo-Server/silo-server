@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalogseed"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/danielgtaylor/huma/v2"
@@ -204,6 +205,9 @@ func catalogTransferProblem(err error) *Problem {
 			p.Errors = append(p.Errors, ProblemError{Location: "body.path_rewrites", Code: "path_rewrite_required", Detail: "Source root requires a rewrite: " + root})
 		}
 		return p
+	}
+	if errors.Is(err, catalogpkg.ErrBooksTypeNeedsEmptyFolder) {
+		return NewProblem(TypeValidationFailed, "The import would change a library that holds files to or from the books type.")
 	}
 	if errors.Is(err, catalogseed.ErrInvalidBundle) || errors.Is(err, catalogseed.ErrUnsupportedBundleVersion) || errors.Is(err, catalogseed.ErrInvalidConflictMode) {
 		return NewProblem(TypeValidationFailed, "Invalid or unsupported catalog seed import.")

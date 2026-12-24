@@ -323,7 +323,7 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		}
 	}
 
-	if err := h.checkBookUpdate(ctx, oldFolder, &req); err != nil {
+	if err := normalizeBookUpdate(oldFolder, &req); err != nil {
 		return LibraryView{}, err
 	}
 	libraryType := oldFolder.Type
@@ -359,6 +359,10 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		}
 		if errors.Is(err, catalog.ErrDuplicatePath) {
 			return LibraryView{}, apiError(http.StatusConflict, "conflict", "A library with this path already exists")
+		}
+		if errors.Is(err, catalog.ErrBooksTypeNeedsEmptyFolder) {
+			return LibraryView{}, &APIError{Status: http.StatusConflict, Code: policyErrorConflict, Field: "type",
+				Message: "A library that holds files cannot change to or from the books type; create a new library instead"}
 		}
 		slog.ErrorContext(ctx, "updating library", "component", "api", "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to update library")
@@ -461,12 +465,10 @@ func normalizeBookFormats(libraryType string, formats []string) (string, []strin
 	return librarykind.TypeBooks, normalized, nil
 }
 
-// checkBookUpdate validates and normalizes the type and formats of a library
-// update. A library that becomes a books library without naming formats holds
-// both, as a new one does, whatever it held before. Books are read by their own scanners, which do not clean up after
-// the video scanner or the reverse, so a library changes to or from the books
-// type only while it is empty.
-func (h *LibraryHandler) checkBookUpdate(ctx context.Context, folder *models.MediaFolder, req *LibraryUpdateRequest) error {
+// normalizeBookUpdate validates and normalizes the type and formats of a
+// library update. A library that becomes a books library without naming
+// formats holds both, as a new one does, whatever it held before.
+func normalizeBookUpdate(folder *models.MediaFolder, req *LibraryUpdateRequest) error {
 	if req.Type == nil && req.BookFormats == nil {
 		return nil
 	}
@@ -488,18 +490,6 @@ func (h *LibraryHandler) checkBookUpdate(ctx context.Context, folder *models.Med
 	becomesBooks := librarykind.IsBooks(libraryType) && !librarykind.IsBooks(folder.Type)
 	if req.BookFormats != nil || becomesBooks {
 		req.BookFormats = &formats
-	}
-	if librarykind.IsBooks(folder.Type) == librarykind.IsBooks(libraryType) {
-		return nil
-	}
-	empty, err := h.folderRepo.IsEmpty(ctx, folder.ID)
-	if err != nil {
-		slog.ErrorContext(ctx, "checking whether library is empty", "component", "api", "library_id", folder.ID, "error", err)
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to check the library's contents")
-	}
-	if !empty {
-		return &APIError{Status: http.StatusConflict, Code: policyErrorConflict, Field: "type",
-			Message: "A library that holds files cannot change to or from the books type; create a new library instead"}
 	}
 	return nil
 }

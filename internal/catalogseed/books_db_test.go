@@ -96,3 +96,70 @@ func TestHiddenBooksSurviveExportAndImportDB(t *testing.T) {
 		t.Errorf("opening the audiobook: %v", err)
 	}
 }
+
+// An import that overwrites a library changes its type and formats under the
+// same rules as an edit: a book a scan adds meanwhile is hidden too, and a
+// library that holds files does not become a books library.
+func TestOverwriteImportFollowsBookLibraryRulesDB(t *testing.T) {
+	pool, folders := newBookSeedTest(t)
+	ctx := t.Context()
+	create := func(libraryType string) (int, []string) {
+		paths := []string{t.TempDir()}
+		library, err := folders.Create(ctx, catalog.CreateFolderInput{Name: "Seed target", Type: libraryType, Paths: paths})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library.ID) })
+		return library.ID, paths
+	}
+
+	books, paths := create("books")
+	ebook := fmt.Sprintf("seed-race-%d", time.Now().UnixNano())
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'ebook', 'Race')`, ebook); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, ebook) })
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, _, _, err := importLibrary(ctx, tx, LibraryRecord{Type: "books", BookFormats: []string{"audiobook"}, Name: "Seed target", Paths: paths, Enabled: true}, true); err != nil {
+		t.Fatal(err)
+	}
+	added := make(chan error, 1)
+	go func() {
+		_, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, ebook, books)
+		added <- err
+	}()
+	// The scan's insert either waits for the import or, wrongly, is done.
+	for waiting := false; !waiting && len(added) == 0; {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid)))`,
+			int(tx.Conn().PgConn().PID())).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-added; err != nil {
+		t.Fatal(err)
+	}
+	var visible bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_item_libraries WHERE content_id = $1)`, ebook).Scan(&visible); err != nil || visible {
+		t.Errorf("ebook added during the import is visible: %t, error %v", visible, err)
+	}
+
+	movies, paths := create("movies")
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, file_size) VALUES ($1, $2, 1)`, movies, filepath.Join(paths[0], "Film.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, _, _, err := importLibrary(ctx, tx, LibraryRecord{Type: "books", Name: "Seed target", Paths: paths, Enabled: true}, true); err == nil {
+		t.Error("an import turned a movie library that holds files into a books library")
+	}
+}

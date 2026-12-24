@@ -1448,6 +1448,9 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 	case 1:
 		localID = existingIDs[0]
 		if overwrite {
+			if _, err := catalog.LockFolderForUpdateTx(ctx, tx, localID, &library.Type); err != nil {
+				return 0, false, false, fmt.Errorf("overwriting library %q: %w", library.Name, err)
+			}
 			if _, err := tx.Exec(ctx, `
 				UPDATE media_folders
 				SET type = $1,

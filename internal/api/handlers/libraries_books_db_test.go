@@ -136,6 +136,42 @@ func TestLibraryBookFormatsDB(t *testing.T) {
 	}
 }
 
+// A scan can store the first file of an empty library while an admin turns it
+// into a books library. The change waits for the scan and is then refused.
+func TestLibraryTypeChangeWaitsForScanDB(t *testing.T) {
+	h, pool, _ := newBookLibraryHandler(t)
+	ctx := t.Context()
+	movies, err := createTestLibrary(t, h, pool, "movies", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = scan.Rollback(context.Background()) }()
+	if _, err := scan.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, file_size) VALUES ($1, $2, 1)`,
+		movies.ID, filepath.Join(movies.Paths[0], "Film.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	changed := make(chan error, 1)
+	go func() {
+		toBooks := "books"
+		_, err := h.UpdateLibrary(ctx, movies.ID, 0, LibraryUpdateRequest{Type: &toBooks})
+		changed <- err
+	}()
+	for waiting := false; !waiting && len(changed) == 0; {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid)))`,
+			int(scan.Conn().PgConn().PID())).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := scan.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requireLibraryFieldError(t, <-changed, http.StatusConflict, "type")
+}
+
 // A library that hides a book still holds it, so a curator limited to another
 // library that lists the same book must not gain the right to edit it: not at
 // the route, and not at the checks repeated when the edit is written.

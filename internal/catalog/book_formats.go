@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 )
 
 // A books library holds audiobooks, ebooks, or both (media_folders.book_formats).
@@ -110,15 +112,36 @@ func notHiddenByBookFormatSQL(contentIDExpr string) string {
 	)`
 }
 
-// IsEmpty reports whether the library holds no file and no item, hidden ones
-// included.
-func (r *FolderRepository) IsEmpty(ctx context.Context, id int) (bool, error) {
-	var empty bool
-	err := r.pool.QueryRow(ctx, `
-		SELECT NOT EXISTS (SELECT 1 FROM media_files WHERE media_folder_id = $1)
-		   AND NOT EXISTS (SELECT 1 FROM `+LibraryMembershipsWithHidden+` held WHERE held.media_folder_id = $1)`, id).Scan(&empty)
+// ErrBooksTypeNeedsEmptyFolder refuses a change to or from the books type for
+// a library that holds a file or an item, hidden ones included.
+var ErrBooksTypeNeedsEmptyFolder = errors.New("a library that holds files cannot change to or from the books type")
+
+// LockFolderForUpdateTx locks the library's row for a change of its type or
+// formats and reports whether the library is enabled. The lock waits for the
+// files and memberships a scan is storing, which lock the row FOR KEY SHARE,
+// and keeps new ones out until the change commits. Books are read by their
+// own scanners, which do not clean up after the video scanner or the reverse,
+// so a newType that crosses to or from books needs an empty library.
+func LockFolderForUpdateTx(ctx context.Context, tx pgx.Tx, id int, newType *string) (enabled bool, err error) {
+	var oldType string
+	err = tx.QueryRow(ctx, `SELECT type, enabled FROM media_folders WHERE id = $1 FOR UPDATE`, id).Scan(&oldType, &enabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrFolderNotFound
+	}
 	if err != nil {
+		return false, fmt.Errorf("locking folder %d: %w", id, err)
+	}
+	if newType == nil || librarykind.IsBooks(oldType) == librarykind.IsBooks(*newType) {
+		return enabled, nil
+	}
+	var holds bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM media_files WHERE media_folder_id = $1)
+		    OR EXISTS (SELECT 1 FROM `+LibraryMembershipsWithHidden+` held WHERE held.media_folder_id = $1)`, id).Scan(&holds); err != nil {
 		return false, fmt.Errorf("checking whether folder %d is empty: %w", id, err)
 	}
-	return empty, nil
+	if holds {
+		return false, ErrBooksTypeNeedsEmptyFolder
+	}
+	return enabled, nil
 }

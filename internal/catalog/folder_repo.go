@@ -735,14 +735,9 @@ func (r *FolderRepository) update(ctx context.Context, id int, input UpdateFolde
 
 	changesFormats := input.BookFormats != nil || input.Type != nil
 	if input.Enabled != nil || changesFormats {
-		// FOR UPDATE also waits for memberships being inserted, which lock
-		// the row FOR KEY SHARE, so none is missed below.
-		var wasEnabled bool
-		if err := tx.QueryRow(ctx, "SELECT enabled FROM media_folders WHERE id = $1 FOR UPDATE", id).Scan(&wasEnabled); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return false, ErrFolderNotFound
-			}
-			return false, fmt.Errorf("locking folder: %w", err)
+		wasEnabled, err := LockFolderForUpdateTx(ctx, tx, id, input.Type)
+		if err != nil {
+			return false, err
 		}
 		enabledChanged = input.Enabled != nil && wasEnabled != *input.Enabled
 	}
