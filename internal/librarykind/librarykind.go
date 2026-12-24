@@ -18,6 +18,11 @@ import (
 // so SQL may compare media_folders.type with it directly.
 const TypeBooks = "books"
 
+// TypeRenamedBooks replaces the type of a library that an older server let an
+// admin call books. The name meant nothing there and the library was scanned
+// for videos. This one means nothing here, so it is scanned as before.
+const TypeRenamedBooks = "books-video"
+
 // The formats a books library can hold (media_folders.book_formats). Each is
 // also the media_items.type of its editions.
 const (
@@ -117,10 +122,20 @@ func RetiredBookFormat(libraryType string) (format string, ok bool) {
 	}
 }
 
-// Current returns the type and formats to store for a library an export or a
-// backup describes, converting the retired spellings as the migration did. A
-// books library without formats holds both, and formats mean nothing on any
-// other type.
+// Imported is Current for a library an export or a backup describes. This
+// server always names the formats of a books library, so a record without them
+// comes from an older server and gets the name the migration gives a library
+// called books that is in use.
+func Imported(libraryType string, bookFormats []string) (string, []string) {
+	if IsBooks(libraryType) && len(bookFormats) == 0 {
+		return TypeRenamedBooks, nil
+	}
+	return Current(libraryType, bookFormats)
+}
+
+// Current returns the type and formats to store for a library, converting the
+// retired spellings as the migration did. A books library without formats
+// holds both, and formats mean nothing on any other type.
 func Current(libraryType string, bookFormats []string) (string, []string) {
 	if format, ok := RetiredBookFormat(libraryType); ok {
 		return TypeBooks, []string{format}

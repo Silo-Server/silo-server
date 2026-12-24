@@ -218,7 +218,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	folderIDMap := make(map[int]int, len(libraries))
 	var createdLibraries []createdLibrary
 	for _, library := range libraries {
-		library.Type, library.BookFormats = librarykind.Current(library.Type, library.BookFormats)
+		library.Type, library.BookFormats = librarykind.Imported(library.Type, library.BookFormats)
 		localID, created, matched, importErr := importLibrary(ctx, tx, library, opts.ConflictMode == ConflictModeOverwrite)
 		if importErr != nil {
 			return nil, importErr

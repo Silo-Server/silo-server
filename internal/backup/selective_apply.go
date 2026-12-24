@@ -726,7 +726,7 @@ func (a *applier) applyLibrary(ctx context.Context, tx pgx.Tx, id string) (appli
 
 // libraryInput is the library e creates, before its id and poster.
 func libraryInput(e LibraryEntry) catalog.CreateFolderInput {
-	libraryType, bookFormats := librarykind.Current(e.Type, e.BookFormats)
+	libraryType, bookFormats := librarykind.Imported(e.Type, e.BookFormats)
 	return catalog.CreateFolderInput{
 		Paths: e.Paths, Type: libraryType, BookFormats: bookFormats, Name: e.Name, MetadataLanguage: e.MetadataLanguage,
 		ChapterThumbnailsEnabled: e.ChapterThumbnailsEnabled, IntroDetectionEnabled: e.IntroDetectionEnabled,

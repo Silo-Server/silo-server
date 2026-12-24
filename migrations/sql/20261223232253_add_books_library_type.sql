@@ -8,16 +8,27 @@ ALTER TABLE public.media_folders
 
 -- The type was free text, so convert every spelling the server accepted: any
 -- case, singular or plural, with surrounding white space as Go's
--- strings.TrimSpace defines it. Each library keeps the one format it had.
+-- strings.TrimSpace defines it, and the two letters only Go lowercases to i
+-- and k. Each library keeps the one format it had.
+-- A library could also be called books already, a name that meant nothing, so
+-- it was scanned for videos. One that holds anything gets another name without
+-- a meaning: a book scan would mark its files missing. An empty one becomes a
+-- books library.
 UPDATE public.media_folders f
-SET type = 'books',
-    book_formats = CASE WHEN n.kind IN ('audiobook', 'audiobooks') THEN '{audiobook}'::text[] ELSE '{ebook}'::text[] END
+SET type = CASE WHEN n.kind = 'books' AND (
+            EXISTS (SELECT 1 FROM public.media_files mf WHERE mf.media_folder_id = f.id)
+            OR EXISTS (SELECT 1 FROM public.media_item_libraries mil WHERE mil.media_folder_id = f.id)
+        ) THEN 'books-video' ELSE 'books' END,
+    book_formats = CASE
+        WHEN n.kind IN ('audiobook', 'audiobooks') THEN '{audiobook}'::text[]
+        WHEN n.kind IN ('ebook', 'ebooks') THEN '{ebook}'::text[]
+        ELSE '{audiobook,ebook}'::text[] END
 FROM (
-    SELECT id, lower(btrim(type, E' \t\n\013\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000') COLLATE "C") AS kind
+    SELECT id, lower(translate(btrim(type, E' \t\n\013\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'), E'\u0130\u212a', 'ik') COLLATE "C") AS kind
     FROM public.media_folders
 ) n
 WHERE f.id = n.id
-  AND n.kind IN ('audiobook', 'audiobooks', 'ebook', 'ebooks');
+  AND n.kind IN ('audiobook', 'audiobooks', 'ebook', 'ebooks', 'books');
 
 -- Library memberships of books whose format is switched off. Catalog lists
 -- read media_item_libraries, so moving a row here hides the book, and moving
