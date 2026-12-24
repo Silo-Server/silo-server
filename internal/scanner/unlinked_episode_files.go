@@ -23,15 +23,16 @@ type UnlinkedEpisodeFile struct {
 // CountUnlinkedEpisodeFiles share, so a page and its total apply the same
 // filters. $1 is the search.
 //
-// A pending series has not finished matching, so its files may not be linked
-// yet; the unmatched items list names it. One an admin ignored can stay
-// pending for good, so its unlinked files count.
+// The unmatched items list names a series with no match yet. Until it matches,
+// its absolute-numbered and by-date files can't be linked, so listing each of
+// them would hide the files worth renaming. One an admin ignored has left that
+// list and never matches, so its unlinked files count.
 // idx_media_files_unlinked serves the probe for each series.
 var unlinkedEpisodeFilesFrom = ` FROM media_items mi
 	JOIN media_files mf ON mf.content_id = mi.content_id
 	JOIN media_folders folders ON folders.id = mf.media_folder_id
 	WHERE mi.type = 'series'
-	  AND (mi.status <> 'pending' OR mi.match_ignored_at IS NOT NULL)
+	  AND (mi.status NOT IN ('unmatched', 'pending', 'ambiguous') OR mi.match_ignored_at IS NOT NULL)
 	  AND mf.content_id IS NOT NULL AND mf.episode_id IS NULL
 	  AND mf.extra_id IS NULL
 	  AND mf.missing_since IS NULL

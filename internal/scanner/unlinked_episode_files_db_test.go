@@ -17,7 +17,7 @@ func TestListUnlinkedEpisodeFilesDB(t *testing.T) {
 	repo := NewFileRepository(pool)
 
 	suffix := fmt.Sprintf("unlinked%d", time.Now().UnixNano())
-	series, movie, pending, noLibrary := suffix+"-series", suffix+"-movie", suffix+"-pending", suffix+"-nolibrary"
+	series, movie, unmatched, noLibrary := suffix+"-series", suffix+"-movie", suffix+"-unmatched", suffix+"-nolibrary"
 	ignored := suffix + "-ignored"
 	episode, extra := suffix+"-episode", suffix+"-extra"
 	folder := seedDeadRootTestFolder(t, pool, "series", suffix+" TV")
@@ -29,15 +29,15 @@ func TestListUnlinkedEpisodeFilesDB(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{series, movie, pending, noLibrary, ignored})
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{series, movie, unmatched, noLibrary, ignored})
 	})
 	exec(`UPDATE media_folders SET enabled = false WHERE id = $1`, disabled)
 	exec(`INSERT INTO media_items (content_id, type, title, status) VALUES
 		($1, 'series', $5 || ' Show', 'matched'), ($2, 'movie', $5 || ' Film', 'matched'),
-		($3, 'series', $5 || ' Waiting', 'pending'), ($4, 'series', $5 || ' Gone', 'matched')`,
-		series, movie, pending, noLibrary, suffix)
+		($3, 'series', $5 || ' Waiting', 'unmatched'), ($4, 'series', $5 || ' Gone', 'matched')`,
+		series, movie, unmatched, noLibrary, suffix)
 	exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $4), ($2, $4), ($3, $4), ($1, $5)`,
-		series, movie, pending, folder, disabled)
+		series, movie, unmatched, folder, disabled)
 	exec(`INSERT INTO media_items (content_id, type, title, status, match_ignored_at) VALUES ($1, 'series', $2 || ' Show Ignored', 'pending', now())`, ignored, suffix)
 	exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, ignored, folder)
 	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 1, 1)`, episode, series)
@@ -55,7 +55,7 @@ func TestListUnlinkedEpisodeFilesDB(t *testing.T) {
 	exec(`UPDATE media_files SET missing_since = now() WHERE file_path = $1`, add(folder, "Season 01/Show.S01E00.mkv", series))
 	exec(`UPDATE media_files SET extra_id = $2 WHERE file_path = $1`, add(folder, "Trailers/Show.mkv", series), extra)
 	add(folder, "Film.mkv", movie)
-	add(folder, "Waiting.S01E00.mkv", pending)
+	add(folder, "Waiting.S01E00.mkv", unmatched)
 	ofIgnored := add(folder, "Ignored.S01E00.mkv", ignored)
 	add(folder, "Gone.S01E00.mkv", noLibrary)
 	add(disabled, "Off/Show.S02E00.mkv", series)

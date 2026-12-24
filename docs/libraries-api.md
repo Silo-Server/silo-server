@@ -40,7 +40,8 @@ upgrade keeps the time it was last seen before the upgrade.
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
 Unmatched items are the exception: they load with the page, for the section's count,
-and page through a page bar.
+and page through a page bar. Unlinked episode files also load with the page for their
+count, but use **Load more**.
 Sorting controls on diagnostic tables sort the loaded results.
 
 Library poster uploads allow a file of up to 10 MiB plus 1 MiB of multipart framing.
@@ -77,10 +78,11 @@ that fits no single episode, or an air date that doesn't settle on one episode (
 the series' [episode order](architecture/episode-ordering.md) has no episode for its numbers.
 
 The list leaves out extras, missing files, files in a disabled library, and series in no
-library. It also leaves out the files of a series that is still `pending`, which the
-unmatched items list names, unless an admin ignored that series. A file can appear briefly
-between its series' match and the linking of its episodes, and one named by the date of a
-new episode until the series' next metadata refresh.
+library. It also leaves out the files of a series that is still `unmatched`, `pending` or
+`ambiguous`, which the unmatched items list names, unless an admin ignored that series. A
+file can appear briefly between its series' match and the linking of its episodes. Scanning
+an unchanged file again doesn't link it: a file named by the date of an episode the provider
+added later stays listed until the series' next metadata refresh.
 
 `getLibraryCapabilities` reports `unlinked_episode_files` when the server supports the list.
 
