@@ -678,13 +678,13 @@ function RemoveDialog({
         reason: "",
       },
       {
-        onSuccess: () => {
+        onSuccess: () =>
           toast.success(
             t("web.admin.downloads.deviceCopies.removeDialog.removed", { device: name }),
-          );
-          onClose();
-        },
+          ),
         onError: () => toast.error(t("web.admin.downloads.deviceCopies.removeDialog.failed")),
+        // A device that signed in meanwhile is refused, and the reloaded list says so.
+        onSettled: onClose,
       },
     );
   }
