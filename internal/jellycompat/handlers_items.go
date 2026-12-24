@@ -4572,6 +4572,9 @@ func (h *ItemsHandler) applyEpisodeParents(ctx context.Context, session *Session
 		if err != nil || season == nil {
 			return
 		}
+	} else {
+		// At GetSeason's size: an artwork plugin may not answer for every size.
+		season.PosterURL = compatPresignImage(h.detailSvc, ctx, season.PosterPath, "poster", compatCardImageSize)
 	}
 	dto.SeasonID = h.codec.EncodeStringID(EncodedIDSeason, season.ContentID)
 	dto.SeasonName = season.Title

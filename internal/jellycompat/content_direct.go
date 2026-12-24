@@ -1724,7 +1724,6 @@ func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
 			ContentID:    d.Season.ContentID,
 			SeasonNumber: d.Season.SeasonNumber,
 			Title:        d.Season.Title,
-			PosterURL:    d.SeasonPosterURL,
 			PosterPath:   d.Season.PosterPath,
 		}
 	}
