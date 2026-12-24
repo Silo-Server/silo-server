@@ -31,7 +31,7 @@ func (*pageSkipTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryE
 // time with bookmarks. Every sort has ties, and NULLs where its column allows
 // them. The pages must add up to the list one large page returns without
 // bookmarks, and must stay right when the viewer's access or the list changes
-// between them.
+// between them. It takes over a second because every sort is read page by page.
 func TestPageBookmarksReadTheListDB(t *testing.T) {
 	pool := collectionSortTestPool(t)
 	ctx := t.Context()
@@ -79,7 +79,7 @@ func TestPageBookmarksReadTheListDB(t *testing.T) {
 	t.Cleanup(traced.Close)
 	bookmarks := NewPageBookmarks()
 	movies, episodes := NewBrowseRepository(traced).WithPageBookmarks(bookmarks), NewEpisodeRepository(traced).WithPageBookmarks(bookmarks)
-	// page lists filters' page as "id id (total)".
+	// page returns the IDs on filters' page and the total it reports.
 	page := func(movies *BrowseRepository, episodes *EpisodeRepository, filters BrowseFilters) ([]string, int) {
 		t.Helper()
 		ids := []string{}
@@ -148,23 +148,19 @@ func TestPageBookmarksReadTheListDB(t *testing.T) {
 		}
 	}
 
+	exec(`UPDATE media_items SET content_rating='R', content_rating_age=17 WHERE content_id=$1`, prefix+"-s0")
+	exec(`UPDATE media_items SET content_rating='G', content_rating_age=0 WHERE content_id IN ($1,$2)`, prefix+"-s1", prefix+"-s2")
 	for _, kind := range []string{"movie", browseTypeEpisode} {
-		t.Run(kind+" viewer changes", func(t *testing.T) {
-			open := list(kind, "", "asc")
-			// Kids' limits hide every other movie, and episodes of unrated series.
-			limited := open
-			limited.MaturityLimits = access.MaturityLimits{MaxContentRating: "PG"}
-			exec(`UPDATE media_items SET content_rating='G', content_rating_age=0 WHERE content_id IN ($1,$2)`, prefix+"-s1", prefix+"-s2")
-			otherLibrary := open
-			otherLibrary.LibraryID = library + 1_000_000
-			for name, next := range map[string]BrowseFilters{"rating limit": limited, "library": otherLibrary} {
-				page(movies, episodes, open)
-				next.Offset = 2
-				got, total := page(movies, episodes, next)
-				want, wantTotal := page(plainMovies, plainEpisodes, next)
-				if !slices.Equal(got, want) || total != wantTotal {
-					t.Fatalf("after a changed %s: %v (%d), want %v (%d)", name, got, total, want, wantTotal)
-				}
+		t.Run(kind+" rating limit changes", func(t *testing.T) {
+			filters := list(kind, "", "asc")
+			filters.MaturityLimits = access.MaturityLimits{MaxContentRating: "R"}
+			page(movies, episodes, filters)
+			filters.MaxContentRating = "PG"
+			filters.Offset = 2
+			got, total := page(movies, episodes, filters)
+			want, wantTotal := page(plainMovies, plainEpisodes, filters)
+			if len(want) != 2 || !slices.Equal(got, want) || total != wantTotal {
+				t.Fatalf("page under the new limit = %v (%d), want %v (%d)", got, total, want, wantTotal)
 			}
 		})
 		t.Run(kind+" list changes", func(t *testing.T) {
@@ -183,26 +179,53 @@ func TestPageBookmarksReadTheListDB(t *testing.T) {
 					t.Fatalf("%s = %v, want %v", label, got, want)
 				}
 			}
+			remove := func(ids ...string) {
+				t.Helper()
+				for _, id := range ids {
+					exec(`DELETE FROM media_item_libraries WHERE content_id=$1`, prefix+"-"+id)
+					exec(`DELETE FROM episode_libraries WHERE episode_id=$1`, prefix+"-"+id)
+				}
+			}
 			all := filters
 			all.Limit = 100
 			before, _ := page(plainMovies, plainEpisodes, all)
-			after := before[1:] // the list once its first row is gone
 			at(filters, 0)
-			exec(`DELETE FROM media_item_libraries WHERE content_id=$1`, prefix+"-"+before[0])
-			exec(`DELETE FROM episode_libraries WHERE episode_id=$1`, prefix+"-"+before[0])
+			remove(before[0])
+			after := before[1:]
 
 			// OFFSET would skip a row here.
 			expect("the next page", at(filters, 2), before[2:4])
 			other := filters
 			other.ProfileID = "other"
 			expect("another viewer's page", at(other, 2), after[2:4])
-			// Reading on keeps the list remembered, not the bookmarks behind.
-			clock = clock.Add(pageBookmarkTTL * 2 / 3)
 			expect("the third page", at(filters, 4), before[4:6])
-			clock = clock.Add(pageBookmarkTTL * 2 / 3)
-			expect("the second page after its bookmark expired", at(filters, 2), after[2:4])
-			expect("a new pass's first page", at(filters, 0), after[0:2])
-			expect("a new pass's fourth page", at(filters, 6), after[6:8])
+			clock = clock.Add(pageBookmarkTTL)
+			expect("the fourth page after a pause", at(filters, 6), after[6:8])
+
+			// A new pass must not take up the last one's positions, from its
+			// first page or from the middle.
+			remove(after[0])
+			after = after[1:]
+			at(filters, 0)
+			expect("a new pass's fifth page", at(filters, 8), after[8:10])
+			at(filters, 2)
+			at(filters, 4)
+			remove(after[0])
+			after = after[1:]
+			expect("the third page again", at(filters, 4), after[4:6])
+
+			// A total remembered from before the end moved would keep a client
+			// asking for rows that are gone.
+			at(filters, 0)
+			at(filters, 2)
+			remove(after[5:]...)
+			for _, offset := range []int{4, 6} {
+				filters.Offset = offset
+				got, total := page(movies, episodes, filters)
+				if want := after[min(offset, 5):5]; !slices.Equal(got, want) || total != 5 {
+					t.Fatalf("shortened list at %d = %v (%d), want %v (5)", offset, got, total, want)
+				}
+			}
 		})
 	}
 }

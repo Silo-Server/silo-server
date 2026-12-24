@@ -1790,15 +1790,15 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	from := " FROM episodes e JOIN media_items s ON s.content_id=e.series_id WHERE " + strings.Join(conditions, " AND ")
 	limit, offset := min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0)
 	list := r.bookmarks.open(filters, from, strings.ReplaceAll(order, "series_sort", episodeSeriesSortExpr), args, offset, limit)
-	var total int
-	if includeTotal {
-		var err error
-		if total, err = list.total(ctx, r.pool, "SELECT COUNT(*)"+from, args); err != nil {
-			return nil, 0, err
+	total := func(more bool) (int, error) {
+		if !includeTotal {
+			return 0, nil
 		}
+		return list.total(ctx, r.pool, more, "SELECT COUNT(*)"+from, args)
 	}
 	if limit <= 0 {
-		return []*models.Episode{}, total, nil
+		count, err := total(false)
+		return []*models.Episode{}, count, err
 	}
 	pageOrder := strings.ReplaceAll(order, "e.", "episode_page.")
 	pageOrder = strings.ReplaceAll(pageOrder, "series_sort", "episode_page.series_sort")
@@ -1810,7 +1810,7 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	})
 	var episodes []*models.Episode
 	read := func(seek string, seekArgs []any, skip int) (int, error) {
-		where, pageArgs := from, append(append(slices.Clone(args), seekArgs...), limit, skip)
+		where, pageArgs := from, append(append(slices.Clone(args), seekArgs...), limit+1, skip)
 		if seek != "" {
 			where += " AND " + seek
 		}
@@ -1826,17 +1826,23 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		episodes, err = scanEpisodes(list.keyedRows(rows))
 		return len(episodes), err
 	}
-	resumed, err := list.resume(limit, index, read)
+	resumed, err := list.resume(index, read)
 	if err == nil && !resumed {
 		_, err = read("", nil, offset)
 	}
 	if err != nil {
 		return nil, 0, err
 	}
-	if len(episodes) == limit {
+	more := len(episodes) > limit
+	if more {
+		episodes = episodes[:limit]
 		list.remember()
 	}
-	return episodes, total, nil
+	count, err := total(more)
+	if err != nil {
+		return nil, 0, err
+	}
+	return episodes, count, nil
 }
 
 // episodeSeriesSortExpr is the natural order's first key: the sort-title key of

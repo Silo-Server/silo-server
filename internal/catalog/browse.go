@@ -170,7 +170,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 		items, err = scanBrowseItems(list.keyedRows(rows))
 		return len(items), err
 	}
-	resumed, err := list.resume(plan.limit+1, plan.limitArgIdx, func(seek string, args []any, skip int) (int, error) {
+	resumed, err := list.resume(plan.limitArgIdx, func(seek string, args []any, skip int) (int, error) {
 		return read(plan.after(seek, args, skip), true)
 	})
 	if err == nil && !resumed {
@@ -194,7 +194,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if total, err = list.total(ctx, r.pool, countSQL, countArgs); err != nil {
+			if total, err = list.total(ctx, r.pool, hasExtraRow, countSQL, countArgs); err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
@@ -412,7 +412,8 @@ type browseQueryPlan struct {
 	offset      int
 	limitArgIdx int // 1-based bound-arg index for the LIMIT param
 	// itemJoin joins a page's items back by ID for pages past the first (see
-	// pagedSQL). It is empty when the plan groups its rows.
+	// pagedSQL). It is empty for the first page and when the plan groups its
+	// rows.
 	itemJoin string
 }
 
@@ -473,7 +474,7 @@ func (p browseQueryPlan) pagedSQL(_ bool) (string, []any) {
 			p.limitArgIdx, offsetArgIdx,
 		)
 	}
-	if p.offset == 0 || p.itemJoin == "" {
+	if p.itemJoin == "" {
 		return pageSQL(p.selectClause), args
 	}
 	// ARRAY(subquery) keeps the subquery's order, and WITH ORDINALITY carries
@@ -740,7 +741,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	}
 
 	itemJoin := ""
-	if groupByClause == "" {
+	if filters.Offset > 0 && groupByClause == "" {
 		itemJoin = "media_items mi ON mi.content_id = page.content_id"
 		if singleLibraryNoDedup {
 			// The select list reads the item's first_seen_at in this library.

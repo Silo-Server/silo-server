@@ -23,12 +23,13 @@ import (
 //
 // OFFSET counts rows as they are now, so a row added or removed ahead of the
 // reader makes its next page repeat or skip one. A resumed page continues after
-// the last row that was read instead. Reading a list's first page forgets its
-// bookmarks, so a new pass doesn't use an older one's positions.
+// the last row that was read instead. A new pass must not use an older one's
+// positions, so reading a list's first page forgets its bookmarks, and a page
+// that was read before runs the OFFSET query.
 const (
-	// pageBookmarkTTL bounds the wait between two pages, and the age of the
-	// total a page past the first reports. A client that waits longer pays for
-	// one OFFSET page a minute.
+	// pageBookmarkTTL is how long a list is remembered after its last page was
+	// read, and the most a total inside the list may lag. A client that waits
+	// longer between pages pays for one OFFSET page a minute.
 	pageBookmarkTTL = time.Minute
 	// pageBookmarkReach is how many bookmarks a list keeps, and how many pages
 	// past one a page may start. It covers clients that request pages in
@@ -57,7 +58,6 @@ type pagedList struct {
 type pageBookmark struct {
 	offset int
 	keys   []QueryCursorValue
-	at     time.Time
 }
 
 // NewPageBookmarks returns an empty store that repositories can share.
@@ -89,11 +89,11 @@ type bookmarkedList struct {
 }
 
 // open returns the list that query and args select in orderBy's order, for the
-// page of limit rows at offset. It returns nil when the list can't be resumed or
-// no rows are wanted.
+// page of limit rows at offset. It returns nil when the list can't be resumed,
+// or when limit asks for no rows or for the whole list.
 func (b *PageBookmarks) open(filters BrowseFilters, query, orderBy string, args []any, offset, limit int) *bookmarkedList {
-	// The viewer's own plays and favorites change these lists between pages.
-	if b == nil || limit <= 0 || filters.IsFavorite || filters.IsPlayed != nil || filters.IsResumable {
+	// The viewer's own plays and favorites change those lists between pages.
+	if b == nil || limit <= 0 || limit > MaxEpisodePageSize || filters.IsFavorite || filters.IsPlayed != nil || filters.IsResumable {
 		return nil
 	}
 	terms := bookmarkTerms(orderBy)
@@ -110,17 +110,20 @@ func (b *PageBookmarks) open(filters BrowseFilters, query, orderBy string, args 
 		return list
 	}
 	list.known, _ = b.lists.lookup(key)
-	now := b.lists.now()
-	list.known.bookmarks = slices.DeleteFunc(slices.Clone(list.known.bookmarks), func(b pageBookmark) bool {
-		return now.Sub(b.at) >= pageBookmarkTTL || b.offset > offset || offset-b.offset > pageBookmarkReach*limit
-	})
-	if now.Sub(list.known.counted) >= pageBookmarkTTL {
+	if b.lists.now().Sub(list.known.counted) >= pageBookmarkTTL {
 		list.known.total = 0
 	}
+	if slices.ContainsFunc(list.known.bookmarks, func(b pageBookmark) bool { return b.offset == offset+limit }) {
+		list.known.bookmarks = nil // this page was read before
+		return list
+	}
+	list.known.bookmarks = slices.DeleteFunc(slices.Clone(list.known.bookmarks), func(b pageBookmark) bool {
+		return b.offset > offset || offset-b.offset > pageBookmarkReach*limit
+	})
 	return list
 }
 
-// remember bookmarks the end of the page, which must be full.
+// remember bookmarks the end of the page. More rows must follow it.
 func (l *bookmarkedList) remember() {
 	if l == nil {
 		return
@@ -129,38 +132,41 @@ func (l *bookmarkedList) remember() {
 	l.lists.update(l.key, func(list pagedList) pagedList {
 		kept := slices.DeleteFunc(slices.Clone(list.bookmarks), func(b pageBookmark) bool { return b.offset == end })
 		kept = kept[max(len(kept)-pageBookmarkReach+1, 0):]
-		list.bookmarks = append(kept, pageBookmark{offset: end, keys: l.lastKeys, at: l.lists.now()})
+		list.bookmarks = append(kept, pageBookmark{offset: end, keys: l.lastKeys})
 		return list
 	})
 }
 
-// total returns the list's row count, which countSQL reads. The first page always
-// counts, and so does a page that reaches the remembered total, because clients
-// stop reading there.
-func (l *bookmarkedList) total(ctx context.Context, pool *pgxpool.Pool, countSQL string, args []any) (int, error) {
-	if l != nil && l.known.total > l.offset+l.limit {
+// total returns the list's row count, which countSQL reads. more says that rows
+// follow the page. Only then, and short of the remembered total, is that total
+// used: clients stop, or ask again, by what the list's end reports.
+func (l *bookmarkedList) total(ctx context.Context, pool *pgxpool.Pool, more bool, countSQL string, args []any) (int, error) {
+	if l != nil && more && l.known.total > l.offset+l.limit {
 		return l.known.total, nil
 	}
 	var total int
 	if err := pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
 		return 0, err
 	}
-	if l != nil && total > l.offset+l.limit {
-		l.lists.update(l.key, func(list pagedList) pagedList {
-			list.total, list.counted = total, l.lists.now()
-			return list
-		})
+	if l == nil || !more {
+		return total, nil
 	}
+	// Rows removed behind the reader can leave the count short of its place.
+	total = max(total, l.offset+l.limit+1)
+	l.lists.update(l.key, func(list pagedList) pagedList {
+		list.total, list.counted = total, l.lists.now()
+		return list
+	})
 	return total, nil
 }
 
 // resume reads the page from the nearest bookmark. read runs the list's query
-// with seek added to its conditions and skips skip rows; args are bound after
-// the query's own, from placeholder argIdx. It returns how many of the rows it
-// asked for, want, came back. It must plan each run, because how many rows a seek
-// leaves depends on the bookmark. resume reports false when the caller must run
-// the OFFSET query.
-func (l *bookmarkedList) resume(want, argIdx int, read func(seek string, args []any, skip int) (int, error)) (bool, error) {
+// for the page's rows and one more, with seek added to its conditions, and skips
+// skip rows; args are bound after the query's own, from placeholder argIdx. It
+// returns how many rows came back. It must plan each run, because how many rows a
+// seek leaves depends on the bookmark. resume reports false when the caller must
+// run the OFFSET query.
+func (l *bookmarkedList) resume(argIdx int, read func(seek string, args []any, skip int) (int, error)) (bool, error) {
 	if l == nil || len(l.known.bookmarks) == 0 {
 		return false, nil
 	}
@@ -181,7 +187,7 @@ func (l *bookmarkedList) resume(want, argIdx int, read func(seek string, args []
 	got, err := read(seek, args, l.offset-bookmark.offset)
 	// With nothing after the bookmark, rows added ahead of the reader still put
 	// the total past it, and only the OFFSET query can say what is there.
-	return got == want || got > 0 && !nullsFollow, err
+	return got > l.limit || got > 0 && !nullsFollow, err
 }
 
 // keyColumns selects each row's sort key, after the row's own columns, for
