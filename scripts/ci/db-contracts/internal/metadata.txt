@@ -10,3 +10,6 @@
 # A merge that loses a deadlock to an episode write is dropped, which leaves
 # the show in the library twice for good.
 ./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
+# A refresh in another language puts back a poster that was just replaced, or
+# replaces the kept item's artwork when two copies of a title merge.
+./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
