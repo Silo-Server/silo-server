@@ -344,8 +344,10 @@ the same trusted client-IP and provider-path classification as the bitrate
 policy. On the default path, private, loopback, and link-local clients are local,
 and so are clients in `clientip.local_networks` (`SILO_LOCAL_NETWORKS`), a
 comma-separated list of CIDR ranges an administrator adds, such as the public
-IPv6 prefix a home network uses. That list only labels clients: it trusts no
-forwarder and changes no sign-in or rate limit. Provider paths and all other
+IPv6 prefix a home network uses. Listed clients are local everywhere: they get
+the local bitrate limit and Auto quality planning, and Jellyfin clients are told
+they are in network. The list trusts no forwarder and changes no sign-in or rate
+limit. Provider paths and all other
 public or unknown client addresses are remote. A client is also unknown, and so
 remote, when its request came through a forwarder outside
 `clientip.trusted_proxies`, or a trusted proxy's forwarding headers name no
