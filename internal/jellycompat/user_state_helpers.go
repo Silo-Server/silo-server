@@ -79,19 +79,24 @@ func resolveUserStateForContentIDs(ctx context.Context, session *Session, userDa
 	return favorites, progress, nil
 }
 
-// favoritesToExclude returns the profile's favorites when the request sends
-// IsFavorite=false, which asks for everything else. As in Jellyfin,
-// Filters=IsFavorite wins.
-func (h *ItemsHandler) favoritesToExclude(r *http.Request, session *Session) ([]string, error) {
+// asksToExcludeFavorites reports whether the request sends IsFavorite=false,
+// which asks for everything but favorites. As in Jellyfin, Filters=IsFavorite
+// wins.
+func asksToExcludeFavorites(r *http.Request) bool {
 	q := newCaseInsensitiveQuery(r.URL.Query())
-	if !strings.EqualFold(strings.TrimSpace(q.Get("IsFavorite")), "false") || hasFilter(q.Get("Filters"), "IsFavorite") || h.storeProvider == nil {
+	return strings.EqualFold(strings.TrimSpace(q.Get("IsFavorite")), "false") && !hasFilter(q.Get("Filters"), "IsFavorite")
+}
+
+// favoriteIDs returns the content IDs of all the profile's favorites.
+func (h *ItemsHandler) favoriteIDs(ctx context.Context, session *Session) ([]string, error) {
+	if h.storeProvider == nil {
 		return nil, nil
 	}
-	store, err := h.storeProvider.ForUser(r.Context(), session.StreamAppUserID)
+	store, err := h.storeProvider.ForUser(ctx, session.StreamAppUserID)
 	if err != nil {
 		return nil, err
 	}
-	favorites, err := store.ListFavorites(r.Context(), session.ProfileID, math.MaxInt32, 0)
+	favorites, err := store.ListFavorites(ctx, session.ProfileID, math.MaxInt32, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -103,10 +108,10 @@ func (h *ItemsHandler) favoritesToExclude(r *http.Request, session *Session) ([]
 }
 
 // canExcludeFavorites reports whether /Items applies IsFavorite=false to this
-// request. Excluding IDs sends it to the catalog browse. There a resume list
-// would show titles dismissed from Continue Watching again, and a collection, or
-// a search or played list without a type filter, would lose its episodes, so
-// those ignore it.
+// request. Applying it sends the request to the catalog browse. There a resume
+// list would show titles dismissed from Continue Watching again, and a
+// collection, or a search or played list without a type filter, would lose its
+// episodes, so those ignore it.
 func (q itemsQuery) canExcludeFavorites() bool {
 	return q.parentCollectionID == "" && !q.isResumable &&
 		(q.hasItemTypeFilter || (q.searchTerm == "" && (q.isPlayed == nil || !*q.isPlayed)))

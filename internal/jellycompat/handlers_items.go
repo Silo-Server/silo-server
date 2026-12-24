@@ -209,14 +209,6 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := h.parseItemsQuery(r)
-	if query.canExcludeFavorites() {
-		favorites, err := h.favoritesToExclude(r, session)
-		if err != nil {
-			writeCompatUpstreamError(w, err)
-			return
-		}
-		query.excludeIDs = append(query.excludeIDs, favorites...)
-	}
 	if query.matchesNothing() {
 		// A genre, person, studio, or item filter whose IDs name nothing
 		// matches nothing, rather than falling back to an unfiltered browse
@@ -242,6 +234,16 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 		}
 		h.handleBoxSetsList(w, r, session, query)
 		return
+	}
+
+	if asksToExcludeFavorites(r) && query.canExcludeFavorites() {
+		favorites, err := h.favoriteIDs(r.Context(), session)
+		if err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+		query.excludesFavorites = true
+		query.excludeIDs = append(query.excludeIDs, favorites...)
 	}
 
 	switch {
@@ -1211,10 +1213,13 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	isFavorite := parseBool(q.Get("isFavorite"), false)
-	excluded, err := h.favoritesToExclude(r, session)
-	if err != nil {
-		writeCompatUpstreamError(w, err)
-		return
+	var excluded []string
+	var err error
+	if asksToExcludeFavorites(r) {
+		if excluded, err = h.favoriteIDs(r.Context(), session); err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
 	}
 
 	count := func(itemType string) (int, error) {

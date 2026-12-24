@@ -269,13 +269,6 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 // resume list, where the browse would show what the viewer dismissed.
 func TestIsFavoriteFalseLeavesFavoritesOut(t *testing.T) {
 	store := newJellycompatUserStore(t)
-	for profile, id := range map[string]string{"profile-1": "movie-1", "other": "movie-2"} {
-		for _, favorite := range []string{id, "ep-1"} {
-			if _, err := store.AddFavorite(t.Context(), profile, favorite); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
 	movies := &mixedBrowseMovies{}
 	h, episodes := newMixedBrowseHandler(movies)
 	episodes.bySeason = map[string][]*models.Episode{
@@ -288,6 +281,18 @@ func TestIsFavoriteFalseLeavesFavoritesOut(t *testing.T) {
 	h.collections = &fakeCollectionSource{
 		collections: []*models.LibraryCollection{{ID: "collection-1", LibraryID: 1, Title: "Mixed", Visibility: "visible"}},
 		items:       map[string][]*models.LibraryCollectionItem{"collection-1": {{MediaItemID: "movie-1"}, {MediaItemID: "series"}}},
+	}
+	// A search takes the same path before the profile has a favorite.
+	result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Movie&SearchTerm=movie&IsFavorite=false")
+	if got := decodedItemIDs(t, h.codec, result); !slices.Equal(got, []string{"movie-1", "movie-2"}) {
+		t.Errorf("search without favorites = %v", got)
+	}
+	for profile, id := range map[string]string{"profile-1": "movie-1", "other": "movie-2"} {
+		for _, favorite := range []string{id, "ep-1"} {
+			if _, err := store.AddFavorite(t.Context(), profile, favorite); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	for params, want := range map[string][]string{
 		"IncludeItemTypes=Movie,Episode&IsFavorite=False":                                                              {"movie-2", "ep-2", "ep-3"},
