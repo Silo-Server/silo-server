@@ -554,6 +554,61 @@ describe("RealtimeEventsProvider", () => {
     expect(queryClient.getQueryState(picker)?.isInvalidated).toBe(false);
   });
 
+  // An audiobook player saves every 10 seconds. Refetching the open lists each
+  // time reloaded a library for as long as a book played.
+  it("refreshes open lists at an interval while an item keeps saving its position", async () => {
+    setProfileId("profile-1");
+    mockState.profile = { id: "profile-1", has_pin: false };
+    const queryClient = new QueryClient();
+    const reads: string[] = [];
+    const observe = (name: string, queryKey: readonly unknown[]) => {
+      queryClient.setQueryData(queryKey, {});
+      const queryFn = async () => {
+        reads.push(name);
+        return {};
+      };
+      return <Observe queryKey={queryKey} queryFn={queryFn} />;
+    };
+    const closedList = catalogKeys.list({ source: "query", library_id: 8, limit: 60, offset: 0 });
+    await renderProvider(
+      queryClient,
+      <>
+        {observe(
+          "list",
+          catalogKeys.list({ source: "query", library_id: 7, limit: 60, offset: 0 }),
+        )}
+        {observe("book", catalogKeys.itemDetail("book-1"))}
+      </>,
+    );
+    const save = async (waitMs: number, extra: object = {}) => {
+      reads.length = 0;
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({
+          type: "event",
+          channel: "user_state",
+          event: "user_state.changed",
+          data: { profile_id: "profile-1", content_id: "book-1", change: "progress", ...extra },
+        });
+        await vi.advanceTimersByTimeAsync(waitMs);
+      });
+      return [...reads].sort();
+    };
+
+    // A cleared position sends this same event once, so the first can't wait.
+    expect(await save(10_000)).toEqual(["book", "list"]);
+    queryClient.setQueryData(closedList, {});
+    expect(await save(10_000)).toEqual(["book"]);
+    expect(queryClient.getQueryState(closedList)?.isInvalidated).toBe(true);
+    expect(await save(9_000)).toEqual(["book"]);
+    // The saves held back since the first one share a refresh at 30 seconds.
+    reads.length = 0;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    expect(reads).toContain("list");
+
+    expect(await save(700)).toEqual(["book"]);
+    expect(await save(700, { playback_stopped: true })).toEqual(["book", "list"]);
+  });
+
   it("applies import progress only to the current authority's known run", async () => {
     setProfileId("primary");
     mockState.profile = { id: "primary", has_pin: false };
