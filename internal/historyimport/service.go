@@ -943,14 +943,6 @@ func (s *Service) logUnmatched(runID string, processed int, record Record, reaso
 	)
 }
 
-func IsNotFoundError(err error) bool {
-	return errors.Is(err, ErrRunNotFound) ||
-		errors.Is(err, ErrSourceNotFound) ||
-		errors.Is(err, ErrProfileNotFound) ||
-		errors.Is(err, ErrConnectSessionNotFound) ||
-		errors.Is(err, ErrPlexSessionNotFound)
-}
-
 func toConnectServerResponses(servers []ConnectServer) []ConnectServerResponse {
 	resp := make([]ConnectServerResponse, 0, len(servers))
 	for _, server := range servers {
