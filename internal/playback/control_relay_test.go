@@ -359,6 +359,28 @@ func TestControlRelayReportsEveryReadinessChange(t *testing.T) {
 	}
 }
 
+// The claim of a closed connection hides a player connected to another server. A
+// release that failed is retried, also when its player never said hello.
+func TestControlRelayRetriesAFailedRelease(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr(), MaxRetries: -1})
+	t.Cleanup(func() { _ = client.Close() })
+	relay := NewControlRelay(NewRealtimeHub(), client)
+	registration := relay.hub.Register("s", registrationTestConn{})
+	relay.applyLaneEvent(t.Context(), "s")
+	relay.hub.Unregister(registration)
+	server.SetError("unavailable")
+	relay.applyLaneEvent(t.Context(), "s")
+	server.SetError("")
+	if len(server.Keys()) == 0 {
+		t.Fatal("the release did not fail")
+	}
+	relay.refresh(t.Context())
+	if keys := server.Keys(); len(keys) != 0 {
+		t.Fatalf("still recorded: %v", keys)
+	}
+}
+
 // A hello that was read before the connection was replaced says nothing about
 // the connection that replaced it.
 func TestRealtimeHubIgnoresTheHelloOfAReplacedConnection(t *testing.T) {

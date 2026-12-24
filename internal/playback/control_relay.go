@@ -158,8 +158,8 @@ type ControlRelay struct {
 	mu      sync.Mutex
 	handler ControlRelayHandler
 	publish func(context.Context, string) error
-	// ready is the readiness this replica last recorded; readyObserver learns
-	// of its changes.
+	// ready holds the readiness this replica last recorded for each session it
+	// has yet to release; readyObserver learns of its changes.
 	ready         map[string]bool
 	readyObserver func(sessionID string, ready bool)
 	pending       map[string]chan controlRelayMessage
@@ -490,6 +490,9 @@ func (r *ControlRelay) applyLaneEvent(ctx context.Context, sessionID string) {
 		err = r.claim(opCtx, sessionID, connectedAt)
 	} else if err = r.owners.Release(opCtx, sessionID, r.id); err == nil {
 		r.recordReady(sessionID, false, false)
+		r.mu.Lock()
+		delete(r.ready, sessionID)
+		r.mu.Unlock()
 	}
 	if err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "playback control relay: lane ownership update failed", "component", "playback", "playback_session_id", sessionID, "error", err)
@@ -579,11 +582,7 @@ func (r *ControlRelay) claim(ctx context.Context, sessionID string, connectedAt 
 func (r *ControlRelay) recordReady(sessionID string, ready, changed bool) {
 	r.mu.Lock()
 	changed = changed || r.ready[sessionID] != ready
-	if ready {
-		r.ready[sessionID] = true
-	} else {
-		delete(r.ready, sessionID)
-	}
+	r.ready[sessionID] = ready
 	observer := r.readyObserver
 	r.mu.Unlock()
 	if changed && observer != nil {
