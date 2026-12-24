@@ -3143,7 +3143,7 @@ func (s *MetadataService) persistItemAliases(ctx context.Context, contentID, lan
 	// so a title that several languages share is listed once.
 	saved := s.savedLanguages.Load()
 	shown := make(map[string]struct{})
-	for tag, title := range localizedText(result.LocalizedTitles, "") {
+	for tag, title := range localizedText(result.LocalizedTitles, "", saved.regions()) {
 		if saved.has(tag) {
 			shown[title] = struct{}{}
 		}
@@ -3902,18 +3902,19 @@ func (s *MetadataService) mergeAndPersist(
 			// persistLocalizedDescriptions). This library's own, which an NFO
 			// can supply, replaces it. Any other text came from a library in
 			// this language and follows the merge mode.
+			regions := s.savedLanguages.Load().regions()
 			filledIn := func(stored, fetched string, sent map[string]string) bool {
 				return stored != "" && strings.TrimSpace(fetched) != "" && sent[existingLoc.Language] == stored
 			}
-			if !fetchedText.TitleIsFallback && filledIn(existingLoc.Title, fetchedText.Title, localizedText(providerTitles, canonicalLanguage)) {
+			if !fetchedText.TitleIsFallback && filledIn(existingLoc.Title, fetchedText.Title, localizedText(providerTitles, canonicalLanguage, regions)) {
 				existingLoc.Title, existingLoc.SortTitle = "", ""
 			}
 			if existingLoc.OverviewSource == models.LocalizationSourceProvider &&
-				filledIn(existingLoc.Overview, fetchedText.Overview, localizedOverviews(providerDescriptions, canonicalLanguage)) {
+				filledIn(existingLoc.Overview, fetchedText.Overview, localizedOverviews(providerDescriptions, canonicalLanguage, regions)) {
 				existingLoc.Overview = ""
 			}
 			if existingLoc.TaglineSource == models.LocalizationSourceProvider &&
-				filledIn(existingLoc.Tagline, fetchedText.Tagline, localizedTaglines(providerDescriptions, canonicalLanguage)) {
+				filledIn(existingLoc.Tagline, fetchedText.Tagline, localizedTaglines(providerDescriptions, canonicalLanguage, regions)) {
 				existingLoc.Tagline = ""
 			}
 		}

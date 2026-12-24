@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SavedLanguagesField } from "./SavedLanguagesField";
 
@@ -10,21 +10,30 @@ window.HTMLElement.prototype.setPointerCapture ??= () => {};
 window.HTMLElement.prototype.releasePointerCapture ??= () => {};
 window.HTMLElement.prototype.scrollIntoView ??= () => {};
 
-vi.mock("@/hooks/queries/admin/settings", () => ({
-  useAdminProfileMetadataLanguages: () => ({ data: { languages: ["pt-BR", "fr"] } }),
+const profileLanguages = vi.hoisted(() => ({
+  current: {} as { data?: { languages: string[] }; isLoading: boolean },
 }));
+vi.mock("@/hooks/queries/admin/settings", () => ({
+  useAdminProfileMetadataLanguages: () => profileLanguages.current,
+}));
+beforeEach(() => {
+  profileLanguages.current = { data: { languages: ["pt-BR", "fr"] }, isLoading: false };
+});
 
 function Form({ saved, onValue }: { saved: string; onValue: (value: string) => void }) {
   const [value, setValue] = useState(saved);
   return (
-    <SavedLanguagesField
-      value={value}
-      persistedValue={saved}
-      onChange={(next) => {
-        setValue(next);
-        onValue(next);
-      }}
-    />
+    <>
+      <SavedLanguagesField
+        value={value}
+        persistedValue={saved}
+        onChange={(next) => {
+          setValue(next);
+          onValue(next);
+        }}
+      />
+      <button onClick={() => setValue(saved)}>Discard</button>
+    </>
   );
 }
 
@@ -50,6 +59,31 @@ describe("SavedLanguagesField", () => {
 
     await userEvent.click(screen.getByRole("option", { name: "Dutch" }));
     expect(onValue).toHaveBeenLastCalledWith("nl");
+  });
+
+  it("shows what is saved after a discard", async () => {
+    render(<Form saved="" onValue={vi.fn()} />);
+
+    await choose("Selected languages");
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(
+      screen.getByRole("combobox", { name: "Titles and descriptions in other languages" }),
+    ).toHaveTextContent("Off");
+    expect(screen.queryByRole("combobox", { name: "Languages to save" })).toBeNull();
+  });
+
+  it("waits for the languages profiles use before offering a list", async () => {
+    profileLanguages.current = { isLoading: true };
+    render(<Form saved="" onValue={vi.fn()} />);
+
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Titles and descriptions in other languages" }),
+    );
+    expect(await screen.findByRole("option", { name: "Selected languages" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("brings back the saved list after looking at another option", async () => {

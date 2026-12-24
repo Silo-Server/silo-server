@@ -66,12 +66,29 @@ func TestLocalizedTitles(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := map[string]string{}
-			for _, title := range localizedTitles(tc.aliases, tc.canonical) {
+			for _, title := range localizedTitles(tc.aliases, tc.canonical, nil) {
 				got[title.Language] = title.Title
 			}
 			if !maps.Equal(got, tc.want) {
 				t.Errorf("titles = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A chosen regional language outside the fixed list gets its own title, or its
+// language's.
+func TestLocalizedTitlesInAChosenRegion(t *testing.T) {
+	saved := &savedLanguages{tags: map[string]struct{}{"ar-SA": {}, "de-AT": {}, "zh-SG": {}, "fr": {}, "pt-BR": {}}}
+	got := map[string]string{}
+	for _, title := range localizedTitles([]TitleAlias{
+		{Title: "العراب", Language: "ar-SA"}, {Title: "Der Pate", Language: "de-DE"}, {Title: "教父", Language: "zh-CN"},
+	}, "en", saved.regions()) {
+		if saved.has(title.Language) {
+			got[title.Language] = title.Title
+		}
+	}
+	if want := map[string]string{"ar-SA": "العراب", "de-AT": "Der Pate"}; !maps.Equal(got, want) {
+		t.Errorf("titles = %v, want %v", got, want)
 	}
 }

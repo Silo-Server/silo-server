@@ -18,20 +18,20 @@ type LocalizedDescription struct {
 
 // localizedOverviews and localizedTaglines pass the providers' descriptions to
 // localizedText.
-func localizedOverviews(sent []LocalizedDescription, canonical string) map[string]string {
-	return localizedDescriptionText(sent, canonical, func(d LocalizedDescription) string { return d.Overview })
+func localizedOverviews(sent []LocalizedDescription, canonical string, regions []string) map[string]string {
+	return localizedDescriptionText(sent, canonical, regions, func(d LocalizedDescription) string { return d.Overview })
 }
 
-func localizedTaglines(sent []LocalizedDescription, canonical string) map[string]string {
-	return localizedDescriptionText(sent, canonical, func(d LocalizedDescription) string { return d.Tagline })
+func localizedTaglines(sent []LocalizedDescription, canonical string, regions []string) map[string]string {
+	return localizedDescriptionText(sent, canonical, regions, func(d LocalizedDescription) string { return d.Tagline })
 }
 
-func localizedDescriptionText(sent []LocalizedDescription, canonical string, text func(LocalizedDescription) string) map[string]string {
+func localizedDescriptionText(sent []LocalizedDescription, canonical string, regions []string, text func(LocalizedDescription) string) map[string]string {
 	aliases := make([]TitleAlias, len(sent))
 	for i, description := range sent {
 		aliases[i] = TitleAlias{Title: text(description), Language: description.Language}
 	}
-	return localizedText(aliases, canonical)
+	return localizedText(aliases, canonical, regions)
 }
 
 // persistLocalizedDescriptions stores the descriptions the providers sent in
@@ -41,8 +41,8 @@ func (s *MetadataService) persistLocalizedDescriptions(ctx context.Context, item
 	if len(sent) == 0 || saved.none() {
 		return nil
 	}
-	overviews := localizedOverviews(sent, item.DefaultMetadataLanguage)
-	taglines := localizedTaglines(sent, item.DefaultMetadataLanguage)
+	overviews := localizedOverviews(sent, item.DefaultMetadataLanguage, saved.regions())
+	taglines := localizedTaglines(sent, item.DefaultMetadataLanguage, saved.regions())
 	own, err := s.ownLanguages(ctx, item.ContentID, language)
 	if err != nil {
 		return err

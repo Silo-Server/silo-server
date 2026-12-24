@@ -212,7 +212,9 @@ type LocalizedDescription struct {
 // leaving each row's other fields alone. Provider text takes the place of an AI
 // translation and never of a manual one. Like UpsertTitlesForIdentity it lands
 // only while the item still holds identity, stays out while the item's
-// description is locked, and stores no text equal to the item's own.
+// description is locked, and stores no text equal to the item's own: providers
+// often list the untranslated text under another language, and AI may still
+// translate that.
 func (r *MediaItemLocalizationRepository) UpsertDescriptionsForIdentity(ctx context.Context, contentID string, descriptions []LocalizedDescription, identity ItemIdentity) error {
 	// takes holds when the row accepts the incoming text of a field.
 	takes := func(field, sent, replace string) string {

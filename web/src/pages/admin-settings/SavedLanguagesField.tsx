@@ -53,18 +53,26 @@ export function SavedLanguagesField({
   const descriptionId = useId();
   const profileLanguages = useAdminProfileMetadataLanguages();
   const inUse = profileLanguages.data?.languages ?? [];
-  // An empty list is stored as off, so the page remembers that the admin is
-  // still choosing.
-  const [choosing, setChoosing] = useState(false);
+  // An empty list is stored as off, so the field remembers the value it staged
+  // while the admin is still choosing. Any other value came from elsewhere, such
+  // as Discard, and shows as saved.
+  const [staged, setStaged] = useState<string | null>(null);
+  const choosing = staged !== null && staged === value;
   const selected = languagesOf(value);
   const mode: Mode = value === ALL ? "all" : selected.length > 0 || choosing ? "selected" : "off";
 
+  const choose = (languages: readonly string[]) => {
+    const list = joinLanguages(languages);
+    setStaged(list);
+    onChange(list);
+  };
+
   const setMode = (next: string) => {
-    setChoosing(next === "selected");
     if (next === "selected") {
       const saved = languagesOf(persistedValue);
-      onChange(joinLanguages(saved.length > 0 ? saved : inUse));
+      choose(saved.length > 0 ? saved : inUse);
     } else {
+      setStaged(null);
       onChange(next === "all" ? ALL : "");
     }
   };
@@ -98,6 +106,8 @@ export function SavedLanguagesField({
           },
           {
             value: "selected",
+            // Its list starts from the languages profiles use.
+            disabled: profileLanguages.isLoading,
             label: t("web.admin.settings.libraryMetadata.general.savedLanguages.selected"),
           },
           {
@@ -130,10 +140,7 @@ export function SavedLanguagesField({
               describedBy={descriptionId}
               options={options}
               value={selected}
-              onChange={(languages) => {
-                setChoosing(true);
-                onChange(joinLanguages(languages));
-              }}
+              onChange={choose}
               getLabel={getLanguageName}
               placeholder={t(
                 "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder",

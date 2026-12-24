@@ -54,6 +54,21 @@ func (s *MetadataService) SetSavedLanguages(setting string) {
 	s.savedLanguages.Store(saved)
 }
 
+// regions are the chosen regional languages that regionalTitleLanguages doesn't
+// list, which a profile can still use.
+func (l *savedLanguages) regions() []string {
+	if l == nil {
+		return nil
+	}
+	var regions []string
+	for tag := range l.tags {
+		if _, listed := regionalTitleLanguages[tag]; !listed && strings.Contains(tag, "-") {
+			regions = append(regions, tag)
+		}
+	}
+	return regions
+}
+
 func (l *savedLanguages) none() bool {
 	return l == nil || (!l.all && len(l.tags) == 0)
 }
@@ -68,9 +83,9 @@ func (l *savedLanguages) has(tag string) bool {
 
 // localizedTitles picks an item's title in every language the providers sent
 // one for (localizedText).
-func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTitle {
+func localizedTitles(sent []TitleAlias, canonical string, regions []string) []catalog.LocalizedTitle {
 	var out []catalog.LocalizedTitle
-	for language, title := range localizedText(sent, canonical) {
+	for language, title := range localizedText(sent, canonical, regions) {
 		out = append(out, catalog.LocalizedTitle{Language: language, Title: title, SortTitle: titleutil.DeriveDefaultSortTitle(title)})
 	}
 	return out
@@ -84,7 +99,10 @@ func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTit
 // NFO. A plain language covers its main region too, and the other way round.
 // Those languages get an empty title, so only another region's own title goes
 // beside it, and one stored before the item changed language is cleared.
-func localizedText(sent []TitleAlias, canonical string) map[string]string {
+//
+// regions adds regional languages to those of regionalTitleLanguages, each with
+// its own text or its language's.
+func localizedText(sent []TitleAlias, canonical string, regions []string) map[string]string {
 	titles := make(map[string]string)
 	add := func(tag, title string) {
 		if _, taken := titles[tag]; !taken {
@@ -132,10 +150,22 @@ func localizedText(sent []TitleAlias, canonical string) map[string]string {
 			pick(tag, tag)
 		}
 	}
-	for regional, sources := range regionalTitleLanguages {
+	pickRegion := func(regional string, sources ...string) {
 		if i := slices.IndexFunc(sources, func(tag string) bool { return titles[tag] != "" }); i >= 0 {
 			pick(regional, sources[i])
 		}
+	}
+	for regional, sources := range regionalTitleLanguages {
+		pickRegion(regional, sources...)
+	}
+	for _, regional := range regions {
+		base, _ := titleLanguage(regional)
+		if base == "zh" {
+			// Its region says which script it reads.
+			pickRegion(regional, regional)
+			continue
+		}
+		pickRegion(regional, regional, base)
 	}
 	return out
 }
@@ -146,7 +176,7 @@ func localizedText(sent []TitleAlias, canonical string) map[string]string {
 // library's own refresh sets the title there, from an NFO if it has one.
 func (s *MetadataService) persistLocalizedTitles(ctx context.Context, item *models.MediaItem, sent []TitleAlias, language string, replace bool) error {
 	saved := s.savedLanguages.Load()
-	titles := slices.DeleteFunc(localizedTitles(sent, item.DefaultMetadataLanguage), func(title catalog.LocalizedTitle) bool {
+	titles := slices.DeleteFunc(localizedTitles(sent, item.DefaultMetadataLanguage, saved.regions()), func(title catalog.LocalizedTitle) bool {
 		return !saved.has(title.Language)
 	})
 	if replace && len(titles) > 0 {
