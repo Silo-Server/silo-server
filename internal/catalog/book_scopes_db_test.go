@@ -77,6 +77,9 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 		// Files and length, which only editions have.
 		{stored: rule("audio_language", "is", `"en"`), want: "both film guarded loose-audio", childSees: "both film loose-audio"},
 		{stored: rule("audio_language", "is_not", `"en"`), want: "heard loose-ebook read", childSees: "guarded heard loose-ebook read"},
+		// Counted per rule, and a book that both rules find once.
+		{stored: `{"groups":[{"match":"any","rules":[{"field":"audio_language","op":"is","value":"en"},{"field":"author","op":"is","value":"Ann"}]}]}`,
+			want: "both film guarded loose-audio loose-ebook read", childSees: "both film loose-audio loose-ebook read"},
 		{stored: scoped("audiobook", "audio_language", "is", `"de"`), want: "heard"},
 		{stored: scoped("ebook", "audio_language", "is", `"en"`), want: "none"},
 		{stored: scoped("ebook", "runtime", "gte", `1`), want: "none"},

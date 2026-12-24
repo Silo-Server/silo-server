@@ -163,9 +163,9 @@ func countAlternatives(def QueryDefinition, scope string) []QueryDefinition {
 // countAlternativePlans builds a plan per countAlternatives definition, for
 // countSQL to count the titles any of them matches. It returns nil where the
 // OR should stay whole: when the rows are already limited to candidates, which
-// are cheaper to probe one by one than to look for among every match, when they
-// come from a relation that may repeat a content ID, and when books are read
-// apart from the rest. A source that admits every row limits nothing.
+// are cheaper to probe one by one than to look for among every match, and when
+// they come from a relation that may repeat a content ID. A source that admits
+// every row limits nothing.
 func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access AccessFilter) ([]previewPagePlan, error) {
 	def = def.Normalize()
 	scope := e.Scope
@@ -186,10 +186,17 @@ func (e *QueryExecutor) countAlternativePlans(def QueryDefinition, access Access
 		if err != nil {
 			return nil, err
 		}
-		if args += len(plan.cteArgs) + len(plan.args); args > maxCountAlternativeArgs || len(plan.parts) > 0 {
-			return nil, nil
+		// Books and other titles may be read apart; the union takes each part.
+		parts := plan.parts
+		if len(parts) == 0 {
+			parts = []previewPagePlan{plan}
 		}
-		plans = append(plans, plan)
+		for _, part := range parts {
+			if args += len(part.cteArgs) + len(part.args); args > maxCountAlternativeArgs {
+				return nil, nil
+			}
+			plans = append(plans, part)
+		}
 	}
 	return plans, nil
 }
