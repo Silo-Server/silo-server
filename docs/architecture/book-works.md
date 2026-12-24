@@ -35,33 +35,52 @@ work. The scheme is frozen with `contentid.SchemeVersion`. See
   Hardcover.
 - A local work takes its catalog ID once an edition names one. References follow
   through `catalog.RenameContentIDsTx`, the same path a movie takes.
-- A work with a catalog ID keeps it when a refresh answers differently. A
-  corrected ID in a file moves it, and so does an Identify made after
-  `anchored_at`.
-- When the ID a work should take belongs to another work, the two merge.
+- A work with a catalog ID keeps it when a refresh answers differently, even
+  when another work has the new ID. A corrected ID in a file moves it, and so
+  does an Identify made after `anchored_at`.
+- When the ID a work moves to belongs to another work, the two merge. The newest
+  rating of a profile wins, and the work that stays keeps its own locked fields.
 
 ## Link rules
 
-The first rule that applies wins:
+Two editions are one book when one of these holds. The first that applies wins:
 
 1. An admin's link, or a confirmed match in `literary_work_match_decisions`.
-2. A work ID both editions name in the same catalog.
+2. A work ID both name in the same catalog.
 3. An edition ID both hold, other than an ASIN. In practice this is an ISBN that
    an audiobook and an ebook share. `media_item_provider_ids` stores an ID for one
    item of each type, so two recordings with the same print ISBN never both hold
    it, and join by the other rules.
-4. The same title folder, when it holds one audiobook and one ebook.
+4. The same title folder: an audiobook and an ebook are the only books in it, one
+   directly in it and the other there too or one folder down. The author's folder
+   does not count.
 5. The same series, position and first author.
 6. The same title and first author.
-7. None: the edition gets a work of its own.
 
-An ignored pair never shares a work through a rule, and a manual link is never
-moved. Rules 4 to 6 do not join editions that name different works in one
-catalog. Rules 5 and 6 do not join editions with different series positions, a
-box set with one of its books, or two titles that differ only in a number.
+An edition that matches none gets a work of its own.
 
-Links are decided again from current data on every call, so a changed or removed
-ID can move an automatic link.
+`decide` does not judge one edition against the links it finds. It takes the
+whole set of related editions, sorts their matches by rule and then by age, and
+joins two groups unless something between them forbids it:
+
+- a pair of editions an admin said are different books;
+- an edition linked by hand in each: such a link never moves;
+- two works with different IDs in one catalog. No refresh merges those;
+- for rules 4 to 6, editions that name different works in one catalog;
+- for rules 5 and 6, any two editions with different series positions, a box set
+  and one of its books, or two titles that differ only in a number.
+
+So the grouping depends on the editions, the decisions and the works' catalog
+IDs, never on the order in which editions are processed or on an earlier
+automatic link. Every edition of the set gives the same answer, one pass settles
+it, and a changed or removed ID moves an automatic link at the next call.
+`TestDecideSettles` checks this on random libraries. Two bounds are the
+exception: past 2,000 books with one title or series position, or 500 files in a
+folder, an edition may not find all the others.
+
+When no edition names a work's catalog ID any more, the work's editions count as
+naming it still. Otherwise a refresh that answers with another ID could empty the
+work into another one.
 
 ## What a work shows
 
@@ -87,27 +106,45 @@ Triggers in the migration that created the tables follow them:
 
 - A work's library memberships are the union of its editions'.
 - A changed cover path on the source edition reaches the work.
-- A work is deleted with its last edition.
+- A work is deleted with its last edition. One that keeps others loses the
+  deleted edition's libraries, and its text is refreshed.
 
 When the source edition is deleted or leaves every library, the trigger clears
 `source_edition_id`, and `RefreshPending` gives the work another edition's text.
-Scans and library deletes call it.
+Scans and library deletes call it. A full scan also calls `LinkMissing`, which
+links editions whose link failed, because later scans skip them as unchanged.
 
 Cleanup that removes items without files must leave works alone. So must a list
 that shows works hide their editions, with `catalog.LinkedEditionExclusionWhere`.
 
+Merging two editions carries the book's favorites and ratings along
+(`catalog.MoveBookLinksTx`). Merging two books as items is refused, since the next
+scan would sort their editions out again.
+
 ## Concurrency
 
-Each `EnsureWork` call is one transaction. It locks the works involved in ID
-order, then their editions in ID order, reads everything again, and starts over
-when it finds a book it has not locked. A writer that holds an edition may be
-waiting for its work, in a trigger, so `EnsureWork` never waits for a linked
-edition: it starts over then too. An edition's data is committed
-before its call, so of two servers adding the same book at once, the later one
-sees the other's edition and waits for its link.
+Each `EnsureWork` call is one transaction, and takes its locks in this order:
+
+1. the works, by content ID;
+2. their editions and the related ones, by content ID;
+3. the library memberships of both, by content ID and library.
+
+It then reads everything again, and starts over when it finds a book it has not
+locked. An edition's data is committed before its call, so of two servers adding
+the same book at once, the later one sees the other's edition and waits for its
+link. A new membership needs a lock on the edition's row and a removed one on its
+own, so a library change either is seen by the second read or waits for the link.
+
+Every other writer goes the other way: from an edition or a membership to its
+work, in a trigger or in an item merge, and locks several works by content ID. To
+rule out a deadlock with them, `EnsureWork` waits at most 250 ms for any lock. That
+is well before PostgreSQL looks for deadlocks (1 second), so it is always
+`EnsureWork` that gives way and starts over, never a delete or a merge. Code that
+changes a link or deletes a work must lock the work first.
 
 ## Upgrading a library
 
-`EnsureWork` is idempotent and needs only the edition's ID, so a job can walk the
-unlinked editions in batches and resume anywhere. Until an edition is linked, lists
+`EnsureWork` is idempotent and needs only the edition's ID.
+`EditionsWithoutWork` lists the unlinked editions in ID order and in batches, so a
+job can walk them and resume anywhere. Until an edition is linked, lists
 keep showing it, so each book appears once throughout.
