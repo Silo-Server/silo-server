@@ -45,7 +45,7 @@ func lifecycleTestRepository(t *testing.T) (*Repository, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	for _, table := range []string{"media_requests", "media_request_events", "media_request_targets", "request_integrations", "request_routing", "media_request_follows"} {
+	for _, table := range []string{"media_requests", "media_request_events", "media_request_targets", "request_integrations", "request_routing", "media_request_follows", "watchlist_title_aliases"} {
 		if _, err = pool.Exec(t.Context(), `CREATE TABLE `+table+` (LIKE public.`+table+` INCLUDING ALL)`); err != nil {
 			t.Fatalf("copy %s: %v", table, err)
 		}
@@ -312,24 +312,104 @@ func TestWatchlistFormerIDDuringLibraryScanDatabase(t *testing.T) {
 	}
 }
 
+// A watchlist add can still hold the title as it was before TMDB replaced its
+// ID, while a later add already requested it under the new one.
+func TestDelayedAddAfterIDReplacementDatabase(t *testing.T) {
+	const oldID = 600
+	for name, tc := range map[string]struct {
+		newID int
+		// waiting replaces the ID while the delayed add waits for the title
+		// lock, instead of before it starts.
+		waiting bool
+	}{
+		"replaced before the create": {newID: 601},
+		// The new ID sorts first, so the locks have to be taken again.
+		"replaced during the create": {newID: 599, waiting: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, pool, svc, _ := completedDownloadService(t)
+			ctx := t.Context()
+			if _, err := repo.UpdateSettings(ctx, Settings{RequestsEnabled: true, GlobalMaxRequests: 5, WatchlistRequests: true}); err != nil {
+				t.Fatal(err)
+			}
+			addAlias := `INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id) VALUES (1, 'movie', 'tmdb', $1::int::text)`
+			if _, err := pool.Exec(ctx, addAlias, oldID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO media_requests (id, media_type, tmdb_id, title, status, outcome, requested_by_user_id)
+				VALUES ('failed', 'movie', $1, 'Moved', 'approved', 'failed', 4)`, oldID); err != nil {
+				t.Fatal(err)
+			}
+			replaceAndRequest := func(ctx context.Context, tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, addAlias, tc.newID); err != nil {
+					return err
+				}
+				_, err := tx.Exec(ctx, `INSERT INTO media_requests (id, media_type, tmdb_id, title, status, outcome, requested_by_user_id)
+					VALUES ('winner', 'movie', $1, 'Moved', 'pending', 'active', 3)`, tc.newID)
+				return err
+			}
+
+			viewer := testViewer(2)
+			delayed := WatchlistTitle{MediaType: MediaTypeMovie, TMDBID: oldID, Title: "Moved"}
+			var state RequestState
+			add := func(ctx context.Context) (err error) {
+				state, err = svc.RequestFromWatchlist(ctx, viewer, delayed)
+				return err
+			}
+			var err error
+			if tc.waiting {
+				err = whileTitleLocked(t, pool, MediaTypeMovie, oldID, replaceAndRequest, add)
+			} else {
+				if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return replaceAndRequest(ctx, tx) }); err != nil {
+					t.Fatal(err)
+				}
+				err = add(ctx)
+			}
+			if err != nil || state.Status != StatusPending || state.RequestedByViewer || !state.Following {
+				t.Errorf("delayed add = %+v, err = %v, want the other request followed", state, err)
+			}
+			used, err := repo.CountUserRequestsSince(ctx, viewer.UserID, time.Now().Add(-time.Hour))
+			if err != nil || used != 0 {
+				t.Errorf("quota used = %d, err = %v, want 0", used, err)
+			}
+
+			admin := testViewer(5)
+			admin.IsAdmin = true
+			if _, err := svc.Retry(ctx, admin, "failed"); !errors.Is(err, ErrAlreadyRequested) {
+				t.Errorf("retry under the old id: err = %v, want ErrAlreadyRequested", err)
+			}
+		})
+	}
+}
+
 // duringConcurrentCompletion runs attempt while the original request completes
 // under its title lock, and returns the attempt's error once it got the lock.
 func duringConcurrentCompletion(t *testing.T, pool *pgxpool.Pool, input CreateRequestInput, attempt func(context.Context) error) error {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	if _, err := pool.Exec(ctx, `UPDATE media_requests SET completed_at = now() - interval '25 hours' WHERE id = 'original'`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE media_requests SET completed_at = now() - interval '25 hours' WHERE id = 'original'`); err != nil {
 		t.Fatal(err)
 	}
+	return whileTitleLocked(t, pool, input.MediaType, input.TMDBID, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE media_requests SET completed_at = now() WHERE id = 'original'`)
+		return err
+	}, attempt)
+}
+
+// whileTitleLocked makes a change under a title lock, commits it once attempt
+// waits for that lock, and returns the attempt's error.
+func whileTitleLocked(t *testing.T, pool *pgxpool.Pool, mediaType MediaType, tmdbID int, change func(context.Context, pgx.Tx) error, attempt func(context.Context) error) error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := lockRequestTitle(ctx, tx, input.MediaType, input.TMDBID); err != nil {
+	if err := lockRequestTitle(ctx, tx, mediaType, tmdbID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE media_requests SET completed_at = now() WHERE id = 'original'`); err != nil {
+	if err := change(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
 

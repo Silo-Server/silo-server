@@ -15,6 +15,9 @@ type Store interface {
 	// ListRequestBlockersByTMDB includes open requests and recent completed
 	// requests still awaiting library confirmation for the missing IDs.
 	ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs, missingIDs []int) (map[int]*Request, error)
+	// ListTitleTMDBIDs returns the given TMDB IDs of a title with every other
+	// one the watchlist stores for it.
+	ListTitleTMDBIDs(ctx context.Context, mediaType MediaType, tmdbIDs []int) ([]int, error)
 	// ListRequestedTMDB reports which of the TMDB IDs the viewer's profile
 	// made a request under for the media type, in any outcome.
 	ListRequestedTMDB(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbIDs []int) (map[int]bool, error)

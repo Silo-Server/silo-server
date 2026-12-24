@@ -710,8 +710,16 @@ library confirmation before attempting to deliver fulfillment notifications.
 A watchlist title knows the TMDB IDs that TMDB replaced. Its request state and
 its automatic request check those former IDs too, so a download completed under
 the old ID still blocks a request under the new one. An open request under any
-of the IDs takes precedence over a completed one. Other request paths know only
-the ID they were given.
+of the IDs takes precedence over a completed one.
+
+Those IDs can be out of date by the time a request is created, so creation and
+admin retry read the stored aliases (`watchlist_title_aliases`) themselves. They
+lock every ID in ascending order, then read the aliases again. If an ID was
+added meanwhile, they release the locks and start over with the larger set. A
+replacement keeps the old ID as an alias, so any two creates that know the title
+share a lock, and the later one sees the earlier request. The watchlist's title
+rows are not locked. A title no watchlist holds has no stored aliases, and its
+detail and search state check only the ID they were given.
 
 ## What a requester sees
 

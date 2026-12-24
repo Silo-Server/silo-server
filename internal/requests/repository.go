@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -329,6 +330,77 @@ func lockRequestTitle(ctx context.Context, tx pgx.Tx, mediaType MediaType, tmdbI
 	return nil
 }
 
+// maxTitleLockAttempts bounds how often lockRequestTitles starts over because
+// the title gained a TMDB ID while it waited.
+const maxTitleLockAttempts = 5
+
+// lockRequestTitles locks every TMDB ID the title is known under and returns
+// them. The caller's IDs can be older than a replacement TMDB made since, so
+// the stored ones are read again once the locks are held. A replacement keeps
+// the old ID as an alias: a create that knows the new ID also locks the old
+// one, so two creates for the title always share a lock.
+//
+// IDs are locked in ascending order, which keeps creates from deadlocking. An
+// ID found late can sort before one already locked, so the attempt's locks are
+// released by rolling back to its savepoint before the full set is locked.
+func lockRequestTitles(ctx context.Context, tx pgx.Tx, mediaType MediaType, ids []int) ([]int, error) {
+	ids, err := titleTMDBIDs(ctx, tx, mediaType, ids)
+	if err != nil {
+		return nil, err
+	}
+	for range maxTitleLockAttempts {
+		attempt, err := tx.Begin(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("begin request title locks: %w", err)
+		}
+		for _, id := range ids {
+			if err := lockRequestTitle(ctx, attempt, mediaType, id); err != nil {
+				return nil, err
+			}
+		}
+		current, err := titleTMDBIDs(ctx, attempt, mediaType, ids)
+		if err != nil {
+			return nil, err
+		}
+		if slices.Equal(current, ids) {
+			if err := attempt.Commit(ctx); err != nil {
+				return nil, fmt.Errorf("keep request title locks: %w", err)
+			}
+			return ids, nil
+		}
+		if err := attempt.Rollback(ctx); err != nil {
+			return nil, fmt.Errorf("release request title locks: %w", err)
+		}
+		ids = current
+	}
+	return nil, errors.New("lock request title: its TMDB IDs kept changing")
+}
+
+// titleTMDBIDs returns the given TMDB IDs of a title with every other one the
+// watchlist stores for it, in ascending order.
+func titleTMDBIDs(ctx context.Context, db requestExecutor, mediaType MediaType, ids []int) ([]int, error) {
+	rows, err := db.Query(ctx, `
+		SELECT unnest($2::int[])
+		UNION
+		SELECT known.provider_id::int
+		FROM watchlist_title_aliases held
+		JOIN watchlist_title_aliases known ON known.title_id = held.title_id AND known.provider = 'tmdb'
+		WHERE held.media_type = $1 AND held.provider = 'tmdb' AND held.provider_id = ANY($2::int[]::text[])
+		ORDER BY 1`, mediaType, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read title tmdb ids: %w", err)
+	}
+	known, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("read title tmdb ids: %w", err)
+	}
+	return known, nil
+}
+
+func (r *Repository) ListTitleTMDBIDs(ctx context.Context, mediaType MediaType, tmdbIDs []int) ([]int, error) {
+	return titleTMDBIDs(ctx, r.pool, mediaType, tmdbIDs)
+}
+
 func checkRequestTitleConflict(ctx context.Context, tx pgx.Tx, mediaType MediaType, ids []int, titleInLibrary bool) error {
 	var missing []int
 	if !titleInLibrary {
@@ -354,12 +426,9 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 	}
 	defer tx.Rollback(ctx)
 
-	// Ascending order keeps two creates that share IDs from deadlocking.
-	titleIDs := input.Input.tmdbIDs()
-	for _, id := range titleIDs {
-		if err := lockRequestTitle(ctx, tx, input.Input.MediaType, id); err != nil {
-			return nil, err
-		}
+	titleIDs, err := lockRequestTitles(ctx, tx, input.Input.MediaType, input.Input.tmdbIDs())
+	if err != nil {
+		return nil, err
 	}
 	if err := checkRequestTitleConflict(ctx, tx, input.Input.MediaType, titleIDs, input.TitleInLibrary); err != nil {
 		return nil, err
@@ -983,7 +1052,8 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer, 
 		}
 		return nil, fmt.Errorf("read failed request title: %w", err)
 	}
-	if err := lockRequestTitle(ctx, tx, mediaType, tmdbID); err != nil {
+	titleIDs, err := lockRequestTitles(ctx, tx, mediaType, []int{tmdbID})
+	if err != nil {
 		return nil, err
 	}
 	// Recheck the failed row after waiting for the title lock. Another
@@ -996,7 +1066,7 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer, 
 		}
 		return nil, fmt.Errorf("lock failed request: %w", err)
 	}
-	if err := checkRequestTitleConflict(ctx, tx, mediaType, []int{tmdbID}, titleInLibrary); err != nil {
+	if err := checkRequestTitleConflict(ctx, tx, mediaType, titleIDs, titleInLibrary); err != nil {
 		return nil, err
 	}
 

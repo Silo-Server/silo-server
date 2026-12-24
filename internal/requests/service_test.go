@@ -581,6 +581,10 @@ func (f *fakeStore) ListActiveByTMDB(_ context.Context, mediaType MediaType, ids
 	return out, nil
 }
 
+func (f *fakeStore) ListTitleTMDBIDs(_ context.Context, _ MediaType, ids []int) ([]int, error) {
+	return ids, nil
+}
+
 func (f *fakeStore) ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, ids, _ []int) (map[int]*Request, error) {
 	return f.ListActiveByTMDB(ctx, mediaType, ids)
 }
