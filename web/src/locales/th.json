@@ -66948,6 +66948,18 @@
       "value": "ทั่วไป"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "บันทึกชื่อเรื่องของภาพยนตร์และซีรีส์จากผู้ให้บริการในทุกภาษา เพื่อให้แต่ละโปรไฟล์เห็นและค้นหาชื่อเรื่องได้ในภาษาของโปรไฟล์นั้น ใช้พื้นที่ฐานข้อมูลประมาณ 4 MB ต่อ 1,000 รายการ รายการที่มีอยู่จะอัปเดตเมื่อรีเฟรชครั้งถัดไป"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "บันทึกชื่อเรื่องในทุกภาษา"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

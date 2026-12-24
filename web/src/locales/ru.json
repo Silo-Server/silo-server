@@ -89019,6 +89019,18 @@
       "value": "Общие"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Сохраняет названия фильмов и сериалов от провайдеров на всех языках, чтобы в каждом профиле их можно было видеть и искать на языке этого профиля. Занимает около 4 МБ в базе данных на каждые 1000 элементов. Уже добавленные элементы обновятся при следующем обновлении метаданных."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Сохранять названия на всех языках"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

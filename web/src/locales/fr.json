@@ -80165,6 +80165,18 @@
       "value": "Général"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Enregistre dans toutes les langues les titres de films et de séries des fournisseurs, afin que les profils les voient et les recherchent dans leur propre langue. Utilise environ 4 Mo d’espace de base de données pour 1 000 éléments. Les éléments existants sont mis à jour lors de leur prochaine actualisation."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Enregistrer les titres dans toutes les langues"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

@@ -10,3 +10,6 @@
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
+# Viewers see a title from a wrong match, lose a translated description, or
+# can't search for a title they see.
+./internal/catalog TestUpsertTitlesForIdentityDB

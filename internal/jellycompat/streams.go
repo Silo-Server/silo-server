@@ -3020,7 +3020,11 @@ func (h *PlaybackHandler) ensureUpstream(
 	}
 	defer finishReplaced()
 
-	session, err := h.startCompatUpstream(ctx, compatSession, source, method)
+	startCtx := ctx
+	if replaced != nil {
+		startCtx = playback.WithReplacedSession(ctx, replaced.ID)
+	}
+	session, err := h.startCompatUpstream(startCtx, compatSession, source, method)
 	if err != nil {
 		return nil, err
 	}
