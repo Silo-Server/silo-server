@@ -381,10 +381,6 @@ func (r memoryReader) editions(_ context.Context, ids []string) ([]*edition, err
 	return r.editionsByID(ids), nil
 }
 
-func (e *edition) names(workID string) bool {
-	return slices.ContainsFunc(e.claims, func(c claim) bool { return c.contentID == workID })
-}
-
 func (r memoryReader) related(_ context.Context, editions []*edition, workIDs []string) (ids []string, _ error) {
 	for _, o := range r.memoryLibrary.editions {
 		if slices.ContainsFunc(workIDs, o.names) || slices.ContainsFunc(editions, func(e *edition) bool {
@@ -498,6 +494,12 @@ func TestDecideGroups(t *testing.T) {
 			after:  []worldBook{road("One", work(2, 0)), road("Two", work(1, 0))},
 			manual: [][2]int{{0, 0}},
 			groups: "0 0", works: []string{"book-ol-1", "book-ol-1"},
+		},
+		{
+			name:   "a refresh corrects the earlier of two editions",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(1, 0))},
+			after:  []worldBook{road("One", work(2, 0)), road("Two", work(1, 0))},
+			groups: "0 1", works: []string{"book-ol-2", "book-ol-1"},
 		},
 		{
 			name:   "an ID ties two books that an admin linked by hand",

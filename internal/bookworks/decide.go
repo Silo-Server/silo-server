@@ -188,6 +188,10 @@ func (e *edition) claimIn(provider string) claim {
 	return claim{}
 }
 
+func (e *edition) names(workID string) bool {
+	return slices.ContainsFunc(e.claims, func(c claim) bool { return c.contentID == workID })
+}
+
 // statedSince reports whether a file, or else an Identify, has given the
 // edition its ID in the catalog, or none there, since w took its own.
 func (e *edition) statedSince(w *work, provider string) bool {
@@ -449,8 +453,9 @@ func conflictingBooks(a, b []int, names []workNames) bool {
 	return false
 }
 
-// seeker is a work with the groups its editions are in, the one of the
-// earliest linked edition first. One linked by hand has that edition's only.
+// seeker is a work with the groups its editions are in: first of those that name
+// its catalog ID, and then of the others, each the earliest linked first. One
+// linked by hand has that edition's only.
 type seeker struct {
 	*work
 	manual bool
@@ -474,8 +479,8 @@ func (s *seeker) rank() []int {
 
 // assignWorks says which group each work goes with. What people keep on a work
 // is about its editions, so it goes only where one of them is: with the one
-// linked by hand, else with the earliest linked one whose group has no better
-// work. A work without a group is merged into the one its editions join.
+// linked by hand, else with the first in the order of seeker whose group has no
+// better work. A work without a group is merged into the one its editions join.
 func (st *state) assignWorks(groups []*group) {
 	works := make(map[string]*seeker)
 	for id, w := range st.works {
@@ -492,6 +497,12 @@ func (st *state) assignWorks(groups []*group) {
 		}
 	}
 	slices.SortFunc(members, func(a, b *edition) int {
+		if named := a.names(a.workID); named != b.names(b.workID) {
+			if named {
+				return -1
+			}
+			return 1
+		}
 		return cmp.Or(a.linkedAt.Compare(b.linkedAt), a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
 	})
 	for _, e := range members {
@@ -503,8 +514,8 @@ func (st *state) assignWorks(groups []*group) {
 
 	kept := make(map[*group]*seeker)
 	// place finds s a group. When each has a work, and s cannot be merged
-	// because its editions are in several, one that can, or that has another
-	// place to go, gives way.
+	// because its editions are in several, one that can gives way, or else one
+	// that has another place to go.
 	var place func(s *seeker, tried map[*group]bool) bool
 	place = func(s *seeker, tried map[*group]bool) bool {
 		for _, g := range s.groups {
@@ -513,10 +524,19 @@ func (st *state) assignWorks(groups []*group) {
 				return true
 			}
 		}
+		if len(s.groups) == 1 {
+			return false
+		}
 		for _, g := range s.groups {
-			if other := kept[g]; len(s.groups) > 1 && !tried[g] && !other.manual {
+			if other := kept[g]; !other.manual && len(other.groups) == 1 {
+				kept[g] = s
+				return true
+			}
+		}
+		for _, g := range s.groups {
+			if other := kept[g]; !other.manual && !tried[g] {
 				tried[g] = true
-				if len(other.groups) == 1 || place(other, tried) {
+				if place(other, tried) {
 					kept[g] = s
 					return true
 				}
