@@ -60,21 +60,12 @@ const MAX_ACTIVITY_PREPARATION_ROWS = 3;
 const DETAIL_SEPARATOR = " · ";
 export const PREPARATIONS_HREF = "/admin/downloads?tab=preparation";
 
-export interface ServerActivityProps {
+interface ServerActivityProps {
   /** Hide the trigger button entirely when there is no activity */
   hideWhenEmpty?: boolean;
   className?: string;
-  /**
-   * Show only the count, as a small button on a corner of something else; the
-   * collapsed app sidebar puts it on the Admin shield.
-   */
-  compact?: boolean;
-  /** Where the panel opens from the trigger. Defaults to below, end-aligned. */
-  side?: "top" | "right" | "bottom" | "left";
-  align?: "start" | "center" | "end";
-  sideOffset?: number;
-  /** Told when the panel opens or closes, e.g. to keep a sidebar expanded. */
-  onOpenChange?: (open: boolean) => void;
+  /** Told when the trigger appears or goes, e.g. to keep page headers clear of it. */
+  onVisibleChange?: (visible: boolean) => void;
 }
 
 // ── Data hook ────────────────────────────────────────────────
@@ -175,8 +166,8 @@ function useDelayedConnectionProblem(connectionState: RealtimeConnectionState) {
 
 export default function ServerActivity({
   hideWhenEmpty = false,
-  onOpenChange,
-  ...placement
+  className,
+  onVisibleChange,
 }: ServerActivityProps) {
   // Mounted on non-admin pages for admins with `hideWhenEmpty`; check activity
   // before requesting the admin locale chunk so an idle Home screen never
@@ -193,28 +184,25 @@ export default function ServerActivity({
   const needsDisplay = !hideWhenEmpty || data.totalActive > 0 || open;
   const adminReady = useAdminMessages({ optional: true, enabled: needsDisplay });
   const visible = needsDisplay && adminReady;
-  const panelShown = visible && open;
-  // Follows what is on screen rather than the clicks, so navigating away or
-  // unmounting while open is reported as a close too.
+  // A layout effect, so headers make room in the frame the trigger appears.
   useLayoutEffect(() => {
-    if (!panelShown || !onOpenChange) return;
-    onOpenChange(true);
-    return () => onOpenChange(false);
-  }, [panelShown, onOpenChange]);
+    if (!visible || !onVisibleChange) return;
+    onVisibleChange(true);
+    return () => onVisibleChange(false);
+  }, [visible, onVisibleChange]);
   if (!visible) return null;
-  return <ServerActivityContent {...placement} data={data} open={open} onOpenChange={setOpen} />;
+  return (
+    <ServerActivityContent className={className} data={data} open={open} onOpenChange={setOpen} />
+  );
 }
 
 function ServerActivityContent({
   className,
-  compact = false,
-  side = "bottom",
-  align = "end",
-  sideOffset = 8,
   data,
   open,
   onOpenChange: setOpen,
-}: Omit<ServerActivityProps, "hideWhenEmpty" | "onOpenChange"> & {
+}: {
+  className?: string;
   data: ReturnType<typeof useServerActivityData>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -260,37 +248,23 @@ function ServerActivityContent({
               : t("web.admin.common.serverActivity.trigger.idle")
           }
           className={cn(
-            compact
-              ? // The ::before widens the 18px count to a 24px target.
-                "bg-foreground text-background ring-sidebar focus-visible:outline-ring relative flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 before:absolute before:-inset-[3px] focus-visible:outline-2 focus-visible:outline-offset-2"
-              : "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
+            "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors max-lg:h-10 max-lg:w-10",
             className,
           )}
         >
-          {compact ? (
-            totalActiveLabel
-          ) : (
-            <>
-              <Activity
-                className={`h-[18px] w-[18px] ${
-                  totalActive > 0 ? "text-primary" : "text-muted-foreground"
-                }`}
-              />
-              {totalActive > 0 && (
-                <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2">
-                  {totalActiveLabel}
-                </span>
-              )}
-            </>
+          <Activity
+            className={`h-[18px] w-[18px] max-lg:h-5 max-lg:w-5 ${
+              totalActive > 0 ? "text-primary" : "text-muted-foreground"
+            }`}
+          />
+          {totalActive > 0 && (
+            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 max-lg:end-0.5 max-lg:top-0.5 max-lg:h-4 max-lg:min-w-4">
+              {totalActiveLabel}
+            </span>
           )}
           {showConnectionProblem && (
             <span
-              className={cn(
-                "absolute rounded-full bg-red-500",
-                compact
-                  ? "ring-sidebar -start-1 -bottom-1 h-2 w-2 ring-1"
-                  : "ring-background -end-0.5 -bottom-0.5 h-2.5 w-2.5 ring-2",
-              )}
+              className="ring-background absolute -end-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2"
               aria-hidden="true"
             />
           )}
@@ -299,9 +273,9 @@ function ServerActivityContent({
 
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
-          side={side}
-          align={align}
-          sideOffset={sideOffset}
+          side="bottom"
+          align="end"
+          sideOffset={8}
           collisionPadding={12}
           className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 flex max-h-(--radix-popover-content-available-height) w-[320px] max-w-[calc(100vw-1.5rem)] origin-[var(--radix-popover-content-transform-origin)] flex-col rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
         >

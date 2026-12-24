@@ -2671,6 +2671,18 @@
       "value": "אישור בקשות"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "יש להגדיר כאן סוג מדיה רק אם הוא שונה מהגדרות הבקשות הכלליות. סוג מדיה עם מגבלה משלו נספר בנפרד."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "בקשת פריטים"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -40042,10 +40054,58 @@
       "value": "days"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "חשבון"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "מכשיר"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "מכשירים"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "פעילות אחרונה"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "עקיפות"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "משתמש"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "אפשר למצוא כל מכשיר שהשתמש בשרת הזה ולשנות את הגדרות ההפעלה שלו לכל פרופיל."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "חריג"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "מכשירים"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -40058,6 +40118,16 @@
     {
       "type": 0,
       "value": "בחירת מכשיר"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "פעילות אחרונה: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -40102,6 +40172,12 @@
       "value": "פתיחת המשתמש"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "הגדרות המכשיר"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -40142,6 +40218,66 @@
       "value": "אין מכשירים שתואמים למסננים"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "בכל זמן"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "ב-24 השעות האחרונות"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ביום האחרון"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ביומיים האחרונים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ב-"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " הימים האחרונים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "כל הסוגים"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -40172,6 +40308,54 @@
       "value": "התאמות אישיות רבות"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "לפני יותר מיום אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "לפני יותר מיומיים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "לפני יותר מ-"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " ימים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "סוג מכשיר"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -40188,6 +40372,22 @@
     {
       "type": 0,
       "value": "ללא"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "כל מספר"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 0,
+      "value": "לפחות "
+    },
+    {
+      "type": 1,
+      "value": "count"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -40344,6 +40544,48 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "חשבון אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " חשבונות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " חשבונות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -40472,6 +40714,72 @@
             {
               "type": 0,
               "value": " מכשירים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "טעינת המכשירים נכשלה"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון מכשירים נוספים"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון משתמשים נוספים"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את המכשירים של המשתמש הזה"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "משתמש אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " משתמשים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " משתמשים"
             }
           ]
         }
@@ -40646,6 +40954,62 @@
     {
       "type": 0,
       "value": "חריגה: דפוס העקיפות שונה ממכשירים אחרים באותה פלטפורמה, או שהמכשיר לא פעיל"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " ועוד "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "עקיפה אחת"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " עקיפות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " עקיפות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -40914,6 +41278,24 @@
     {
       "type": 0,
       "value": "מכשיר ללא שם"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "כל המכשירים"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "תצוגה"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "לפי משתמש"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -66456,6 +66838,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "הוספה"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "הוספה להגדרה "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -66472,6 +66870,50 @@
     {
       "type": 0,
       "value": "שמירה על הסוד השמור"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "רשומה חדשה"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "לא נוספו רשומות"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "לא מוגדר"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "הסרה"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "התוסף יפסיק להשתמש בהגדרות האלה עד שיוזנו שוב."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "להסיר את החיבור "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -73831,6 +74273,12 @@
       "value": "הכלל נמחק"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "שמירת הכלל נכשלה"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -76685,7 +77133,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "עבור אפליקציות כמו Findroid שפותחות קישורים להפעלה ישירה ולהורדה ללא התחברות. ניתנת גישה למשך שעתיים אחרי שאפליקציה מחוברת מאותה כתובת IP מבקשת להפעיל את הקובץ הזה. כל מי שחולק את כתובת ה-IP הזו (אותה רשת ביתית, ספק סלולר או VPN) יכול להפעיל אותו גם כן – יש להפעיל את האפשרות הזו רק אם אחת מהאפליקציות האלה נמצאת בשימוש."
+      "value": "עבור אפליקציות כמו Findroid שפותחות קישורים להפעלה ישירה ולהורדה ללא התחברות, ועבור גרסאות ישנות יותר של Rivulet שטוענות כתוביות באותה דרך. ניתנת גישה למשך שעתיים אחרי שאפליקציה מחוברת מאותה כתובת IP מבקשת להפעיל את הקובץ הזה. כל מי שחולק את כתובת ה-IP הזו (אותה רשת ביתית, ספק סלולר או VPN) יכול להפעיל אותו גם כן – יש להפעיל את האפשרות הזו רק אם אחת מהאפליקציות האלה נמצאת בשימוש."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -79212,6 +79660,18 @@
     {
       "type": 0,
       "value": "כללי"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "שמירת השמות של סרטים וסדרות מהספקים בכל השפות, כך שכל פרופיל יראה אותם ויוכל לחפש אותם בשפה שלו. נדרשים כ-4 MB של שטח במסד הנתונים לכל 1,000 פריטים. פריטים קיימים יתעדכנו ברענון הבא שלהם."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "שמירת שמות בכל השפות"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -86971,6 +87431,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "כאשר פריט "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -87605,6 +88075,12 @@
     {
       "type": 0,
       "value": "מנהלים יכולים תמיד לאשר בקשות."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "שימוש בהגדרות הכלליות"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -88551,6 +89027,170 @@
     {
       "type": 0,
       "value": "לאן הן נשלחות"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "מה הכלל מגדיר"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "בקשות שהכלל תואם להן יפעלו לפי הכללים האחרים שלך ולפי ההגדרות שלמעלה."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "הכללים פועלים מלמעלה למטה. הכלל התואם הראשון שמגדיר אפשרות קובע אותה, וכל מה שאף כלל לא מגדיר פועל לפי ההגדרות שלמעלה. השינויים נשמרים אוטומטית."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "יש לבחור לאילו בקשות הכלל הזה תואם ומה הוא מגדיר."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "כל סרט פועל לפי ההגדרות שלמעלה. אפשר להוסיף כלל אם חלק מהסרטים צריכים הגדרות שונות, כמו אנימה או תוכן לילדים."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "כל סדרה פועלת לפי ההגדרות שלמעלה. אפשר להוסיף כלל אם חלק מהסדרות צריכות הגדרות שונות, כמו אנימה או תוכן לילדים."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "כל בקשה פועלת לפי ההגדרות שלמעלה. אפשר להוסיף כלל אם חלק מהבקשות צריכות הגדרות שונות."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "הכלל הזה משתמש באפשרות שהגרסה הזו של Silo עדיין לא תומכת בה, ולכן אי אפשר לשמור אותו כאן."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "התוסף "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " לא הגיב, ולכן אי אפשר להציג מה הכלל הזה מגדיר."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "כללים"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הכללים."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "התוסף "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " לא מטפל כרגע בבקשות מהסוג הזה. הכללים האלה לא יהיו בשימוש עד שהתוסף יתחיל לטפל בהן."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "כללים לסוג "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "התוסף "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " לא הגיב, ולכן אי אפשר להציג את התוצאה עבור הפריט הזה."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – תואם"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "אפשר לבדוק לאילו כללים שמורים פריט תואם ואיך תטופל בקשה עבורו."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "התוסף "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " לא הגיב. מוצג רק מה שהכללים האלה תואמים."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -151695,6 +152335,18 @@
     {
       "type": 0,
       "value": "מרוחק"
+    }
+  ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "המדיה מועברת בחיבור ישיר בין המכשיר לשרת הזה."
     }
   ],
   "web.player.routeBadge.unknownNetwork": [

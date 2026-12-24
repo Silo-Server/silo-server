@@ -98,6 +98,7 @@ type AdminPlaybackSession struct {
 	AdaptationReasons        []string                                `json:"adaptation_reasons,omitempty" doc:"Why the route changes the file instead of playing it as it is, video causes first, from the vocabulary in the capabilities' adaptation_reason_values. Absent for direct play, for a session planned before the server recorded reasons, and for Jellyfin-protocol sessions. Clients ignore values they do not know."`
 	IsJellyfinClient         bool                                    `json:"is_jellyfin_client,omitzero"`
 	RoutingNetworkProvider   *string                                 `json:"routing_network_provider,omitempty" doc:"Access network selected for playback: empty means default; absent means unknown; otherwise the validated provider identifier."`
+	MediaTransport           string                                  `json:"media_transport,omitempty" enum:"regular,direct" doc:"Path the media of the session's current plan uses: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Set when playback is planned and updated by each replan; not a live check of the connection. Absent when unknown, which includes Jellyfin-protocol and Audiobookshelf sessions."`
 	RoutingWorkload          string                                  `json:"routing_workload,omitempty"`
 	RoutingExecution         string                                  `json:"routing_execution,omitempty"`
 	RoutingExecutionNodeID   *ID                                     `json:"routing_execution_node_id,omitempty"`
@@ -202,6 +203,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		AdaptationReasons:        v.AdaptationReasons,
 		IsJellyfinClient:         v.IsJellyfinClient,
 		RoutingNetworkProvider:   v.RoutingNetworkProvider,
+		MediaTransport:           v.MediaTransport,
 		RoutingWorkload:          v.RoutingWorkload,
 		RoutingExecution:         v.RoutingExecution,
 		RoutingExecutionNodeID:   adminSessionNodeID(v.RoutingExecutionNodeID),
@@ -247,6 +249,7 @@ type AdminPlaybackSessionCapabilitiesOutputBody struct {
 	TargetAudioChannels       bool     `json:"target_audio_channels"`
 	NetworkAccessRoute        bool     `json:"network_access_route"`
 	StreamLocation            bool     `json:"stream_location"`
+	MediaTransport            bool     `json:"media_transport,omitempty" doc:"Rows may carry media_transport"`
 	NodeRouting               bool     `json:"node_routing"`
 	OutputFormat              bool     `json:"output_format" doc:"Rows may carry output_container and output_protocol"`
 	SourceVideoHeight         bool     `json:"source_video_height" doc:"Rows may carry source_video_height"`
@@ -288,6 +291,7 @@ func registerAdminPlaybackSessions(reg *Registry) {
 		out.Body.NodeRouting = f.NodeRouting
 		out.Body.NetworkAccessRoute = true
 		out.Body.StreamLocation = true
+		out.Body.MediaTransport = true
 		out.Body.OutputFormat = true
 		out.Body.SourceVideoHeight = true
 		out.Body.DeviceIdentity = true

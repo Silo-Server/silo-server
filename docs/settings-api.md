@@ -1116,6 +1116,18 @@ libraries too, where a textless poster now beats one titled in another
 language. With it off, a poster in any language still beats a textless one.
 The setting applies without a restart.
 
+`metadata.localized_titles` (default `false`) is a server-wide setting that
+saves the titles metadata providers (TMDB, TVDB) supply for a movie or series
+in every language during refreshes. With it on, a profile whose metadata
+language differs from the library's sees the title in its own language and
+search finds it; existing items gain their titles on their next scheduled or
+manual refresh. It uses about 4 MB of database space per 1,000 movies and
+series. With it off, libraries save titles only in their own language. Turning
+it off again stops new titles from being saved, while titles already saved
+stay visible and searchable. Titles come only from providers, never from AI,
+and seasons, episodes, and descriptions are not covered; see "Localized
+titles" in [catalog-api.md](catalog-api.md).
+
 `metadata.cache_images` defaults to `true` on fresh installations. It no longer
 requires a public S3 bucket because local artwork storage is available. With it
 off, clients load item artwork straight from the providers: refreshes select no
