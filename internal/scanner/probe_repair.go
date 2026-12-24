@@ -227,6 +227,10 @@ type PlaybackProbeEnsurer struct {
 	// probeRepair collapses concurrent repairs of the same source revision so a
 	// burst of playback/detail requests spawns one ffprobe, not one each.
 	probeRepair singleflight.Group
+	// queuedRepairs holds the state of every flight in probeRepair, by the same
+	// key. repairMu keeps the two in step.
+	repairMu      sync.Mutex
+	queuedRepairs map[string]*queuedRepair
 	// probeSlots bounds how many distinct repairs may run ffprobe at once, so a
 	// library-wide browse cannot fork an unbounded number of processes.
 	probeSlots chan struct{}
@@ -470,7 +474,8 @@ var errRepairNotStarted = errors.New("probe repair not started: its caller stopp
 
 // WithRepairStartLimit returns a context under which a queued probe repair may
 // not start ffprobe once the context has ended. A repair that is already
-// running still finishes and is stored. Without it a queued repair starts
+// running still finishes and is stored, and so does a queued one that a caller
+// without the limit has joined. Without it a queued repair starts
 // whether or not its caller still waits, which callers that look again later
 // rely on, such as the watch page and Watch Together's next-episode lookup.
 func WithRepairStartLimit(ctx context.Context) context.Context {
@@ -481,6 +486,61 @@ func WithRepairStartLimit(ctx context.Context) context.Context {
 func RepairStartLimited(ctx context.Context) bool {
 	limited, _ := ctx.Value(repairStartLimitKey{}).(bool)
 	return limited
+}
+
+// queuedRepair is the state of one shared repair, guarded by repairMu.
+type queuedRepair struct {
+	// detached records that a caller without WithRepairStartLimit joined, so
+	// the repair runs whether or not anyone still waits for it.
+	detached bool
+}
+
+// joinProbeRepair joins the repair in flight for key, or starts one with run.
+func (e *PlaybackProbeEnsurer) joinProbeRepair(key string, limited bool, run func(*queuedRepair) (any, error)) <-chan singleflight.Result {
+	e.repairMu.Lock()
+	defer e.repairMu.Unlock()
+	repair := e.queuedRepairs[key]
+	if repair == nil {
+		repair = &queuedRepair{}
+		if e.queuedRepairs == nil {
+			e.queuedRepairs = make(map[string]*queuedRepair)
+		}
+		e.queuedRepairs[key] = repair
+	}
+	if !limited {
+		repair.detached = true
+	}
+	return e.probeRepair.DoChan(key, func() (any, error) {
+		defer func() {
+			e.repairMu.Lock()
+			defer e.repairMu.Unlock()
+			e.forgetProbeRepair(key, repair)
+		}()
+		return run(repair)
+	})
+}
+
+// abandonProbeRepair takes a repair out of the queue, unless a caller that needs
+// it to run has joined. A caller arriving afterwards starts a new repair.
+func (e *PlaybackProbeEnsurer) abandonProbeRepair(key string, repair *queuedRepair) bool {
+	e.repairMu.Lock()
+	defer e.repairMu.Unlock()
+	if repair.detached {
+		return false
+	}
+	e.forgetProbeRepair(key, repair)
+	return true
+}
+
+// forgetProbeRepair drops the flight and its state together, so nobody can join
+// one without the other. An abandoned repair may already have a successor under
+// the same key, which stays. The caller holds repairMu.
+func (e *PlaybackProbeEnsurer) forgetProbeRepair(key string, repair *queuedRepair) {
+	if e.queuedRepairs[key] != repair {
+		return
+	}
+	delete(e.queuedRepairs, key)
+	e.probeRepair.Forget(key)
 }
 
 // ensureCriticalProbe reprobes one source revision at a time, shared across
@@ -497,12 +557,13 @@ func RepairStartLimited(ctx context.Context) bool {
 // at all.
 //
 // A repair led by a caller under WithRepairStartLimit gives up its place in the
-// queue once that caller has stopped waiting. Any other caller waiting on it
-// then starts the repair again on its own terms.
+// queue once that caller has stopped waiting, unless a caller without the limit
+// has joined it, even one that has left since. Another limited caller still
+// waiting then starts the repair again on its own terms.
 func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *models.MediaFile, ffprobePath string) (*models.MediaFile, error) {
 	sharedCtx := context.WithoutCancel(ctx)
 	revisionKey := tonemap.RevisionForFile(file).Fingerprint()
-	resultCh := e.probeRepair.DoChan(revisionKey, func() (any, error) {
+	resultCh := e.joinProbeRepair(revisionKey, RepairStartLimited(ctx), func(repair *queuedRepair) (any, error) {
 		lookupTimeout := e.timeout
 		if lookupTimeout <= 0 {
 			lookupTimeout = 5 * time.Second
@@ -530,16 +591,23 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			leaderGone = ctx.Done()
 		}
 		if e.probeSlots != nil {
-			select {
-			case e.probeSlots <- struct{}{}:
-				defer func() { <-e.probeSlots }()
-			case <-leaderGone:
-			case <-probeCtx.Done():
-				return nil, probeCtx.Err()
+			for queued := true; queued; {
+				select {
+				case e.probeSlots <- struct{}{}:
+					queued = false
+				case <-leaderGone:
+					if e.abandonProbeRepair(revisionKey, repair) {
+						return nil, errRepairNotStarted
+					}
+					leaderGone = nil
+				case <-probeCtx.Done():
+					return nil, probeCtx.Err()
+				}
 			}
+			defer func() { <-e.probeSlots }()
 		}
 		// Checked again here: a slot can come free as the leader gives up.
-		if leaderGone != nil && ctx.Err() != nil {
+		if leaderGone != nil && ctx.Err() != nil && e.abandonProbeRepair(revisionKey, repair) {
 			return nil, errRepairNotStarted
 		}
 		probeFile := e.probeFile

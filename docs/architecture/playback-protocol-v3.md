@@ -2664,7 +2664,8 @@ direct-play support, audio channels, tracks and route have passed. The searches
 for a lower original above end with the same deadline, whether the selected
 subtitle is a sidecar, embedded or off. They can repair a version's metadata, but
 only until then. A repair they left queued doesn't start after that, unless
-another request waits for the same file.
+another search still waits for it or any other request, such as a catalog page,
+joined it. That request needn't still be waiting.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
