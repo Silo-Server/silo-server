@@ -1004,7 +1004,8 @@ export function usePlaybackSession(
   const adoptDecision = useCallback(
     (
       decision: DecisionResponseV3,
-      requestCapabilities: string,
+      /** The report this plan was requested with, or null when a seek kept its recipe. */
+      requestCapabilities: string | null,
       initialSubtitleFailure?: PlaybackSessionErrorState | null,
       onAdopt?: (planRevision: number) => void,
       keepTransport = false,
@@ -1059,9 +1060,9 @@ export function usePlaybackSession(
       const sessionId = plan.session_id ?? decision.session_id ?? sessionIdRef.current;
       planAttemptIdRef.current = randomUUID();
       planRef.current = plan;
-      // A seek keeps the recipe the plan already had, as does a plan taken on
-      // the playing stream, so neither counts as planned for a newer report.
-      if (!inPlace && requestedAppliesCapRef.current) {
+      // A plan taken on the playing stream keeps the output that stream opened
+      // with, so it does not count as planned for a newer report.
+      if (!inPlace && requestCapabilities !== null) {
         planCapabilitiesRef.current = requestCapabilities;
       }
       sessionEndedRef.current = false;
@@ -1903,7 +1904,7 @@ export function usePlaybackSession(
         // unless that stream has failed (see failedTransportRevisionRef).
         const adopted = adoptDecision(
           decision,
-          capabilityRequestKey,
+          isFrozenSeek ? null : capabilityRequestKey,
           options.operation === "track_change" && options.subtitle !== undefined ? null : undefined,
           onAdopt,
           options.operation === "track_change" && options.audio === undefined && !reconnect,
