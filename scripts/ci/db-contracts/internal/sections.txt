@@ -1,2 +1,4 @@
 # A profile reading another language sees a provider title over the admin's locked one.
 ./internal/sections TestCardsKeepLockedTitlePostgres
+# A Home row added from the gallery, or switched to another preset, shows its title in English in translated apps.
+./internal/sections TestPresetNamedRowsCarryThePresetKeyDB
