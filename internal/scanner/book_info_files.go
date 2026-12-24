@@ -408,6 +408,16 @@ func lockBookFilesTx(ctx context.Context, tx pgx.Tx, contentID string, paths ...
 	return nil
 }
 
+// retryAfterMerge runs write once more when the book's item is gone: an admin merged
+// it into another while the write waited for its files, which are that one's now.
+func retryAfterMerge(write func() error) error {
+	err := write()
+	if errors.Is(err, catalog.ErrItemNotFound) {
+		err = write()
+	}
+	return err
+}
+
 // carryBookInfoTx moves the row of an item's book to newRoot, where the book
 // was moved from oldRoot, or from a path now gone when oldRoot is "".
 func carryBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, contentID, oldRoot, newRoot string) error {

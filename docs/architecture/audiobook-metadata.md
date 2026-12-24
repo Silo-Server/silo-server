@@ -162,7 +162,9 @@ sign that its values are gone, and holds back neither the other files nor edits 
 them. Each later scan only tries to open it. An ebook indexed before
 `book_info_files` existed has no record of what its files said; while one of them
 cannot be read, the ebook stays as it is. An audiobook's info files were not read
-before, so a changed audiobook is read without the file.
+before, so a changed audiobook is read without the file. A new ebook whose own OPF file
+cannot be read is an item of its own: what is embedded in it may name another book than
+that file does. It stays one when the file reads again.
 
 ### Noticing a change
 
@@ -196,7 +198,8 @@ next scan corrects it. Artwork and work linking follow after the commit.
 The transaction takes its locks in one order: an audiobook's root lock, the path
 lock, the file rows of the item and of the paths by id (`lockBookFilesTx`), the item.
 An admin's edit or merge takes file rows and then items too, so the two wait for each
-other instead of deadlocking.
+other instead of deadlocking. A scan that waited for the merge of its book reads the
+book once more and writes to the item it was merged into.
 
 ### Which files are one ebook
 
@@ -334,7 +337,9 @@ never set either mark.
 The book keeps its item: the scan finds it by the root path of its stored
 files, so the content ID, file rows, series row, progress, and favorites
 stay, and the ownership rules above and admin field locks decide which
-fields the tags write. Ebook scans ignore the mark.
+fields the tags write. A field whose files say what they said at the last read
+stays, so an edit made without a lock survives this too; only a `reset` writes every
+value again. Ebook scans ignore the mark.
 
 ## Admin Refresh Metadata
 

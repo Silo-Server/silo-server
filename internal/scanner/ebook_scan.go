@@ -674,6 +674,10 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	keyed.applyInfo(read.own(candidate.info))
 	keyed.fillFromPath(filePath)
 	groupKey := ebookContentGroupKey(&keyed, filePath)
+	if stored == nil && read.file(filepath.Base(candidate.info.own)).unreadable {
+		// What names this new ebook cannot be read, so it stays an item of its own.
+		groupKey = ""
+	}
 	parsed.applyInfo(read.merged())
 	parsed.WorkIDs = fillWorkIDs(parsed.WorkIDs, read.TagIDs)
 	parsed.fillFromPath(filePath)
@@ -737,12 +741,14 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 			// A sibling format must not pick one of the ambiguous items.
 			itemKey = ""
 		}
-		if err := catalog.RetryOnDeadlock(ctx, func() error {
-			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
-				if err := lockBookInfoTx(ctx, tx, folder.ID, filePath); err != nil {
-					return err
-				}
-				return publish(tx, &file, "")
+		if err := retryAfterMerge(func() error {
+			return catalog.RetryOnDeadlock(ctx, func() error {
+				return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+					if err := lockBookInfoTx(ctx, tx, folder.ID, filePath); err != nil {
+						return err
+					}
+					return publish(tx, &file, "")
+				})
 			})
 		}); err != nil {
 			return fmt.Errorf("write ebook: %w", err)

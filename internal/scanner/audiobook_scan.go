@@ -799,7 +799,11 @@ func (s *Scanner) reconcileAudiobookAliases(ctx context.Context, folder *models.
 			return nil, true, err
 		}
 		walked := inventory.book(path)
-		result, err := s.reconcileAudiobookFolder(ctx, folder, path, inventory.seen, walked, inventory.info, inventoryAt, len(aliases) > 1, skipped, unreadable, files)
+		var result audiobookReconcileOutcome
+		err := retryAfterMerge(func() (err error) {
+			result, err = s.reconcileAudiobookFolder(ctx, folder, path, inventory.seen, walked, inventory.info, inventoryAt, len(aliases) > 1, skipped, unreadable, files)
+			return err
+		})
 		walked.release()
 		retired = append(retired, result.retired...)
 		switch {

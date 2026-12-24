@@ -366,6 +366,30 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.write("Emma/emma.opf", `<package><metadata/></package>`)
 	lib.scan()
 	lib.want("readable and empty", book, "New Calibre Emma / Tagged Author / New overview / OL3W")
+
+	// What names a new ebook cannot be read, so it is no format of another book,
+	// nor another of it, until the file says what it is.
+	unread := func(name string) {
+		lib.write(name+"/"+name+".opf", opfInfo(name, "Writer", "", ""))
+		lib.chmod(name+"/"+name+".opf", 0)
+	}
+	lib.epub("One/One.epub", epubInfo("Shared", "Writer"))
+	unread("One")
+	lib.scan()
+	lib.fb2("Two/Two.fb2", "Shared", "Writer")
+	unread("Two")
+	lib.scan()
+	lib.fb2("Three/Three.fb2", "Shared", "Writer")
+	lib.scan()
+	one, two, three := lib.id("One/One.epub"), lib.id("Two/Two.fb2"), lib.id("Three/Three.fb2")
+	if one == two || one == three || two == three {
+		t.Errorf("ebooks whose info files cannot be read share items: %s, %s, %s", one, two, three)
+	}
+	lib.chmod("One/One.opf", 0o644)
+	lib.chmod("Two/Two.opf", 0o644)
+	lib.scan()
+	lib.want("named again", "One/One.epub", "One / Writer / Tagged overview")
+	lib.want("named again", "Two/Two.fb2", "Two / Writer")
 }
 
 // A folder's files stay with the one book they were about when others arrive,
@@ -979,23 +1003,30 @@ func overlappingEbookReads(t *testing.T, indexed bool) {
 }
 
 // An admin's edit locks a book's files and then its item. A scan of the book
-// takes them in the same order, so it waits for the edit instead of failing it.
+// takes them in the same order, so it waits for the edit instead of failing it. When
+// the edit merged the book into another, the scan writes to that one.
 func TestBookScanWaitsForAdminEditDB(t *testing.T) {
-	for _, kind := range []string{"ebooks", "audiobooks"} {
-		t.Run(kind, func(t *testing.T) {
+	for _, tc := range []struct {
+		kind  string
+		merge bool
+	}{{"ebooks", false}, {"audiobooks", false}, {"ebooks", true}, {"audiobooks", true}} {
+		t.Run(fmt.Sprintf("%s merge %t", tc.kind, tc.merge), func(t *testing.T) {
+			kind := tc.kind
 			lib := newBookInfoLibrary(t, kind)
-			book := "Book/book.epub"
+			book, other := "Book/book.epub", "Other/other.epub"
 			if kind == "audiobooks" {
-				book = "Book/book.mp3"
+				book, other = "Book/book.mp3", "Other/other.mp3"
 				lib.audio(book, `"title":"Tagged","artist":"Author"`)
+				lib.audio(other, `"title":"Other","artist":"Author"`)
 			} else {
 				lib.epub(book, epubInfo("Tagged", "Author"))
+				lib.epub(other, epubInfo("Other", "Author"))
 			}
 			lib.scan()
 			lib.write("Book/book.opf", opfInfo("Info", "Author", "", ""))
 			app := fmt.Sprintf("book-edit-%d", lib.folder.ID)
 			ctx := access.WithMetadataCurationAuthorizer(t.Context(), func(context.Context, []int) error { return nil })
-			id := lib.id(book)
+			id, target := lib.id(book), lib.id(other)
 			done := make(chan error, 1)
 			err := pgx.BeginFunc(ctx, lib.pool, func(tx pgx.Tx) error {
 				// PostgreSQL ends the wait that finds a deadlock first: the edit's.
@@ -1008,7 +1039,16 @@ func TestBookScanWaitsForAdminEditDB(t *testing.T) {
 				s := lib.newScanner(newNamedPool(t, app), lib.scanner.ffprobePath)
 				go func() { done <- lib.scanWith(s) }()
 				lib.waitForLock(app)
-				return catalog.GuardMetadataCurationItems(ctx, tx, id)
+				if !tc.merge {
+					return catalog.GuardMetadataCurationItems(ctx, tx, id)
+				}
+				for _, table := range []string{"media_files", "media_item_roots", "book_info_files"} {
+					if _, err := tx.Exec(ctx, `UPDATE `+table+` SET content_id = $2 WHERE content_id = $1`, id, target); err != nil {
+						return err
+					}
+				}
+				_, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, id)
+				return err
 			})
 			if err != nil {
 				t.Errorf("the edit failed: %v", err)

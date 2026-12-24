@@ -21,6 +21,12 @@
 # An info file nobody can open keeps what it said and does not block the others.
 ./internal/scanner TestEbookUnreadableInfoFileDB
 
+# A renamed audiobook keeps its item and progress; a copy of it is another book.
+./internal/scanner TestMovedAudiobookKeepsItsItemDB
+
+# An edit made without a lock survives an info file written again with the same content.
+./internal/scanner TestBookFilesChangeOnlyWhatTheySayDB
+
 # A book write that fails halfway is not taken for done.
 ./internal/scanner TestFailedBookWritePublishesNothingDB
 
