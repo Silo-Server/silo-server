@@ -105,7 +105,8 @@ func TestParseBookInfo(t *testing.T) {
 }
 
 // An info file is never read through a symlink, which could reach outside the
-// library, nor past the size limit.
+// library, nor past the size limit. One with a million short elements is within
+// that limit, but would take hundreds of megabytes to decode.
 func TestReadBookInfoFileRejects(t *testing.T) {
 	dir := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "outside.opf")
@@ -116,7 +117,10 @@ func TestReadBookInfoFileRejects(t *testing.T) {
 	}
 	large := filepath.Join(dir, "large.opf")
 	writeTestFile(t, large, calibreOPF+strings.Repeat(" ", maxEPUBMetadataEntrySize))
-	for _, path := range []string{link, large} {
+	crowdedOPF, crowdedJSON := filepath.Join(dir, "crowded.opf"), filepath.Join(dir, "crowded.json")
+	writeTestFile(t, crowdedOPF, strings.Replace(calibreOPF, "</metadata>", strings.Repeat("<meta/>", maxBookInfoEntries)+"</metadata>", 1))
+	writeTestFile(t, crowdedJSON, `{"title":"Persuasion","genres":[0`+strings.Repeat(",0", maxBookInfoEntries+1)+`]}`)
+	for _, path := range []string{link, large, crowdedOPF, crowdedJSON} {
 		if info, err := readBookInfoFile(path); !errors.Is(err, errBookInfoRejected) {
 			t.Errorf("%s: read %+v, error %v; want it rejected", filepath.Base(path), info, err)
 		}

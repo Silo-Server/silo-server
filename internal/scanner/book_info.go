@@ -31,6 +31,9 @@ import (
 // "Info files".
 
 const (
+	// maxBookInfoEntries bounds the elements of one info file. A decoded element
+	// takes about 200 bytes however short it is, and ebooks are read in parallel.
+	maxBookInfoEntries = 50_000
 	// maxBookInfoGenres bounds the genres read from one info file. Credits are
 	// bounded as an audiobook tag's are.
 	maxBookInfoGenres = 50
@@ -241,6 +244,15 @@ func readBookInfoBytes(path string) ([]byte, error) {
 	return data, nil
 }
 
+// checkBookInfoEntries refuses a document with more elements than any book needs,
+// before they are decoded. mark is the byte that each element has at least one of.
+func checkBookInfoEntries(data []byte, mark string) error {
+	if bytes.Count(data, []byte(mark)) > maxBookInfoEntries {
+		return fmt.Errorf("more than %d entries", maxBookInfoEntries)
+	}
+	return nil
+}
+
 // openBookInfoFile opens an info file. It never follows a symlink, so metadata
 // cannot be read from outside the library root.
 func openBookInfoFile(path string) (*os.File, error) {
@@ -322,6 +334,9 @@ func decodeBookInfoXML(data []byte, v any) error {
 		data = bookInfoText(data)
 	} else {
 		charsetReader = ebookXMLCharsetReader
+	}
+	if err := checkBookInfoEntries(data, "<"); err != nil {
+		return err
 	}
 	decoder := xml.NewDecoder(bytes.NewReader(normalizeEbookXMLVersion(data)))
 	decoder.CharsetReader = charsetReader
@@ -573,8 +588,12 @@ var bookInfoSeriesRE = regexp.MustCompile(`^(.*\S)\s+#([^#\s]+)$`)
 // chapters, tags, subtitle, explicit and abridged are not read.
 func parseBookInfoJSON(data []byte) (bookInfo, error) {
 	var info bookInfo
+	data = bookInfoText(data)
+	if err := checkBookInfoEntries(data, ","); err != nil {
+		return info, err
+	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(bookInfoText(data), &fields); err != nil {
+	if err := json.Unmarshal(data, &fields); err != nil {
 		return info, err
 	}
 	var nested map[string]json.RawMessage

@@ -201,12 +201,13 @@ A value counts as missing, so the next source supplies the field, when it is:
 
 Ignore files hide info files as they hide media.
 
-An info file that is invalid, over 8 MiB, or a symlink is logged with its path
-and gives nothing new: what it last said stands until it is usable or gone,
-because another program may be halfway through writing it. An info file that
-exists but cannot be read also keeps what it last said, since that is no sign
-its values are gone, without blocking the book's other files or edits to them;
-each later scan only retries opening it while everything else is unchanged.
+An info file that is invalid, over 8 MiB, over 50,000 entries, or a symlink is
+logged with its path and gives nothing new: what it last said stands until it is
+usable or gone, because another program may be halfway through writing it. An
+info file that exists but cannot be read also keeps what it last said, since
+that is no sign its values are gone, without blocking the book's other files or
+edits to them; each later scan only retries opening it while everything else is
+unchanged.
 
 Three edge cases apply when an info file cannot be used:
 
