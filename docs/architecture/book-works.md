@@ -261,6 +261,12 @@ viewer may see count, and on a library page only those in that library. A finish
 no progress. A page of cards reads its editions with one query and their progress with
 another.
 
+### Announcements
+
+A new audiobook or ebook is announced for itself, also when it is the second edition of
+a known book (`internal/notifications/item_kind.go`). A book is never announced, so
+linking, renaming and merging books is no news.
+
 ## What a person keeps
 
 Favorites, the watchlist, ratings, Not Interested and membership of Silo's
