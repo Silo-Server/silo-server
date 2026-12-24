@@ -47,7 +47,8 @@ func TestSearchFindsABookByItsEditionsDB(t *testing.T) {
 	noAudiobooks := viewer
 	noAudiobooks.ExcludedMediaTypes = []string{"audiobook"}
 	searches := map[string]CatalogSearchProvider{"PostgreSQL": NewPostgresSearchProvider(NewItemRepository(pool))}
-	queries := []string{"vellichor harbour", "vellichor", "thistledown meridian", "meridian", "thistledwn meridan"}
+	ofTheRecording := []string{"thistledown meridian", "meridian", "thistledwn meridan"}
+	queries := append([]string{"vellichor harbour", "vellichor"}, ofTheRecording...)
 
 	index := newSearchIndexOf(t, pool, prefix, []string{book})
 	if index.url != "" {
@@ -68,6 +69,11 @@ func TestSearchFindsABookByItsEditionsDB(t *testing.T) {
 				{"", viewer, []string{book}}, {"audiobook", viewer, []string{book}}, {"ebook", viewer, []string{book}}, {"book", viewer, []string{book}},
 				{"video", viewer, []string{}}, {"audiobook", noAudiobooks, []string{}}, {"ebook", noAudiobooks, []string{book}},
 			} {
+				// The title of an edition the viewer may not see does not find its
+				// book. An index has one document for the book, whoever searches.
+				if name == "PostgreSQL" && len(tc.view.ExcludedMediaTypes) > 0 && slices.Contains(ofTheRecording, query) {
+					tc.want = []string{}
+				}
 				result, err := search.Search(ctx, CatalogSearchRequest{Query: query, ItemTypes: MediaScopeItemTypes(tc.scope), Access: tc.view, CursorPaging: true, Limit: 10})
 				if err != nil {
 					t.Fatal(err)

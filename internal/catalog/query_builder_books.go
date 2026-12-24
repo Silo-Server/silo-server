@@ -90,14 +90,20 @@ func (qb *QueryBuilder) leadingCTEs() (definitions []string, args []any) {
 // see, each judged by its own row as ApplyItemAccess judges it: its content ID,
 // its book's, its format and its length.
 func editionsSQL(filter AccessFilter, args *[]any, argIdx *int) string {
+	// A LEFT JOIN, so that the planner drops it where nothing reads the item.
+	return "SELECT be.edition_content_id, be.work_content_id, edition.type AS format, edition.runtime" +
+		" FROM book_editions be LEFT JOIN media_items edition ON edition.content_id = be.edition_content_id" +
+		" WHERE " + editionConditions(filter, args, argIdx)
+}
+
+// editionConditions is what the filter demands of the edition be of a book,
+// whose own row is edition.
+func editionConditions(filter AccessFilter, args *[]any, argIdx *int) string {
 	const editionID = "be.edition_content_id"
 	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
 	conditions := binds.libraryConditions("edition", editionID, ItemRead{Listed: true}, everyRow)
 	conditions = append(conditions, binds.limitConditions("edition", editionID, everyRow)...)
-	// A LEFT JOIN, so that the planner drops it where nothing reads the item.
-	return "SELECT be.edition_content_id, be.work_content_id, edition.type AS format, edition.runtime" +
-		" FROM book_editions be LEFT JOIN media_items edition ON edition.content_id = be.edition_content_id" +
-		" WHERE " + strings.Join(conditions, " AND ")
+	return strings.Join(conditions, " AND ")
 }
 
 // ofListedEdition matches a book with a listed edition le for which condition

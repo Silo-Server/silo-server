@@ -353,7 +353,7 @@ func (r *ItemRepository) combinedSearchCandidatesWithFTS(ctx context.Context, pa
 	if truncated {
 		fuzzy = fuzzy[:fuzzyCandidatePool]
 	}
-	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchTextFromParsed(parsed), fuzzy)
+	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchTextFromParsed(parsed), fuzzy, filter)
 	if err != nil {
 		return nil, false, err
 	}

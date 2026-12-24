@@ -1560,7 +1560,7 @@ func (r *ItemRepository) searchWithFuzzyFallback(
 		fuzzySQL, _, fuzzyArgs := r.buildFuzzySearchFromParsed(parsed, itemTypes, fuzzyCandidatePool+1, 0, filter, false, contentIDsFromMediaItems(ftsBlock), minSimilarity)
 		if fuzzySQL != "" {
 			var err error
-			fuzzyBlock, fuzzyTruncated, err = r.execFuzzyBlock(ctx, searchTextFromParsed(parsed), fuzzySQL, fuzzyArgs, fuzzyLimit, len(ftsBlock) > 0)
+			fuzzyBlock, fuzzyTruncated, err = r.execFuzzyBlock(ctx, searchTextFromParsed(parsed), filter, fuzzySQL, fuzzyArgs, fuzzyLimit, len(ftsBlock) > 0)
 			if err != nil {
 				return nil, 0, false, includeTotal, err
 			}
@@ -1628,7 +1628,7 @@ func searchBlockHasExactTitle(items []*models.MediaItem, normalizedTitle string)
 // ordinary typos outright). The query was built with LIMIT fuzzyCandidatePool+1;
 // the extra row only signals truncation. The admitted candidates are trimmed to
 // fuzzyLimit. exactHits reports whether the FTS block found any results.
-func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL string, args []any, fuzzyLimit int, exactHits bool) ([]*models.MediaItem, bool, error) {
+func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText string, filter AccessFilter, dataSQL string, args []any, fuzzyLimit int, exactHits bool) ([]*models.MediaItem, bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, false, fmt.Errorf("beginning fuzzy search tx: %w", err)
@@ -1646,7 +1646,7 @@ func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL
 	if err != nil {
 		return nil, false, err
 	}
-	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchText, block)
+	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchText, block, filter)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1673,11 +1673,13 @@ func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL
 // order nor extra words lower. Similarity alone ranked "Harbor" and three
 // other short aliases above "Tales from the Lantern Keeper's Distant Northern
 // Harbor" for "lantrn harbor".
-func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText string, items []*models.MediaItem) (map[string][]string, error) {
+func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText string, items []*models.MediaItem, filter AccessFilter) (map[string][]string, error) {
 	contentIDs := contentIDsFromMediaItems(items)
 	if len(contentIDs) == 0 {
 		return nil, nil
 	}
+	args := []any{contentIDs, fuzzyCandidateText(searchText), fuzzyRerankAliasesPerOrder}
+	argIdx := len(args) + 1
 	rows, err := q.Query(ctx, `
 		WITH matched AS (
 			SELECT
@@ -1697,11 +1699,13 @@ func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText str
 			FROM (
 				SELECT content_id, normalized_title FROM media_item_aliases WHERE content_id = ANY($1)
 				UNION
-				-- A book is found by the titles of its editions too.
+				-- A book is found by the titles of its editions too, those the viewer
+				-- may see.
 				SELECT be.work_content_id, edition.title_normalized
 				FROM book_editions be
 				JOIN media_items edition ON edition.content_id = be.edition_content_id
 				WHERE be.work_content_id = ANY($1)
+				  AND `+editionConditions(filter, &args, &argIdx)+`
 			) mia
 			CROSS JOIN LATERAL (
 				SELECT sum(strict_word_similarity(word, mia.normalized_title)) AS score
@@ -1711,7 +1715,7 @@ func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText str
 		)
 		SELECT content_id, normalized_title
 		FROM matched
-		WHERE similarity_rank <= $3 OR coverage_rank <= $3`, contentIDs, fuzzyCandidateText(searchText), fuzzyRerankAliasesPerOrder)
+		WHERE similarity_rank <= $3 OR coverage_rank <= $3`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("loading bounded fuzzy aliases: %w", err)
 	}
@@ -2468,7 +2472,8 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 				similarity(public.normalize_search_text($1), edition.title_normalized)
 			FROM media_items edition
 			JOIN book_editions be ON be.edition_content_id = edition.content_id
-			WHERE $2 <<% edition.title_normalized`
+			WHERE $2 <<% edition.title_normalized
+			  AND ` + editionConditions(filter, &args, &argIdx)
 	}
 	scoredCTE := fmt.Sprintf(`
 		WITH alias_candidates AS MATERIALIZED (
