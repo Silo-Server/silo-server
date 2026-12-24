@@ -68,8 +68,12 @@ files are always editions, wherever they are.
 
 A PDF that is already cataloged stays an ebook, so adding audio beside it, or
 switching audiobooks on, never takes away a book someone is reading. That also
-holds for one that moves beside an audiobook. A library that holds only ebooks
-imports every PDF.
+holds for one that moves beside an audiobook. A PDF there is the cataloged one
+when that one is gone from its old path and both have the same size and
+modification time, whatever their names say. It keeps the catalog row, and with
+it the reading progress. Of several exact copies, one outside an audiobook is
+the ebook, else the only one with the old file name, else none. A library that
+holds only ebooks imports every PDF.
 
 One case waits for the next full scan. When the last audio file of a folder is
 deleted and only that path is scanned, the PDF left behind is not imported,

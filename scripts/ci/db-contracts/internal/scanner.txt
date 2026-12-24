@@ -16,10 +16,10 @@
 ./internal/scanner TestBooksScanEmptiedLibraryNeedsConfirmationDB
 # Deleting the last book of one format removes it without a confirmation.
 ./internal/scanner TestBooksScanEmptyFormatBesideOtherDB
+# A moved PDF stays the ebook someone is reading, and an audiobook's own PDF never takes its place.
+./internal/scanner TestBooksScanFollowsMovedPDFDB
 # An ebook added while a scan of both formats walks is not taken for deleted.
 ./internal/scanner TestBooksScanKeepsEbookAddedBetweenWalksDB
-# A PDF moved beside an audiobook stays the ebook someone is reading.
-./internal/scanner TestBooksScanKeepsPDFMovedBesideAudioDB
 # Books on a dropped mount stay listed while the other root still answers.
 ./internal/scanner TestBooksScanOfflineRootDB
 # A changed file is scanned by its own format, and only by it.

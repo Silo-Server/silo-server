@@ -33,7 +33,6 @@ type ebookSkipState map[string][]ebookSkipFile
 type ebookScanCandidate struct {
 	path      string
 	skipState ebookSkipState // nil falls back to the per-file check after a preload failure
-	companion bool           // came with an audiobook: catalog it only if it is a moved ebook
 }
 
 func (r *FileRepository) loadEbookSkipState(ctx context.Context, folderID int, paths []string) (ebookSkipState, error) {

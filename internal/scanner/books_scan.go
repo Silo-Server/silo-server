@@ -11,7 +11,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -448,73 +453,211 @@ func (c *companionPDFs) addAudioNear(pdf string, libraryRoots []string) error {
 }
 
 // dropCompanionPDFs takes the companion PDFs out of the files an ebook walk
-// found. A PDF that is already an ebook in the library keeps its edition:
-// audio added beside it later must not take away a book someone is reading.
-// The same ebook moved to a folder with audio is not cataloged at its new path
-// yet, so a companion the size of a cataloged PDF this walk did not find stays
-// in and is returned: the scan catalogs it only if it is that ebook.
+// found, except the ones that are ebooks all the same (companionEbooks).
 //
 // Without an audiobook walk, as when one file is scanned, the folder is read,
-// and a PDF whose folder cannot be read is left for the next scan.
-func (s *Scanner) dropCompanionPDFs(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, audiobooks *audiobookWalk) (maybeMoved map[string]bool, err error) {
-	companions := newCompanionPDFs(folder.Paths, audiobooks)
-	dropped, walked := make(map[string]bool), make(map[string]bool)
+// and a PDF whose folder cannot be read counts as a companion until it can.
+func (s *Scanner) dropCompanionPDFs(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, audiobooks *audiobookWalk) error {
+	if s.fileRepo == nil {
+		return nil
+	}
+	places := newCompanionPDFs(folder.Paths, audiobooks)
+	var companions, others []string
 	for i := range scans {
 		for _, path := range scans[i].files {
-			walked[path] = true
 			if !isPDF(path) {
 				continue
 			}
 			var err error
 			if audiobooks == nil {
-				if err = companions.addAudioNear(path, folder.Paths); err != nil {
+				if err = places.addAudioNear(path, folder.Paths); err != nil {
 					slog.WarnContext(ctx, "ebook scan: could not tell whether a PDF belongs to an audiobook", "component", "scanner",
 						"folder_id", folder.ID, "path", path, "error", err)
 				}
 			}
-			if err != nil || companions.matches(path) {
-				dropped[path] = true
+			if err != nil || places.matches(path) {
+				companions = append(companions, path)
+			} else {
+				others = append(others, path)
 			}
 		}
 	}
-	if len(dropped) == 0 || s.fileRepo == nil {
-		return nil, nil
+	if len(companions) == 0 {
+		return nil
 	}
-	rows, err := s.fileRepo.Pool().Query(ctx, `
-		SELECT mf.file_path, mf.file_size
-		FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
-		WHERE mf.media_folder_id = $1 AND mi.type = 'ebook' AND lower(mf.container) = 'pdf'`, folder.ID)
+	ebooks, err := s.companionEbooks(ctx, folder, companions, others)
 	if err != nil {
-		return nil, fmt.Errorf("finding cataloged PDFs: %w", err)
+		return err
 	}
-	defer rows.Close()
-	notFound := make(map[int64]bool) // sizes of the cataloged PDFs the walk did not find
-	for rows.Next() {
-		var path string
-		var size int64
-		if err := rows.Scan(&path, &size); err != nil {
-			return nil, fmt.Errorf("reading cataloged PDF: %w", err)
-		}
-		delete(dropped, path)
-		if !walked[path] {
-			notFound[size] = true
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading cataloged PDFs: %w", err)
-	}
-	maybeMoved = make(map[string]bool)
-	for path := range dropped {
-		if len(notFound) == 0 {
-			break
-		}
-		if info, err := fspath.Stat(path); err == nil && notFound[info.Size()] {
-			maybeMoved[path] = true
-			delete(dropped, path)
-		}
+	dropped := make(map[string]bool, len(companions))
+	for _, path := range companions {
+		dropped[path] = !ebooks[path]
 	}
 	for i := range scans {
 		scans[i].files = slices.DeleteFunc(scans[i].files, func(path string) bool { return dropped[path] })
 	}
-	return maybeMoved, nil
+	return nil
+}
+
+// companionEbooks returns the companion PDFs that are ebooks of the library.
+// A PDF is one when it is cataloged at its path, so audio added beside it does
+// not take away a book someone is reading, or when it is the file of a
+// cataloged PDF that is gone from its old path: the same size and modification
+// time, whatever its name says. The row then moves to the new path here, and
+// the scan reads the file as a changed one.
+//
+// Of several such files, one outside a companion place is the ebook, which
+// relinkMovedEbook follows, else the only one with the old file name, else
+// none. others are the walked PDFs outside companion places.
+func (s *Scanner) companionEbooks(ctx context.Context, folder *models.MediaFolder, companions, others []string) (map[string]bool, error) {
+	ebooks, unknown, err := s.splitCatalogedPDFs(ctx, folder.ID, companions)
+	if err != nil || len(unknown) == 0 {
+		return ebooks, err
+	}
+	sizes := make([]int64, len(unknown))
+	for i, file := range unknown {
+		sizes[i] = file.size
+	}
+	sources, err := s.fileRepo.ebookPDFsBySize(ctx, folder.ID, sizes)
+	if err != nil {
+		return nil, err
+	}
+	outside := sync.OnceValues(func() ([]pdfFile, error) {
+		_, files, err := s.splitCatalogedPDFs(ctx, folder.ID, others)
+		return files, err
+	})
+	probes := new(ebookMoveProbes)
+	for _, source := range sources {
+		same := source.sameFiles(unknown)
+		if len(same) == 0 {
+			continue
+		}
+		gone, _, err := probes.findSource(ctx, s, folder, []ebookMoveCandidate{source.ebookMoveCandidate})
+		if err != nil {
+			return nil, err
+		}
+		if gone.id == 0 {
+			continue
+		}
+		if files, err := outside(); err != nil {
+			return nil, err
+		} else if len(source.sameFiles(files)) > 0 {
+			continue
+		}
+		if len(same) > 1 {
+			same = slices.DeleteFunc(same, func(file pdfFile) bool { return filepath.Base(file.path) != filepath.Base(source.path) })
+		}
+		if len(same) != 1 {
+			continue
+		}
+		path := same[0].path
+		moved, err := s.fileRepo.moveEbookPDF(ctx, folder.ID, source.ebookMoveCandidate, path)
+		if err != nil {
+			return nil, err
+		}
+		ebooks[path] = moved
+		unknown = slices.DeleteFunc(unknown, func(file pdfFile) bool { return file.path == path })
+	}
+	return ebooks, nil
+}
+
+// pdfFile is a PDF as found on disk.
+type pdfFile struct {
+	path       string
+	size       int64
+	modifiedAt time.Time
+}
+
+// ebookPDF is a cataloged PDF with what identifies its file.
+type ebookPDF struct {
+	ebookMoveCandidate
+	size       int64
+	modifiedAt *time.Time
+}
+
+func (e ebookPDF) sameFiles(files []pdfFile) (same []pdfFile) {
+	for _, file := range files {
+		if file.size == e.size && sameFileModifiedAt(e.modifiedAt, file.modifiedAt) {
+			same = append(same, file)
+		}
+	}
+	return same
+}
+
+// splitCatalogedPDFs returns the paths that are cataloged ebooks and the files
+// at the others. A file that is gone again is in neither.
+func (s *Scanner) splitCatalogedPDFs(ctx context.Context, folderID int, paths []string) (cataloged map[string]bool, unknown []pdfFile, err error) {
+	rows, err := s.fileRepo.Pool().Query(ctx, `
+		SELECT mf.file_path FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+		WHERE mf.media_folder_id = $1 AND mf.file_path = ANY($2) AND mi.type = 'ebook'`, folderID, paths)
+	if err != nil {
+		return nil, nil, fmt.Errorf("finding cataloged PDFs: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, nil, fmt.Errorf("finding cataloged PDFs: %w", err)
+	}
+	cataloged = make(map[string]bool, len(found))
+	for _, path := range found {
+		cataloged[path] = true
+	}
+	var mu sync.Mutex
+	var group errgroup.Group
+	group.SetLimit(ebookScanWorkers())
+	for _, path := range paths {
+		if cataloged[path] {
+			continue
+		}
+		group.Go(func() error {
+			if info, err := fspath.Stat(path); err == nil {
+				mu.Lock()
+				defer mu.Unlock()
+				unknown = append(unknown, pdfFile{path: path, size: info.Size(), modifiedAt: info.ModTime()})
+			}
+			return ctx.Err()
+		})
+	}
+	return cataloged, unknown, group.Wait()
+}
+
+// ebookPDFsBySize lists the library's cataloged ebook PDFs of the given sizes,
+// oldest first.
+func (r *FileRepository) ebookPDFsBySize(ctx context.Context, folderID int, sizes []int64) ([]ebookPDF, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT mf.id, mf.content_id, mf.file_path, mf.created_at, mf.file_size, mf.file_modified_at
+		FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+		WHERE mf.file_size = ANY($2) AND mf.base_type = 'ebook'
+		  AND mf.media_folder_id = $1 AND lower(mf.container) = 'pdf' AND mi.type = 'ebook'
+		ORDER BY mf.id`, folderID, sizes)
+	if err != nil {
+		return nil, fmt.Errorf("finding cataloged PDFs by size: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (e ebookPDF, err error) {
+		err = row.Scan(&e.id, &e.contentID, &e.path, &e.createdAt, &e.size, &e.modifiedAt)
+		return e, err
+	})
+}
+
+// moveEbookPDF gives the cataloged PDF its new path. It keeps its row, which
+// reading progress refers to. It reports false when another scan moved the
+// row or cataloged the path first, or the library shows no ebooks any more.
+func (r *FileRepository) moveEbookPDF(ctx context.Context, folderID int, source ebookMoveCandidate, path string) (moved bool, err error) {
+	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := catalog.LockShownFormatTx(ctx, tx, folderID, librarykind.FormatEbook); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
+			UPDATE media_files SET file_path = $2, missing_since = NULL, updated_at = NOW()
+			WHERE id = $1 AND file_path = $3
+			  AND NOT EXISTS (SELECT 1 FROM media_files WHERE file_path = $2)`, source.id, path, source.path)
+		moved = tag.RowsAffected() == 1
+		return err
+	})
+	if errors.Is(err, catalog.ErrFormatNotShown) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("moving cataloged PDF to %s: %w", path, err)
+	}
+	return moved, nil
 }

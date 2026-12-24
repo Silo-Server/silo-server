@@ -453,28 +453,93 @@ func TestBooksScanKeepsEbookAddedBetweenWalksDB(t *testing.T) {
 	l.requireKept(t, reader, epub)
 }
 
-// A cataloged PDF moves to another folder, and audio appears beside it before
-// the next scan. It is the same ebook, not the audiobook's booklet. A PDF of
-// the same size that did come with the audiobook stays out of the catalog.
-func TestBooksScanKeepsPDFMovedBesideAudioDB(t *testing.T) {
-	l := newBooksLibrary(t)
-	pdf := l.write(t, l.root(), "Ada Writer/Original/Guide - Ada Writer.pdf")
-	l.write(t, l.root(), "Other.epub")
-	l.scan(t)
-	reader := l.reader(t, pdf)
+// A cataloged PDF moves, and is found again by its size and modification time
+// whatever its name says. The audiobook PDFs beside it stay out of the catalog,
+// scan after scan, also when they have its size and name.
+func TestBooksScanFollowsMovedPDFDB(t *testing.T) {
+	const old = "Original/Guide - Ada Writer.pdf"
+	for _, tc := range []struct {
+		name  string
+		old   string
+		moved string   // where the PDF goes
+		other []string // companions of the same size, each with its own time
+		copy  []string // companions that are exact copies, their time included
+		lost  bool     // no file is certainly the PDF
+	}{
+		{name: "beside audio with a booklet", old: old, moved: "Reissued/Guide - Ada Writer.pdf", other: []string{"Reissued/Extra - Ada Writer.pdf"}},
+		{name: "no author in its name", old: "Original/Guide.pdf", moved: "Reissued/Guide.pdf", other: []string{"Reissued/Extra.pdf"}},
+		{name: "renamed as well", old: old, moved: "Reissued/Handbook.pdf"},
+		{name: "booklet of the same name", old: old, moved: "Essays/Guide - Ada Writer.pdf", other: []string{"Audio/Guide - Ada Writer.pdf"}},
+		{name: "copy with an audiobook", old: old, moved: "Essays/Guide - Ada Writer.pdf", copy: []string{"Audio/Guide - Ada Writer.pdf"}},
+		{name: "copies with two audiobooks", old: old, moved: "Audio/Guide - Ada Writer.pdf", copy: []string{"Reissued/Booklet.pdf"}},
+		{name: "copies of one name", old: old, moved: "Audio/Guide - Ada Writer.pdf", copy: []string{"Reissued/Guide - Ada Writer.pdf"}, lost: true},
+	} {
+		check := func(t *testing.T, event bool) {
+			l := newBooksLibrary(t)
+			at := func(name string) string { return filepath.Join(l.root(), "Ada Writer", name) }
+			l.write(t, l.root(), "Other.epub")
+			data := []byte("%PDF-1.4\nguide")
+			if err := writeBookFile(at(tc.old), data); err != nil {
+				t.Fatal(err)
+			}
+			l.scan(t)
+			reader := l.reader(t, at(tc.old))
+			info, err := os.Stat(at(tc.old))
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	if err := os.Rename(filepath.Join(l.root(), "Ada Writer/Original"), filepath.Join(l.root(), "Ada Writer/Reissued")); err != nil {
-		t.Fatal(err)
-	}
-	l.write(t, l.root(), "Ada Writer/Reissued/part.m4b")
-	booklet := l.write(t, l.root(), "Ada Writer/Reissued/Extra - Ada Writer.pdf")
-	for range 2 {
-		if result := l.scan(t); result.Missing != 0 {
-			t.Fatalf("scan %+v, want nothing missing", result)
+			l.write(t, l.root(), "Ada Writer/Audio/part.m4b")
+			l.write(t, l.root(), "Ada Writer/Reissued/part.m4b")
+			if err := os.MkdirAll(filepath.Dir(at(tc.moved)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(at(tc.old), at(tc.moved)); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range slices.Concat(tc.other, tc.copy) {
+				if err := writeBookFile(at(name), data); err != nil {
+					t.Fatal(err)
+				}
+				modified := info.ModTime().Add(time.Minute)
+				if slices.Contains(tc.copy, name) {
+					modified = info.ModTime()
+				}
+				if err := os.Chtimes(at(name), modified, modified); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The booklet's own event can come before anything finds the PDF.
+			events := tc.other
+			if event {
+				events = append(slices.Clone(events), tc.moved)
+			}
+			for _, name := range events {
+				if err := l.scanner.ScanFile(t.Context(), at(name), l.folder); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 3 {
+				result := l.scan(t)
+				companions := slices.Concat(tc.other, tc.copy)
+				if tc.lost {
+					companions = append(companions, tc.moved)
+				} else {
+					if result.Missing != 0 {
+						t.Fatalf("scan %+v, want nothing missing", result)
+					}
+					l.requireKept(t, reader, at(tc.moved))
+				}
+				for _, name := range companions {
+					if row, ok := l.row(t, at(name)); ok {
+						t.Fatalf("companion %s was cataloged: %+v", name, row)
+					}
+				}
+			}
 		}
-		l.requireKept(t, reader, filepath.Join(l.root(), "Ada Writer/Reissued/Guide - Ada Writer.pdf"))
-		if row, ok := l.row(t, booklet); ok {
-			t.Fatalf("the audiobook's own PDF was cataloged: %+v", row)
+		t.Run(tc.name, func(t *testing.T) { check(t, false) })
+		if !tc.lost {
+			t.Run(tc.name+", by its own event", func(t *testing.T) { check(t, true) })
 		}
 	}
 }
