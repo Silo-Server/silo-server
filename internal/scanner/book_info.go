@@ -257,21 +257,30 @@ func checkBookInfoEntries(data []byte) error {
 	return nil
 }
 
-var (
-	opfMetadataStartRE = regexp.MustCompile(`<(?:[\w.-]+:)?metadata[\s/>]`)
-	opfMetadataEndRE   = regexp.MustCompile(`</(?:[\w.-]+:)?metadata\s*>`)
-)
+// opfMetadataLimiter passes on the tokens of an EPUB's package document and fails
+// when its metadata holds more entries than any book needs. The manifest and spine
+// around it list every file of the book, which can be many, and do not count.
+type opfMetadataLimiter struct {
+	decoder *xml.Decoder
+	depth   int // of open elements, from the metadata element on
+	entries int
+}
 
-// opfMetadataPart cuts an EPUB's package document down to its metadata. The
-// manifest and spine around it list every file of the book, which can be many.
-func opfMetadataPart(opf []byte) []byte {
-	if start := opfMetadataStartRE.FindIndex(opf); start != nil {
-		opf = opf[start[0]:]
+func (l *opfMetadataLimiter) Token() (xml.Token, error) {
+	token, err := l.decoder.RawToken()
+	switch t := token.(type) {
+	case xml.StartElement:
+		if l.depth > 0 || t.Name.Local == "metadata" {
+			l.depth++
+			l.entries += 1 + len(t.Attr)
+		}
+	case xml.EndElement:
+		l.depth = max(l.depth-1, 0)
 	}
-	if ends := opfMetadataEndRE.FindAllIndex(opf, -1); len(ends) > 0 {
-		opf = opf[:ends[len(ends)-1][1]]
+	if l.entries > maxBookInfoEntries {
+		return nil, fmt.Errorf("more than %d entries", maxBookInfoEntries)
 	}
-	return opf
+	return token, err
 }
 
 // openBookInfoFile opens an info file. It never follows a symlink, so metadata

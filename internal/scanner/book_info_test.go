@@ -139,15 +139,20 @@ func TestReadBookInfoFileRejects(t *testing.T) {
 	}
 
 	// The document inside an EPUB has the same limit, but its list of files does not count.
-	embedded := func(meta, files int) error {
-		return parseEPUBOPFMetadata([]byte(strings.Replace(calibreOPF, "</metadata>", strings.Repeat("<meta/>", meta)+
-			"</metadata><manifest>"+strings.Repeat("<item/>", files)+"</manifest>", 1)), &parsedEbook{})
-	}
-	if err := embedded(0, maxBookInfoEntries); err != nil {
-		t.Errorf("EPUB with many files: %v", err)
-	}
-	if err := embedded(maxBookInfoEntries, 0); err == nil {
-		t.Error("EPUB with crowded metadata: want an error")
+	for _, tc := range []struct {
+		name, end string // what stands in place of the metadata's end
+		fails     bool
+	}{
+		{"many files", "</metadata><manifest>" + strings.Repeat("<item/>", maxBookInfoEntries) + "</manifest>", false},
+		{"crowded metadata", strings.Repeat("<meta/>", maxBookInfoEntries) + "</metadata>", true},
+		{"crowded element", "<meta" + strings.Repeat(` a=""`, maxBookInfoEntries+1) + "/></metadata>", true},
+		{"second metadata, never closed", "</metadata><é:metadata>" + strings.Repeat("<meta/>", maxBookInfoEntries), true},
+	} {
+		var book parsedEbook
+		err := parseEPUBOPFMetadata([]byte(strings.Replace(calibreOPF, "</metadata>", tc.end, 1)), &book)
+		if tc.fails != (err != nil && strings.Contains(err.Error(), "more than")) || !tc.fails && book.Title != "Persuasion" {
+			t.Errorf("EPUB with %s: title %q, error %v", tc.name, book.Title, err)
+		}
 	}
 }
 

@@ -872,11 +872,14 @@ func findPDFInfoValue(data []byte, key string) (string, bool) {
 	return "", false
 }
 
-func decodeEbookXML(data []byte, v any) error {
-	data = normalizeEbookXMLVersion(data)
-	decoder := xml.NewDecoder(bytes.NewReader(data))
+func newEbookXMLDecoder(data []byte) *xml.Decoder {
+	decoder := xml.NewDecoder(bytes.NewReader(normalizeEbookXMLVersion(data)))
 	decoder.CharsetReader = ebookXMLCharsetReader
-	return decoder.Decode(v)
+	return decoder
+}
+
+func decodeEbookXML(data []byte, v any) error {
+	return newEbookXMLDecoder(data).Decode(v)
 }
 
 func normalizeEbookXMLVersion(data []byte) []byte {
@@ -1109,11 +1112,14 @@ func epubOPFPath(container []byte) (string, error) {
 }
 
 func parseEPUBOPFMetadata(opf []byte, book *parsedEbook) error {
-	if err := checkBookInfoEntries(opfMetadataPart(opf)); err != nil {
-		return err
+	// The decoder builds all attributes of an element before the limiter sees it.
+	for element := range bytes.SplitSeq(opf, []byte("<")) {
+		if bytes.Count(element, []byte("=")) > maxBookInfoEntries {
+			return fmt.Errorf("more than %d attributes", maxBookInfoEntries)
+		}
 	}
 	var parsed opfPackage
-	if err := decodeEbookXML(opf, &parsed); err != nil {
+	if err := xml.NewTokenDecoder(&opfMetadataLimiter{decoder: newEbookXMLDecoder(opf)}).Decode(&parsed); err != nil {
 		return err
 	}
 	last := func(values []string) string {
