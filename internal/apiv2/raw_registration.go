@@ -168,6 +168,9 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
 	op.Metadata[metaRateLimitBucket] = op.RateLimitBucket
 	op.Metadata[metaRetrySafety] = string(op.RetrySafety)
+	// A WebSocket lasts as long as the client stays connected. A HEAD sends no
+	// body, so its duration is the server's own.
+	op.Metadata[metaUntimed] = raw.Protocol == eventsRawProtocol || (op.Untimed && op.Method != http.MethodHead)
 	if op.Extensions == nil {
 		op.Extensions = map[string]any{}
 	}
