@@ -7745,7 +7745,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// the refresh that save queued applies it.
 	structureKey := episodeStructureOf(ctx).provider
 	renumbered := false
-	var renumberErr error
+	// episodesErr fails the refresh after its other rows are written.
+	var episodesErr error
 	if isCanonicalWrite && len(episodes) > 0 && structureKey != "" {
 		switch err := s.renumberSeriesEpisodes(ctx, seriesID, seasons, episodes, structureKey); {
 		case errors.Is(err, errEpisodeOrderSuperseded):
@@ -7755,7 +7756,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		case err != nil:
 			slog.WarnContext(ctx, "metadata: renumbering episodes failed; episodes left as stored", "component", "metadata",
 				"series_id", seriesID, "error", err)
-			episodes, renumberErr = nil, fmt.Errorf("renumbering episodes: %w", err)
+			episodes, episodesErr = nil, fmt.Errorf("renumbering episodes: %w", err)
 		default:
 			renumbered = true
 		}
@@ -8150,6 +8151,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if err != nil {
 				slog.WarnContext(ctx, "metadata: adding a season's new episodes failed", "component", "metadata",
 					"series_id", seriesID, "count", len(missing), "error", err)
+				// No row records that these episodes are missing, so only a
+				// retry of this refresh adds them.
+				episodesErr = fmt.Errorf("adding the season's new episodes: %w", err)
 			}
 			siblings = slices.DeleteFunc(siblings, func(write preparedEpisodeWrite) bool {
 				return write.created && !slices.Contains(inserted, write.model.ContentID)
@@ -8211,21 +8215,21 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// they were; the caller fails and the next write or the scan's reconcile
 		// decides again.
 		if queueErr != nil {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
+			return seriesChildWrites{}, true, errors.Join(episodesErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
 		}
 		// A shared child whose row was not written (its upsert failed, or its
 		// artwork-only write) is no child this write applied: the caller must
 		// not advance its fingerprint, and no observation records a decision
 		// its row does not show.
 		if unwritten := childArt.unwritten(); len(unwritten) > 0 {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
+			return seriesChildWrites{}, true, errors.Join(episodesErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
 		}
 		if err := childArt.commit(ctx); err != nil {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, fmt.Errorf("storing child artwork observations: %w", err))
+			return seriesChildWrites{}, true, errors.Join(episodesErr, fmt.Errorf("storing child artwork observations: %w", err))
 		}
 	}
-	if renumberErr != nil {
-		return seriesChildWrites{}, true, renumberErr
+	if episodesErr != nil {
+		return seriesChildWrites{}, true, episodesErr
 	}
 	return createdChildren, true, nil
 }

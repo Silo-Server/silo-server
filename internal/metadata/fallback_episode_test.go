@@ -23,6 +23,7 @@ type fakeEpisodeRepo struct {
 	episodes           map[string]*models.Episode // key: "seriesID:season:episode"
 	listByNumbersErr   error
 	bulkUpsertErr      error
+	insertMissingErr   error
 	upsertErrors       map[string]error
 	getByNumberCalls   int
 	listByNumbersCalls int
@@ -198,6 +199,9 @@ func (r *fakeEpisodeRepo) applyUpsertLocked(ep *models.Episode) {
 func (r *fakeEpisodeRepo) InsertMissing(_ context.Context, _ string, episodes []*models.Episode) ([]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.insertMissingErr != nil {
+		return nil, r.insertMissingErr
+	}
 	var inserted []string
 	for _, ep := range episodes {
 		if _, ok := r.episodes[episodeKey(ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber)]; !ok {

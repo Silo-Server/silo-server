@@ -148,27 +148,32 @@ func TestRefreshScheduledTargetEpisodePersistsOnlySelectedEpisode(t *testing.T) 
 
 // A refresh of one episode adds the season's episodes with no row yet, such as
 // the next one to air. Reset to Provider changes only its target, and a target
-// no provider lists is still not found.
+// no provider lists is still not found. When the new episodes can't be stored
+// the refresh fails, since only its retry adds them, but its target is updated.
 func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
 	target := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 3, Title: "Provider Episode 3"}
 	upcoming := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 5, Title: "Next week", AirDate: "2099-01-05",
 		ProviderIDs: map[string]string{"tmdb": "505"}}
 	season := []SeasonResult{{SeasonNumber: 5, Title: "Provider Season 5"}}
+	insertErr := errors.New("connection reset")
 	for _, tt := range []struct {
-		name     string
-		seasons  []SeasonResult
-		episodes []EpisodeResult
-		reset    bool
-		wantErr  error
-		wantNew  bool
+		name      string
+		seasons   []SeasonResult
+		episodes  []EpisodeResult
+		reset     bool
+		insertErr error
+		wantErr   error
+		wantNew   bool
 	}{
 		{name: "refresh", seasons: season, episodes: []EpisodeResult{target, upcoming}, wantNew: true},
 		{name: "reset", seasons: season, episodes: []EpisodeResult{target, upcoming}, reset: true},
 		{name: "target not listed", episodes: []EpisodeResult{upcoming}, wantErr: ErrMetadataNotFound},
+		{name: "insert fails", seasons: season, episodes: []EpisodeResult{target, upcoming}, insertErr: insertErr, wantErr: insertErr},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := &targetRefreshProvider{seasons: tt.seasons, episodesBySeason: map[int][]EpisodeResult{5: tt.episodes}}
 			h, seriesID, _, episodeID := seedTargetRefreshHarness(provider)
+			h.service.episodeRepo.(*fakeEpisodeRepo).insertMissingErr = tt.insertErr
 			refresh := func(ctx context.Context) error {
 				return h.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetEpisode, episodeID, 0, "")
 			}
@@ -179,6 +184,11 @@ func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
 			}
 			if err := refresh(t.Context()); !errors.Is(err, tt.wantErr) {
 				t.Fatalf("refresh error = %v, want %v", err, tt.wantErr)
+			}
+			if tt.insertErr != nil {
+				if own, err := h.service.episodeRepo.GetByID(t.Context(), episodeID); err != nil || own.Title != target.Title {
+					t.Fatalf("target = %+v, %v; want it updated", own, err)
+				}
 			}
 			added, err := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 5)
 			if !tt.wantNew {
