@@ -169,18 +169,21 @@ copy at its next registry sync and then deletes the row, which records a
 days. Registry syncs update the device's last-seen time, which the admin views use to
 flag devices not seen in 14 days.
 
-A device counts as signed out when the account has no live login session from it and no
-enrolled app key it stands for. A live session that names no device could be any of the
-account's devices, so while one exists none of them count as signed out. An unscoped API
-key names no device either, but doesn't change the answer.
+A device counts as signed out when no live login session on the account names it and it
+stands for no enrolled app key. A session opened before Silo recorded how sessions are
+opened may name no device, and then keeps every device of the account signed in until it
+ends. Newer sessions without a device don't: they come from Jellyfin and Audiobookshelf
+apps, approved apps, and an administrator viewing as the account. A device that syncs with
+an API key counts as signed out.
 
 A signed-out device cannot confirm a revocation, so an administrator can remove its rows
-outright. The stale sweep deletes only its unfinished rows, once the device is also unseen
-for 14 days, because only those hold prepared files and download slots. Finished rows
-stay: without them, a series monitor would register the same episodes again when the
-device signs back in. Revoked rows stay for their 90 days, so a device that returns still
-deletes those copies. Removing rows never touches files already on the device, and after a
-new sign-in the server doesn't know about them.
+outright. Files still on the device stay there, and after a new sign-in the server doesn't
+know about them.
+
+Once a signed-out device is also unseen for 14 days, the stale sweep fails its unfinished
+downloads that need a prepared file, which releases the file and the download slot. It
+deletes nothing: a device that signs in again can retry a failed download, still deletes
+its revoked copies, and doesn't get finished episodes a second time from a series monitor.
 
 ## Metrics
 

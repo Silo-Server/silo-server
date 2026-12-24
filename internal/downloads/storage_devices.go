@@ -14,15 +14,17 @@ const (
 )
 
 // signedOutDeviceSQL is true for a row of table alias %[1]s, which has user_id
-// and device_id, when its device cannot sync: the account has no live login
-// session opened from it, and no enrolled app key it stands for (such a device
-// is named after its key). A live session that names no device, from before
-// Silo recorded one or from a client that sends none, may be this device, so
-// the device then counts as signed in.
+// and device_id, when nothing on the account signs its device in: no live login
+// session names it, and it stands for no enrolled app key (such a device is
+// named after its key). A live session that names no device and is older than
+// the record of how sessions were opened may be this device, so the device then
+// counts as signed in. A newer one is not: Silo's apps name their device when
+// they sign in, and Jellyfin apps, Audiobookshelf apps, approved apps and an
+// administrator viewing as the account do not.
 const signedOutDeviceSQL = `NOT EXISTS (
 	SELECT 1 FROM auth_sessions live
 	WHERE live.user_id = %[1]s.user_id AND live.revoked_at IS NULL AND live.expires_at > now()
-	  AND (live.device_id = %[1]s.device_id OR COALESCE(live.device_id, '') = '')
+	  AND (live.device_id = %[1]s.device_id OR (COALESCE(live.device_id, '') = '' AND live.opened_via IS NULL))
 ) AND NOT EXISTS (
 	SELECT 1 FROM auth_device_keys k
 	WHERE k.user_id = %[1]s.user_id AND k.revoked_at IS NULL AND 'silo-app-' || k.id::text = %[1]s.device_id

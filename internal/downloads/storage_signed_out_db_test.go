@@ -11,12 +11,13 @@ import (
 )
 
 // signIn opens a login session on the fixture's account from deviceID ("" for
-// a client that names none) and returns a func that ends it.
-func (f managedFixture) signIn(t *testing.T, deviceID string) (signOut func()) {
+// a client that names none), opened by openedVia ("" for one older than that
+// record), and returns a func that ends it.
+func (f managedFixture) signIn(t *testing.T, deviceID, openedVia string) (signOut func()) {
 	t.Helper()
 	id := uuid.NewString()
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO auth_sessions (id, user_id, device_id, expires_at)
-		VALUES ($1, $2, NULLIF($3, ''), now() + interval '30 days')`, id, f.userID, deviceID); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO auth_sessions (id, user_id, device_id, opened_via, expires_at)
+		VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), now() + interval '30 days')`, id, f.userID, deviceID, openedVia); err != nil {
 		t.Fatal(err)
 	}
 	return func() {
@@ -45,26 +46,28 @@ func (f managedFixture) signedOut(t *testing.T) bool {
 	return all[0].SignedOut
 }
 
-// A device counts as signed out only when nothing on its account can be it: a
-// session from before sessions named their device might be.
+// A device counts as signed out unless something on its account can be it: its
+// own session or app key, or a session too old to say which device it is. A
+// Jellyfin sign-in names no device either, and must not keep them all signed in.
 func TestDeviceSignedOutStateDB(t *testing.T) {
 	f := seedManagedFixture(t)
 	if err := f.repo.Create(t.Context(), f.fenceDownload("signed-out-"+f.contentID, f.fileID, f.contentID, true)); err != nil {
 		t.Fatal(err)
 	}
-	f.signIn(t, f.deviceB)
+	f.signIn(t, f.deviceB, "password")
+	f.signIn(t, "", "password")
 	if !f.signedOut(t) {
 		t.Fatal("a device without a session is listed as signed in")
 	}
-	for name, deviceID := range map[string]string{"its own session": f.deviceA, "a session that names no device": ""} {
-		signOut := f.signIn(t, deviceID)
+	for name, s := range map[string]struct{ device, openedVia string }{
+		"its own session":                     {f.deviceA, "password"},
+		"an old session that names no device": {"", ""},
+	} {
+		signOut := f.signIn(t, s.device, s.openedVia)
 		if f.signedOut(t) {
 			t.Fatalf("listed as signed out despite %s", name)
 		}
 		signOut()
-	}
-	if !f.signedOut(t) {
-		t.Fatal("a device whose sessions ended is listed as signed in")
 	}
 
 	app := seedGrantDevice(t)
@@ -96,7 +99,7 @@ func TestRemoveSignedOutDeviceDB(t *testing.T) {
 	}
 	remove := RevokeRequest{UserID: f.userID, ProfileID: f.profileA, DeviceID: f.deviceA, Remove: true}
 
-	signOut := f.signIn(t, f.deviceA)
+	signOut := f.signIn(t, f.deviceA, "password")
 	if _, err := f.repo.RevokeManaged(ctx, remove, newStorageBatchID()); !errors.Is(err, ErrDeviceSignedIn) {
 		t.Fatalf("removing a signed-in device = %v, want ErrDeviceSignedIn", err)
 	}
@@ -106,65 +109,66 @@ func TestRemoveSignedOutDeviceDB(t *testing.T) {
 	signOut()
 
 	result, err := f.repo.RevokeManaged(ctx, remove, newStorageBatchID())
-	if err != nil || len(result.Revoked) != 1 || result.Removed != 2 {
-		t.Fatalf("removal = %+v, %v; want 1 newly revoked and 2 removed", result, err)
+	if err != nil || len(result.Revoked) != 1 {
+		t.Fatalf("removal = %+v, %v; want 1 newly revoked", result, err)
 	}
 	if left, err := f.repo.ListManaged(ctx, f.userID, f.profileA, f.deviceA); err != nil || len(left) != 0 {
 		t.Fatalf("removal left %d downloads (%v), want none", len(left), err)
 	}
 }
 
-// The sweep takes only the unfinished downloads of a device that is signed out
-// and unseen for the whole grace period. Without the finished ones, a device
-// that signs in again downloads its monitored episodes a second time; without
-// the revoked ones, it keeps copies an administrator took back.
-func TestSweepRemovesUnfinishedDownloadsOfSignedOutDevicesDB(t *testing.T) {
+// The sweep stops only unfinished prepared downloads, on a device that is
+// signed out and unseen for the whole grace period. A finished or revoked row
+// it changed would make a returning device download the file again, or keep a
+// copy an administrator took back.
+func TestSweepStopsUnfinishedDownloadsOfSignedOutDevicesDB(t *testing.T) {
 	ctx := t.Context()
 	f := seedManagedFixture(t)
 	cutoff := time.Now().Add(-staleDeviceAge)
-	ids := map[string]string{}
+	artifact := f.contentID + "-artifact"
+	if _, err := f.pool.Exec(ctx, `INSERT INTO download_artifacts (id, media_file_id, format, params_hash, status) VALUES ($1, $2, 'transcode', $1, 'ready')`, artifact, f.fileID); err != nil {
+		t.Fatal(err)
+	}
 	for i, status := range []string{StatusReady, StatusCompleted, StatusRevoked} {
-		d := f.fenceDownload("sweep-"+status+f.contentID, f.fileID, f.contentID, true)
+		d := f.fenceDownload(status+f.contentID, f.fileID, f.contentID, true)
 		d.EpisodeID = fmt.Sprintf("%s-e%d", f.contentID, i)
 		d.MediaFileID = f.episodeFile(t, d.EpisodeID)
 		if err := f.repo.Create(ctx, d); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.pool.Exec(ctx, `UPDATE downloads SET status = $2, updated_at = $3 WHERE id = $1`, d.ID, status, cutoff.Add(-time.Hour)); err != nil {
-			t.Fatal(err)
-		}
-		ids[d.ID] = status
-	}
-	seen := func(at time.Time) {
-		t.Helper()
-		if _, err := f.pool.Exec(ctx, `UPDATE user_devices SET last_seen_at = $2 WHERE user_id = $1`, f.userID, at); err != nil {
+		if _, err := f.pool.Exec(ctx, `UPDATE downloads SET status = $2, artifact_id = $3, updated_at = $4 WHERE id = $1`, d.ID, status, artifact, cutoff.Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	swept := func() (statuses []string) {
+	// sweep returns the statuses the device's downloads have afterwards.
+	sweep := func(lastSeen time.Time) (statuses []string) {
 		t.Helper()
-		removed, err := f.repo.RemoveUnfinishedOnSignedOutDevices(ctx, cutoff)
+		if _, err := f.pool.Exec(ctx, `UPDATE user_devices SET last_seen_at = $2 WHERE user_id = $1`, f.userID, lastSeen); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.repo.FailUnfinishedOnSignedOutDevices(ctx, cutoff); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := f.repo.ListManaged(ctx, f.userID, f.profileA, f.deviceA)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, d := range removed {
-			if status, ok := ids[d.ID]; ok {
-				statuses = append(statuses, status)
-			}
+		for _, d := range rows {
+			statuses = append(statuses, d.Status)
 		}
+		slices.Sort(statuses)
 		return statuses
 	}
-	seen(cutoff.Add(time.Hour))
-	if got := swept(); len(got) != 0 {
-		t.Fatalf("removed %v from a device seen within the grace period", got)
+	untouched := []string{StatusCompleted, StatusReady, StatusRevoked}
+	if got := sweep(cutoff.Add(time.Hour)); !slices.Equal(got, untouched) {
+		t.Fatalf("a device seen within the grace period has %v", got)
 	}
-	seen(cutoff.Add(-time.Hour))
-	signOut := f.signIn(t, f.deviceA)
-	if got := swept(); len(got) != 0 {
-		t.Fatalf("removed %v from a signed-in device", got)
+	signOut := f.signIn(t, f.deviceA, "password")
+	if got := sweep(cutoff.Add(-time.Hour)); !slices.Equal(got, untouched) {
+		t.Fatalf("a signed-in device has %v", got)
 	}
 	signOut()
-	if got := swept(); !slices.Equal(got, []string{StatusReady}) {
-		t.Fatalf("removed %v from a signed-out device, want only the unfinished download", got)
+	if got, want := sweep(cutoff.Add(-time.Hour)), []string{StatusCompleted, StatusFailed, StatusRevoked}; !slices.Equal(got, want) {
+		t.Fatalf("a signed-out device has %v, want %v", got, want)
 	}
 }

@@ -1983,7 +1983,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled. */
+    /** Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled. With remove, a signed-out device's downloads are deleted from the server instead, and its copies stay on the device. */
     post: operations["revokeAdminDownloads"];
     delete?: never;
     options?: never;
@@ -21826,11 +21826,6 @@ export interface components {
       download_ids: string[];
       /** Format: int64 */
       paused_monitors: number;
-      /**
-       * Format: int64
-       * @description Downloads deleted because of remove, earlier revoked ones included
-       */
-      removed: number;
       /**
        * Format: int64
        * @description Downloads newly revoked; already revoked ones are not counted

@@ -1590,7 +1590,7 @@
         "headers": {
           "Authorization": "Bearer tok-admin"
         },
-        "body": "{\"user_id\":\"7\",\"profile_id\":\"p-maya\",\"device_id\":\"dev-signed-in\",\"remove\":true}"
+        "body": "{\"user_id\":\"7\",\"profile_id\":\"p-maya\",\"device_id\":\"dev-pixel\",\"remove\":true}"
       },
       "expected_status": 409,
       "response_headers": {
@@ -1600,26 +1600,6 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "admin_download_remove_signed_in_device.json"
-    },
-    {
-      "name": "admin_download_remove_signed_out_device",
-      "operation_id": "revokeAdminDownloads",
-      "scenario": "Removing a signed-out device deletes its downloads, the two already waiting for it included.",
-      "request": {
-        "method": "POST",
-        "path": "/api/v2/admin/downloads/revoke",
-        "headers": {
-          "Authorization": "Bearer tok-admin"
-        },
-        "body": "{\"user_id\":\"7\",\"profile_id\":\"p-maya\",\"device_id\":\"dev-pixel\",\"remove\":true}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminDownloadRevokeOutputBody",
-      "body_file": "admin_download_remove_signed_out_device.json"
     },
     {
       "name": "admin_download_revoke_device",

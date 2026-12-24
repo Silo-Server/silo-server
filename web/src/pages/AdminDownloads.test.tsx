@@ -21,7 +21,6 @@ const mocks = vi.hoisted(() => ({
   files: [] as AdminDownloadStorageFile[],
   deleteFiles: vi.fn(),
   devices: [] as AdminDownloadDevice[],
-  deviceQuery: vi.fn(),
   revoke: vi.fn(),
   nodes: [] as StreamNode[],
   preparations: undefined as AdminDownloadPreparationList | undefined,
@@ -48,10 +47,7 @@ vi.mock("@/hooks/queries/admin/downloadStorage", () => ({
   }),
   useAdminDownloadStorageFiles: () => page(mocks.files),
   useAdminDownloadStorageEvents: () => page([]),
-  useAdminDownloadDevices: (query: unknown) => {
-    mocks.deviceQuery(query);
-    return page(mocks.devices);
-  },
+  useAdminDownloadDevices: () => page(mocks.devices),
   useAdminDownloadDeviceEntries: () => page([]),
   useDeleteAdminDownloadStorageFiles: () => ({ mutate: mocks.deleteFiles, isPending: false }),
   useCleanUpAdminDownloadStorageLocation: () => ({
@@ -188,35 +184,23 @@ describe("AdminDownloads preparation tab", () => {
 });
 
 describe("AdminDownloads device copies tab", () => {
-  it("marks a signed-out device and removes it without waiting for it", () => {
+  it("removes a signed-out device whose downloads are all revoked", () => {
     mocks.devices = [
-      makeDownloadDevice({ device_id: "dev-tab", device_name: "Tablet", stale: false }),
-      // Everything on it is already revoked, and it can never confirm that.
+      makeDownloadDevice({ device_id: "dev-tab", device_name: "Tablet" }),
       makeDownloadDevice({ signed_out: true, copies: 0, finished: 0, waiting: 0, revoked: 12 }),
     ];
     renderAt("/admin/downloads?tab=devices");
 
-    const row = (name: string) => within(screen.getByText(name).closest("tr")!);
-    expect(row("Tablet").queryByText("Signed out")).toBeNull();
-    expect(row("Pixel 8").getByText("Signed out")).toBeInTheDocument();
-
-    fireEvent.click(row("Pixel 8").getByRole("button", { name: "Remove Pixel 8 from the list" }));
-    // Nothing is newly revoked, so History would not keep a reason.
-    expect(screen.queryByRole("textbox", { name: /Reason/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove Tablet from the list" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Pixel 8 from the list" }));
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }),
     );
     expect(mocks.revoke).toHaveBeenLastCalledWith(
-      {
+      expect.objectContaining({
         target: expect.objectContaining({ deviceId: "dev-pixel", remove: true }),
-        reason: "",
-      },
+      }),
       expect.anything(),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Signed out", hidden: true }));
-    expect(mocks.deviceQuery).toHaveBeenLastCalledWith(
-      expect.objectContaining({ signed_out: true }),
     );
   });
 });

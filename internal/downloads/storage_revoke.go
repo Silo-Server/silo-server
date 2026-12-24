@@ -37,8 +37,6 @@ type RevokeResult struct {
 	Revoked        []*Download
 	Bytes          int64 // finished copies only
 	PausedMonitors int
-	// Removed counts the rows Remove deleted, earlier revoked ones included.
-	Removed int
 }
 
 // ErrInvalidRevoke reports a revoke request that selects nothing.
@@ -81,6 +79,9 @@ func (s *Service) RevokeDeviceDownloads(ctx context.Context, req RevokeRequest) 
 	}
 	if len(result.Revoked) > 0 {
 		slog.InfoContext(ctx, "device downloads revoked", "component", "downloads", "count", len(result.Revoked), "actor", req.Actor)
+	}
+	if req.Remove {
+		slog.InfoContext(ctx, "signed-out device removed from device copies", "component", "downloads", "user_id", req.UserID, "device_id", req.DeviceID, "actor", req.Actor)
 	}
 	return result, nil
 }
@@ -173,12 +174,13 @@ func (r *Repository) RevokeManaged(ctx context.Context, req RevokeRequest, batch
 		result.PausedMonitors = int(tag.RowsAffected())
 	}
 	if req.Remove {
-		tag, err := tx.Exec(ctx, `DELETE FROM downloads WHERE user_id = $1 AND profile_id = $2 AND device_id = $3`,
-			req.UserID, req.ProfileID, req.DeviceID)
-		if err != nil {
+		// Every row was revoked above or earlier. One that is not was registered
+		// since, so the device is signed in again and keeps it.
+		if _, err := tx.Exec(ctx, `DELETE FROM downloads
+			WHERE user_id = $1 AND profile_id = $2 AND device_id = $3 AND status = 'revoked'`,
+			req.UserID, req.ProfileID, req.DeviceID); err != nil {
 			return nil, fmt.Errorf("removing the device's downloads: %w", err)
 		}
-		result.Removed = int(tag.RowsAffected())
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing revoke: %w", err)
@@ -196,23 +198,27 @@ func (r *Repository) PruneRevokedOlderThan(ctx context.Context, cutoff time.Time
 	return tag.RowsAffected(), nil
 }
 
-// RemoveUnfinishedOnSignedOutDevices deletes the unfinished downloads of
-// devices that are signed out and were last seen before cutoff, and returns
-// them: they hold prepared files and download slots nobody is waiting for.
-// Finished and revoked rows stay. They hold neither, and a device that signs in
-// again needs them: without the finished ones a series monitor registers the
-// same episodes again, and without the revoked ones the device keeps copies an
-// administrator took back.
-func (r *Repository) RemoveUnfinishedOnSignedOutDevices(ctx context.Context, cutoff time.Time) ([]*Download, error) {
-	rows, err := r.pool.Query(ctx, `DELETE FROM downloads d
-		WHERE d.device_id IS NOT NULL AND `+inFlightLinkPredicate+` AND d.updated_at < $1
+// signedOutDownloadMessage is stored on a download the server stopped preparing
+// or keeping a file for because its device is signed out.
+const signedOutDownloadMessage = "Stopped because the device is signed out"
+
+// FailUnfinishedOnSignedOutDevices fails the unfinished downloads that need a
+// prepared file, on devices that are signed out and were last seen before
+// cutoff, and returns them. They keep server files, or a download slot, for
+// nobody. They fail rather than go, because a device that signs in again can
+// retry a failed download, and a series monitor registers an episode whose row
+// is gone a second time.
+func (r *Repository) FailUnfinishedOnSignedOutDevices(ctx context.Context, cutoff time.Time) ([]*Download, error) {
+	rows, err := r.pool.Query(ctx, `UPDATE downloads d
+		SET status = 'failed', error_message = '`+signedOutDownloadMessage+`', updated_at = now()
+		WHERE d.device_id IS NOT NULL AND d.artifact_id IS NOT NULL AND `+inFlightLinkPredicate+` AND d.updated_at < $1
 		  AND NOT EXISTS (SELECT 1 FROM user_devices u
 		                  WHERE u.user_id = d.user_id AND u.profile_id = d.profile_id AND u.device_id = d.device_id
 		                    AND u.last_seen_at >= $1)
 		  AND `+fmt.Sprintf(signedOutDeviceSQL, "d")+`
 		RETURNING `+downloadColumns, cutoff)
 	if err != nil {
-		return nil, fmt.Errorf("removing unfinished downloads of signed-out devices: %w", err)
+		return nil, fmt.Errorf("failing unfinished downloads of signed-out devices: %w", err)
 	}
 	defer rows.Close()
 	return scanDownloads(rows)

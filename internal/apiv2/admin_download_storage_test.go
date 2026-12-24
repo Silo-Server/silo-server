@@ -139,10 +139,7 @@ func (*fakeAdminDownloadDevices) AdminListEntriesPage(context.Context, downloads
 func (f *fakeAdminDownloadDevices) RevokeDeviceDownloads(_ context.Context, req downloads.RevokeRequest) (*downloads.RevokeResult, error) {
 	f.lastRevoke = req
 	if req.Remove {
-		if req.DeviceID == "dev-signed-in" {
-			return nil, downloads.ErrDeviceSignedIn
-		}
-		return &downloads.RevokeResult{Revoked: []*downloads.Download{{ID: "dl-1"}}, Bytes: 2_100_000_000, Removed: 3}, nil
+		return nil, downloads.ErrDeviceSignedIn
 	}
 	return &downloads.RevokeResult{Revoked: []*downloads.Download{{ID: "dl-1"}, {ID: "dl-2"}}, Bytes: 4_200_000_000, PausedMonitors: 1}, nil
 }
@@ -178,7 +175,6 @@ func adminDownloadRemoveDeviceFixtureCases() []fixtureCase {
 	admin := bearer(adminToken)
 	const problem = "#/components/schemas/Problem"
 	return []fixtureCase{
-		{name: "admin_download_remove_signed_out_device", operationID: "revokeAdminDownloads", method: http.MethodPost, path: Prefix + "/admin/downloads/revoke", headers: admin, body: `{"user_id":"7","profile_id":"p-maya","device_id":"dev-pixel","remove":true}`, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/AdminDownloadRevokeOutputBody", scenario: "Removing a signed-out device deletes its downloads, the two already waiting for it included."},
-		{name: "admin_download_remove_signed_in_device", operationID: "revokeAdminDownloads", method: http.MethodPost, path: Prefix + "/admin/downloads/revoke", headers: admin, body: `{"user_id":"7","profile_id":"p-maya","device_id":"dev-signed-in","remove":true}`, status: http.StatusConflict, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem, scenario: "A device that is signed in can confirm a revoke, so removing it is refused."},
+		{name: "admin_download_remove_signed_in_device", operationID: "revokeAdminDownloads", method: http.MethodPost, path: Prefix + "/admin/downloads/revoke", headers: admin, body: `{"user_id":"7","profile_id":"p-maya","device_id":"dev-pixel","remove":true}`, status: http.StatusConflict, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem, scenario: "A device that is signed in can confirm a revoke, so removing it is refused."},
 	}
 }

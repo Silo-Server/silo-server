@@ -133,7 +133,7 @@ export type AdminDownloadRevokeTarget =
       deviceId: string;
       pauseMonitors: boolean;
       /** Delete the downloads at once; only for a signed-out device, which cannot confirm. */
-      remove: boolean;
+      remove?: boolean;
     };
 
 /** Revokes downloads; ids go in batches of at most 500, the request limit. */

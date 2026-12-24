@@ -11918,12 +11918,6 @@
             "minimum": 0,
             "type": "integer"
           },
-          "removed": {
-            "description": "Downloads deleted because of remove, earlier revoked ones included",
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          },
           "revoked": {
             "description": "Downloads newly revoked; already revoked ones are not counted",
             "format": "int64",
@@ -11935,7 +11929,6 @@
           "revoked",
           "bytes",
           "paused_monitors",
-          "removed",
           "download_ids"
         ],
         "type": "object"
@@ -102601,7 +102594,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled.",
+        "summary": "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled. With remove, a signed-out device's downloads are deleted from the server instead, and its copies stay on the device.",
         "tags": [
           "admin"
         ],

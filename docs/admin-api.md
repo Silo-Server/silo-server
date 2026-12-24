@@ -3509,8 +3509,8 @@ history).
 
 `GET /api/v2/admin/downloads/devices` lists every device holding managed downloads,
 across accounts: account, profile, device, `last_seen_at` (last registry sync or
-download request), `stale`, `signed_out` (no live session on the account can be this
-device), counts of copies by state, `revoked` copies waiting for
+download request), `stale`, `signed_out` (no live session or app key on the account
+can be this device), counts of copies by state, `revoked` copies waiting for
 the device, `bytes_on_device` (finished copies, including revoked ones the device has
 not yet confirmed deleting), and active series `monitors`.
 Filters: `q`, `stale`, `signed_out`, `platform`; `sort` is `last_seen` (longest unseen first,
@@ -3525,13 +3525,14 @@ or `user_id`, `profile_id`, and `device_id` for every download on one device, pl
 optional `pause_monitors` (whole-device only) and `reason` (up to 500 characters,
 kept in history). It returns `revoked` (newly revoked; already revoked rows are not
 counted), `bytes` (the size of the revoked copies the device had finished
-downloading), `paused_monitors`, `removed`, and `download_ids`. With `remove`, a
-whole-device revoke also deletes the device's entries at once, earlier revoked ones
-included, and `removed` counts them; a device that is signed in answers `409`,
-because it can still confirm. The server stops serving
+downloading), `paused_monitors`, and `download_ids`. The server stops serving
 the files at once; an app that supports revocation deletes its copies at its next
 sync and then deletes the entries (see
 [downloads-api.md](downloads-api.md#93-robustness-rules)).
+
+With `remove`, a whole-device revoke also deletes the device's entries at once, earlier
+revoked ones included. The device never hears of it, so files still on it stay there. A
+device that is signed in answers `409`, because it can still delete them itself.
 
 The `download_preparations` channel also carries `download_storage.changed` (`{}`)
 after a clean-up pass that freed bytes or any of these actions; re-read the

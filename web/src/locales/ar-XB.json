@@ -41063,7 +41063,7 @@
   "web.admin.downloads.deviceCopies.removeDialog.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis device is signed out, so Silo can't delete the files on it. Removing it deletes only the server's records of its downloads. Files already on the device stay there, even after someone signs in again. That includes downloads you revoked.\u202C"
+      "value": "\u200F\u202ERemoving this signed-out device deletes only the server's records of its downloads. Any files still on the device stay there, even after someone signs in again. That includes downloads you revoked.\u202C"
     }
   ],
   "web.admin.downloads.deviceCopies.removeDialog.failed": [

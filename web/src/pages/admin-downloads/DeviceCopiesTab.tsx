@@ -79,6 +79,7 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
   );
   const [expanded, setExpanded] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<RevokeIntent | null>(null);
+  const [removing, setRemoving] = useState<AdminDownloadDevice | null>(null);
 
   return (
     <div className="space-y-4">
@@ -268,22 +269,33 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
                         {formatStorageBytes(device.bytes_on_device)}
                       </TableCell>
                       <TableCell className="text-end">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={device.copies === 0 && !device.signed_out}
-                          aria-label={t(
-                            device.signed_out
-                              ? "web.admin.downloads.deviceCopies.removeLabel"
-                              : "web.admin.downloads.deviceCopies.revokeAllLabel",
-                            { device: device.device_name || device.device_id },
-                          )}
-                          onClick={() => setRevoking({ kind: "device", device })}
-                        >
-                          {device.signed_out
-                            ? t("web.admin.downloads.deviceCopies.remove")
-                            : t("web.admin.downloads.deviceCopies.revokeAll")}
-                        </Button>
+                        <div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
+                          {device.copies > 0 || !device.signed_out ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={device.copies === 0}
+                              aria-label={t("web.admin.downloads.deviceCopies.revokeAllLabel", {
+                                device: device.device_name || device.device_id,
+                              })}
+                              onClick={() => setRevoking({ kind: "device", device })}
+                            >
+                              {t("web.admin.downloads.deviceCopies.revokeAll")}
+                            </Button>
+                          ) : null}
+                          {device.signed_out ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={t("web.admin.downloads.deviceCopies.removeLabel", {
+                                device: device.device_name || device.device_id,
+                              })}
+                              onClick={() => setRemoving(device)}
+                            >
+                              {t("web.admin.downloads.deviceCopies.remove")}
+                            </Button>
+                          ) : null}
+                        </div>
                       </TableCell>
                     </TableRow>
                     {open ? (
@@ -312,6 +324,7 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
         cacheHours={storage.data?.cache_hours}
         onClose={() => setRevoking(null)}
       />
+      <RemoveDialog device={removing} onClose={() => setRemoving(null)} />
     </div>
   );
 }
@@ -483,8 +496,6 @@ function RevokeDialog({
     setReason("");
   }
   const device = shown?.device;
-  // A signed-out device cannot confirm a revoke, so its downloads are removed.
-  const removing = shown?.kind === "device" && shown.device.signed_out;
   const { count, bytes } = revokeScope(shown);
   const seen = device ? formatRelativeTime(device.last_seen_at) : null;
   const only =
@@ -513,7 +524,6 @@ function RevokeDialog({
             profileId: shown.device.profile_id,
             deviceId: shown.device.device_id,
             pauseMonitors,
-            remove: shown.device.signed_out,
           }
         : { ids: shown.entries.map((e) => e.id) };
     revoke.mutate(
@@ -521,29 +531,18 @@ function RevokeDialog({
       {
         onSuccess: (result) => {
           toast.success(
-            removing
-              ? t("web.admin.downloads.deviceCopies.removeDialog.removed", {
-                  device: shown.device.device_name || shown.device.device_id,
+            result.revoked > 0
+              ? t("web.admin.downloads.deviceCopies.revokeDialog.revoked", {
+                  ...countValues(result.revoked),
+                  device:
+                    shown.device.device_name ||
+                    t("web.admin.downloads.deviceCopies.revokeDialog.toastDevice"),
                 })
-              : result.revoked > 0
-                ? t("web.admin.downloads.deviceCopies.revokeDialog.revoked", {
-                    ...countValues(result.revoked),
-                    device:
-                      shown.device.device_name ||
-                      t("web.admin.downloads.deviceCopies.revokeDialog.toastDevice"),
-                  })
-                : t("web.admin.downloads.deviceCopies.revokeDialog.alreadyRevoked"),
+              : t("web.admin.downloads.deviceCopies.revokeDialog.alreadyRevoked"),
           );
           onClose();
         },
-        onError: () =>
-          toast.error(
-            t(
-              removing
-                ? "web.admin.downloads.deviceCopies.removeDialog.failed"
-                : "web.admin.downloads.deviceCopies.revokeDialog.failed",
-            ),
-          ),
+        onError: () => toast.error(t("web.admin.downloads.deviceCopies.revokeDialog.failed")),
       },
     );
   }
@@ -558,41 +557,33 @@ function RevokeDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {removing
-              ? t("web.admin.downloads.deviceCopies.removeDialog.title", {
-                  device: shown.device.device_name || shown.device.device_id,
+            {only
+              ? t("web.admin.downloads.deviceCopies.revokeDialog.titleEntry", {
+                  title: entryTitle(t, only),
+                  device: titleDevice,
                 })
-              : only
-                ? t("web.admin.downloads.deviceCopies.revokeDialog.titleEntry", {
-                    title: entryTitle(t, only),
-                    device: titleDevice,
-                  })
-                : t("web.admin.downloads.deviceCopies.revokeDialog.titleCount", {
-                    ...countValues(count),
-                    device: titleDevice,
-                  })}
+              : t("web.admin.downloads.deviceCopies.revokeDialog.titleCount", {
+                  ...countValues(count),
+                  device: titleDevice,
+                })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {removing
-              ? t("web.admin.downloads.deviceCopies.removeDialog.description")
-              : device?.stale
-                ? t("web.admin.downloads.deviceCopies.revokeDialog.withStale", {
-                    description,
-                    stale: seen
-                      ? t("web.admin.downloads.deviceCopies.revokeDialog.staleSeen", { when: seen })
-                      : t("web.admin.downloads.deviceCopies.revokeDialog.staleUnknown"),
-                  })
-                : description}
+            {device?.stale
+              ? t("web.admin.downloads.deviceCopies.revokeDialog.withStale", {
+                  description,
+                  stale: seen
+                    ? t("web.admin.downloads.deviceCopies.revokeDialog.staleSeen", { when: seen })
+                    : t("web.admin.downloads.deviceCopies.revokeDialog.staleUnknown"),
+                })
+              : description}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="bg-card rounded-xl border p-3 text-sm">
-          {removing ? null : (
-            <div className="font-medium">
-              {t("web.admin.downloads.deviceCopies.revokeDialog.frees", {
-                size: formatStorageBytes(bytes),
-              })}
-            </div>
-          )}
+          <div className="font-medium">
+            {t("web.admin.downloads.deviceCopies.revokeDialog.frees", {
+              size: formatStorageBytes(bytes),
+            })}
+          </div>
           <div className="text-muted-foreground text-xs">
             {cacheHours === undefined
               ? t("web.admin.downloads.deviceCopies.revokeDialog.cacheUnknown")
@@ -622,46 +613,101 @@ function RevokeDialog({
             </span>
           </label>
         ) : null}
-        {/* History has no entry for downloads that were already revoked. */}
-        {count > 0 ? (
-          <div className="space-y-1.5">
-            <label htmlFor={reasonId} className="text-sm font-medium">
-              {t("web.admin.downloads.deviceCopies.revokeDialog.reason", {
-                hint: (chunks) => (
-                  <span className="text-muted-foreground font-normal">{chunks}</span>
-                ),
-              })}
-            </label>
-            <Input
-              id={reasonId}
-              value={reason}
-              maxLength={500}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder={t("web.admin.downloads.deviceCopies.revokeDialog.reasonPlaceholder")}
-            />
-          </div>
-        ) : null}
-        {removing ? null : (
-          <p className="text-muted-foreground text-xs">
-            {t("web.admin.downloads.deviceCopies.revokeDialog.oldApps")}
-          </p>
-        )}
+        <div className="space-y-1.5">
+          <label htmlFor={reasonId} className="text-sm font-medium">
+            {t("web.admin.downloads.deviceCopies.revokeDialog.reason", {
+              hint: (chunks) => <span className="text-muted-foreground font-normal">{chunks}</span>,
+            })}
+          </label>
+          <Input
+            id={reasonId}
+            value={reason}
+            maxLength={500}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder={t("web.admin.downloads.deviceCopies.revokeDialog.reasonPlaceholder")}
+          />
+        </div>
+        <p className="text-muted-foreground text-xs">
+          {t("web.admin.downloads.deviceCopies.revokeDialog.oldApps")}
+        </p>
         <AlertDialogFooter>
           <Button variant="outline" onClick={onClose}>
             {t("common.cancel")}
           </Button>
           <Button
             variant="destructive"
-            disabled={revoke.isPending || (count === 0 && !removing)}
+            disabled={revoke.isPending || count === 0}
             onClick={confirm}
           >
-            {removing
-              ? revoke.isPending
-                ? t("web.admin.downloads.deviceCopies.removeDialog.removing")
-                : t("web.admin.downloads.deviceCopies.removeDialog.confirm")
-              : revoke.isPending
-                ? t("web.admin.downloads.deviceCopies.revokeDialog.revoking")
-                : t("web.admin.downloads.deviceCopies.revokeDialog.confirm", countValues(count))}
+            {revoke.isPending
+              ? t("web.admin.downloads.deviceCopies.revokeDialog.revoking")
+              : t("web.admin.downloads.deviceCopies.revokeDialog.confirm", countValues(count))}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** Drops a signed-out device's downloads from the server without waiting for it. */
+function RemoveDialog({
+  device,
+  onClose,
+}: {
+  device: AdminDownloadDevice | null;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const revoke = useRevokeAdminDownloads();
+  // The last device stays on screen while the dialog animates closed.
+  const [shown, setShown] = useState(device);
+  if (device !== null && device !== shown) setShown(device);
+  const name = shown?.device_name || shown?.device_id;
+
+  function confirm() {
+    if (!shown) return;
+    revoke.mutate(
+      {
+        target: {
+          userId: shown.user_id,
+          profileId: shown.profile_id,
+          deviceId: shown.device_id,
+          pauseMonitors: false,
+          remove: true,
+        },
+        reason: "",
+      },
+      {
+        onSuccess: () => {
+          toast.success(
+            t("web.admin.downloads.deviceCopies.removeDialog.removed", { device: name }),
+          );
+          onClose();
+        },
+        onError: () => toast.error(t("web.admin.downloads.deviceCopies.removeDialog.failed")),
+      },
+    );
+  }
+
+  return (
+    <AlertDialog open={device !== null} onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {t("web.admin.downloads.deviceCopies.removeDialog.title", { device: name })}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("web.admin.downloads.deviceCopies.removeDialog.description")}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="destructive" disabled={revoke.isPending} onClick={confirm}>
+            {revoke.isPending
+              ? t("web.admin.downloads.deviceCopies.removeDialog.removing")
+              : t("web.admin.downloads.deviceCopies.removeDialog.confirm")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

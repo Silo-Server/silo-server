@@ -294,7 +294,6 @@ type AdminDownloadRevokeOutput struct {
 		Revoked        int      `json:"revoked" minimum:"0" doc:"Downloads newly revoked; already revoked ones are not counted"`
 		Bytes          int64    `json:"bytes" minimum:"0" doc:"Size of the revoked copies the device had finished downloading"`
 		PausedMonitors int      `json:"paused_monitors" minimum:"0"`
-		Removed        int      `json:"removed" minimum:"0" doc:"Downloads deleted because of remove, earlier revoked ones included"`
 		DownloadIDs    []string `json:"download_ids" doc:"The revoked downloads"`
 	}
 }
@@ -620,7 +619,7 @@ func registerAdminDownloadStorage(reg *Registry) {
 		return &AdminDownloadEntriesOutput{Body: Paginated(items, next)}, nil
 	})
 
-	revoke := post("/revoke", "revokeAdminDownloads", "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled.", RetrySafetyNaturalIdempotent)
+	revoke := post("/revoke", "revokeAdminDownloads", "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled. With remove, a signed-out device's downloads are deleted from the server instead, and its copies stay on the device.", RetrySafetyNaturalIdempotent)
 	revoke.Errors = []int{http.StatusConflict}
 	Register(reg, revoke, func(ctx context.Context, in *AdminDownloadRevokeInput) (*AdminDownloadRevokeOutput, error) {
 		svc, p := devices()
@@ -638,7 +637,7 @@ func registerAdminDownloadStorage(reg *Registry) {
 		result, err := svc.RevokeDeviceDownloads(ctx, req)
 		if err != nil {
 			if errors.Is(err, downloads.ErrInvalidRevoke) {
-				return nil, NewProblem(TypeValidationFailed, "Send download ids, or user_id, profile_id and device_id.")
+				return nil, NewProblem(TypeValidationFailed, "Send download ids, or user_id, profile_id and device_id. remove needs a device.")
 			}
 			if errors.Is(err, downloads.ErrDeviceSignedIn) {
 				return nil, NewProblem(TypeConflict, "The device is signed in; revoke its downloads instead.")
@@ -646,7 +645,7 @@ func registerAdminDownloadStorage(reg *Registry) {
 			return nil, downloadProblem(err)
 		}
 		out := new(AdminDownloadRevokeOutput)
-		out.Body.Revoked, out.Body.Bytes, out.Body.PausedMonitors, out.Body.Removed = len(result.Revoked), max(result.Bytes, 0), result.PausedMonitors, result.Removed
+		out.Body.Revoked, out.Body.Bytes, out.Body.PausedMonitors = len(result.Revoked), max(result.Bytes, 0), result.PausedMonitors
 		out.Body.DownloadIDs = make([]string, 0, len(result.Revoked))
 		for _, d := range result.Revoked {
 			out.Body.DownloadIDs = append(out.Body.DownloadIDs, d.ID)
