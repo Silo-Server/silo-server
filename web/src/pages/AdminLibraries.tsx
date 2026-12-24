@@ -435,7 +435,7 @@ function LibrariesPage() {
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium tabular-nums",
                   hasRunningWork
-                    ? "bg-success/15 text-success"
+                    ? "bg-success/15 text-success-label"
                     : "bg-secondary text-secondary-foreground",
                 )}
               >
@@ -450,7 +450,7 @@ function LibrariesPage() {
           <TabsTrigger value="health" className="flex-none shrink-0 gap-2 max-lg:h-11">
             {t("web.admin.libraries.tabs.health")}
             {catalogHealthBadgeCount !== undefined && catalogHealthBadgeCount > 0 ? (
-              <span className="bg-warning/15 text-warning rounded-full px-2 py-0.5 text-[0.6875rem] font-medium tabular-nums">
+              <span className="bg-warning/15 text-warning-label rounded-full px-2 py-0.5 text-[0.6875rem] font-medium tabular-nums">
                 {numberText(catalogHealthBadgeCount)}
               </span>
             ) : null}

@@ -442,7 +442,7 @@ export default function ConnectAppsSettings() {
                 "flex items-center justify-center gap-2 rounded-[0.85rem] px-3 py-2.5 text-sm font-medium transition-colors",
                 active
                   ? option.id === "jellyfin"
-                    ? "bg-info/15 text-info ring-info/30 ring-1"
+                    ? "bg-info/15 text-info-label ring-info/30 ring-1"
                     : "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground",
               )}
