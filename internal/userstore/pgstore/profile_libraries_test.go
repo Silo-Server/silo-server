@@ -2,127 +2,80 @@ package pgstore
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"slices"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-func waitForBlockedBackend(t *testing.T, ctx context.Context, pool *pgxpool.Pool, holderPID int32) {
-	t.Helper()
-	deadline := time.After(5 * time.Second)
-	poll := time.NewTicker(10 * time.Millisecond)
-	defer poll.Stop()
-	for {
-		var blocked bool
-		if err := pool.QueryRow(ctx,
-			`SELECT EXISTS(
-				SELECT 1 FROM pg_stat_activity
-				WHERE pid <> $1 AND $1 = ANY(pg_blocking_pids(pid))
-			)`,
-			holderPID,
-		).Scan(&blocked); err != nil {
-			t.Fatalf("checking pg_blocking_pids: %v", err)
-		}
-		if blocked {
-			return
-		}
-		select {
-		case <-deadline:
-			t.Fatalf("timed out waiting for a backend to block on pid %d", holderPID)
-		case <-poll.C:
-		}
-	}
-}
-
-func isPGCode(err error, code string) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == code
-}
-
-// TestReplaceProfileAllowedLibrariesNoDeadlockWithLibraryDelete verifies that
-// replacing a profile's allowed libraries does not deadlock with a concurrent
-// library deletion (issue #5884).
-func TestReplaceProfileAllowedLibrariesNoDeadlockWithLibraryDelete(t *testing.T) {
-	pool, userID := newConstraintTestUser(t)
+// A library delete holds its media_folders row until it commits. Saving a
+// profile that keeps that library must not wait for the row, or the save and
+// the delete's cascade deadlock. The save's lock timeout turns such a wait into
+// an error.
+func TestSaveAllowedLibrariesDuringLibraryDeleteDB(t *testing.T) {
+	pool := testPool(t)
 	ctx := t.Context()
-	store := newStore(pool, userID)
+	userID := seedTestUser(t, pool, "allowed-libraries")
 
-	prefix := fmt.Sprintf("lib-deadlock-%d", time.Now().UnixNano())
-	var libID int
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO media_folders(type, name, enabled) VALUES('movies', $1, true) RETURNING id`,
-		prefix,
-	).Scan(&libID); err != nil {
-		t.Fatalf("insert media_folder: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, libID)
-	})
-
-	if err := store.CreateProfile(ctx, userstore.Profile{
-		ID:                "kid",
-		Name:              "Kid",
-		AllowedLibraryIDs: []int{libID},
-	}); err != nil {
-		t.Fatalf("CreateProfile: %v", err)
-	}
-
-	// Hold FOR UPDATE on the library row, as the start of a library delete does.
-	delTx, err := pool.Begin(ctx)
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "2s"
+	saves, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		t.Fatalf("begin delete tx: %v", err)
+		t.Fatal(err)
 	}
-	defer func() { _ = delTx.Rollback(context.Background()) }()
+	t.Cleanup(saves.Close)
+	store := newStore(saves, userID)
 
-	var holderPID int32
-	if err := delTx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
-		t.Fatalf("pg_backend_pid: %v", err)
+	var libs [3]int
+	for i := range libs {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('movies', 'allowed') RETURNING id`).Scan(&libs[i]); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, libs[i]) })
 	}
-	var lockedID int
-	if err := delTx.QueryRow(ctx, `SELECT id FROM media_folders WHERE id = $1 FOR UPDATE`, libID).Scan(&lockedID); err != nil {
-		t.Fatalf("lock media_folder: %v", err)
+	deleting, removed, added := libs[0], libs[1], libs[2]
+	if err := store.CreateProfile(ctx, userstore.Profile{
+		ID: "kid", Name: "Kid", LibraryRestrictionsEnabled: true, AllowedLibraryIDs: []int{deleting, removed},
+	}); err != nil {
+		t.Fatal(err)
 	}
 
-	// Start the profile allowed-libraries replacement in a second transaction.
-	replaceErrCh := make(chan error, 1)
-	go func() {
-		tx, err := pool.Begin(ctx)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_folders WHERE id = $1 FOR UPDATE`, deleting); err != nil {
+		t.Fatal(err)
+	}
+	save := func(ids []int) {
+		t.Helper()
+		if err := store.UpdateProfile(ctx, "kid", userstore.UpdateProfileInput{AllowedLibraryIDs: &ids}); err != nil {
+			t.Fatalf("save %v: %v", ids, err)
+		}
+	}
+	requireStored := func(want ...int) {
+		t.Helper()
+		p, err := store.GetProfile(ctx, "kid")
 		if err != nil {
-			replaceErrCh <- err
-			return
+			t.Fatal(err)
 		}
-		defer func() { _ = tx.Rollback(context.Background()) }()
-		if err := replaceProfileAllowedLibraries(ctx, tx, userID, "kid", []int{libID}); err != nil {
-			replaceErrCh <- err
-			return
+		if !p.LibraryRestrictionsEnabled || !slices.Equal(p.AllowedLibraryIDs, want) {
+			t.Fatalf("restricted = %t, libraries = %v, want restricted to %v", p.LibraryRestrictionsEnabled, p.AllowedLibraryIDs, want)
 		}
-		replaceErrCh <- tx.Commit(ctx)
-	}()
+	}
+	save([]int{added, deleting})
+	if _, err := tx.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, deleting); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requireStored(added)
 
-	// Wait until the replace transaction blocks on the library lock.
-	waitForBlockedBackend(t, ctx, pool, holderPID)
-
-	// Now delete the library, which cascades to user_profile_allowed_libraries.
-	// Without locking media_folders FOR KEY SHARE before DELETE, this deadlocks (40P01).
-	_, delErr := delTx.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, libID)
-	if delErr == nil {
-		delErr = delTx.Commit(ctx)
-	}
-	replaceErr := <-replaceErrCh
-
-	if isPGCode(delErr, "40P01") || isPGCode(replaceErr, "40P01") {
-		t.Fatalf("deadlock detected (40P01): delete=%v, replace=%v", delErr, replaceErr)
-	}
-	if delErr != nil {
-		t.Fatalf("library delete failed: %v", delErr)
-	}
-	if !isPGCode(replaceErr, "23503") {
-		t.Fatalf("expected foreign_key_violation (23503) after library delete, got: %v", replaceErr)
-	}
+	// A nil list binds as NULL, which must still remove every library.
+	save(nil)
+	requireStored()
 }

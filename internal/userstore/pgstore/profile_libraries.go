@@ -52,50 +52,42 @@ func (s *PostgresUserStore) attachAllowedLibraries(ctx context.Context, profiles
 	return nil
 }
 
+// replaceProfileAllowedLibraries writes only the libraries that change. A
+// library delete locks its media_folders row and then removes the rows here
+// that name it. Rewriting a row the list keeps would hold that row while its
+// foreign key waits for the library, so the two would deadlock. Additions wait
+// for their libraries before any row is removed, for the same reason.
+//
+// Callers hold the account's preference-settings lock or create the profile, so
+// the rows compared here are the ones changed.
 func replaceProfileAllowedLibraries(ctx context.Context, q profileLibraryExecutor, userID int, profileID string, libraryIDs []int) error {
-	// Lock the folders referenced by both the old and new allowlists in id
-	// order before deleting any user_profile_allowed_libraries rows. A
-	// concurrent library delete locks its media_folders row first and then
-	// cascades to user_profile_allowed_libraries; taking FOR KEY SHARE on
-	// media_folders first keeps both transactions in the same lock order and
-	// avoids a 40P01 deadlock.
-	newIDs := libraryIDs
-	if newIDs == nil {
-		newIDs = []int{}
+	if libraryIDs == nil {
+		// pgx binds nil as NULL, and "<> ALL (NULL)" would remove nothing.
+		libraryIDs = []int{}
 	}
-	if _, err := q.Exec(ctx,
-		`SELECT id
-		FROM media_folders
-		WHERE id = ANY($1)
-			OR id IN (
-				SELECT library_id
-				FROM user_profile_allowed_libraries
-				WHERE user_id = $2 AND profile_id = $3
-			)
-		ORDER BY id
-		FOR KEY SHARE`,
-		newIDs,
+	if _, err := q.Exec(ctx, `
+		INSERT INTO user_profile_allowed_libraries (user_id, profile_id, library_id)
+		SELECT $1, $2, wanted.id
+		FROM unnest($3::int[]) AS wanted(id)
+		WHERE NOT EXISTS (
+			SELECT 1 FROM user_profile_allowed_libraries kept
+			WHERE kept.user_id = $1 AND kept.profile_id = $2 AND kept.library_id = wanted.id
+		)
+		ORDER BY wanted.id`,
 		userID,
 		profileID,
+		libraryIDs,
 	); err != nil {
-		return fmt.Errorf("locking allowed libraries for profile %s: %w", profileID, err)
+		return fmt.Errorf("adding allowed libraries for profile %s: %w", profileID, err)
 	}
-	if _, err := q.Exec(ctx,
-		"DELETE FROM user_profile_allowed_libraries WHERE user_id = $1 AND profile_id = $2",
+	if _, err := q.Exec(ctx, `
+		DELETE FROM user_profile_allowed_libraries
+		WHERE user_id = $1 AND profile_id = $2 AND library_id <> ALL ($3::int[])`,
 		userID,
 		profileID,
+		libraryIDs,
 	); err != nil {
-		return fmt.Errorf("clearing allowed libraries for profile %s: %w", profileID, err)
-	}
-	for _, libraryID := range libraryIDs {
-		if _, err := q.Exec(ctx,
-			"INSERT INTO user_profile_allowed_libraries (user_id, profile_id, library_id) VALUES ($1, $2, $3)",
-			userID,
-			profileID,
-			libraryID,
-		); err != nil {
-			return fmt.Errorf("inserting allowed library %d for profile %s: %w", libraryID, profileID, err)
-		}
+		return fmt.Errorf("removing allowed libraries for profile %s: %w", profileID, err)
 	}
 	return nil
 }

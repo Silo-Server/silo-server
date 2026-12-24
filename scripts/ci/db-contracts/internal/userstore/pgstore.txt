@@ -1,0 +1,3 @@
+# Saving a profile's allowed libraries while one of them is being deleted keeps
+# the rest of the change, and an empty list removes every library.
+./internal/userstore/pgstore TestSaveAllowedLibrariesDuringLibraryDeleteDB
