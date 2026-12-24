@@ -9,17 +9,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// titleKey reduces a title or series name to its words, so that punctuation,
-// case and "&" for "and" do not separate two editions. It keeps accents and
-// every number: "Foundation" and "Foundation 2" are different books.
-func titleKey(title string) string {
-	words := strings.FieldsFunc(strings.ToLower(norm.NFC.String(title)), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
-	})
-	words = slices.DeleteFunc(words, func(word string) bool { return word == "and" })
-	return strings.Join(words, " ")
-}
-
 var nameSuffixes = []string{"jr", "sr", "ii", "iii", "iv", "md", "phd"}
 
 // personKey reduces an author's name to its letters, so that "J.R.R.
@@ -40,10 +29,9 @@ func personKey(name string) string {
 	return letters(name)
 }
 
-// differentParts reports whether two titles, normalized by the database
-// (which writes "one" as "1"), differ only in their numbers: "Part 1" and
-// "Part 2" of one recording carry the same series position but are not two
-// editions of the book.
+// differentParts reports whether two normalized titles differ only in their
+// numbers: "Part 1" and "Part 2" of one recording carry the same series
+// position but are not two editions of the book.
 func differentParts(a, b string) bool {
 	aWords, aNumbers := splitNumbers(a)
 	bWords, bNumbers := splitNumbers(b)

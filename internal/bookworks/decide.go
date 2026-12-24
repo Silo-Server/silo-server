@@ -2,19 +2,20 @@ package bookworks
 
 import (
 	"cmp"
+	"maps"
+	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 )
 
-// rule is the reason an edition belongs to a work. Smaller is stronger, and
-// the first that applies wins.
+// rule is the reason two editions are one book. Smaller is stronger, and the
+// first that applies wins.
 type rule int
 
 const (
-	noRule rule = iota
-	ruleManual
+	ruleManual rule = iota + 1
 	ruleWorkID
 	ruleEditionID
 	ruleFolder
@@ -46,10 +47,6 @@ func (r rule) link() (string, float64) {
 	}
 }
 
-// namesTheBook reports whether r rests on an ID or an admin rather than on
-// matching metadata, which conflicting work IDs overrule.
-func (r rule) namesTheBook() bool { return r <= ruleEditionID }
-
 // claim is a work ID an edition's file or metadata provider names. value is
 // what two claims are compared by: the content ID it derives, or the raw
 // value when it derives none.
@@ -61,21 +58,25 @@ type claim struct {
 }
 
 type edition struct {
-	id               string
-	title            string
-	titleNormalized  string
+	id    string
+	kind  string
+	title string // normalized by the database, which writes "one" as "1"
+	// author is the personKey of the first author, series the lower-case name.
 	author           string
-	seriesName       string
+	series           string
 	seriesIndex      *float64
 	createdAt        time.Time
 	identityChosenAt *time.Time
 	claims           []claim
-	providerIDs      map[string]string
-	rootPath         string
-	folder           string
-	inLibrary        bool
-	workID           string
-	linkSource       string
+	// editionIDs holds the IDs that name this edition and no other of its type,
+	// without the ASIN.
+	editionIDs map[string]string
+	asin       string
+	rootPath   string
+	folder     string
+	inLibrary  bool
+	workID     string
+	linkSource string
 }
 
 type work struct {
@@ -85,388 +86,507 @@ type work struct {
 	members    []string
 }
 
-// state is everything the decision about one edition reads: the edition, the
-// ones it may belong with, and their works with every member.
+type pair [2]string
+
+func pairOf(a, b string) pair { return pair{min(a, b), max(a, b)} }
+
+// state is a set of editions with everything that relates them to each other:
+// nothing outside it can be the same book as anything in it.
 type state struct {
-	edition  *edition
 	editions map[string]*edition
 	works    map[string]*work
-	// confirmed holds the editions an admin confirmed as the same book.
-	confirmed map[string]bool
-	// ignored holds the pairs an admin said are different books, both ways.
-	ignored map[[2]string]bool
-	// folderPair is the one edition of the other format in the same title
-	// folder, and folder every edition there.
-	folderPair string
-	folder     map[string]bool
-	// taken holds the local IDs of the edition that another item has.
+	// confirmed and ignored hold what an admin decided about two editions.
+	confirmed, ignored map[pair]bool
+	// folders holds the pairs that are the only books in a folder, with that
+	// folder.
+	folders map[pair]string
+	// taken holds the IDs of other items that a work could want.
 	taken map[string]bool
 }
 
-// plan is what to do with the edition.
-type plan struct {
-	// work is the existing work the edition ends in. When empty, a new one is
-	// created with the first free ID of newIDs, or a generated ID.
-	work   string
+// group is one book as decide sees it: the editions that belong together and
+// what to do with their works.
+type group struct {
+	editions []*edition
+	links    []rule
+	// work holds the editions from now on. When nil, a new one is created with
+	// the first ID of newIDs, or a generated ID.
+	work   *work
 	newIDs []string
-	link   rule
 	// dissolve lists the works merged into work, and rename the ID work takes
 	// afterwards.
-	dissolve []string
+	dissolve []*work
 	rename   string
-	// left is a work the edition leaves behind with other editions.
-	left string
 	// confirmAnchor records that an admin's Identify confirmed work's ID.
 	confirmAnchor bool
 }
 
-type option struct {
-	work *work
-	rule rule
-}
-
-// decide applies the link rules to the edition.
+// decide sorts the editions into books and gives each a work.
 //
-// The result depends only on the current data, so a changed or removed ID, a
-// corrected title or a deleted edition moves an automatic link the next time
-// the edition is processed. A manual link never moves.
-func (st *state) decide() plan {
-	current := st.works[st.edition.workID]
-	if current != nil && st.edition.linkSource == linkManual {
-		return st.settle([]*work{current}, ruleManual)
-	}
-	alone := current != nil && len(current.members) == 1
-	options := st.options(current, alone)
-	if len(options) == 0 {
-		if alone {
-			return st.settle([]*work{current}, ruleSingle)
-		}
-		return st.separate(current)
-	}
-	group := []*work{options[0].work}
-	if alone && current != options[0].work {
-		// The edition leaves its work empty, so the work goes with it.
-		group = append(group, current)
-	}
-	// Other works the edition also belongs with are the same book, so they
-	// join now rather than when their own editions are next processed.
-	for _, o := range options[1:] {
-		if !slices.Contains(group, o.work) && st.mergeable(group, o.work, o.rule) {
-			group = append(group, o.work)
+// The grouping is a function of the editions, the admin's decisions and the
+// works' catalog IDs, never of the edition being processed or of an automatic
+// link. So every edition of the set leads to the same answer, and once it is
+// applied, deciding again changes nothing.
+//
+// Editions in no library wait for their files to return. They stay with their
+// work and take no part.
+func (st *state) decide() []*group {
+	var editions []*edition
+	for _, e := range st.editions {
+		if e.inLibrary {
+			editions = append(editions, e)
 		}
 	}
-	return st.settle(group, options[0].rule)
+	slices.SortFunc(editions, func(a, b *edition) int {
+		return cmp.Or(a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
+	})
+	anchors := st.anchors(editions)
+	groups := st.group(editions, anchors)
+	st.assignWorks(groups, anchors)
+	return groups
 }
 
-// options lists the works the edition may join, the best first.
-func (st *state) options(current *work, alone bool) []option {
-	best := make(map[string]rule)
-	add := func(workID string, r rule) {
-		if held, ok := best[workID]; !ok || r < held {
-			best[workID] = r
-		}
-	}
-	for _, other := range st.editions {
-		if other == st.edition || st.works[other.workID] == nil {
+// anchor is what the editions say about a work's catalog ID.
+type anchor struct {
+	provider string
+	// movesTo is the ID a file or an Identify names instead of the work's,
+	// which no edition names any more.
+	movesTo string
+	// claims are the editions that name the work's ID.
+	claims map[*edition]bool
+}
+
+// anchors reads the catalog ID of each work that has one against what the
+// editions claim.
+//
+// A refresh may answer with another ID, but it never moves a work. So when no
+// edition names a work's ID any more, its editions count as naming it still.
+// Only a file, or an Identify made since the work took its ID, moves it. An
+// edition linked by hand always counts as naming its work.
+func (st *state) anchors(editions []*edition) map[*work]*anchor {
+	anchors := make(map[*work]*anchor)
+	for id, w := range st.works {
+		provider, _, ok := contentid.ProviderAnchor(id)
+		if !ok {
 			continue
 		}
-		// An edition in no library waits for its file to return. It keeps the
-		// editions it is grouped with and offers itself to no other.
-		if !other.inLibrary && other.workID != st.edition.workID {
-			continue
+		a := &anchor{provider: provider, claims: make(map[*edition]bool)}
+		anchors[w] = a
+		var members []*edition
+		var file, identified string
+		named := false
+		for _, e := range editions {
+			c := e.claimIn(provider)
+			mine := e.workID == id
+			if mine {
+				members = append(members, e)
+			}
+			switch {
+			case c != nil && c.contentID == id:
+				named = true
+				a.claims[e] = true
+			case mine && c != nil && c.file:
+				file = cmp.Or(file, c.contentID)
+			case mine && c != nil && e.identityChosenAt != nil && e.identityChosenAt.After(w.anchoredAt):
+				identified = cmp.Or(identified, c.contentID)
+			}
 		}
-		if r := st.match(other); r != noRule {
-			add(other.workID, r)
+		if !named {
+			a.movesTo = cmp.Or(file, identified)
 		}
-	}
-	for _, c := range st.edition.claims {
-		if w := st.works[c.contentID]; w != nil && (w != current || !alone) {
-			add(w.id, ruleWorkID)
-		}
-	}
-	var options []option
-	for id, r := range best {
-		if w := st.works[id]; !st.blocked(w, r) {
-			options = append(options, option{w, r})
-		}
-	}
-	slices.SortFunc(options, func(a, b option) int {
-		return cmp.Or(
-			cmp.Compare(a.rule, b.rule),
-			-compareBool(a.work == current, b.work == current),
-			cmp.Compare(anchorRank(a.work.id), anchorRank(b.work.id)),
-			a.work.createdAt.Compare(b.work.createdAt),
-			cmp.Compare(a.work.id, b.work.id),
-		)
-	})
-	return options
-}
-
-// match returns the first link rule that holds between the edition and other.
-func (st *state) match(other *edition) rule {
-	e := st.edition
-	switch {
-	case st.confirmed[other.id]:
-		return ruleManual
-	case sharesWorkID(e, other):
-		return ruleWorkID
-	case sharesEditionID(e, other):
-		return ruleEditionID
-	case st.sharesTitleFolder(other):
-		return ruleFolder
-	case sameSeriesPosition(e, other):
-		return ruleSeries
-	case sameTitleAndAuthor(e, other):
-		return ruleTitleAuthor
-	}
-	return noRule
-}
-
-func sharesWorkID(a, b *edition) bool {
-	return slices.ContainsFunc(a.claims, func(c claim) bool {
-		return slices.ContainsFunc(b.claims, func(o claim) bool { return c.provider == o.provider && c.value == o.value })
-	})
-}
-
-func sharesEditionID(a, b *edition) bool {
-	for provider, value := range editionIDs(a) {
-		if b.providerIDs[provider] == value {
-			return true
-		}
-	}
-	return false
-}
-
-// sharesTitleFolder holds for the one audiobook and one ebook of a folder. A
-// pair linked that way stays while both are there, though a third edition
-// arrived.
-func (st *state) sharesTitleFolder(other *edition) bool {
-	if st.folderPair != "" {
-		return other.id == st.folderPair
-	}
-	source, _ := ruleFolder.link()
-	return st.folder[other.id] && other.workID == st.edition.workID &&
-		(other.linkSource == source || st.edition.linkSource == source)
-}
-
-func sameAuthor(a, b *edition) bool {
-	key := personKey(a.author)
-	return key != "" && key == personKey(b.author)
-}
-
-func sameSeriesPosition(a, b *edition) bool {
-	key := titleKey(a.seriesName)
-	return key != "" && key == titleKey(b.seriesName) &&
-		a.seriesIndex != nil && b.seriesIndex != nil && *a.seriesIndex == *b.seriesIndex &&
-		sameAuthor(a, b) &&
-		isBoxSet(a.titleNormalized) == isBoxSet(b.titleNormalized) &&
-		!differentParts(a.titleNormalized, b.titleNormalized)
-}
-
-func sameTitleAndAuthor(a, b *edition) bool {
-	key := titleKey(a.title)
-	return key != "" && key == titleKey(b.title) && sameAuthor(a, b)
-}
-
-// blocked reports whether something in w keeps the edition out of it although
-// r holds with one of its editions.
-func (st *state) blocked(w *work, r rule) bool {
-	others := st.membersOf(w)
-	others = slices.DeleteFunc(others, func(m *edition) bool { return m == st.edition })
-	for _, m := range others {
-		if st.ignored[[2]string{st.edition.id, m.id}] {
-			return true
-		}
-	}
-	if r.namesTheBook() {
-		return false
-	}
-	var anchors []*work
-	if w.id != st.edition.workID {
-		// The edition may have named another work since w took its ID from it,
-		// so w's own ID speaks only against an edition outside it.
-		anchors = []*work{w}
-	}
-	if conflictingIDs(workIDs([]*edition{st.edition}, nil), workIDs(others, anchors)) {
-		return true
-	}
-	if r == ruleFolder {
-		return false
-	}
-	return slices.ContainsFunc(others, func(m *edition) bool {
-		return conflictingPositions(st.edition, m) ||
-			r == ruleSeries && differentParts(st.edition.titleNormalized, m.titleNormalized)
-	})
-}
-
-// mergeable reports whether w is the same book as the works in group, given
-// that r links the edition to w.
-func (st *state) mergeable(group []*work, w *work, r rule) bool {
-	ours, theirs := st.membersOf(group...), st.membersOf(w)
-	// A manual link holds its edition to its work, so at most one work of a
-	// merge can have one: the work that stays.
-	if slices.ContainsFunc(ours, linkedManually) && slices.ContainsFunc(theirs, linkedManually) {
-		return false
-	}
-	ours = append(ours, st.edition)
-	if conflictingIDs(workIDs(ours, group), workIDs(theirs, []*work{w})) {
-		return false
-	}
-	for _, a := range ours {
-		for _, b := range theirs {
-			if st.ignored[[2]string{a.id, b.id}] || !r.namesTheBook() && conflictingPositions(a, b) {
-				return false
+		for _, e := range members {
+			if e.linkSource == linkManual || !named && a.movesTo == "" {
+				a.claims[e] = true
 			}
 		}
 	}
-	return true
+	return anchors
 }
 
-func linkedManually(e *edition) bool { return e.linkSource == linkManual }
-
-func conflictingPositions(a, b *edition) bool {
-	return a.seriesIndex != nil && b.seriesIndex != nil && *a.seriesIndex != *b.seriesIndex
-}
-
-// workIDs collects the work IDs the editions claim and the works are anchored
-// on, by provider.
-func workIDs(editions []*edition, works []*work) map[string][]string {
-	ids := make(map[string][]string)
-	for _, e := range editions {
-		for _, c := range e.claims {
-			ids[c.provider] = append(ids[c.provider], c.value)
+func (e *edition) claimIn(provider string) *claim {
+	for i := range e.claims {
+		if e.claims[i].provider == provider {
+			return &e.claims[i]
 		}
 	}
-	for _, w := range works {
-		if provider, _, ok := contentid.ProviderAnchor(w.id); ok {
-			ids[provider] = append(ids[provider], w.id)
+	return nil
+}
+
+// workIDs returns the work ID the edition counts as naming in each catalog.
+func workIDs(e *edition, anchors map[*work]*anchor) map[string]string {
+	ids := make(map[string]string)
+	for _, c := range e.claims {
+		ids[c.provider] = c.value
+	}
+	for w, a := range anchors {
+		if e.workID == w.id && a.claims[e] {
+			ids[a.provider] = w.id
 		}
 	}
 	return ids
 }
 
-// conflictingIDs reports whether a and b name different works in the same
-// catalog.
-func conflictingIDs(a, b map[string][]string) bool {
-	for provider, ours := range a {
-		theirs := b[provider]
-		if len(theirs) > 0 && !slices.ContainsFunc(ours, func(id string) bool { return slices.Contains(theirs, id) }) {
+type edge struct {
+	rule rule
+	a, b int
+}
+
+// group sorts the editions, oldest first, into books. It takes the pairs that
+// a rule holds for, the strongest rule first and then the oldest editions, and
+// joins their books unless something keeps those apart.
+func (st *state) group(editions []*edition, anchors map[*work]*anchor) []*group {
+	ids := make([]map[string]string, len(editions))
+	works := make([]map[string]string, len(editions))
+	bookOf := make([]int, len(editions))
+	members := make([][]int, len(editions))
+	for i, e := range editions {
+		ids[i] = workIDs(e, anchors)
+		works[i] = make(map[string]string)
+		for w, a := range anchors {
+			if ids[i][a.provider] == w.id && a.movesTo == "" {
+				works[i][a.provider] = w.id
+			}
+		}
+		bookOf[i], members[i] = i, []int{i}
+	}
+	join := func(a, b int) {
+		a, b = min(bookOf[a], bookOf[b]), max(bookOf[a], bookOf[b])
+		if a == b {
+			return
+		}
+		for _, i := range members[b] {
+			bookOf[i] = a
+		}
+		members[a], members[b] = append(members[a], members[b]...), nil
+	}
+	pinned := func(book int) string {
+		for _, i := range members[book] {
+			if editions[i].linkSource == linkManual {
+				return editions[i].workID
+			}
+		}
+		return ""
+	}
+	var edges []edge
+	for b, eb := range editions {
+		for a, ea := range editions[:b] {
+			if ea.linkSource == linkManual && eb.linkSource == linkManual && ea.workID == eb.workID {
+				join(a, b)
+			}
+			if r := st.match(ea, eb, ids[a], ids[b]); r != 0 {
+				edges = append(edges, edge{r, a, b})
+			}
+		}
+	}
+	slices.SortFunc(edges, func(x, y edge) int {
+		return cmp.Or(cmp.Compare(x.rule, y.rule), cmp.Compare(x.a, y.a), cmp.Compare(x.b, y.b))
+	})
+	for _, e := range edges {
+		a, b := bookOf[e.a], bookOf[e.b]
+		if a == b {
+			continue
+		}
+		// An edition linked by hand is never moved, so two works that hold one
+		// each stay apart.
+		if pa, pb := pinned(a), pinned(b); pa != "" && pb != "" {
+			continue
+		}
+		if !slices.ContainsFunc(members[a], func(i int) bool {
+			return slices.ContainsFunc(members[b], func(j int) bool {
+				return st.apart(editions[i], editions[j], e.rule) ||
+					// No refresh merges two works of one catalog.
+					e.rule != ruleManual && conflicting(works[i], works[j])
+			})
+		}) && (e.rule < ruleFolder || !conflictingBooks(members[a], members[b], ids)) {
+			join(a, b)
+		}
+	}
+
+	links := make([]rule, len(editions))
+	for i, e := range editions {
+		links[i] = ruleSingle
+		if e.linkSource == linkManual {
+			links[i] = ruleManual
+		}
+	}
+	for _, e := range edges {
+		if bookOf[e.a] == bookOf[e.b] {
+			links[e.a], links[e.b] = min(links[e.a], e.rule), min(links[e.b], e.rule)
+		}
+	}
+	var groups []*group
+	for book := range members {
+		if len(members[book]) == 0 {
+			continue
+		}
+		slices.Sort(members[book])
+		g := &group{}
+		for _, i := range members[book] {
+			g.editions, g.links = append(g.editions, editions[i]), append(g.links, links[i])
+		}
+		groups = append(groups, g)
+	}
+	return groups
+}
+
+// match returns the first link rule that holds between two editions, or 0. It
+// gives the same answer for (b, a).
+func (st *state) match(a, b *edition, aIDs, bIDs map[string]string) rule {
+	shares := func(a, b map[string]string) bool {
+		for provider, id := range a {
+			if b[provider] == id {
+				return true
+			}
+		}
+		return false
+	}
+	sameAuthor := a.author != "" && a.author == b.author
+	switch {
+	case st.confirmed[pairOf(a.id, b.id)]:
+		return ruleManual
+	case shares(aIDs, bIDs):
+		return ruleWorkID
+	case shares(a.editionIDs, b.editionIDs):
+		return ruleEditionID
+	case st.sharesTitleFolder(a, b):
+		return ruleFolder
+	case sameAuthor && a.series != "" && a.series == b.series &&
+		a.seriesIndex != nil && b.seriesIndex != nil && *a.seriesIndex == *b.seriesIndex &&
+		!differentBooks(a, b):
+		return ruleSeries
+	case sameAuthor && a.title != "" && a.title == b.title && !differentBooks(a, b):
+		return ruleTitleAuthor
+	}
+	return 0
+}
+
+// sharesTitleFolder holds for an audiobook and an ebook that are the only
+// books in a folder, one directly in it and the other there too or one folder
+// down. A folder named after the author says nothing about a title.
+func (st *state) sharesTitleFolder(a, b *edition) bool {
+	folder := st.folders[pairOf(a.id, b.id)]
+	if folder == "" || a.kind == b.kind || a.folder != folder && b.folder != folder {
+		return false
+	}
+	for _, e := range []*edition{a, b} {
+		if e.folder != folder && filepath.Dir(e.folder) != folder || personKey(filepath.Base(folder)) == e.author {
+			return false
+		}
+	}
+	return true
+}
+
+// apart reports whether two editions may not share a book that r would make.
+func (st *state) apart(a, b *edition, r rule) bool {
+	return st.ignored[pairOf(a.id, b.id)] || (r == ruleSeries || r == ruleTitleAuthor) && differentBooks(a, b)
+}
+
+// differentBooks reports whether the metadata of two editions says that they
+// are not the same book: another position, a box set and one of its books, or
+// two parts of one recording.
+func differentBooks(a, b *edition) bool {
+	return a.seriesIndex != nil && b.seriesIndex != nil && *a.seriesIndex != *b.seriesIndex ||
+		isBoxSet(a.title) != isBoxSet(b.title) || differentParts(a.title, b.title)
+}
+
+// conflicting reports whether a and b name different works in one catalog.
+func conflicting(a, b map[string]string) bool {
+	for provider, id := range a {
+		if other := b[provider]; other != "" && other != id {
 			return true
 		}
 	}
 	return false
 }
 
-// settle keeps one work of group, which holds the edition from now on, and
-// gives it the ID its editions derive.
-func (st *state) settle(group []*work, link rule) plan {
-	keep := slices.MinFunc(group, func(a, b *work) int {
-		return cmp.Or(
-			-compareBool(slices.ContainsFunc(st.membersOf(a), linkedManually), slices.ContainsFunc(st.membersOf(b), linkedManually)),
-			cmp.Compare(anchorRank(a.id), anchorRank(b.id)),
-			cmp.Compare(slices.Index(group, a), slices.Index(group, b)),
-		)
-	})
-	members := st.membersOf(group...)
-	if !slices.Contains(members, st.edition) {
-		members = append(members, st.edition)
-	}
-	id, confirmed := anchorFor(keep, members)
-	if other := st.works[id]; other != nil && !slices.Contains(group, other) {
-		if st.mergeable(group, other, ruleWorkID) {
-			return st.settle(append(group, other), link)
+// conflictingBooks reports whether two books name different works in one
+// catalog and have none there in common.
+func conflictingBooks(a, b []int, ids []map[string]string) bool {
+	for _, provider := range []string{contentid.ProviderOpenLibrary, contentid.ProviderHardcover} {
+		var ours, theirs []string
+		for _, i := range a {
+			ours = append(ours, ids[i][provider])
 		}
-		id = keep.id
-	}
-	p := plan{work: keep.id, link: link, confirmAnchor: confirmed}
-	if id != keep.id {
-		p.rename = id
-	}
-	for _, w := range group {
-		if w != keep {
-			p.dissolve = append(p.dissolve, w.id)
+		for _, j := range b {
+			theirs = append(theirs, ids[j][provider])
+		}
+		isEmpty := func(id string) bool { return id == "" }
+		ours, theirs = slices.DeleteFunc(ours, isEmpty), slices.DeleteFunc(theirs, isEmpty)
+		if len(ours) > 0 && len(theirs) > 0 &&
+			!slices.ContainsFunc(ours, func(id string) bool { return slices.Contains(theirs, id) }) {
+			return true
 		}
 	}
-	if current := st.works[st.edition.workID]; current != nil && !slices.Contains(group, current) {
-		p.left = current.id
-	}
-	return p
+	return false
 }
 
-// separate gives the edition a work of its own.
-func (st *state) separate(current *work) plan {
-	p := plan{link: ruleSingle}
-	if current != nil {
-		p.left = current.id
-	}
-	if id := bestClaim([]*edition{st.edition}, ""); id != "" && st.works[id] == nil {
-		p.newIDs = append(p.newIDs, id)
-	}
-	for _, id := range localIDs(st.edition) {
-		if !st.taken[id] {
-			p.newIDs = append(p.newIDs, id)
+// assignWorks gives each group the best work it may keep, merges the works
+// nobody keeps, and settles the IDs.
+func (st *state) assignWorks(groups []*group, anchors map[*work]*anchor) {
+	kept := make(map[*work]*group)
+	for _, g := range groups {
+		var options []*work
+		for _, w := range st.works {
+			if st.mayKeep(g, w, anchors[w]) {
+				options = append(options, w)
+			}
+		}
+		rank := func(w *work) int {
+			switch {
+			case g.pinnedTo(w):
+				return 0
+			case anchors[w] != nil && anchors[w].movesTo == "":
+				return 1 + anchorRank(w.id)
+			case st.holdsAll(g, w):
+				return 3
+			}
+			return 4
+		}
+		slices.SortFunc(options, func(a, b *work) int {
+			return cmp.Or(cmp.Compare(rank(a), rank(b)), a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
+		})
+		for _, w := range options {
+			if kept[w] == nil {
+				g.work, kept[w] = w, g
+				break
+			}
 		}
 	}
-	return p
+	for _, w := range st.sortedWorks() {
+		if kept[w] != nil {
+			continue
+		}
+		for _, g := range groups {
+			if g.work != nil && st.mayKeep(g, w, anchors[w]) {
+				g.dissolve = append(g.dissolve, w)
+				break
+			}
+		}
+	}
+	// The works that stay choose first, so that a new one can have an ID they
+	// give up.
+	for _, g := range groups {
+		if g.work != nil {
+			st.settleID(g, anchors[g.work])
+		}
+	}
+	for _, g := range groups {
+		if g.work != nil {
+			continue
+		}
+		for _, id := range append([]string{bestClaim(g.editions)}, localIDs(g.editions[0])...) {
+			if id != "" && !st.taken[id] {
+				g.newIDs = append(g.newIDs, id)
+			}
+		}
+		if len(g.newIDs) > 0 {
+			st.taken[g.newIDs[0]] = true
+		}
+	}
 }
 
-// anchorFor returns the content ID w should have, given its editions.
-//
-// A local work takes the catalog ID its editions name. An anchored work keeps
-// its ID, whatever a refresh now answers, unless a file names another work of
-// that catalog or an admin's Identify chose one since w took its ID.
-// confirmed reports that such an Identify named w's own ID.
-func anchorFor(w *work, members []*edition) (id string, confirmed bool) {
-	provider, _, anchored := contentid.ProviderAnchor(w.id)
-	if !anchored {
-		return cmp.Or(bestClaim(members, ""), w.id), false
-	}
-	var named, fileNamesOther, fileNamesIt bool
-	var identified *edition
-	for _, m := range members {
-		chosen := m.identityChosenAt != nil && m.identityChosenAt.After(w.anchoredAt)
-		for _, c := range m.claims {
-			if c.provider != provider || c.contentID == "" {
-				continue
-			}
-			if c.contentID == w.id {
-				named = true
-				fileNamesIt = fileNamesIt || c.file
-				confirmed = confirmed || chosen
-				continue
-			}
-			fileNamesOther = fileNamesOther || c.file
-			if chosen {
-				identified = m
-			}
+// mayKeep reports whether g has a claim to w. A work goes with an edition
+// linked to it by hand, else with the editions that name its catalog ID, or
+// the ID that takes its place, else with any of its editions.
+func (st *state) mayKeep(g *group, w *work, a *anchor) bool {
+	var manual, naming, moving, member bool
+	for _, e := range st.editions {
+		if !e.inLibrary {
+			continue
 		}
+		mine := slices.Contains(g.editions, e)
+		if e.workID == w.id && e.linkSource == linkManual {
+			if mine {
+				return true
+			}
+			manual = true
+		}
+		if a != nil && a.claims[e] {
+			naming = true
+		}
+		if a != nil && a.movesTo != "" && e.workID == w.id && e.names(a.movesTo) {
+			moving = true
+		}
+		member = member || mine && e.workID == w.id
 	}
 	switch {
-	case fileNamesOther && !fileNamesIt:
-		return bestClaim(members, provider), false
-	case !named && identified != nil:
-		return bestClaim([]*edition{identified}, provider), false
+	case manual:
+		return false
+	case naming:
+		return slices.ContainsFunc(g.editions, func(e *edition) bool { return a.claims[e] })
+	case moving:
+		return slices.ContainsFunc(g.editions, func(e *edition) bool { return e.workID == w.id && e.names(a.movesTo) })
 	}
-	return w.id, confirmed
+	return member
+}
+
+func (e *edition) names(workID string) bool {
+	return slices.ContainsFunc(e.claims, func(c claim) bool { return c.contentID == workID })
+}
+
+func (g *group) pinnedTo(w *work) bool {
+	return slices.ContainsFunc(g.editions, func(e *edition) bool { return e.linkSource == linkManual && e.workID == w.id })
+}
+
+func (st *state) holdsAll(g *group, w *work) bool {
+	return !slices.ContainsFunc(w.members, func(id string) bool {
+		e := st.editions[id]
+		return e != nil && e.inLibrary && !slices.Contains(g.editions, e)
+	})
+}
+
+// settleID decides the content ID of the group's work. A local work takes the
+// catalog ID its editions name; one with a catalog ID keeps it unless a file
+// or an Identify moved it. An ID that another item has is left to it, except a
+// work merged into this one.
+func (st *state) settleID(g *group, a *anchor) {
+	id := bestClaim(g.editions)
+	if a != nil {
+		id = st.movedAnchor(g, a)
+		g.confirmAnchor = slices.ContainsFunc(g.editions, func(e *edition) bool {
+			return e.identityChosenAt != nil && e.identityChosenAt.After(g.work.anchoredAt) && e.names(g.work.id)
+		})
+	}
+	if id == "" || st.taken[id] && !slices.ContainsFunc(g.dissolve, func(w *work) bool { return w.id == id }) {
+		return
+	}
+	g.rename = id
+	st.taken[id], st.taken[g.work.id] = true, false
+}
+
+// movedAnchor returns the ID that takes the place of the one g's work is
+// anchored on, or "".
+func (st *state) movedAnchor(g *group, a *anchor) string {
+	if a.movesTo != "" {
+		if slices.ContainsFunc(g.editions, func(e *edition) bool { return e.names(a.movesTo) }) {
+			return a.movesTo
+		}
+		return ""
+	}
+	// A provider still names the ID, but a file of the same book names another.
+	other := ""
+	for _, e := range g.editions {
+		c := e.claimIn(a.provider)
+		if c == nil || !c.file {
+			continue
+		}
+		if c.contentID == g.work.id {
+			return ""
+		}
+		other = cmp.Or(other, c.contentID)
+	}
+	return other
 }
 
 // bestClaim returns the content ID the editions' claims derive: a file's claim
 // before a provider's, then OpenLibrary before Hardcover, then the oldest
-// edition's. provider limits it to one catalog.
-func bestClaim(editions []*edition, provider string) string {
-	editions = slices.SortedFunc(slices.Values(editions), func(a, b *edition) int {
-		return cmp.Or(a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
-	})
+// edition's.
+func bestClaim(editions []*edition) string {
 	for _, file := range []bool{true, false} {
-		for _, catalog := range []string{contentid.ProviderOpenLibrary, contentid.ProviderHardcover} {
-			if provider != "" && provider != catalog {
-				continue
-			}
+		for _, provider := range []string{contentid.ProviderOpenLibrary, contentid.ProviderHardcover} {
 			for _, e := range editions {
-				for _, c := range e.claims {
-					if c.file == file && c.provider == catalog && c.contentID != "" {
-						return c.contentID
-					}
+				if c := e.claimIn(provider); c != nil && c.file == file && c.contentID != "" {
+					return c.contentID
 				}
 			}
 		}
@@ -474,35 +594,16 @@ func bestClaim(editions []*edition, provider string) string {
 	return ""
 }
 
-// anchorRank orders works by how firmly they are identified.
+// anchorRank orders works by the catalog that identifies them.
 func anchorRank(workID string) int {
-	switch provider, _, _ := contentid.ProviderAnchor(workID); provider {
-	case contentid.ProviderOpenLibrary:
+	if provider, _, _ := contentid.ProviderAnchor(workID); provider == contentid.ProviderOpenLibrary {
 		return 0
-	case contentid.ProviderHardcover:
-		return 1
 	}
-	return 2
+	return 1
 }
 
-func (st *state) membersOf(works ...*work) []*edition {
-	var members []*edition
-	for _, w := range works {
-		for _, id := range w.members {
-			if m := st.editions[id]; m != nil {
-				members = append(members, m)
-			}
-		}
-	}
-	return members
-}
-
-func compareBool(a, b bool) int {
-	switch {
-	case a == b:
-		return 0
-	case a:
-		return 1
-	}
-	return -1
+func (st *state) sortedWorks() []*work {
+	return slices.SortedFunc(maps.Values(st.works), func(a, b *work) int {
+		return cmp.Or(a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
+	})
 }

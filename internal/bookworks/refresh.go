@@ -65,8 +65,8 @@ var workColumns = []struct {
 	{"default_metadata_language", nil, ""},
 }
 
-// refreshWorkSQL copies workColumns from edition $2 to work $1, and writes
-// nothing when they already match.
+// refreshWorkSQL copies workColumns from edition $2 to work $1, dates the work
+// by its oldest edition, and writes nothing when all of it already matches.
 var refreshWorkSQL = func() string {
 	names := make([]string, len(workColumns))
 	values := make([]string, len(workColumns))
@@ -85,19 +85,21 @@ var refreshWorkSQL = func() string {
 	list := func(alias string) string { return alias + strings.Join(names, ", "+alias) }
 	return `
 	UPDATE media_items w
-	SET (` + list("") + `, updated_at) = ROW(` + list("n.") + `, now())
+	SET (` + list("") + `, created_at, updated_at) = ROW(` + list("n.") + `, n.created_at, now())
 	FROM (
-		SELECT w.content_id, ` + strings.Join(values, ", ") + `
+		SELECT w.content_id, ` + strings.Join(values, ", ") + `,
+		       (SELECT MIN(any_e.created_at) FROM book_editions be
+		        JOIN media_items any_e ON any_e.content_id = be.edition_content_id
+		        WHERE be.work_content_id = $1) AS created_at
 		FROM media_items w, media_items e
 		WHERE w.content_id = $1 AND e.content_id = $2
 	) n
 	WHERE w.content_id = n.content_id
-	  AND (` + list("w.") + `) IS DISTINCT FROM (` + list("n.") + `)`
+	  AND (` + list("w.") + `, w.created_at) IS DISTINCT FROM (` + list("n.") + `, n.created_at)`
 }()
 
 // refreshWork sets a work's own fields from its editions: text, cover, authors
-// and series from the source edition, narrators from all of them, and the
-// earliest date any of them was added.
+// and series from the source edition, and narrators from all of them.
 //
 // The source is the edition an admin chose, else a matched one before an
 // unmatched one, else the oldest. An edition in no library is used only when
@@ -134,22 +136,6 @@ func (s *Service) refreshWork(ctx context.Context, tx pgx.Tx, workID string) err
 		if err := catalog.EnqueueSearchIndexUpsert(ctx, tx, workID); err != nil {
 			return fmt.Errorf("queueing the search update of work %s: %w", workID, err)
 		}
-	}
-	if _, err := tx.Exec(ctx, `
-		UPDATE media_items w SET created_at = first.created_at
-		FROM (SELECT MIN(e.created_at) AS created_at FROM book_editions be
-		      JOIN media_items e ON e.content_id = be.edition_content_id WHERE be.work_content_id = $1) first
-		WHERE w.content_id = $1 AND w.created_at > first.created_at`, workID); err != nil {
-		return fmt.Errorf("dating work %s: %w", workID, err)
-	}
-	if _, err := tx.Exec(ctx, `
-		UPDATE media_item_libraries mine SET first_seen_at = first.seen
-		FROM (SELECT el.media_folder_id, MIN(el.first_seen_at) AS seen FROM book_editions be
-		      JOIN media_item_libraries el ON el.content_id = be.edition_content_id
-		      WHERE be.work_content_id = $1 GROUP BY el.media_folder_id) first
-		WHERE mine.content_id = $1 AND mine.media_folder_id = first.media_folder_id
-		  AND mine.first_seen_at > first.seen`, workID); err != nil {
-		return fmt.Errorf("dating work %s in its libraries: %w", workID, err)
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)

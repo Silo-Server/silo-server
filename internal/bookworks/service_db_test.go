@@ -2,7 +2,6 @@ package bookworks
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -33,14 +32,23 @@ type shelf struct {
 	added   int
 }
 
-func newShelf(t *testing.T) *shelf {
+func skipWithoutDatabase(t *testing.T) {
 	t.Helper()
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
+	if os.Getenv("SILO_TEST_DATABASE_URL") == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
+}
+
+func newShelf(t *testing.T) *shelf {
+	t.Helper()
+	skipWithoutDatabase(t)
 	t.Parallel()
-	pool, err := pgxpool.New(t.Context(), dsn)
+	return openShelf(t)
+}
+
+func openShelf(t *testing.T) *shelf {
+	t.Helper()
+	pool, err := pgxpool.New(t.Context(), os.Getenv("SILO_TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,9 +108,9 @@ type book struct {
 	index                         float64
 	path                          string
 	ids                           map[string]string
-	// openLibrary is a work number, and source who named it.
-	openLibrary int
-	source      string
+	// openLibrary and hardcover are book numbers, and source who named them.
+	openLibrary, hardcover int
+	source                 string
 }
 
 // add stores an edition as a scan leaves it, with its file, and returns its ID.
@@ -131,7 +139,7 @@ func (s *shelf) add(b book) string {
 		s.exec(`INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $1, $3)`, person, id, kind)
 	}
 	if b.series != "" {
-		s.exec(`INSERT INTO `+b.kind+`_series (content_id, series_name, series_index) VALUES ($1, $2, $3)`, id, b.series+" "+s.tag, b.index)
+		s.exec(`INSERT INTO `+b.kind+`_series (content_id, series_name, series_index) VALUES ($1, $2, NULLIF($3::numeric, 0))`, id, b.series+" "+s.tag, b.index)
 	}
 	for provider, value := range b.ids {
 		// One item of a type holds an ID, so a second recording that carries the
@@ -139,9 +147,7 @@ func (s *shelf) add(b book) string {
 		s.exec(`INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type) VALUES ($1, $2, $3, $4)
 			ON CONFLICT DO NOTHING`, id, provider, value, b.kind)
 	}
-	if b.openLibrary != 0 {
-		s.claim(id, b.openLibrary, b.source)
-	}
+	s.claims(id, b)
 	if b.path == "" {
 		b.path = fmt.Sprintf("%02d/book", s.added)
 	}
@@ -156,6 +162,36 @@ func (s *shelf) add(b book) string {
 	return id
 }
 
+func (s *shelf) claims(id string, b book) {
+	s.t.Helper()
+	if b.openLibrary != 0 {
+		s.claim(id, b.openLibrary, b.source)
+	}
+	if b.hardcover != 0 {
+		s.exec(`INSERT INTO media_item_work_ids (content_id, provider, provider_id, source) VALUES ($1, 'hardcover', $2, $3)`, id, fmt.Sprint(s.workNo+b.hardcover), b.source)
+	}
+}
+
+// worldBook gives a book of a random world this shelf's own names and IDs.
+func (s *shelf) worldBook(i int, b worldBook) book {
+	out := book{kind: b.kind, title: b.title, author: b.author, series: b.series, index: float64(b.index), openLibrary: b.openLibrary, hardcover: b.hardcover, source: "7"}
+	if b.fromFile {
+		out.source = claimSourceFile
+	}
+	if b.isbn != 0 {
+		out.ids = map[string]string{"isbn": s.isbn(b.isbn)}
+	}
+	if b.author == "" {
+		// Without an author nothing ties the title to this shelf.
+		out.title += " " + s.tag
+	}
+	out.path = fmt.Sprintf("%s/%d.epub", b.dir, i)
+	if b.kind == kindAudiobook {
+		out.path = fmt.Sprintf("%s/%d.m4b", b.dir, i)
+	}
+	return out
+}
+
 // claim stores the OpenLibrary work an edition's source names, replacing the
 // last one.
 func (s *shelf) claim(id string, openLibrary int, source string) {
@@ -165,9 +201,9 @@ func (s *shelf) claim(id string, openLibrary int, source string) {
 		id, fmt.Sprintf("OL%dW", s.workNo+openLibrary), source)
 }
 
-// isbn returns a valid ISBN-13 of this test's own.
-func (s *shelf) isbn() string {
-	digits := fmt.Sprintf("978%09d", s.workNo/1000%1_000_000_000)
+// isbn returns the nth valid ISBN-13 of this test's own.
+func (s *shelf) isbn(n int) string {
+	digits := fmt.Sprintf("978%09d", (s.workNo/1000+n)%1_000_000_000)
 	sum := 0
 	for i, digit := range digits {
 		sum += int(digit-'0') * (1 + i%2*2)
@@ -227,7 +263,7 @@ func TestEnsureWorkJoinsEditionsOfOneBookDB(t *testing.T) {
 	s := newShelf(t)
 	// Audio files often carry the ISBN of the print edition, so both recordings
 	// and the ebook have one ISBN. Only that ties the ebook to the others.
-	isbn := s.isbn()
+	isbn := s.isbn(1)
 	ids := map[string]string{"isbn": isbn}
 	first := s.add(book{title: "The Long Road", author: "Ada Marsh", narrator: "Nell Reed", ids: ids})
 	second := s.add(book{title: "The long road", author: "Marsh, Ada", narrator: "Tom Hale", ids: ids})
@@ -451,21 +487,16 @@ func TestEnsureWorkReevaluatesLinksDB(t *testing.T) {
 	s.wantGroups([]string{first, second, held})
 }
 
-// A merge would move a manually linked edition, so its book stays apart.
+// A shared ID would merge two books, but an admin put an edition in each.
 func TestEnsureWorkNeverMovesManualLinksDB(t *testing.T) {
 	s := newShelf(t)
-	first := s.add(book{title: "The Long Road", author: "Ada Marsh", openLibrary: 1})
-	unlinked := s.add(book{title: "The Long Road", author: "Ada Marsh"})
-	s.ensure(unlinked)
-	s.exec(`UPDATE book_editions SET link_source = 'manual' WHERE edition_content_id = $1`, unlinked)
-	own := s.workOf(unlinked)
-	s.exec(`UPDATE book_editions SET link_source = 'manual' WHERE edition_content_id = $1`, first)
-	s.exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'book', 'The Long Road', 'matched')`, s.openLibraryID(1))
-	s.exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1, $2, 'manual')`, first, s.openLibraryID(1))
-	s.claim(unlinked, 1, "7")
-	s.ensure(first)
-	if got := s.ensure(unlinked); got != own {
-		t.Fatalf("manually linked edition moved from %s to %s", own, got)
+	first := s.add(book{title: "Harbor", author: "Ada Marsh", openLibrary: 1})
+	second := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	works := []string{s.ensure(first), s.ensure(second)}
+	s.exec(`UPDATE book_editions SET link_source = 'manual' WHERE edition_content_id = ANY($1)`, []string{first, second})
+	s.claim(second, 1, "7")
+	if got := []string{s.ensure(first), s.ensure(second)}; !slices.Equal(got, works) {
+		t.Fatalf("manually linked editions moved from %q to %q", works, got)
 	}
 }
 
@@ -547,7 +578,7 @@ func TestEnsureWorkGivesWayToEditionWritersDB(t *testing.T) {
 	}
 	waiting, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if _, err := s.service.ensureOnce(waiting, second); !errors.Is(err, errBooksChanged) {
+	if _, err := s.service.ensureOnce(waiting, second); err == nil || !retryable(err) {
 		t.Fatalf("EnsureWork beside a writer = %v, want it to start over", err)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, first); err != nil {

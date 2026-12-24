@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -33,8 +34,9 @@ import (
 const (
 	// ensureAttempts bounds how often EnsureWork starts over because another
 	// writer changed the same books.
-	ensureAttempts = 8
+	ensureAttempts = 10
 	ensureBackoff  = 25 * time.Millisecond
+	lockWait       = 250 * time.Millisecond
 
 	// pendingRefreshBatch bounds one RefreshPending pass.
 	pendingRefreshBatch = 500
@@ -55,17 +57,23 @@ func NewService(pool *pgxpool.Pool) *Service {
 }
 
 // EnsureWork gives an audiobook or ebook the work it belongs to, and returns
-// that work's content ID. It applies the link rules to the edition's stored
-// data, so call it after that data is committed. It may create, promote or
-// merge works, move the edition out of one it no longer matches, and refresh
-// the affected works' own fields. Calling it again changes nothing.
+// that work's content ID. It applies the link rules to the stored data of the
+// edition and of every edition related to it, so call it after that data is
+// committed. It may create, promote or merge works, move editions out of one
+// they no longer match, and refresh the affected works' own fields. Calling it
+// again, or for another of those editions, changes nothing.
 //
 // It is safe on several servers at once. Each call is one transaction that
-// locks works in ID order, then the unlinked editions it may link, then reads
-// everything again and starts over if it found a book it has not locked. An
-// edition's data is committed before its call, so of two servers adding the
-// same book at once, the later one sees the earlier one's edition and waits
-// for its link.
+// locks the works in ID order, then the editions, then their library
+// memberships, reads everything again, and starts over if it found a book it
+// has not locked. An edition's data is committed before its call, so of two
+// servers adding the same book at once, the later one sees the earlier one's
+// edition and waits for its link.
+//
+// Every other writer goes from an edition or a membership to its work, through
+// the triggers, so waiting for one could deadlock. EnsureWork never waits
+// longer than lockWait, well before PostgreSQL looks for deadlocks, and then
+// gives way and starts over.
 //
 // An edition in no library, such as one the file removal grace holds, keeps
 // the link it has and gets no new one. EnsureWork returns "" for it when it
@@ -94,14 +102,15 @@ func (s *Service) EnsureWork(ctx context.Context, editionContentID string) (stri
 	}
 }
 
-// retryable reports a conflict with another writer: a deadlock, a
-// serialization failure, or a row that appeared or went away meanwhile.
+// retryable reports a conflict with another writer: a lock it holds, a
+// deadlock, a serialization failure, or a row that appeared or went away
+// meanwhile.
 func retryable(err error) bool {
 	if errors.Is(err, errBooksChanged) {
 		return true
 	}
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	return ok && slices.Contains([]string{"40P01", "40001", "23503", "23505"}, pgErr.Code)
+	return ok && slices.Contains([]string{"55P03", "40P01", "40001", "23503", "23505"}, pgErr.Code)
 }
 
 func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID string, err error) {
@@ -114,80 +123,56 @@ func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID stri
 		if _, err := tx.Exec(ctx, readtx.GenericPlan); err != nil {
 			return fmt.Errorf("choosing cached plans: %w", err)
 		}
-		before, err := load(ctx, tx, editionID)
+		if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d", lockWait.Milliseconds())); err != nil {
+			return fmt.Errorf("limiting lock waits: %w", err)
+		}
+		before, err := load(ctx, dbReader{tx}, editionID)
 		if err != nil || before == nil {
 			return err
 		}
-		if !before.edition.inLibrary {
-			workID = before.edition.workID
+		if e := before.editions[editionID]; !e.inLibrary {
+			workID = e.workID
 			return nil
 		}
 		if err := before.lock(ctx, tx); err != nil {
 			return err
 		}
-		st, err := load(ctx, tx, editionID)
+		st, err := load(ctx, dbReader{tx}, editionID)
 		if err != nil {
 			return err
 		}
-		if st == nil || !st.edition.inLibrary || !before.locked(st) {
+		if st == nil || !st.editions[editionID].inLibrary || !before.locked(st) {
 			return errBooksChanged
 		}
-		workID, err = s.apply(ctx, tx, st, st.decide())
+		workID, err = s.apply(ctx, tx, st, st.decide(), editionID)
 		return err
 	})
 	return workID, err
 }
 
-// editionIDs returns the editions that have a work, or those without one, in ID
-// order.
-func (st *state) editionIDs(linked bool) []string {
-	var ids []string
-	for id, e := range st.editions {
-		if (e.workID != "") == linked {
-			ids = append(ids, id)
-		}
-	}
-	slices.Sort(ids)
-	return ids
-}
-
-// lock takes the works, then the editions.
+// lock takes the works, the editions and their library memberships, in that
+// order and each in ID order.
 //
-// The lock on an unlinked edition decides which of two servers creates its
-// work. The link of any other edition cannot change without the lock on its
-// work, so for those a key-share lock is enough: it keeps the edition from
-// being deleted under a reference to it. A writer that deletes or edits an
-// edition holds it and may wait for its work, in the trigger that keeps the
-// work in step, so waiting for that writer here would deadlock. EnsureWork
-// gives way and starts over instead.
+// A new membership needs the edition's row (its foreign key), and a removed
+// one its own. So with these locks, a writer that changes a membership either
+// committed before the second read, or waits and then finds the link in the
+// trigger that keeps the work in step.
 func (st *state) lock(ctx context.Context, tx pgx.Tx) error {
-	works := make([]string, 0, len(st.works))
-	for id := range st.works {
-		works = append(works, id)
-	}
-	if len(works) > 0 {
-		if _, err := tx.Exec(ctx, `
-			SELECT 1 FROM media_items WHERE content_id = ANY($1::text[]) AND type = 'book'
-			ORDER BY content_id FOR UPDATE`, works); err != nil {
-			return fmt.Errorf("locking works: %w", err)
+	works, editions := slices.Collect(maps.Keys(st.works)), slices.Collect(maps.Keys(st.editions))
+	for _, step := range []struct {
+		what, sql string
+		ids       []string
+	}{
+		{"works", `SELECT 1 FROM media_items WHERE content_id = ANY($1::text[]) ORDER BY content_id FOR UPDATE`, works},
+		{"editions", `SELECT 1 FROM media_items WHERE content_id = ANY($1::text[]) ORDER BY content_id FOR UPDATE`, editions},
+		{"library memberships", `SELECT 1 FROM media_item_libraries WHERE content_id = ANY($1::text[])
+			ORDER BY content_id, media_folder_id FOR KEY SHARE`, slices.Concat(works, editions)},
+	} {
+		if len(step.ids) == 0 {
+			continue
 		}
-	}
-	if editions := st.editionIDs(true); len(editions) > 0 {
-		tag, err := tx.Exec(ctx, `
-			SELECT 1 FROM media_items WHERE content_id = ANY($1::text[])
-			ORDER BY content_id FOR KEY SHARE SKIP LOCKED`, editions)
-		if err != nil {
-			return fmt.Errorf("locking linked editions: %w", err)
-		}
-		if tag.RowsAffected() < int64(len(editions)) {
-			return errBooksChanged
-		}
-	}
-	if editions := st.editionIDs(false); len(editions) > 0 {
-		if _, err := tx.Exec(ctx, `
-			SELECT 1 FROM media_items WHERE content_id = ANY($1::text[])
-			ORDER BY content_id FOR NO KEY UPDATE`, editions); err != nil {
-			return fmt.Errorf("locking unlinked editions: %w", err)
+		if _, err := tx.Exec(ctx, step.sql, step.ids); err != nil {
+			return fmt.Errorf("locking %s: %w", step.what, err)
 		}
 	}
 	return nil
@@ -200,8 +185,8 @@ func (st *state) locked(after *state) bool {
 			return false
 		}
 	}
-	for _, id := range after.editionIDs(false) {
-		if e := st.editions[id]; e == nil || e.workID != "" {
+	for id := range after.editions {
+		if st.editions[id] == nil {
 			return false
 		}
 	}

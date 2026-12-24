@@ -1,20 +1,19 @@
 package bookworks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
-	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
 // workCatalogs maps a stored work key to the content ID provider it anchors.
@@ -31,22 +30,243 @@ const (
 	kindAudiobook = "audiobook"
 	kindEbook     = "ebook"
 
-	// maxTitleMatches bounds how many books of one title are compared by
-	// author, and maxFolderFiles how many files a title folder may hold.
+	// maxTitleMatches bounds how many books of one title or series position are
+	// compared by author, and maxFolderFiles how many files a title folder may
+	// hold.
 	maxTitleMatches = 2000
-	maxFolderFiles  = 2000
+	maxFolderFiles  = 500
 )
+
+// reader reads the editions, works and decisions that load follows. dbReader
+// reads PostgreSQL.
+type reader interface {
+	// editions returns the audiobooks and ebooks among ids.
+	editions(ctx context.Context, ids []string) ([]*edition, error)
+	// related returns the editions that share a work ID, an edition ID, a
+	// series position with the author, or a title with the author, with one of
+	// editions, and those that name one of the workIDs.
+	related(ctx context.Context, editions []*edition, workIDs []string) ([]string, error)
+	// folderBooks returns the books in or under each folder, and leaves out a
+	// folder that is a library's root or holds too many files.
+	folderBooks(ctx context.Context, folders []string) (map[string][]string, error)
+	// works returns the works among ids, and which of ids any item has.
+	works(ctx context.Context, ids []string) (works []*work, held []string, err error)
+	// decisions returns the pairs with one of ids that an admin confirmed as
+	// one book, and those they said are not.
+	decisions(ctx context.Context, ids []string) (confirmed, ignored []pair, err error)
+}
+
+// load reads the edition and every edition connected to it: by a rule, by an
+// admin's decision, or by sharing a work now. It returns nil when id is not an
+// audiobook or ebook, or is a manga chapter.
+//
+// Every relation it follows holds both ways, so each edition of the set leads
+// to the same set, except past the bounds of related and folderBooks.
+func load(ctx context.Context, r reader, id string) (*state, error) {
+	fresh, err := r.editions(ctx, []string{id})
+	if err != nil || len(fresh) == 0 {
+		return nil, err
+	}
+	st := &state{
+		editions:  map[string]*edition{id: fresh[0]},
+		works:     make(map[string]*work),
+		confirmed: make(map[pair]bool),
+		ignored:   make(map[pair]bool),
+		folders:   make(map[pair]string),
+		taken:     make(map[string]bool),
+	}
+	seen := map[string]bool{id: true}
+	var newWorks []string
+	for {
+		// An edition in no library takes no part, so it leads nowhere.
+		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.inLibrary })
+		if len(fresh) == 0 && len(newWorks) == 0 {
+			return st, nil
+		}
+		wanted, err := r.related(ctx, fresh, newWorks)
+		if err != nil {
+			return nil, err
+		}
+		found, err := st.followFolders(ctx, r, fresh)
+		if err != nil {
+			return nil, err
+		}
+		wanted = append(wanted, found...)
+		if found, err = st.followDecisions(ctx, r, fresh); err != nil {
+			return nil, err
+		}
+		wanted = append(wanted, found...)
+		if found, newWorks, err = st.followWorks(ctx, r, fresh); err != nil {
+			return nil, err
+		}
+		wanted = append(wanted, found...)
+
+		wanted = slices.DeleteFunc(wanted, func(id string) bool {
+			skip := seen[id]
+			seen[id] = true
+			return skip
+		})
+		if fresh = nil; len(wanted) == 0 {
+			continue
+		}
+		if fresh, err = r.editions(ctx, wanted); err != nil {
+			return nil, err
+		}
+		for _, e := range fresh {
+			st.editions[e.id] = e
+		}
+	}
+}
+
+// followFolders returns the books that are alone in a folder with one of
+// editions. That folder is the edition's own or the one above it, so that
+// "Title/book.epub" and "Title/audio/book.m4b" find each other.
+func (st *state) followFolders(ctx context.Context, r reader, editions []*edition) ([]string, error) {
+	var folders []string
+	for _, e := range editions {
+		if e.folder == "" {
+			continue
+		}
+		for _, folder := range []string{e.folder, filepath.Dir(e.folder)} {
+			// sharesTitleFolder rejects the author's folder, which can be large.
+			if personKey(filepath.Base(folder)) != e.author {
+				folders = append(folders, folder)
+			}
+		}
+	}
+	slices.Sort(folders)
+	books, err := r.folderBooks(ctx, slices.Compact(folders))
+	if err != nil {
+		return nil, err
+	}
+	var found []string
+	for folder, ids := range books {
+		if len(ids) != 2 {
+			continue
+		}
+		found = append(found, ids...)
+		// The folder above may hold the same two books and no more.
+		if p := pairOf(ids[0], ids[1]); len(folder) > len(st.folders[p]) {
+			st.folders[p] = folder
+		}
+	}
+	return found, nil
+}
+
+func (st *state) followDecisions(ctx context.Context, r reader, editions []*edition) ([]string, error) {
+	ids := make([]string, len(editions))
+	for i, e := range editions {
+		ids[i] = e.id
+	}
+	confirmed, ignored, err := r.decisions(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	var found []string
+	for _, p := range confirmed {
+		st.confirmed[p] = true
+		found = append(found, p[0], p[1])
+	}
+	for _, p := range ignored {
+		st.ignored[p] = true
+	}
+	return found, nil
+}
+
+// followWorks reads the works the editions have, and those whose ID they name.
+// It returns the works' editions, and the catalog IDs of the works it added,
+// which other editions may name.
+func (st *state) followWorks(ctx context.Context, r reader, editions []*edition) (members, added []string, err error) {
+	follow := make(map[string]bool)
+	for _, e := range editions {
+		if e.workID != "" {
+			follow[e.workID] = true
+		}
+		for _, c := range e.claims {
+			if c.contentID != "" {
+				follow[c.contentID] = true
+			}
+		}
+		for _, id := range localIDs(e) {
+			// A work that only has the ID this edition would derive is no
+			// relation, but its ID is taken.
+			follow[id] = follow[id]
+		}
+	}
+	for id := range st.works {
+		delete(follow, id)
+	}
+	if len(follow) == 0 {
+		return nil, nil, nil
+	}
+	works, held, err := r.works(ctx, slices.Sorted(maps.Keys(follow)))
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, id := range held {
+		st.taken[id] = true
+	}
+	for _, w := range works {
+		if !follow[w.id] {
+			continue
+		}
+		st.works[w.id] = w
+		members = append(members, w.members...)
+		if contentid.IsProviderAnchored(w.id) {
+			added = append(added, w.id)
+		}
+	}
+	return members, added, nil
+}
+
+// localIDs returns the local work IDs the edition derives, the preferred one
+// first.
+func localIDs(e *edition) []string {
+	return contentid.LocalBookIDs(contentid.BookAnchors{
+		ISBN: e.editionIDs[bookid.ISBNProvider], ASIN: e.asin, RootPath: e.rootPath,
+	})
+}
+
+func newClaim(provider, value, source string) claim {
+	c := claim{provider: provider, value: value, file: source == claimSourceFile}
+	if id, ok := contentid.ForBook(provider, value); ok {
+		c.value, c.contentID = id, id
+	}
+	return c
+}
+
+// titleFolder returns the folder of an edition. An audiobook is rooted at its
+// folder, or at its file when other books share the folder, as an ebook always
+// is.
+func titleFolder(filePath, observedRoot string) string {
+	switch observedRoot {
+	case "", filePath:
+		if filePath == "" {
+			return ""
+		}
+		return filepath.Dir(filePath)
+	}
+	return observedRoot
+}
+
+type dbReader struct{ tx pgx.Tx }
+
+// editionIDsSQL lists the IDs that name editions, one row for each. It is the
+// only place they are read from. An ID another item of the type holds is not
+// stored here, so an edition may lack an ID its files carry.
+const editionIDsSQL = `(SELECT content_id, provider, provider_id FROM media_item_provider_ids
+	WHERE item_type IN ('audiobook', 'ebook'))`
 
 // firstAuthorSQL is the name of the first credited author of the item idExpr
 // gives (kind 7 is models.PersonKindAuthor).
 func firstAuthorSQL(idExpr string) string {
-	return `(SELECT p.name FROM item_people ip JOIN people p ON p.id = ip.person_id
-		WHERE ip.content_id = ` + idExpr + ` AND ip.kind = 7 ORDER BY ip.sort_order, ip.id LIMIT 1)`
+	return `COALESCE((SELECT p.name FROM item_people ip JOIN people p ON p.id = ip.person_id
+		WHERE ip.content_id = ` + idExpr + ` AND ip.kind = 7 ORDER BY ip.sort_order, ip.id LIMIT 1), '')`
 }
 
 // inBookLibrarySQL holds when the item idExpr gives is in a library that shows
 // books. A manga chapter is an ebook row too; the scanner can publish one
-// before it writes the manga_chapters link that editionSQL excludes.
+// before it writes the manga_chapters link that editionsSQL excludes.
 func inBookLibrarySQL(idExpr string) string {
 	return `EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
 		WHERE mil.content_id = ` + idExpr + ` AND lower(btrim(f.type)) <> 'manga')`
@@ -54,13 +274,12 @@ func inBookLibrarySQL(idExpr string) string {
 
 // editionsSQL reads what the link rules need about each edition in $1.
 var editionsSQL = `
-	SELECT mi.content_id, mi.type, mi.title, COALESCE(mi.title_normalized, ''), mi.created_at, mi.identity_chosen_at,
-	       COALESCE(` + firstAuthorSQL("mi.content_id") + `, ''),
-	       COALESCE(s.series_name, ''), s.series_index::float8,
+	SELECT mi.content_id, mi.type, COALESCE(mi.title_normalized, ''), mi.created_at, mi.identity_chosen_at,
+	       ` + firstAuthorSQL("mi.content_id") + `, lower(COALESCE(s.series_name, '')), s.series_index::float8,
 	       COALESCE((SELECT jsonb_agg(jsonb_build_array(w.provider, w.provider_id, w.source) ORDER BY w.provider)
 	                 FROM media_item_work_ids w WHERE w.content_id = mi.content_id), '[]'::jsonb),
 	       COALESCE((SELECT jsonb_object_agg(p.provider, p.provider_id)
-	                 FROM media_item_provider_ids p WHERE p.content_id = mi.content_id), '{}'::jsonb),
+	                 FROM ` + editionIDsSQL + ` p WHERE p.content_id = mi.content_id), '{}'::jsonb),
 	       COALESCE(file.file_path, ''), COALESCE(NULLIF(file.canonical_root_path, ''), file.file_path, ''), COALESCE(file.observed_root_path, ''),
 	       ` + inBookLibrarySQL("mi.content_id") + `,
 	       COALESCE(be.work_content_id, ''), COALESCE(be.link_source, '')
@@ -82,389 +301,206 @@ var editionsSQL = `
 	  AND mi.type IN ('audiobook', 'ebook')
 	  AND ` + catalog.MangaChapterExclusionWhere("mi")
 
-func readEditions(ctx context.Context, tx pgx.Tx, ids []string) ([]*edition, error) {
-	rows, err := tx.Query(ctx, editionsSQL, ids)
+func (r dbReader) editions(ctx context.Context, ids []string) ([]*edition, error) {
+	rows, err := r.tx.Query(ctx, editionsSQL, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading editions: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*edition, error) {
 		var e edition
-		var kind, filePath, observedRoot string
-		var claims, providerIDs []byte
-		if err := row.Scan(&e.id, &kind, &e.title, &e.titleNormalized, &e.createdAt, &e.identityChosenAt,
-			&e.author, &e.seriesName, &e.seriesIndex, &claims, &providerIDs,
-			&filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.workID, &e.linkSource); err != nil {
+		var author, filePath, observedRoot string
+		var claims, editionIDs []byte
+		if err := row.Scan(&e.id, &e.kind, &e.title, &e.createdAt, &e.identityChosenAt, &author, &e.series, &e.seriesIndex,
+			&claims, &editionIDs, &filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.workID, &e.linkSource); err != nil {
 			return nil, err
 		}
+		e.author, e.folder = personKey(author), titleFolder(filePath, observedRoot)
 		var stored [][3]string
 		if err := json.Unmarshal(claims, &stored); err != nil {
 			return nil, fmt.Errorf("decoding work ids of %s: %w", e.id, err)
 		}
 		for _, c := range stored {
-			e.claims = append(e.claims, newClaim(c[0], c[1], c[2]))
+			e.claims = append(e.claims, newClaim(workCatalogs[c[0]], c[1], c[2]))
 		}
-		if err := json.Unmarshal(providerIDs, &e.providerIDs); err != nil {
-			return nil, fmt.Errorf("decoding provider ids of %s: %w", e.id, err)
+		if err := json.Unmarshal(editionIDs, &e.editionIDs); err != nil {
+			return nil, fmt.Errorf("decoding edition ids of %s: %w", e.id, err)
 		}
-		e.folder = titleFolder(kind, filePath, observedRoot)
+		for provider, value := range e.editionIDs {
+			// An ASIN names a recording or a Kindle edition, but stores reuse
+			// one across formats and regions, so it links nothing.
+			if bookid.IsASINProvider(provider) {
+				e.asin = max(e.asin, value)
+				delete(e.editionIDs, provider)
+			}
+		}
 		return &e, nil
 	})
 }
 
-func newClaim(key, value, source string) claim {
-	c := claim{provider: workCatalogs[key], value: value, file: source == claimSourceFile}
-	if id, ok := contentid.ForBook(c.provider, value); ok {
-		c.value, c.contentID = id, id
-	}
-	return c
-}
-
-// titleFolder returns the folder that holds an edition, or "" for a loose
-// audio file, whose folder is shared with other books. An ebook is rooted at
-// its file, so its folder may turn out to be shared too.
-func titleFolder(kind, filePath, observedRoot string) string {
-	switch {
-	case filePath == "":
-		return ""
-	case kind == kindEbook:
-		return filepath.Dir(filePath)
-	case observedRoot == filePath:
-		return ""
-	}
-	return observedRoot
-}
-
-// editionIDs returns the IDs that name this edition and no other. An ASIN
-// names a recording or a Kindle edition, but stores reuse one across formats
-// and regions, so it links nothing.
-func editionIDs(e *edition) map[string]string {
-	ids := make(map[string]string, len(e.providerIDs))
-	for provider, value := range e.providerIDs {
-		if !bookid.IsASINProvider(provider) && value != "" {
-			ids[provider] = value
-		}
-	}
-	return ids
-}
-
-// localIDs returns the local work IDs the edition derives, the preferred one
-// first.
-func localIDs(e *edition) []string {
-	anchors := contentid.BookAnchors{RootPath: e.rootPath}
-	anchors.ISBN, _ = bookid.CanonicalISBN(e.providerIDs[bookid.ISBNProvider])
-	for _, provider := range slices.Sorted(maps.Keys(e.providerIDs)) {
-		if bookid.IsASINProvider(provider) {
-			anchors.ASIN = e.providerIDs[provider]
-			break
-		}
-	}
-	return contentid.LocalBookIDs(anchors)
-}
-
-// candidatesSQL finds the editions that may be the same book as edition $1:
-// one branch per link rule, each on its own index, so that the plan stays the
-// same once PostgreSQL caches it for any parameters. The series and title
-// branches also return the author, which narrows them before the editions are
-// read in full.
-var candidatesSQL = `
-	SELECT target_content_id, 'confirmed', '' FROM literary_work_match_decisions
-	WHERE source_content_id = $1 AND decision = 'confirmed'
-	UNION ALL
-	SELECT source_content_id, 'confirmed', '' FROM literary_work_match_decisions
-	WHERE target_content_id = $1 AND decision = 'confirmed'
-	UNION ALL
-	SELECT w.content_id, 'id', ''
-	FROM unnest($2::text[], $3::text[]) AS k(provider, id)
+// relatedSQL has one branch per link rule, each on its own index, so that the
+// plan stays the same once PostgreSQL caches it for any parameters. The series
+// and title branches also return the author and which edition asked.
+var relatedSQL = `
+	SELECT w.content_id, 0, ''
+	FROM unnest($1::text[], $2::text[]) AS k(provider, id)
 	JOIN media_item_work_ids w ON w.provider = k.provider AND w.provider_id = k.id
 	UNION ALL
-	SELECT p.content_id, 'id', ''
-	FROM unnest($4::text[], $5::text[]) AS k(provider, id)
-	JOIN media_item_provider_ids p ON p.provider = k.provider AND p.provider_id = k.id
-	  AND p.item_type IN ('audiobook', 'ebook')
+	SELECT p.content_id, 0, ''
+	FROM unnest($3::text[], $4::text[]) AS k(provider, id)
+	JOIN ` + editionIDsSQL + ` p ON p.provider = k.provider AND p.provider_id = k.id
 	UNION ALL
-	(SELECT s.content_id, 'metadata', ` + firstAuthorSQL("s.content_id") + `
-	 FROM audiobook_series s WHERE lower(s.series_name) = lower($6) AND s.series_index = $7::float8::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
+	SELECT s.content_id, b.n, ` + firstAuthorSQL("s.content_id") + `
+	FROM unnest($5::text[], $6::float8[]) WITH ORDINALITY AS b(series, position, n)
+	CROSS JOIN LATERAL (
+		(SELECT content_id FROM audiobook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
+		UNION ALL
+		(SELECT content_id FROM ebook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
+	) s
 	UNION ALL
-	(SELECT s.content_id, 'metadata', ` + firstAuthorSQL("s.content_id") + `
-	 FROM ebook_series s WHERE lower(s.series_name) = lower($6) AND s.series_index = $7::float8::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
-	UNION ALL
-	(SELECT mi.content_id, 'metadata', ` + firstAuthorSQL("mi.content_id") + `
-	 FROM media_items mi WHERE mi.title_normalized = $8 AND mi.type IN ('audiobook', 'ebook') LIMIT ` + fmt.Sprint(maxTitleMatches) + `)`
+	SELECT t.content_id, b.n, ` + firstAuthorSQL("t.content_id") + `
+	FROM unnest($7::text[]) WITH ORDINALITY AS b(title, n)
+	CROSS JOIN LATERAL (
+		SELECT content_id FROM media_items WHERE title_normalized = b.title AND type IN ('audiobook', 'ebook') LIMIT ` + fmt.Sprint(maxTitleMatches) + `
+	) t`
 
-// readCandidates returns the editions that may be the same book as e, and
-// those among them an admin confirmed.
-func readCandidates(ctx context.Context, tx pgx.Tx, e *edition) (ids []string, confirmed map[string]bool, err error) {
+func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []string) ([]string, error) {
 	var workKeys, workValues, editionKeys, editionValues []string
-	for key, catalogName := range workCatalogs {
-		for _, c := range e.claims {
-			if c.provider != catalogName {
-				continue
-			}
-			for _, value := range storedClaimValues(c) {
-				workKeys, workValues = append(workKeys, key), append(workValues, value)
+	for key, provider := range workCatalogs {
+		named := slices.Clone(workIDs)
+		for _, e := range editions {
+			if c := e.claimIn(provider); c != nil {
+				named = append(named, cmp.Or(c.contentID, c.value))
 			}
 		}
-	}
-	for provider, value := range editionIDs(e) {
-		editionKeys, editionValues = append(editionKeys, provider), append(editionValues, value)
-	}
-	// Without an author the metadata rules cannot hold, and NULL matches no row.
-	var seriesName, title *string
-	var seriesIndex *float64
-	if personKey(e.author) != "" {
-		if e.seriesName != "" && e.seriesIndex != nil {
-			seriesName, seriesIndex = &e.seriesName, e.seriesIndex
-		}
-		if e.titleNormalized != "" {
-			title = &e.titleNormalized
+		for _, id := range named {
+			if catalogName, number, ok := contentid.ProviderAnchor(id); ok {
+				if catalogName != provider {
+					continue
+				}
+				if id = number; provider == contentid.ProviderOpenLibrary {
+					id = "OL" + number + "W"
+				}
+			}
+			workKeys, workValues = append(workKeys, key), append(workValues, id)
 		}
 	}
-	rows, err := tx.Query(ctx, candidatesSQL, e.id, workKeys, workValues, editionKeys, editionValues, seriesName, seriesIndex, title) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+	// Without an author the metadata rules cannot hold: NULL matches no row.
+	series, titles, positions := make([]*string, len(editions)), make([]*string, len(editions)), make([]*float64, len(editions))
+	for i, e := range editions {
+		for provider, value := range e.editionIDs {
+			editionKeys, editionValues = append(editionKeys, provider), append(editionValues, value)
+		}
+		if e.author == "" {
+			continue
+		}
+		if e.series != "" && e.seriesIndex != nil {
+			series[i], positions[i] = &e.series, e.seriesIndex
+		}
+		if e.title != "" {
+			titles[i] = &e.title
+		}
+	}
+	rows, err := r.tx.Query(ctx, relatedSQL, workKeys, workValues, editionKeys, editionValues, series, positions, titles) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
-		return nil, nil, fmt.Errorf("finding editions of the same book as %s: %w", e.id, err)
+		return nil, fmt.Errorf("finding related editions: %w", err)
 	}
-	confirmed = make(map[string]bool)
-	var id, evidence string
-	var author *string
-	_, err = pgx.ForEachRow(rows, []any{&id, &evidence, &author}, func() error {
-		switch {
-		case id == e.id:
-			return nil
-		case evidence == "confirmed":
-			confirmed[id] = true
-		case evidence == "metadata" && (author == nil || personKey(*author) != personKey(e.author)):
-			return nil
+	var ids []string
+	var id, author string
+	var n int
+	_, err = pgx.ForEachRow(rows, []any{&id, &n, &author}, func() error {
+		if n == 0 || personKey(author) == editions[n-1].author {
+			ids = append(ids, id)
 		}
-		ids = append(ids, id)
 		return nil
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("finding editions of the same book as %s: %w", e.id, err)
+		return nil, fmt.Errorf("finding related editions: %w", err)
 	}
-	return ids, confirmed, nil
+	return ids, nil
 }
 
-// storedClaimValues returns the forms c's ID may be stored in.
-func storedClaimValues(c claim) []string {
-	number, isAnchor := strings.CutPrefix(c.contentID, "book-"+contentid.ProviderOpenLibrary+"-")
-	if isAnchor {
-		return []string{"OL" + number + "W"}
-	}
-	if number, isAnchor = strings.CutPrefix(c.contentID, "book-"+contentid.ProviderHardcover+"-"); isAnchor {
-		return []string{number}
-	}
-	return []string{c.value}
-}
+// folderBooksSQL lists the books with a present file under each folder. The
+// range operators let the text_pattern_ops index serve any plan ('0' is the
+// byte after '/').
+var folderBooksSQL = `
+	SELECT t.folder, array_agg(DISTINCT files.content_id)
+	FROM unnest($1::text[]) AS t(folder)
+	CROSS JOIN LATERAL (
+		SELECT mf.content_id
+		FROM media_folders f
+		JOIN media_files mf ON mf.media_folder_id = f.id
+		 AND mf.file_path ~>=~ (t.folder || '/') AND mf.file_path ~<~ (t.folder || '0')
+		WHERE lower(btrim(f.type)) <> 'manga' AND mf.missing_since IS NULL AND mf.content_id IS NOT NULL
+		LIMIT ` + fmt.Sprint(maxFolderFiles) + `
+	) files
+	WHERE NOT EXISTS (SELECT 1 FROM media_folder_paths root WHERE rtrim(root.path, '/') = t.folder)
+	GROUP BY t.folder
+	HAVING count(*) < ` + fmt.Sprint(maxFolderFiles)
 
-// folderSQL lists the books with a present file at or under a folder, and
-// whether that folder is a library's root.
-var folderSQL = func() string {
-	clauses, _ := pathscope.RangeCoverageClauses("mf.file_path", []string{""}, 1)
-	return `
-	SELECT mf.content_id, mi.type,
-	       EXISTS (SELECT 1 FROM media_folder_paths root WHERE rtrim(root.path, '/') = $1)
-	FROM media_folders f
-	JOIN media_files mf ON mf.media_folder_id = f.id AND ` + clauses[0] + `
-	JOIN media_items mi ON mi.content_id = mf.content_id
-	WHERE lower(btrim(f.type)) <> 'manga'
-	  AND mf.missing_since IS NULL
-	  AND mi.type IN ('audiobook', 'ebook')
-	LIMIT ` + fmt.Sprint(maxFolderFiles)
-}()
-
-// readTitleFolder returns the editions in e's title folder, by format. It
-// returns none for a folder that holds more than one book's files by design: a
-// library's root, or a folder named after the author.
-func readTitleFolder(ctx context.Context, tx pgx.Tx, e *edition) (map[string][]string, error) {
-	if e.folder == "" || personKey(filepath.Base(e.folder)) == personKey(e.author) {
-		return nil, nil
-	}
-	_, args := pathscope.RangeCoverageClauses("mf.file_path", []string{e.folder}, 1)
-	rows, err := tx.Query(ctx, folderSQL, args...) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+func (r dbReader) folderBooks(ctx context.Context, folders []string) (map[string][]string, error) {
+	rows, err := r.tx.Query(ctx, folderBooksSQL, folders) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
-		return nil, fmt.Errorf("reading the title folder of %s: %w", e.id, err)
+		return nil, fmt.Errorf("reading title folders: %w", err)
 	}
 	books := make(map[string][]string)
-	files, isRoot := 0, false
-	var id, kind string
-	_, err = pgx.ForEachRow(rows, []any{&id, &kind, &isRoot}, func() error {
-		files++
-		if !slices.Contains(books[kind], id) {
-			books[kind] = append(books[kind], id)
-		}
+	var folder string
+	var ids []string
+	if _, err := pgx.ForEachRow(rows, []any{&folder, &ids}, func() error {
+		books[folder] = ids
 		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reading the title folder of %s: %w", e.id, err)
-	}
-	if isRoot || files == maxFolderFiles {
-		return nil, nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading title folders: %w", err)
 	}
 	return books, nil
 }
 
-// readWorks returns the works among ids, with their editions, and every id
-// that some item has.
-func readWorks(ctx context.Context, tx pgx.Tx, ids []string) (works []*work, held []string, err error) {
-	rows, err := tx.Query(ctx, `
+func (r dbReader) works(ctx context.Context, ids []string) (works []*work, held []string, err error) {
+	rows, err := r.tx.Query(ctx, `
 		SELECT mi.content_id, mi.type = 'book', mi.created_at, COALESCE(bw.anchored_at, mi.created_at),
 		       ARRAY(SELECT be.edition_content_id FROM book_editions be
 		             WHERE be.work_content_id = mi.content_id ORDER BY be.edition_content_id)
 		FROM media_items mi
 		LEFT JOIN book_works bw ON bw.work_content_id = mi.content_id
-		WHERE mi.content_id = ANY($1::text[])`, ids)
+		WHERE mi.content_id = ANY($1::text[])`, ids) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading works: %w", err)
 	}
-	for rows.Next() {
-		var w work
-		var isBook bool
-		if err := rows.Scan(&w.id, &isBook, &w.createdAt, &w.anchoredAt, &w.members); err != nil {
-			rows.Close()
-			return nil, nil, fmt.Errorf("reading works: %w", err)
-		}
+	var w work
+	var isBook bool
+	if _, err := pgx.ForEachRow(rows, []any{&w.id, &isBook, &w.createdAt, &w.anchoredAt, &w.members}, func() error {
 		held = append(held, w.id)
 		if isBook {
-			works = append(works, &w)
+			found := w
+			found.members = slices.Clone(w.members)
+			works = append(works, &found)
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}); err != nil {
 		return nil, nil, fmt.Errorf("reading works: %w", err)
 	}
 	return works, held, nil
 }
 
-func readIgnoredPairs(ctx context.Context, tx pgx.Tx, ids []string) (map[[2]string]bool, error) {
-	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
-	rows, err := tx.Query(ctx, `
-		SELECT source_content_id, target_content_id FROM literary_work_match_decisions
-		WHERE decision = 'ignored' AND source_content_id = ANY($1::text[])
-		UNION
-		SELECT source_content_id, target_content_id FROM literary_work_match_decisions
-		WHERE decision = 'ignored' AND target_content_id = ANY($1::text[])`, ids)
+func (r dbReader) decisions(ctx context.Context, ids []string) (confirmed, ignored []pair, err error) {
+	rows, err := r.tx.Query(ctx, `
+		SELECT source_content_id, target_content_id, decision FROM literary_work_match_decisions
+		WHERE source_content_id = ANY($1::text[])
+		UNION ALL
+		SELECT source_content_id, target_content_id, decision FROM literary_work_match_decisions
+		WHERE target_content_id = ANY($1::text[])`, ids) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
-		return nil, fmt.Errorf("reading ignored matches: %w", err)
+		return nil, nil, fmt.Errorf("reading match decisions: %w", err)
 	}
-	pairs := make(map[[2]string]bool)
-	var a, b string
-	_, err = pgx.ForEachRow(rows, []any{&a, &b}, func() error {
-		pairs[[2]string{a, b}], pairs[[2]string{b, a}] = true, true
+	var a, b, decision string
+	if _, err := pgx.ForEachRow(rows, []any{&a, &b, &decision}, func() error {
+		if decision == "ignored" {
+			ignored = append(ignored, pairOf(a, b))
+		} else {
+			confirmed = append(confirmed, pairOf(a, b))
+		}
 		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reading ignored matches: %w", err)
+	}); err != nil {
+		return nil, nil, fmt.Errorf("reading match decisions: %w", err)
 	}
-	return pairs, nil
-}
-
-// load reads the edition and everything the decision about it needs. It
-// returns nil when id is not an audiobook or ebook, or is a manga chapter.
-func load(ctx context.Context, tx pgx.Tx, id string) (*state, error) {
-	found, err := readEditions(ctx, tx, []string{id})
-	if err != nil || len(found) == 0 {
-		return nil, err
-	}
-	e := found[0]
-	st := &state{
-		edition:  e,
-		editions: map[string]*edition{e.id: e},
-		works:    make(map[string]*work),
-		folder:   make(map[string]bool),
-		taken:    make(map[string]bool),
-	}
-	if !e.inLibrary {
-		return st, nil
-	}
-	wanted, confirmed, err := readCandidates(ctx, tx, e)
-	if err != nil {
-		return nil, err
-	}
-	st.confirmed = confirmed
-	inFolder, err := readTitleFolder(ctx, tx, e)
-	if err != nil {
-		return nil, err
-	}
-	audiobooks, ebooks := inFolder[kindAudiobook], inFolder[kindEbook]
-	for _, other := range slices.Concat(audiobooks, ebooks) {
-		if other != e.id && len(audiobooks) > 0 && len(ebooks) > 0 {
-			st.folder[other] = true
-		}
-	}
-	if len(audiobooks) == 1 && len(ebooks) == 1 {
-		for other := range st.folder {
-			st.folderPair = other
-			wanted = append(wanted, other)
-		}
-	}
-
-	// Follow links and claimed IDs until no new edition or work turns up: a
-	// rule about a work is a rule about every edition in it.
-	seen := map[string]bool{e.id: true}
-	lookups := localIDs(e)
-	local := slices.Clone(lookups)
-	lookedUp := make(map[string]bool)
-	fresh := []*edition{e}
-	for {
-		for _, m := range fresh {
-			lookups = append(lookups, m.workID)
-			for _, c := range m.claims {
-				lookups = append(lookups, c.contentID)
-			}
-		}
-		lookups = slices.DeleteFunc(lookups, func(id string) bool {
-			skip := id == "" || lookedUp[id]
-			lookedUp[id] = true
-			return skip
-		})
-		if len(lookups) > 0 {
-			works, held, err := readWorks(ctx, tx, lookups)
-			if err != nil {
-				return nil, err
-			}
-			for _, id := range held {
-				st.taken[id] = true
-			}
-			for _, w := range works {
-				if slices.Contains(local, w.id) && w.id != e.workID && !st.linkedTo(w.id) {
-					// It only holds an ID this edition would derive.
-					lookedUp[w.id] = false
-					continue
-				}
-				st.works[w.id] = w
-				wanted = append(wanted, w.members...)
-			}
-		}
-		lookups = nil
-		wanted = slices.DeleteFunc(wanted, func(id string) bool {
-			skip := seen[id]
-			seen[id] = true
-			return skip
-		})
-		if len(wanted) == 0 {
-			break
-		}
-		if fresh, err = readEditions(ctx, tx, wanted); err != nil {
-			return nil, err
-		}
-		for _, m := range fresh {
-			st.editions[m.id] = m
-		}
-		wanted = nil
-	}
-	if len(st.editions) > 1 {
-		if st.ignored, err = readIgnoredPairs(ctx, tx, slices.Collect(maps.Keys(st.editions))); err != nil {
-			return nil, err
-		}
-	}
-	return st, nil
-}
-
-// linkedTo reports whether an edition read so far belongs to the work.
-func (st *state) linkedTo(workID string) bool {
-	for _, m := range st.editions {
-		if m.workID == workID {
-			return true
-		}
-	}
-	return false
+	return confirmed, ignored, nil
 }

@@ -60,42 +60,51 @@ CREATE TABLE public.book_series (
 
 CREATE INDEX book_series_name_lower ON public.book_series (lower(series_name), series_index);
 
--- Gives each work the library memberships of its editions. The works are
--- locked first, and each statement after that reads a new snapshot, so a
--- membership another transaction just added to a second edition is seen.
+-- Gives each work the library memberships of its editions, each with the
+-- earliest date of any. The works are locked first, and each statement after
+-- that reads a new snapshot, so a membership another transaction just added to
+-- a second edition is seen. A statement that would change nothing is skipped:
+-- it would still run every statement trigger of the table.
 -- +goose StatementBegin
 CREATE FUNCTION public.sync_book_work_libraries(p_works text[]) RETURNS void
     LANGUAGE plpgsql
 AS $$
+DECLARE
+    stale record;
 BEGIN
     PERFORM 1 FROM public.media_items
     WHERE content_id = ANY(p_works)
     ORDER BY content_id
     FOR NO KEY UPDATE;
 
-    DELETE FROM public.media_item_libraries mil
-    WHERE mil.content_id = ANY(p_works)
-      AND EXISTS (SELECT 1 FROM public.media_items w WHERE w.content_id = mil.content_id AND w.type = 'book')
-      AND NOT EXISTS (
-          SELECT 1
-          FROM public.book_editions be
-          JOIN public.media_item_libraries el ON el.content_id = be.edition_content_id
-          WHERE be.work_content_id = mil.content_id
-            AND el.media_folder_id = mil.media_folder_id
-      );
-
-    INSERT INTO public.media_item_libraries (content_id, media_folder_id, first_seen_at)
-    SELECT be.work_content_id, el.media_folder_id, MIN(el.first_seen_at)
-    FROM public.book_editions be
-    JOIN public.media_item_libraries el ON el.content_id = be.edition_content_id
-    WHERE be.work_content_id = ANY(p_works)
-      AND NOT EXISTS (
-          SELECT 1 FROM public.media_item_libraries have
-          WHERE have.content_id = be.work_content_id
-            AND have.media_folder_id = el.media_folder_id
-      )
-    GROUP BY be.work_content_id, el.media_folder_id
-    ON CONFLICT (content_id, media_folder_id) DO NOTHING;
+    FOR stale IN
+        SELECT COALESCE(want.work, have.content_id) AS work,
+               COALESCE(want.folder, have.media_folder_id) AS folder,
+               want.seen, have.content_id IS NOT NULL AS present
+        FROM (SELECT be.work_content_id AS work, el.media_folder_id AS folder, MIN(el.first_seen_at) AS seen
+              FROM public.book_editions be
+              JOIN public.media_item_libraries el ON el.content_id = be.edition_content_id
+              WHERE be.work_content_id = ANY(p_works)
+              GROUP BY 1, 2) want
+        FULL JOIN (SELECT mil.content_id, mil.media_folder_id, mil.first_seen_at
+                   FROM public.media_item_libraries mil
+                   JOIN public.media_items w ON w.content_id = mil.content_id AND w.type = 'book'
+                   WHERE mil.content_id = ANY(p_works)) have
+          ON have.content_id = want.work AND have.media_folder_id = want.folder
+        WHERE want.seen IS DISTINCT FROM have.first_seen_at
+    LOOP
+        IF stale.seen IS NULL THEN
+            DELETE FROM public.media_item_libraries
+            WHERE content_id = stale.work AND media_folder_id = stale.folder;
+        ELSIF stale.present THEN
+            UPDATE public.media_item_libraries SET first_seen_at = stale.seen
+            WHERE content_id = stale.work AND media_folder_id = stale.folder;
+        ELSE
+            INSERT INTO public.media_item_libraries (content_id, media_folder_id, first_seen_at)
+            VALUES (stale.work, stale.folder, stale.seen)
+            ON CONFLICT (content_id, media_folder_id) DO NOTHING;
+        END IF;
+    END LOOP;
 
     -- The edition a work shows left every library while another is still in
     -- one, so the work needs that one's text and cover.
@@ -149,7 +158,10 @@ CREATE TRIGGER trg_book_edition_library_moved_to
 
 -- A work with no editions is deleted, whichever path deleted its last one. The
 -- lock waits for a transaction adding an edition; the DELETE then reads a new
--- snapshot that has it.
+-- snapshot that has it. A work that keeps other editions loses what the deleted
+-- one gave it: its libraries here, because the link is gone by the time the
+-- trigger on the edition's own memberships runs, and its text and narrators at
+-- the next refresh, which clearing source_edition_id asks for.
 -- +goose StatementBegin
 CREATE FUNCTION public.delete_empty_book_works() RETURNS trigger
     LANGUAGE plpgsql
@@ -178,6 +190,9 @@ BEGIN
         INSERT INTO public.catalog_search_index_events (provider, action, content_id, previous_content_id)
         SELECT 'meilisearch', 'delete', id, '' FROM unnest(deleted) AS id;
     END IF;
+    PERFORM public.sync_book_work_libraries(works);
+    UPDATE public.book_works SET source_edition_id = NULL, updated_at = now()
+    WHERE work_content_id = ANY(works) AND source_edition_id IS NOT NULL;
     RETURN NULL;
 END;
 $$;

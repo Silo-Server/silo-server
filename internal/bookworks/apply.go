@@ -1,9 +1,11 @@
 package bookworks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,58 +14,99 @@ import (
 	"github.com/Silo-Server/silo-server/internal/idgen"
 )
 
-// apply carries out p under the locks ensureOnce took, and returns the work
-// the edition ended in.
-func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, p plan) (string, error) {
-	workID := p.work
-	if workID == "" {
-		var err error
-		if workID, err = createWork(ctx, tx, st.edition.id, p.newIDs); err != nil {
-			return "", err
+// apply carries out what decide found, under the locks ensureOnce took, and
+// returns the work of editionID. Works that neither gain, lose nor change
+// anything are left alone, except that edition's own, which is refreshed.
+func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*group, editionID string) (string, error) {
+	touched := make(map[*work]bool)
+	changed := false
+	// Merged and renamed works free their IDs before new works are created.
+	for _, g := range groups {
+		for _, from := range g.dissolve {
+			if err := mergeWork(ctx, tx, from.id, g.work.id); err != nil {
+				return "", err
+			}
+			touched[g.work], changed = true, true
 		}
 	}
-	source, confidence := p.link.link()
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO book_editions (edition_content_id, work_content_id, link_source, confidence)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (edition_content_id) DO UPDATE
-		SET work_content_id = EXCLUDED.work_content_id, link_source = EXCLUDED.link_source,
-		    confidence = EXCLUDED.confidence, updated_at = now()
-		WHERE (book_editions.work_content_id, book_editions.link_source, book_editions.confidence)
-		      IS DISTINCT FROM (EXCLUDED.work_content_id, EXCLUDED.link_source, EXCLUDED.confidence)`,
-		st.edition.id, workID, source, confidence); err != nil {
-		return "", fmt.Errorf("linking to work %s: %w", workID, err)
-	}
-	for _, from := range p.dissolve {
-		if err := mergeWork(ctx, tx, from, workID); err != nil {
-			return "", err
+	for _, g := range groups {
+		if g.rename != "" {
+			if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{g.work.id}, []string{g.rename}); err != nil {
+				return "", err
+			}
+			slog.InfoContext(ctx, "bookworks: book took its catalog ID", "component", "bookworks", "from", g.work.id, "to", g.rename)
+		}
+		if g.rename != "" || g.confirmAnchor {
+			if _, err := tx.Exec(ctx, `UPDATE book_works SET anchored_at = now() WHERE work_content_id = $1`, cmp.Or(g.rename, g.work.id)); err != nil {
+				return "", fmt.Errorf("recording the anchor of work %s: %w", g.work.id, err)
+			}
 		}
 	}
-	if p.rename != "" {
-		if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{workID}, []string{p.rename}); err != nil {
-			return "", err
+	var own *work
+	var editions, works, sources []string
+	var confidences []float64
+	for _, g := range groups {
+		to := g.work
+		if to == nil {
+			id, err := createWork(ctx, tx, g.editions[0].id, g.newIDs)
+			if err != nil {
+				return "", err
+			}
+			to = &work{id: id}
 		}
-		slog.InfoContext(ctx, "bookworks: book took its catalog ID", "component", "bookworks", "from", workID, "to", p.rename)
-		workID = p.rename
+		id := cmp.Or(g.rename, to.id)
+		for i, e := range g.editions {
+			if e.id == editionID {
+				own, touched[to] = to, true
+			}
+			source, confidence := g.links[i].link()
+			// A new work can have the ID that the edition's old one just gave up.
+			moved := g.work == nil || e.workID != to.id
+			if !moved && e.linkSource == source {
+				continue
+			}
+			editions, works = append(editions, e.id), append(works, id)
+			sources, confidences = append(sources, source), append(confidences, confidence)
+			if moved {
+				touched[to], changed = true, true
+				if left := st.works[e.workID]; left != nil && !dissolved(groups, left) {
+					touched[left] = true
+				}
+			}
+		}
+		to.id = id
 	}
-	if p.rename != "" || p.confirmAnchor {
-		if _, err := tx.Exec(ctx, `UPDATE book_works SET anchored_at = now() WHERE work_content_id = $1`, workID); err != nil {
-			return "", fmt.Errorf("recording the anchor of work %s: %w", workID, err)
+	if len(editions) > 0 {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO book_editions (edition_content_id, work_content_id, link_source, confidence)
+			SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::float8[])
+			ON CONFLICT (edition_content_id) DO UPDATE
+			SET work_content_id = EXCLUDED.work_content_id, link_source = EXCLUDED.link_source,
+			    confidence = EXCLUDED.confidence, updated_at = now()`,
+			editions, works, sources, confidences); err != nil {
+			return "", fmt.Errorf("linking editions: %w", err)
 		}
 	}
-	changed := []string{workID}
-	if p.left != "" {
-		changed = append(changed, p.left)
+	ids := make([]string, 0, len(touched))
+	for w := range touched {
+		ids = append(ids, w.id)
 	}
-	if _, err := tx.Exec(ctx, `SELECT sync_book_work_libraries($1)`, changed); err != nil {
-		return "", fmt.Errorf("updating the libraries of work %s: %w", workID, err)
+	slices.Sort(ids)
+	if changed {
+		if _, err := tx.Exec(ctx, `SELECT sync_book_work_libraries($1)`, ids); err != nil {
+			return "", fmt.Errorf("updating the libraries of works %q: %w", ids, err)
+		}
 	}
-	for _, id := range changed {
+	for _, id := range ids {
 		if err := s.refreshWork(ctx, tx, id); err != nil {
 			return "", err
 		}
 	}
-	return workID, nil
+	return own.id, nil
+}
+
+func dissolved(groups []*group, w *work) bool {
+	return slices.ContainsFunc(groups, func(g *group) bool { return slices.Contains(g.dissolve, w) })
 }
 
 // createWork inserts a work for an edition under the first of ids, or a
