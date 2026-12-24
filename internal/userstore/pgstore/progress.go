@@ -1904,6 +1904,8 @@ func (s *PostgresUserStore) ListHistory(ctx context.Context, profileID string, l
 // finds the page's last row in raw order; everything from the start of that
 // row's second on, ties included, holds the page, and only those rows are
 // sorted. The upper bound restates the key's comparison for the index.
+// The plan is always made for this profile: a generic one can look for the
+// last row of a short history among every profile's plays.
 func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID string, after *userstore.HistoryKey, limit int) ([]userstore.WatchHistoryEntry, error) {
 	args := []any{s.userID, profileID}
 	keyset := ""
@@ -1928,7 +1930,16 @@ func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID strin
 	query += fmt.Sprintf(`
 		ORDER BY date_trunc('second', h.watched_at) DESC, h.id DESC
 		LIMIT $%d`, len(args))
-	return s.queryHistoryRows(ctx, query, args...)
+	var results []userstore.WatchHistoryEntry
+	err := readtx.Query(ctx, s.pool, query, args, func(rows pgx.Rows) error {
+		var err error
+		results, err = scanHistoryRows(rows)
+		return err
+	}, readtx.CustomPlan)
+	if err != nil {
+		return nil, fmt.Errorf("listing history page: %w", err)
+	}
+	return results, nil
 }
 
 func (s *PostgresUserStore) queryHistoryRows(ctx context.Context, query string, args ...any) ([]userstore.WatchHistoryEntry, error) {
@@ -1937,7 +1948,10 @@ func (s *PostgresUserStore) queryHistoryRows(ctx context.Context, query string, 
 		return nil, fmt.Errorf("listing history: %w", err)
 	}
 	defer rows.Close()
+	return scanHistoryRows(rows)
+}
 
+func scanHistoryRows(rows pgx.Rows) ([]userstore.WatchHistoryEntry, error) {
 	var results []userstore.WatchHistoryEntry
 	for rows.Next() {
 		entry, err := scanWatchHistoryEntry(rows)

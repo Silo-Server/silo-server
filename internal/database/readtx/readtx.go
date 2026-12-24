@@ -18,6 +18,9 @@ const (
 	// plan instead of planning again for each call's values. Use it only for
 	// a statement whose generic plan suits every value it is called with.
 	GenericPlan = "SET LOCAL plan_cache_mode = force_generic_plan"
+	// CustomPlan plans the statement again for each call's values. Use it
+	// where a generic plan can suit the average value and fail a rare one.
+	CustomPlan = "SET LOCAL plan_cache_mode = force_custom_plan"
 )
 
 // Query runs query after the SET LOCAL settings and hands its rows to read.

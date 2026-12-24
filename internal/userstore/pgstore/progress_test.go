@@ -16,8 +16,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// rollupCapture records the queries whose SQL contains match, sent alone or,
-// as rollups are, in a batch with their plan setting.
+// rollupCapture records the rollups whose SQL contains match, which go out in
+// a batch with their plan setting.
 type rollupCapture struct {
 	match      string
 	statements []rollupStatement
@@ -28,10 +28,7 @@ type rollupStatement struct {
 	args  []any
 }
 
-func (c *rollupCapture) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(data.SQL, c.match) {
-		c.statements = append(c.statements, rollupStatement{data.SQL, slices.Clone(data.Args)})
-	}
+func (*rollupCapture) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
 	return ctx
 }
 
@@ -59,7 +56,7 @@ type rollupPlanNode struct {
 }
 
 // explainGenericRollup runs EXPLAIN ANALYZE on the generic plan of a captured
-// statement.
+// rollup statement.
 func explainGenericRollup(t *testing.T, pool *pgxpool.Pool, statement rollupStatement) ([]byte, rollupPlanNode) {
 	t.Helper()
 	conn, err := pool.Acquire(t.Context())
@@ -71,12 +68,8 @@ func explainGenericRollup(t *testing.T, pool *pgxpool.Pool, statement rollupStat
 		t.Fatal(err)
 	}
 	// EXECUTE takes its arguments as SQL text, so pgx interpolates them.
-	params := make([]string, len(statement.args))
-	for i := range params {
-		params[i] = fmt.Sprintf("$%d", i+1)
-	}
 	var raw []byte
-	err = conn.QueryRow(t.Context(), "EXPLAIN (ANALYZE, FORMAT JSON) EXECUTE captured_rollup("+strings.Join(params, ", ")+")",
+	err = conn.QueryRow(t.Context(), "EXPLAIN (ANALYZE, FORMAT JSON) EXECUTE captured_rollup($1, $2, $3)",
 		append([]any{pgx.QueryExecModeSimpleProtocol}, statement.args...)...).Scan(&raw)
 	if _, deallocErr := conn.Exec(context.WithoutCancel(t.Context()), "DEALLOCATE captured_rollup; RESET plan_cache_mode"); deallocErr != nil {
 		t.Fatal(deallocErr)
@@ -106,19 +99,6 @@ func (n rollupPlanNode) progressReads() (indexes []string, rows float64) {
 		rows += childRows
 	}
 	return indexes, rows
-}
-
-// rowsRead counts the rows the plan reads from the tables, including those a
-// filter then drops.
-func (n rollupPlanNode) rowsRead(tables ...string) float64 {
-	var rows float64
-	if slices.Contains(tables, n.Relation) {
-		rows = (n.Rows + n.FilterRows) * n.Loops
-	}
-	for _, child := range n.Children {
-		rows += child.rowsRead(tables...)
-	}
-	return rows
 }
 
 // seriesKeyRangeFixtureSQL builds the series page of
@@ -336,8 +316,9 @@ func TestListHistoryPageWalksEveryVisiblePlayDB(t *testing.T) {
 }
 
 // A page reads its own plays and looks up their hidden items by key, at the
-// start of a long history and far down, even when the statistics still say no
-// item is hidden.
+// start of a long history and far down. The session asks for generic plans, as
+// a connection settles on after a few pages, and one made while no item is
+// hidden must not serve the pages after some are.
 func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -349,8 +330,7 @@ func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 	}
 	// One connection keeps the temporary tables below in scope.
 	cfg.MaxConns = 1
-	capture := &rollupCapture{match: "ORDER BY date_trunc('second', h.watched_at) DESC"}
-	cfg.ConnConfig.Tracer = capture
+	cfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_generic_plan"
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -360,29 +340,40 @@ func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 		CREATE TEMP TABLE user_watch_history (LIKE public.user_watch_history INCLUDING ALL);
 		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
 		INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds)
-			SELECT 'play-' || n, 1, 'p', 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - n * interval '1 minute', 60 FROM generate_series(1, 20000) n;
-		ANALYZE user_watch_history; ANALYZE user_history_hidden_items;
-		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, removed_before)
-			SELECT 1, 'p', 'movie-' || n, '-infinity' FROM generate_series(1, 20000, 10) n;
-	`); err != nil {
+			SELECT p || '-' || n, 1, 'p' || p, 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - n * interval '1 hour', 60
+			FROM generate_series(1, 4) p, generate_series(1, 5000) n;
+		ANALYZE user_watch_history; ANALYZE user_history_hidden_items`); err != nil {
 		t.Fatal(err)
+	}
+	rowsRead := func() (rows int64) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `SELECT pg_stat_force_next_flush()`); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(t.Context(), `SELECT sum(seq_tup_read + idx_tup_fetch)::bigint FROM pg_stat_user_tables
+			WHERE relid IN ('user_watch_history'::regclass, 'user_history_hidden_items'::regclass)`).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
 	}
 	store := newStore(pool, 1)
 	const limit = 50
-	deep := &userstore.HistoryKey{WatchedAt: time.Date(2026, 1, 1, 0, -15000, 0, 0, time.UTC).Format(time.RFC3339)}
-	for _, after := range []*userstore.HistoryKey{nil, deep} {
-		if page, err := store.ListHistoryPage(t.Context(), "p", after, limit); err != nil || len(page) != limit {
-			t.Fatalf("page after %v = %d plays, err %v", after, len(page), err)
+	for _, hidden := range []int{0, 1000} {
+		// The statistics keep saying no item is hidden.
+		if _, err := pool.Exec(t.Context(), `INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, removed_before)
+			SELECT 1, 'p1', 'movie-' || n, '-infinity' FROM generate_series(1, $1::int) n`, hidden); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if len(capture.statements) != 2 {
-		t.Fatalf("captured %d pages, want 2", len(capture.statements))
-	}
-	for _, statement := range capture.statements {
-		// Once to find where the page ends, and once to read it.
-		raw, plan := explainGenericRollup(t, pool, statement)
-		if rows := plan.rowsRead("user_watch_history", "user_history_hidden_items"); rows > 4*limit {
-			t.Errorf("generic plan read %.0f rows for a page of %d\n%s", rows, limit, raw)
+		for _, after := range []*userstore.HistoryKey{nil, {WatchedAt: "2025-12-10T00:00:00Z"}} {
+			before := rowsRead()
+			if page, err := store.ListHistoryPage(t.Context(), "p1", after, limit); err != nil || len(page) != limit {
+				t.Fatalf("page after %v = %d plays, err %v", after, len(page), err)
+			}
+			// Each play once to find where the page ends and once to read it,
+			// with its hidden item each time.
+			if rows := rowsRead() - before; rows < limit || rows > 5*limit {
+				t.Errorf("%d hidden: page after %v read %d rows, want %d to %d", hidden, after, rows, limit, 5*limit)
+			}
 		}
 	}
 }
