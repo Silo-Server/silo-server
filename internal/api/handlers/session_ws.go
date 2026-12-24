@@ -41,7 +41,7 @@ func (c *sessionRealtimeConn) WritePing() error {
 	return writeWebSocketControl(c.conn, websocket.PingMessage, nil)
 }
 
-func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []byte) error {
+func (h *PlaybackHandler) handleRealtimeClientMessage(from *playback.RealtimeRegistration, sessionID string, data []byte) error {
 	var base realtimeClientMessage
 	if err := json.Unmarshal(data, &base); err != nil {
 		return err
@@ -59,7 +59,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 		if hello.SessionID != sessionID {
 			return playback.ErrInvalidRealtimePayload
 		}
-		h.RealtimeHub.MarkReady(sessionID)
+		h.RealtimeHub.MarkReady(from)
 		if h.followControlConnection(sessionID) {
 			h.syncSessionsNow(context.Background(), "realtime_hello")
 		}

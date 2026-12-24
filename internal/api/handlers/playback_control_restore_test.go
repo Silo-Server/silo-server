@@ -643,7 +643,7 @@ func TestAdminViewsShowARestoredControlConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.handleRealtimeClientMessage(f.sessionID, hello); err != nil {
+	if err := h.handleRealtimeClientMessage(registration, f.sessionID, hello); err != nil {
 		t.Fatal(err)
 	}
 	told(true)
@@ -772,7 +772,7 @@ func confirmAdminStop(t *testing.T, h *PlaybackHandler, sessionID string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.handleRealtimeClientMessage(sessionID, result); err != nil {
+	if err := h.handleRealtimeClientMessage(nil, sessionID, result); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -903,5 +903,117 @@ func TestStopThroughAControlCopyRecordsThePlay(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A connected player stays controllable on a server that never sees its
+// progress, and a retried command stays applied once.
+func TestConnectedCopySurvivesIdleCleanupWithItsCommands(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	h.CommandDispatcher = playback.NewCommandDispatcher(manager, h.RealtimeHub, nil)
+	restore := func() {
+		t.Helper()
+		if _, err := restarted.admitOrRestore(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restore()
+	conn := &relayTestConn{}
+	registration := h.RealtimeHub.Register(f.sessionID, conn)
+	h.RealtimeHub.MarkReady(registration)
+	h.followControlConnection(f.sessionID)
+	admin := NewAdminPlaybackControlHandler(h)
+	pause := AdminPlaybackCommandInput{SessionID: f.sessionID, CommandID: uuid.NewString(), Sequence: 1, ActorID: 1, Name: playback.CommandPause}
+	if _, err := admin.Command(t.Context(), pause); err != nil {
+		t.Fatal(err)
+	}
+
+	manager.CleanInactive(0, 0)
+	if view, err := admin.Command(t.Context(), pause); err != nil || view.Outcome != AdminPlaybackCommandReplayed {
+		t.Fatalf("a retry after the idle cleanup = %+v, %v, want replayed", view, err)
+	}
+
+	// The copy can still go while the connection stays, until the socket's
+	// next check restores it.
+	manager.DropControlOnly(f.sessionID)
+	if _, err := admin.Command(t.Context(), pause); !errors.Is(err, playback.ErrSessionNotFound) {
+		t.Fatalf("a command without a copy = %v, want not found", err)
+	}
+	restore()
+	if view, err := admin.Command(t.Context(), pause); err != nil || view.Outcome != AdminPlaybackCommandReplayed || len(conn.sent()) != 1 {
+		t.Fatalf("a retry after the restore = %+v, %v with %d writes, want replayed", view, err, len(conn.sent()))
+	}
+
+	h.RealtimeHub.Unregister(registration)
+	h.followControlConnection(f.sessionID)
+	manager.CleanInactive(0, 0)
+	if _, err := manager.ControllableSession(f.sessionID); !errors.Is(err, playback.ErrSessionNotFound) {
+		t.Fatalf("the idle copy of a disconnected player = %v, want dropped", err)
+	}
+}
+
+type beforeDispatchLookup struct {
+	*playback.SessionManager
+	run func()
+}
+
+func (l beforeDispatchLookup) ControllableSession(id string) (*playback.Session, error) {
+	l.run()
+	return l.SessionManager.ControllableSession(id)
+}
+
+// A pause admitted for one connection must not reach a player that replaced it
+// and has not said hello: ignoring it would end the play.
+func TestPauseIsRefusedWhenAnUnreadyConnectionTakesOver(t *testing.T) {
+	f := newControlSocketFixture(t)
+	id := f.session.ID
+	f.hub.MarkReady(f.hub.Register(id, &relayTestConn{}))
+	f.pb.followControlConnection(id)
+	replacement := &relayTestConn{}
+	f.pb.CommandDispatcher = playback.NewCommandDispatcher(beforeDispatchLookup{f.manager, func() {
+		f.hub.Register(id, replacement)
+	}}, f.hub, nil)
+	_, err := NewAdminPlaybackControlHandler(f.pb).Command(t.Context(), AdminPlaybackCommandInput{SessionID: id, CommandID: uuid.NewString(), Sequence: 1, ActorID: 1, Name: playback.CommandPause})
+	if !errors.Is(err, ErrAdminPlaybackRealtimeRequired) || len(replacement.sent()) != 0 {
+		t.Fatalf("pause = %v with %d writes to the replacement, want refused", err, len(replacement.sent()))
+	}
+}
+
+// Two connections can register in the hub in one order and reach the socket
+// handler's own list in the other. The newest one stays usable.
+func TestOvertakenRegistrationLeavesTheNewestConnectionOpen(t *testing.T) {
+	f := newControlSocketFixture(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var held atomic.Bool
+	f.hub.SetLaneObserver(func(_ string, open bool) {
+		if open && held.CompareAndSwap(false, true) {
+			close(entered)
+			<-release
+		}
+	})
+	older, _, err := f.dial(t, f.mint(t, controlInstallation), nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, entered, "the first registration")
+	newest, _, err := f.dial(t, f.mint(t, controlInstallation), nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.hello(t, newest)
+	close(release)
+	// The server closes the older connection, whichever was listed last.
+	_ = older.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, _, err := older.ReadMessage(); err == nil || strings.Contains(err.Error(), "timeout") {
+		t.Fatalf("the overtaken connection = %v, want closed", err)
+	}
+	if err := f.hub.SendReady(f.session.ID, map[string]string{"type": "probe"}); err != nil {
+		t.Fatalf("send to the newest connection: %v", err)
+	}
+	_ = newest.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, _, err := newest.ReadMessage(); err != nil {
+		t.Fatalf("the newest connection = %v, want open", err)
 	}
 }

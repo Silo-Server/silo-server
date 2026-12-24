@@ -508,6 +508,13 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	h.Playback.followControlConnection(sessionID)
 	lane := &playbackControlLane{registration: registration, userID: claims.UserID, profileID: ticket.Identity.ProfileID, installationID: expected.InstallationID, close: func() { _ = conn.Close() }}
 	h.laneMu.Lock()
+	if !h.Playback.RealtimeHub.Holds(registration) {
+		// A newer connection took the hub's lane since; this one must not
+		// replace it here.
+		h.laneMu.Unlock()
+		_ = conn.Close()
+		return
+	}
 	previous := h.lanes[sessionID]
 	h.lanes[sessionID] = lane
 	h.laneMu.Unlock()
@@ -569,7 +576,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			// from this connection no longer belong to the session.
 			return
 		}
-		if err := h.Playback.handleRealtimeClientMessage(sessionID, data); err != nil {
+		if err := h.Playback.handleRealtimeClientMessage(registration, sessionID, data); err != nil {
 			slog.WarnContext(r.Context(), "invalid realtime client message", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
 		}
 	}

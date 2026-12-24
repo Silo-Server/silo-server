@@ -65,7 +65,11 @@ func (d *CommandDispatcher) DispatchToSession(
 		d.tracker.Track(command.CommandID, deadline, fallback)
 		result.Tracked = true
 	}
-	if err := d.hub.Send(command.SessionID, command); err != nil {
+	send := d.hub.Send
+	if command.Name.NeedsReadyPlayer() {
+		send = d.hub.SendReady
+	}
+	if err := send(command.SessionID, command); err != nil {
 		if result.Tracked && d.tracker != nil {
 			d.tracker.Result(command.CommandID)
 		}

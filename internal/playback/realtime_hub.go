@@ -9,6 +9,10 @@ import (
 // ErrRealtimeConnectionNotFound is returned when a session has no active realtime connection.
 var ErrRealtimeConnectionNotFound = errors.New("realtime connection not found")
 
+// ErrRealtimeConnectionNotReady is returned when the session's current connection
+// has not said hello yet.
+var ErrRealtimeConnectionNotReady = errors.New("realtime connection not ready")
+
 // RealtimeConnection is the minimal send interface required by the hub.
 // Implementations must ensure WriteJSON is bounded by an external deadline or
 // cancellation policy; the hub serializes writes per session and assumes each
@@ -18,13 +22,20 @@ type RealtimeConnection interface {
 }
 
 type sessionLane struct {
-	conn       RealtimeConnection
-	mu         sync.Mutex
-	closed     bool
+	conn   RealtimeConnection
+	mu     sync.Mutex
+	closed bool
+
+	// The fields below describe the current connection and are guarded by the
+	// hub's mu, which no socket write holds, so reading them never waits for a
+	// player. A connection is replaced or closed with this lane's mu held too.
+
 	generation uint64
-	// connectedAt is when the current connection took the lane. Replicas
-	// compare it to decide which holds the newest connection.
+	// connectedAt is when the connection took the lane. Replicas compare it to
+	// decide which holds the newest connection.
 	connectedAt time.Time
+	// ready is set once the connection said hello, so its player takes commands.
+	ready bool
 }
 
 // RealtimeRegistration is an opaque ownership token for a realtime connection.
@@ -36,12 +47,8 @@ type RealtimeRegistration struct {
 
 // RealtimeHub stores one active realtime connection per playback session.
 type RealtimeHub struct {
-	mu          sync.RWMutex
-	connections map[string]*sessionLane
-	// ready holds the sessions whose current connection said hello, so its
-	// player takes commands. It is guarded by mu alone, which no socket write
-	// holds, so reading it never waits for a player.
-	ready             map[string]bool
+	mu                sync.RWMutex
+	connections       map[string]*sessionLane
 	onInitialRegister func()
 
 	// laneObserver, when set, learns that a session's lane was opened (or
@@ -54,7 +61,6 @@ type RealtimeHub struct {
 func NewRealtimeHub() *RealtimeHub {
 	return &RealtimeHub{
 		connections: make(map[string]*sessionLane),
-		ready:       make(map[string]bool),
 	}
 }
 
@@ -81,7 +87,6 @@ func (h *RealtimeHub) Register(sessionID string, conn RealtimeConnection) *Realt
 		return &RealtimeRegistration{sessionID: sessionID, lane: lane, generation: 1}
 	}
 	observer := h.laneObserver
-	delete(h.ready, sessionID)
 	h.mu.Unlock()
 
 	lane.mu.Lock()
@@ -89,10 +94,12 @@ func (h *RealtimeHub) Register(sessionID string, conn RealtimeConnection) *Realt
 		lane.mu.Unlock()
 		return nil
 	}
+	h.mu.Lock()
 	lane.conn = conn
-	lane.closed = false
 	lane.generation++
 	lane.connectedAt = time.Now()
+	lane.ready = false
+	h.mu.Unlock()
 	reg := &RealtimeRegistration{
 		sessionID:  sessionID,
 		lane:       lane,
@@ -125,14 +132,13 @@ func (h *RealtimeHub) Unregister(reg *RealtimeRegistration) bool {
 		lane.mu.Unlock()
 		return false
 	}
+	h.mu.Lock()
 	lane.closed = true
 	lane.conn = nil
 	lane.generation++
-	nextGeneration := lane.generation
-	h.mu.Lock()
-	if current, ok := h.connections[reg.sessionID]; ok && current == lane && lane.closed && lane.conn == nil && lane.generation == nextGeneration {
+	lane.ready = false
+	if h.connections[reg.sessionID] == lane {
 		delete(h.connections, reg.sessionID)
-		delete(h.ready, reg.sessionID)
 	}
 	observer := h.laneObserver
 	h.mu.Unlock()
@@ -144,22 +150,37 @@ func (h *RealtimeHub) Unregister(reg *RealtimeRegistration) bool {
 	return true
 }
 
-// MarkReady records that the session's current connection said hello, and tells
-// the lane observer.
-func (h *RealtimeHub) MarkReady(sessionID string) {
-	if h == nil {
+// MarkReady records that the connection of reg said hello, and tells the lane
+// observer. A connection that was replaced since changes nothing.
+func (h *RealtimeHub) MarkReady(reg *RealtimeRegistration) {
+	if h == nil || reg == nil {
 		return
 	}
 	h.mu.Lock()
-	changed := h.connections[sessionID] != nil && !h.ready[sessionID]
+	changed := h.holdsLocked(reg) && !reg.lane.ready
 	if changed {
-		h.ready[sessionID] = true
+		reg.lane.ready = true
 	}
 	observer := h.laneObserver
 	h.mu.Unlock()
 	if changed && observer != nil {
-		observer(sessionID, true)
+		observer(reg.sessionID, true)
 	}
+}
+
+// Holds reports whether reg is still its session's current connection.
+func (h *RealtimeHub) Holds(reg *RealtimeRegistration) bool {
+	if h == nil || reg == nil {
+		return false
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.holdsLocked(reg)
+}
+
+func (h *RealtimeHub) holdsLocked(reg *RealtimeRegistration) bool {
+	lane := h.connections[reg.sessionID]
+	return lane != nil && lane == reg.lane && lane.generation == reg.generation
 }
 
 // Ready reports whether the session's current connection said hello.
@@ -169,7 +190,8 @@ func (h *RealtimeHub) Ready(sessionID string) bool {
 	}
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return h.ready[sessionID]
+	lane := h.connections[sessionID]
+	return lane != nil && lane.ready
 }
 
 // HasLane reports whether this process holds an open realtime lane for the
@@ -186,14 +208,9 @@ func (h *RealtimeHub) LaneConnectedAt(sessionID string) (connectedAt time.Time, 
 		return time.Time{}, false
 	}
 	h.mu.RLock()
+	defer h.mu.RUnlock()
 	lane := h.connections[sessionID]
-	h.mu.RUnlock()
 	if lane == nil {
-		return time.Time{}, false
-	}
-	lane.mu.Lock()
-	defer lane.mu.Unlock()
-	if lane.closed || lane.conn == nil {
 		return time.Time{}, false
 	}
 	return lane.connectedAt, true
@@ -225,6 +242,17 @@ func (h *RealtimeHub) SetLaneObserver(observer func(sessionID string, open bool)
 
 // Send writes a message to the active connection for the given session.
 func (h *RealtimeHub) Send(sessionID string, message any) error {
+	return h.send(sessionID, message, false)
+}
+
+// SendReady is Send for a message that only a player that said hello acts on.
+// The check covers the connection the message is written to, whichever took the
+// lane meanwhile.
+func (h *RealtimeHub) SendReady(sessionID string, message any) error {
+	return h.send(sessionID, message, true)
+}
+
+func (h *RealtimeHub) send(sessionID string, message any, needsReady bool) error {
 	if h == nil || sessionID == "" {
 		return ErrRealtimeConnectionNotFound
 	}
@@ -241,6 +269,10 @@ func (h *RealtimeHub) Send(sessionID string, message any) error {
 	if lane.closed || lane.conn == nil {
 		lane.mu.Unlock()
 		return ErrRealtimeConnectionNotFound
+	}
+	if needsReady && !h.Ready(sessionID) {
+		lane.mu.Unlock()
+		return ErrRealtimeConnectionNotReady
 	}
 	err := lane.conn.WriteJSON(message)
 	lane.mu.Unlock()

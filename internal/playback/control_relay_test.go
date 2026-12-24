@@ -5,10 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 )
 
 type registrationTestConn struct{}
@@ -62,15 +66,16 @@ func newRelayTestOwners() *relayTestOwners {
 	return &relayTestOwners{owners: map[string]relayTestClaim{}}
 }
 
-func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time, ready bool) error {
+func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (bool, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if current, ok := o.owners[sessionID]; ok && current.owner != owner &&
 		(current.connectedAt.After(connectedAt) || (current.connectedAt.Equal(connectedAt) && current.owner > owner)) {
-		return nil
+		return false, nil
 	}
+	cleared := o.owners[sessionID].ready && !ready
 	o.owners[sessionID] = relayTestClaim{owner: owner, connectedAt: connectedAt, ready: ready}
-	return nil
+	return cleared, nil
 }
 
 func (o *relayTestOwners) Release(_ context.Context, sessionID, owner string) error {
@@ -186,7 +191,7 @@ func TestControlRelayServesLocallyWithoutAReachableOwner(t *testing.T) {
 	}
 
 	// A claim that outlived its lane is refused by its holder at once.
-	_ = owners.Claim(context.Background(), "stale", a.relay.id, time.Now(), false)
+	_, _ = owners.Claim(context.Background(), "stale", a.relay.id, time.Now(), false)
 	started := time.Now()
 	if _, outcome := b.relay.Forward(context.Background(), "stale", "pause", nil); outcome != ControlRelayServeLocally {
 		t.Fatalf("a claim without a lane = %v, want served locally", outcome)
@@ -216,7 +221,7 @@ func TestControlRelayReportsNoReplyOnceRequestWasPublished(t *testing.T) {
 	bus, owners := &relayTestBus{}, newRelayTestOwners()
 	b := startRelayTestReplica(t, bus, owners)
 	b.relay.replyTimeout = 50 * time.Millisecond
-	_ = owners.Claim(context.Background(), "orphan", "dead-replica", time.Now(), false)
+	_, _ = owners.Claim(context.Background(), "orphan", "dead-replica", time.Now(), false)
 	if _, outcome := b.relay.Forward(context.Background(), "orphan", "pause", nil); outcome != ControlRelayNoReply {
 		t.Fatalf("an owner that never answered = %v, want no reply", outcome)
 	}
@@ -312,4 +317,43 @@ func TestControlRelayLaneOwnershipFollowsTheNewestConnection(t *testing.T) {
 	// B's lane closing releases the claim.
 	b.hub.Unregister(regB)
 	waitForRelayOwner(t, owners, "s1", "")
+}
+
+// A connection that takes the lane from a ready one is not ready itself, so the
+// replica that claims it tells the observer the readiness is gone.
+func TestControlRelayReportsAnUnreadyTakeover(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	a, b := NewControlRelay(NewRealtimeHub(), client), NewControlRelay(NewRealtimeHub(), client)
+	var told []bool
+	a.ObserveReady(func(_ string, ready bool) { told = append(told, ready) })
+	b.ObserveReady(func(_ string, ready bool) { told = append(told, ready) })
+
+	a.hub.MarkReady(a.hub.Register("s", registrationTestConn{}))
+	a.applyLaneEvent(t.Context(), "s")
+	b.hub.Register("s", registrationTestConn{})
+	b.applyLaneEvent(t.Context(), "s")
+	b.refresh(t.Context())
+	if a.ConnectedPlayers(t.Context(), []string{"s"})["s"] {
+		t.Fatal("still shown as ready")
+	}
+	if !slices.Equal(told, []bool{true, false}) {
+		t.Fatalf("told %v, want connected and then gone once", told)
+	}
+}
+
+// A hello that was read before the connection was replaced says nothing about
+// the connection that replaced it.
+func TestRealtimeHubIgnoresTheHelloOfAReplacedConnection(t *testing.T) {
+	hub := NewRealtimeHub()
+	old := hub.Register("s", registrationTestConn{})
+	current := hub.Register("s", registrationTestConn{})
+	hub.MarkReady(old)
+	if hub.Ready("s") || !errors.Is(hub.SendReady("s", "pause"), ErrRealtimeConnectionNotReady) {
+		t.Fatal("the replaced connection's hello made the new one ready")
+	}
+	hub.MarkReady(current)
+	if err := hub.SendReady("s", "pause"); err != nil {
+		t.Fatal(err)
+	}
 }

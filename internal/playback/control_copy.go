@@ -179,10 +179,12 @@ func (s *Session) takeProgress(from *Session) {
 }
 
 // cleanControlOnlyLocked forgets the control-only copies whose player went
-// quiet. It ends no play.
+// quiet. It ends no play. One whose player is connected stays, since the player
+// takes commands however long another server handles its progress; the socket's
+// own check closes the connection once the play ended.
 func (m *SessionManager) cleanControlOnlyLocked(now time.Time, activeIdle, pausedIdle, startupIdle time.Duration) {
 	for id, s := range m.controls {
-		if m.idleLocked(s, now, activeIdle, pausedIdle, startupIdle) {
+		if !s.HasRealtimeConnection && m.idleLocked(s, now, activeIdle, pausedIdle, startupIdle) {
 			delete(m.controls, id)
 		}
 	}

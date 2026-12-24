@@ -83,7 +83,7 @@ func TestRealtimeConfirmedStopRevokesAuthorityBeforeProviderFinalization(t *test
 	release := sync.OnceFunc(func() { close(scrobbler.release) })
 	defer func() { release(); waitConfirmedPauseStates(t, handler, session.ID) }()
 	handler.rememberRealtimeCommand("cmd-pause", session.ID, playback.CommandPause)
-	if err := handler.handleRealtimeClientMessage(session.ID, realtimeResultMessage(t, session.ID, "cmd-pause", playback.RealtimeResultStatusCompleted)); err != nil {
+	if err := handler.handleRealtimeClientMessage(nil, session.ID, realtimeResultMessage(t, session.ID, "cmd-pause", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -98,7 +98,7 @@ func TestRealtimeConfirmedStopRevokesAuthorityBeforeProviderFinalization(t *test
 			name playback.CommandName
 		}{{"cmd-resume", playback.CommandUnpause}, {"cmd-stop", playback.CommandStop}} {
 			handler.rememberRealtimeCommand(cmd.id, session.ID, cmd.name)
-			if err := handler.handleRealtimeClientMessage(session.ID, realtimeResultMessage(t, session.ID, cmd.id, playback.RealtimeResultStatusCompleted)); err != nil {
+			if err := handler.handleRealtimeClientMessage(nil, session.ID, realtimeResultMessage(t, session.ID, cmd.id, playback.RealtimeResultStatusCompleted)); err != nil {
 				reader <- err
 				return
 			}
@@ -148,7 +148,7 @@ func TestRealtimeAndClientStopShareHistoryReceipt(t *testing.T) {
 	released := sync.OnceFunc(func() { close(scrobbler.release) })
 	defer func() { released(); waitConfirmedPauseStates(t, f.handler, f.session.ID) }()
 	f.handler.rememberRealtimeCommand("cmd-history-pause", f.session.ID, playback.CommandPause)
-	if err := f.handler.handleRealtimeClientMessage(f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-history-pause", playback.RealtimeResultStatusCompleted)); err != nil {
+	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-history-pause", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -157,7 +157,7 @@ func TestRealtimeAndClientStopShareHistoryReceipt(t *testing.T) {
 		t.Fatal("pause scrobble did not start")
 	}
 	f.handler.rememberRealtimeCommand("cmd-history-stop", f.session.ID, playback.CommandStop)
-	if err := f.handler.handleRealtimeClientMessage(f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-history-stop", playback.RealtimeResultStatusCompleted)); err != nil {
+	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-history-stop", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
 	receipt, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: uuid.NewString(), Sequence: 2, Position: new(1900.0)})
@@ -216,7 +216,7 @@ func TestRealtimeStopRetriesTransientStoreErrors(t *testing.T) {
 	store := &transientStopStore{progressPlanStore: f.handler.PlanStoreV3.(progressPlanStore)}
 	f.handler.PlanStoreV3 = store
 	f.handler.rememberRealtimeCommand("cmd-transient-stop", f.session.ID, playback.CommandStop)
-	if err := f.handler.handleRealtimeClientMessage(f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-transient-stop", playback.RealtimeResultStatusCompleted)); err != nil {
+	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-transient-stop", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
 	waitConfirmedPauseStates(t, f.handler, f.session.ID)

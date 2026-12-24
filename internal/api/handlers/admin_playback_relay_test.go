@@ -42,19 +42,20 @@ type relayTestOwners struct {
 	ready  map[string]bool
 }
 
-func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time, ready bool) error {
+func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (bool, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if current, ok := o.owners[sessionID]; ok && current != owner && o.at[sessionID].After(connectedAt) {
-		return nil
+		return false, nil
 	}
 	o.owners[sessionID] = owner
 	o.at[sessionID] = connectedAt
 	if o.ready == nil {
 		o.ready = map[string]bool{}
 	}
+	cleared := o.ready[sessionID] && !ready
 	o.ready[sessionID] = ready
-	return nil
+	return cleared, nil
 }
 
 func (o *relayTestOwners) Release(_ context.Context, sessionID, owner string) error {
@@ -155,7 +156,8 @@ func newRelayTestCluster(t *testing.T) *relayTestCluster {
 		t.Fatal("register lane")
 	}
 	t.Cleanup(func() { ownerHub.Unregister(registration) })
-	if !c.owner.playback.setRealtimeConnectionState(c.session.ID, true) {
+	ownerHub.MarkReady(registration)
+	if !c.owner.playback.followControlConnection(c.session.ID) {
 		t.Fatal("mark the session connected")
 	}
 	deadline := time.Now().Add(2 * time.Second)
