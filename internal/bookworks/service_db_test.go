@@ -134,7 +134,10 @@ func (s *shelf) add(b book) string {
 		s.exec(`INSERT INTO `+b.kind+`_series (content_id, series_name, series_index) VALUES ($1, $2, $3)`, id, b.series+" "+s.tag, b.index)
 	}
 	for provider, value := range b.ids {
-		s.exec(`INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type) VALUES ($1, $2, $3, $4)`, id, provider, value, b.kind)
+		// One item of a type holds an ID, so a second recording that carries the
+		// same print ISBN is stored without it, as the scanner does.
+		s.exec(`INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type) VALUES ($1, $2, $3, $4)
+			ON CONFLICT DO NOTHING`, id, provider, value, b.kind)
 	}
 	if b.openLibrary != 0 {
 		s.claim(id, b.openLibrary, b.source)
@@ -160,6 +163,16 @@ func (s *shelf) claim(id string, openLibrary int, source string) {
 	s.exec(`INSERT INTO media_item_work_ids (content_id, provider, provider_id, source) VALUES ($1, 'openlibrary_work', $2, $3)
 		ON CONFLICT (content_id, provider) DO UPDATE SET provider_id = EXCLUDED.provider_id, source = EXCLUDED.source`,
 		id, fmt.Sprintf("OL%dW", s.workNo+openLibrary), source)
+}
+
+// isbn returns a valid ISBN-13 of this test's own.
+func (s *shelf) isbn() string {
+	digits := fmt.Sprintf("978%09d", s.workNo/1000%1_000_000_000)
+	sum := 0
+	for i, digit := range digits {
+		sum += int(digit-'0') * (1 + i%2*2)
+	}
+	return fmt.Sprintf("%s%d", digits, (10-sum%10)%10)
 }
 
 func (s *shelf) openLibraryID(n int) string {
@@ -212,15 +225,22 @@ func (s *shelf) wantGroups(groups ...[]string) {
 
 func TestEnsureWorkJoinsEditionsOfOneBookDB(t *testing.T) {
 	s := newShelf(t)
-	first := s.add(book{title: "The Long Road", author: "Ada Marsh", narrator: "Nell Reed"})
-	second := s.add(book{title: "The Long Road", author: "Ada Marsh", narrator: "Tom Hale"})
-	ebook := s.add(book{kind: kindEbook, title: "The long road", author: "Marsh, Ada", ids: map[string]string{"isbn": "978" + s.tag[:10]}})
+	// Audio files often carry the ISBN of the print edition, so both recordings
+	// and the ebook have one ISBN. Only that ties the ebook to the others.
+	isbn := s.isbn()
+	ids := map[string]string{"isbn": isbn}
+	first := s.add(book{title: "The Long Road", author: "Ada Marsh", narrator: "Nell Reed", ids: ids})
+	second := s.add(book{title: "The long road", author: "Marsh, Ada", narrator: "Tom Hale", ids: ids})
+	ebook := s.add(book{kind: kindEbook, title: "Long Road, Illustrated", author: "Ada Marsh", ids: ids})
 	for _, id := range []string{first, second, ebook} {
 		s.ensure(id)
 	}
 	s.wantGroups([]string{first, second, ebook})
 
 	workID := s.workOf(first)
+	if want := contentid.LocalBookIDs(contentid.BookAnchors{ISBN: isbn})[0]; workID != want {
+		t.Fatalf("work = %s, want the ID of its ISBN %s", workID, want)
+	}
 	var got struct {
 		Title, Status, Rating string
 		Dated, Unrated        bool
@@ -281,12 +301,16 @@ func TestEnsureWorkKeepsDifferentBooksApartDB(t *testing.T) {
 	mine := s.add(book{title: "Lanterns", author: "Ada Marsh", openLibrary: 3})
 	other := s.add(book{title: "Lanterns", author: "Ada Marsh", openLibrary: 3})
 	s.exec(`INSERT INTO literary_work_match_decisions (source_content_id, target_content_id, decision) VALUES ($1, $2, 'ignored')`, other, mine)
-	all := []string{one, two, three, left, right, mine, other}
+	// Stores reuse an ASIN across formats, so it links nothing.
+	asin := map[string]string{"asin": "B" + s.tag[:9]}
+	audio := s.add(book{title: "Tides", author: "Ada Marsh", ids: asin})
+	kindle := s.add(book{kind: kindEbook, title: "Embers", author: "Ada Marsh", ids: asin})
+	all := []string{one, two, three, left, right, mine, other, audio, kindle}
 	for range 2 {
 		for _, id := range all {
 			s.ensure(id)
 		}
-		s.wantGroups([]string{one}, []string{two}, []string{three}, []string{left}, []string{right}, []string{mine}, []string{other})
+		s.wantGroups([]string{one}, []string{two}, []string{three}, []string{left}, []string{right}, []string{mine}, []string{other}, []string{audio}, []string{kindle})
 	}
 	if s.workOf(left) != s.openLibraryID(1) || s.workOf(right) != s.openLibraryID(2) {
 		t.Fatalf("works = %s and %s, want each edition's OpenLibrary work", s.workOf(left), s.workOf(right))

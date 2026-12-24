@@ -125,5 +125,9 @@ func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toConte
 	}
 	// allowMatchedSource: an operator merging duplicates typically merges two
 	// fully matched items; the source row must still be deletable.
-	return s.rebindItemToExistingItem(ctx, fromContentID, toContentID, true)
+	if err := s.rebindItemToExistingItem(ctx, fromContentID, toContentID, true); err != nil {
+		return err
+	}
+	s.linkBook(ctx, toContentID, to.Type)
+	return nil
 }

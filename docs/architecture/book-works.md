@@ -46,7 +46,10 @@ The first rule that applies wins:
 
 1. An admin's link, or a confirmed match in `literary_work_match_decisions`.
 2. A work ID both editions name in the same catalog.
-3. An edition ID both hold, other than an ASIN.
+3. An edition ID both hold, other than an ASIN. In practice this is an ISBN that
+   an audiobook and an ebook share. `media_item_provider_ids` stores an ID for one
+   item of each type, so two recordings with the same print ISBN never both hold
+   it, and join by the other rules.
 4. The same title folder, when it holds one audiobook and one ebook.
 5. The same series, position and first author.
 6. The same title and first author.
