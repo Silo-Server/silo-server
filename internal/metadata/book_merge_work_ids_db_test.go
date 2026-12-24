@@ -23,7 +23,7 @@ func TestMergeKeepsFileWorkIDDB(t *testing.T) {
 			})
 		},
 		"rebind": func(source, target string) error {
-			return (&MetadataService{dbPool: pool}).rebindItemToExistingItem(ctx, source, target, true)
+			return (&MetadataService{dbPool: pool}).rebindItemToExistingItem(ctx, source, target)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
