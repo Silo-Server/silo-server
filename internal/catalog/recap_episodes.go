@@ -13,6 +13,7 @@ type RecapEpisode struct {
 	SeasonID string
 	Season   int
 	Number   int
+	Title    string
 	// Unlisted marks a row the series' structure provider no longer lists.
 	Unlisted bool
 	// Synopsis is the provider's description of the episode.
@@ -48,7 +49,7 @@ func (r *EpisodeRepository) RecapSeasons(ctx context.Context, seriesID string, s
 			  AND NOT unlisted
 			  AND `+episodeAvailabilityPredicate+`
 		)
-		SELECT content_id, COALESCE(season_id, ''), season_number, episode_number, unlisted, COALESCE(overview, '')
+		SELECT content_id, COALESCE(season_id, ''), season_number, episode_number, COALESCE(title, ''), unlisted, COALESCE(overview, '')
 		FROM episodes
 		WHERE series_id = $1
 		  AND (season_number = $2 OR season_number = (SELECT season_number FROM previous))
@@ -62,7 +63,7 @@ func (r *EpisodeRepository) RecapSeasons(ctx context.Context, seriesID string, s
 	var out RecapSeasons
 	for rows.Next() {
 		var e RecapEpisode
-		if err := rows.Scan(&e.ContentID, &e.SeasonID, &e.Season, &e.Number, &e.Unlisted, &e.Synopsis); err != nil {
+		if err := rows.Scan(&e.ContentID, &e.SeasonID, &e.Season, &e.Number, &e.Title, &e.Unlisted, &e.Synopsis); err != nil {
 			return RecapSeasons{}, fmt.Errorf("scanning recap episode: %w", err)
 		}
 		if e.Season == season {

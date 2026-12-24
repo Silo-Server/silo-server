@@ -292,6 +292,26 @@ export interface EarlierKey {
   fileId: number;
 }
 
+/** One episode the timeline can open: what happened in it, or its description. */
+export type RecappedEpisode = V2Result<"GET /api/v2/watch/{id}/companion/earlier">["items"][number];
+
+/**
+ * listWatchCompanionEarlier with `recapped`: the episodes "Previously on" covers, newest first,
+ * each with everything the server noted in it. It starts no work.
+ */
+export function useRecappedEpisodes(contentId: string, fileId: string | undefined, ready: boolean) {
+  return useQuery({
+    queryKey: [...watchCompanionKeys.earlier(), "recapped", contentId, fileId ?? null],
+    queryFn: ({ signal }) =>
+      v2("GET /api/v2/watch/{id}/companion/earlier", {
+        path: { id: contentId },
+        query: { file_id: fileId ?? "", recapped: true },
+        signal,
+      }),
+    enabled: ready && fileId !== undefined,
+  });
+}
+
 /**
  * listWatchCompanionEarlier: the episodes before the recap's window, a page of
  * six at a time, from what the server has stored. It starts no work.

@@ -73533,6 +73533,13 @@
             ],
             "format": "int64",
             "type": "integer"
+          },
+          "title": {
+            "description": "The episode's title",
+            "examples": [
+              "The One With the Storm"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -303018,12 +303025,12 @@
             }
           },
           {
-            "description": "The movie or episode playing",
+            "description": "The movie or episode playing, or the series it belongs to",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "The movie or episode playing",
+              "description": "The movie or episode playing, or the series it belongs to",
               "examples": [
                 "episode:example-s03e15"
               ],
@@ -303043,6 +303050,16 @@
               ],
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "description": "true: list the episodes Previously on covers, the nearest six, instead of the ones before them",
+            "explode": false,
+            "in": "query",
+            "name": "recapped",
+            "schema": {
+              "description": "true: list the episodes Previously on covers, the nearest six, instead of the ones before them",
+              "type": "boolean"
             }
           },
           {

@@ -370,7 +370,10 @@ func (h *WatchCompanionHandler) readSoFar(ctx context.Context, in companion.Plan
 // the place cursor(language) names, once the plan has fixed the language. An
 // episode shows the events of a stored digest whose fingerprint matches the
 // file's current inputs, else its synopsis; nothing is queued or sent.
-func (h *WatchCompanionHandler) WatchCompanionEarlier(ctx context.Context, v ItemViewer, id string, fileID, limit int, cursor func(language string) (*companion.Place, error)) (WatchEarlierView, error) {
+//
+// With recapped it lists the episodes "Previously on" covers instead, so a
+// page can open each into what happened in it.
+func (h *WatchCompanionHandler) WatchCompanionEarlier(ctx context.Context, v ItemViewer, id string, fileID, limit int, recapped bool, cursor func(language string) (*companion.Place, error)) (WatchEarlierView, error) {
 	title, playing, err := h.playing(ctx, v, id, fileID)
 	if err != nil {
 		return WatchEarlierView{}, err
@@ -379,7 +382,11 @@ func (h *WatchCompanionHandler) WatchCompanionEarlier(ctx context.Context, v Ite
 	if err != nil {
 		return WatchEarlierView{}, h.failure(ctx, "load recap plan input", err)
 	}
-	plan, err := companion.BuildEarlier(in)
+	build := companion.BuildEarlier
+	if recapped {
+		in.Kind, build = companion.KindPreviously, companion.BuildPlan
+	}
+	plan, err := build(in)
 	if err != nil {
 		return WatchEarlierView{}, h.eligibility(err)
 	}

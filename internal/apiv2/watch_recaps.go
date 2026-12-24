@@ -42,7 +42,7 @@ var grantedRefusedRecap = grantedApp(decideRefused(reasonRefusedRecap))
 type WatchRecapService interface {
 	TextProvider(ctx context.Context) companion.Provider
 	WatchCompanion(ctx context.Context, v handlers.ItemViewer, id string, fileID int, q handlers.WatchCompanionQuery) (handlers.WatchCompanionView, error)
-	WatchCompanionEarlier(ctx context.Context, v handlers.ItemViewer, id string, fileID, limit int, cursor func(language string) (*companion.Place, error)) (handlers.WatchEarlierView, error)
+	WatchCompanionEarlier(ctx context.Context, v handlers.ItemViewer, id string, fileID, limit int, recapped bool, cursor func(language string) (*companion.Place, error)) (handlers.WatchEarlierView, error)
 	RequestWatchRecap(ctx context.Context, v handlers.ItemViewer, id string, req handlers.WatchRecapRequest) (companion.Section, error)
 }
 
@@ -63,6 +63,7 @@ type WatchRecapEpisode struct {
 	ID     string `json:"id" doc:"The episode's content id" example:"episode:example-s03e14"`
 	Season int    `json:"season" example:"3"`
 	Number int    `json:"number" example:"14"`
+	Title  string `json:"title,omitempty" doc:"The episode's title" example:"The One With the Storm"`
 }
 
 // WatchRecapLine is the subtitle line a bullet rests on.
@@ -138,8 +139,11 @@ type WatchCompanionOutput struct {
 
 // WatchEarlierInput is the listWatchCompanionEarlier request.
 type WatchEarlierInput struct {
-	ID     string `path:"id" doc:"The movie or episode playing" example:"episode:example-s03e15"`
+	ID     string `path:"id" doc:"The movie or episode playing, or the series it belongs to" example:"episode:example-s03e15"`
 	FileID ID     `query:"file_id" required:"true" doc:"The file playing; it must be one the viewer may play under the item" example:"48213"`
+
+	Recapped bool `query:"recapped" doc:"true: list the episodes Previously on covers, the nearest six, instead of the ones before them"`
+
 	Cursor string `query:"cursor" doc:"Opaque cursor from page.next_cursor"`
 	Limit  int    `query:"limit" minimum:"1" maximum:"6" default:"6" doc:"Page size; default and maximum 6" example:"6"`
 }
@@ -320,12 +324,12 @@ func (reg *Registry) listWatchCompanionEarlier(ctx context.Context, cursors *Cur
 		return CursorScope{
 			OperationID: opListWatchCompanionEarlier,
 			Security:    viewerCursorSecurity(ctx, viewer),
-			Filter:      in.ID + "\x00" + strconv.Itoa(fileID) + "\x00" + language + "\x00" + strconv.Itoa(in.Limit),
+			Filter:      in.ID + "\x00" + strconv.Itoa(fileID) + "\x00" + language + "\x00" + strconv.Itoa(in.Limit) + "\x00" + strconv.FormatBool(in.Recapped),
 			Sort:        "episode_order_desc",
 			Tiebreaker:  "season,number",
 		}
 	}
-	view, err := svc.WatchCompanionEarlier(ctx, viewer, in.ID, fileID, in.Limit, func(language string) (*companion.Place, error) {
+	view, err := svc.WatchCompanionEarlier(ctx, viewer, in.ID, fileID, in.Limit, in.Recapped, func(language string) (*companion.Place, error) {
 		if in.Cursor == "" {
 			return nil, nil
 		}
@@ -468,7 +472,7 @@ func recapBulletsOf(sec companion.Section) []WatchRecapBullet {
 		bullet := WatchRecapBullet{Text: b.Text, Line: recapLineOf(b)}
 		if b.EpisodeID != nil {
 			e := sec.Episodes[*b.EpisodeID]
-			bullet.Episode = &WatchRecapEpisode{ID: *b.EpisodeID, Season: e.Season, Number: e.Number}
+			bullet.Episode = &WatchRecapEpisode{ID: *b.EpisodeID, Season: e.Season, Number: e.Number, Title: e.Title}
 		}
 		out = append(out, bullet)
 	}
@@ -494,7 +498,7 @@ func recapLineOf(b companion.Bullet) *WatchRecapLine {
 
 func earlierItemOf(it companion.EarlierItem) WatchEarlierItem {
 	out := WatchEarlierItem{
-		Episode:  WatchRecapEpisode{ID: it.Episode.ContentID, Season: it.Episode.Season, Number: it.Episode.Number},
+		Episode:  WatchRecapEpisode{ID: it.Episode.ContentID, Season: it.Episode.Season, Number: it.Episode.Number, Title: it.Episode.Title},
 		Synopsis: it.Synopsis,
 	}
 	for _, ev := range it.Events {

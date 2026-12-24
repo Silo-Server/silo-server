@@ -11,25 +11,26 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
-import { useT } from "@/i18n";
+import { codeNumber, useT } from "@/i18n";
 import { formatEpisodeCode, formatEpisodeLabel } from "@/lib/episodeCardLabels";
-import { BulletList, type BulletWording } from "@/player/companion/BulletList";
+import type { BulletWording } from "@/player/companion/BulletList";
 import { LastSeasonGroup } from "@/player/companion/LastSeasonGroup";
 import { Notice } from "@/player/companion/Notice";
 import { RecapNotice } from "@/player/companion/RecapNotice";
-import { recapSpan } from "@/player/companion/recapSpan";
 import { ScrollFade } from "@/player/companion/ScrollFade";
-import { SoFarEvents } from "@/player/companion/SoFarEvents";
 import { TranslationRow } from "@/player/companion/TranslationRow";
 import { useRequestRecord, useTranslationStart } from "@/player/companion/useTranslationStart";
 import {
   requestRecap,
+  useRecappedEpisodes,
   useWatchCompanionRead,
   type RecapSection,
 } from "@/player/companion/useWatchCompanion";
 import { formatTime } from "@/player/utils/formatTime";
 import "@/styles/player-hud.css";
 
+import { RecapRead } from "./RecapRead";
+import { RecapTimeline } from "./RecapTimeline";
 import { hasRecap, type CatchMeUp } from "./useCatchMeUp";
 
 /**
@@ -50,10 +51,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The dialog behind a title page's "Catch me up": "So far" at the resume point,
- * "Previously on" (and, on a season's first episode, last season as a closed
- * group), and a button that plays what Play would, through `onPlay`. It reads
- * what the server holds and seeks nothing: the rows are text.
+ * The dialog behind a title page's "Catch me up": the season's earlier episodes
+ * in order (or, on a season's first episode, last season as a closed group), then
+ * the title Play resumes up to where the viewer stopped, and a button that plays
+ * what Play would, through `onPlay`. It reads what the server holds and seeks nothing.
  */
 export default function CatchMeUpDialog({
   catchMeUp,
@@ -72,15 +73,15 @@ export default function CatchMeUpDialog({
   // The group unmounts when the dialog closes; what it asked for is kept here, for this page.
   const claim = useRequestRecord();
   const playRef = useRef<HTMLButtonElement>(null);
-  // Each recap has its own tap between its translation and what it said; one read of the originals serves both.
-  const [original, setOriginal] = useState({ previously: false, soFar: false });
+  // One switch shows the whole recap as written, in place of its translation.
+  const [original, setOriginal] = useState(false);
   const originals = useWatchCompanionRead({
     contentId,
     fileId,
     titlePage: true,
     openLastSeason: false,
     original: true,
-    enabled: open && (original.previously || original.soFar),
+    enabled: open && original,
   });
 
   const previouslyRead = read?.previously;
@@ -122,6 +123,12 @@ export default function CatchMeUpDialog({
     send: askSoFar,
     onAnswered: translationAnswered,
   });
+
+  const recapped = useRecappedEpisodes(
+    contentId,
+    target?.file_id,
+    open && !isMovie && previouslyRead?.state === "ready",
+  );
 
   if (!read) return null;
 
@@ -175,12 +182,11 @@ export default function CatchMeUpDialog({
   };
 
   // The recap as the viewer asked to see it: translated, or as written.
-  const soFar = original.soFar ? (originals.data?.so_far ?? soFarRead) : soFarRead;
-  const previously = original.previously
-    ? (originals.data?.previously ?? previouslyRead)
-    : previouslyRead;
+  const shown = original ? (originals.data ?? read) : read;
+  const soFar = shown.so_far;
+  const previously = shown.previously;
   const events = soFar?.events ?? [];
-  const span = previously?.state === "ready" ? recapSpan(previously.bullets) : null;
+  const translated = previouslyRead?.translation ? previouslyRead : soFarRead;
   const premiere = previouslyRead?.state === "empty" && hasRecap(lastSeason);
   // The footer is about a recap, so it needs one that can be read.
   const summaryShown =
@@ -189,6 +195,30 @@ export default function CatchMeUpDialog({
   const movieHeading = splitFilm
     ? "web.detail.catchMeUp.soFarPart"
     : "web.detail.catchMeUp.soFarMovie";
+
+  const soFarHeading = () => {
+    if (events.length === 0) return t("web.player.companion.tabs.soFar");
+    const time = formatTime(soFar?.up_to_seconds ?? target?.resume_seconds ?? 0);
+    if (isMovie) return t(movieHeading, { time });
+    return episode?.episode_number != null
+      ? t("web.detail.catchMeUp.currentEpisode", {
+          episode: codeNumber(episode.episode_number),
+          time,
+        })
+      : t("web.detail.catchMeUp.soFarEpisode", { time });
+  };
+  // Where the viewer stopped: what happened in this title up to there, always open.
+  const current =
+    hasRecap(soFarRead) && soFar ? (
+      <>
+        <h3 className="mb-0.5 text-[0.8125rem] font-semibold">{soFarHeading()}</h3>
+        {events.length > 0 ? (
+          <RecapRead sentences={events} />
+        ) : (
+          <div className="-mx-4">{notice(soFar, "so_far")}</div>
+        )}
+      </>
+    ) : null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -202,77 +232,24 @@ export default function CatchMeUpDialog({
           playRef.current.focus();
         }}
       >
-        <DialogHeader className="gap-1 px-4 pt-5 pb-2 text-start max-sm:*:data-[slot=dialog-title]:ps-0">
+        <DialogHeader className="gap-1 px-5 pt-5 pb-3 text-start max-sm:*:data-[slot=dialog-title]:ps-0">
           <DialogTitle>{t("web.detail.catchMeUp.title")}</DialogTitle>
           {subtitle ? <DialogDescription>{subtitle}</DialogDescription> : null}
         </DialogHeader>
 
-        <ScrollFade className="min-h-0 flex-1 pb-2">
-          {hasRecap(soFarRead) && soFar ? (
-            <Section
-              title={
-                events.length > 0
-                  ? t(isMovie ? movieHeading : "web.detail.catchMeUp.soFarEpisode", {
-                      time: formatTime(soFar.up_to_seconds ?? target?.resume_seconds ?? 0),
-                    })
-                  : t("web.player.companion.tabs.soFar")
-              }
-            >
-              {events.length > 0 ? (
-                <>
-                  <SoFarEvents events={events} />
-                  <div className="px-4 pt-1">
-                    <TranslationRow
-                      section={soFarRead}
-                      asked={original.soFar}
-                      onAsk={(asked) => setOriginal({ ...original, soFar: asked })}
-                      arrived={originals.data?.so_far !== undefined}
-                      read={originals}
-                    />
-                  </div>
-                </>
-              ) : (
-                notice(soFar, "so_far")
-              )}
-            </Section>
-          ) : null}
+        {translated?.translation ? (
+          <div className="bg-muted/40 border-y px-5 pt-1.5 pb-0.5">
+            <TranslationRow
+              section={translated}
+              asked={original}
+              onAsk={setOriginal}
+              arrived={originals.data !== undefined}
+              read={originals}
+            />
+          </div>
+        ) : null}
 
-          {hasRecap(previouslyRead) && previously ? (
-            <Section
-              title={
-                !span
-                  ? t("web.player.companion.tabs.previously")
-                  : span.first === span.last
-                    ? t("web.detail.catchMeUp.previouslyEpisode", { episode: span.first })
-                    : t("web.detail.catchMeUp.previouslyRange", {
-                        first: span.first,
-                        last: span.last,
-                      })
-              }
-            >
-              {previously.state === "ready" ? (
-                <>
-                  <BulletList
-                    bullets={previously.bullets ?? []}
-                    showSeason={false}
-                    wording={wording}
-                  />
-                  <div className="px-4 pt-1">
-                    <TranslationRow
-                      section={previouslyRead}
-                      asked={original.previously}
-                      onAsk={(asked) => setOriginal({ ...original, previously: asked })}
-                      arrived={originals.data?.previously !== undefined}
-                      read={originals}
-                    />
-                  </div>
-                </>
-              ) : (
-                notice(previously, "previously")
-              )}
-            </Section>
-          ) : null}
-
+        <ScrollFade className="min-h-0 flex-1 py-3">
           {premiere && episode?.season_number != null ? (
             <Section title={t("web.player.companion.tabs.previously")}>
               <Notice>
@@ -294,9 +271,23 @@ export default function CatchMeUpDialog({
               claim={claim}
             />
           ) : null}
+          {isMovie ? (
+            <div className="px-5">{current}</div>
+          ) : (
+            <>
+              {hasRecap(previouslyRead) && previously.state !== "ready"
+                ? notice(previously, "previously")
+                : null}
+              <RecapTimeline
+                bullets={previously.state === "ready" ? (previously.bullets ?? []) : []}
+                details={recapped.data?.items ?? []}
+                current={current}
+              />
+            </>
+          )}
         </ScrollFade>
 
-        <DialogFooter className="items-center border-t px-4 py-3">
+        <DialogFooter className="items-center border-t px-5 py-3">
           {summaryShown ? (
             <p className="hud-item-secondary sm:me-auto">
               {t("web.player.companion.footer.plain")}

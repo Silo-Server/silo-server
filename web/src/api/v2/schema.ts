@@ -47558,6 +47558,11 @@ export interface components {
        * @example 3
        */
       season: number;
+      /**
+       * @description The episode's title
+       * @example The One With the Storm
+       */
+      title?: string;
     };
     WatchRecapLine: {
       /**
@@ -194587,6 +194592,8 @@ export interface operations {
         file_id: string;
         /** @description Page size; default and maximum 6 */
         limit?: number;
+        /** @description true: list the episodes Previously on covers, the nearest six, instead of the ones before them */
+        recapped?: boolean;
       };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
@@ -194595,7 +194602,7 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
-        /** @description The movie or episode playing */
+        /** @description The movie or episode playing, or the series it belongs to */
         id: string;
       };
       cookie?: never;

@@ -73,6 +73,7 @@ vi.mock("@/components/profiles/AllowTitleDialog", () => ({ default: () => null }
 
 const CAPABILITY = "GET /api/v2/capabilities/watch-companion";
 const READ = "GET /api/v2/watch/{id}/companion";
+const EARLIER = "GET /api/v2/watch/{id}/companion/earlier";
 const POST = "POST /api/v2/watch/{id}/companion/recaps";
 
 const SERIES = "series:harbor-lights";
@@ -129,16 +130,20 @@ interface Server {
   read?: (query: Record<string, unknown>) => unknown;
   recap?: (body: Record<string, unknown>) => unknown;
   recaps?: boolean;
+  /** The episodes the recap covers, newest first. */
+  recapped?: unknown[];
 }
 
 /** What the server answers, per operation. */
-function serve({ read = () => titleRead(), recap, recaps = true }: Server = {}) {
+function serve({ read = () => titleRead(), recap, recaps = true, recapped = [] }: Server = {}) {
   mocks.v2.mockImplementation(async (operation, args) => {
     switch (operation) {
       case CAPABILITY:
         return { state: "available", allowed: true, just_said: true, recaps, revision: "r1" };
       case READ:
         return read(args.query ?? {});
+      case EARLIER:
+        return { items: recapped, page: { has_more: false } };
       case POST:
         return recap ? recap(args.body ?? {}) : { state: "preparing" };
       default:
@@ -432,6 +437,35 @@ describe("the dialog of a title page", () => {
 
     expect(await screen.findByRole("button", { name: "Resume S12E10" })).toBeInTheDocument();
     expect(screen.getByText("Before you resume S12E10 at 20:13")).toBeInTheDocument();
+  });
+
+  it("tells the season in order and opens an episode into its sentences and their lines", async () => {
+    const detail = (number: number, title: string, text: string) => ({
+      episode: { id: `episode:s12e${number}`, season: 12, number, title },
+      events: [{ text, line: { text: `Said in E${number}.`, start_seconds: 125 } }],
+    });
+    serve({
+      read: () =>
+        titleRead({ previously: previouslyReady, so_far: soFarReady, target: target(1213.4) }),
+      recapped: [
+        detail(8, "The Race", "The north crew cheated at the start."),
+        detail(7, "Low Tide", "The harbor flooded overnight."),
+      ],
+    });
+    const user = userEvent.setup();
+    renderBars([series()]);
+    await user.click(await screen.findByRole("button", BUTTON));
+    const race = await screen.findByRole("button", { name: /^Episode 8: The Race/ });
+
+    expect(
+      screen.getAllByRole("listitem").map((stop) => stop.textContent?.match(/^Episode \d+/)?.[0]),
+      "the stops of the timeline",
+    ).toEqual(["Episode 7", "Episode 8", "Episode 10"]);
+
+    await user.click(race);
+    await user.click(screen.getByRole("button", { name: "The north crew cheated at the start." }));
+
+    expect(screen.getByText("Said in E8.")).toBeInTheDocument();
   });
 
   it("says Play, with the episode's title, for an episode not started", async () => {

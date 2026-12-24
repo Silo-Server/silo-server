@@ -697,6 +697,26 @@ func TestEarlierListsOnlyTheViewersEligibleEpisodesDB(t *testing.T) {
 	}
 }
 
+// TestEarlierListsTheRecappedEpisodesDB: with recapped, the page holds the six
+// episodes Previously on covers, with their titles, and no earlier one.
+func TestEarlierListsTheRecappedEpisodesDB(t *testing.T) {
+	pool := viewerAccessTestPool(t)
+	s := earlierSeries(t, pool)
+	w := newRecapWorld(t, pool, recapViewers(s.library), newRecapProvider(t))
+	path := fmt.Sprintf("%s/companion/earlier?file_id=%d&recapped=true", s.id, s.files[9][0])
+	got := decodeAs[struct {
+		Items []struct {
+			Episode struct{ ID, Title string } `json:"episode"`
+		} `json:"items"`
+	}](t, w.get(dialogueOwner, path), http.StatusOK)
+	if len(got.Items) != 6 || got.Items[0].Episode.ID != s.episodes[8] || got.Items[5].Episode.ID != s.episodes[3] {
+		t.Fatalf("recapped episodes = %+v, want episodes 9 to 4", got.Items)
+	}
+	if got.Items[0].Episode.Title != "Episode 9" {
+		t.Fatalf("the newest recapped episode is titled %q, want Episode 9", got.Items[0].Episode.Title)
+	}
+}
+
 // TestEarlierIsOffWithTheLibraryDB: with the library turned off, the earlier
 // page has no items and the companion says nothing is available earlier.
 func TestEarlierIsOffWithTheLibraryDB(t *testing.T) {

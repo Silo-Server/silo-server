@@ -66,3 +66,5 @@
 ./internal/apiv2 TestWatchDialogueLinesDB
 # A title page offers to catch up a profile that started the title and has been away three days, and no other profile.
 ./internal/apiv2 TestTheTitlePageOffersToCatchUpAfterAWhileDB
+# The earlier list with recapped holds the episodes Previously on covers, with their titles.
+./internal/apiv2 TestEarlierListsTheRecappedEpisodesDB
