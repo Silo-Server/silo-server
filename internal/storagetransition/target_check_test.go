@@ -52,10 +52,16 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 			return &failingTargetStore{memoryStore: &memoryStore{identity: "local|/target", objects: map[string][]byte{}}, putErr: blobstore.ErrStorageFull}
 		}},
 		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store { return answering(t, http.StatusForbidden) }},
-		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store { return answering(t, http.StatusUnauthorized) }},
-		// Wasabi rate limits with a 403, which says nothing about the keys.
-		{"", func(*testing.T) blobstore.Store {
-			return &failingTargetStore{memoryStore: &memoryStore{identity: "s3|target|bucket|", objects: map[string][]byte{}}, putErr: fmt.Errorf("%w: %w", s3client.ErrThrottled, s3client.ErrAccessDenied)}
+		// Ceph answers a full quota with a 403, which says nothing about the keys.
+		{"", func(t *testing.T) blobstore.Store {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPut {
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = w.Write([]byte(`<Error><Code>QuotaExceeded</Code></Error>`))
+				}
+			}))
+			t.Cleanup(server.Close)
+			return bucket(server.URL)
 		}},
 		// A key that may write but not delete fails only when the probe cleans up.
 		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store {
@@ -68,9 +74,6 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 			server := httptest.NewServer(http.NotFoundHandler())
 			server.Close()
 			return bucket(server.URL)
-		}},
-		{"", func(*testing.T) blobstore.Store {
-			return &failingTargetStore{memoryStore: &memoryStore{identity: "s3|target|bucket|", objects: map[string][]byte{}}, putErr: errors.New("unexpected")}
 		}},
 		// Nothing to act on without the certificate error, which only the log has.
 		{"", func(t *testing.T) blobstore.Store {

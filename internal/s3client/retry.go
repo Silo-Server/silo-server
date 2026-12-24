@@ -58,8 +58,8 @@ func isThrottle(err error) bool {
 // long-running callers can pause and try again instead of failing.
 var ErrThrottled = errors.New("s3: storage provider is rate limiting requests")
 
-// ErrAccessDenied is in the chain of a failed DeleteObjects the backend refused
-// for lack of permission.
+// ErrAccessDenied is in the chain of a failed DeleteObjects that AccessDenied
+// counts as refused.
 var ErrAccessDenied = errors.New("s3: storage provider refused access")
 
 // markThrottled runs outside the retry middleware and tags a throttle that

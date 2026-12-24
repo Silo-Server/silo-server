@@ -180,19 +180,20 @@ Storage-transition jobs include `storage_transition_result` throughout their
 lifecycle. Its `phase` is a fixed status value, `verified_objects` counts
 objects whose destination content was checked in the current copy pass, and
 `failure_category` classifies a failed phase without exposing provider errors,
-bucket names, object keys, or local paths. When the destination check fails for a
-cause Silo recognizes, `failure_reason` names it: `not_writable`, `read_only`, or
-`storage_full` for a local folder, and `unreachable`, `access_denied`, or
-`bucket_not_found` for an S3 bucket. It is absent otherwise, and clients fall
-back to `failure_category`. The server log records the error that
-stopped a transition under the `adminjob` component, without any message text
-an S3 provider returned. The count can restart when an
-interrupted pass resumes. A completed copy reports `restart_pending` until the
-new storage is active after restart. The job's raw message and error remain
-available only to internal diagnostics. Administrator-job responses and
-the jobs realtime channel use the same safe storage-transition receipt,
-including the websocket snapshot; they omit the raw request and result
-documents for this job type.
+bucket names, object keys, or local paths. When the destination check fails for
+a cause Silo recognizes, `failure_reason` names it: `not_writable`,
+`read_only`, or `storage_full` for a local folder, and `unreachable`,
+`access_denied`, or `bucket_not_found` for an S3 bucket. Other causes, such as
+a full S3 quota or a bad certificate, have no `failure_reason`. Clients fall
+back to `failure_category` when it is absent or a value they don't know. The
+server log records the error that stopped a transition under the `adminjob`
+component, without the S3 provider's message text or any credential in the
+endpoint URL. The count can restart when an interrupted pass resumes. A
+completed copy reports `restart_pending` until the new storage is active after
+restart. The job's raw message and error remain available only to internal
+diagnostics. Administrator-job responses and the jobs realtime channel use the
+same safe storage-transition receipt, including the websocket snapshot; they
+omit the raw request and result documents for this job type.
 
 Backup restore jobs (`backup_restore`) include `backup_restore_result`, the
 restore report described in [backups-api.md](backups-api.md#restore): each

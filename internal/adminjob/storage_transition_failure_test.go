@@ -18,7 +18,7 @@ type refusingStorageTransition struct{}
 
 func (refusingStorageTransition) ExecuteStorageTransition(_ context.Context, _ StorageTransitionRequest, progress func(StorageTransitionProgress)) (any, error) {
 	progress(StorageTransitionProgress{Phase: "checking_target"})
-	return nil, refusedTargetError{errors.New("mkdir /mnt/artwork: permission denied")}
+	return nil, refusedTargetError{errors.New("mkdir /mnt/artwork: permission denied, http://s3.example.test?token=planted")}
 }
 
 // The admin sees only a fixed reason, so the server log has to hold the error.
@@ -55,7 +55,7 @@ func TestFailedStorageTransitionLogsErrorAndKeepsReasonDB(t *testing.T) {
 	if failed.Status != StatusFailed || receipt.FailureReason != StorageTargetNotWritable {
 		t.Fatalf("status=%s result=%s, want failed with reason %s", failed.Status, failed.ResultPayload, StorageTargetNotWritable)
 	}
-	if !strings.Contains(logs.String(), "permission denied") {
-		t.Fatalf("server log does not hold the error: %s", logs.String())
+	if !strings.Contains(logs.String(), "permission denied") || strings.Contains(logs.String(), "planted") {
+		t.Fatalf("server log should hold the error without its credential: %s", logs.String())
 	}
 }

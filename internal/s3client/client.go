@@ -33,6 +33,7 @@ import (
 	"golang.org/x/sync/semaphore"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 )
 
@@ -973,7 +974,7 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 				// The backend's free-form message is omitted from both the log
 				// and the returned error: it may echo credentials or signed URLs.
 				failure := fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, code)
-				if code == "AccessDenied" {
+				if code == accessDeniedCode {
 					failure = fmt.Errorf("%w: %w", failure, ErrAccessDenied)
 				}
 				recordFailure(failure)
@@ -1015,33 +1016,33 @@ func ErrorCode(err error) string {
 // no response arrived.
 func HTTPStatus(err error) int { return httpStatusCode(err) }
 
-// AccessDenied reports whether the backend refused the request behind err: bad
-// credentials, or ones without the permission it needs. Some providers answer
-// a rate limit with 403 too, which it does not count.
+// AccessDenied reports whether the backend refused the credentials behind err,
+// or found them without the permission the request needs. It goes by code, not
+// by status: providers also send 403 for a rate limit, a full quota or a wrong
+// clock.
 func AccessDenied(err error) bool {
-	if errors.Is(err, ErrThrottled) {
-		return false
+	if errors.Is(err, ErrAccessDenied) {
+		return true
 	}
-	status := HTTPStatus(err)
-	return status == http.StatusUnauthorized || status == http.StatusForbidden || errors.Is(err, ErrAccessDenied)
+	switch ErrorCode(err) {
+	case accessDeniedCode, "InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken",
+		// A response without a body, such as any to a HEAD request, is named
+		// after its HTTP status.
+		"Forbidden", "Unauthorized":
+		return true
+	}
+	return false
 }
 
-// LogText returns err's text without what the backend wrote in it: its
-// free-form message may echo credentials or signed URLs.
+// LogText returns err's text for a log line. The backend's own error is cut to
+// its code, because the rest may echo credentials or signed URLs, and a
+// credential in the configured endpoint is masked.
 func LogText(err error) string {
 	text := err.Error()
-	apiErr, ok := errors.AsType[smithy.APIError](err)
-	if !ok {
-		return text
+	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
+		text = strings.ReplaceAll(text, apiErr.Error(), safeErrorCode(apiErr.ErrorCode()))
 	}
-	code := safeErrorCode(apiErr.ErrorCode())
-	if message := apiErr.ErrorMessage(); message != "" && message != code {
-		text = strings.ReplaceAll(text, message, "[message omitted]")
-	}
-	if raw := apiErr.ErrorCode(); raw != "" && raw != code {
-		text = strings.ReplaceAll(text, raw, code)
-	}
-	return text
+	return logredact.ErrorText(errors.New(text))
 }
 
 // s3ErrorCode returns the backend error code for err without its free-form
@@ -1053,7 +1054,10 @@ func s3ErrorCode(err error) string {
 	return "request failed"
 }
 
-const unrecognizedErrorCode = "unrecognized error code"
+const (
+	unrecognizedErrorCode = "unrecognized error code"
+	accessDeniedCode      = "AccessDenied"
+)
 
 // safeErrorCode returns code when it looks like an S3 error code (a short
 // identifier such as "AccessDenied") and a fixed placeholder otherwise. The code
