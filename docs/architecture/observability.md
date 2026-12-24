@@ -261,23 +261,16 @@ layer that owns each sink, which is the intended cloud-native split:
   retention and is the recommended place to keep searchable history. Enable it (see above)
   and set retention on the backend.
 
-- **opslog (Postgres)** self-prunes: daily partitions with per-component retention and
-  size caps (`internal/opslog/cleanup.go`). No operator action needed. When the whole log is
-  over its row cap, the oldest `apiv2` info lines go first, then other debug and info lines,
-  and warnings, errors and `component=auth` lines go last. A server whose other lines fill the
-  row cap on their own therefore keeps `apiv2` info lines only until the next cleanup pass.
-  The size caps, for the whole log and for each component and level, add up the size of every
-  line in their scope and delete the oldest lines of any kind until the rest fit. The whole-log
-  size cap runs before the row cap, and deletes only when fewer of the newest lines fit it than
-  the row cap allows. A log that is over its size cap while the row cap is the tighter limit is
-  left to the row cap and then measured again, so the size cap still applies when the row cap
-  keeps longer lines or fails. A pass that is cut off while it deletes for the row cap can
-  leave a log in which the next pass finds the size cap tighter and deletes the oldest lines of
-  any kind, warnings included. One server deletes at a time: a server that finds another one
-  cleaning deletes nothing and tries again at its next cleanup pass, and one whose attempt to
-  take the cleanup lock fails does the same and logs a warning. Passes can still overlap while
-  servers on an earlier version, which take no lock, are running, or if the lock's database
-  session ends during a pass.
+- **opslog (Postgres)** self-prunes: daily partitions with per-component retention and size
+  caps (`internal/opslog/cleanup.go`), with no operator action needed. When the whole log is
+  over its row or size cap, cleanup deletes three groups in order, oldest first in each:
+  `apiv2` info lines (failed requests included), other non-`auth` debug and info lines (`api`
+  and `jellycompat` request lines included), and warnings, errors, and `component=auth` lines.
+  A server whose other lines fill a cap keeps `apiv2` info lines only until the next pass. A
+  component and level cap deletes the oldest lines in it, and size caps add up every line in
+  scope. One server cleans at a time: a server that cannot take the lock deletes nothing and
+  tries again next pass, logging a warning if the lock attempt fails. Passes can still overlap
+  while servers on an earlier version run or if the lock's session ends.
 
 An in-process rotating file sink (e.g. lumberjack) was deliberately **not** added — it
 would re-introduce a custom sink the OTLP + runtime split already covers.

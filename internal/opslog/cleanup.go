@@ -183,8 +183,9 @@ func LoadCleanupInterval(ctx context.Context, store SettingsStore) time.Duration
 }
 
 // CleanupOnce runs a single operational log retention pass and returns the
-// number of rows it deleted. One server deletes at a time: when another holds
-// the cleanup lock, or the lock cannot be taken, the pass deletes nothing.
+// number of rows it deleted, not counting rows in dropped partitions. One server
+// deletes at a time: when another holds the cleanup lock, or the lock cannot be
+// taken, the pass deletes nothing.
 func CleanupOnce(ctx context.Context, pool *pgxpool.Pool, store SettingsStore, pm PartitionManager) int64 {
 	policy, err := LoadRetentionPolicy(ctx, store)
 	if err != nil {
@@ -198,10 +199,10 @@ func CleanupOnce(ctx context.Context, pool *pgxpool.Pool, store SettingsStore, p
 		}
 	}
 
-	// A size cap that measures while another server's row cap is part way
-	// through counts lines that are about to go, and deletes older ones to make
-	// room for them. The lock sits on a session outside the pool, so the pass
-	// still finds a connection when database.max_connections is 1.
+	// A pass that measures the whole log while another server is still pruning a
+	// bucket counts lines that are about to go, and deletes others to make room
+	// for them. The lock sits on a session outside the pool, so the pass still
+	// finds a connection when database.max_connections is 1.
 	lock, acquired, err := pglock.TryAcquireSession(ctx, pool, cleanupAdvisoryLock)
 	if err != nil {
 		slog.WarnContext(ctx, "opslog cleanup lock error", "component", "opslog", "error", err)
@@ -221,8 +222,7 @@ func CleanupOnce(ctx context.Context, pool *pgxpool.Pool, store SettingsStore, p
 	for _, bucket := range policy.Buckets {
 		totalDeleted += pruneByAge(ctx, pool, bucket.RetentionDays, bucket.Component, bucket.Level)
 		totalDeleted += pruneByRowCap(ctx, pool, bucket.MaxRows, bucket.Component, bucket.Level)
-		deleted, _ := pruneBySizeCap(ctx, pool, bucket.MaxSizeMB, bucket.Component, bucket.Level, 0)
-		totalDeleted += deleted
+		totalDeleted += pruneBySizeCap(ctx, pool, bucket.MaxSizeMB, bucket.Component, bucket.Level)
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -policy.Global.RetentionDays)
 	if pm != nil {
@@ -249,17 +249,7 @@ func CleanupOnce(ctx context.Context, pool *pgxpool.Pool, store SettingsStore, p
 	} else {
 		totalDeleted += pruneByAgeBefore(ctx, pool, cutoff, "", "")
 	}
-	// The size cap goes first: where it is the tighter limit, the oldest lines
-	// of any kind go. Where it is not, it leaves the log to the row cap, and
-	// measures again afterwards, because the row cap can keep longer lines than
-	// the newest ones or fail part way.
-	deleted, left := pruneBySizeCap(ctx, pool, policy.Global.MaxSizeMB, "", "", policy.Global.MaxRows)
-	totalDeleted += deleted
-	totalDeleted += pruneWholeLog(ctx, pool, policy.Global.MaxRows)
-	if left {
-		deleted, _ = pruneBySizeCap(ctx, pool, policy.Global.MaxSizeMB, "", "", 0)
-		totalDeleted += deleted
-	}
+	totalDeleted += pruneWholeLog(ctx, pool, policy.Global.MaxRows, policy.Global.MaxSizeMB)
 
 	if totalDeleted > 0 {
 		slog.InfoContext(ctx,
@@ -340,31 +330,22 @@ func pruneByRowCap(ctx context.Context, pool *pgxpool.Pool, maxRows int64, compo
 	return totalDeleted
 }
 
-// pruneBySizeCap deletes the oldest rows of a scope until the rest fit in
-// maxSizeMB. It adds up the size of every row, so a scope that fits loses
+// pruneBySizeCap deletes the oldest rows of a bucket until the rest fit in
+// maxSizeMB. It adds up the size of every row, so a bucket that fits loses
 // nothing.
-//
-// rowLimit, when positive, is a row cap that runs next. A size limit that fits
-// at least that many of the newest rows is left to it: the size cap then deletes
-// nothing and returns true.
-func pruneBySizeCap(ctx context.Context, pool *pgxpool.Pool, maxSizeMB int64, component, level string, rowLimit int64) (int64, bool) {
-	// A limit whose byte count does not fit in an int64 is one no log reaches.
-	if maxSizeMB <= 0 || maxSizeMB > math.MaxInt64/(1024*1024) {
-		return 0, false
+func pruneBySizeCap(ctx context.Context, pool *pgxpool.Pool, maxSizeMB int64, component, level string) int64 {
+	if maxSizeMB <= 0 {
+		return 0
 	}
 
-	query, args := sizeCutoffQuery(component, level, maxSizeMB*1024*1024)
+	query, args := sizeCutoffQuery(component, level, sizeLimitBytes(maxSizeMB))
 	var cutoff time.Time
-	var kept int64
-	if err := pool.QueryRow(ctx, query, args...).Scan(&cutoff, &kept); err != nil {
-		// No row = the scope fits.
+	if err := pool.QueryRow(ctx, query, args...).Scan(&cutoff); err != nil {
+		// No row = the bucket fits.
 		if !errors.Is(err, pgx.ErrNoRows) {
 			slog.WarnContext(ctx, "opslog size-cap cutoff error", "component", "opslog", "error", err, "target_component", component, "target_level", level)
 		}
-		return 0, false
-	}
-	if rowLimit > 0 && kept >= rowLimit {
-		return 0, true
+		return 0
 	}
 
 	filters, filterArgs, _ := scopeFilterArgs(component, level)
@@ -372,37 +353,43 @@ func pruneBySizeCap(ctx context.Context, pool *pgxpool.Pool, maxSizeMB int64, co
 	if err != nil {
 		slog.WarnContext(ctx, "opslog size-cap cleanup error", "component", "opslog", "error", err, "target_component", component, "target_level", level)
 	}
-	return totalDeleted, false
+	return totalDeleted
 }
 
-// sizeCutoffQuery returns the statement that, for a bucket, or for every row
-// when component and level are empty, selects the timestamp through which the
-// oldest rows must go to bring the rest within maxBytes, and the number of rows
-// that leaves. It returns no row when the rows already fit. The second value is
-// its arguments.
+// sizeLimitBytes converts a size limit to bytes. A limit whose byte count does
+// not fit in an int64 is one no log reaches.
+func sizeLimitBytes(maxSizeMB int64) int64 {
+	if maxSizeMB > math.MaxInt64/(1024*1024) {
+		return math.MaxInt64
+	}
+	return maxSizeMB * 1024 * 1024
+}
+
+// sizeCutoffQuery returns the statement that selects the timestamp through
+// which the oldest rows of a bucket must go to bring the rest within maxBytes,
+// and its arguments. It returns no row when the rows already fit.
 //
 // It is one statement so that the total and the rows added up come from one
 // snapshot: rows deleted between two reads, by a server on an earlier version
 // that takes no cleanup lock, would be counted against the excess twice. The
-// total reads every row in scope. The oldest rows are then added up only as far
-// as the excess.
+// total reads every row in the bucket. The oldest rows are then added up only
+// as far as the excess.
 func sizeCutoffQuery(component, level string, maxBytes int64) (string, []any) {
 	filters, args, nextArg := scopeFilterArgs(component, level)
 	args = append(args, maxBytes)
 	return fmt.Sprintf(`
-		SELECT cut."timestamp", total.lines - cut.gone
+		SELECT cut."timestamp"
 		FROM (
-			SELECT COUNT(*) AS lines, COALESCE(SUM(%[1]s), 0) - $%[3]d AS excess
+			SELECT COALESCE(SUM(%[1]s), 0) - $%[3]d AS excess
 			FROM operational_logs
 			WHERE 1=1%[2]s
 		) total
 		CROSS JOIN LATERAL (
-			SELECT "timestamp", gone
+			SELECT "timestamp"
 			FROM (
-				SELECT "timestamp", COUNT(*) OVER oldest AS gone, SUM(%[1]s) OVER oldest AS bytes
+				SELECT "timestamp", SUM(%[1]s) OVER (ORDER BY "timestamp") AS bytes
 				FROM operational_logs
 				WHERE 1=1%[2]s
-				WINDOW oldest AS (ORDER BY "timestamp")
 			) running
 			WHERE bytes >= total.excess
 			ORDER BY "timestamp"
@@ -411,9 +398,11 @@ func sizeCutoffQuery(component, level string, maxBytes int64) (string, []any) {
 		WHERE total.excess > 0`, rowBytes, filters, nextArg), args
 }
 
-// logScopes split the whole log for its row cap. The cap empties them in this
-// order, oldest lines first: API request lines, then other debug and info
+// logScopes split the whole log for its row and size caps. The caps empty them in
+// this order, oldest lines first: apiv2 info lines, then other debug and info
 // lines, then warnings, errors and every auth line. No row is in two of them.
+// Nearly all apiv2 info lines are v2 requests, failed ones included. The api and
+// jellycompat request lines are in the second scope.
 var logScopes = [...]string{
 	`component = 'apiv2' AND level = 'info'`,
 	`level IN ('debug', 'info') AND component <> 'auth' AND NOT (component = 'apiv2' AND level = 'info')`,
@@ -427,19 +416,19 @@ type scopeCutoff struct {
 	through time.Time
 }
 
-// pruneWholeLog brings the whole log back within its row cap, in the order of
-// logScopes. It returns the number of rows it deleted.
+// pruneWholeLog brings the whole log back within its row and size caps, in the
+// order of logScopes. It returns the number of rows it deleted.
 //
 // A server on an earlier version takes no cleanup lock and can delete while this
-// runs. The excess and every cutoff therefore come from one snapshot, so that
+// runs. Both excesses and every cutoff therefore come from one snapshot, so that
 // they count the same rows. Each delete is bounded by a cutoff rather than a
 // number of rows, so that a row the other server already deleted is not replaced
 // by another. Together the two can still delete more than the excess: that
 // server deletes the oldest rows of any kind, not the ones chosen here.
-func pruneWholeLog(ctx context.Context, pool *pgxpool.Pool, maxRows int64) int64 {
-	plan, err := planPrune(ctx, pool, maxRows)
+func pruneWholeLog(ctx context.Context, pool *pgxpool.Pool, maxRows, maxSizeMB int64) int64 {
+	plan, err := planPrune(ctx, pool, maxRows, sizeLimitBytes(maxSizeMB))
 	if err != nil {
-		slog.WarnContext(ctx, "opslog row-cap cutoff error", "component", "opslog", "error", err)
+		slog.WarnContext(ctx, "opslog cap cutoff error", "component", "opslog", "error", err)
 		return 0
 	}
 	totalDeleted := int64(0)
@@ -448,51 +437,82 @@ func pruneWholeLog(ctx context.Context, pool *pgxpool.Pool, maxRows int64) int64
 		totalDeleted += deleted
 		if err != nil {
 			// Stop: a later scope goes only after this one.
-			slog.WarnContext(ctx, "opslog row-cap cleanup error", "component", "opslog", "error", err)
+			slog.WarnContext(ctx, "opslog cap cleanup error", "component", "opslog", "error", err)
 			return totalDeleted
 		}
 	}
 	return totalDeleted
 }
 
-// planPrune returns the deletes that remove the rows over the row cap, in order.
-// It reads no further than the row count when the log is within the cap.
-func planPrune(ctx context.Context, pool *pgxpool.Pool, maxRows int64) ([]scopeCutoff, error) {
-	if maxRows <= 0 {
-		return nil, nil
-	}
+// planPrune returns the deletes that bring the whole log within both caps, in
+// order. Every scope but the last one it names goes whole. When the log is
+// within both caps, it reads the totals and returns no deletes.
+func planPrune(ctx context.Context, pool *pgxpool.Pool, maxRows, maxBytes int64) ([]scopeCutoff, error) {
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var rowCount int64
-	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM operational_logs`).Scan(&rowCount); err != nil {
-		return nil, fmt.Errorf("count rows for the row cap: %w", err)
+	type scopeTotal struct {
+		rows, bytes int64
+		newest      time.Time
 	}
-	remaining := rowCount - maxRows
+	var totals [len(logScopes)]scopeTotal
+	excessRows, excessBytes := -maxRows, -maxBytes
+	rows, err := tx.Query(ctx, fmt.Sprintf(`
+		SELECT CASE WHEN %s THEN 0 WHEN %s THEN 1 ELSE 2 END AS scope,
+			COUNT(*), SUM(%s), MAX("timestamp")
+		FROM operational_logs
+		GROUP BY scope`, logScopes[0], logScopes[1], rowBytes))
+	if err != nil {
+		return nil, fmt.Errorf("measure the log: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var i int
+		var total scopeTotal
+		if err := rows.Scan(&i, &total.rows, &total.bytes, &total.newest); err != nil {
+			return nil, fmt.Errorf("measure the log: %w", err)
+		}
+		totals[i] = total
+		excessRows += total.rows
+		excessBytes += total.bytes
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("measure the log: %w", err)
+	}
+
 	var plan []scopeCutoff
-	for _, scope := range logScopes {
-		if remaining <= 0 {
+	for i, scope := range logScopes {
+		if excessRows <= 0 && excessBytes <= 0 {
 			break
 		}
-		// The oldest rows of the scope, up to the number still to remove.
-		var count int64
-		var through *time.Time
+		total := totals[i]
+		if total.rows == 0 {
+			continue
+		}
+		if total.rows <= excessRows || total.bytes <= excessBytes {
+			plan = append(plan, scopeCutoff{scope: scope, through: total.newest})
+			excessRows -= total.rows
+			excessBytes -= total.bytes
+			continue
+		}
+		// The oldest rows of this scope cover what is left of both excesses.
+		var through time.Time
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
-			SELECT COUNT(*), MAX("timestamp") FROM (
-				SELECT "timestamp" FROM operational_logs
+			SELECT "timestamp" FROM (
+				SELECT "timestamp", COUNT(*) OVER oldest AS lines, SUM(%s) OVER oldest AS bytes
+				FROM operational_logs
 				WHERE %s
-				ORDER BY "timestamp"
-				LIMIT $1
-			) oldest`, scope), remaining).Scan(&count, &through); err != nil {
+				WINDOW oldest AS (ORDER BY "timestamp")
+			) running
+			WHERE lines >= $1 AND bytes >= $2
+			ORDER BY "timestamp"
+			LIMIT 1`, rowBytes, scope), excessRows, excessBytes).Scan(&through); err != nil {
 			return nil, fmt.Errorf("find cutoff for %s: %w", scope, err)
 		}
-		if through != nil {
-			plan = append(plan, scopeCutoff{scope: scope, through: *through})
-		}
-		remaining -= count
+		return append(plan, scopeCutoff{scope: scope, through: through}), nil
 	}
 	return plan, nil
 }

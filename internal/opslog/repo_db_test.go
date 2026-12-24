@@ -67,9 +67,9 @@ func privateLogPool(t *testing.T) *pgxpool.Pool {
 // A log over its row cap loses its API request lines first, then other routine
 // lines, and warnings, errors and auth lines last. Deleting by age alone lets a
 // busy server's request lines push warnings and sign-in audit records out of the
-// log days before the retention limit. The size cap deletes by age alone, and
-// deletes nothing from lines that fit, or when its limit cannot be counted or
-// its read fails.
+// log days before the retention limit. A log over its size cap loses lines in
+// the same order. The size cap deletes nothing from lines that fit, or when its
+// limit cannot be counted or its read fails.
 func TestCleanupOnceDeletesRequestLinesFirstDB(t *testing.T) {
 	pool := privateLogPool(t)
 
@@ -154,20 +154,17 @@ func TestCleanupOnceDeletesRequestLinesFirstDB(t *testing.T) {
 			want:     []string{"sign-in"},
 		},
 		{
-			// Seven of these lines fit the size cap. Run after the row cap, it
-			// would see request-1 gone and take two lines, not three.
-			name:     "size cap takes the oldest lines of any kind first",
+			// Seven of these lines fit the size cap.
+			name:     "request lines go first over the size cap",
 			settings: mapSettings{keyMaxSizeMB: "1", keyMaxRows: "9"},
 			message:  large,
-			want:     []string{"routine", "request-1", "request-2", "request-3", "request-4", "request-5", "request-6"},
+			want:     []string{"warning", "error", "sign-in", "routine", "request-4", "request-5", "request-6"},
 		},
 		{
-			// Seven lines fit the size cap and the row cap allows six, so the
-			// row cap alone brings the log within both.
-			name:     "the delete order holds when the size limit fits the row cap",
-			settings: mapSettings{keyMaxSizeMB: "1", keyMaxRows: "6"},
+			name:     "the tighter row cap decides when both are exceeded",
+			settings: mapSettings{keyMaxSizeMB: "1", keyMaxRows: "3"},
 			message:  large,
-			want:     []string{"warning", "error", "sign-in", "routine", "request-5", "request-6"},
+			want:     []string{"warning", "error", "sign-in"},
 		},
 		{
 			// The two tied rows are within the cap, so they are not part of the
@@ -257,7 +254,7 @@ func TestCleanupOnceDeletesRequestLinesFirstDB(t *testing.T) {
 		}
 	})
 
-	// Last, because it breaks the table: the size cap's read names node_id.
+	// Last, because it breaks the table: the size read names node_id.
 	t.Run("a failed size read is logged and deletes nothing", func(t *testing.T) {
 		insert(t, large, false)
 		if _, err := pool.Exec(t.Context(), `ALTER TABLE operational_logs DROP COLUMN node_id`); err != nil {
