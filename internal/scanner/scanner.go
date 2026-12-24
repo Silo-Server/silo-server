@@ -224,6 +224,8 @@ type LiteraryWorkLinker interface {
 	EnsureWork(ctx context.Context, editionContentID string) (string, error)
 	// RefreshPending refreshes books that lost the edition they showed.
 	RefreshPending(ctx context.Context) error
+	// LinkMissing links editions of a library that have no book yet.
+	LinkMissing(ctx context.Context, folderID int) error
 }
 
 func (s *Scanner) SetLiteraryWorkLinker(linker LiteraryWorkLinker) {

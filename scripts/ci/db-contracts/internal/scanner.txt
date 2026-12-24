@@ -1,2 +1,4 @@
 # A scan deletes every book, which has no file of its own, with its favorites.
 ./internal/scanner TestBookOutlivesScansUntilItsLastEditionDB
+# A book whose link failed once stays out of its lists for good.
+./internal/scanner TestFullScanLinksEditionsWhoseLinkFailedDB

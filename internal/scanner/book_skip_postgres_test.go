@@ -167,6 +167,15 @@ func TestEbookScanBatchesSkipQueries(t *testing.T) {
 	folder := newBookScanTestFolder(t, pool, "ebooks")
 	paths := seedUnchangedBooks(t, pool, folder, 1001)
 	folder.Paths = []string{filepath.Dir(paths[0])}
+	// Books that were scanned before have their links.
+	workID := fmt.Sprintf("skip-work-%d", folder.ID)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_items (content_id,type,title,status) VALUES ($1,'book','Skipped','matched')`, workID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO book_editions (edition_content_id,work_content_id,link_source)
+		SELECT content_id,$1,'manual' FROM media_item_libraries WHERE media_folder_id=$2`, workID, folder.ID); err != nil {
+		t.Fatal(err)
+	}
 	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
 	s.SetLiteraryWorkLinker(bookworks.NewService(pool))
 	counts := &bookQueryCounts{}

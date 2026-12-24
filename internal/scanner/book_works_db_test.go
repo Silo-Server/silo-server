@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -131,5 +132,30 @@ func TestBookOutlivesScansUntilItsLastEditionDB(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM media_items WHERE content_id = ANY($1)`, []string{workID, first, second}); n != 0 {
 		t.Fatalf("%d of the book and its editions outlived their library", n)
+	}
+}
+
+// failingLinker fails the link of every scanned book, as a book that another
+// server holds too long would.
+type failingLinker struct{ LiteraryWorkLinker }
+
+func (failingLinker) EnsureWork(context.Context, string) (string, error) {
+	return "", errors.New("link failed")
+}
+
+// Later scans skip an unchanged book, so one whose link failed would stay
+// without a book for good. A full scan ends by linking those.
+func TestFullScanLinksEditionsWhoseLinkFailedDB(t *testing.T) {
+	pool := newBookScanTestPool(t)
+	folder, _, path := newAudiobookLibraryWithFiles(t, pool, "Author/Book/a.mp3")
+	s := NewScanner(NewFileRepository(pool), fakeAudiobookFFprobe(t), nil, 1, false, 0)
+	s.SetLiteraryWorkLinker(failingLinker{bookworks.NewService(pool)})
+	if _, err := s.scanAudiobookPaths(t.Context(), folder, folder.Paths, true, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	var linked bool
+	if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM book_editions be JOIN media_files mf ON mf.content_id = be.edition_content_id
+		WHERE mf.file_path = $1)`, path("Author/Book/a.mp3")).Scan(&linked); err != nil || !linked {
+		t.Fatalf("edition linked = %v, %v after a full scan", linked, err)
 	}
 }

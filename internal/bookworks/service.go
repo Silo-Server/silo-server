@@ -38,8 +38,8 @@ const (
 	ensureBackoff  = 25 * time.Millisecond
 	lockWait       = 250 * time.Millisecond
 
-	// pendingRefreshBatch bounds one RefreshPending pass.
-	pendingRefreshBatch = 500
+	// catchUpBatch bounds one RefreshPending or LinkMissing pass.
+	catchUpBatch = 500
 )
 
 // errBooksChanged means another transaction changed the books between reading
@@ -204,7 +204,7 @@ func (s *Service) RefreshPending(ctx context.Context) error {
 	if s == nil || s.pool == nil {
 		return nil
 	}
-	rows, err := s.pool.Query(ctx, `
+	editions, err := s.list(ctx, `
 		SELECT remaining.id
 		FROM book_works bw
 		CROSS JOIN LATERAL (
@@ -216,21 +216,68 @@ func (s *Service) RefreshPending(ctx context.Context) error {
 		) remaining
 		WHERE bw.source_edition_id IS NULL
 		ORDER BY bw.work_content_id
-		LIMIT $1`, pendingRefreshBatch)
+		LIMIT $1`, catchUpBatch)
 	if err != nil {
 		return fmt.Errorf("listing books waiting for a refresh: %w", err)
 	}
-	editions, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return fmt.Errorf("listing books waiting for a refresh: %w", err)
+	return s.ensureAll(ctx, editions)
+}
+
+// LinkMissing links editions of a library that have no work, a bounded number
+// at a time. EnsureWork can fail during a scan, and later scans skip the book
+// as unchanged, so a full scan ends with this.
+func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
+	if s == nil || s.pool == nil {
+		return nil
 	}
+	editions, err := s.EditionsWithoutWork(ctx, folderID, "", catchUpBatch)
+	if err != nil {
+		return err
+	}
+	return s.ensureAll(ctx, editions)
+}
+
+// EditionsWithoutWork returns up to limit audiobooks and ebooks in a library
+// that have no work, in ID order from the one after afterID ("" for the first).
+// folderID 0 means every library. A caller that walks a whole server passes the
+// last ID it got, so that an edition whose link fails does not hold it up.
+func (s *Service) EditionsWithoutWork(ctx context.Context, folderID int, afterID string, limit int) ([]string, error) {
+	editions, err := s.list(ctx, `
+		SELECT mi.content_id
+		FROM media_items mi
+		WHERE mi.type IN ('audiobook', 'ebook')
+		  AND mi.content_id > $2
+		  AND NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)
+		  AND EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
+		              WHERE mil.content_id = mi.content_id AND lower(btrim(f.type)) <> 'manga'
+		                AND ($1 = 0 OR mil.media_folder_id = $1))
+		  AND `+catalog.MangaChapterExclusionWhere("mi")+`
+		ORDER BY mi.content_id
+		LIMIT $3`, folderID, afterID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing editions without a book: %w", err)
+	}
+	return editions, nil
+}
+
+func (s *Service) list(ctx context.Context, sql string, args ...any) ([]string, error) {
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// ensureAll runs EnsureWork for each edition. A failure is logged and does not
+// stop the others; the first one is returned.
+func (s *Service) ensureAll(ctx context.Context, editions []string) error {
 	var failed error
 	for _, id := range editions {
 		if _, err := s.EnsureWork(ctx, id); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			slog.WarnContext(ctx, "bookworks: refreshing a book from another edition failed", "component", "bookworks", "content_id", id, "error", err)
+			slog.WarnContext(ctx, "bookworks: linking an edition to its book failed", "component", "bookworks", "content_id", id, "error", err)
 			failed = cmp.Or(failed, err)
 		}
 	}
