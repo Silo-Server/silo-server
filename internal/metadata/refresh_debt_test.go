@@ -165,6 +165,43 @@ func TestParkedDebtPriority(t *testing.T) {
 	}
 }
 
+// Attempts spent on missing details don't park a refresh that starts failing: it
+// keeps the last normal step once, and a view only leaves alone a row that a
+// refresh has parked.
+func TestNewFailureIsNotParkedByEarlierAttempts(t *testing.T) {
+	h := newTestHarness()
+	debts := newFakeRefreshDebtRepo()
+	h.service.refreshDebtRepo = debts
+	h.itemRepo.items["movie"] = &models.MediaItem{ContentID: "movie", Type: "movie", Status: "matched", TmdbID: "1"}
+	debts.debts["movie"] = &models.MetadataRefreshDebt{
+		TargetType: RefreshTargetItem, ContentID: "movie", Priority: 150,
+		ReasonMask: RefreshDebtReasonCoreMetadataIncomplete, AttemptCount: refreshDebtFruitlessAttempts,
+	}
+	ctx := t.Context()
+	for i, want := range []struct {
+		priority int
+		delay    time.Duration
+	}{{200, 30 * 24 * time.Hour}, {refreshDebtTerminalPriority, refreshDebtTerminalDelay}} {
+		if err := h.service.syncRefreshDebtFailure(ctx, "movie", ErrMetadataNotFound, true); err != nil {
+			t.Fatal(err)
+		}
+		debt := *debts.debts["movie"]
+		if delay := time.Until(debt.NextRefreshAt).Round(time.Hour); debt.Priority != want.priority || delay != want.delay {
+			t.Errorf("failure %d: priority %d in %s, want %d in %s", i+1, debt.Priority, delay, want.priority, want.delay)
+		}
+		// Attempted just now, so a view may raise its priority but not start it.
+		now := time.Now()
+		debts.debts["movie"].LastAttemptAt = &now
+		if err := h.service.RequestStaleMetadataRefresh(ctx, RefreshTargetItem, "movie"); err != nil {
+			t.Fatal(err)
+		}
+		if parked, raised := want.priority == refreshDebtTerminalPriority, debts.debts["movie"].Priority == 300; parked == raised {
+			t.Errorf("failure %d: a view raised the row = %t, parked = %t", i+1, raised, parked)
+		}
+		debts.debts["movie"].ReasonMask = debt.ReasonMask
+	}
+}
+
 // A parked TBA episode is looked up again soon after it airs and never twice
 // for the same check, and no check delays a refresh that was due sooner (#5531).
 func TestParkedProvisionalTitleIsCheckedAfterAiring(t *testing.T) {

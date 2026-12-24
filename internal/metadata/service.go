@@ -4595,8 +4595,9 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 // never done inline on the caller's request path.
 //
 // Detail views call this for incomplete items. A target whose debt is parked
-// after its terminal attempts (isParkedRefreshDebt) stays parked: a view adds
-// no evidence that another provider fetch would help. A view no
+// after its terminal attempts stays parked: a view adds no evidence that
+// another provider fetch would help. Its stored priority shows that a refresh
+// parked it; a row past those attempts but not parked yet is still queued. A view no
 // longer lifts it to the top priority band or refreshes it; its terminal
 // re-check, an operator refresh, a rescan, or a trailer request still does.
 func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targetType, contentID string) error {
@@ -4612,7 +4613,8 @@ func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targe
 	if err != nil && !errors.Is(err, ErrRefreshDebtNotFound) {
 		return err
 	}
-	if debt != nil && (debt.MatchFolderID != 0 || isParkedRefreshDebt(debt.ReasonMask, debt.AttemptCount)) {
+	if debt != nil && (debt.MatchFolderID != 0 ||
+		(debt.Priority <= refreshDebtTerminalPriority && isParkedRefreshDebt(debt.ReasonMask, debt.AttemptCount))) {
 		return nil
 	}
 	return s.queueStaleMetadataRefresh(ctx, targetType, contentID)
@@ -5275,12 +5277,13 @@ func (s *MetadataService) syncRefreshDebtForItem(ctx context.Context, contentID 
 	}
 	logRefreshDebtTerminal(RefreshTargetItem, contentID, reasonMask, attemptCount,
 		refreshAttemptCounted(ctx, RefreshTargetItem, contentID))
+	scheduleAttempts := refreshDebtScheduleAttempts(existingReasonMask, reasonMask, attemptCount)
 	return s.refreshDebtRepo.MarkSuccess(
 		ctx,
 		contentID,
-		effectiveRefreshDebtPriority(reasonMask, attemptCount),
+		effectiveRefreshDebtPriority(reasonMask, scheduleAttempts),
 		reasonMask,
-		nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now, actionable...),
+		nextRefreshAtForEpisodeDebt(reasonMask, scheduleAttempts, now, actionable...),
 	)
 }
 
@@ -5426,12 +5429,13 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 	now := time.Now().UTC()
 	logRefreshDebtTerminal(RefreshTargetItem, contentID, reasonMask, attemptCount,
 		incrementAttempt || refreshAttemptCounted(ctx, RefreshTargetItem, contentID))
+	scheduleAttempts := refreshDebtScheduleAttempts(existingReasonMask, reasonMask, attemptCount)
 	return s.refreshDebtRepo.MarkFailure(
 		ctx,
 		contentID,
-		effectiveRefreshDebtPriority(reasonMask, attemptCount),
+		effectiveRefreshDebtPriority(reasonMask, scheduleAttempts),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtForDebt(reasonMask, scheduleAttempts, now),
 		attemptCount,
 		refreshErr.Error(),
 	)

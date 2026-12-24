@@ -119,6 +119,18 @@ func isParkedRefreshDebt(reasonMask int64, attemptCount int) bool {
 	return reasonMask != 0 && reasonMask&^exhausted == 0
 }
 
+// refreshDebtScheduleAttempts is the attempt count that sets a row's schedule. The row
+// counts attempts for all its reasons together, so core-metadata or refresh-failure debt
+// that was not on the row before would be parked without a retry of its own. It gets the
+// last normal step instead, and is parked if the attempt after that fails too.
+func refreshDebtScheduleAttempts(existingMask, reasonMask int64, attemptCount int) int {
+	added := reasonMask &^ existingMask & (RefreshDebtReasonCoreMetadataIncomplete | RefreshDebtReasonRefreshFailure)
+	if added != 0 {
+		return min(attemptCount, refreshDebtFruitlessAttempts-1)
+	}
+	return attemptCount
+}
+
 // effectiveRefreshDebtPriority puts parked debt on the terminal floor, below everything
 // still worth trying. It also demotes terminal episode-incomplete debt off the priority-300
 // band. If the row also carries a still-fixable reason it falls to that reason's band (not
