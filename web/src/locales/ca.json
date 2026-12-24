@@ -115543,6 +115543,20 @@
       "value": "Ordre de la col·lecció"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Per defecte ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127601,6 +127615,12 @@
     {
       "type": 0,
       "value": "No s’ha pogut canviar l’ordre dels elements"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut canviar a l’ordre per defecte"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

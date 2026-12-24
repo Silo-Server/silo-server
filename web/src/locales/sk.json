@@ -124897,6 +124897,20 @@
       "value": "Poradie v kolekcii"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Predvolené ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -138323,6 +138337,12 @@
     {
       "type": 0,
       "value": "Nepodarilo sa zmeniť poradie položiek"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa prepnúť na predvolené zoradenie"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

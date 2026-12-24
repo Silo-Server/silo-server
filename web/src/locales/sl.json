@@ -124632,6 +124632,20 @@
       "value": "Vrstni red zbirke"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Privzeto ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -137916,6 +137930,12 @@
     {
       "type": 0,
       "value": "Ni bilo mogoče spremeniti vrstnega reda elementov"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preklopiti na privzeto razvrščanje"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -125375,6 +125375,20 @@
       "value": "Kolejność kolekcji"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Domyślnie ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -138655,6 +138669,12 @@
     {
       "type": 0,
       "value": "Nie udało się zmienić kolejności elementów"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się przełączyć na domyślne sortowanie"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -97639,6 +97639,20 @@
       "value": "Susunan koleksi"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Lalai ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106801,6 +106815,12 @@
     {
       "type": 0,
       "value": "Gagal menyusun semula item"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat bertukar kepada isihan lalai"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

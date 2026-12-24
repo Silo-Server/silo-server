@@ -115149,6 +115149,20 @@
       "value": "Ordre de la collection"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Par défaut ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -126991,6 +127005,12 @@
     {
       "type": 0,
       "value": "Impossible de réorganiser les éléments"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de passer au tri par défaut"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

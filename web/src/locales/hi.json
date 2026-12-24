@@ -106131,6 +106131,20 @@
       "value": "कलेक्शन का क्रम"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -116493,6 +116507,12 @@
     {
       "type": 0,
       "value": "आइटम का क्रम नहीं बदला जा सका"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट क्रम लागू नहीं किया जा सका"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -115799,6 +115799,20 @@
       "value": "Ordem da coleção"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Predefinição ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127603,6 +127617,12 @@
     {
       "type": 0,
       "value": "Não foi possível reordenar os itens"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível mudar para a ordenação predefinida"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

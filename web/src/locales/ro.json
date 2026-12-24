@@ -115647,6 +115647,20 @@
       "value": "Ordinea colecției"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Implicit ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127693,6 +127707,12 @@
     {
       "type": 0,
       "value": "Nu s-au putut reordona elementele"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut trece la sortarea implicită"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -97753,6 +97753,20 @@
       "value": "Urutan koleksi"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Default ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106923,6 +106937,12 @@
     {
       "type": 0,
       "value": "Gagal mengubah urutan item"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat beralih ke urutan default"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -107285,6 +107285,20 @@
       "value": "Kollektsiooni järjestus"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Vaikimisi ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117865,6 +117879,12 @@
     {
       "type": 0,
       "value": "Üksuste järjestuse muutmine ebaõnnestus"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Vaikimisi sortimisele lülitumine ebaõnnestus"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -99015,6 +99015,20 @@
       "value": "ลำดับในคอลเลกชัน"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -108219,6 +108233,12 @@
     {
       "type": 0,
       "value": "จัดเรียงรายการใหม่ไม่ได้"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนเป็นการเรียงลำดับเริ่มต้นไม่ได้"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -125819,6 +125819,20 @@
       "value": "Порядок коллекции"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "По умолчанию ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -139305,6 +139319,12 @@
     {
       "type": 0,
       "value": "Не удалось изменить порядок элементов"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось вернуть сортировку по умолчанию"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -98231,6 +98231,20 @@
       "value": "컬렉션 순서"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "기본값("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -107405,6 +107419,12 @@
     {
       "type": 0,
       "value": "항목 순서를 변경하지 못했어요"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "기본 정렬로 전환할 수 없어요"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

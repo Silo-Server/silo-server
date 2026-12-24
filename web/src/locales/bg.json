@@ -106841,6 +106841,20 @@
       "value": "Ред в колекцията"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "По подразбиране ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117491,6 +117505,12 @@
     {
       "type": 0,
       "value": "Неуспешно пренареждане на елементите"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се превключи към сортирането по подразбиране"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

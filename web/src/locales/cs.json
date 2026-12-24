@@ -124789,6 +124789,20 @@
       "value": "Pořadí kolekce"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Výchozí ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -138173,6 +138187,12 @@
     {
       "type": 0,
       "value": "Nepodařilo se změnit pořadí položek"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se přepnout na výchozí řazení"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

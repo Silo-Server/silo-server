@@ -106813,6 +106813,20 @@
       "value": "Thứ tự bộ sưu tập"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Mặc định ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117459,6 +117473,12 @@
     {
       "type": 0,
       "value": "Không thể sắp xếp lại các mục"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Không thể chuyển sang cách sắp xếp mặc định"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
