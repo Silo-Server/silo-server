@@ -8,7 +8,8 @@ import "strings"
 // otherwise the English. A key is empty when the preset has no such text.
 //
 // Changing a preset's English means changing the catalog's English for its
-// keys in silo-translations in the same release.
+// keys in silo-translations in the same release. Rows saved under the old
+// name then show it untranslated (see PresetTitleKey).
 type PresetText struct {
 	DisplayName      string
 	DescriptionShort string
@@ -48,9 +49,7 @@ func PresetTextKeys(p GalleryPreset) PresetText {
 
 // PresetTitleKey returns the catalog key of the name of a sectionType
 // preset whose English name is title, or "" when no preset of that type has
-// it. The section builder saves a preset's name as a new row's title, which
-// is stored data, so the row keys it the way the gallery keys the preset
-// and translated clients show the preset's translated name (#5440).
+// it. The section builder saves the preset's English name as the row's title.
 func PresetTitleKey(sectionType, title string) string {
 	rec, ok := Get(sectionType)
 	if !ok || title == "" {

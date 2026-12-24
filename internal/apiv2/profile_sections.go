@@ -129,7 +129,7 @@ type ProfileSectionSetting struct {
 	DefaultTitle string `json:"default_title" doc:"The administrator's title for this row; title shows it unless the profile saved a title override. Empty for a section the profile built" example:"Continue Watching"`
 	// DefaultTitleKey and DefaultTitleArgs describe DefaultTitle as
 	// SectionTitleKey describes Title.
-	DefaultTitleKey  string            `json:"default_title_key,omitempty" doc:"Key of the shared translation catalog message whose English is default_title, under the same rules as title_key: present only while default_title is the server's own text, and absent when an administrator typed it, with title_key's exceptions for administrator titles: an upgrade-keyed built-in name and a title identical to a gallery preset name at creation" example:"home.section.continueWatching"`
+	DefaultTitleKey  string            `json:"default_title_key,omitempty" doc:"Key of the shared translation catalog message whose English is default_title, under the same rules as title_key" example:"home.section.continueWatching"`
 	DefaultTitleArgs map[string]string `json:"default_title_args,omitempty" doc:"Values of the default_title_key message's placeholders by name; present only with default_title_key, and absent when the message has none" example:"{\"library\":\"Movies\"}"`
 	Featured         bool              `json:"featured" example:"false"`
 	ItemLimit        int               `json:"item_limit" example:"20"`
