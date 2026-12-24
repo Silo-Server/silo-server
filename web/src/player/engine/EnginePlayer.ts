@@ -180,6 +180,8 @@ export class EnginePlayer {
   private waitingValue = false;
   /** The audio ran dry since the last start, so a stop the viewer hears is a wait. */
   private audioDry = false;
+  /** Where the clock stood still at the last check. */
+  private heldAt = 0;
   private ready = 0;
   private loadedData = false;
   private volumeValue: number;
@@ -717,7 +719,7 @@ export class EnginePlayer {
         this.clock.onAnchor(message);
         if (message.advancing && this.audioClockAt !== null) {
           this.audioClockAt = performance.now();
-          this.setWaiting(this.audioDry && this.clock.held);
+          this.syncWait(this.clock);
         }
         return;
       case "underrun":
@@ -1008,9 +1010,7 @@ export class EnginePlayer {
     if (steppedAt - this.lastAdvance > PAGE_SUSPENDED_MS) this.restartStallTimers();
     this.lastAdvance = steppedAt;
     if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
-    // The player takes a position that moves after `waiting` as playback
-    // resuming, so a wait lasts exactly as long as the picture stands still.
-    if (this.audioDry && !this.audioDrained) this.setWaiting(clock.held);
+    if (this.audioDry && !this.audioDrained) this.syncWait(clock);
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {
@@ -1253,6 +1253,21 @@ export class EnginePlayer {
       void this.wakeLock.release();
       this.wakeLock = null;
     }
+  }
+
+  /**
+   * The player takes a position that moves after `waiting` as playback
+   * resuming, so a wait lasts exactly as long as the picture stands still.
+   */
+  private syncWait(clock: EngineClock): void {
+    const held = this.audioDry && clock.held;
+    if (held) {
+      const position = clock.now();
+      // A little audio can play and run dry again between two checks.
+      if (position > this.heldAt) this.setWaiting(false);
+      this.heldAt = position;
+    }
+    this.setWaiting(held);
   }
 
   private setWaiting(waiting: boolean): void {

@@ -336,12 +336,19 @@ describe("EnginePlayer", () => {
     audioOutput.contextTime = 2.9;
     await settle();
     expect(seen).toHaveLength(1);
-    audioOutput.contextTime = 3;
+    // It is too little to last until the next check.
+    worklet.onWorklet({ type: "underrun", generation, contextTime: 3.02, mediaTime: 1.02 });
+    audioOutput.contextTime = 3.1;
     await settle();
     expect(seen).toEqual([
       ["waiting", 1],
-      ["playing", 1],
+      ["playing", 1.02],
+      ["waiting", 1.02],
     ]);
+    worklet.onWorklet({ ...clock, contextTime: 4, mediaTime: 1.02 });
+    audioOutput.contextTime = 4;
+    await settle();
+    expect(seen.slice(3)).toEqual([["playing", 1.02]]);
     player.destroy();
   });
 
