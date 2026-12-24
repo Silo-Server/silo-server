@@ -43,14 +43,10 @@ type bookEditions struct {
 	format string
 	// counted says that the query reads every book, to count them.
 	counted bool
-	// takeRule has Build take out the first rule that every match must pass and that
-	// editions decide, leaving TRUE in its place. taken is that rule, as a query of
-	// its books. See countBooksSQL.
+	// takeRule has Build take out the first rule that editions decide, leaving TRUE
+	// in its place. taken is that rule, as a query of its books. See countBooksSQL.
 	takeRule bool
 	taken    string
-	// mustPass says that every match must pass the rule being built, as it is
-	// written and not negated.
-	mustPass bool
 }
 
 // WithBooks says that every row of the query is a book. visible is the viewer's
@@ -190,7 +186,7 @@ func (qb *QueryBuilder) ofListedEdition(condition string) string {
 // bookWith matches a book for which the relation editions, aliased alias, has a
 // row where condition holds.
 func (qb *QueryBuilder) bookWith(editions, alias, condition string) string {
-	if qb.books.takeRule && qb.books.mustPass {
+	if qb.books.takeRule {
 		qb.books.takeRule = false
 		qb.books.taken = fmt.Sprintf("SELECT %[2]s.work_content_id FROM %[1]s %[2]s WHERE %[3]s", editions, alias, condition)
 		return cursorTruePredicate
@@ -218,7 +214,9 @@ func (qb *QueryBuilder) countBooksSQL(def QueryDefinition) (books, where string,
 	switch {
 	case where == "":
 		where = cursorTruePredicate
-	case where != "("+cursorTruePredicate+")" && !def.asksForUnread():
+	case where == "("+cursorTruePredicate+")":
+		// The rule that was taken is the only one, and not negated.
+	case !def.asksForUnread():
 		return "", "", nil, nil
 	}
 	from := qb.books.taken

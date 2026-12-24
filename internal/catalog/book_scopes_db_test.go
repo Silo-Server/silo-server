@@ -90,7 +90,10 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 		{stored: rule("runtime", "between", `[90,400]`), want: "film heard loose-audio"},
 		{stored: rule("runtime", "gte", `249.5`), want: "both film guarded heard", childSees: "both film heard"},
 		{stored: rule("runtime", "gt", `250`), want: "both guarded heard", childSees: "both heard"},
-		{stored: rule("runtime", "lte", `99.5`), want: "none"},
+		{stored: rule("runtime", "gte", `300.5`), want: "both guarded", childSees: "both"},
+		{stored: rule("runtime", "lte", `299.5`), want: "film loose-audio"},
+		{stored: rule("runtime", "lt", `300`), want: "film loose-audio"},
+		{stored: rule("runtime", "between", `[299.5,599.5]`), want: "heard"},
 
 		// What the profile did, with any edition.
 		{stored: rule("watched", "is", `true`), want: "both film guarded heard loose-ebook"},

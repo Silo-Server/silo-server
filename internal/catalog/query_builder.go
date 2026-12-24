@@ -131,11 +131,7 @@ func (qb *QueryBuilder) Build(input any) (string, []any, error) {
 	anyGroup := normalized.Match == "any" && len(normalized.Groups) > 1
 	var groupClauses []string
 	for _, group := range normalized.Groups {
-		anyRule := anyGroup || (group.Match == "any" && len(group.Rules) > 1)
-		qb.perRowCompletion = perRow || anyRule
-		if qb.books != nil {
-			qb.books.mustPass = !anyRule
-		}
+		qb.perRowCompletion = perRow || anyGroup || (group.Match == "any" && len(group.Rules) > 1)
 		clause, err := qb.buildGroup(group)
 		if err != nil {
 			return "", nil, err
@@ -431,13 +427,9 @@ func (qb *QueryBuilder) buildGroup(group QueryGroup) (string, error) {
 	if combinedTechnicalClause != "" {
 		ruleClauses = append(ruleClauses, combinedTechnicalClause)
 	}
-	mustPass := qb.books != nil && qb.books.mustPass
 	for index, rule := range group.Rules {
 		if consumedRules[index] {
 			continue
-		}
-		if mustPass {
-			qb.books.mustPass = rule.Op != "is_not"
 		}
 		clause, err := qb.buildRule(rule)
 		if err != nil {
