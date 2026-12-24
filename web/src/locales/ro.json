@@ -33607,6 +33607,16 @@
       "value": "Sarcina nu a reușit. Consultați diagnosticarea pentru administratori pentru detalii."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "S-a oprit după atingerea duratei maxime de rulare de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -76194,13 +76204,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Cererile AI eligibile pentru text din Silo folosesc abonamentul dvs. ChatGPT. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
+      "value": "Pentru a folosi abonamentul dvs. pentru cererile AI de text eligibile, selectați „Abonament ChatGPT” ca furnizor pentru „Model text”, alegeți un model și salvați. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Acum folosiți abonamentul dvs. ChatGPT"
+      "value": "Abonamentul dvs. ChatGPT este conectat"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77120,6 +77130,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conectați sau gestionați contul ChatGPT în secțiunea Furnizori."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -115641,6 +115657,20 @@
       "value": "Ordinea colecției"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Implicit ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127687,6 +127717,12 @@
     {
       "type": 0,
       "value": "Nu s-au putut reordona elementele"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut trece la sortarea implicită"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

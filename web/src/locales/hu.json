@@ -30714,6 +30714,16 @@
       "value": "A feladat sikertelen. A részletekért tekintse meg a rendszergazdai diagnosztikát."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Leállítva, miután elérte a maximális futási időt: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -68645,13 +68655,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "A Silo jogosult szöveges AI-kérései az Ön ChatGPT-csomagját használják. A Silo hozzáférését és használati korlátait a ChatGPT beállításaiban kezelheti."
+      "value": "Ha a csomagját a jogosult szöveges AI-kérésekhez szeretné használni, válassza a ChatGPT-csomag lehetőséget a Szövegmodell szolgáltatójaként, válasszon modellt, és mentse a beállításokat. A Silo hozzáférését és használati korlátait a ChatGPT beállításaiban kezelheti."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Már a ChatGPT-csomagját használja"
+      "value": "A ChatGPT-csomag csatlakoztatva van"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69488,6 +69498,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "A ChatGPT-fiókot a Szolgáltatók alatt csatlakoztathatja vagy kezelheti."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -106299,6 +106315,20 @@
       "value": "Gyűjtemény sorrendje"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Alapértelmezett ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -116747,6 +116777,12 @@
     {
       "type": 0,
       "value": "Nem sikerült átrendezni az elemeket"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült átváltani az alapértelmezett rendezésre"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

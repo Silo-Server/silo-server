@@ -72739,13 +72739,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EEligible text AI requests in Silo use your ChatGPT plan. You can manage Silo’s access and usage limits in ChatGPT settings.\u202C"
+      "value": "\u200F\u202ETo use your plan for eligible text AI requests, select ChatGPT plan as the Text model provider, choose a model, and save. You can manage Silo’s access and usage limits in ChatGPT settings.\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "\u200F\u202EYou’re using your ChatGPT plan\u202C"
+      "value": "\u200F\u202EYour ChatGPT plan is connected\u202C"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -73630,6 +73630,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnect or manage your ChatGPT account under Providers.\u202C"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -111819,6 +111825,20 @@
       "value": "\u200F\u202ECollection Order\u202C"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": "\u202E)\u202C"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -122921,6 +122941,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EFailed to reorder items\u202C"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't switch to the default sort\u202C"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

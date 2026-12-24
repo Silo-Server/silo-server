@@ -34395,6 +34395,16 @@
       "value": "Uzdevums neizdevās. Sīkāku informāciju skatiet administratora diagnostikā."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Izpilde apturēta, jo tika sasniegts maksimālais izpildes laiks: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -77307,13 +77317,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Atbilstošie Silo teksta AI pieprasījumi izmanto jūsu ChatGPT plānu. Silo piekļuvi un lietojuma limitus varat pārvaldīt ChatGPT iestatījumos."
+      "value": "Lai izmantotu savu plānu atbilstošiem teksta AI pieprasījumiem, sadaļā „Teksta modelis” kā nodrošinātāju atlasiet „ChatGPT plāns”, izvēlieties modeli un saglabājiet. Silo piekļuvi un lietojuma limitus varat pārvaldīt ChatGPT iestatījumos."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Jūs izmantojat savu ChatGPT plānu"
+      "value": "Jūsu ChatGPT plāns ir savienots"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -78233,6 +78243,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Savienojiet vai pārvaldiet savu ChatGPT kontu sadaļā „Nodrošinātāji”."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -116947,6 +116963,20 @@
       "value": "Kolekcijas secība"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Pēc noklusējuma ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -129153,6 +129183,12 @@
     {
       "type": 0,
       "value": "Neizdevās mainīt vienumu secību"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārslēgties uz noklusējuma kārtošanu"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

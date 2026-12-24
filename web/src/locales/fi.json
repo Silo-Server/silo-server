@@ -30726,6 +30726,20 @@
       "value": "Tehtävä epäonnistui. Katso lisätiedot ylläpitäjän diagnostiikasta."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Pysäytetty, kun enimmäissuoritusaika "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " täyttyi"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -68901,13 +68915,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silon kelvolliset tekstiä käsittelevät tekoälypyynnöt käyttävät ChatGPT-tilaustasi. Voit hallita Silon käyttöoikeutta ja käyttörajoja ChatGPT:n asetuksissa."
+      "value": "Jos haluat käyttää tilaustasi kelvollisiin tekstiä käsitteleviin tekoälypyyntöihin, valitse kohdan Tekstimalli palveluksi ChatGPT-tilaus, valitse malli ja tallenna. Voit hallita Silon käyttöoikeutta ja käyttörajoja ChatGPT:n asetuksissa."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Käytät ChatGPT-tilaustasi"
+      "value": "ChatGPT-tilauksesi on yhdistetty"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69744,6 +69758,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Yhdistä tai hallitse ChatGPT-tiliäsi kohdassa Palvelut."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -106613,6 +106633,20 @@
       "value": "Kokoelman järjestys"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Oletus ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117275,6 +117309,12 @@
     {
       "type": 0,
       "value": "Kohteiden järjestyksen muuttaminen epäonnistui"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Oletuslajitteluun vaihtaminen epäonnistui"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

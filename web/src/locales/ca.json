@@ -33675,6 +33675,16 @@
       "value": "La tasca ha fallat. Consulta els diagnòstics d’administració per obtenir més detalls."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "S’ha aturat en arribar al temps màxim d’execució: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -76190,13 +76200,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Les sol·licituds d’IA de text admissibles de Silo utilitzen el teu pla de ChatGPT. Pots gestionar l’accés de Silo i els límits d’ús a la configuració de ChatGPT."
+      "value": "Per utilitzar el teu pla en les sol·licituds d’IA de text admissibles, selecciona Pla de ChatGPT com a proveïdor de Model de text, tria un model i desa. Pots gestionar l’accés de Silo i els límits d’ús a la configuració de ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Ja utilitzes el teu pla de ChatGPT"
+      "value": "El teu pla de ChatGPT està connectat"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77116,6 +77126,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Connecta o gestiona el compte de ChatGPT a Proveïdors."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -115537,6 +115553,20 @@
       "value": "Ordre de la col·lecció"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Per defecte ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127595,6 +127625,12 @@
     {
       "type": 0,
       "value": "No s’ha pogut canviar l’ordre dels elements"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut canviar a l’ordre per defecte"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

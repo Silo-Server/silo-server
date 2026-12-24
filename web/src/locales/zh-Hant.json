@@ -28083,6 +28083,20 @@
       "value": "任務失敗。請查看管理員診斷資訊以了解詳情。"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "已達到最長執行時間 "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "，因此已停止"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -62387,13 +62401,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo 中符合資格的文字 AI 請求會使用你的 ChatGPT 方案。你可以在 ChatGPT 設定中管理 Silo 的存取權和用量限制。"
+      "value": "若要讓符合資格的文字 AI 請求使用你的方案，請將「文字模型」的提供者設為「ChatGPT 方案」，選擇模型，然後儲存。你可以在 ChatGPT 設定中管理 Silo 的存取權和用量限制。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "你正在使用你的 ChatGPT 方案"
+      "value": "你的 ChatGPT 方案已連結"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63183,6 +63197,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "請在「提供者」下連結或管理你的 ChatGPT 帳號。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -98721,6 +98741,20 @@
       "value": "合輯順序"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "預設（"
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -107981,6 +108015,12 @@
     {
       "type": 0,
       "value": "無法重新排序項目"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "無法切換為預設排序"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

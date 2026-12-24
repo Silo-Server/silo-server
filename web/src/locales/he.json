@@ -33524,6 +33524,16 @@
       "value": "המשימה נכשלה. לפרטים, יש לבדוק את נתוני האבחון למנהלים."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "ההרצה נעצרה אחרי שהגיעה לזמן הריצה המרבי של "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -75326,13 +75336,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "בקשות AI מתאימות לטקסט ב-Silo משתמשות בתוכנית ChatGPT שלך. אפשר לנהל את הגישה של Silo ואת מגבלות השימוש בהגדרות של ChatGPT."
+      "value": "כדי להשתמש בתוכנית שלך לבקשות AI מתאימות לטקסט, יש לבחור באפשרות ”תוכנית ChatGPT” כספק של ”מודל טקסט”, לבחור מודל ולשמור. אפשר לנהל את הגישה של Silo ואת מגבלות השימוש בהגדרות של ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "נעשה שימוש בתוכנית ChatGPT שלך"
+      "value": "תוכנית ChatGPT שלך מחוברת"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76256,6 +76266,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "אפשר לחבר או לנהל את חשבון ChatGPT שלך בקטע ”ספקים”."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -114575,6 +114591,20 @@
       "value": "סדר האוסף"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "ברירת מחדל ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -126253,6 +126283,12 @@
     {
       "type": 0,
       "value": "שינוי סדר הפריטים נכשל"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לעבור למיון ברירת המחדל"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

@@ -28245,6 +28245,16 @@
       "value": "งานล้มเหลว ดูรายละเอียดได้ในข้อมูลการวินิจฉัยสำหรับผู้ดูแลระบบ"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "หยุดแล้วหลังจากทำงานครบระยะเวลาทำงานสูงสุด "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -62805,13 +62815,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "คำขอ AI ด้านข้อความที่เข้าเกณฑ์ใน Silo จะใช้แพ็กเกจ ChatGPT ของคุณ คุณจัดการสิทธิ์เข้าถึงและขีดจำกัดการใช้งานของ Silo ได้ในการตั้งค่า ChatGPT"
+      "value": "หากต้องการใช้แพ็กเกจกับคำขอ AI ด้านข้อความที่เข้าเกณฑ์ ให้เลือก “แพ็กเกจ ChatGPT” เป็นผู้ให้บริการของโมเดลข้อความ เลือกโมเดล แล้วบันทึก คุณจัดการสิทธิ์เข้าถึงและขีดจำกัดการใช้งานของ Silo ได้ในการตั้งค่า ChatGPT"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "คุณกำลังใช้แพ็กเกจ ChatGPT"
+      "value": "เชื่อมต่อแพ็กเกจ ChatGPT แล้ว"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63597,6 +63607,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อหรือจัดการบัญชี ChatGPT ในส่วนผู้ให้บริการ"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -99009,6 +99025,20 @@
       "value": "ลำดับในคอลเลกชัน"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -108213,6 +108243,12 @@
     {
       "type": 0,
       "value": "จัดเรียงรายการใหม่ไม่ได้"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนเป็นการเรียงลำดับเริ่มต้นไม่ได้"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [

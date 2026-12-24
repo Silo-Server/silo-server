@@ -28041,6 +28041,20 @@
       "value": "작업이 실패했어요. 자세한 내용은 관리자 진단 정보에서 확인하세요."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "최대 실행 시간("
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": ")에 도달해 중지됨"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -62325,13 +62339,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo의 대상 텍스트 AI 요청에는 ChatGPT 요금제가 사용돼요. ChatGPT 설정에서 Silo의 액세스 권한과 사용량 한도를 관리할 수 있어요."
+      "value": "지원되는 텍스트 AI 요청에 요금제를 사용하려면 텍스트 모델 제공자로 ChatGPT 요금제를 선택하고 모델을 고른 다음 저장하세요. ChatGPT 설정에서 Silo의 액세스 권한과 사용량 한도를 관리할 수 있어요."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPT 요금제를 사용하고 있어요"
+      "value": "ChatGPT 요금제를 연결했어요"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63093,6 +63107,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "제공자에서 ChatGPT 계정을 연결하거나 관리하세요."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -98225,6 +98245,20 @@
       "value": "컬렉션 순서"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "기본값("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -107399,6 +107433,12 @@
     {
       "type": 0,
       "value": "항목 순서를 변경하지 못했어요"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "기본 정렬로 전환할 수 없어요"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
