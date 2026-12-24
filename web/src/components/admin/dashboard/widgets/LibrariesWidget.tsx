@@ -106,18 +106,6 @@ export function LibrariesWidget() {
                         type: libraryTypeLabel(lib.type),
                       })}
                     </span>
-                    {lib.combining ? (
-                      <>
-                        <span className="text-border/70">{SEPARATOR}</span>
-                        <span className={cn(lib.combining.interrupted && "text-warning")}>
-                          {t(
-                            lib.combining.interrupted
-                              ? "web.admin.libraries.combine.status.badgeStopped"
-                              : "web.admin.libraries.combine.status.badge",
-                          )}
-                        </span>
-                      </>
-                    ) : null}
                     {scanProgressLabel ? (
                       <>
                         <span className="text-border/70">{SEPARATOR}</span>
@@ -141,11 +129,7 @@ export function LibrariesWidget() {
                       }
                       scanLibrary.mutate(lib.id);
                     }}
-                    disabled={
-                      hasActiveScan
-                        ? isCancellingScan
-                        : isScanStarting || lib.combining !== undefined
-                    }
+                    disabled={hasActiveScan ? isCancellingScan : isScanStarting}
                     title={
                       hasActiveScan
                         ? t("web.admin.dashboard.widgets.libraries.stopScansTitle")

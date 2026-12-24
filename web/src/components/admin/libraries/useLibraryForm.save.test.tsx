@@ -81,7 +81,7 @@ async function openForm(library: Library | null) {
 const bodies = (operation: string) => v2Recorder.callsOf(operation).map(({ body }) => body);
 
 describe("saving a library", () => {
-  // Somebody else, or a combine, can have changed the rest since the form was opened.
+  // Somebody else can have changed the rest since the form was opened.
   it("sends only the settings that the admin changed", async () => {
     const { onClose, edit, submit } = await openForm({
       ...books,
@@ -95,16 +95,16 @@ describe("saving a library", () => {
     expect(bodies(SAVE_PROVIDERS)).toEqual([]);
   });
 
-  // The server replaces the whole list, so sending the old one would drop the folders, and with
-  // them the books, of a library that was combined into this one.
+  // The server replaces the whole list, so sending the old one would drop a folder that somebody
+  // else added, and its titles with it.
   it("keeps the folders that came since the form was opened", async () => {
     const { onClose, edit, submit } = await openForm({ ...books, paths: ["/media", "/old"] });
-    server = { ...books, paths: ["/media", "/old", "/combined"] };
+    server = { ...books, paths: ["/media", "/old", "/added"] };
     edit((form) => form.removePath(1));
     edit((form) => form.mergeBrowsedPaths(["/new"]));
     submit();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(bodies(UPDATE)).toEqual([{ paths: ["/media", "/combined", "/new"] }]);
+    expect(bodies(UPDATE)).toEqual([{ paths: ["/media", "/added", "/new"] }]);
   });
 
   it.each(["books", "podcasts"])("turns off video settings after a change to %s", async (type) => {

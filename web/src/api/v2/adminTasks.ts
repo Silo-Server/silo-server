@@ -34,7 +34,6 @@ export function adminTaskJobFromV2(job: components["schemas"]["AdminTaskJob"]): 
       job.template_result ??
       job.refresh_result ??
       job.deletion_result ??
-      job.combine_result ??
       {},
     artifact_size_bytes: job.artifact_size_bytes,
     download_url: job.download_url,

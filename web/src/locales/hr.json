@@ -111133,55 +111133,6 @@
       "value": "Nastavi"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " izvedba"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " izvedbe"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " izvedbi"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "Nepoznat pripovjedač"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,

@@ -101,8 +101,7 @@ function LibraryCard({
             <span aria-hidden="true">{SEPARATOR}</span>
             <button
               type="button"
-              className="enabled:hover:text-foreground transition-colors"
-              disabled={row.locked !== undefined}
+              className="hover:text-foreground transition-colors"
               onClick={row.editFolders}
             >
               {t("web.admin.libraries.list.folderCount", { count: library.paths.length })}

@@ -111160,55 +111160,6 @@
       "value": "Reluați"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " narațiune"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " narațiuni"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " de narațiuni"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "Narator necunoscut"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,

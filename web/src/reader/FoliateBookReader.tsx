@@ -204,7 +204,9 @@ export function cacheEbookReaderProgress(
   queryClient.setQueryData(ebookReaderProgressQueryKey(contentID), progress);
 }
 
-export function readerFileFormat(file: FileVersion | undefined): string {
+type ReaderFile = Pick<FileVersion, "file_name" | "file_path" | "container">;
+
+export function readerFileFormat(file: ReaderFile | undefined): string {
   if (!file) return "";
   const fileName = file.file_name || file.file_path || "";
   if (fileName.toLowerCase().endsWith(".fb2.zip")) return "fbz";
@@ -217,7 +219,7 @@ export function readerFileFormat(file: FileVersion | undefined): string {
   return extension || normalizedContainer;
 }
 
-export function isReaderSupportedFile(file: FileVersion | undefined): boolean {
+export function isReaderSupportedFile(file: ReaderFile | undefined): boolean {
   return READEST_FORMATS.has(readerFileFormat(file));
 }
 

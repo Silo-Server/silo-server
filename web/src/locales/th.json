@@ -94949,37 +94949,6 @@
       "value": "เล่นต่อ"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "การบรรยาย "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " แบบ"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "ไม่ทราบผู้บรรยาย"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,

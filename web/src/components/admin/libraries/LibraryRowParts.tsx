@@ -1,10 +1,8 @@
-import { useRef } from "react";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
-  Combine,
   DatabaseBackup,
   Ellipsis,
   HardDrive,
@@ -66,7 +64,6 @@ export function LibraryStatusBadges({
   const hasMonitoringWarning = realtimeMonitoringNeedsAttention(realtimeMonitoring);
   const hasAnyPill =
     !library.enabled ||
-    library.combining !== undefined ||
     hasScans ||
     activeRefreshJob !== undefined ||
     row.hasScanWarning ||
@@ -95,19 +92,6 @@ export function LibraryStatusBadges({
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
       {!library.enabled ? (
         <Badge variant="destructive">{t("web.admin.libraries.list.disabled")}</Badge>
-      ) : null}
-
-      {library.combining ? (
-        <Badge
-          variant="outline"
-          className={library.combining.interrupted ? "border-warning/40 text-warning" : undefined}
-        >
-          {t(
-            library.combining.interrupted
-              ? "web.admin.libraries.combine.status.badgeStopped"
-              : "web.admin.libraries.combine.status.badge",
-          )}
-        </Badge>
       ) : null}
 
       {hasScans ? (
@@ -267,16 +251,14 @@ export function LibraryActionMenu({
   touch?: boolean;
 }) {
   const t = useT();
-  const { library, refresh, mountCheck, cleanup, combine } = row;
+  const { library, refresh, mountCheck, cleanup } = row;
   const itemClass = touch ? "min-h-11" : undefined;
-  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
     // Not modal, like the shared ActionMenu, so an item can open a dialog cleanly.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
-          ref={triggerRef}
           variant="ghost"
           size="icon"
           className={cn(
@@ -303,7 +285,7 @@ export function LibraryActionMenu({
             <span className="block font-medium">{refresh.label}</span>
             {!refresh.stop ? (
               <span className="text-muted-foreground block text-xs">
-                {row.locked ?? t("web.admin.libraries.list.refreshMetadataDescription")}
+                {t("web.admin.libraries.list.refreshMetadataDescription")}
               </span>
             ) : null}
           </span>
@@ -331,30 +313,8 @@ export function LibraryActionMenu({
           </span>
         </DropdownMenuItem>
 
-        {combine ? (
-          <DropdownMenuItem
-            className={cn(itemClass, "items-start")}
-            disabled={combine.disabled !== undefined}
-            onSelect={() => combine.run(triggerRef.current)}
-          >
-            <Combine className="mt-0.5" aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">
-                {t("web.admin.libraries.combine.menu.label")}
-              </span>
-              <span className="text-muted-foreground block text-xs">
-                {combine.disabled ?? t("web.admin.libraries.combine.menu.description")}
-              </span>
-            </span>
-          </DropdownMenuItem>
-        ) : null}
-
         {showEdit ? (
-          <DropdownMenuItem
-            className={itemClass}
-            disabled={row.locked !== undefined}
-            onSelect={row.edit}
-          >
+          <DropdownMenuItem className={itemClass} onSelect={row.edit}>
             <Pencil aria-hidden="true" />
             {t("web.admin.libraries.list.edit", { name: library.name })}
           </DropdownMenuItem>
@@ -402,12 +362,7 @@ export function LibraryActionMenu({
           </DropdownMenuItem>
         ) : null}
 
-        <DropdownMenuItem
-          className={itemClass}
-          variant="destructive"
-          disabled={row.locked !== undefined}
-          onSelect={row.remove}
-        >
+        <DropdownMenuItem className={itemClass} variant="destructive" onSelect={row.remove}>
           <Trash2 aria-hidden="true" />
           {t("web.admin.libraries.list.delete", { name: library.name })}
         </DropdownMenuItem>

@@ -3923,6 +3923,12 @@
       "value": "⟦Åûđîöƀööķš~~~~⟧"
     }
   ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš~~⟧"
+    }
+  ],
   "settingsManifest.search.media_scope.option.video": [
     {
       "type": 0,
@@ -28790,12 +28796,6 @@
       "value": "⟦Çåţåļöĝ Îɱþöŕţ~~~~~~⟧"
     }
   ],
-  "web.admin.common.jobHistory.jobType.combineLibraries": [
-    {
-      "type": 0,
-      "value": "⟦Ļîƀŕåŕý Çöɱƀîñé~~~~~~⟧"
-    }
-  ],
   "web.admin.common.jobHistory.jobType.deleteLibrary": [
     {
       "type": 0,
@@ -28978,48 +28978,6 @@
             {
               "type": 0,
               "value": " đîŕéçţöŕîéš~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.common.jobHistory.result.combined": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦Ṁöṽéđ "
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": " åûđîöƀööķ öŕ éƀööķ~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦Ṁöṽéđ "
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": " åûđîöƀööķš åñđ éƀööķš~~~~~~~~~~~~⟧"
             }
           ]
         }
@@ -60201,2946 +60159,6 @@
       "value": "⟦Ýéåŕ~~⟧"
     }
   ],
-  "web.admin.libraries.combine.change.accounts": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " åççöûñţ ţĥåţ çåñ šéé öñļý “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " åççöûñţš ţĥåţ çåñ šéé öñļý “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksHidden": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķ"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķ"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķ"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” đîšåþþéåŕš~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” đîšåþþéåŕ~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksHiddenDisabled": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķ"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķ"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķ"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” đîšåþþéåŕš, ƀéçåûšé “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îš đîšåƀļéđ~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” đîšåþþéåŕ, ƀéçåûšé “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îš đîšåƀļéđ~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksInBoth": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ƀööķ îš îñ ƀöţĥ ļîƀŕåŕîéš åñđ ŵîļļ ƀé ļîšţéđ öñçé~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ƀööķš åŕé îñ ƀöţĥ ļîƀŕåŕîéš åñđ ŵîļļ ƀé ļîšţéđ öñçé éåçĥ~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksShown": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķ"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķ"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķ"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” åþþéåŕš~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” åþþéåŕ~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksShownDisabled": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ƀööķ öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” åþþéåŕš, ƀéçåûšé “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” îš đîšåƀļéđ åñđ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îš ñöţ~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ƀööķš öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” åþþéåŕ, ƀéçåûšé “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” îš đîšåƀļéđ åñđ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îš ñöţ~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksShownFormat": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķ"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķ"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķ"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” åþþéåŕš, ƀéçåûšé “"
-            },
-            {
-              "type": 1,
-              "value": "other"
-            },
-            {
-              "type": 0,
-              "value": "” šĥöŵš "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” åþþéåŕ, ƀéçåûšé “"
-            },
-            {
-              "type": 1,
-              "value": "other"
-            },
-            {
-              "type": 0,
-              "value": "” šĥöŵš "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksStayHidden": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķ"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķ"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķ"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” šţåýš ĥîđđéñ~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” šţåý ĥîđđéñ~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksStayHiddenBoth": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķ"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķ"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķ"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” šţåýš ĥîđđéñ, ƀéçåûšé ƀöţĥ ļîƀŕåŕîéš ĥîđé "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” šţåý ĥîđđéñ, ƀéçåûšé ƀöţĥ ļîƀŕåŕîéš ĥîđé "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksStayHiddenDisabled": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķ"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķ"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķ"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” šţåýš ĥîđđéñ, ƀéçåûšé “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îš đîšåƀļéđ~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ĥîđđéñ "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "åûđîöƀööķš"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "éƀööķš"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "ƀööķš"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": " öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” šţåý ĥîđđéñ, ƀéçåûšé “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îš đîšåƀļéđ~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.collectionsMoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çöļļéçţîöñ ɱöṽéš ţö “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çöļļéçţîöñš ɱöṽé ţö “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.collectionsRemoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çöļļéçţîöñ öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” ţĥåţ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” ĥåš ţöö~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çöļļéçţîöñš öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” ţĥåţ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” ĥåš ţöö~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.groups": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " åççéšš ĝŕöûþ ţĥåţ åļļöŵš öñļý “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " åççéšš ĝŕöûþš ţĥåţ åļļöŵ öñļý “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.homeRowsRemoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " Ĥöɱé ŕöŵ ţĥåţ Šîļö ɱåđé ƒöŕ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " Ĥöɱé ŕöŵš ţĥåţ Šîļö ɱåđé ƒöŕ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.homeRowsUpdated": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " Ĥöɱé ŕöŵ öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” šĥöŵš “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îñšţéåđ~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " Ĥöɱé ŕöŵš öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” šĥöŵ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îñšţéåđ~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.invitations": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " îñṽîţåţîöñ ţĥåţ åļļöŵš öñļý “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " îñṽîţåţîöñš ţĥåţ åļļöŵ öñļý “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.librarySettings": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " šéţţîñĝ öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "”: "
-            },
-            {
-              "type": 1,
-              "value": "settings"
-            },
-            {
-              "type": 0,
-              "value": "~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " šéţţîñĝš öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "”: "
-            },
-            {
-              "type": 1,
-              "value": "settings"
-            },
-            {
-              "type": 0,
-              "value": "~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.personalCollections": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " þéŕšöñåļ çöļļéçţîöñ ûšéš “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îñšţéåđ öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " þéŕšöñåļ çöļļéçţîöñš ûšé “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îñšţéåđ öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.policies": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çûšţöɱ åççéšš þöļîçý ɱåý ñåɱé öñé öƒ ţĥé ļîƀŕåŕîéš. Îţ šţåýš åš îţ îš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çûšţöɱ åççéšš þöļîçîéš ɱåý ñåɱé öñé öƒ ţĥé ļîƀŕåŕîéš. Ţĥéý šţåý åš ţĥéý åŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.profileSettingsMoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çĥöîçé ţĥåţ þéöþļé ɱåđé ƒöŕ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” ɱöṽéš ţö “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çĥöîçéš ţĥåţ þéöþļé ɱåđé ƒöŕ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” ɱöṽé ţö “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.profileSettingsRemoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çĥöîçé ţĥåţ þéöþļé ɱåđé ƒöŕ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "”, ƀéçåûšé ţĥéý ɱåđé öñé ƒöŕ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” ţöö~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çĥöîçéš ţĥåţ þéöþļé ɱåđé ƒöŕ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "”, ƀéçåûšé ţĥéý ɱåđé öñé ƒöŕ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” ţöö~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.profiles": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " þŕöƒîļé ļîɱîţéđ ţö “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " þŕöƒîļéš ļîɱîţéđ ţö “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.profilesHide": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " þŕöƒîļé ţĥåţ ĥîđ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” ŵîļļ ñöţ šéé “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îñ îţš ɱéñû~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " þŕöƒîļéš ţĥåţ ĥîđ “"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "” ŵîļļ ñöţ šéé “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” îñ ţĥéîŕ ɱéñû~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.providersMoved": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥé ɱéţåđåţå þŕöṽîđéŕš ƒöŕ "
-    },
-    {
-      "type": 5,
-      "value": "format",
-      "options": {
-        "audiobook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "åûđîöƀööķš"
-            }
-          ]
-        },
-        "ebook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "éƀööķš"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ƀööķš"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": " çöɱé ƒŕöɱ “"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "”~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.change.providersRemoved": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥé ɱéţåđåţå þŕöṽîđéŕš öƒ “"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "” ƒöŕ "
-    },
-    {
-      "type": 5,
-      "value": "format",
-      "options": {
-        "audiobook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "åûđîöƀööķš"
-            }
-          ]
-        },
-        "ebook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "éƀööķš"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ƀööķš"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": ". “"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "” ķééþš îţš öŵñ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.change.rowsMoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ŕöŵ ɱöṽéš ţö ţĥé þåĝé öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ŕöŵš ɱöṽé ţö ţĥé þåĝé öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "”~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.rowsRemoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ŕöŵ öñ ţĥé þåĝé öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” ţĥåţ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” ĥåš ţöö~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ŕöŵš öñ ţĥé þåĝé öƒ “"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "” ţĥåţ “"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "” ĥåš ţöö~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.rulesWidened": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ŕöŵ öŕ šɱåŕţ çöļļéçţîöñ öƒ öñé ļîƀŕåŕý šĥöŵš ƀööķš öƒ ƀöţĥ~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ŕöŵš åñđ šɱåŕţ çöļļéçţîöñš öƒ öñé ļîƀŕåŕý šĥöŵ ƀööķš öƒ ƀöţĥ~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.unknown": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " öţĥéŕ çĥåñĝé~~~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " öţĥéŕ çĥåñĝéš~~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.choose.busy": [
-    {
-      "type": 0,
-      "value": "⟦Ɓéîñĝ çöɱƀîñéđ ŵîţĥ åñöţĥéŕ ļîƀŕåŕý~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.choose.description": [
-    {
-      "type": 0,
-      "value": "⟦Ṁåķé öñé ļîƀŕåŕý öûţ öƒ ţŵö Ɓööķš ļîƀŕåŕîéš. Ñö ɱéđîå ƒîļé îš çĥåñĝéđ öŕ ɱöṽéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.choose.onlyBooks": [
-    {
-      "type": 0,
-      "value": "⟦Ýöûŕ öţĥéŕ ļîƀŕåŕîéš åŕé ñöţ ļîšţéđ, ƀéçåûšé öñļý Ɓööķš ļîƀŕåŕîéš çåñ ƀé çöɱƀîñéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.choose.stays": [
-    {
-      "type": 0,
-      "value": "⟦Ļîƀŕåŕý ţĥåţ šţåýš~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.choose.staysHelp": [
-    {
-      "type": 0,
-      "value": "⟦“"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "” ķééþš îţš ñåɱé, šéţţîñĝš, åñđ ŕöŵš. Ţĥé ƀööķš îñ “"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "” åŕé åđđéđ ţö îţ, åñđ ţĥéñ “"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "” îš ŕéɱöṽéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.choose.with": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñé “"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "” ŵîţĥ~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.continue": [
-    {
-      "type": 0,
-      "value": "⟦Çöñţîñûé Çöɱƀîñîñĝ~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.formats.both": [
-    {
-      "type": 0,
-      "value": "⟦Åûđîöƀööķš åñđ éƀööķš~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.group.access": [
-    {
-      "type": 0,
-      "value": "⟦Ŵĥö Ļöšéš Åççéšš~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.group.accessHelp": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥéý çåñ šéé öñļý öñé öƒ ţĥé ţŵö ļîƀŕåŕîéš. Ţö ŕéšþéçţ ţĥåţ, ţĥéý ŵîļļ šéé ñéîţĥéŕ ûñţîļ ýöû åļļöŵ ţĥéɱ ţĥé çöɱƀîñéđ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.group.accessNone": [
-    {
-      "type": 0,
-      "value": "⟦Ñöƀöđý ļöšéš åççéšš.~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.group.kept": [
-    {
-      "type": 0,
-      "value": "⟦Ŵĥåţ Ṁöṽéš öŕ Çĥåñĝéš~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.group.removed": [
-    {
-      "type": 0,
-      "value": "⟦Ŵĥåţ Ĝöéš~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.group.review": [
-    {
-      "type": 0,
-      "value": "⟦Çĥéçķ Åƒţéŕŵåŕđš~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.group.visibility": [
-    {
-      "type": 0,
-      "value": "⟦Ŵĥåţ Åþþéåŕš öŕ Đîšåþþéåŕš~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.menu.description": [
-    {
-      "type": 0,
-      "value": "⟦Ṁåķé öñé ļîƀŕåŕý öûţ öƒ ţŵö Ɓööķš ļîƀŕåŕîéš.~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.menu.label": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñé Ŵîţĥ Åñöţĥéŕ Ļîƀŕåŕý~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.menu.needsSecond": [
-    {
-      "type": 0,
-      "value": "⟦Ñééđš å šéçöñđ Ɓööķš ļîƀŕåŕý.~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.preview.adds": [
-    {
-      "type": 0,
-      "value": "⟦Åđđéđ~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.preview.agreed": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñîñĝ šţöþþéđ ƀéƒöŕé îţ ŵåš đöñé. Ñö ƀööķ îš ļöšţ. Çöñţîñûé, åñđ Šîļö ĝöéš öñ ƒŕöɱ ŵĥéŕé îţ šţöþþéđ. Ţĥéšé åŕé ţĥé çĥåñĝéš ýöû åĝŕééđ ţö.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.preview.changes": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çĥåñĝé~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " çĥåñĝéš~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.preview.description": [
-    {
-      "type": 0,
-      "value": "⟦“"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "” îš åđđéđ ţö “"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "”, åñđ ţĥéñ “"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "” îš ŕéɱöṽéđ.~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.preview.loading": [
-    {
-      "type": 0,
-      "value": "⟦Çĥéçķîñĝ ŵĥåţ ŵöûļđ çĥåñĝé…~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.preview.permanent": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥîš çåñ'ţ ƀé ûñđöñé. Ûñţîļ îţ îš đöñé, ƀöţĥ ļîƀŕåŕîéš çåñ ƀé ûšéđ, ƀûţ ñöţ éđîţéđ, šçåññéđ, ŕéƒŕéšĥéđ, öŕ đéļéţéđ. Ñö ɱéđîå ƒîļé îš çĥåñĝéđ, ɱöṽéđ, öŕ đéļéţéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.preview.result": [
-    {
-      "type": 0,
-      "value": "⟦“"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "” ŵîļļ ĥöļđ "
-    },
-    {
-      "type": 5,
-      "value": "formats",
-      "options": {
-        "both": {
-          "value": [
-            {
-              "type": 0,
-              "value": "åûđîöƀööķš åñđ éƀööķš"
-            }
-          ]
-        },
-        "audiobook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "åûđîöƀööķš"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "éƀööķš"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": ".~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.preview.stays": [
-    {
-      "type": 0,
-      "value": "⟦Šţåýš~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.combining": [
-    {
-      "type": 0,
-      "value": "⟦“"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "” îš åļŕéåđý ƀéîñĝ çöɱƀîñéđ.~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.deleting": [
-    {
-      "type": 0,
-      "value": "⟦“"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "” îš ƀéîñĝ đéļéţéđ.~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.failed": [
-    {
-      "type": 0,
-      "value": "⟦Çöûļđñ'ţ çĥéçķ ţĥéšé ļîƀŕåŕîéš~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.foldersOverlap": [
-    {
-      "type": 0,
-      "value": "⟦Å ƒöļđéŕ öƒ öñé ļîƀŕåŕý îš îñšîđé å ƒöļđéŕ öƒ ţĥé öţĥéŕ. Çĥåñĝé ţĥé ƒöļđéŕš, åñđ ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.noAnswer": [
-    {
-      "type": 0,
-      "value": "⟦Šîļö đîđñ'ţ åñšŵéŕ. Çĥéçķ ýöûŕ çöññéçţîöñ, åñđ ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.notBooks": [
-    {
-      "type": 0,
-      "value": "⟦“"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "” îš ñöţ å Ɓööķš ļîƀŕåŕý. Öñļý Ɓööķš ļîƀŕåŕîéš çåñ ƀé çöɱƀîñéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.outdated": [
-    {
-      "type": 0,
-      "value": "⟦Šöɱéţĥîñĝ çĥåñĝéđ šîñçé ţĥîš þŕéṽîéŵ, šö ñöţĥîñĝ ŵåš šţåŕţéđ. Çĥéçķ ţĥé ñéŵ þŕéṽîéŵ, åñđ ţĥéñ çöɱƀîñé ţĥé ļîƀŕåŕîéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.refreshing": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥé ɱéţåđåţå öƒ “"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "” îš ƀéîñĝ ŕéƒŕéšĥéđ. Ţŕý åĝåîñ ŵĥéñ ţĥåţ îš ƒîñîšĥéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.sameLibrary": [
-    {
-      "type": 0,
-      "value": "⟦Çĥööšé ţŵö đîƒƒéŕéñţ ļîƀŕåŕîéš.~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.scanning": [
-    {
-      "type": 0,
-      "value": "⟦“"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "” îš ƀéîñĝ šçåññéđ. Ţŕý åĝåîñ ŵĥéñ ţĥé šçåñ îš ƒîñîšĥéđ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.sqliteUserStore": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥîš šéŕṽéŕ ķééþš ûšéŕ đåţå îñ ŠǪĻîţé ƒîļéš (ûšéŕđƀ.ƀåçķéñđ=šǫļîţé). Ļîƀŕåŕîéš çåñ ƀé çöɱƀîñéđ öñļý ŵĥéñ ûšéŕ đåţå îš îñ ÞöšţĝŕéŠǪĻ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.startFailed": [
-    {
-      "type": 0,
-      "value": "⟦Çöûļđñ'ţ šţåŕţ çöɱƀîñîñĝ~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.startUnclear": [
-    {
-      "type": 0,
-      "value": "⟦Šîļö đîđñ'ţ çöñƒîŕɱ ţĥé šţåŕţ~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.startUnclearHelp": [
-    {
-      "type": 0,
-      "value": "⟦Çĥéçķ ýöûŕ çöññéçţîöñ, åñđ ţĥéñ ţŕý åĝåîñ. Îƒ çöɱƀîñîñĝ ĥåš šţåŕţéđ åļŕéåđý, îţ đöéš ñöţ šţåŕţ ţŵîçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.refused.title": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥéšé ļîƀŕåŕîéš çåñ'ţ ƀé çöɱƀîñéđ ñöŵ~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.sameName": [
-    {
-      "type": 0,
-      "value": "⟦"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": " ("
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": ")~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.start": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñé Îñţö “"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "”~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.actionOff": [
-    {
-      "type": 0,
-      "value": "⟦Ñöţ þöššîƀļé ŵĥîļé ţĥîš ļîƀŕåŕý îš ƀéîñĝ çöɱƀîñéđ~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.badge": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñîñĝ~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.badgeStopped": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñîñĝ šţöþþéđ~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.finishing": [
-    {
-      "type": 0,
-      "value": "⟦Ṁöṽîñĝ ƒöļđéŕš, ŕöŵš, åñđ šéţţîñĝš~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.locked": [
-    {
-      "type": 0,
-      "value": "⟦Ɓöţĥ ļîƀŕåŕîéš çåñ ƀé ûšéđ. Ţĥéý çåññöţ ƀé éđîţéđ, šçåññéđ, ŕéƒŕéšĥéđ, öŕ đéļéţéđ ûñţîļ ţĥîš îš đöñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.progress": [
-    {
-      "type": 0,
-      "value": "⟦"
-    },
-    {
-      "type": 1,
-      "value": "done"
-    },
-    {
-      "type": 0,
-      "value": " öƒ "
-    },
-    {
-      "type": 1,
-      "value": "total"
-    },
-    {
-      "type": 0,
-      "value": " åûđîöƀööķš åñđ éƀööķš ɱöṽéđ~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.running": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñîñĝ “"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "” îñţö “"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "”~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.starting": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥé ƒîŕšţ ƀööķ ɱöṽéš åƒţéŕ åƀöûţ å ɱîñûţé. Ûñţîļ ţĥéñ, Šîļö ŵåîţš ƒöŕ ţĥé ñéŵ åççéšš ţö åþþļý éṽéŕýŵĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.stopped": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñîñĝ “"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "” îñţö “"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "” šţöþþéđ~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.status.stoppedHelp": [
-    {
-      "type": 0,
-      "value": "⟦Ñö ƀööķ îš ļöšţ, ƀûţ šöɱé åŕé îñ öñé ļîƀŕåŕý åñđ šöɱé îñ ţĥé öţĥéŕ. Ñéîţĥéŕ ļîƀŕåŕý îš šçåññéđ ûñţîļ ýöû çöñţîñûé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.combine.title": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñé Ļîƀŕåŕîéš~~~~~~~⟧"
-    }
-  ],
   "web.admin.libraries.deleteDialog.confirm": [
     {
       "type": 0,
@@ -64177,12 +61195,6 @@
     {
       "type": 0,
       "value": "⟦Đéļéţîöñ çöñƒîŕɱéđ ƒöŕ ţĥé ñéẋţ éɱþţý-ŕööţ šçåñ~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.libraries.toast.combineStarted": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱƀîñîñĝ šţåŕţéđ~~~~~~~⟧"
     }
   ],
   "web.admin.libraries.toast.deleteFailed": [
@@ -114070,52 +111082,6 @@
       "value": "⟦Ŕéšûɱé~~~⟧"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ñåŕŕåţîöñ~~~~⟧"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ñåŕŕåţîöñš~~~~~⟧"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "⟦Ûñķñöŵñ ñåŕŕåţöŕ~~~~~~~⟧"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -134605,6 +131571,26 @@
       "value": "⟦Çöñţîñûé~~~~⟧"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöŕé åçţîöñš ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţîöñš~~~~⟧"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -134623,6 +131609,310 @@
     {
       "type": 0,
       "value": "⟦Îñ ţĥîš šéŕîéš~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éđîţîöñ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Åļļ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éđîţîöñš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀööķ ñöŵ ûšéš ţĥé ɱéţåđåţå åñđ çöṽéŕ öƒ “"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "”.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ Ɓööķ~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ Åñýŵåý~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé ƒöŕ Ɓööķ Ṁéţåđåţå åñđ Çöṽéŕ~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ å šéþåŕåţé ƀööķ šö îţš éđîţîöñš åþþéåŕ ûñđéŕ ţĥîš ƀööķ. Ƒîļéš åñđ éåçĥ éđîţîöñ'š þŕöĝŕéšš đö ñöţ çĥåñĝé. Ƒåṽöŕîţéš åñđ ŕåţîñĝš ƀéçöɱé šĥåŕéđ ƀý ţĥé öñé ƀööķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķéđ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ţö ţĥîš ƀööķ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ţö Îţš Öŵñ Ɓööķ~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽéđ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ţö îţš öŵñ ƀööķ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽéđ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ŕéåđ ƀý "
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "” ţö îţš öŵñ ƀööķ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽéđ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ") ţö îţš öŵñ ƀööķ.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "⟦Ñö öţĥéŕ ƀööķ ƒöûñđ.~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö îš çĥåñĝîñĝ ţĥîš ƀööķ ŕîĝĥţ ñöŵ. Ţŕý åĝåîñ îñ å ɱöɱéñţ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "⟦Åñ éđîţîöñ çĥåñĝéđ šîñçé, šö ţĥîš çåñ ñö ļöñĝéŕ ƀé ûñđöñé.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀööķ öŕ éđîţîöñ îš ñö ļöñĝéŕ ţĥéŕé.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû ñééđ åççéšš ţö éṽéŕý ļîƀŕåŕý ţĥåţ ĥöļđš öñé öƒ ţĥé éđîţîöñš.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö đîđñ'ţ åñšŵéŕ, šö ţĥé ƀööķ ɱåý ñöţ ĥåṽé çĥåñĝéđ. Çĥéçķ ýöûŕ çöññéçţîöñ, åñđ ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý åñöţĥéŕ ƀööķ, åûđîöƀööķ, öŕ éƀööķ çåñ ƀé ļîñķéđ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš éđîţîöñ îš îñ ñö ļîƀŕåŕý ñöŵ, šö îţ çåññöţ ƀé ļîñķéđ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš îš ţĥé ƀööķ'š öñļý éđîţîöñ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé éđîţîöñš öƒ ţĥîš ƀööķ çĥåñĝéđ šîñçé ýöû öþéñéđ îţ. Çĥéçķ ţĥéɱ, åñđ ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "⟦Šöɱéƀöđý ŕéçöŕđéđ ţĥåţ ţĥéšé åŕé đîƒƒéŕéñţ ƀööķš. Ļîñķ ţĥéɱ åñýŵåý ţö ŕéþļåçé ţĥåţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "⟦Šöɱéƀöđý ŕéçöŕđéđ ţĥåţ ţĥéšé åŕé đîƒƒéŕéñţ ƀööķš. Ţö ļîñķ öñé åñýŵåý, çĥööšé ţĥé éđîţîöñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļîñķéđ ţŵö ƀööķš, åñđ ţĥîš šéŕṽéŕ çåññöţ šéþåŕåţé ţĥéîŕ ƒåṽöŕîţéš åñđ ŕåţîñĝš åĝåîñ. Ṁöṽé ţĥé éđîţîöñ ţö îţš öŵñ ƀööķ îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŵåš ûñđöñé åļŕéåđý, öŕ îţ îš ţöö öļđ ţö ûñđö.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "⟦Ɓööķš ƒöûñđ~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥ ƒöŕ å ƀööķ ţö ļîñķ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥîñĝ…~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ Éđîţîöñ~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "⟦Ûñđö~~⟧"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé çĥåñĝé ŵåš ûñđöñé.~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥåţ ţö ļîñķ ƒŕöɱ “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "⟦Ļîšţéñ · "
+    },
+    {
+      "type": 1,
+      "value": "left"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -134659,10 +131949,72 @@
       "value": "~~~~~⟧"
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "⟦Þåĝéš~~⟧"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "⟦Ŕéåđ~~⟧"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéåđ · "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%~~~~⟧"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "⟦Šéļéçţéđ~~~~⟧"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "⟦Šŵîţçĥ ţö ţĥîš éđîţîöñ: "
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -152633,12 +149985,6 @@
       "value": "⟦Ñö ɱéđîå ĥåš ƀééñ åđđéđ ýéţ. Åđđ ƒîļéš ţö ţĥé ļîƀŕåŕý'š ƒöļđéŕš, ţĥéñ šçåñ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
-  "web.library.empty.combining": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥîš ļîƀŕåŕý îš ƀéîñĝ çöɱƀîñéđ ŵîţĥ åñöţĥéŕ öñé. Îţ çåñ ƀé šçåññéđ ŵĥéñ ţĥåţ îš đöñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
   "web.library.empty.manage": [
     {
       "type": 0,
@@ -159835,18 +157181,6 @@
     {
       "type": 0,
       "value": "⟦Åļļ ļîƀŕåŕîéš~~~~~~⟧"
-    }
-  ],
-  "web.profiles.libraryAccess.combining": [
-    {
-      "type": 0,
-      "value": "⟦Ɓéîñĝ çöɱƀîñéđ~~~~~~⟧"
-    }
-  ],
-  "web.profiles.libraryAccess.combiningHelp": [
-    {
-      "type": 0,
-      "value": "⟦Ļîƀŕåŕîéš ţĥåţ åŕé ƀéîñĝ çöɱƀîñéđ çåñ ƀé åļļöŵéđ öñļý ţöĝéţĥéŕ. Îƒ ýöû åļļöŵ öñé öƒ ţĥéɱ, ñéîţĥéŕ îš šåṽéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.profiles.libraryAccess.disabled": [

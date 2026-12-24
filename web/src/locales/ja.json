@@ -93689,37 +93689,6 @@
       "value": "再開"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ナレーション"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "件"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "不明なナレーター"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,

@@ -3887,6 +3887,12 @@
       "value": "\u200F\u202EAudiobooks\u202C"
     }
   ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBooks\u202C"
+    }
+  ],
   "settingsManifest.search.media_scope.option.video": [
     {
       "type": 0,
@@ -27946,12 +27952,6 @@
       "value": "\u200F\u202ECatalog Import\u202C"
     }
   ],
-  "web.admin.common.jobHistory.jobType.combineLibraries": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ELibrary Combine\u202C"
-    }
-  ],
   "web.admin.common.jobHistory.jobType.deleteLibrary": [
     {
       "type": 0,
@@ -28126,48 +28126,6 @@
             {
               "type": 0,
               "value": "\u202E directories\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.common.jobHistory.result.combined": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202EMoved \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E audiobook or ebook\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202EMoved \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E audiobooks and ebooks\u202C"
             }
           ]
         }
@@ -58349,2922 +58307,6 @@
       "value": "\u200F\u202EYear\u202C"
     }
   ],
-  "web.admin.libraries.combine.change.accounts": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E account that can see only “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E accounts that can see only “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksHidden": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobook\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebook\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebook\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” disappears\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” disappear\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksHiddenDisabled": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobook\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebook\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebook\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” disappears, because “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” is disabled\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " "
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” disappear, because “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” is disabled\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksInBoth": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E book is in both libraries and will be listed once\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E books are in both libraries and will be listed once each\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksShown": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobook\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebook\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebook\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” appears\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” appear\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksShownDisabled": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E book of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” appears, because “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” is disabled and “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” is not\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E books of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” appear, because “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” is disabled and “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” is not\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksShownFormat": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobook\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebook\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebook\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” appears, because “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "other"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” shows \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” appear, because “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "other"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” shows \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksStayHidden": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobook\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebook\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebook\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” stays hidden\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” stay hidden\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksStayHiddenBoth": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobook\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebook\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebook\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” stays hidden, because both libraries hide \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” stay hidden, because both libraries hide \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.booksStayHiddenDisabled": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobook\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebook\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebook\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” stays hidden, because “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” is disabled\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E hidden \u202C"
-            },
-            {
-              "type": 5,
-              "value": "format",
-              "options": {
-                "audiobook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eaudiobooks\u202C"
-                    }
-                  ]
-                },
-                "ebook": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Eebooks\u202C"
-                    }
-                  ]
-                },
-                "other": {
-                  "value": [
-                    {
-                      "type": 0,
-                      "value": "\u202Ebooks\u202C"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "type": 0,
-              "value": "\u202E of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” stay hidden, because “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” is disabled\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.collectionsMoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E collection moves to “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E collections move to “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.collectionsRemoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E collection of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” that “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” has too\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E collections of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” that “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” has too\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.groups": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E access group that allows only “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E access groups that allow only “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.homeRowsRemoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E Home row that Silo made for “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E Home rows that Silo made for “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.homeRowsUpdated": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E Home row of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” shows “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” instead\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E Home rows of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” show “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” instead\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.invitations": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E invitation that allows only “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E invitations that allow only “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.librarySettings": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E setting of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”: \u202C"
-            },
-            {
-              "type": 1,
-              "value": "settings"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E settings of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”: \u202C"
-            },
-            {
-              "type": 1,
-              "value": "settings"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.personalCollections": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E personal collection uses “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” instead of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E personal collections use “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” instead of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.policies": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E custom access policy may name one of the libraries. It stays as it is.\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E custom access policies may name one of the libraries. They stay as they are.\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.profileSettingsMoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E choice that people made for “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” moves to “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E choices that people made for “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” move to “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.profileSettingsRemoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E choice that people made for “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”, because they made one for “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” too\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E choices that people made for “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”, because they made one for “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” too\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.profiles": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E profile limited to “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E profiles limited to “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.profilesHide": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E profile that hid “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” will not see “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” in its menu\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E profiles that hid “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "library"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” will not see “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” in their menu\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.providersMoved": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThe metadata providers for \u202C"
-    },
-    {
-      "type": 5,
-      "value": "format",
-      "options": {
-        "audiobook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Eaudiobooks\u202C"
-            }
-          ]
-        },
-        "ebook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Eebooks\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Ebooks\u202C"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": "\u202E come from “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "\u202E”\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.change.providersRemoved": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThe metadata providers of “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” for \u202C"
-    },
-    {
-      "type": 5,
-      "value": "format",
-      "options": {
-        "audiobook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Eaudiobooks\u202C"
-            }
-          ]
-        },
-        "ebook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Eebooks\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Ebooks\u202C"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": "\u202E. “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” keeps its own.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.change.rowsMoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E row moves to the page of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E rows move to the page of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E”\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.rowsRemoved": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E row on the page of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” that “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” has too\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E rows on the page of “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "source"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” that “\u202C"
-            },
-            {
-              "type": 1,
-              "value": "target"
-            },
-            {
-              "type": 0,
-              "value": "\u202E” has too\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.rulesWidened": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E row or smart collection of one library shows books of both\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E rows and smart collections of one library show books of both\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.change.unknown": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E other change\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E other changes\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.choose.busy": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EBeing combined with another library\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.choose.description": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EMake one library out of two Books libraries. No media file is changed or moved.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.choose.onlyBooks": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EYour other libraries are not listed, because only Books libraries can be combined.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.choose.stays": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ELibrary that stays\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.choose.staysHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202E“\u202C"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” keeps its name, settings, and rows. The books in “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” are added to it, and then “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” is removed.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.choose.with": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombine “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” with\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.continue": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EContinue Combining\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.formats.both": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAudiobooks and ebooks\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.group.access": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWho Loses Access\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.group.accessHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThey can see only one of the two libraries. To respect that, they will see neither until you allow them the combined one.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.group.accessNone": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENobody loses access.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.group.kept": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWhat Moves or Changes\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.group.removed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWhat Goes\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.group.review": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECheck Afterwards\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.group.visibility": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWhat Appears or Disappears\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.menu.description": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EMake one library out of two Books libraries.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.menu.label": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombine With Another Library\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.menu.needsSecond": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENeeds a second Books library.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.preview.adds": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdded\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.preview.agreed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombining stopped before it was done. No book is lost. Continue, and Silo goes on from where it stopped. These are the changes you agreed to.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.preview.changes": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E change\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E changes\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.libraries.combine.preview.description": [
-    {
-      "type": 0,
-      "value": "\u200F\u202E“\u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” is added to “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E”, and then “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” is removed.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.preview.loading": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChecking what would change…\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.preview.permanent": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThis can't be undone. Until it is done, both libraries can be used, but not edited, scanned, refreshed, or deleted. No media file is changed, moved, or deleted.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.preview.result": [
-    {
-      "type": 0,
-      "value": "\u200F\u202E“\u202C"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” will hold \u202C"
-    },
-    {
-      "type": 5,
-      "value": "formats",
-      "options": {
-        "both": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Eaudiobooks and ebooks\u202C"
-            }
-          ]
-        },
-        "audiobook": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Eaudiobooks\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u202Eebooks\u202C"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.preview.stays": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EStays\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.combining": [
-    {
-      "type": 0,
-      "value": "\u200F\u202E“\u202C"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” is already being combined.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.deleting": [
-    {
-      "type": 0,
-      "value": "\u200F\u202E“\u202C"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” is being deleted.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.failed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECouldn't check these libraries\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.foldersOverlap": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EA folder of one library is inside a folder of the other. Change the folders, and then try again.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.noAnswer": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESilo didn't answer. Check your connection, and then try again.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.notBooks": [
-    {
-      "type": 0,
-      "value": "\u200F\u202E“\u202C"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” is not a Books library. Only Books libraries can be combined.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.outdated": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESomething changed since this preview, so nothing was started. Check the new preview, and then combine the libraries.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.refreshing": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThe metadata of “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” is being refreshed. Try again when that is finished.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.sameLibrary": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChoose two different libraries.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.scanning": [
-    {
-      "type": 0,
-      "value": "\u200F\u202E“\u202C"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” is being scanned. Try again when the scan is finished.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.sqliteUserStore": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThis server keeps user data in SQLite files (userdb.backend=sqlite). Libraries can be combined only when user data is in PostgreSQL.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.startFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECouldn't start combining\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.startUnclear": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESilo didn't confirm the start\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.startUnclearHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECheck your connection, and then try again. If combining has started already, it does not start twice.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.refused.title": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThese libraries can't be combined now\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.sameName": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "library"
-    },
-    {
-      "type": 0,
-      "value": "\u202E (\u202C"
-    },
-    {
-      "type": 1,
-      "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": "\u202E)\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.start": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombine Into “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E”\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.actionOff": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENot possible while this library is being combined\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.badge": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombining\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.badgeStopped": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombining stopped\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.finishing": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EMoving folders, rows, and settings\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.locked": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EBoth libraries can be used. They cannot be edited, scanned, refreshed, or deleted until this is done.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.progress": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "done"
-    },
-    {
-      "type": 0,
-      "value": "\u202E of \u202C"
-    },
-    {
-      "type": 1,
-      "value": "total"
-    },
-    {
-      "type": 0,
-      "value": "\u202E audiobooks and ebooks moved\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.running": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombining “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” into “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E”\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.starting": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThe first book moves after about a minute. Until then, Silo waits for the new access to apply everywhere.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.stopped": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombining “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” into “\u202C"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E” stopped\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.status.stoppedHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo book is lost, but some are in one library and some in the other. Neither library is scanned until you continue.\u202C"
-    }
-  ],
-  "web.admin.libraries.combine.title": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombine Libraries\u202C"
-    }
-  ],
   "web.admin.libraries.deleteDialog.confirm": [
     {
       "type": 0,
@@ -62269,12 +59311,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EDeletion confirmed for the next empty-root scan\u202C"
-    }
-  ],
-  "web.admin.libraries.toast.combineStarted": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECombining started\u202C"
     }
   ],
   "web.admin.libraries.toast.deleteFailed": [
@@ -110442,52 +107478,6 @@
       "value": "\u200F\u202EResume\u202C"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E narration\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E narrations\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EUnknown narrator\u202C"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -130269,6 +127259,22 @@
       "value": "\u200F\u202EContinue\u202C"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMore actions for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEditions\u202C"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -130283,6 +127289,306 @@
     {
       "type": 0,
       "value": "\u200F\u202EIn this series\u202C"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E edition\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EAll \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E editions\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis book now uses the metadata and cover of “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”.\u202C"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink Book\u202C"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink Anyway\u202C"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse for Book Metadata and Cover\u202C"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink a separate book so its editions appear under this book. Files and each edition's progress do not change. Favorites and ratings become shared by the one book.\u202C"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELinked “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” to this book.\u202C"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove to Its Own Book\u202C"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoved “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” to its own book.\u202C"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoved “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E read by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” to its own book.\u202C"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoved “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "\u202E) to its own book.\u202C"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo other book found.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo is changing this book right now. Try again in a moment.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAn edition changed since, so this can no longer be undone.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis book or edition is no longer there.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou need access to every library that holds one of the editions.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo didn't answer, so the book may not have changed. Check your connection, and then try again.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly another book, audiobook, or ebook can be linked.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis edition is in no library now, so it cannot be linked.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis is the book's only edition.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe editions of this book changed since you opened it. Check them, and then try again.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomebody recorded that these are different books. Link them anyway to replace that.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomebody recorded that these are different books. To link one anyway, choose the edition.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis linked two books, and this server cannot separate their favorites and ratings again. Move the edition to its own book instead.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis was undone already, or it is too old to undo.\u202C"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBooks found\u202C"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearch for a book to link\u202C"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearching…\u202C"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink Edition\u202C"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUndo\u202C"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe change was undone.\u202C"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhat to link from “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”\u202C"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EListen · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -130315,10 +127621,64 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPages\u202C"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "\u200F\u202ERead\u202C"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERead · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "\u202E%\u202C"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelected\u202C"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESwitch to this edition: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [
@@ -147521,12 +144881,6 @@
       "value": "\u200F\u202ENo media has been added yet. Add files to the library's folders, then scan it.\u202C"
     }
   ],
-  "web.library.empty.combining": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThis library is being combined with another one. It can be scanned when that is done.\u202C"
-    }
-  ],
   "web.library.empty.manage": [
     {
       "type": 0,
@@ -154479,18 +151833,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EAll libraries\u202C"
-    }
-  ],
-  "web.profiles.libraryAccess.combining": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EBeing combined\u202C"
-    }
-  ],
-  "web.profiles.libraryAccess.combiningHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ELibraries that are being combined can be allowed only together. If you allow one of them, neither is saved.\u202C"
     }
   ],
   "web.profiles.libraryAccess.disabled": [
