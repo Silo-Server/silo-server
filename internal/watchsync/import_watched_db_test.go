@@ -114,14 +114,15 @@ func TestImportWatchedAgainReadBudgetDB(t *testing.T) {
 		t.Fatalf("stored plays = %d, want %d", plays, titles+1)
 	}
 
-	// A play the same sync imported outdates an older pause in its show, which
-	// would hide the viewer's next episode on Home. A special doesn't.
+	// A pause older than the last regular episode watched, or than a newer pause,
+	// would hide the viewer's next episode on Home, so it isn't imported. A
+	// special and a pause at the start of an episode say nothing about that.
 	show := prefix + "-show"
 	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id,type,title,year,genres) VALUES ($1,'series','Show',2020,'{}')`, show); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title,tmdb_id)
-		SELECT $1||'-'||s||'-'||e,$1,s,e,'Episode',$1||'-'||s||'-'||e FROM (VALUES (0,1),(1,1),(1,2),(2,1)) v(s,e)`, show); err != nil {
+		SELECT $1||'-'||s||'-'||e,$1,s,e,'Episode',$1||'-'||s||'-'||e FROM (VALUES (0,1),(1,1),(1,2),(1,3),(1,4),(2,1)) v(s,e)`, show); err != nil {
 		t.Fatal(err)
 	}
 	var folder int
@@ -136,15 +137,20 @@ func TestImportWatchedAgainReadBudgetDB(t *testing.T) {
 		SELECT $2::int,'/'||content_id,series_id,content_id,2400 FROM episodes WHERE series_id=$1`, show, folder); err != nil {
 		t.Fatal(err)
 	}
-	paused, special := watchedAt.Add(time.Hour), watchedAt.Add(2*time.Hour)
+	special := watchedAt.Add(4 * time.Hour)
 	for id, at := range map[string]*time.Time{show + "-1-1": &watchedAt, show + "-0-1": &special} {
 		rows = append(rows, RemoteWatch{Provider: conn.Provider, ProviderItemKey: "tmdb:" + id, Kind: historyimport.KindEpisode,
 			Title: "Episode", TMDBID: id, PlayCount: 1, LastWatchedAt: at})
 	}
 	importAll()
-	for id, at := range map[string]time.Time{show + "-2-1": watchedAt.AddDate(-2, 0, 0), show + "-1-2": paused} {
-		points := resumePointImporter{titles: map[string]time.Time{id: at}}
-		if _, err := service.ImportProgress(ctx, conn, ServerConfig{}, points); err != nil {
+	pause := func(episode string, percent float64, at time.Time) RemoteProgress {
+		return RemoteProgress{Kind: historyimport.KindEpisode, TMDBID: show + episode, ProgressPercent: percent, PausedAt: at}
+	}
+	for _, points := range [][]RemoteProgress{
+		{pause("-2-1", 40, watchedAt.AddDate(-2, 0, 0))},
+		{pause("-1-3", 40, watchedAt.Add(time.Hour)), pause("-1-2", 40, watchedAt.Add(2*time.Hour)), pause("-1-4", 0, watchedAt.Add(3*time.Hour))},
+	} {
+		if _, err := service.ImportProgress(ctx, conn, ServerConfig{}, resumePointImporter{rows: points}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -153,6 +159,6 @@ func TestImportWatchedAgainReadBudgetDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(resumable, []string{show + "-1-2"}) {
-		t.Fatalf("resume points saved for %v, want only the pause after the last regular episode watched", resumable)
+		t.Fatalf("resume points saved for %v, want only the newest one, in the second episode", resumable)
 	}
 }

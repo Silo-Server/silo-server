@@ -1395,18 +1395,23 @@ const mediaDurationsQuery = `
 		GROUP BY item_id
 	`
 
-// outdatedResumePointsQuery finds the pauses ($3 episodes, $4 times) older than
-// the newest progress or pause in their show. Progress counts as Home counts it:
-// a finished episode or a saved position. Watching a special doesn't move a
-// viewer's place in the regular episodes. A newer row of the paused episode
+// outdatedResumePointsQuery finds the pauses ($3 episodes, $4 times, $5
+// positions) older than the newest progress or pause in their show. Progress
+// counts as Home counts it: a finished episode or a saved position. A pause the
+// import can't resume counts for nothing: one at the start, or in an episode
+// removed from history since. Watching a special doesn't move a viewer's place in
+// the regular episodes. A newer row of the paused episode
 // itself may count, because the import would not replace it either.
 const outdatedResumePointsQuery = `
 		WITH point AS (
-			SELECT p.n, p.paused_at, e.series_id, e.season_number
-			FROM unnest($3::text[], $4::timestamptz[]) WITH ORDINALITY AS p(item_id, paused_at, n)
+			SELECT p.n, p.item_id, p.paused_at, p.position, e.series_id, e.season_number
+			FROM unnest($3::text[], $4::timestamptz[], $5::float8[]) WITH ORDINALITY AS p(item_id, paused_at, position, n)
 			JOIN episodes e ON e.content_id = p.item_id
 		), activity AS (
-			SELECT series_id, season_number, paused_at AS at FROM point
+			SELECT point.series_id, point.season_number, point.paused_at AS at
+			FROM point
+			LEFT JOIN user_history_hidden_items hhi ON hhi.user_id = $1 AND hhi.profile_id = $2 AND hhi.media_item_id = point.item_id
+			WHERE point.position > 0 AND (hhi.hidden_before IS NULL OR hhi.hidden_before < point.paused_at)
 			UNION ALL
 			SELECT e.series_id, e.season_number, uwp.updated_at
 			FROM (SELECT DISTINCT series_id FROM point) show
@@ -1428,8 +1433,8 @@ const outdatedResumePointsQuery = `
 // watched past: it has newer progress, or a newer pause among these, in the same
 // show. It reads progress from Postgres, so with the SQLite user store only the
 // other pauses count.
-func (r *PostgresRepository) OutdatedResumePoints(ctx context.Context, userID int, profileID string, mediaItemIDs []string, pausedAt []time.Time) (map[int]bool, error) {
-	rows, err := r.pool.Query(ctx, outdatedResumePointsQuery, userID, profileID, mediaItemIDs, pausedAt)
+func (r *PostgresRepository) OutdatedResumePoints(ctx context.Context, userID int, profileID string, mediaItemIDs []string, pausedAt []time.Time, positions []float64) (map[int]bool, error) {
+	rows, err := r.pool.Query(ctx, outdatedResumePointsQuery, userID, profileID, mediaItemIDs, pausedAt, positions)
 	if err != nil {
 		return nil, fmt.Errorf("find outdated resume points: %w", err)
 	}

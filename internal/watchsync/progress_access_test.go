@@ -47,11 +47,11 @@ func (tmdbMatcherStub) Match(_ context.Context, record historyimport.Record) (*h
 	return &historyimport.Match{MediaItemID: record.TMDBID}, "", nil
 }
 
-// resumePointImporter returns a resume point for each title with its pause time.
-// onFetch runs while they are being read from the provider.
+// resumePointImporter returns its rows. onFetch runs while they are being read
+// from the provider.
 type resumePointImporter struct {
 	historyStubBase
-	titles  map[string]time.Time
+	rows    []RemoteProgress
 	onFetch func()
 }
 
@@ -61,11 +61,7 @@ func (p resumePointImporter) FetchProgress(context.Context, ServerConfig, Connec
 	if p.onFetch != nil {
 		p.onFetch()
 	}
-	var rows []RemoteProgress
-	for title, pausedAt := range p.titles {
-		rows = append(rows, RemoteProgress{Kind: historyimport.KindEpisode, TMDBID: title, ProgressPercent: 40, PausedAt: pausedAt})
-	}
-	return rows, nil
+	return p.rows, nil
 }
 
 // The matcher searches the whole catalog, so a provider's resume point can name
@@ -85,7 +81,9 @@ func TestImportProgressSavesOnlyTheProfilesOwnPoints(t *testing.T) {
 			key := connectionKey(conn.Provider, conn.UserID, conn.ProfileID)
 			repo.connections[key] = conn
 			paused := time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC)
-			importer := resumePointImporter{titles: map[string]time.Time{"hidden": paused, "open": paused}}
+			importer := resumePointImporter{rows: []RemoteProgress{
+				{TMDBID: "hidden", ProgressPercent: 40, PausedAt: paused}, {TMDBID: "open", ProgressPercent: 40, PausedAt: paused},
+			}}
 			if tc.switchAccount {
 				importer.onFetch = func() {
 					moved := conn

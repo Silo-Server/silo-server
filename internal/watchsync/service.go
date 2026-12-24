@@ -917,6 +917,7 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 		run.Warning = appendWarning(run.Warning, result.Warnings)
 		afterFlow("dropped shows", err)
 	}
+	watchedFailed := false
 	if !halted() && conn.ImportWatchedEnabled && provider.Capabilities().ImportWatched {
 		importer, ok := provider.(WatchedImporter)
 		if !ok {
@@ -927,10 +928,13 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 			run.InboundWatchedImported = result.Imported
 			signalsChanged = signalsChanged || result.Imported > 0 || result.ProgressUpdated > 0
 			run.Warning = appendWarning(run.Warning, result.Warnings)
+			watchedFailed = err != nil
 			afterFlow("watched import", err)
 		}
 	}
-	if !halted() && conn.ImportProgressEnabled && provider.Capabilities().ImportProgress {
+	// The plays decide which pauses are out of date (withoutOutdatedPoints), and
+	// a saved pause stays. Without them the pauses wait for the next run.
+	if !halted() && !watchedFailed && conn.ImportProgressEnabled && provider.Capabilities().ImportProgress {
 		importer, ok := provider.(ProgressImporter)
 		if !ok {
 			flowErrors = append(flowErrors, fmt.Sprintf("provider %q does not implement progress import", conn.Provider))
@@ -1724,16 +1728,16 @@ func (s *Service) matchResumePoints(ctx context.Context, conn Connection, rows [
 // before its next one, so an old pause would hide where the viewer is now.
 func (s *Service) withoutOutdatedPoints(ctx context.Context, conn Connection, points []resumePoint, result *ImportProgressResult) ([]resumePoint, error) {
 	finder, ok := s.repo.(interface {
-		OutdatedResumePoints(ctx context.Context, userID int, profileID string, mediaItemIDs []string, pausedAt []time.Time) (map[int]bool, error)
+		OutdatedResumePoints(ctx context.Context, userID int, profileID string, mediaItemIDs []string, pausedAt []time.Time, positions []float64) (map[int]bool, error)
 	})
 	if !ok || len(points) == 0 {
 		return points, nil
 	}
-	ids, pausedAt := make([]string, len(points)), make([]time.Time, len(points))
+	ids, pausedAt, positions := make([]string, len(points)), make([]time.Time, len(points)), make([]float64, len(points))
 	for i, point := range points {
-		ids[i], pausedAt[i] = point.mediaItemID, point.pausedAt
+		ids[i], pausedAt[i], positions[i] = point.mediaItemID, point.pausedAt, point.position
 	}
-	outdated, err := finder.OutdatedResumePoints(ctx, conn.UserID, conn.ProfileID, ids, pausedAt)
+	outdated, err := finder.OutdatedResumePoints(ctx, conn.UserID, conn.ProfileID, ids, pausedAt, positions)
 	if err != nil {
 		return nil, err
 	}
