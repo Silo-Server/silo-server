@@ -267,6 +267,29 @@ mismatch — the token's `uid`
 is never trusted alone (a leaked URL is useless without the owner's auth session
 on the native path).
 
+<a id="control-requests-after-a-restart"></a>
+**Control requests after a restart.** A control ticket or handshake carries no
+stream token, and it can be the only request that reaches the API when a proxy
+serves the media or the player already holds the whole file. To recover those
+sessions, the API stores a session recipe in Redis for every native session when
+its plan commits (`playback_session_recipe.go`) and rebuilds the owner's session
+from it. The rebuild runs the same checks as a media-request rebuild: the deny
+marker, a live attempt for the same account and profile that still names the
+recipe's plan, and the account's stream limits. The rebuilt session takes its
+position and pause state from the attempt's last accepted sample, so a paused
+play keeps the paused grace and a proxy-served play keeps the longer grace of a
+remote transport.
+
+A session rebuilt this way may never see the play's media, which a proxy or
+another API server may be serving. It holds no stream slot of its own, since the
+shared count already includes the play. When it goes idle, the server drops its copy
+without ending the play, and the [lifecycle sweep](playback-lifecycle.md) decides
+whether to end the play from the activity every server and node recorded. The stored
+recipe does not replace a stream token: a media request that finds no session still
+needs a stream token, or a header-authenticated session, to rebuild it. Without
+Redis, no recipe is stored, and control requests still rely on a media request to
+rebuild the session.
+
 **Revocation (session-deny marker).**
 
 > **Status: implemented** (`internal/playback/streamdeny.go`). The marker, the
@@ -601,7 +624,7 @@ evolution:
     surviving a central restart. Integrated (no-node) sessions show in central's
     in-memory session list.
   - *Durable historical/audit ("who watched what last week")* — NOT provided by
-    this subsystem (there is no longer a durable per-session recipe record, by
+    this subsystem (the stored session recipe expires with the session, by
     design — G9 was the deliberate trade for token-carried reconstruction). That
     history lives in the separate watch-progress / scrobble system.
 - **Multiple viewers on one stream token.** The token is per playback session, so
@@ -1129,9 +1152,10 @@ A native attempt that negotiated `header_authenticated_media_v1` has no token on
 any URL, so its carriers are all server-side: the API's session recipe
 (`noderecipe.NewSessionRecipeStore`, keyed by playback session id), the proxy
 grant, and the node recipe. The session recipe is written when a transport
-served from the API origin commits, and re-recorded when a sidecar-only replan
-keeps the transport; a proxy-served transport has none, since its grant already
-covers it. A user's stop and an abort drop it on the replica that ends the
+commits, and re-recorded when a sidecar-only replan keeps the transport. Media
+requests use it only for a transport served from the API origin, while every
+native session stores one for [control requests](#control-requests-after-a-restart).
+A user's stop and an abort drop it on the replica that ends the
 session; a system teardown that leaves the attempt live keeps it for a
 transcode the API runs itself, so the next request rebuilds as a token would.
 A local FFmpeg error exit is not a teardown: unless the exit monitor restarts
@@ -1231,8 +1255,8 @@ API egress) and cannot reach the session's node, it moves the transcode itself:
   when it names the session's current transport, otherwise the
   `internal/noderecipe` card stored under the transport id for tokenless
   (header-authenticated) sessions. The API's own session recipe never stands
-  in for a token here; a move of a header-authenticated session points the
-  session recipe at the new executor at once. Every move to another node,
+  in for a token here; a move points the session recipe at the new executor at
+  once. Every move to another node,
   whether or not the session's URLs carry a token, writes the node recipe
   naming the new node as soon as the move commits, before the old node is
   released (see **Commit and accounting**): the client keeps presenting the token minted for the node it

@@ -275,11 +275,12 @@ type PlaybackHandler struct {
 	// outlive a node's in-memory stop fence. Without a usable store those remuxes
 	// use another legal route; tokenless HLS sessions replan instead of recovering.
 	NodeRecipeStore recipeCardStoreV3
-	// SessionRecipeStore keeps the committed recipe of a header-authenticated
-	// session, keyed by playback session id, so this server (after a restart, or
-	// any replica) can rebuild a session whose URLs carry no stream token. See
-	// playback_session_recipe.go. Without Redis behind it such a session answers
-	// 404 after a restart and the client starts a new attempt, as before.
+	// SessionRecipeStore keeps the committed recipe of every native session,
+	// keyed by playback session id, so this server (after a restart, or any
+	// replica) can rebuild one from a request that carries no stream token. See
+	// playback_session_recipe.go. Without Redis behind it a header-authenticated
+	// session answers 404 after a restart and the client starts a new attempt,
+	// and a control ticket waits for a media request to rebuild the session.
 	SessionRecipeStore sessionRecipeStoreV3
 	ItemAccess         PlaybackItemAccessChecker // optional; enables file authorization checks
 	// FileNamesVisible reports whether the caller may see file names
@@ -551,7 +552,17 @@ func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sess
 	if card == nil {
 		return nil, nil
 	}
-	return h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	runtime, err := h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	if runtime == nil {
+		return nil, err
+	}
+	// The session can have ended or been rolled back since the request loaded
+	// it. Nothing would then count this transcode or stop it.
+	if _, sessionErr := h.sessionMgr.GetSession(sessionID); errors.Is(sessionErr, playback.ErrSessionNotFound) {
+		h.tm.CloseTranscodeSessionIf(sessionID, runtime, "")
+		return nil, nil
+	}
+	return runtime, err
 }
 
 // ensurePlaybackProbe repairs probe metadata and stamps the H.264 copy-safety
@@ -1896,7 +1907,10 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	}
 	// For a stalled copy that was settled before it was reaped, by every
 	// server's progress: its own contact, which is fresh, cannot tell.
-	if !stopped && !session.ExpiredStalled && h.attemptActiveElsewhere(ctx, session) {
+	// A copy restored for a control request may never see the play's media, so
+	// its silence settles nothing either: the lifecycle sweep, which reads
+	// every server's and node's activity, ends the play if it is over.
+	if !stopped && !session.ExpiredStalled && (session.RestoredForControl || h.attemptActiveElsewhere(ctx, session)) {
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		// Only this replica's own transcode goes. The remote transport is the
 		// other replica's to keep or stop: a stop here would kill the job it is

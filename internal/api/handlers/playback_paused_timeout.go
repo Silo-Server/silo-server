@@ -149,7 +149,8 @@ func (h *PlaybackHandler) heldNativeSessionIDs() []string {
 // claims only a session nobody synced lately, so a holder whose sync stalled
 // can still hold a copy, with its transcode and its slots, until its own
 // reaper. The end is finished from this copy first when nobody has (under the
-// finalization lease, so its writers run once), then the copy goes.
+// finalization lease, so its writers run once), then the copy goes. A copy
+// restored for control goes the same way after any stop.
 func (h *PlaybackHandler) dropCopiesPausedOutElsewhere(ctx context.Context, pool *pgxpool.Pool, ids []string) {
 	if len(ids) == 0 {
 		return
@@ -173,7 +174,11 @@ func (h *PlaybackHandler) dropCopiesPausedOutElsewhere(ctx context.Context, pool
 	}
 	for _, s := range stops {
 		if s.stopID != pausedTimeoutStopID(s.sessionID) {
-			continue // other ends reach this copy through their own paths
+			// Other ends reach this copy through its player's requests, but a
+			// copy restored for control may see no more of them.
+			if live, err := h.sessionMgr.GetSession(s.sessionID); err != nil || !live.RestoredForControl {
+				continue
+			}
 		}
 		teardown, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
 		h.finishInterruptedNativeEnd(teardown, s.sessionID)

@@ -503,10 +503,11 @@ Both can answer these errors:
 Progress and stop work on any API replica: both run against the attempt row.
 Only the replica that holds the session in memory counts a progress sample as
 activity, and that replica still ends the session when its own window runs
-out. `replan` and the control socket see only the sessions held in memory by
-the API process that answers, so a deployment with several API replicas needs
-session affinity for them and for progress; the reconstruction in §4.1 covers
-media requests only. The control socket frames below have no JSON Schema under
+out. `replan` sees only the sessions held in memory by the API process that
+answers, so a deployment with several API replicas needs session affinity for it
+and for progress. The reconstruction in §4.1 covers media requests; a control
+ticket or handshake also rebuilds the owner's live session from its stored
+session recipe. The control socket frames below have no JSON Schema under
 `docs/design/schemas/playback-v3/`; this section is their contract.
 
 **Control socket.** `GET /playback/sessions/{session_id}/control/ws` is

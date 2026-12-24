@@ -2,6 +2,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1785,11 +1786,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// transcodes from after a restart. Same nil-safety: without Redis such a
 		// session replans instead of recovering, as it did before.
 		playbackHandler.NodeRecipeStore = noderecipe.NewStore(deps.RedisClient, 0)
-		// Keep the recipe of a header-authenticated session server-side, the only
-		// place it exists, so a restarted or different API process can rebuild the
-		// playback session. Same nil-safety: without Redis such a session answers
-		// 404 after a restart and the client starts a new attempt.
-		playbackHandler.SessionRecipeStore = noderecipe.NewSessionRecipeStore(deps.RedisClient, 0)
+		// Keep every native session's recipe server-side, so a restarted or
+		// different API process can rebuild the playback session from a request
+		// that carries no stream token. Same nil-safety: without Redis a
+		// header-authenticated session answers 404 after a restart and the client
+		// starts a new attempt. Every start waits for this write, so it uses the
+		// client whose sockets honor the write's deadline.
+		playbackHandler.SessionRecipeStore = noderecipe.NewSessionRecipeStore(cmp.Or(deps.PlaybackControlRedisClient, deps.RedisClient), 0)
 		if streamHandler != nil {
 			streamHandler.SessionRecipeStore = playbackHandler.SessionRecipeStore
 		}

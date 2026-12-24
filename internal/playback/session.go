@@ -167,6 +167,13 @@ type Session struct {
 	// positionSequence is the latest accepted progress sequence the live
 	// position reflects or supersedes (a sample, or a seek planned after it).
 	positionSequence int64
+	// RestoredForControl marks a copy rebuilt for a control request, on a
+	// server that may never see the play's media: another server or a proxy can
+	// be sending it. Such a copy going idle says nothing about the play, so its
+	// expiry drops the copy and leaves the play's end to the lifecycle sweep,
+	// and shared admission counts the play without it. Media delivered from here
+	// clears it: this server then runs the play.
+	RestoredForControl bool
 	// remoteTransport marks a session whose media bytes are served by another
 	// node, so this server never sees the transport request that would
 	// otherwise keep it alive. See SetRemoteTransport.
@@ -930,11 +937,11 @@ func (m *SessionManager) registerRebuiltLocked(s *Session) {
 	m.sessions[s.ID] = s
 }
 
-// RollbackReconstructedToneMap removes a failed tone-map reconstruction only
+// RollbackReconstructed removes a failed or superseded reconstruction only
 // while expected is still the exact session registered by that attempt. A
 // concurrently started or reconstructed successor under the same ID is left
 // untouched.
-func (m *SessionManager) RollbackReconstructedToneMap(expected *Session) bool {
+func (m *SessionManager) RollbackReconstructed(expected *Session) bool {
 	if expected == nil || expected.ID == "" {
 		return false
 	}
@@ -975,6 +982,9 @@ func (m *SessionManager) ConfirmReconstructedExecution(expected *Session, revisi
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	current := m.sessions[expected.ID]
+	if current == expected {
+		current.RestoredForControl = false
+	}
 	if current == expected && current.streamRevision == revision {
 		if current.ToneMapMode != mode || current.TranscodeHWAccel != encoderHWAccel {
 			current.ToneMapMode = mode
@@ -1904,6 +1914,7 @@ func (m *SessionManager) TouchPlayback(sessionID string, segment int) {
 
 	now := time.Now()
 	if s, ok := m.sessions[sessionID]; ok {
+		s.RestoredForControl = false
 		if s.recentSegments.Progress(segment) {
 			s.progressLocked(now)
 		}
@@ -2454,6 +2465,11 @@ func (m *SessionManager) countsTowardLimitsLocked(s *Session, now time.Time, pau
 	// client keeps reporting, Jellyfin sessions included. The sweep refreshes
 	// this copy from shared progress before the slot is due for release.
 	if pausedSlotGrace > 0 && playbackStalled(s, now, NoProgressSlotGrace) {
+		return false
+	}
+	// Shared admission counts the play from its attempt. After a stop on another
+	// server this copy lingers, and must not refuse the viewer's next play.
+	if s.RestoredForControl && m.sharedAdmission != nil {
 		return false
 	}
 	// Shared compatibility activity may be newer than this replica's snapshot.
