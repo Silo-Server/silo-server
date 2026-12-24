@@ -204,7 +204,10 @@ func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 			}
 			tvdb := &languageTextProvider{
 				slug: "tvdb", types: []string{"series"},
-				seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+				seasons: map[string][]SeasonResult{
+					"en": {{SeasonNumber: 1, Title: "Season 1"}},
+					"fr": {{SeasonNumber: 1, Title: "Saison 1"}},
+				},
 				episodes: older,
 			}
 			cacheSeriesChains(t, pool, f, fx.series, tvdb)
