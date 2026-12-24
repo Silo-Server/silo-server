@@ -168,6 +168,9 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
 	op.Metadata[metaRateLimitBucket] = op.RateLimitBucket
 	op.Metadata[metaRetrySafety] = string(op.RetrySafety)
+	// A WebSocket lasts as long as the client stays connected. A HEAD sends no
+	// body, so its duration is the server's own.
+	op.Metadata[metaUntimed] = raw.Protocol == eventsRawProtocol || (op.Untimed && op.Method != http.MethodHead)
 	if op.Extensions == nil {
 		op.Extensions = map[string]any{}
 	}
@@ -207,8 +210,11 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 		}
 	}
 	reg.api.OpenAPI().AddOperation(&op.Operation)
+	// The route's own copy needs what its middlewares read, the metadata, and
+	// none of the documentation.
 	routeOp := op.Operation
 	routeOp.Path = rawRouterPath(op.Path, raw.WildcardParam)
+	routeOp.Parameters, routeOp.RequestBody, routeOp.Responses = nil, nil, nil
 	reg.recordDeclared(Declared{Method: op.Method, Path: routeOp.Path, OperationID: op.OperationID, Class: op.Class, RetrySafety: op.RetrySafety})
 	serve := func(ctx huma.Context) {
 		r, w := humachi.Unwrap(ctx)

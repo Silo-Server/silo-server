@@ -76,9 +76,6 @@ function defaultTimeoutMs(method: string, key: V2OperationKey): number | false {
   return false;
 }
 
-/** The operation id the spec assigns to a `METHOD /path`. */
-export type V2OperationId<K extends V2OperationKey> = (typeof v2Operations)[K];
-
 type SplitKey<K extends string> = K extends `${infer M} ${infer P}` ? [Lowercase<M>, P] : never;
 
 type OperationOf<K extends V2OperationKey> =

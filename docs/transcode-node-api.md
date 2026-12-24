@@ -35,8 +35,9 @@ and stops the transport. The echo confirms the node understood the request, not
 that it planned. `keyframe_planned: true` in the response reports that the
 session serves the plan. The API records it in the session's recipe, and a
 Jellyfin audio switch restarts a session planned from the beginning at the
-beginning again so the node plans the same segments; any other session restarts
-at the playback position. Older nodes omit the field, which reads as FFmpeg's
+beginning again so the node plans the same segments. Any other copied session
+restarts at the playback position, and an encoded one at the start of the
+segment that holds it. Older nodes omit the field, which reads as FFmpeg's
 playlist. A copy serves one complete playlist planned from the source's
 keyframes only when it starts at the beginning of the source, or resumes at a
 resolved copy seek anchor (`copy_seek_anchor_resolved` with a positive
@@ -181,6 +182,27 @@ response; the protocol-v3 API rejects a missing echo and stops the transport,
 so a node that predates the echo never serves fMP4 under a plan that promises
 MPEG-TS. Recipe cards and signed reconstruction claims (`cvts`) carry the flag,
 so reconstruction, seek restarts, and rehoming keep it.
+
+## Playlist variable substitution
+
+`hls_variable_substitution: true` on `POST /transcode/start` says the client
+listed `hls_variable_substitution_v1`, so the node's playlists may name a long
+request query once through `EXT-X-DEFINE`. Without it the node keeps the query
+on every URI. Recipe cards and signed reconstruction claims (`hvs`) carry the
+flag, and a move to another node sends it again, so a restart or a move keeps
+the playlist form. There is no echo. A node that predates the field ignores it
+and may still send `EXT-X-DEFINE` to a client without the feature, so update
+nodes together with the API server.
+
+## Playlist size limit
+
+`GET /transcode/{id}/master.m3u8` answers `400` when its query is longer than
+16 KiB, or when the playlist would be larger than 128 MiB with the query on
+every URI. The API server and the media proxy pass the `400` on, and don't
+treat it as a node failure. When they rewrite or re-encode a node's playlist
+they also refuse one past 128 MiB, so a node that predates the limit can't make
+them hold more. A node's playlist that needs no change is streamed through
+without a limit.
 
 ## Copied audio codec
 

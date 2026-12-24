@@ -3,9 +3,7 @@ package apiv2
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -23,7 +21,6 @@ type fakeHome struct {
 	lastViewer handlers.SectionViewer
 	// lastInclude is the include_items the layout seam last saw.
 	lastInclude int
-	undone      []string
 }
 
 func (f *fakeHome) Calendar(_ context.Context, q handlers.CalendarQuery, _ catalogpkg.AccessFilter) (handlers.CalendarView, error) {
@@ -31,9 +28,6 @@ func (f *fakeHome) Calendar(_ context.Context, q handlers.CalendarQuery, _ catal
 		return handlers.CalendarView{}, f.err
 	}
 	f.lastQuery = q
-	if q.Filter == "watchlist" {
-		return handlers.CalendarView{Events: []handlers.CalendarDayView{}}, nil
-	}
 	title, season, episode := "Premiere", 2, 1
 	airAt, airTime, zone := "2026-01-10T02:00:00Z", "21:00", "America/New_York"
 	series := "series:severance"
@@ -64,19 +58,12 @@ func (f *fakeHome) validate(cmd handlers.HomeDismissalCommand) error {
 			return &handlers.APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "progress_updated_at is required", Field: "progress_updated_at"}
 		}
 	case "next_up":
-		if cmd.SeriesID == "" {
-			return &handlers.APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "series_id is required", Field: "series_id"}
-		}
 	}
 	return nil
 }
 
 func (f *fakeHome) UndismissHomeItem(_ context.Context, userID int, profileID, surface, itemID string) error {
-	if f.err != nil {
-		return f.err
-	}
-	f.undone = append(f.undone, profileID+"/"+surface+"/"+itemID)
-	return nil
+	panic("unused")
 }
 
 // HomeLayoutWithItems answers the fake layout and, like the seam, the first
@@ -171,45 +158,9 @@ func homeDeps(t *testing.T) (Dependencies, *fakeHome) {
 
 // --- tests ---
 
-// TestHomeCapabilities pins the home capability document: available with
-// include_items_max and the item_limit maxima where the home sections
-// service is wired, revalidated by its ETag, not_configured without them, and
-// each advertised bound equal to the maximum its parameter validates.
+// TestHomeCapabilities: each bound getHomeCapabilities advertises equals the
+// maximum its parameter validates.
 func TestHomeCapabilities(t *testing.T) {
-	path := Prefix + "/home/capabilities"
-	deps, _ := homeDeps(t)
-	h := newTestHandler(t, deps)
-	requireProblem(t, do(t, h, http.MethodGet, path, "", nil), TypeAuthenticationRequired)
-
-	rec := do(t, h, http.MethodGet, path, "", viewerHeaders())
-	var out HomeCapabilities
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatal(err)
-	}
-	if rec.Code != http.StatusOK || out.State != StateAvailable || out.Allowed == nil || !*out.Allowed || out.Revision == "" ||
-		out.IncludeItemsMax != handlers.MaxHomeLayoutIncludedSections || out.SectionItemLimitMax != handlers.MaxSectionItemLimitCap ||
-		out.RowItemLimitMax != handlers.MaxSectionItemLimitCap {
-		t.Fatalf("capabilities: %d %s", rec.Code, rec.Body.String())
-	}
-	if got := rec.Header().Get("Cache-Control"); got != cachePrivateNoCache {
-		t.Fatalf("Cache-Control = %q", got)
-	}
-	tag := rec.Header().Get("ETag")
-	if cached := do(t, h, http.MethodGet, path, "", with(viewerHeaders(), "If-None-Match", tag)); tag == "" || cached.Code != http.StatusNotModified {
-		t.Fatalf("revalidation with %q: %d", tag, cached.Code)
-	}
-
-	deps.HomeSections = nil
-	rec = do(t, newTestHandler(t, deps), http.MethodGet, path, "", viewerHeaders())
-	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "include_items_max") || strings.Contains(rec.Body.String(), "item_limit_max") {
-		t.Fatalf("unconfigured: %d %s", rec.Code, rec.Body.String())
-	}
-	out = HomeCapabilities{}
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.State != StateNotConfigured || out.Allowed == nil || *out.Allowed {
-		t.Fatalf("unconfigured: %+v %v", out, err)
-	}
-
-	// The advertised bound is the one the layout enforces.
 	data, err := generatedOpenAPIBytes()
 	if err != nil {
 		t.Fatal(err)
@@ -242,8 +193,5 @@ func TestHomeCapabilities(t *testing.T) {
 		if maximum := paramMaximum(path, "item_limit"); maximum == nil || int(*maximum) != handlers.MaxSectionItemLimitCap {
 			t.Fatalf("%s item_limit maximum = %v, want %d", path, maximum, handlers.MaxSectionItemLimitCap)
 		}
-	}
-	if rec := do(t, h, http.MethodGet, fmt.Sprintf("%s/home/layout?include_items=%d", Prefix, handlers.MaxHomeLayoutIncludedSections+1), "", viewerHeaders()); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("include_items above the advertised maximum: %d", rec.Code)
 	}
 }

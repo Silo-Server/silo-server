@@ -129,9 +129,7 @@ type itemRefreshGroupClaimRepo interface {
 }
 
 type itemRefreshSkippedRootRepo interface {
-	Upsert(ctx context.Context, root models.SkippedMediaRoot) error
 	Delete(ctx context.Context, folderID int, rootPath string) error
-	DeleteMissingInScope(ctx context.Context, folderID int, scopePath string, seenRoots []string) error
 }
 
 type ItemRefreshResolver struct {
@@ -161,10 +159,6 @@ func NewItemRefreshResolver(
 
 func (r *ItemRefreshResolver) Resolve(ctx context.Context, contentID string) (*ItemRefreshRequest, error) {
 	return r.ResolveScope(ctx, contentID, 0, ItemRefreshModeQuick)
-}
-
-func (r *ItemRefreshResolver) ResolveWithMode(ctx context.Context, contentID string, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
-	return r.ResolveScope(ctx, contentID, 0, mode)
 }
 
 func (r *ItemRefreshResolver) ResolveForLibrary(ctx context.Context, contentID string, libraryID int) (*ItemRefreshRequest, error) {
@@ -409,8 +403,6 @@ type ItemRefreshArtworkCacher interface {
 // ItemRefreshMetadataRefresher refreshes, resets or rebuilds an item's
 // metadata (metadata.MetadataService).
 type ItemRefreshMetadataRefresher interface {
-	RefreshItem(ctx context.Context, contentID string) error
-	RefreshItemForLibrary(ctx context.Context, contentID string, folderID int) error
 	RefreshTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 	ResetTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 	RebuildItemForLibrary(ctx context.Context, contentID string, folderID int) error
@@ -455,6 +447,8 @@ type ItemRefreshExecutor struct {
 	// itemStatuses lets a complete refresh wait out a series match that
 	// another worker is still running; see SetItemStatusReader.
 	itemStatuses itemRefreshItemStatusReader
+	// seriesRoots wakes a complete refresh's series roots; see wakeSeriesRoots.
+	seriesRoots itemRefreshSeriesRootWaker
 }
 
 // A complete refresh resolves the rebuilt item from the files its scope links
@@ -596,6 +590,7 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		if err := e.prepareCompleteRefresh(ctx, folder, req); err != nil {
 			return nil, fmt.Errorf("prepare complete refresh: %w", err)
 		}
+		e.wakeSeriesRoots(ctx, req)
 	}
 
 	if progress != nil {

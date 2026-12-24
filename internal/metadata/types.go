@@ -66,15 +66,6 @@ const (
 	FieldLanguage
 )
 
-// RefreshPriority controls queue ordering.
-type RefreshPriority int
-
-const (
-	PriorityHigh   RefreshPriority = 0 // Manual refresh, identify
-	PriorityNormal RefreshPriority = 1 // Newly matched items
-	PriorityLow    RefreshPriority = 2 // Scheduled background refresh
-)
-
 // ProcessRequest is the unified input to MetadataService.Process().
 type ProcessRequest struct {
 	ContentID   string            // Existing item (refresh/identify) or empty (new match)
@@ -244,8 +235,6 @@ type MatchHints struct {
 	Title                     string
 	Year                      int
 	Type                      string // "movie" or "series"
-	SeasonNum                 int
-	EpisodeNum                int
 	HintSource                string // "xattr", "nfo", "folder", "filename"
 	DurationSeconds           int64  // Probed duration of the representative media file in seconds, or 0 when unknown.
 	FilePath                  string // Absolute path to media file (legacy local-provider field)
@@ -372,8 +361,14 @@ type MetadataResult struct {
 	OriginalLanguage     string
 	TitleAliases         []TitleAlias
 	TitleAliasesComplete bool
-	TitleLanguage        string
-	TitleIsFallback      bool
+	// LocalizedTitles is the title in each language the providers have one for,
+	// whatever language was asked for, in provider order.
+	LocalizedTitles []TitleAlias
+	// LocalizedDescriptions is the overview and tagline in each language the
+	// providers have either for, in provider order.
+	LocalizedDescriptions []LocalizedDescription
+	TitleLanguage         string
+	TitleIsFallback       bool
 	// OverviewLanguage is the language of Overview and Tagline when a provider
 	// reported them in a language other than the requested one; empty means
 	// the requested language or unknown.

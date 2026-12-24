@@ -44,7 +44,7 @@ func NewConsumer(pool *pgxpool.Pool, streamHub *logstream.Hub) *Consumer {
 // buffered; see logstream.Drain for retries and drops. The consumer's own
 // records reach stderr and OTLP but are not captured: a warning about a failed
 // batch must not queue another entry behind it.
-func (c *Consumer) Run(ctx context.Context, ch <-chan Entry) {
+func (c *Consumer) Run(ctx context.Context, ch <-chan *Entry) {
 	Ship(ctx, ch, c.batchSize, c.interval, 0, c.insertBatch)
 }
 
@@ -55,7 +55,7 @@ func (c *Consumer) Run(ctx context.Context, ch <-chan Entry) {
 // database, ships its entries to the core with it. Records the pipeline logs
 // about itself reach stderr and OTLP but are not captured, so a warning about
 // a failed batch never queues another entry behind it.
-func Ship(ctx context.Context, ch <-chan Entry, size int, interval, stopTimeout time.Duration, insert func(context.Context, []Entry) error) {
+func Ship(ctx context.Context, ch <-chan *Entry, size int, interval, stopTimeout time.Duration, insert func(context.Context, []Entry) error) {
 	logstream.Drain[Entry]{
 		Stream:      logstream.StreamApp,
 		Size:        size,

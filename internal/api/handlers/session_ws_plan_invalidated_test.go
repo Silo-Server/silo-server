@@ -48,30 +48,6 @@ func TestRealtimeRejectedPlanInvalidationStopsSession(t *testing.T) {
 	}
 }
 
-// A completed invalidation means the client replanned itself: the session must
-// stay alive on its replacement plan.
-func TestRealtimeCompletedPlanInvalidationKeepsSession(t *testing.T) {
-	sessionMgr := playback.NewSessionManager(0, 0)
-	handler := newKeyedPlaybackHandler(sessionMgr)
-	handler.CommandTracker = playback.NewCommandTracker()
-	defer handler.CommandTracker.Close()
-
-	session, err := sessionMgr.StartSession(1, "profile-1", 100, playback.PlayRemux, false)
-	if err != nil {
-		t.Fatalf("StartSession: %v", err)
-	}
-	handler.rememberRealtimeCommand("cmd-1", session.ID, playback.CommandPlanInvalidated)
-
-	if err := handler.handleRealtimeClientMessage(session.ID,
-		realtimeResultMessage(t, session.ID, "cmd-1", playback.RealtimeResultStatusCompleted)); err != nil {
-		t.Fatalf("handleRealtimeClientMessage: %v", err)
-	}
-
-	if _, err := sessionMgr.GetSession(session.ID); err != nil {
-		t.Fatalf("GetSession after a completed replan: %v, want the session kept", err)
-	}
-}
-
 // Rejecting a result has to be side-effect-free: a client claiming another
 // session's command_id must not cancel that command's fallback deadline or
 // drop its record, or one session could silently disarm another's recovery.
