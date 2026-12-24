@@ -135,6 +135,7 @@ type metadataRefreshDebtRepo interface {
 	DeleteDebt(ctx context.Context, contentID string) error
 	DeleteTargetDebt(ctx context.Context, targetType, contentID string) error
 	RestartTerminalEpisodeDebt(ctx context.Context, targetType, contentID string, attemptedBefore, nextRefreshAt time.Time) error
+	ResetItemAttempts(ctx context.Context, contentID string) error
 	SnapshotEpisodeDebts(ctx context.Context, seriesID string) (map[string]string, error)
 	DeleteEpisodeDebts(ctx context.Context, contentIDs []string, versions map[string]string) error
 }
@@ -3765,6 +3766,15 @@ func (s *MetadataService) mergeAndPersist(
 	// Identify of a book, the admin naming the book, counts as one too; the
 	// answers it fetches supply the claims again.
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
+	// Refresh attempts spent on the previous match must not park the new one.
+	// They go before the new identity is stored, because a retry afterwards is
+	// no correction. A correction covers only TMDB, TVDB and IMDb IDs, so any
+	// Identify counts, which includes books.
+	if (req.Mode == ModeIdentify || req.identityCorrection) && s.refreshDebtRepo != nil {
+		if err := s.refreshDebtRepo.ResetItemAttempts(ctx, contentID); err != nil {
+			return nil, err
+		}
+	}
 	// A correction empties what it keeps outside the item row. The credits go
 	// before the new identity is stored: afterwards a retry is no correction,
 	// and nothing would clear them. Credits the new match does list replace the
@@ -4638,11 +4648,11 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 // queue and starts a detached refresh when the target is due. Provider work is
 // never done inline on the caller's request path.
 //
-// Detail views call this for incomplete items. A target whose only debt is
-// episode-incomplete debt parked after its terminal attempts stays parked: a
-// view adds no evidence that another provider fetch would help. A view no
-// longer lifts it to the top priority band or refreshes it; its terminal
-// re-check, an operator refresh, a rescan, or a trailer request still does.
+// Detail views call this for incomplete episodes. A target whose episode debt
+// is parked, which its priority shows, stays parked: a view adds no evidence
+// that another provider fetch would help. Its terminal re-check, an operator
+// refresh, a rescan, or a trailer request still refreshes it. A row parked for
+// other reasons is queued, because the episodes are new to it.
 func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targetType, contentID string) error {
 	if s == nil || s.refreshDebtRepo == nil {
 		return nil
@@ -4656,7 +4666,8 @@ func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targe
 	if err != nil && !errors.Is(err, ErrRefreshDebtNotFound) {
 		return err
 	}
-	if debt != nil && (debt.MatchFolderID != 0 || isParkedEpisodeDebt(debt.ReasonMask, debt.AttemptCount)) {
+	if debt != nil && (debt.MatchFolderID != 0 ||
+		(debt.Priority <= refreshDebtTerminalPriority && hasRefreshDebtReason(debt.ReasonMask, RefreshDebtReasonEpisodeIncomplete))) {
 		return nil
 	}
 	return s.queueStaleMetadataRefresh(ctx, targetType, contentID)
@@ -5470,12 +5481,13 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 	now := time.Now().UTC()
 	logRefreshDebtTerminal(RefreshTargetItem, contentID, reasonMask, attemptCount,
 		incrementAttempt || refreshAttemptCounted(ctx, RefreshTargetItem, contentID))
+	scheduleAttempts := refreshDebtScheduleAttempts(existingReasonMask, reasonMask, attemptCount)
 	return s.refreshDebtRepo.MarkFailure(
 		ctx,
 		contentID,
-		effectiveRefreshDebtPriority(reasonMask, attemptCount),
+		effectiveRefreshDebtPriority(reasonMask, scheduleAttempts),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtForDebt(reasonMask, scheduleAttempts, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -5501,13 +5513,17 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 	now := time.Now().UTC()
 	logRefreshDebtTerminal(targetType, contentID, reasonMask, attemptCount,
 		incrementAttempt || refreshAttemptCounted(ctx, targetType, contentID))
+	// A failed lookup never parks a season or episode: that would skip the
+	// checks a TBA/TBD title gets after it airs. An incomplete one is parked
+	// when its next refresh succeeds.
+	scheduleAttempts := min(attemptCount, refreshDebtFruitlessAttempts-1)
 	return s.refreshDebtRepo.MarkTargetFailure(
 		ctx,
 		targetType,
 		contentID,
-		effectiveRefreshDebtPriority(reasonMask, attemptCount),
+		effectiveRefreshDebtPriority(reasonMask, scheduleAttempts),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtForDebt(reasonMask, scheduleAttempts, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -9141,7 +9157,7 @@ func (s *MetadataService) newestUnstoredFileAirDate(ctx context.Context, seriesI
 //
 // Terminal debt restarts with no attempts for a file that aired on or after the
 // day of its last attempt, which may not have seen that episode yet, whether
-// the row parks the episode reason or used up its attempts on another reason.
+// the row parks the episode reason or has as many attempts on another reason.
 // The new episode then gets the whole backoff, as a new scanner_fallback
 // episode gets a debt row of its own, and one file the provider never lists
 // does not hold back every later episode of a daily series. The restart keeps

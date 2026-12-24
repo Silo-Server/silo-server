@@ -289,6 +289,10 @@ func (r *RefreshDebtRepository) RequestDueMany(
 	return nil
 }
 
+// ClaimDue claims the due rows with the highest priority and counts an attempt
+// on each. Settling a claim clears claimed_at, so a row that still has one was
+// never settled (its refresh timed out, or the server stopped). That attempt is
+// already counted, and an outage must not use up a row's attempts this way.
 func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*models.MetadataRefreshDebt, error) {
 	if err := r.requireConfigured(); err != nil {
 		return nil, err
@@ -313,7 +317,7 @@ func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*mod
 		SET claimed_at = NOW(),
 			lease_expires_at = NOW() + $2::interval,
 			last_attempt_at = NOW(),
-			attempt_count = d.attempt_count + 1,
+			attempt_count = d.attempt_count + CASE WHEN d.claimed_at IS NULL THEN 1 ELSE 0 END,
 			updated_at = NOW()
 		FROM due
 		WHERE d.target_type = due.target_type
@@ -410,8 +414,10 @@ func (r *RefreshDebtRepository) DeleteTargetDebt(ctx context.Context, targetType
 // RestartTerminalEpisodeDebt records the episode reason on an existing row.
 // It also resets terminal debt to nextRefreshAt with no attempts when the row
 // is not due or leased and was last attempted before attemptedBefore. Otherwise
-// only the reason changes, so a running refresh retains it when settling core
-// metadata. All conditions are evaluated against the current row atomically.
+// the schedule stays and only the reason is added, so a running refresh retains
+// it when settling core metadata. The added reason also lifts a parked row to
+// the default priority, so a view can queue it. All conditions are evaluated
+// against the current row atomically.
 func (r *RefreshDebtRepository) RestartTerminalEpisodeDebt(
 	ctx context.Context,
 	targetType string,
@@ -434,16 +440,31 @@ func (r *RefreshDebtRepository) RestartTerminalEpisodeDebt(
 	_, err := r.pool.Exec(ctx, `
 		UPDATE metadata_refresh_debt
 		SET reason_mask = reason_mask | $3,
-			priority = CASE WHEN `+canRestart+` THEN GREATEST(priority, $4) ELSE priority END,
+			priority = CASE WHEN `+canRestart+` THEN GREATEST(priority, $4) ELSE GREATEST(priority, $8) END,
 			attempt_count = CASE WHEN `+canRestart+` THEN 0 ELSE attempt_count END,
 			next_refresh_at = CASE WHEN `+canRestart+` THEN $5 ELSE next_refresh_at END,
 			updated_at = NOW()
 		WHERE target_type = $1 AND content_id = $2
 		  AND ((reason_mask & $3) = 0 OR (`+canRestart+`))
 	`, targetType, contentID, RefreshDebtReasonEpisodeIncomplete, refreshDebtPriority(RefreshDebtReasonEpisodeIncomplete),
-		nextRefreshAt.UTC(), refreshDebtEpisodeTerminalAttempts, attemptedBefore.UTC())
+		nextRefreshAt.UTC(), refreshDebtEpisodeTerminalAttempts, attemptedBefore.UTC(), refreshDebtPriority(0))
 	if err != nil {
 		return fmt.Errorf("recording terminal episode refresh debt: %w", err)
+	}
+	return nil
+}
+
+// ResetItemAttempts starts an item's attempt count over. The debt sync that
+// follows the write sets the row's schedule from the new count.
+func (r *RefreshDebtRepository) ResetItemAttempts(ctx context.Context, contentID string) error {
+	if err := r.requireConfigured(); err != nil {
+		return err
+	}
+	if _, err := r.pool.Exec(ctx, `
+		UPDATE metadata_refresh_debt SET attempt_count = 0, updated_at = NOW()
+		WHERE target_type = 'item' AND content_id = $1 AND attempt_count > 0
+	`, contentID); err != nil {
+		return fmt.Errorf("resetting metadata refresh attempts: %w", err)
 	}
 	return nil
 }

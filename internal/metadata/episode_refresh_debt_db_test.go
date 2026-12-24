@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -124,4 +125,44 @@ func TestRefreshSeriesEpisodeMetadataStateDebtQueries(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A provider that never answers, or a server that stops, leaves the claim
+// unsettled. Claiming the row again must not use up another of its attempts,
+// or an outage of a day would park everything waiting for details (#5461).
+func TestUnsettledRefreshClaimIsCountedOnceDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	folderID := insertTestFolder(t, pool, "movies")
+	contentID := fmt.Sprintf("movie-claim-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM metadata_refresh_debt WHERE content_id = $1`, contentID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
+	})
+	for _, sql := range []string{
+		`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', 'Claimed', 'matched')`,
+		fmt.Sprintf(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, %d)`, folderID),
+		`INSERT INTO metadata_refresh_debt (target_type, content_id, priority, reason_mask, next_refresh_at) VALUES ('item', $1, 1000, 8, NOW())`,
+	} {
+		if _, err := pool.Exec(ctx, sql, contentID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	debts := NewRefreshDebtRepository(pool)
+	claim := func(want int) {
+		t.Helper()
+		rows, err := debts.ClaimDue(ctx, 1)
+		if err != nil || len(rows) != 1 || rows[0].ContentID != contentID || rows[0].AttemptCount != want {
+			t.Fatalf("claimed %+v, error %v, want %s at attempt %d", rows, err, contentID, want)
+		}
+	}
+	claim(1)
+	if _, err := pool.Exec(ctx, `UPDATE metadata_refresh_debt SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE content_id = $1`, contentID); err != nil {
+		t.Fatal(err)
+	}
+	claim(1)
+	if err := debts.MarkSuccess(ctx, contentID, 1000, RefreshDebtReasonCoreMetadataIncomplete, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	claim(2)
 }

@@ -119,15 +119,79 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 		// ...then we give up: episode-incomplete debt goes terminal at attempt 3+.
 		{RefreshDebtReasonEpisodeIncomplete, 3, refreshDebtTerminalDelay},
 		{RefreshDebtReasonEpisodeIncomplete, 4, refreshDebtTerminalDelay},
-		// Non-episode reasons keep the full stepped backoff and never go terminal.
+		// Non-episode reasons keep the full stepped backoff first.
 		{RefreshDebtReasonCoreMetadataIncomplete, 2, 3 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 3, 7 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 4, 14 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 5, 30 * 24 * time.Hour},
+		// ...then core and failure debt goes terminal too (#5461).
+		{RefreshDebtReasonRefreshFailure | RefreshDebtReasonCoreMetadataIncomplete, 8, refreshDebtTerminalDelay},
+		// A row is parked only once every reason on it has used up its attempts.
+		{RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 7, 30 * 24 * time.Hour},
+		{RefreshDebtReasonProviderIDIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 8, 30 * 24 * time.Hour},
 	}
 	for _, tc := range cases {
 		if got := nextRefreshDelay(tc.reasonMask, tc.attempts); got != tc.want {
 			t.Fatalf("reasons=%d attempts=%d delay=%s want %s", tc.reasonMask, tc.attempts, got, tc.want)
+		}
+	}
+}
+
+// Attempts spent on missing details don't park a refresh that starts failing: it
+// keeps the last normal step once. A failing episode lookup never parks, or it
+// would miss the checks a TBA title gets after it airs.
+func TestNewFailureIsNotParkedByEarlierAttempts(t *testing.T) {
+	h := newTestHarness()
+	debts := newFakeRefreshDebtRepo()
+	h.service.refreshDebtRepo = debts
+	h.itemRepo.items["movie"] = &models.MediaItem{ContentID: "movie", Type: "movie", Status: "matched", TmdbID: "1"}
+	for _, tc := range []struct {
+		targetType string
+		reasonMask int64
+		wantDays   []int // the wait after each failure in a row
+	}{
+		{RefreshTargetItem, RefreshDebtReasonCoreMetadataIncomplete, []int{30, 90}},
+		{RefreshTargetEpisode, RefreshDebtReasonEpisodeIncomplete, []int{30, 30}},
+	} {
+		key := fakeRefreshDebtKey(tc.targetType, "movie")
+		debts.debts[key] = &models.MetadataRefreshDebt{
+			TargetType: tc.targetType, ContentID: "movie", Priority: refreshDebtTerminalPriority,
+			ReasonMask: tc.reasonMask, AttemptCount: refreshDebtFruitlessAttempts,
+		}
+		for i, want := range tc.wantDays {
+			if err := h.service.syncRefreshDebtTargetFailure(t.Context(), tc.targetType, "movie", ErrMetadataNotFound, false); err != nil {
+				t.Fatal(err)
+			}
+			debt := debts.debts[key]
+			if days := int(time.Until(debt.NextRefreshAt).Round(time.Hour).Hours() / 24); days != want || (debt.Priority == refreshDebtTerminalPriority) != (want == 90) {
+				t.Errorf("%s failure %d: priority %d in %d days, want %d days", tc.targetType, i+1, debt.Priority, days, want)
+			}
+		}
+	}
+}
+
+// Opening a series page for an incomplete episode queues a series parked for
+// missing details, which has not tried that episode, but not one parked for its
+// episodes, or every view would refresh it again.
+func TestViewQueuesParkedSeriesOnlyForNewEpisodeDebt(t *testing.T) {
+	for reasonMask, wantPriority := range map[int64]int{
+		RefreshDebtReasonCoreMetadataIncomplete:                                      300,
+		RefreshDebtReasonCoreMetadataIncomplete | RefreshDebtReasonEpisodeIncomplete: refreshDebtTerminalPriority,
+	} {
+		now := time.Now()
+		debts := newFakeRefreshDebtRepo()
+		debts.debts["series"] = &models.MetadataRefreshDebt{
+			TargetType: RefreshTargetItem, ContentID: "series", ReasonMask: reasonMask,
+			Priority: refreshDebtTerminalPriority, AttemptCount: refreshDebtFruitlessAttempts,
+			// Attempted just now, so a view may raise it but not start a refresh.
+			LastAttemptAt: &now, NextRefreshAt: now.Add(refreshDebtTerminalDelay),
+		}
+		s := &MetadataService{refreshDebtRepo: debts}
+		if err := s.RequestStaleMetadataRefresh(t.Context(), RefreshTargetItem, "series"); err != nil {
+			t.Fatal(err)
+		}
+		if got := debts.debts["series"].Priority; got != wantPriority {
+			t.Errorf("reasons %d: priority %d after a view, want %d", reasonMask, got, wantPriority)
 		}
 	}
 }
