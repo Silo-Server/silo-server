@@ -519,7 +519,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		}
 		h.laneMu.Unlock()
 		if h.Playback.RealtimeHub.Unregister(registration) && h.Playback.setRealtimeConnectionState(sessionID, false) {
-			h.Playback.syncControlConnection(context.Background(), sessionID, "realtime_disconnect")
+			h.Playback.syncSessionsNow(context.Background(), "realtime_disconnect")
 		}
 		closer.close(context.Cause(ctx))
 	}()
@@ -536,6 +536,8 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	// Re-check login authority and session ownership without extending the
 	// deadline; loss of either closes an otherwise healthy socket. A lost
 	// session or lane names no close code, so it ends without a close frame.
+	// A live play whose copy this server dropped is restored instead: the open
+	// connection keeps it controllable.
 	interval := h.checkInterval
 	if interval <= 0 {
 		interval = playbackControlCheckInterval
@@ -544,7 +546,10 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		if _, _, err := h.Validate(checkCtx, ticket.Identity); err != nil {
 			return err
 		}
-		_, err := h.admit(checkCtx, ticket.Identity, sessionID, expected.InstallationID, &expected)
+		_, err := h.admitOrRestore(checkCtx, ticket.Identity, sessionID, expected.InstallationID, &expected)
+		if errors.Is(err, ErrPlaybackControlSocketUnavailable) {
+			return nil // The attempt could not be read; the next check decides.
+		}
 		return err
 	})
 	for {

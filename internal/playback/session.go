@@ -440,6 +440,9 @@ type SessionManager struct {
 	// controls is the control-only copies, by session ID (control_copy.go). An
 	// ID is never in both maps.
 	controls map[string]*Session
+	// controlConnected holds the sessions whose player has an open control
+	// connection here, whether or not a session is held for it now.
+	controlConnected map[string]bool
 	// unheld is the progress seen for sessions with no copy here, by session ID.
 	unheld map[string]*unheldProgress
 	// transportStops holds the stop channels of media transports this replica
@@ -1831,14 +1834,19 @@ func (m *SessionManager) SetRealtimeConnection(sessionID string, connected bool)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if connected {
+		if m.controlConnected == nil {
+			m.controlConnected = make(map[string]bool)
+		}
+		m.controlConnected[sessionID] = true
+	} else {
+		delete(m.controlConnected, sessionID)
+	}
 	s := m.copyLocked(sessionID)
 	if s == nil {
 		return ErrSessionNotFound
 	}
-
-	s.HasRealtimeConnection = connected
-	// The admin/session sync layer still exposes a generic websocket flag.
-	s.HasWebSocket = connected
+	m.applyConnectionLocked(s)
 	m.touchSessionLocked(s)
 	return nil
 }

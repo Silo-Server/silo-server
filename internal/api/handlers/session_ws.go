@@ -60,7 +60,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 			return playback.ErrInvalidRealtimePayload
 		}
 		if h.setRealtimeConnectionState(sessionID, true) {
-			h.syncControlConnection(context.Background(), sessionID, "realtime_hello")
+			h.syncSessionsNow(context.Background(), "realtime_hello")
 		}
 		h.touchSessionActivity(sessionID)
 		return nil

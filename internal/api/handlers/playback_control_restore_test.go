@@ -566,7 +566,6 @@ func TestAdminCommandIsRefusedOnACopyOfAnEndedPlay(t *testing.T) {
 	f := newControlRestartFixture(t, true)
 	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
 	h := restarted.Playback
-	h.StreamDeny = relayStreamDeny(t)
 	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -574,7 +573,9 @@ func TestAdminCommandIsRefusedOnACopyOfAnEndedPlay(t *testing.T) {
 	conn := &relayTestConn{}
 	h.RealtimeHub.Register(f.sessionID, conn)
 	h.setRealtimeConnectionState(f.sessionID, true)
-	h.StreamDeny.Deny(t.Context(), f.sessionID)
+	if _, _, err := f.attempts.StopAttempt(t.Context(), f.sessionID, uuid.NewString(), nil); err != nil {
+		t.Fatal(err)
+	}
 	_, err := NewAdminPlaybackControlHandler(h).Command(t.Context(), AdminPlaybackCommandInput{SessionID: f.sessionID, CommandID: uuid.NewString(), Sequence: 1, ActorID: 1, Name: playback.CommandPause})
 	if !errors.Is(err, playback.ErrSessionNotFound) || len(conn.sent()) != 0 {
 		t.Fatalf("command = %v, %d sent; want the session not found and nothing sent", err, len(conn.sent()))
@@ -583,7 +584,8 @@ func TestAdminCommandIsRefusedOnACopyOfAnEndedPlay(t *testing.T) {
 
 // No live row shows the control connection of a control-only play, or one held by
 // a server other than the one playing the session. The administrator views hide
-// pause, resume and message without it, and an open page has to learn of it.
+// pause, resume and message without it, and an open page reads the list again
+// only when told, so it must be told after every server can see the change.
 func TestAdminViewsShowARestoredControlConnection(t *testing.T) {
 	f := newControlRestartFixture(t, true)
 	restarted, _ := f.server(NewPlaybackControlTicketStore(nil))
@@ -598,23 +600,44 @@ func TestAdminViewsShowARestoredControlConnection(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 	bus := &relayTestBus{}
 	here, elsewhere := playback.NewControlRelay(h.RealtimeHub, client), playback.NewControlRelay(playback.NewRealtimeHub(), client)
-	for _, relay := range []*playback.ControlRelay{here, elsewhere} {
-		if err := relay.Start(t.Context(), bus.publish, bus.subscribe); err != nil {
-			t.Fatal(err)
+	NewAdminPlaybackControlHandler(h).UseControlRelay(here)
+	if err := here.Start(t.Context(), bus.publish, bus.subscribe); err != nil {
+		t.Fatal(err)
+	}
+	shown := func() [2]bool {
+		var got [2]bool
+		for i, relay := range []*playback.ControlRelay{here, elsewhere} {
+			rows := []playbackSessionRow{{SessionID: "other"}, {SessionID: f.sessionID}}
+			(&PlaybackSessionsLoader{ConnectedPlayers: relay.ConnectedPlayers}).fillPlaybackControl(t.Context(), rows)
+			if rows[0].HasPlaybackControl {
+				t.Fatal("a session without a control connection is shown with one")
+			}
+			got[i] = rows[1].HasPlaybackControl
+		}
+		return got
+	}
+	told := func(want bool) {
+		t.Helper()
+		select {
+		case event := <-events:
+			if event.Event != "sessions.replaced" || shown() != [2]bool{want, want} {
+				t.Fatalf("told %q while the servers show %v, want sessions.replaced and %v", event.Event, shown(), want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("open administrator views were not told")
 		}
 	}
-	shown := func(relay *playback.ControlRelay) bool {
-		rows := []playbackSessionRow{{SessionID: "other"}, {SessionID: f.sessionID}}
-		(&PlaybackSessionsLoader{OpenLanes: relay.OpenLanes}).fillPlaybackControl(t.Context(), rows)
-		if rows[0].HasPlaybackControl {
-			t.Fatal("a session without a control connection is shown with one")
+	registration := h.RealtimeHub.Register(f.sessionID, &relayTestConn{})
+	for deadline := time.Now().Add(5 * time.Second); client.Exists(t.Context(), "silo:playback:lane:"+f.sessionID).Val() == 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("the lane was not claimed")
 		}
-		return rows[1].HasPlaybackControl
+		//nolint:forbidigo // Polls observable state: the relay claims lanes on its own goroutine.
+		time.Sleep(5 * time.Millisecond)
 	}
-	if shown(here) || shown(elsewhere) {
-		t.Fatal("shown before the player connected")
+	if shown() != [2]bool{} {
+		t.Fatal("shown before the player said hello, when commands are refused")
 	}
-	h.RealtimeHub.Register(f.sessionID, &relayTestConn{})
 	hello, err := json.Marshal(playback.HelloEnvelope{Type: playback.RealtimeMessageTypeHello, SessionID: f.sessionID, Client: playback.HelloClientInfo{Name: "silo-test", Version: "1"}})
 	if err != nil {
 		t.Fatal(err)
@@ -622,22 +645,40 @@ func TestAdminViewsShowARestoredControlConnection(t *testing.T) {
 	if err := h.handleRealtimeClientMessage(f.sessionID, hello); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case event := <-events:
-		if event.Channel != evt.ChannelSessions || event.Event != "sessions.replaced" {
-			t.Fatalf("event = %+v, want sessions.replaced", event)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("open administrator views were not told")
+	told(true)
+	h.RealtimeHub.Unregister(registration)
+	told(false)
+}
+
+// The idle sweep can drop the copy while the player's connection is open, because
+// its reports reach another server. The connection keeps the play controllable:
+// its next check restores the copy.
+func TestOpenControlConnectionRestoresADroppedCopy(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	restarted.checkInterval = 20 * time.Millisecond
+	ticket, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for !shown(here) || !shown(elsewhere) {
-		if time.Now().After(deadline) {
-			t.Fatal("the control connection is not shown on both servers")
-		}
-		//nolint:forbidigo // Polls observable state: the relay claims lanes on its own goroutine.
-		time.Sleep(5 * time.Millisecond)
+	socket := newControlSocketFixture(t)
+	server := httptest.NewServer(restarted)
+	t.Cleanup(server.Close)
+	socket.server, socket.manager, socket.session = server, manager, &playback.Session{ID: f.sessionID}
+	conn, _, err := socket.dial(t, ticket, nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
+	if err != nil {
+		t.Fatal(err)
 	}
+	socket.hello(t, conn)
+	manager.DropControlOnly(f.sessionID)
+	waitForCondition(t, func() bool {
+		session, err := manager.ControllableSession(f.sessionID)
+		return err == nil && session.HasRealtimeConnection
+	}, "the open connection did not restore its session")
+	if _, _, err := f.attempts.StopAttempt(t.Context(), f.sessionID, uuid.NewString(), nil); err != nil {
+		t.Fatal(err)
+	}
+	waitForCondition(t, func() bool { return !restarted.Playback.RealtimeHub.HasLane(f.sessionID) }, "the connection outlived the play")
 }
 
 // adoptOnMiss runs a media rebuild right after the first lookup that finds no

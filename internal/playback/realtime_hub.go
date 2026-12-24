@@ -36,12 +36,16 @@ type RealtimeRegistration struct {
 
 // RealtimeHub stores one active realtime connection per playback session.
 type RealtimeHub struct {
-	mu                sync.RWMutex
-	connections       map[string]*sessionLane
+	mu          sync.RWMutex
+	connections map[string]*sessionLane
+	// ready holds the sessions whose current connection said hello, so its
+	// player takes commands. It is guarded by mu alone, which no socket write
+	// holds, so reading it never waits for a player.
+	ready             map[string]bool
 	onInitialRegister func()
 
 	// laneObserver, when set, learns that a session's lane was opened (or
-	// taken over by a new connection) and that it closed. It runs after the
+	// taken over by a new connection), became ready, and closed. It runs after the
 	// hub's locks are released and must not block.
 	laneObserver func(sessionID string, open bool)
 }
@@ -50,6 +54,7 @@ type RealtimeHub struct {
 func NewRealtimeHub() *RealtimeHub {
 	return &RealtimeHub{
 		connections: make(map[string]*sessionLane),
+		ready:       make(map[string]bool),
 	}
 }
 
@@ -76,6 +81,7 @@ func (h *RealtimeHub) Register(sessionID string, conn RealtimeConnection) *Realt
 		return &RealtimeRegistration{sessionID: sessionID, lane: lane, generation: 1}
 	}
 	observer := h.laneObserver
+	delete(h.ready, sessionID)
 	h.mu.Unlock()
 
 	lane.mu.Lock()
@@ -126,6 +132,7 @@ func (h *RealtimeHub) Unregister(reg *RealtimeRegistration) bool {
 	h.mu.Lock()
 	if current, ok := h.connections[reg.sessionID]; ok && current == lane && lane.closed && lane.conn == nil && lane.generation == nextGeneration {
 		delete(h.connections, reg.sessionID)
+		delete(h.ready, reg.sessionID)
 	}
 	observer := h.laneObserver
 	h.mu.Unlock()
@@ -135,6 +142,34 @@ func (h *RealtimeHub) Unregister(reg *RealtimeRegistration) bool {
 	}
 
 	return true
+}
+
+// MarkReady records that the session's current connection said hello, and tells
+// the lane observer.
+func (h *RealtimeHub) MarkReady(sessionID string) {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	changed := h.connections[sessionID] != nil && !h.ready[sessionID]
+	if changed {
+		h.ready[sessionID] = true
+	}
+	observer := h.laneObserver
+	h.mu.Unlock()
+	if changed && observer != nil {
+		observer(sessionID, true)
+	}
+}
+
+// Ready reports whether the session's current connection said hello.
+func (h *RealtimeHub) Ready(sessionID string) bool {
+	if h == nil {
+		return false
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.ready[sessionID]
 }
 
 // HasLane reports whether this process holds an open realtime lane for the

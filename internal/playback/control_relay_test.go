@@ -55,20 +55,21 @@ type relayTestOwners struct {
 type relayTestClaim struct {
 	owner       string
 	connectedAt time.Time
+	ready       bool
 }
 
 func newRelayTestOwners() *relayTestOwners {
 	return &relayTestOwners{owners: map[string]relayTestClaim{}}
 }
 
-func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time) error {
+func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time, ready bool) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if current, ok := o.owners[sessionID]; ok && current.owner != owner &&
 		(current.connectedAt.After(connectedAt) || (current.connectedAt.Equal(connectedAt) && current.owner > owner)) {
 		return nil
 	}
-	o.owners[sessionID] = relayTestClaim{owner: owner, connectedAt: connectedAt}
+	o.owners[sessionID] = relayTestClaim{owner: owner, connectedAt: connectedAt, ready: ready}
 	return nil
 }
 
@@ -87,14 +88,16 @@ func (o *relayTestOwners) Owner(_ context.Context, sessionID string) (string, er
 	return o.owners[sessionID].owner, nil
 }
 
-func (o *relayTestOwners) Owned(_ context.Context, sessionIDs []string) (map[string]bool, error) {
-	owned := map[string]bool{}
+func (o *relayTestOwners) Ready(_ context.Context, sessionIDs []string) (map[string]bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ready := map[string]bool{}
 	for _, id := range sessionIDs {
-		if o.get(id) != "" {
-			owned[id] = true
+		if o.owners[id].ready {
+			ready[id] = true
 		}
 	}
-	return owned, nil
+	return ready, nil
 }
 
 func (o *relayTestOwners) get(sessionID string) string {
@@ -183,7 +186,7 @@ func TestControlRelayServesLocallyWithoutAReachableOwner(t *testing.T) {
 	}
 
 	// A claim that outlived its lane is refused by its holder at once.
-	_ = owners.Claim(context.Background(), "stale", a.relay.id, time.Now())
+	_ = owners.Claim(context.Background(), "stale", a.relay.id, time.Now(), false)
 	started := time.Now()
 	if _, outcome := b.relay.Forward(context.Background(), "stale", "pause", nil); outcome != ControlRelayServeLocally {
 		t.Fatalf("a claim without a lane = %v, want served locally", outcome)
@@ -213,7 +216,7 @@ func TestControlRelayReportsNoReplyOnceRequestWasPublished(t *testing.T) {
 	bus, owners := &relayTestBus{}, newRelayTestOwners()
 	b := startRelayTestReplica(t, bus, owners)
 	b.relay.replyTimeout = 50 * time.Millisecond
-	_ = owners.Claim(context.Background(), "orphan", "dead-replica", time.Now())
+	_ = owners.Claim(context.Background(), "orphan", "dead-replica", time.Now(), false)
 	if _, outcome := b.relay.Forward(context.Background(), "orphan", "pause", nil); outcome != ControlRelayNoReply {
 		t.Fatalf("an owner that never answered = %v, want no reply", outcome)
 	}

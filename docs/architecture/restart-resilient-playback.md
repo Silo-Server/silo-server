@@ -288,15 +288,17 @@ reports. The server keeps it apart from the sessions it plays
   replaces the copy and keeps its control connection, position and pause state. If
   the rebuild fails, the copy returns.
 - It holds no stream slot, runs no transcode and is not synced as a live session.
-  When it goes idle, the server drops it without ending the play. The
-  [lifecycle sweep](playback-lifecycle.md) ends an idle or stalled play as it does
-  for any play no server holds.
+  When it goes idle, the server drops it without ending the play. If the player's
+  control connection is still open, its 15-second check restores the copy while the
+  attempt is live. The [lifecycle sweep](playback-lifecycle.md) ends an idle or
+  stalled play as it does for any play that no server holds.
 - A stop on another server does not remove the copy immediately, so every control
   ticket and handshake admitted through a control-only copy checks the durable
   attempt last, and the sweep drops the copy once the attempt has stopped.
-- The administrator session lists look up its control connection in Redis, where
-  servers record which server holds each connection. Pause, resume and message stay
-  available.
+- The administrator session lists look up its control connection in Redis, where the
+  server holding that connection records that the player has said hello. Pause,
+  resume and message stay available, and an open administrator page is told to
+  refresh after the record changes.
 - A play that ends on a server holding only a copy is recorded in play history from
   its durable attempt, never from the copy, which may have missed a replan or
   progress handled by another server.

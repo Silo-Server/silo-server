@@ -20,6 +20,12 @@ func (s changingSessions) AllSessions() []*Session {
 	return sessions
 }
 
+func (s changingSessions) ControllableSessions() []*Session {
+	sessions := s.SessionManager.ControllableSessions()
+	s.change()
+	return sessions
+}
+
 type countingConn struct{ writes int }
 
 func (c *countingConn) WriteJSON(any) error {
@@ -48,5 +54,44 @@ func TestDispatchToAllReachesAChangingSessionOnce(t *testing.T) {
 		if conn.writes != 1 {
 			t.Errorf("rebuild rolled back %v: the player got %d notices, want 1", rolledBack, conn.writes)
 		}
+	}
+}
+
+// The player's control connection outlives the copies of its session, and a
+// session a media request rebuilt first still leaves a copy if the rebuild fails.
+func TestControlConnectionOutlivesTheSessionCopies(t *testing.T) {
+	connected := func(m *SessionManager) bool {
+		s, err := m.ControllableSession("s")
+		return err == nil && s.HasRealtimeConnection && s.HasWebSocket
+	}
+	for name, change := range map[string]func(*SessionManager){
+		"idle copy dropped, then rebuilt": func(m *SessionManager) {
+			m.RegisterControlOnly(&Session{ID: "s", UserID: 1})
+			_ = m.SetRealtimeConnection("s", true)
+			m.CleanInactive(0, 0)
+			m.RegisterReconstructed(&Session{ID: "s", UserID: 1})
+		},
+		"restored while a rebuild fails": func(m *SessionManager) {
+			rebuilt := &Session{ID: "s", UserID: 1}
+			m.RegisterReconstructed(rebuilt)
+			m.RegisterControlOnly(&Session{ID: "s", UserID: 1})
+			_ = m.SetRealtimeConnection("s", true)
+			m.RollbackReconstructedToneMap(rebuilt)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := NewSessionManager(0, 0)
+			change(m)
+			if !connected(m) {
+				t.Fatal("the session lost its open control connection")
+			}
+			_ = m.StopSession("s")
+			m.DropControlOnly("s")
+			_ = m.SetRealtimeConnection("s", false)
+			m.RegisterReconstructed(&Session{ID: "s", UserID: 1})
+			if connected(m) {
+				t.Fatal("a closed connection came back with the session")
+			}
+		})
 	}
 }

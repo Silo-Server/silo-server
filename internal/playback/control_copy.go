@@ -27,7 +27,7 @@ func (m *SessionManager) RegisterControlOnly(s *Session) bool {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.copyLocked(s.ID) != nil {
+	if m.controls[s.ID] != nil {
 		return true
 	}
 	now := time.Now()
@@ -36,11 +36,24 @@ func (m *SessionManager) RegisterControlOnly(s *Session) bool {
 	if s.StartedAt.IsZero() {
 		s.StartedAt = now
 	}
+	m.applyConnectionLocked(s)
+	if live := m.sessions[s.ID]; live != nil {
+		// A media request rebuilt the session first. The copy takes over if
+		// that rebuild fails, as one it replaced would.
+		if live.adoptedControl == nil {
+			live.adoptedControl = s
+		}
+		return true
+	}
+	m.keepControlOnlyLocked(s)
+	return true
+}
+
+func (m *SessionManager) keepControlOnlyLocked(control *Session) {
 	if m.controls == nil {
 		m.controls = make(map[string]*Session)
 	}
-	m.controls[s.ID] = s
-	return true
+	m.controls[control.ID] = control
 }
 
 // ControllableSession is GetSession for a control request: it also finds a
@@ -111,35 +124,44 @@ func (m *SessionManager) copiesLocked() iter.Seq2[string, *Session] {
 	}
 }
 
+// applyConnectionLocked sets on s whether its player has an open control
+// connection here. The connection outlives every copy of the session: an idle
+// one is dropped and a media request replaces it, so each copy takes the state
+// from here when it is registered.
+func (m *SessionManager) applyConnectionLocked(s *Session) {
+	s.HasRealtimeConnection = m.controlConnected[s.ID]
+	// The admin/session sync layer still exposes a generic websocket flag.
+	s.HasWebSocket = s.HasRealtimeConnection
+}
+
 // adoptControlOnlyLocked replaces the control-only copy of the session with s,
-// which a media request just rebuilt, and carries over what the copy learned
-// from the player: its control connection and its progress.
+// which a media request just rebuilt, and carries over its progress.
 func (m *SessionManager) adoptControlOnlyLocked(s *Session) {
+	m.applyConnectionLocked(s)
 	control := m.controls[s.ID]
 	if control == nil {
 		return
 	}
 	delete(m.controls, s.ID)
 	s.adoptedControl = control
-	s.HasWebSocket, s.HasRealtimeConnection = control.HasWebSocket, control.HasRealtimeConnection
 	if !s.PreparingParty {
 		s.takeProgress(control)
 	}
 }
 
-// returnControlOnlyLocked keeps the control-only copy that s replaced when the
-// rebuild of s failed, with what s has learned since.
+// returnControlOnlyLocked keeps the control-only copy that s replaced or stood in
+// for when the rebuild of s failed, with the progress s has learned since.
 func (m *SessionManager) returnControlOnlyLocked(s *Session) {
 	control := s.adoptedControl
 	if control == nil {
 		return
 	}
-	control.HasWebSocket, control.HasRealtimeConnection = s.HasWebSocket, s.HasRealtimeConnection
+	m.applyConnectionLocked(control)
 	if !s.PreparingParty {
 		control.takeProgress(s)
 	}
 	control.LastActivityAt, control.UpdatedAt = s.LastActivityAt, s.UpdatedAt
-	m.controls[s.ID] = control
+	m.keepControlOnlyLocked(control)
 }
 
 // takeProgress makes from's position and pause state s's own, and its watch time

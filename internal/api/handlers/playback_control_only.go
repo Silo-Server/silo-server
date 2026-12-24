@@ -66,24 +66,33 @@ func (h *PlaybackHandler) updateControlOnly(sessionID string, sample playback.Pr
 // another server ended, before the lifecycle sweep would.
 func (h *PlaybackHandler) dropEndedControlOnly(ctx context.Context, sessionID string) {
 	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
-	if err == nil && session != nil && session.ControlOnly && h.StreamDeny.Denied(ctx, sessionID) {
+	if err != nil || session == nil || !session.ControlOnly || h.PlanStoreV3 == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, realtimeReceiptReadBudget)
+	defer cancel()
+	attempt, err := h.PlanStoreV3.GetAttemptIdentity(ctx, sessionID)
+	if errors.Is(err, playback.ErrSessionNotFound) || err == nil && attempt != nil && attempt.Stopped {
 		h.dropControlOnly(sessionID)
 	}
 }
 
-// syncControlConnection syncs the live sessions after the session's control
-// connection opened or closed. A control-only copy is not among them, so the
-// administrator views are told to read the session list again.
-func (h *PlaybackHandler) syncControlConnection(ctx context.Context, sessionID, reason string) {
-	h.syncSessionsNow(ctx, reason)
+// controlConnectionRecorded tells open administrator views to read the session
+// list again after a control connection changed. The sync that announces it for a
+// session this server plays leaves a control-only copy out.
+func (h *PlaybackHandler) controlConnectionRecorded(sessionID string) {
 	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
-	if err != nil || session == nil || !session.ControlOnly || h.EventsHub == nil {
+	if h.EventsHub == nil || err == nil && session != nil && !session.ControlOnly {
 		return
 	}
-	if err := h.EventsHub.PublishJSON(ctx, evt.ChannelSessions, "sessions.replaced", nil, evt.PublishOptions{AdminOnly: true}); err != nil {
-		slog.WarnContext(ctx, "failed to publish a control connection change", "component", "api",
-			"session", sessionID, "playback_session_id", sessionID, "error", err)
-	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := h.EventsHub.PublishJSON(ctx, evt.ChannelSessions, "sessions.replaced", nil, evt.PublishOptions{AdminOnly: true}); err != nil {
+			slog.WarnContext(ctx, "failed to publish a control connection change", "component", "api",
+				"session", sessionID, "playback_session_id", sessionID, "error", err)
+		}
+	}()
 }
 
 // endUnplayedHereAsAdmin ends a play whose player confirmed an administrator's
@@ -123,11 +132,11 @@ func (l *PlaybackSessionsLoader) fillPlaybackControl(ctx context.Context, sessio
 			ids = append(ids, sessions[i].SessionID)
 		}
 	}
-	if l.OpenLanes == nil || len(ids) == 0 {
+	if l.ConnectedPlayers == nil || len(ids) == 0 {
 		return
 	}
-	open := l.OpenLanes(ctx, ids)
+	connected := l.ConnectedPlayers(ctx, ids)
 	for i := range sessions {
-		sessions[i].HasPlaybackControl = sessions[i].HasPlaybackControl || open[sessions[i].SessionID]
+		sessions[i].HasPlaybackControl = sessions[i].HasPlaybackControl || connected[sessions[i].SessionID]
 	}
 }

@@ -39,9 +39,10 @@ type relayTestOwners struct {
 	mu     sync.Mutex
 	owners map[string]string
 	at     map[string]time.Time
+	ready  map[string]bool
 }
 
-func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time) error {
+func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, connectedAt time.Time, ready bool) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if current, ok := o.owners[sessionID]; ok && current != owner && o.at[sessionID].After(connectedAt) {
@@ -49,6 +50,10 @@ func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, conn
 	}
 	o.owners[sessionID] = owner
 	o.at[sessionID] = connectedAt
+	if o.ready == nil {
+		o.ready = map[string]bool{}
+	}
+	o.ready[sessionID] = ready
 	return nil
 }
 
@@ -57,6 +62,7 @@ func (o *relayTestOwners) Release(_ context.Context, sessionID, owner string) er
 	defer o.mu.Unlock()
 	if o.owners[sessionID] == owner {
 		delete(o.owners, sessionID)
+		delete(o.ready, sessionID)
 	}
 	return nil
 }
@@ -67,14 +73,16 @@ func (o *relayTestOwners) Owner(_ context.Context, sessionID string) (string, er
 	return o.owners[sessionID], nil
 }
 
-func (o *relayTestOwners) Owned(ctx context.Context, sessionIDs []string) (map[string]bool, error) {
-	owned := map[string]bool{}
+func (o *relayTestOwners) Ready(_ context.Context, sessionIDs []string) (map[string]bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ready := map[string]bool{}
 	for _, id := range sessionIDs {
-		if owner, _ := o.Owner(ctx, id); owner != "" {
-			owned[id] = true
+		if o.ready[id] {
+			ready[id] = true
 		}
 	}
-	return owned, nil
+	return ready, nil
 }
 
 // relayTestConn is a lane connection safe to read while the owner writes.
