@@ -224,7 +224,9 @@ func (s *MetadataService) flushScheduledRefreshBatch(ctx context.Context, batch 
 				"skipped_targets", len(targets)-i, "error", err)
 			return
 		}
-		if !synced[target.seriesID] {
+		// A target that refreshed its whole series, as one of a series in another
+		// episode order does, ran the passes itself and recorded none here.
+		if ok, deferred := synced[target.seriesID]; deferred && !ok {
 			slog.InfoContext(ctx, "metadata: left target debt claimed after its series sync failed", "component", "metadata",
 				"target_type", target.targetType,
 				"content_id", target.contentID,
