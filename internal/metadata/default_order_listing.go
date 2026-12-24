@@ -562,10 +562,11 @@ func datedTitleOf(date, title string) datedTitle {
 }
 
 // videoIDTag is the video ID that download tools put at the end of a name;
-// plainWordTag is a tag of that length that is a word, as in "[Documentary]".
+// wordTag is a tag of that length made of words and numbers, as in
+// "[Documentary]" or "[Part-1-of-2]".
 var (
-	videoIDTag   = regexp.MustCompile(`\s*\[([\w-]{11}|\d{6,})\]\s*$`)
-	plainWordTag = regexp.MustCompile(`^(?:[A-Z]?[a-z]+(?:-[A-Z]?[a-z]+)*|[A-Z-]+)$`)
+	videoIDTag = regexp.MustCompile(`\s*\[([\w-]{11}|\d{9,10})\]\s*$`)
+	wordTag    = regexp.MustCompile(`^(?:[A-Z]?[a-z]+|[A-Z]+|\d{1,8})(?:[-_]+(?:[A-Z]?[a-z]+|[A-Z]+|\d{1,8}))*$`)
 )
 
 // datedFileTitles returns the titles a by-date file name can mean, the most
@@ -575,7 +576,7 @@ var (
 func datedFileTitles(path string) []string {
 	written := naming.AirDateTitleSuffix(path)
 	title := written
-	if tag := videoIDTag.FindStringSubmatchIndex(title); tag != nil && !plainWordTag.MatchString(title[tag[2]:tag[3]]) {
+	if tag := videoIDTag.FindStringSubmatchIndex(title); tag != nil && !wordTag.MatchString(title[tag[2]:tag[3]]) {
 		title = title[:tag[0]]
 	}
 	// Same length, so the match's index holds in title.
@@ -599,9 +600,9 @@ func datedFileTitles(path string) []string {
 // also have the title in the file's name or, when the name has none, the old
 // episode's. An episode moves whole or not at all: all its files must be
 // present and pick the same episode, which must have no file and no ID of a
-// switched-off provider (it was another video's) and be no other episode's
-// pick. The row it leaves stays stored, unlisted. It returns how many episodes
-// moved.
+// switched-off provider (it may have been another video's) and be no other
+// episode's pick. The row it leaves stays stored, unlisted. It returns how
+// many episodes moved.
 func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx pgx.Tx, seriesID string, own []EpisodeResult) (int, error) {
 	off, err := disabledEpisodeProviders(ctx, tx, seriesID)
 	if err != nil || len(off) == 0 {
@@ -663,8 +664,9 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 			continue
 		}
 		titles := datedFileTitles(file.Path)
-		if !slices.ContainsFunc(titles, airDateTitleIsEvidence) {
-			titles = []string{old.Title}
+		// The written name can hold a video ID, which is no title.
+		if !slices.ContainsFunc(titles[1:], airDateTitleIsEvidence) {
+			titles = []string{titles[0], old.Title}
 		}
 		// The first title the provider lists decides, even when nothing can
 		// move there: a shorter one would be another video.
@@ -689,7 +691,8 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 	}
 	var checked []string
 	for id, to := range target {
-		if to == nil || pickedBy[to.ContentID] != id {
+		// Two IMDb IDs are two videos.
+		if to == nil || pickedBy[to.ContentID] != id || (to.ImdbID != "" && stale[id].ImdbID != "") {
 			delete(target, id)
 			continue
 		}
@@ -781,8 +784,9 @@ func episodesWithOtherFiles(ctx context.Context, tx pgx.Tx, episodeIDs []string,
 	for _, file := range files {
 		if was := planned[file.ID]; file.Missing || was.Path != file.Path || was.EpisodeID != file.EpisodeID {
 			busy[file.EpisodeID] = true
+		} else {
+			kept[file.ID] = true
 		}
-		kept[file.ID] = true
 	}
 	for id, file := range planned {
 		if !kept[id] {

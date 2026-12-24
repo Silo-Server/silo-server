@@ -490,7 +490,8 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	stored(9, "2020-01-09", "2020-01-09 - Evening.mkv")
 	// The plugin's episode was another TVDB video's.
 	stored(10, "2020-01-10", "2020-01-10 - Renumbered.mkv")
-	stored(11, "2020-01-11", "2020-01-11 - Story [Documentary].mkv")
+	stored(11, "2020-01-11", "2020-01-11 - Story [Part-1-of-2].mkv")
+	stored(12, "2020-01-12", "2020-01-12 [aB3dE_fGh1k].mkv")
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
 		VALUES ($1, 'fr', '', 'Written by an admin', 'manual')`, first); err != nil {
@@ -513,6 +514,7 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 			{SeasonNumber: 1, EpisodeNumber: 8, Title: "Evening", AirDate: "2020-01-09"},
 			{SeasonNumber: 1, EpisodeNumber: 9, Title: "Renumbered", AirDate: "2020-01-10"},
 			{SeasonNumber: 1, EpisodeNumber: 10, Title: "Story", AirDate: "2020-01-11"},
+			{SeasonNumber: 1, EpisodeNumber: 11, Title: "TVDB", AirDate: "2020-01-12"},
 		}},
 	}
 	nfo := sidecarProvider{&languageTextProvider{slug: "nfo", types: []string{"series"},
@@ -561,6 +563,12 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	files[clear] = upload.ContentID
+	// Without a title in its name, a file goes by its old episode's.
+	untitled, err := f.episodes.GetBySeriesAndNumber(ctx, series, 1, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["2020-01-12 [aB3dE_fGh1k].mkv"] = untitled.ContentID
 	check("TVDB off", files)
 	var position int
 	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = $2`,
