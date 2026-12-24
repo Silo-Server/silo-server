@@ -563,10 +563,10 @@ func datedTitleOf(date, title string) datedTitle {
 
 // videoIDTag is the video ID that download tools put at the end of a name;
 // wordTag is a tag of that length made of words and numbers, as in
-// "[Documentary]" or "[Part-1-of-2]".
+// "[Documentary]", "[LiveSession]" or "[Part2-Final]".
 var (
 	videoIDTag = regexp.MustCompile(`\s*\[([\w-]{11}|\d{9,10})\]\s*$`)
-	wordTag    = regexp.MustCompile(`^(?:[A-Z]?[a-z]+|[A-Z]+|\d{1,8})(?:[-_]+(?:[A-Z]?[a-z]+|[A-Z]+|\d{1,8}))*$`)
+	wordTag    = regexp.MustCompile(`^(?:(?:(?:[A-Z][a-z]{2,})+|[A-Z]?[a-z]+|[A-Z]+)\d{0,3}|\d{1,8})(?:[-_]+(?:(?:(?:[A-Z][a-z]{2,})+|[A-Z]?[a-z]+|[A-Z]+)\d{0,3}|\d{1,8}))*$`)
 )
 
 // datedFileTitles returns the titles a by-date file name can mean, the most

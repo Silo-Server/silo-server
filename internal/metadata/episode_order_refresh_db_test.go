@@ -490,7 +490,7 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	stored(9, "2020-01-09", "2020-01-09 - Evening.mkv")
 	// The plugin's episode was another TVDB video's.
 	stored(10, "2020-01-10", "2020-01-10 - Renumbered.mkv")
-	stored(11, "2020-01-11", "2020-01-11 - Story [Part-1-of-2].mkv")
+	stored(11, "2020-01-11", "2020-01-11 - Story [Part2-Final].mkv")
 	stored(12, "2020-01-12", "2020-01-12 [aB3dE_fGh1k].mkv")
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
