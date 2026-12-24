@@ -44,10 +44,11 @@ func repairMovieQuality(ctx context.Context, pool *pgxpool.Pool) error {
 		return nil
 	}
 	slog.InfoContext(ctx, "repaired stored movie quality", "component", "catalog", "memberships", repaired)
-	// Autovacuum may not notice a change this small a part of the table, but a
-	// listing of a 4K library is planned from how much of it plays.
-	if _, err := pool.Exec(ctx, `ANALYZE media_item_libraries`); err != nil {
-		return fmt.Errorf("analyzing library memberships: %w", err)
+	// The first repair rewrites a share of the table that autovacuum may leave
+	// alone. Until a vacuum, every listing that reads memberships from an index
+	// alone has to visit the table as well, for viewers without a ceiling too.
+	if _, err := pool.Exec(ctx, `VACUUM (ANALYZE) media_item_libraries`); err != nil {
+		return fmt.Errorf("vacuuming library memberships: %w", err)
 	}
 	return nil
 }
