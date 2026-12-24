@@ -212,10 +212,10 @@ var provisionalTitleChecks = [...]time.Duration{2 * 24 * time.Hour, 4 * 24 * tim
 // nextRefreshAtForEpisode is nextRefreshAtForEpisodeDebt for an episode's own
 // row. Once parked, a TBA/TBD title is also due at its next
 // provisionalTitleChecks time instead of only when the recent window closes.
-// Season and series rows don't need these checks: every episode with debt has
-// a row of its own.
+// Season and series rows don't need these checks: a series sweep gives every
+// episode with debt a row of its own.
 //
-// Only a check still ahead counts, so each one runs at most once. A re-sync
+// Only a check still ahead counts, so one that ran is not due again. A re-sync
 // that comes after a check is due but before the scheduled refresh claims it
 // moves the row to the next check.
 func nextRefreshAtForEpisode(reasonMask int64, attemptCount int, now time.Time, episode *models.Episode) time.Time {
@@ -225,7 +225,7 @@ func nextRefreshAtForEpisode(reasonMask int64, attemptCount int, now time.Time, 
 		return next
 	}
 	for _, wait := range provisionalTitleChecks {
-		if check := episode.AirDate.Add(wait); check.After(now) {
+		if check := episode.AirDate.Add(wait); check.After(now) && check.Before(next) {
 			return check
 		}
 	}
