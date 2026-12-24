@@ -15,8 +15,9 @@ import (
 // A file probed before scans recorded hearing_impaired (#5290) gets the flag
 // on the tracks its entries mark, even when an older matcher checked it, keeps
 // one already set, and is read once. A file probed since is not read: its scan
-// recorded what the file says. A file with a queued prepared download waits,
-// since the download fails if its tracks change.
+// recorded what the file says. A file about to gain the flag waits while a
+// prepared download of it is queued, since the download fails if the flag
+// changes; one that only gains a track number does not.
 func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	ctx := context.Background()
@@ -33,6 +34,7 @@ func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 		stored  string
 		recent  bool
 		queued  bool
+		held    bool
 		want    []bool
 	}{
 		{
@@ -66,6 +68,14 @@ func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 			name:    "queued download",
 			entries: []entry{{"S_TEXT/UTF8", true}},
 			stored:  `[{"index":2,"codec":"subrip","language":"eng","container_track_id":"3"}]`,
+			queued:  true,
+			held:    true,
+			want:    []bool{false},
+		},
+		{
+			name:    "queued download, only an ID to add",
+			entries: []entry{{"S_TEXT/UTF8", false}},
+			stored:  `[{"index":2,"codec":"subrip","language":"eng"}]`,
 			queued:  true,
 			want:    []bool{false},
 		},
@@ -154,8 +164,8 @@ func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 				t.Errorf("%s: track %d hearing_impaired = %t, want %t", tc.name, j, tracks[j].HearingImpaired, want)
 			}
 		}
-		if left[ids[i]] != tc.queued {
-			t.Errorf("%s: read again on the next pass = %t, want %t", tc.name, left[ids[i]], tc.queued)
+		if left[ids[i]] != tc.held {
+			t.Errorf("%s: read again on the next pass = %t, want %t", tc.name, left[ids[i]], tc.held)
 		}
 	}
 }

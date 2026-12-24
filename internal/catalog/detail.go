@@ -890,7 +890,7 @@ func (d subtitleDefaults) applyToItemDetail(detail *ItemDetail) {
 	detail.HasEffectiveSubtitleMode = d.HasMode
 	detail.EffectiveShowForcedSubtitles = d.ShowForced
 	detail.HasEffectiveShowForcedSubtitles = d.HasShowForced
-	detail.EffectiveSubtitleTrackSignature = d.TrackSignature
+	detail.EffectiveSubtitleTrackSignature = keepSDHChoice(d.TrackSignature, detail.Versions)
 }
 
 func (d subtitleDefaults) applyToWatchDetail(detail *WatchDetail) {
@@ -900,7 +900,40 @@ func (d subtitleDefaults) applyToWatchDetail(detail *WatchDetail) {
 	detail.HasEffectiveSubtitleMode = d.HasMode
 	detail.EffectiveShowForcedSubtitles = d.ShowForced
 	detail.HasEffectiveShowForcedSubtitles = d.HasShowForced
-	detail.EffectiveSubtitleTrackSignature = d.TrackSignature
+	detail.EffectiveSubtitleTrackSignature = keepSDHChoice(d.TrackSignature, detail.Versions)
+}
+
+// keepSDHChoice returns a saved choice of an embedded track as an SDH one when
+// every track it describes is marked SDH. Choices saved before Silo read the
+// flag from the file say hearing_impaired: false, which would otherwise move
+// the viewer to the plain track beside the one they picked. A plain track the
+// choice also describes, as when neither has a title, keeps it as saved.
+func keepSDHChoice(sig *userstore.SubtitleTrackSignature, versions []FileVersion) *userstore.SubtitleTrackSignature {
+	if sig == nil || sig.HearingImpaired || sig.Source != "embedded" {
+		return sig
+	}
+	language := lang.CompatibleTag(sig.Language)
+	found := false
+	for i := range versions {
+		for _, t := range versions[i].SubtitleTracks {
+			label := firstNonEmpty(t.Title, t.EmbeddedTitle, t.Language)
+			if t.External || t.Forced != sig.Forced || !strings.EqualFold(t.Codec, sig.Codec) ||
+				lang.CompatibleTag(t.Language) != language ||
+				(sig.Label != "" && !strings.EqualFold(strings.TrimSpace(label), strings.TrimSpace(sig.Label))) {
+				continue
+			}
+			if !t.HearingImpaired {
+				return sig
+			}
+			found = true
+		}
+	}
+	if !found {
+		return sig
+	}
+	kept := *sig
+	kept.HearingImpaired = true
+	return &kept
 }
 
 type versionDefaults struct {
