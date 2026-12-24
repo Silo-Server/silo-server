@@ -224,6 +224,10 @@ type AdminHandler struct {
 	// DirectRevoker, when set, withdraws the direct-connection entry of a login
 	// session that an administrator ends on its own.
 	DirectRevoker DirectRevoker
+	// OnLoginSessionEnded, when set, announces that login sessions of an
+	// account ended while the account stays signed in elsewhere, so every
+	// server ends the media responses those sessions are still being sent.
+	OnLoginSessionEnded func(ctx context.Context, userID int)
 	// ProfileAvatars resolves the avatar on admin profile listings the way
 	// the profile endpoints do. Nil leaves uploaded avatars without a URL.
 	// It also runs an account delete under the avatar lock when avatar storage
@@ -799,6 +803,9 @@ type UpdateItemMetadataRequest struct {
 	SeasonNumber     *int      `json:"season_number"`
 	EpisodeNumber    *int      `json:"episode_number"`
 	LockedFields     *[]int    `json:"locked_fields"`
+	// CustomTags replaces a movie's or series' custom tags. /api/v1 is
+	// frozen, so only v2 sets it (json:"-").
+	CustomTags *[]string `json:"-"`
 }
 
 // --- Server Settings endpoints ---
@@ -815,6 +822,7 @@ var sensitiveSettingKeys = serversettings.SensitiveSettingKeys
 var machineManagedSettingKeys = map[string]bool{
 	"auth.jwt_secret":                           true,
 	"audiobooks.abs.jwt_secret":                 true,
+	config.StreamSigningKeysSettingKey:          true,
 	chatgpt.CredentialsKey:                      true,
 	plugins.ProvisionRestoreHoldKey:             true,
 	config.AIProvidersSettingKey:                true,
@@ -1036,6 +1044,8 @@ type AdminDeviceSummaryView struct {
 	DeviceID       string                      `json:"device_id"`
 	DeviceName     string                      `json:"device_name"`
 	DevicePlatform string                      `json:"device_platform"`
+	ClientVersion  string                      `json:"client_version"`
+	ClientBuild    string                      `json:"client_build"`
 	OverrideCount  int                         `json:"override_count"`
 	ProfileCount   int                         `json:"profile_count"`
 	Profiles       []adminDeviceProfileSummary `json:"profiles"`
@@ -1049,6 +1059,8 @@ type AdminDeviceDetailView struct {
 	DeviceID       string                       `json:"device_id"`
 	DeviceName     string                       `json:"device_name"`
 	DevicePlatform string                       `json:"device_platform"`
+	ClientVersion  string                       `json:"client_version"`
+	ClientBuild    string                       `json:"client_build"`
 	OverrideCount  int                          `json:"override_count"`
 	ProfileCount   int                          `json:"profile_count"`
 	Profiles       []adminDeviceProfileSummary  `json:"profiles"`
@@ -1176,6 +1188,10 @@ func buildAdminDeviceSummaries(
 			device.DevicePlatform,
 			device.LastSeenAt,
 		)
+		// Every profile's row for a device carries the app it last reported.
+		if current != nil && current.device.ClientVersion == "" {
+			current.device.ClientVersion, current.device.ClientBuild = device.ClientVersion, device.ClientBuild
+		}
 		ensureProfile(current, profileID, device.LastSeenAt)
 	}
 

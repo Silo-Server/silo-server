@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 37,
+  "revision": 38,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -1315,6 +1315,25 @@
       "description": "Show how many episodes a series or season has on its poster before you start watching it.",
       "recommended_control": "switch",
       "notes": "Off: a poster's top-right corner shows the episodes left only once the profile has watched an episode of that series or season. On: a series or season the profile has not started shows its episode count there too, from the same unplayed_count the card carries. The watched check and badges are unaffected. Default false because a count on every new show is clutter most viewers do not want."
+    },
+    {
+      "key": "ui.custom_card_overlays",
+      "introduced_in": 38,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": {
+        "type": "object",
+        "schema_ref": "custom-card-overlays.json",
+        "nullable": true
+      },
+      "default_value": null,
+      "platforms": ["web", "ios", "tvos", "macos", "android", "android_tv"],
+      "category": "appearance",
+      "label": "Custom poster badges",
+      "description": "Per-profile overrides for server-defined custom poster badges.",
+      "server_local": true,
+      "notes": "Sparse overrides keyed by custom:<slug>. Kept separate from ui.card_overlays so older clients saving built-in badge settings never drop custom overlay overrides. null or an absent custom id inherits the server definition returned by getOverlayConfig. Introduced in revision 38; clients write it only when supports_custom_overlays is advertised and manifest_revision is at least 38."
     },
     {
       "key": "ui.card_quick_actions",

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -44,7 +45,7 @@ const (
 // the path, the platform's filesystem revision and the hash header returns a
 // stored tag without a read; any change of those inputs misses and samples
 // again. The header is part of the key because Windows takes its revision from
-// separate handle queries (directplay_revision_windows.go), apart from the
+// separate handle queries (fspath/revision_windows.go), apart from the
 // size and modification time in info, and a write between them could otherwise
 // store one file's tag under another's revision. Without a revision (the
 // fallback build, a failed handle query, a Unix FileInfo without Sys) the
@@ -60,7 +61,7 @@ const (
 // nothing is cached; the caller logs the error and serves without a tag.
 func DirectPlayEntityTag(file *os.File, info os.FileInfo) (string, error) {
 	header := directPlayTagHeader(info)
-	revision, ok := directPlayFilesystemRevision(file, info)
+	revision, _, ok := fspath.FileRevision(file, info)
 	if !ok {
 		return sampleDirectPlayTag(file, info.Size(), header)
 	}

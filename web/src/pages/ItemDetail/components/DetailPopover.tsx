@@ -4,6 +4,7 @@ import {
   type ReactElement,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useId,
@@ -11,7 +12,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { DialogPortalsSuspended } from "@/components/ui/portal-container-context";
 
+import { isRemoteBack } from "@/hooks/useRemoteBackKey";
 import { cn } from "@/lib/utils";
 
 // Marks a control that dismisses the popover when activated. Opt-in per
@@ -45,7 +48,15 @@ export default function DetailPopover({
   const triggerRef = useRef<HTMLSpanElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const scrollFrameRef = useRef<number | null>(null);
-  const open = controlledOpen ?? uncontrolledOpen;
+  const suspended = useContext(DialogPortalsSuspended);
+  if (suspended && uncontrolledOpen) setUncontrolledOpen(false);
+  const open = !suspended && (controlledOpen ?? uncontrolledOpen);
+
+  // A canceled switch can show this same episode again. Dismiss the
+  // controlled popover too, without updating its owner during render.
+  useLayoutEffect(() => {
+    if (suspended && controlledOpen) onOpenChange?.(false);
+  }, [suspended, controlledOpen, onOpenChange]);
 
   const setOpen = useCallback(
     (nextOpen: boolean) => {
@@ -90,8 +101,10 @@ export default function DetailPopover({
     return () => window.removeEventListener("resize", positionContent);
   }, [open, positionContent, positionKey]);
 
+  // Hidden until it has a position, and a hidden element can't take focus.
+  const shown = open && position !== null;
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!shown) return;
     const triggerElement = triggerRef.current;
     contentRef.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({
       preventScroll: true,
@@ -106,7 +119,7 @@ export default function DetailPopover({
       if (active && active !== document.body) return;
       triggerElement?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, [shown]);
 
   useEffect(() => {
     if (!open) return;
@@ -119,7 +132,7 @@ export default function DetailPopover({
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (!isRemoteBack(event)) return;
       event.preventDefault();
       close();
     };
@@ -181,6 +194,7 @@ export default function DetailPopover({
             id={contentId}
             ref={contentRef}
             role="dialog"
+            data-nav-scope
             aria-labelledby={triggerId}
             style={{
               left: position?.left ?? 0,

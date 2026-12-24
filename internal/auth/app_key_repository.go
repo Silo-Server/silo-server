@@ -466,17 +466,9 @@ func (r *AppKeyRepository) RevokePersonKey(ctx context.Context, userID int) erro
 	})
 }
 
-// RevokeAccountKeys revokes every key the account holds and ends the login
-// sessions its device keys opened.
-func (r *AppKeyRepository) RevokeAccountKeys(ctx context.Context, userID int) error {
-	return r.inAccountTx(ctx, userID, func(tx pgx.Tx) error {
-		_, err := revokeAccountKeysTx(ctx, tx, userID)
-		return err
-	})
-}
-
-// revokeAccountKeysTx is RevokeAccountKeys in tx, which holds the account
-// row lock. The credential sweeps of account changes (a provider refusing
+// revokeAccountKeysTx revokes every key the account holds and ends the login
+// sessions its device keys opened, in tx, which holds the account row lock.
+// The credential sweeps of account changes (a provider refusing
 // the person, an email match taking the account over, a promotion to admin
 // or Owner) call it in their own transaction. The device keys' rows are
 // locked by their UPDATE before the sessions they opened, the documented

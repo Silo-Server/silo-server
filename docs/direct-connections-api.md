@@ -363,20 +363,23 @@ and `direct`. A missing field means `regular`.
   for it, the device is not enrolled, direct connections are off, the path is not
   live, or a media proxy serves the media. A reused session transport and a seek
   re-anchor keep the session's value.
-- The API host pings each device every 500 ms. A device can receive its own
-  direct pong first. When a start or replan asks for `direct`, the host waits
-  up to 750 ms for its own confirmation if the device's registration already
-  confirms the current host engine and the engine holds the device as a peer.
-  Concurrent requests for that claim share the first request's deadline.
-  A seek re-anchor and a request with no such claim do not wait. Concurrent
-  replans for one account and device share a preliminary lookup before
+- The API host pings each device every 500 ms. For a start or replan that
+  requests `direct`, the host can wait up to 750 ms for its own confirmation.
+  The engine must hold the device as a peer and the live registration must
+  confirm this host engine. A `direct_only` device can also wait if it has
+  registered endpoints and no confirmations yet. Its playback request can
+  arrive before the registration carrying its first direct pong. A confirmation
+  for a different host or an earlier host engine does not qualify.
+  Concurrent requests for the same claim share the first request's deadline.
+  A seek re-anchor never waits.
+- Concurrent replans for one account and device share a preliminary lookup before
   the confirmation wait. Each caller allows up to 100 ms for the lookup,
   capped at half its remaining request time. A live retry can take over
-  if the first caller cancels. When this lookup times out or all eight
-  checks are busy with other devices, the replan skips the wait and uses
-  the path available when it runs.
+  if the first caller cancels. Waiting for confirmation frees the lookup
+  slot. If the lookup times out or all eight slots are busy reading other
+  devices, the replan skips the wait and uses the path available when it runs.
 - After a timeout the host answers immediately for 30 seconds for the same
-  device engine, registered endpoints and confirmed host endpoint. A change
+  device engine, registered endpoints and confirmed host endpoint, if any. A change
   to any of these or a confirmation by the host allows another wait.
   If enough devices fail to answer pings, one probe round can exceed the
   wait. The server then chooses the transport using its current evidence.
@@ -649,6 +652,17 @@ discovery and port mapping are off and `port_mapping` is `off` with reason
 `admin_off`. Probe errors and timeouts produce `degraded/probe_failed`
 for the affected observations. A probe that sends and gets no STUN reply in either
 family leaves `nat_mapping`, `ipv4`, and `ipv6` at `off/probe_failed`.
+On the replica that runs the engine, once the engine has STUN results and the
+probe's `nat_mapping` row is `on` or `degraded/mapping_varies`, the row describes
+the engine's own UDP port instead of the probe's. It is `degraded/mapping_varies`
+when the engine's STUN servers saw its IPv4 mapping change by destination (the
+engine then registers a `stun_local_port` candidate) or saw more than one public
+endpoint in a family, and `on` otherwise. The engine keeps that candidate for
+about five minutes after it last sees it, so the row can stay degraded that long
+after the mapping stops varying. `detail` lists the engine's STUN endpoints. The
+probe sends from a port of its own, which a router can map differently from the
+engine's port. Without engine results, or when the probe reached no verdict, the
+row keeps the probe's evidence.
 Otherwise the `ipv4` and `ipv6` rows follow the probe's evidence for their family.
 A reply in the family makes the row `on`, with the address. A family the probe did
 not send in, where the host has no address, is `off/not_available`. A family the

@@ -107,6 +107,7 @@ export function initFormState(item: ItemDetail) {
     studios: item.studios ?? [],
     networks: item.networks ?? [],
     countries: item.countries ?? [],
+    custom_tags: item.custom_tags ?? [],
     release_date: item.release_date ?? "",
     first_air_date: item.first_air_date ?? "",
     last_air_date: item.last_air_date ?? "",

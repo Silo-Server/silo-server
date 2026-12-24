@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 37;
+export const SETTINGS_REVISION = 38;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -317,6 +317,8 @@ export const SETTING_KEYS = {
   UI_CARD_QUICK_ACTIONS_ENABLED: "ui.card_quick_actions_enabled",
   /** Episode counts on unstarted shows */
   UI_CARD_UNSTARTED_EPISODE_COUNTS: "ui.card_unstarted_episode_counts",
+  /** Custom poster badges */
+  UI_CUSTOM_CARD_OVERLAYS: "ui.custom_card_overlays",
   /** Custom CSS */
   UI_CUSTOM_CSS: "ui.custom_css",
   /** Custom theme variables */
@@ -1550,6 +1552,22 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     category: "appearance",
     control: "switch",
     platforms: ["web"],
+  },
+  "ui.custom_card_overlays": {
+    key: "ui.custom_card_overlays",
+    type: "object",
+    nullable: true,
+    persistence: "remote",
+    introducedIn: 38,
+    scopes: ["profile"],
+    scopeIntroducedIn: [38],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: null,
+    serverLocal: true,
+    label: "Custom poster badges",
+    description: "Per-profile overrides for server-defined custom poster badges.",
+    category: "appearance",
+    platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
   },
   "ui.custom_css": {
     key: "ui.custom_css",
