@@ -141,9 +141,13 @@ AS $$
 DECLARE
     works text[];
 BEGIN
-    SELECT array_agg(DISTINCT be.work_content_id) INTO works
-    FROM changed_rows c
-    JOIN public.book_editions be ON be.edition_content_id = c.content_id;
+    -- A session keeps the plan of its first call. Written as a join, one that
+    -- began with a bulk change would read the whole table for each later row.
+    SELECT array_agg(DISTINCT linked.work) INTO works
+    FROM (SELECT (SELECT be.work_content_id FROM public.book_editions be
+                  WHERE be.edition_content_id = c.content_id) AS work
+          FROM changed_rows c) linked
+    WHERE linked.work IS NOT NULL;
     IF works IS NOT NULL THEN
         PERFORM public.sync_book_work_libraries(works);
     END IF;
