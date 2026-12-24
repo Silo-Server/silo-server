@@ -3763,7 +3763,8 @@ func (s *MetadataService) mergeAndPersist(
 	// A book's work ids came from the match a reset or a correction replaces.
 	// corrected compares only TMDB, TVDB and IMDb ids, which books lack, so an
 	// Identify of a book, the admin naming the book, counts as one too; the
-	// answers it fetches supply the claims again.
+	// answers it fetches supply the claims again. Ids read from the book's own
+	// files are not the match's and stay (DeleteWorkClaimsTx).
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
 	// A correction empties what it keeps outside the item row. The credits go
 	// before the new identity is stored: afterwards a retry is no correction,
@@ -10182,6 +10183,18 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	item.ImdbID = res.ImdbID
 	item.TvdbID = res.TvdbID
 
+	// A group override can force the ID of an item that is already matched.
+	// Upsert would reset that item to a skeleton, so keep its row. Except for a
+	// flat series file, the match still runs and adds a new season's episodes.
+	var alreadyMatched bool
+	if groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID) {
+		existing, err := s.itemRepo.GetByID(ctx, contentID)
+		if err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
+			return nil, fmt.Errorf("loading the item a group override names: %w", err)
+		}
+		alreadyMatched = existing != nil && isConfirmedOwnershipStatus(existing.Status)
+	}
+
 	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok && flatSeriesGroup {
 		// Another node may have created, and even matched, this group's item
 		// after the group check above. Upsert would reset it to a skeleton, so
@@ -10200,8 +10213,10 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			res.ContentID = contentID
 			return res, nil
 		}
-	} else if err := s.itemRepo.Upsert(ctx, item); err != nil {
-		return nil, fmt.Errorf("creating skeleton item: %w", err)
+	} else if !alreadyMatched {
+		if err := s.itemRepo.Upsert(ctx, item); err != nil {
+			return nil, fmt.Errorf("creating skeleton item: %w", err)
+		}
 	}
 
 	// Link file, claim root, and create library membership.
@@ -10243,6 +10258,9 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 
 	res.ContentID = contentID
 	res.IsNew = true
+	if alreadyMatched {
+		res.ItemStatus = string(MatchOutcomeMatched)
+	}
 	return res, nil
 }
 
@@ -10784,6 +10802,16 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 					  AND other.item_type = (SELECT type FROM media_items WHERE content_id = $2)
 				  )
 			`,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "drop provider work ids a source file names",
+			sql:  catalog.DeleteOutrankedWorkClaimsSQL,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "move book info files",
+			sql:  `UPDATE book_info_files SET content_id = $2 WHERE content_id = $1`,
 			args: []any{fromContentID, toContentID},
 		},
 		{

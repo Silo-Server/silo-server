@@ -501,8 +501,10 @@ when response headers arrived but reading the body failed. Its 60-second retry
 budget includes backoff and response-body reads; each request gets at most
 45 seconds so ordinary worker manifest startup can finish. Cancellation ends
 the request or backoff. A 4xx refusal ends that start, and a later user Play
-uses the newly selected file and a new attempt ID. The web client does not
-restore pending START requests across page reloads.
+uses the newly selected file and a new attempt ID. The sixth `500` answer also
+ends that start, about 12.5 seconds after the first when every answer is a quick
+`500`. The web client does not restore pending START requests across page
+reloads.
 
 Servers advertising `fixed_media_file_v1` accept the optional start field
 `allow_alternate_versions`. Setting it to `false` keeps this attempt on the

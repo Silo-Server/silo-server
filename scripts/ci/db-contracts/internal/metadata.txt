@@ -1,3 +1,6 @@
+# Merging two books keeps the work id the moved files name over the one a
+# provider gave the surviving book.
+./internal/metadata TestMergeKeepsFileWorkIDDB
 # A TV file whose first match moves it to another ID and then fails to save
 # gets no episode, and one that joined a matched show stays hidden.
 ./internal/metadata TestFailedSaveAfterMoveKeepsFileVisibleDB
@@ -19,3 +22,6 @@
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB
+# A folder override that names a matched show's ID wipes the show's title,
+# overview and match when no provider answers.
+./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres

@@ -36,6 +36,7 @@ const file = vi.hoisted(() => ({
   lookupErrors: [] as unknown[],
   /** The options of the latest `CustomSource` the worker built. */
   customSourceOptions: null as Record<string, unknown> | null,
+  urlSourceOptions: null as { fetchFn: typeof fetch } | null,
 }));
 /** The range reader's cancellation error, shared by the fake reader and the assertions. */
 const READ_CANCELLED = vi.hoisted(() => new Error("The read was cancelled by a seek"));
@@ -172,7 +173,11 @@ vi.mock("mediabunny", () => {
     ALL_FORMATS: [],
     Input,
     EncodedPacketSink,
-    UrlSource: class {},
+    UrlSource: class {
+      constructor(_url: string, options: { fetchFn: typeof fetch }) {
+        file.urlSourceOptions = options;
+      }
+    },
     CustomSource: class {
       constructor(options: Record<string, unknown>) {
         file.customSourceOptions = options;
@@ -216,6 +221,7 @@ describe("engine worker", () => {
     file.held = null;
     file.lookupErrors = [];
     file.customSourceOptions = null;
+    file.urlSourceOptions = null;
   });
 
   afterEach(() => {
@@ -478,6 +484,29 @@ describe("engine worker", () => {
     );
     expect(posted.some((m) => m.type === "error")).toBe(false);
     expect(decoded[0]?.[0]).toBe(2);
+  });
+
+  // Aborting an open-ended response over HTTP/2 wastes what the server already sent and can stall
+  // every connection in Firefox.
+  it("closes the stock source's ranges until the server ignores one", async () => {
+    vi.resetModules();
+    stubDecoder();
+    await openWorker();
+    let status = 206;
+    const ranges: (string | null)[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      ranges.push(new Headers(init.headers).get("Range"));
+      return { status, body: null };
+    });
+    const read = (start: number) =>
+      file.urlSourceOptions!.fetchFn("/stream", { headers: { Range: `bytes=${start}-` } });
+
+    await read(100);
+    status = 200;
+    await read(8_388_708);
+    await read(500);
+
+    expect(ranges).toEqual(["bytes=100-8388707", "bytes=8388708-16777315", "bytes=500-"]);
   });
 
   it("drops the read a seek on the range reader cancels and starts the new run", async () => {

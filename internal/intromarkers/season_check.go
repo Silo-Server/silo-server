@@ -62,15 +62,11 @@ type episodeCandidatePage struct {
 	candidates []Candidate
 	// inputs are those seasons' digests, by season ID.
 	inputs map[string][]byte
-	// states are those seasons' stored analyses.
+	// states are those seasons' stored analyses and attempts.
 	states map[seasonStateKey]SeasonState
 	// skipped counts the files and season groups of the other seasons, as the
 	// run that last checked them did.
 	skipped RunSummary
-	// seasons is how many seasons the page covers, eligible or not.
-	seasons int
-	// next is nil once no seasons remain.
-	next *episodeCandidateCursor
 }
 
 // buildIdentity names the code of the running build, or is empty when two
