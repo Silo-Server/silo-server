@@ -2,3 +2,4 @@
 # providers, or keeps refreshing them with nobody to ask.
 ./internal/metadata TestClaimDueSkipsItemsWithEveryProviderOff
 ./internal/metadata TestEveryProviderOffResolvesToNone
+./internal/metadata TestRefreshWithEveryProviderOffRecordsNoFailure

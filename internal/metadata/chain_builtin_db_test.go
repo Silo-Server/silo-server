@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func chainBuiltinTestPool(t *testing.T) *pgxpool.Pool {
@@ -257,6 +259,11 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	}
 
 	offItem := queue(priority+1, off)
+	// A saved match is refreshed by its own library alone.
+	matched := queue(priority+1, off, on)
+	if _, err := f.pool.Exec(ctx, `UPDATE metadata_refresh_debt SET match_folder_id = $2, match_request_id = gen_random_uuid() WHERE content_id = $1`, matched, off); err != nil {
+		t.Fatal(err)
+	}
 	want := []string{queue(priority, on), queue(priority, unset), queue(priority, off, on)}
 	want = append(want, due(RefreshTargetItem, f.item(t, "ebook", off), priority))
 	// The episode providers alone can complete a season.
@@ -271,11 +278,11 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(metrics.DueSamples) != 1 || metrics.DueSamples[0].ContentID == offItem {
+	if len(metrics.DueSamples) != 1 || !slices.Contains(want, metrics.DueSamples[0].ContentID) {
 		t.Errorf("due sample = %+v, want one the task would claim", metrics.DueSamples)
 	}
 	if got := claim(len(want)); !slices.Equal(got, want) {
-		t.Fatalf("claimed %v, want %v without %s", got, want, offItem)
+		t.Fatalf("claimed %v, want %v without %v", got, want, []string{offItem, matched})
 	}
 
 	if err := NewChainRepository(f.pool).SetChain(ctx, off, []ChainEntry{
@@ -283,7 +290,30 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := claim(1); !slices.Equal(got, []string{offItem}) {
-		t.Fatalf("claimed %v after switching the provider on, want %s", got, offItem)
+	want = []string{offItem, matched}
+	slices.Sort(want)
+	if got := claim(len(want)); !slices.Equal(got, want) {
+		t.Fatalf("claimed %v after switching the provider on, want %v", got, want)
+	}
+}
+
+// Refreshing an item by hand with every provider off finds nothing, which is
+// not a failure to count or retry. A provider that ran and found nothing is.
+func TestRefreshWithEveryProviderOffRecordsNoFailure(t *testing.T) {
+	f := newProvidersOffFixture(t)
+	for _, enabled := range []bool{false, true} {
+		h := newTestHarness()
+		h.service.chainRepo = NewChainRepository(f.pool)
+		h.service.chainCache = map[string]chainCacheEntry{}
+		debts := newFakeRefreshDebtRepo()
+		h.service.refreshDebtRepo = debts
+		h.itemRepo.items["movie"] = &models.MediaItem{ContentID: "movie", Type: "movie", Title: "Movie", Status: "matched"}
+		err := h.service.RefreshTargetForLibrary(t.Context(), RefreshTargetItem, "movie", f.library(t, enabled, "movie"))
+		if !errors.Is(err, ErrMetadataNotFound) {
+			t.Fatalf("enabled=%t: err = %v, want %v", enabled, err, ErrMetadataNotFound)
+		}
+		if recorded := len(debts.debts) > 0; recorded != enabled {
+			t.Errorf("enabled=%t: failure recorded = %t", enabled, recorded)
+		}
 	}
 }
