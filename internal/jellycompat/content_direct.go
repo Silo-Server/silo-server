@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -754,6 +755,14 @@ func (s *directContentService) GetItemVersions(ctx context.Context, session *Ses
 		return nil, wrapCatalogError(err)
 	}
 	sortCompatVersions(versions, true)
+	// The saved point decides which part of a split item comes first. Other
+	// items skip the progress read.
+	if s.storeProvider != nil && slices.ContainsFunc(versions, isVideoPartVersion) {
+		if store, storeErr := s.storeProvider.ForUser(ctx, session.StreamAppUserID); storeErr == nil {
+			progress, _ := userstore.GetProgressWithCompletedHistory(ctx, store, session.ProfileID, contentID)
+			openResumedPart(&upstreamItemDetail{Versions: versions, UserData: seasonUserDataFromProgress(progress)})
+		}
+	}
 	return versions, nil
 }
 
