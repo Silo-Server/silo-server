@@ -66,6 +66,21 @@ function accountState(account: {
   return "ok";
 }
 
+/** Says the connection didn't load, with a retry. */
+function ConnectionLoadError({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <SettingFieldStatus tone="warn">
+        {t("web.admin.settings.ai.chatgptConnection.loadFailed")}
+      </SettingFieldStatus>
+      <Button size="sm" variant="outline" className={WRAPPING_BUTTON} onClick={onRetry}>
+        {t("common.retry")}
+      </Button>
+    </div>
+  );
+}
+
 /**
  * The ChatGPT plan's account: sign-in, reconnect, disconnect and account
  * switching. It sits in the plan's row under Providers; the Text model tile
@@ -271,21 +286,7 @@ function ChatGPTConnectionPanel({
       <p className="text-muted-foreground text-xs">
         {t("web.admin.settings.ai.chatgptConnection.intro")}
       </p>
-      {status.isError ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <SettingFieldStatus tone="warn">
-            {t("web.admin.settings.ai.chatgptConnection.loadFailed")}
-          </SettingFieldStatus>
-          <Button
-            size="sm"
-            variant="outline"
-            className={WRAPPING_BUTTON}
-            onClick={() => void status.refetch()}
-          >
-            {t("common.retry")}
-          </Button>
-        </div>
-      ) : null}
+      {status.isError ? <ConnectionLoadError onRetry={() => void status.refetch()} /> : null}
       {savedAccounts.length > 0 ? (
         <SettingField
           label={t("web.admin.settings.ai.chatgptConnection.account")}
@@ -320,6 +321,11 @@ function ChatGPTConnectionPanel({
       {inUse && connected && isAuthenticated(active) ? (
         <SettingFieldStatus>
           {t("web.admin.settings.ai.chatgptConnection.usingPlan", { email: active.email })}
+        </SettingFieldStatus>
+      ) : null}
+      {!inUse && active && isAuthenticated(active) ? (
+        <SettingFieldStatus tone="muted">
+          {t("web.admin.settings.ai.providers.unusedUntilSelected")}
         </SettingFieldStatus>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -491,9 +497,9 @@ function ChatGPTConnectionPanel({
 }
 
 /**
- * The ChatGPT plan's model picker in the Text model tile. It shows once the
- * plan's active account can serve text; the account itself is managed in the
- * plan's row under Providers.
+ * The ChatGPT plan's model picker in the Text model tile. Until an active
+ * account can serve text, it says to connect one instead. Either way it points
+ * to the plan's row under Providers, where the account is managed.
  */
 export function ChatGPTModelField({
   model,
@@ -509,7 +515,26 @@ export function ChatGPTModelField({
   );
   const authenticated = !!active && isAuthenticated(active);
   const models = useChatGPTModels(active?.client_id ?? "", authenticated);
-  if (!authenticated) return null;
+  if (status.isPending) return null;
+  const accountNote = (
+    <p className="text-muted-foreground text-xs">
+      {t("web.admin.settings.ai.text.chatgptAccount")}
+    </p>
+  );
+  if (!authenticated) {
+    return (
+      <div className="space-y-3 py-3">
+        {status.isError ? (
+          <ConnectionLoadError onRetry={() => void status.refetch()} />
+        ) : (
+          <SettingFieldStatus tone="warn">
+            {t("web.admin.settings.ai.text.connectAccount")}
+          </SettingFieldStatus>
+        )}
+        {accountNote}
+      </div>
+    );
+  }
   const availableModels = models.data?.models ?? [];
   const selectedModelAvailable = availableModels.some((item) => item.id === model);
 
@@ -549,9 +574,12 @@ export function ChatGPTModelField({
           {t("web.admin.settings.ai.chatgptConnection.noModels")}
         </SettingFieldStatus>
       ) : null}
-      <p className="text-muted-foreground text-xs">
-        {t("web.admin.settings.ai.text.chatgptAccount")}
-      </p>
+      {active.usage_limited ? (
+        <SettingFieldStatus tone="warn">
+          {t("web.admin.settings.ai.chatgptConnection.usagePaused")}
+        </SettingFieldStatus>
+      ) : null}
+      {accountNote}
     </div>
   );
 }

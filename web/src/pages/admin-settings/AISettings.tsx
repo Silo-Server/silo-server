@@ -758,10 +758,13 @@ export default function AISettings() {
         (account) => account.client_id === connection.data?.active_client_id,
       ) ?? signedInAccounts[0]);
   // Choosing the plan under Add provider opens its row for the first sign-in.
+  // An open row stays while the capabilities reload for another model, so a
+  // sign-in under way isn't lost.
   const showChatGPTRow =
     planServesText ||
     authMode === "chatgpt" ||
-    (chatGPTSupported && (!!listedAccount || expandedTile === "chatgpt"));
+    expandedTile === "chatgpt" ||
+    (chatGPTSupported && !!listedAccount);
   const chatModel = currentModel;
   const textProviderID = value("ai.text_provider_id");
   const speechProviderID = value("ai.speech_provider_id");
