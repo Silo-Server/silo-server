@@ -25594,7 +25594,7 @@ export interface components {
       series_title?: string;
       /**
        * Format: date-time
-       * @description When the transfer was first saved, up to about half a minute after its first byte
+       * @description When the first request of the transfer arrived
        */
       started_at: string;
       user_agent?: string;

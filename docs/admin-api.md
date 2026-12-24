@@ -3221,6 +3221,48 @@ observation, are not counted. Only playback sessions are counted. Offline
 download transfers remain in the `download_egress_kbps` series of
 `GET /api/v2/admin/stats/timeseries`.
 
+## Administrator media transfers
+
+`GET /api/v2/admin/media-transfers` returns `{items, page}` for acting
+administrators, newest first. Discover it from `media_transfers: true` in
+`GET /api/v2/admin/sessions/capabilities`; when stream telemetry is off,
+`media_transfers` is `false` and the endpoint answers 503. It lists files sent
+outside a playback session, chiefly downloads. Playback sessions stay in
+`GET /api/v2/admin/sessions` and [playback history](#playback-history). It
+enforces nothing: a row does not mean a limit was applied.
+
+`user_id` filters to one account, `active=true` keeps only transfers that have
+not ended, and `limit` (default 50, maximum 200) and `cursor` page the list. A
+cursor binds caller authority, filters and page size; changing one needs a
+fresh first page.
+
+Each row is one account and profile getting one file over one kind of request
+from one server, however many HTTP requests that took. Two devices on one
+profile downloading the same file together from the same server share a row.
+`kind` is `direct_download`, `managed_download`, `jellyfin_download`,
+`proxy_download` or `other`. A download a proxy node serves is always
+`proxy_download`, whichever way it was requested. `other` covers remaining
+non-playback requests carrying a library file, such as Audiobookshelf file
+requests and download subtitles. Clients ignore unknown `kind` values.
+
+Servers measure `bytes_sent` and `request_count` themselves; clients do not
+report them. `bytes_sent` can exceed `file_size` when a client requests parts
+again. `file_size` is the library file's size (`null` when unknown), so a
+prepared (converted) download need not reach it. Rows carry `node_id` (the
+server or proxy that sent the bytes) and, when known, `client_ip`,
+`client_name`, `client_version`, `user_agent` and `device_id`. Client headers
+supply the name, version, user agent and device ID and can be false; byte
+counts and `client_ip` are the server's own.
+
+Servers save the list about every 30 seconds, so new transfers and active
+counts lag by as much; `started_at` is when the first request arrived. A transfer
+stays active after its last request because clients resume: telemetry holds it
+five minutes, then the row closes about two minutes later with `ended_at` set
+to its last byte. A finished download can stay active about 8 minutes;
+`open_requests` of `0` means no request was being answered at the last save.
+Requesting the same file after telemetry forgets it starts a new row. Finished
+rows are kept 90 days, deleted with their account and omitted from backups.
+
 ## Sequenced administrator playback commands
 
 `POST /api/v2/admin/sessions/{session_id}/pause`, `/resume`, `/stop` and

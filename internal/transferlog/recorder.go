@@ -26,18 +26,14 @@ const (
 	// finished transfer for five minutes, so a short one is still seen.
 	recordInterval = 30 * time.Second
 	// unseenGrace is how long a transfer may be missing from the view before
-	// its row closes. It outlasts a telemetry outage: closing a row that then
-	// comes back would record its bytes twice.
-	unseenGrace = 10 * time.Minute
+	// its row closes, so one skipped view does not end a live transfer. A
+	// transfer that comes back later reopens its row.
+	unseenGrace = 2 * time.Minute
 	// retention is how long finished transfers are kept.
 	retention = 90 * 24 * time.Hour
 	// recordLock lets one server record at a time ("SILOXFER").
 	recordLock int64 = 0x53494C4F58464552
 )
-
-// closeTransfer ends the live transfers its appended condition selects.
-const closeTransfer = `UPDATE media_transfers SET ended_at = COALESCE(last_byte_at, seen_at), open_requests = 0
-	WHERE ended_at IS NULL AND `
 
 // View is the merged telemetry view (*streamtelemetry.ViewCache).
 type View interface {
@@ -87,8 +83,8 @@ func (r *Recorder) recordView(ctx context.Context) error {
 	return r.record(ctx, view.Transfers)
 }
 
-// record saves one view's transfers. Counts are cumulative per publisher, so
-// saving the same view twice changes nothing.
+// record saves one view's transfers. Counts only grow within one transfer, so
+// saving a view twice, or after a newer one from another server, loses nothing.
 func (r *Recorder) record(ctx context.Context, transfers []streamtelemetry.GlobalTransferView) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		var locked bool
@@ -104,7 +100,8 @@ func (r *Recorder) record(ctx context.Context, transfers []streamtelemetry.Globa
 				queue(batch, t, userID)
 			}
 		}
-		batch.Queue(closeTransfer+`seen_at < now() - $1::interval`, unseenGrace)
+		batch.Queue(`UPDATE media_transfers SET ended_at = COALESCE(last_byte_at, seen_at), open_requests = 0
+			WHERE ended_at IS NULL AND seen_at < now() - $1::interval`, unseenGrace)
 		batch.Queue(`DELETE FROM media_transfers WHERE ended_at < now() - $1::interval`, retention)
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return fmt.Errorf("save transfers: %w", err)
@@ -115,9 +112,11 @@ func (r *Recorder) record(ctx context.Context, transfers []streamtelemetry.Globa
 
 // recordable reports whether t sent an account a media file, and whose it is.
 // It leaves out hops between Silo's own nodes, whose bytes the viewer's edge
-// already counted, and transfers with no file: bandwidth probes and feeds.
+// already counted, and transfers with no file: bandwidth probes and feeds. A
+// node that predates StartedAt is recorded once it is updated: without it, a
+// repeated download can't be told from a continued one.
 func recordable(t streamtelemetry.GlobalTransferView) (int, bool) {
-	if t.Role != streamtelemetry.RoleViewerEgress || t.MediaFileID <= 0 || t.BytesAccepted <= 0 ||
+	if t.Role != streamtelemetry.RoleViewerEgress || t.MediaFileID <= 0 || t.BytesAccepted <= 0 || t.StartedAt.IsZero() ||
 		t.Subject.Kind != streamtelemetry.SubjectUser {
 		return 0, false
 	}
@@ -133,24 +132,21 @@ func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int) {
 	if !t.LastByteAccepted.IsZero() {
 		lastByte = &t.LastByteAccepted
 	}
-	// Telemetry forgets a transfer five minutes after its last request, so the
-	// same file requested later counts from zero. That is a new transfer.
-	batch.Queue(closeTransfer+`publisher_id = $1 AND transfer_key = $2 AND bytes_sent > $3`,
-		t.Publisher.PublisherID, key, t.BytesAccepted)
-	batch.Queue(`INSERT INTO media_transfers AS m (publisher_id, transfer_key, user_id, profile_id, media_file_id,
+	batch.Queue(`INSERT INTO media_transfers (publisher_id, transfer_key, started_at, user_id, profile_id, media_file_id,
 			content_id, episode_id, file_size, route, node_id, client_ip, client_name, client_version, user_agent,
 			device_id, bytes_sent, request_count, open_requests, last_byte_at)
-		SELECT $1, $2, u.id, $4, $5, COALESCE(f.content_id, ''), COALESCE(f.episode_id, ''), COALESCE(f.file_size, 0),
+		SELECT $1, $2, $17, u.id, $4, $5, COALESCE(f.content_id, ''), COALESCE(f.episode_id, ''), COALESCE(f.file_size, 0),
 			$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 		FROM users u LEFT JOIN media_files f ON f.id = $5
 		WHERE u.id = $3
-		ON CONFLICT (publisher_id, transfer_key) WHERE ended_at IS NULL DO UPDATE SET
-			bytes_sent = excluded.bytes_sent, request_count = excluded.request_count,
+		ON CONFLICT (publisher_id, transfer_key, started_at) DO UPDATE SET
+			bytes_sent = GREATEST(media_transfers.bytes_sent, excluded.bytes_sent),
+			request_count = GREATEST(media_transfers.request_count, excluded.request_count),
 			open_requests = excluded.open_requests, last_byte_at = excluded.last_byte_at,
 			client_ip = excluded.client_ip, client_name = excluded.client_name,
 			client_version = excluded.client_version, user_agent = excluded.user_agent,
-			device_id = excluded.device_id, seen_at = now()`,
+			device_id = excluded.device_id, seen_at = now(), ended_at = NULL`,
 		t.Publisher.PublisherID, key, userID, t.ProfileID, t.MediaFileID,
 		t.Pattern, t.Publisher.NodeID, t.ViewerIP, t.Client.Name, t.Client.Version, t.UserAgent,
-		t.DeviceID, t.BytesAccepted, t.RequestCount, t.OpenObservations, lastByte)
+		t.DeviceID, t.BytesAccepted, t.RequestCount, t.OpenObservations, lastByte, t.StartedAt)
 }

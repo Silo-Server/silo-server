@@ -19,16 +19,17 @@ CREATE TABLE media_transfers (
     bytes_sent     BIGINT      NOT NULL DEFAULT 0,
     request_count  BIGINT      NOT NULL DEFAULT 0,
     open_requests  INTEGER     NOT NULL DEFAULT 0,
-    started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    started_at     TIMESTAMPTZ NOT NULL,
     last_byte_at   TIMESTAMPTZ,
     seen_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
-    ended_at       TIMESTAMPTZ
+    ended_at       TIMESTAMPTZ,
+    UNIQUE (publisher_id, transfer_key, started_at)
 );
 COMMENT ON TABLE media_transfers IS
     'Media files sent outside a playback session (downloads and file reads), as the servers measured them.';
 COMMENT ON COLUMN media_transfers.publisher_id IS
     'Stream telemetry publisher that counted the bytes: one server process.';
-CREATE UNIQUE INDEX media_transfers_live_idx ON media_transfers (publisher_id, transfer_key) WHERE ended_at IS NULL;
+CREATE INDEX media_transfers_live_idx ON media_transfers (seen_at) WHERE ended_at IS NULL;
 CREATE INDEX media_transfers_user_idx ON media_transfers (user_id, id DESC);
 CREATE INDEX media_transfers_ended_idx ON media_transfers (ended_at) WHERE ended_at IS NOT NULL;
 

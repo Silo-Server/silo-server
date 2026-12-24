@@ -29,7 +29,7 @@ type AdminMediaTransfer struct {
 	RequestCount  int64    `json:"request_count" minimum:"0" doc:"HTTP requests the transfer took; a client that seeks or resumes makes many"`
 	Active        bool     `json:"active" doc:"The transfer has not ended. One whose client went quiet stays active for some minutes, because the client may resume"`
 	OpenRequests  int      `json:"open_requests" minimum:"0" doc:"Requests being answered when the transfer was last saved"`
-	StartedAt     Instant  `json:"started_at" doc:"When the transfer was first saved, up to about half a minute after its first byte"`
+	StartedAt     Instant  `json:"started_at" doc:"When the first request of the transfer arrived"`
 	LastByteAt    *Instant `json:"last_byte_at" doc:"When bytes last reached the client"`
 	EndedAt       *Instant `json:"ended_at" doc:"When the last byte was sent, once the transfer has ended; null while it is active"`
 	NodeID        string   `json:"node_id,omitempty" doc:"Server or proxy that sent the bytes"`

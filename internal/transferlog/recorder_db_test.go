@@ -34,13 +34,14 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, user) })
 
+	started := time.Now().Add(-time.Hour)
 	transfer := func(userID int, bytes int64, role streamtelemetry.Role) streamtelemetry.GlobalTransferView {
 		return streamtelemetry.GlobalTransferView{
 			Publisher: streamtelemetry.PublisherRef{PublisherID: name, NodeID: "node"},
 			TransferView: streamtelemetry.TransferView{
 				ID: "user\x00" + strconv.Itoa(userID) + "\x00file\x00" + string(role), Subject: streamtelemetry.UserSubject(userID),
 				MediaFileID: 7, Pattern: "/api/v2/direct-download", Role: role,
-				BytesAccepted: bytes, RequestCount: 1, OpenObservations: 1, LastByteAccepted: time.Now(),
+				StartedAt: started, BytesAccepted: bytes, RequestCount: 1, OpenObservations: 1, LastByteAccepted: time.Now(),
 			},
 		}
 	}
@@ -69,25 +70,31 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	expect("a relay hop is not the viewer's traffic", 1, 1, 100)
 
 	record(transfer(user, 250, viewer))
-	record(transfer(user, 250, viewer))
-	expect("counts are cumulative", 1, 1, 250)
+	record(transfer(user, 200, viewer))
+	expect("counts are cumulative, and an older view lowers none", 1, 1, 250)
 
-	// The deleted account must not stop the round that also holds a live one.
-	record(transfer(1<<30, 5, viewer), transfer(user, 40, viewer))
-	expect("a counter that starts again is a new transfer", 2, 1, 290)
+	// Telemetry forgot the first transfer, and the next one passed its count
+	// before a round saw it. A deleted account must not stop that round.
+	started = started.Add(30 * time.Minute)
+	record(transfer(1<<30, 5, viewer), transfer(user, 400, viewer))
+	expect("the same file downloaded again is a new transfer", 2, 2, 650)
 
 	record()
-	expect("a transfer missing for a moment stays open", 2, 1, 290)
+	expect("a transfer missing for a moment stays open", 2, 2, 650)
 
-	if _, err := pool.Exec(ctx, `UPDATE media_transfers SET seen_at = now() - interval '11 minutes' WHERE user_id = $1`, user); err != nil {
-		t.Fatal(err)
+	unseen := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE media_transfers SET seen_at = now() - interval '3 minutes' WHERE user_id = $1`, user); err != nil {
+			t.Fatal(err)
+		}
+		record()
 	}
-	record(transfer(user, 60, viewer))
-	expect("a transfer back after an outage continues its row", 2, 1, 310)
+	unseen()
+	expect("transfers gone from the view close", 2, 0, 650)
 
-	if _, err := pool.Exec(ctx, `UPDATE media_transfers SET seen_at = now() - interval '11 minutes' WHERE user_id = $1`, user); err != nil {
-		t.Fatal(err)
-	}
+	record(transfer(user, 500, viewer))
+	expect("a transfer back after an outage continues its row", 2, 1, 750)
+
 	store := NewStore(pool)
 	list := func(q Query) int {
 		t.Helper()
@@ -101,6 +108,4 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 		list(Query{UserID: 1 << 30, Limit: 10}); all != 2 || active != 1 || other != 0 {
 		t.Fatalf("list: %d all, %d active, %d of another account; want 2, 1, 0", all, active, other)
 	}
-	record()
-	expect("a transfer gone from the view closes", 2, 0, 310)
 }
