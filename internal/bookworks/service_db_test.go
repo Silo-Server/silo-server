@@ -1005,6 +1005,51 @@ func TestRefreshPendingWorksOffEveryBatchDB(t *testing.T) {
 	}
 }
 
+// The search index lists a book instead of its editions. So a new link must tell
+// it about the edition as well, and so must the end of a link, or the edition
+// would stay listed twice, or not at all, until the index is rebuilt.
+func TestSearchIndexHearsOfLinkedEditionsDB(t *testing.T) {
+	s := newShelf(t)
+	first := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	second := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh"})
+	// The setting is the server's, so only this transaction sees it.
+	tx := s.begin()
+	tx.run(`INSERT INTO server_settings (key, value) VALUES ('catalog.search.provider', 'meilisearch') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
+	queued := func() []string {
+		t.Helper()
+		rows, err := tx.Query(t.Context(), `WITH mine AS (DELETE FROM catalog_search_index_events WHERE content_id LIKE $1 RETURNING content_id)
+			SELECT DISTINCT content_id FROM mine ORDER BY 1`, s.tag+"%")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ids
+	}
+	ensure := func() (workID string) {
+		t.Helper()
+		workID, err := s.service.ensureTx(t.Context(), tx, first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return workID
+	}
+	workID := ensure()
+	if got := queued(); !slices.Equal(got, []string{first, second}) {
+		t.Fatalf("editions queued for a new link = %q, want both", got)
+	}
+	ensure()
+	if got := queued(); len(got) > 0 {
+		t.Fatalf("editions queued again for a link they have = %q", got)
+	}
+	tx.run(`DELETE FROM media_items WHERE content_id = $1`, workID)
+	if got := queued(); !slices.Equal(got, []string{first, second}) {
+		t.Fatalf("editions queued when their book is gone = %q, want both", got)
+	}
+}
+
 // An admin's edit of the book, and their choice of edition, survive a refresh.
 func TestEnsureWorkKeepsAdminEditsDB(t *testing.T) {
 	s := newShelf(t)

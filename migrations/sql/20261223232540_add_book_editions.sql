@@ -198,7 +198,8 @@ CREATE TRIGGER trg_book_edition_library_moved_to
 -- snapshot that has it. A work that keeps other editions loses what the deleted
 -- one gave it: its libraries here, because the link is gone by the time the
 -- trigger on the edition's own memberships runs, and its text and narrators at
--- the next refresh, which clearing source_edition_id asks for.
+-- the next refresh, which clearing source_edition_id asks for. An edition that
+-- stays without a book gets its own search document again.
 -- +goose StatementBegin
 CREATE FUNCTION public.delete_empty_book_works() RETURNS trigger
     LANGUAGE plpgsql
@@ -223,9 +224,12 @@ BEGIN
         RETURNING w.content_id
     )
     SELECT array_agg(content_id) INTO deleted FROM gone;
-    IF deleted IS NOT NULL AND public.catalog_search_capture_enabled() THEN
+    IF public.catalog_search_capture_enabled() THEN
         INSERT INTO public.catalog_search_index_events (provider, action, content_id, previous_content_id)
-        SELECT 'meilisearch', 'delete', id, '' FROM unnest(deleted) AS id;
+        SELECT 'meilisearch', 'delete', id, '' FROM unnest(deleted) AS id
+        UNION ALL
+        SELECT 'meilisearch', 'upsert', mi.content_id, ''
+        FROM old_rows o JOIN public.media_items mi ON mi.content_id = o.edition_content_id;
     END IF;
     PERFORM public.sync_book_work_libraries(works);
     UPDATE public.book_works SET source_edition_id = NULL, updated_at = now()

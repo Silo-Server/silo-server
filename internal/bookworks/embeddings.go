@@ -3,6 +3,7 @@ package bookworks
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -10,6 +11,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
 )
+
+// embeddingsPerCopy bounds one transaction that copies embeddings. Adding one to
+// the vector index takes about 10 ms.
+const embeddingsPerCopy = 20
 
 // copyEmbeddings gives each of the works that has no embedding the one of the
 // edition it shows, so that no provider is asked and paid for it again. It
@@ -70,6 +75,10 @@ func (s *Service) owedEmbeddings(ctx context.Context, where string, arg any, lim
 
 type embeddedEdition struct{ id, text string }
 
+// embeddingCopy is one vector to copy, with the text that it is of and the
+// text to store for the work.
+type embeddingCopy struct{ work, edition, editionText, workText string }
+
 func (s *Service) copyOwedEmbeddings(ctx context.Context, owed map[string]embeddedEdition) error {
 	if len(owed) == 0 {
 		return nil
@@ -91,17 +100,27 @@ func (s *Service) copyOwedEmbeddings(ctx context.Context, owed map[string]embedd
 		item.People = people[item.ContentID]
 		byID[item.ContentID] = item
 	}
-	var works, editions, editionTexts, workTexts []string
+	var copies []embeddingCopy
 	for id, from := range owed {
 		work, edition := byID[id], byID[from.id]
 		if work == nil || edition == nil || embeddings.BuildEmbeddingText(edition) != from.text || sharedText(work) != sharedText(edition) {
 			continue
 		}
-		works, editions = append(works, id), append(editions, from.id)
-		editionTexts, workTexts = append(editionTexts, from.text), append(workTexts, embeddings.BuildEmbeddingText(work))
+		copies = append(copies, embeddingCopy{work: id, edition: from.id, editionText: from.text, workText: embeddings.BuildEmbeddingText(work)})
 	}
-	if len(works) == 0 {
-		return nil
+	for some := range slices.Chunk(copies, embeddingsPerCopy) {
+		if err := s.storeEmbeddingCopies(ctx, some); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) storeEmbeddingCopies(ctx context.Context, copies []embeddingCopy) error {
+	works, editions := make([]string, len(copies)), make([]string, len(copies))
+	editionTexts, workTexts := make([]string, len(copies)), make([]string, len(copies))
+	for i, c := range copies {
+		works[i], editions[i], editionTexts[i], workTexts[i] = c.work, c.edition, c.editionText, c.workText
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The work's own text is stored with the vector: the embeddings job
