@@ -89337,7 +89337,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "The S3 storage refused access. Check the bucket name, access key, and secret key. The keys need permission to list the bucket and to read, write, and delete its files."
+      "value": "The S3 storage refused access. Check the bucket name, access key, and secret key. The keys need permission to list the files in the bucket, and to read, write, and delete them."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

@@ -88969,7 +88969,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "De S3-opslag heeft de toegang geweigerd. Controleer de bucketnaam, de toegangssleutel en de geheime sleutel. De sleutels hebben toestemming nodig om de inhoud van de bucket op te vragen en de bestanden erin te lezen, te schrijven en te verwijderen."
+      "value": "De S3-opslag heeft de toegang geweigerd. Controleer de bucketnaam, de toegangssleutel en de geheime sleutel. De sleutels hebben toestemming nodig om de bestanden in de bucket weer te geven en om ze te lezen, te schrijven en te verwijderen."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

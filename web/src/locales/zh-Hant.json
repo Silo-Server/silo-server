@@ -82467,7 +82467,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3 儲存空間拒絕存取。請檢查儲存貯體名稱、存取金鑰和秘密金鑰。這些金鑰需要列出儲存貯體，以及讀取、寫入和刪除其中檔案的權限。"
+      "value": "S3 儲存空間拒絕存取。請檢查儲存貯體名稱、存取金鑰和秘密金鑰。這些金鑰需要有權限列出儲存貯體中的檔案，並讀取、寫入和刪除這些檔案。"
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

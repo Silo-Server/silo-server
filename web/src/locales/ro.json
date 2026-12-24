@@ -97286,7 +97286,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Stocarea S3 a refuzat accesul. Verificați numele bucketului, cheia de acces și cheia secretă. Cheile au nevoie de permisiunea de a lista conținutul bucketului și de a citi, scrie și șterge fișierele din el."
+      "value": "Stocarea S3 a refuzat accesul. Verificați numele bucketului, cheia de acces și cheia secretă. Cheile au nevoie de permisiunea de a lista fișierele din bucket și de a le citi, scrie și șterge."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

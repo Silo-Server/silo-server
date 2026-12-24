@@ -81625,7 +81625,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Penyimpanan S3 menolak akses. Periksa nama bucket, kunci akses, dan kunci rahasia. Kunci ini memerlukan izin untuk melihat daftar isi bucket serta membaca, menulis, dan menghapus file di dalamnya."
+      "value": "Penyimpanan S3 menolak akses. Periksa nama bucket, kunci akses, dan kunci rahasia. Kunci ini memerlukan izin untuk melihat daftar file di bucket, serta untuk membaca, menulis, dan menghapus file tersebut."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

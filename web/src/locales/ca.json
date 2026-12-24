@@ -97242,7 +97242,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "L’emmagatzematge S3 ha denegat l’accés. Comprova el nom del bucket, la clau d’accés i la clau secreta. Les claus necessiten permís per llistar el bucket i per llegir, escriure i eliminar-ne els fitxers."
+      "value": "L’emmagatzematge S3 ha denegat l’accés. Comprova el nom del bucket, la clau d’accés i la clau secreta. Les claus necessiten permís per llistar els fitxers del bucket i per llegir-los, escriure’ls i eliminar-los."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

@@ -97106,7 +97106,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "El almacenamiento S3 denegó el acceso. Revisa el nombre del bucket, la clave de acceso y la clave secreta. Las claves necesitan permiso para listar el bucket y para leer, escribir y eliminar sus archivos."
+      "value": "El almacenamiento S3 denegó el acceso. Revisa el nombre del bucket, la clave de acceso y la clave secreta. Las claves necesitan permiso para listar los archivos del bucket y para leerlos, escribirlos y eliminarlos."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

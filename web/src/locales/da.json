@@ -89257,7 +89257,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3-lageret nægtede adgang. Tjek bucketnavnet, adgangsnøglen og den hemmelige nøgle. Nøglerne skal have tilladelse til at vise bucketens indhold og til at læse, skrive og slette dens filer."
+      "value": "S3-lageret nægtede adgang. Tjek bucketnavnet, adgangsnøglen og den hemmelige nøgle. Nøglerne skal have tilladelse til at vise filerne i bucketen og til at læse, skrive og slette dem."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

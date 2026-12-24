@@ -82277,7 +82277,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3存储拒绝了访问。请检查存储桶名称、访问密钥和秘密密钥。这些密钥需要拥有列出存储桶以及读取、写入和删除其中文件的权限。"
+      "value": "S3存储拒绝了访问。请检查存储桶名称、访问密钥和秘密密钥。这些密钥需要拥有列出存储桶中文件以及读取、写入和删除这些文件的权限。"
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

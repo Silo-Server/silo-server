@@ -105139,7 +105139,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Shramba S3 je zavrnila dostop. Preverite ime vedra, ključ za dostop in skrivni ključ. Ključa potrebujeta dovoljenje za izpis vsebine vedra ter za branje, pisanje in brisanje datotek v njem."
+      "value": "Shramba S3 je zavrnila dostop. Preverite ime vedra, ključ za dostop in skrivni ključ. Ključa potrebujeta dovoljenje za izpis datotek v vedru ter za njihovo branje, pisanje in brisanje."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

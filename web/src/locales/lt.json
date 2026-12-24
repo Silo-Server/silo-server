@@ -106096,7 +106096,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "„S3“ saugykla atsisakė suteikti prieigą. Patikrinkite segmento pavadinimą, prieigos raktą ir slaptąjį raktą. Raktams reikia leidimo išvardyti segmento turinį ir skaityti, rašyti bei ištrinti jo failus."
+      "value": "„S3“ saugykla atsisakė suteikti prieigą. Patikrinkite segmento pavadinimą, prieigos raktą ir slaptąjį raktą. Raktams reikia leidimo išvardyti segmento failus, taip pat juos skaityti, rašyti ir ištrinti."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

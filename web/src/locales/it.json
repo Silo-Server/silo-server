@@ -96970,7 +96970,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "L’archiviazione S3 ha rifiutato l’accesso. Controlla il nome del bucket, la chiave di accesso e la chiave segreta. Le chiavi devono avere l’autorizzazione per elencare il bucket e per leggere, scrivere ed eliminare i suoi file."
+      "value": "L’archiviazione S3 ha rifiutato l’accesso. Controlla il nome del bucket, la chiave di accesso e la chiave segreta. Le chiavi devono avere l’autorizzazione per elencare i file nel bucket e per leggerli, scriverli ed eliminarli."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

@@ -105909,7 +105909,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Magazyn S3 odmówił dostępu. Sprawdź nazwę zasobnika, klucz dostępu i klucz tajny. Klucze muszą mieć uprawnienia do wyświetlania zawartości zasobnika oraz do odczytu, zapisu i usuwania jego plików."
+      "value": "Magazyn S3 odmówił dostępu. Sprawdź nazwę zasobnika, klucz dostępu i klucz tajny. Klucze muszą mieć uprawnienia do wyświetlania listy plików w zasobniku oraz do ich odczytu, zapisu i usuwania."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

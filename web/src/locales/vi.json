@@ -89637,7 +89637,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Bộ nhớ S3 đã từ chối truy cập. Kiểm tra tên bucket, khóa truy cập và khóa bí mật. Các khóa này cần có quyền liệt kê bucket cũng như đọc, ghi và xóa tệp trong bucket."
+      "value": "Bộ nhớ S3 đã từ chối truy cập. Kiểm tra tên bucket, khóa truy cập và khóa bí mật. Các khóa này cần có quyền liệt kê tệp trong bucket, cũng như đọc, ghi và xóa các tệp đó."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

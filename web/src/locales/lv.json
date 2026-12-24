@@ -98423,7 +98423,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3 krātuve atteica piekļuvi. Pārbaudiet spaiņa nosaukumu, piekļuves atslēgu un slepeno atslēgu. Atslēgām nepieciešama atļauja uzskaitīt spaiņa saturu, kā arī lasīt, rakstīt un dzēst tā failus."
+      "value": "S3 krātuve atteica piekļuvi. Pārbaudiet spaiņa nosaukumu, piekļuves atslēgu un slepeno atslēgu. Atslēgām nepieciešama atļauja uzskaitīt spainī esošos failus, kā arī lasīt, rakstīt un dzēst tos."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

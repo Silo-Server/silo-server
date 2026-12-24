@@ -90049,7 +90049,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3-salvestusruum keelas juurdepääsu. Kontrollige ämbri nime, juurdepääsuvõtit ja salajast võtit. Võtmetel peab olema õigus ämbri sisu loetleda ning selle faile lugeda, kirjutada ja kustutada."
+      "value": "S3-salvestusruum keelas juurdepääsu. Kontrollige ämbri nime, juurdepääsuvõtit ja salajast võtit. Võtmetel peab olema õigus ämbris olevaid faile loetleda ning neid lugeda, kirjutada ja kustutada."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

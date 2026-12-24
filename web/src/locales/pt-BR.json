@@ -97134,7 +97134,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "O armazenamento S3 recusou o acesso. Verifique o nome do bucket, a chave de acesso e a chave secreta. As chaves precisam de permissão para listar o bucket e para ler, gravar e excluir os arquivos dele."
+      "value": "O armazenamento S3 recusou o acesso. Verifique o nome do bucket, a chave de acesso e a chave secreta. As chaves precisam de permissão para listar os arquivos do bucket e para ler, gravar e excluir esses arquivos."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

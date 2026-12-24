@@ -89205,7 +89205,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3-lagringen nekade åtkomst. Kontrollera bucketnamnet, åtkomstnyckeln och den hemliga nyckeln. Nycklarna behöver behörighet att lista bucketen och att läsa, skriva och radera dess filer."
+      "value": "S3-lagringen nekade åtkomst. Kontrollera bucketnamnet, åtkomstnyckeln och den hemliga nyckeln. Nycklarna behöver behörighet att lista filerna i bucketen och att läsa, skriva och radera dem."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

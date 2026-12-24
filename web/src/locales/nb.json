@@ -89309,7 +89309,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3-lagringen nektet tilgang. Sjekk navnet på bucketen, tilgangsnøkkelen og den hemmelige nøkkelen. Nøklene må ha tillatelse til å liste opp bucketen og til å lese, skrive og slette filene i den."
+      "value": "S3-lagringen nektet tilgang. Sjekk navnet på bucketen, tilgangsnøkkelen og den hemmelige nøkkelen. Nøklene må ha tillatelse til å liste opp filene i bucketen og til å lese, skrive og slette dem."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

@@ -81601,7 +81601,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Storan S3 menolak akses. Semak nama bucket, kunci akses dan kunci rahsia. Kunci ini memerlukan kebenaran untuk menyenaraikan bucket serta membaca, menulis dan memadam fail di dalamnya."
+      "value": "Storan S3 menolak akses. Semak nama bucket, kunci akses dan kunci rahsia. Kunci ini memerlukan kebenaran untuk menyenaraikan fail dalam bucket, serta membaca, menulis dan memadam fail tersebut."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

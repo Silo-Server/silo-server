@@ -82265,7 +82265,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3 스토리지에서 액세스를 거부했어요. 버킷 이름, 액세스 키, 시크릿 키를 확인하세요. 이 키에는 버킷 목록을 조회하고 버킷의 파일을 읽고, 쓰고, 삭제할 권한이 있어야 해요."
+      "value": "S3 스토리지에서 액세스를 거부했어요. 버킷 이름, 액세스 키, 시크릿 키를 확인하세요. 이 키에는 버킷의 파일 목록을 조회하고 파일을 읽고, 쓰고, 삭제할 권한이 있어야 해요."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

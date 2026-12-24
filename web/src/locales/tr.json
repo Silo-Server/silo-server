@@ -88633,7 +88633,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3 depolama alanı erişimi reddetti. Bucket adını, erişim anahtarını ve gizli anahtarı kontrol edin. Anahtarların bucket’ı listeleme ve içindeki dosyaları okuma, yazma ve silme iznine sahip olması gerekir."
+      "value": "S3 depolama alanı erişimi reddetti. Bucket adını, erişim anahtarını ve gizli anahtarı kontrol edin. Anahtarların bucket’taki dosyaları listeleme, okuma, yazma ve silme iznine sahip olması gerekir."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

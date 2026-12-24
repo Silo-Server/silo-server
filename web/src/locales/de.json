@@ -89161,7 +89161,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Der S3-Speicher hat den Zugriff verweigert. Prüfe den Bucket-Namen, den Zugriffsschlüssel und den geheimen Schlüssel. Die Schlüssel benötigen die Berechtigung, den Bucket aufzulisten und seine Dateien zu lesen, zu schreiben und zu löschen."
+      "value": "Der S3-Speicher hat den Zugriff verweigert. Prüfe den Bucket-Namen, den Zugriffsschlüssel und den geheimen Schlüssel. Die Schlüssel benötigen die Berechtigung, die Dateien im Bucket aufzulisten sowie sie zu lesen, zu schreiben und zu löschen."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

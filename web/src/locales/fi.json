@@ -89417,7 +89417,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3-tallennustila eväsi pääsyn. Tarkista säilön nimi, käyttöavain ja salainen avain. Avaimilla on oltava oikeus listata säilön sisältö sekä lukea, kirjoittaa ja poistaa sen tiedostoja."
+      "value": "S3-tallennustila esti pääsyn. Tarkista säilön nimi, käyttöavain ja salainen avain. Avaimilla on oltava oikeus listata säilön tiedostot sekä lukea, kirjoittaa ja poistaa niitä."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

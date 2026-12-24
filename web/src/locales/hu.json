@@ -89133,7 +89133,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Az S3-tárhely megtagadta a hozzáférést. Ellenőrizze a bucket nevét, a hozzáférési kulcsot és a titkos kulcsot. A kulcsoknak jogosultsággal kell rendelkezniük a bucket listázásához, valamint a benne lévő fájlok olvasásához, írásához és törléséhez."
+      "value": "Az S3-tárhely megtagadta a hozzáférést. Ellenőrizze a bucket nevét, a hozzáférési kulcsot és a titkos kulcsot. A kulcsoknak jogosultsággal kell rendelkezniük a bucketben lévő fájlok listázásához, olvasásához, írásához és törléséhez."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

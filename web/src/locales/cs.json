@@ -105315,7 +105315,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Úložiště S3 odepřelo přístup. Zkontrolujte název bucketu, přístupový klíč a tajný klíč. Klíče musí mít oprávnění vypsat obsah bucketu a číst, zapisovat a mazat jeho soubory."
+      "value": "Úložiště S3 odepřelo přístup. Zkontrolujte název bucketu, přístupový klíč a tajný klíč. Klíče musí mít oprávnění vypsat soubory v bucketu a také je číst, zapisovat a mazat."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

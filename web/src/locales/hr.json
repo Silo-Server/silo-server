@@ -97267,7 +97267,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Pohrana S3 odbila je pristup. Provjerite naziv bucketa, pristupni ključ i tajni ključ. Ključevi moraju imati dopuštenje za ispis sadržaja bucketa te za čitanje, pisanje i brisanje njegovih datoteka."
+      "value": "Pohrana S3 odbila je pristup. Provjerite naziv bucketa, pristupni ključ i tajni ključ. Ključevi moraju imati dopuštenje za ispis datoteka u bucketu te za njihovo čitanje, pisanje i brisanje."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

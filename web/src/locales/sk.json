@@ -105403,7 +105403,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Úložisko S3 odmietlo prístup. Skontrolujte názov bucketu, prístupový kľúč a tajný kľúč. Kľúče potrebujú oprávnenie na zobrazenie obsahu bucketu a na čítanie, zápis a odstraňovanie jeho súborov."
+      "value": "Úložisko S3 odmietlo prístup. Skontrolujte názov bucketu, prístupový kľúč a tajný kľúč. Kľúče potrebujú oprávnenie na výpis súborov v buckete a na ich čítanie, zápis a odstraňovanie."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

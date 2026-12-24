@@ -96790,7 +96790,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Le stockage S3 a refusé l’accès. Vérifiez le nom du bucket, la clé d’accès et la clé secrète. Les clés doivent avoir l’autorisation de lister le bucket et d’en lire, écrire et supprimer les fichiers."
+      "value": "Le stockage S3 a refusé l’accès. Vérifiez le nom du bucket, la clé d’accès et la clé secrète. Les clés doivent avoir l’autorisation de lister les fichiers du bucket, ainsi que de les lire, de les écrire et de les supprimer."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [
