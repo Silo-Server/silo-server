@@ -64,7 +64,10 @@ func isForeignText(text, language, requested string) bool {
 // storedTextLanguage is the language column stored next to text in a row whose
 // own language is rowLanguage: empty unless the text is in another one.
 func storedTextLanguage(text, language, rowLanguage string) string {
-	if !isForeignText(text, language, rowLanguage) {
+	// Bokmål text is a Norwegian library's own (titleLanguage).
+	textBase, _ := titleLanguage(language)
+	rowBase, _ := titleLanguage(rowLanguage)
+	if textBase == rowBase || !isForeignText(text, language, rowLanguage) {
 		return ""
 	}
 	return baseMetadataLanguage(language)

@@ -107,6 +107,8 @@ type JobRequest struct {
 	// and manual values are never overwritten regardless.
 	Force       bool
 	RequestedBy *int
+	// automatic marks a job a refresh queued, which nobody is waiting for.
+	automatic bool
 }
 
 // JobRepository persists metadata translation jobs.

@@ -1450,10 +1450,12 @@ func queryDistinctStrings(ctx context.Context, pool *pgxpool.Pool, query string,
 
 // browseItemColumns returns the item columns prefixed with the given alias.
 // Keywords are left out: no browse caller reads them, and cards carry none.
+// Localizing a card compares its target language with the language columns.
 func browseItemColumns(alias string) string {
 	cols := []string{
 		"content_id", "type", "title", "sort_title", "original_title", "year", "genres",
 		"content_rating", "runtime", "overview", "tagline",
+		"default_metadata_language", childColumnOverviewLanguage, columnTaglineLanguage,
 		"rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience",
 		"imdb_id", "tmdb_id", "tvdb_id",
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
@@ -1547,6 +1549,7 @@ func browseGroupByColumns(alias string) string {
 	cols := []string{
 		"content_id", "type", "title", "sort_title", "original_title", "year", "genres",
 		"content_rating", "runtime", "overview", "tagline",
+		"default_metadata_language", childColumnOverviewLanguage, columnTaglineLanguage,
 		"rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience",
 		"imdb_id", "tmdb_id", "tvdb_id",
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
@@ -1599,6 +1602,9 @@ func scanBrowseItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 			&item.Runtime,
 			&item.Overview,
 			&item.Tagline,
+			&item.DefaultMetadataLanguage,
+			&item.OverviewLanguage,
+			&item.TaglineLanguage,
 			&item.RatingIMDB,
 			&item.RatingTMDB,
 			&item.RatingRTCritic,

@@ -256,8 +256,7 @@ type metadataRatingSourceRepo interface {
 // Implemented by *translation.Service; AutoEnqueue must be cheap and must
 // never fail the refresh (it logs its own errors).
 type AutoTranslator interface {
-	// targetType is the RefreshTarget that was refreshed.
-	AutoEnqueue(ctx context.Context, targetType, contentID, language string)
+	AutoEnqueue(ctx context.Context, itemContentID, language string)
 }
 
 type metadataContentFileLister interface {
@@ -997,7 +996,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 	}
 
-	s.maybeAutoTranslate(ctx, folderID, RefreshTargetItem, final.ContentID)
+	s.maybeAutoTranslate(ctx, folderID, final.ContentID)
 
 	return &final, nil
 }
@@ -1008,7 +1007,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 // need it too, since its text may be the fallback language's. Runs in the
 // background — a refresh never waits on (or fails because of) the translation
 // seam.
-func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, targetType, contentID string) {
+func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, contentID string) {
 	if s.autoTranslator == nil || contentID == "" || folderID <= 0 || s.folderRepo == nil {
 		return
 	}
@@ -1020,7 +1019,7 @@ func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, 
 	if library == "" {
 		return
 	}
-	go s.autoTranslator.AutoEnqueue(queryattr.Detach(context.WithoutCancel(ctx)), targetType, contentID, library)
+	go s.autoTranslator.AutoEnqueue(queryattr.Detach(context.WithoutCancel(ctx)), contentID, library)
 }
 
 // adoptableFolderLanguage reports whether a folder-scoped refresh should
@@ -5603,9 +5602,7 @@ func (s *MetadataService) refreshSeasonTarget(ctx context.Context, seasonID stri
 	if reset {
 		seasonReset = &childReset{contentID: season.ContentID, language: season.DefaultMetadataLanguage}
 	}
-	return season.SeriesID, s.refreshSeriesChildTarget(ctx, season.SeriesID, season.SeasonNumber, 0, folderID, mode, seasonReset, func() {
-		s.maybeAutoTranslate(ctx, folderID, RefreshTargetSeason, season.ContentID)
-	})
+	return season.SeriesID, s.refreshSeriesChildTarget(ctx, season.SeriesID, season.SeasonNumber, 0, folderID, mode, seasonReset)
 }
 
 // refreshEpisodeTarget refreshes one episode and reports the series it belongs to.
@@ -5621,9 +5618,7 @@ func (s *MetadataService) refreshEpisodeTarget(ctx context.Context, episodeID st
 	if reset {
 		episodeReset = &childReset{episode: true, contentID: episode.ContentID, language: episode.DefaultMetadataLanguage}
 	}
-	return episode.SeriesID, s.refreshSeriesChildTarget(ctx, episode.SeriesID, episode.SeasonNumber, episode.EpisodeNumber, folderID, mode, episodeReset, func() {
-		s.maybeAutoTranslate(ctx, folderID, RefreshTargetEpisode, episode.ContentID)
-	})
+	return episode.SeriesID, s.refreshSeriesChildTarget(ctx, episode.SeriesID, episode.SeasonNumber, episode.EpisodeNumber, folderID, mode, episodeReset)
 }
 
 // targetAnswer is what the providers sent in one language for the season or
@@ -5637,9 +5632,6 @@ type targetAnswer struct {
 	searched        localArtworkLevel
 }
 
-// refreshSeriesChildTarget refreshes one season, or one episode when
-// episodeNumber is set. autoTranslate runs once the target is stored, but not
-// when the whole series is refreshed instead, which asks for its own translation.
 func (s *MetadataService) refreshSeriesChildTarget(
 	ctx context.Context,
 	seriesID string,
@@ -5648,7 +5640,6 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	folderID int,
 	mode RefreshMode,
 	reset *childReset,
-	autoTranslate func(),
 ) error {
 	if s == nil || s.itemRepo == nil || s.seasonRepo == nil || s.episodeRepo == nil {
 		return ErrMetadataNotFound
@@ -5868,7 +5859,6 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if reset != nil && !resetApplied {
 		return fmt.Errorf("metadata: reset to provider: the providers have no %s data for this series", seriesLanguage)
 	}
-	autoTranslate()
 	return nil
 }
 

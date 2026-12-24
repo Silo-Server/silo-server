@@ -3,12 +3,14 @@ package translation
 import (
 	"context"
 	"encoding/json"
-
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
@@ -297,17 +299,6 @@ func newService(t *testing.T, repo *fakeRepo, content *fakeContent, locs *fakeLo
 	return NewService(ctx, Config{Enabled: true, Configured: true, ChatModel: "test-model"}, repo, content, locs, chat, sem, nil)
 }
 
-// queuedService builds a service whose only AI slot is taken, so every job it
-// accepts stays queued.
-func queuedService(t *testing.T, repo *fakeRepo, content *fakeContent, locs *fakeLocs, chat *upperChat) *Service {
-	t.Helper()
-	sem := jobrunner.NewSemaphore(1)
-	sem <- struct{}{}
-	svc := newService(t, repo, content, locs, chat.fn, sem)
-	t.Cleanup(func() { <-sem })
-	return svc
-}
-
 func waitDone(t *testing.T, repo *fakeRepo) int64 {
 	t.Helper()
 	select {
@@ -430,34 +421,67 @@ func TestFallbackDescriptionIsTranslatedFromItsOwnLanguage(t *testing.T) {
 	}
 }
 
-// A refresh of one season or episode asks for that one only, and does so even
-// while a job for the whole series runs, which may have read its texts earlier.
-func TestAutoEnqueueCoversOnlyTheRefreshedTarget(t *testing.T) {
-	repo, content, locs, chat := newFakeRepo(), seriesContent(), &fakeLocs{}, &upperChat{}
-	svc := queuedService(t, repo, content, locs, chat)
-	if _, err := svc.Enqueue(t.Context(), JobRequest{ContentID: "series1", TargetLanguage: "fr", IncludeChildren: true}); err != nil {
-		t.Fatal(err)
-	}
-	svc.AutoEnqueue(t.Context(), string(TargetEpisode), "ep1", "fr")
-	svc.AutoEnqueue(t.Context(), string(TargetSeason), "sea1", "fr")
-	type target struct {
-		kind     TargetKind
-		id       string
-		children bool
-	}
-	got := map[target]bool{}
-	for _, job := range repo.jobs {
-		got[target{job.TargetKind, job.ContentID, job.IncludeChildren}] = true
-	}
-	if len(repo.jobs) != 3 || !got[target{TargetEpisode, "ep1", false}] || !got[target{TargetSeason, "sea1", true}] {
-		t.Errorf("jobs = %v, want the episode's and the season's own next to the series'", got)
+// A refresh of a large library queues thousands of automatic jobs. What a viewer
+// asks for goes ahead of them, also when it is one of them, and they stop when
+// the provider keeps failing.
+func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
+	// run queues five automatic jobs behind a busy AI slot, calls ask, frees
+	// the slot and returns the finished jobs in order.
+	run := func(t *testing.T, chat aitranslate.ChatFn, ask func(svc *Service)) (finished []*Job) {
+		synctest.Test(t, func(t *testing.T) {
+			repo, content := newFakeRepo(), seriesContent()
+			content.missing = 1
+			sem := jobrunner.NewSemaphore(1)
+			sem <- struct{}{}
+			svc := newService(t, repo, content, &fakeLocs{}, chat, sem)
+			for _, id := range []string{"auto1", "auto2", "auto3", "auto4", "auto5"} {
+				// The fake only knows one item.
+				content.item.ContentID = id
+				svc.AutoEnqueue(t.Context(), id, "fr")
+				synctest.Wait()
+			}
+			ask(svc)
+			synctest.Wait()
+			<-sem
+			time.Sleep(time.Hour)
+			for len(repo.completed) > 0 {
+				finished = append(finished, repo.jobs[<-repo.completed])
+			}
+		})
+		return finished
 	}
 
-	// Nothing to translate starts no job.
-	content.episodes[0].Overview = ""
-	clear(repo.jobs)
-	svc.AutoEnqueue(t.Context(), string(TargetEpisode), "ep1", "fr")
-	if len(repo.jobs) != 0 {
-		t.Errorf("an episode without a description started %d job(s)", len(repo.jobs))
-	}
+	t.Run("viewers first", func(t *testing.T) {
+		finished := run(t, (&upperChat{}).fn, func(svc *Service) {
+			for _, req := range []JobRequest{
+				{TargetKind: TargetItem, ContentID: "auto4", TargetLanguage: "fr", IncludeChildren: true},
+				{TargetKind: TargetEpisode, ContentID: "viewer", TargetLanguage: "fr"},
+			} {
+				if _, err := svc.Enqueue(t.Context(), req); err != nil {
+					t.Error(err)
+				}
+				synctest.Wait()
+			}
+		})
+		var order []string
+		for _, job := range finished {
+			order = append(order, job.ContentID)
+		}
+		if want := []string{"auto1", "auto4", "viewer", "auto2", "auto3", "auto5"}; !slices.Equal(order, want) {
+			t.Errorf("jobs ran in order %v, want %v", order, want)
+		}
+	})
+
+	t.Run("failing provider", func(t *testing.T) {
+		finished := run(t, func(context.Context, string, string) (string, error) {
+			return "", errors.New("provider down")
+		}, func(svc *Service) { svc.content.(*fakeContent).item.ContentID = "auto1" })
+		statuses := map[JobStatus]int{}
+		for _, job := range finished {
+			statuses[job.Status]++
+		}
+		if statuses[jobrunner.StatusFailed] != 3 || statuses[jobrunner.StatusCancelled] != 2 {
+			t.Errorf("job statuses = %v, want three failures, then the rest cancelled", statuses)
+		}
+	})
 }

@@ -22,10 +22,10 @@ func (noDetailFiles) GetByEpisodeID(context.Context, string) ([]*models.MediaFil
 	return nil, nil
 }
 
-type autoTranslateRequests chan [3]string
+type autoTranslateRequests chan [2]string
 
-func (r autoTranslateRequests) AutoEnqueue(_ context.Context, targetType, contentID, language string) {
-	r <- [3]string{targetType, contentID, language}
+func (r autoTranslateRequests) AutoEnqueue(_ context.Context, contentID, language string) {
+	r <- [2]string{contentID, language}
 }
 
 // A Slovak library whose provider has only English descriptions stores the
@@ -104,16 +104,14 @@ func TestFallbackDescriptionIsTranslatedDB(t *testing.T) {
 	requests := make(autoTranslateRequests, 1)
 	f.service.SetAutoTranslator(requests)
 	f.service.staticProviders = []Provider{provider}
-	for contentID, target := range map[string]string{id: RefreshTargetItem, seasonID: RefreshTargetSeason, episodeID: RefreshTargetEpisode} {
-		must(f.service.RefreshTargetForLibrary(ctx, target, contentID, folder))
-		select {
-		case got := <-requests:
-			if got != [3]string{target, contentID, "sk"} {
-				t.Errorf("%s refresh: automatic translation of %v, want %s into sk", target, got, contentID)
-			}
-		case <-time.After(5 * time.Second):
-			t.Errorf("the %s refresh asked for no automatic translation", target)
+	must(f.service.RefreshTargetForLibrary(ctx, RefreshTargetItem, id, folder))
+	select {
+	case got := <-requests:
+		if want := [2]string{id, "sk"}; got != want {
+			t.Errorf("automatic translation of %v, want %v", got, want)
 		}
+	case <-time.After(5 * time.Second):
+		t.Error("the refresh asked for no automatic translation")
 	}
 
 	must(
@@ -136,4 +134,12 @@ func TestFallbackDescriptionIsTranslatedDB(t *testing.T) {
 	edit := &catalog.MetadataUpdate{Overview: new(edited)}
 	must(f.items.UpdateMetadata(ctx, id, edit), f.seasons.UpdateMetadata(ctx, seasonID, edit), f.episodes.UpdateMetadata(ctx, episodeID, edit))
 	assertShown("with the admin's text", "sk", edited, "", 0)
+	// Jellyfin apps list titles through the browse query.
+	list, err := catalog.NewBrowseRepository(pool).Browse(ctx, catalog.BrowseFilters{ContentIDs: []string{id}})
+	must(err)
+	cards, err := details.LocalizeItemModels(ctx, list.Items, catalog.AccessFilter{ProfilePreferredLanguage: "sk"})
+	must(err)
+	if len(cards) != 1 || cards[0].Overview != edited {
+		t.Errorf("the list shows %+v, want the admin's text", cards)
+	}
 }

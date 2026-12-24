@@ -1,3 +1,5 @@
+-- +goose NO TRANSACTION
+
 -- +goose Up
 -- The language a description is written in when it is not the row's
 -- default_metadata_language: a refresh that finds no text in that language
@@ -10,16 +12,14 @@
 -- Constant defaults are catalog-only changes and rewrite no row. Each ALTER
 -- needs a brief ACCESS EXCLUSIVE lock. Waiting for it behind a long reader
 -- would queue every later read of the table, so the wait is bounded: past a
--- minute the migration rolls back and the next start tries again.
-SET LOCAL lock_timeout = '1min';
-
-ALTER TABLE public.media_items
-    ADD COLUMN overview_language text NOT NULL DEFAULT '',
-    ADD COLUMN tagline_language text NOT NULL DEFAULT '';
-ALTER TABLE public.seasons
-    ADD COLUMN overview_language text NOT NULL DEFAULT '';
-ALTER TABLE public.episodes
-    ADD COLUMN overview_language text NOT NULL DEFAULT '';
+-- minute the migration fails and the next start tries again. The file runs
+-- without a wrapping transaction so one table's lock is released before the
+-- next is requested, and every statement is safe to re-run after a partial
+-- failure.
+--
+-- The function comes first, so that no write to a new column is taken for a
+-- change to an episode's search document.
+SET lock_timeout = '1min';
 
 -- No search document reads an episode's text language, so the update trigger of
 -- 20261213124110_skip_unread_catalog_search_events.sql ignores it as well.
@@ -72,7 +72,21 @@ END;
 $$;
 -- +goose StatementEnd
 
+ALTER TABLE public.media_items
+    ADD COLUMN IF NOT EXISTS overview_language text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS tagline_language text NOT NULL DEFAULT '';
+
+ALTER TABLE public.seasons
+    ADD COLUMN IF NOT EXISTS overview_language text NOT NULL DEFAULT '';
+
+ALTER TABLE public.episodes
+    ADD COLUMN IF NOT EXISTS overview_language text NOT NULL DEFAULT '';
+
+RESET lock_timeout;
+
 -- +goose Down
+SET lock_timeout = '1min';
+
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.catalog_search_capture_episode_update()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -122,8 +136,12 @@ $$;
 
 ALTER TABLE public.episodes
     DROP COLUMN IF EXISTS overview_language;
+
 ALTER TABLE public.seasons
     DROP COLUMN IF EXISTS overview_language;
+
 ALTER TABLE public.media_items
     DROP COLUMN IF EXISTS overview_language,
     DROP COLUMN IF EXISTS tagline_language;
+
+RESET lock_timeout;

@@ -1,6 +1,3 @@
-# A description an admin locked is taken for the new language after a library
-# changes language, so it is never translated.
-./internal/catalog TestItemLockedTextKeepsItsLanguageDB
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB

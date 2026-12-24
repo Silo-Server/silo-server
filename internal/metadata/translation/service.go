@@ -64,6 +64,10 @@ type Service struct {
 	chat    aitranslate.ChatFn
 	runner  *jobrunner.Runner
 	logger  *slog.Logger
+	// automaticFailures counts the automatic jobs that failed in a row, and
+	// automaticFailedAt is when the last one did, in Unix nanoseconds.
+	automaticFailures atomic.Int32
+	automaticFailedAt atomic.Int64
 }
 
 // UpdateConfig swaps the service config. Safe for concurrent use; running
@@ -145,6 +149,9 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 		return nil, err
 	}
 	if existing != nil {
+		if !req.automatic {
+			s.runner.Promote(existing.ID)
+		}
 		return existing, nil
 	}
 	key := idempotencyKey(req.TargetKind, req.ContentID, req.TargetLanguage, model, req.IncludeChildren, req.Force)
@@ -170,18 +177,17 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 		return nil, err
 	}
 
-	s.dispatch(*job, textConfig)
+	s.dispatch(*job, req.automatic, textConfig)
 	return job, nil
 }
 
 // AutoEnqueue is the metadata-refresh fallback hook: when the library opted
 // in and the providers left translatable fields without a localization for
-// language, it queues a non-force job for what was refreshed: an item or season
-// with its children, or one episode. Cheap on
+// language, it queues a non-force item job covering the children. Cheap on
 // repeat refreshes — a missing-field count guards the enqueue, and the run
 // loop re-checks per field, so fully translated items never reach the model.
 // Errors are logged, never returned: a refresh must not fail on this.
-func (s *Service) AutoEnqueue(ctx context.Context, targetType, contentID, language string) {
+func (s *Service) AutoEnqueue(ctx context.Context, itemContentID, language string) {
 	cfg, _ := s.translationConfig(ctx)
 	if !cfg.Ready() {
 		return
@@ -190,36 +196,25 @@ func (s *Service) AutoEnqueue(ctx context.Context, targetType, contentID, langua
 	if target == "" {
 		return
 	}
-	req := JobRequest{
-		TargetKind:      TargetKind(targetType),
-		ContentID:       contentID,
-		TargetLanguage:  target,
-		IncludeChildren: targetType != string(TargetEpisode),
-	}
-	missing, err := s.countMissing(ctx, req)
+	missing, err := s.content.CountMissingFields(ctx, itemContentID, target)
 	if err != nil {
 		s.logger.WarnContext(ctx, "metadata translation: missing-field count failed",
-			"content_id", contentID, "language", target, "error", err)
+			"content_id", itemContentID, "language", target, "error", err)
 		return
 	}
 	if missing == 0 {
 		return
 	}
-	if _, err := s.Enqueue(ctx, req); err != nil {
+	if _, err := s.Enqueue(ctx, JobRequest{
+		TargetKind:      TargetItem,
+		ContentID:       itemContentID,
+		TargetLanguage:  target,
+		IncludeChildren: true,
+		automatic:       true,
+	}); err != nil {
 		s.logger.WarnContext(ctx, "metadata translation: auto-enqueue failed",
-			"content_id", contentID, "language", target, "error", err)
+			"content_id", itemContentID, "language", target, "error", err)
 	}
-}
-
-// countMissing counts the fields a job for req would translate.
-func (s *Service) countMissing(ctx context.Context, req JobRequest) (int, error) {
-	if req.TargetKind == TargetItem {
-		return s.content.CountMissingFields(ctx, req.ContentID, req.TargetLanguage)
-	}
-	fields, _, err := s.collectFields(ctx, &Job{
-		TargetKind: req.TargetKind, ContentID: req.ContentID, TargetLanguage: req.TargetLanguage, IncludeChildren: req.IncludeChildren,
-	})
-	return len(fields), err
 }
 
 // EnqueueLibrary queues the prewarm of every item in a library that still
@@ -405,15 +400,58 @@ func (s *Service) Cancel(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Service) dispatch(job Job, textConfig *llm.Config) {
-	s.runner.Dispatch(job.ID, func(ctx context.Context) {
+// dispatch queues a job. An automatic one, which a refresh of a large library
+// queues by the thousand, lets requested jobs go first.
+func (s *Service) dispatch(job Job, automatic bool, textConfig *llm.Config) {
+	run := func(ctx context.Context) {
 		if textConfig != nil {
 			ctx = llm.WithTextConfig(ctx, *textConfig)
 		}
 		s.run(ctx, &job)
-	}, func(ctx context.Context) {
+	}
+	onAbort := func(ctx context.Context) {
 		_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, "cancelled before start")
-	})
+	}
+	if !automatic {
+		s.runner.Dispatch(job.ID, run, onAbort)
+		return
+	}
+	s.runner.DispatchBackground(job.ID, func(ctx context.Context) {
+		if reason := s.automaticStopped(ctx); reason != "" {
+			_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, reason)
+			return
+		}
+		run(ctx)
+		s.noteAutomaticResult(ctx, job.ID)
+	}, onAbort)
+}
+
+// automaticStopped is why a queued automatic job must not start, or empty: an
+// admin turned translation off, or the provider keeps failing. A dropped job's
+// text is translated on view, by the library's own job or after a refresh.
+func (s *Service) automaticStopped(ctx context.Context) string {
+	if !s.Enabled(ctx) {
+		return "AI translation was turned off"
+	}
+	if s.automaticFailures.Load() >= libraryMaxFailuresInRow &&
+		time.Since(time.Unix(0, s.automaticFailedAt.Load())) < onViewFailureCooldown {
+		return "stopped after repeated AI provider failures"
+	}
+	return ""
+}
+
+func (s *Service) noteAutomaticResult(ctx context.Context, jobID int64) {
+	job, err := s.repo.GetJob(context.WithoutCancel(ctx), jobID)
+	if err != nil || job == nil {
+		return
+	}
+	switch job.Status {
+	case jobrunner.StatusCompleted:
+		s.automaticFailures.Store(0)
+	case jobrunner.StatusFailed:
+		s.automaticFailedAt.Store(time.Now().UnixNano())
+		s.automaticFailures.Add(1)
+	}
 }
 
 // field is one translatable unit of a job.
@@ -593,7 +631,7 @@ func sourceGroups(fields []field, jobLanguage string) []sourceGroup {
 }
 
 // libraryMaxFailuresInRow is how many items in a row may fail before a
-// library prewarm gives up on the provider.
+// library prewarm, or the automatic jobs of a refresh, give up on the provider.
 const libraryMaxFailuresInRow = 3
 
 // runLibrary prewarms a library: it walks the library's items that still

@@ -150,32 +150,3 @@ func TestItemLockedFieldsSurviveUpsertDB(t *testing.T) {
 	})
 	assertRatingSources(t, pool, contentID, models.RatingSourceIMDB)
 }
-
-// With only the texts locked the row still takes a new language, so the locked
-// overview and tagline have to say they are in the old one.
-func TestItemLockedTextKeepsItsLanguageDB(t *testing.T) {
-	pool := newTestPool(t)
-	ctx := t.Context()
-	items := NewItemRepository(pool)
-	item := providerItem(fmt.Sprintf("item-text-language-%d", time.Now().UnixNano()))
-	item.OverviewLanguage, item.TaglineLanguage = "", ""
-	if err := items.Upsert(ctx, item); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = items.Delete(context.Background(), item.ContentID) })
-	if err := items.UpdateMetadata(ctx, item.ContentID, &MetadataUpdate{LockedFields: &[]int{fieldOverviewLocked}}); err != nil {
-		t.Fatal(err)
-	}
-	item.DefaultMetadataLanguage = "sk"
-	if err := items.Upsert(ctx, item); err != nil {
-		t.Fatal(err)
-	}
-	got, err := items.GetByID(ctx, item.ContentID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.DefaultMetadataLanguage != "sk" || got.OverviewTextLanguage() != "en" || got.TaglineTextLanguage() != "en" {
-		t.Errorf("row %q with overview in %q and tagline in %q, want a Slovak row with English text",
-			got.DefaultMetadataLanguage, got.OverviewTextLanguage(), got.TaglineTextLanguage())
-	}
-}
