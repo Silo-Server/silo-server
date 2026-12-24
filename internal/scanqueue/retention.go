@@ -9,10 +9,9 @@ import (
 // TriggerAutoscan is the trigger of scan runs queued for an autoscan event.
 const TriggerAutoscan = "autoscan"
 
-// PruneCutoffs are the oldest request times a finished scan run may have and
-// still be kept. Autoscan runs are listed in Admin > Autoscan > Scans and
-// follow the autoscan event retention; every other run follows the task
-// history retention.
+// PruneCutoffs are the oldest finish times a scan run may have and still be
+// kept. Autoscan runs are listed in Admin > Autoscan > Scans and follow the
+// autoscan event retention; every other run follows the task history retention.
 type PruneCutoffs struct {
 	Autoscan time.Time
 	Other    time.Time
@@ -25,33 +24,29 @@ type PruneResult struct {
 	LimitReached bool  `json:"limit_reached"`
 }
 
-// prunableRunsSQL selects finished runs requested before their cutoff, oldest
-// first, from idx_scan_runs_active_lookup. Accepted and running runs are never
-// selected. A run still linked to an autoscan event stays until the event is
-// pruned, so the event's change log keeps naming its runs; the foreign key then
-// clears the link and a later cleanup removes the run. A later event whose
-// change joined a run another event started names that run in its change log
-// alone, with no link, so a run named in any retained change log stays too.
-// The named ids are read once per statement.
+// prunableRunsSQL selects runs that finished before their cutoff, oldest first.
+// A run still linked to an autoscan event, or named in a retained event's
+// change log, stays until that event is pruned: a change that joined another
+// event's run is recorded only in its own event's log, with no link. NOT EXISTS
+// rather than NOT IN: past work_mem, NOT IN rescans every log for every run.
 const prunableRunsSQL = `
 	SELECT id
 	FROM scan_runs
 	WHERE status IN ('completed', 'failed', 'cancelled')
 	  AND autoscan_event_id IS NULL
-	  AND requested_at < CASE WHEN trigger = $3 THEN $1::timestamptz ELSE $2::timestamptz END
-	  AND id NOT IN (
-		SELECT change->>'scan_run_id'
+	  AND COALESCE(completed_at, requested_at) < CASE WHEN trigger = $3 THEN $1::timestamptz ELSE $2::timestamptz END
+	  AND NOT EXISTS (
+		SELECT 1
 		FROM autoscan_events, jsonb_array_elements(change_log) AS change
-		WHERE change ? 'scan_run_id'
+		WHERE change->>'scan_run_id' = scan_runs.id
 	  )
 	ORDER BY requested_at`
 
 // PruneFinished deletes finished scan runs older than their cutoff, at most
 // batchSize rows per statement and maxBatches statements per call, so a large
-// backlog never holds one long transaction. Files and episode memberships
-// first seen by a deleted run keep their first-seen time; the foreign keys
-// clear only their run id, which the scanner already treats as unknown. The
-// database maintenance task's advisory lock keeps it to one server at a time.
+// backlog never holds one long transaction. Files and episode memberships keep
+// the id of the run that first saw them. The database maintenance task's
+// advisory lock keeps it to one server at a time.
 func (r *Repository) PruneFinished(ctx context.Context, cutoffs PruneCutoffs, batchSize, maxBatches int) (PruneResult, error) {
 	var result PruneResult
 	for batch := 0; batch < maxBatches; batch++ {

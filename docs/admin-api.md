@@ -4073,27 +4073,25 @@ characters in them are stored as U+FFFD. `q` also matches the reported and
 rewritten paths in the change log. Nested `scan_runs` carry the same optional
 `result` as the scan history.
 
-Events are not kept forever. The `cleanup_autoscan_events` step of the daily
-`database_maintenance` task deletes finished events that completed more than
-`autoscan.events_retention_days` ago (server setting, default 30, accepted range
-1..3650). Running events, and events with a scan run still accepted or running,
-are kept. A scan run whose event was pruned stays in the scan history until
-`cleanup_scan_runs` below prunes it, which can happen in the same pass when both
-are past retention. Until then it lacks the fields it took from the event: `autoscan_event_id`, `source_id`, `plugin_id`,
-`capability_id`, `event_status` and `event_completed_at`. The Activity panel then
-labels it Autoscan instead of the source, and scan search no longer matches it by
-source, capability or event status. The status `latest_event_at` is absent once
-every event is gone.
+The `cleanup_autoscan_events` step of the daily `database_maintenance` task deletes
+events that finished more than `autoscan.events_retention_days` ago (server setting,
+default 30, accepted range 1..3650). Running events, and events with a scan run still
+accepted or running, are kept. A scan run whose event was deleted stays in the scan
+history until `cleanup_scan_runs` deletes it, which can happen in the same pass.
+Until then it lacks the fields it took from the event: `autoscan_event_id`,
+`source_id`, `plugin_id`, `capability_id`, `event_status` and `event_completed_at`.
+The Activity panel then labels it Autoscan instead of the source, and scan search no
+longer matches it by source, capability or event status. The status `latest_event_at`
+is absent once every event is gone.
 
-Scan runs are pruned too. The `cleanup_scan_runs` step of the same task deletes
-completed, failed and cancelled runs requested more than
-`autoscan.events_retention_days` ago for autoscan runs, and more than
-`taskmanager.history_retention_days` ago (default 30) for every other trigger,
-such as realtime monitor and library scans. A run still linked to an event, or
-named in a retained event's change log, is kept until that event is pruned.
-Accepted and running runs are never pruned. Files
-and episode memberships first seen by a deleted run keep their first-seen time;
-only the run id they record is cleared.
+The `cleanup_scan_runs` step runs right after `cleanup_autoscan_events` in the same
+task and deletes completed, failed and cancelled scan runs. Autoscan runs are deleted
+`autoscan.events_retention_days` after they finish. Runs with any other trigger, such
+as realtime monitor and library scans, are deleted
+`taskmanager.history_retention_days` after they finish (default 30, accepted range
+1..3650). A run still linked to an event, or named in a retained event's change log,
+is kept until that event is deleted. Accepted and running runs are never deleted.
+Files and episodes keep their added dates.
 
 The Activity panel keeps polling and numbered pages through at most 100 cursor
 reads per requested page. Captured authority/PIN cache identity, stale-response

@@ -933,11 +933,6 @@
 # A run requeued as stale drops the abandoned attempt's progress.
 ./internal/scanqueue TestStaleRequeueClearsTheAbandonedProgressDB
 
-# Cleaning up finished scan runs keeps the active and recent ones, and those an
-# event or a retained change log still names.
-./internal/scanqueue TestPruneFinishedKeepsActiveRecentAndEventLinkedRunsDB
-./internal/scanqueue TestPruneFinishedKeepsRunsNamedInARetainedChangeLogDB
-
 # Password sign-in spends one attempt budget per name on every surface.
 ./internal/auth TestSignInNameBudgetDB
 

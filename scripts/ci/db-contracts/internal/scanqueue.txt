@@ -1,0 +1,3 @@
+# Cleaning up old scan runs deletes one still in use, inside its retention
+# window or named by a kept autoscan event, or rewrites the files it first saw.
+./internal/scanqueue TestPruneFinishedDeletesOnlyExpiredUnreferencedRunsDB
