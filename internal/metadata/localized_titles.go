@@ -1,0 +1,157 @@
+package metadata
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"golang.org/x/text/language"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/lang"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/titleutil"
+)
+
+// regionalTitleLanguages are the regional metadata languages a profile can
+// pick (catalog_metadata_languages in the settings contract), each with the
+// provider tags its title comes from, best first. Localization rows are read
+// by exact language, so a region without a title of its own gets its
+// language's. Traditional Chinese doesn't: "zh" is Simplified.
+var regionalTitleLanguages = map[string][]string{
+	"en-GB":   {"en-GB", "en"},
+	"en-US":   {"en-US", "en"},
+	"es-419":  {"es-419", "es-MX", "es"},
+	"es-ES":   {"es-ES", "es"},
+	"fr-CA":   {"fr-CA", "fr"},
+	"pt-BR":   {"pt-BR", "pt"},
+	"pt-PT":   {"pt-PT", "pt"},
+	"zh-Hans": {"zh-Hans", "zh-CN", "zh"},
+	"zh-Hant": {"zh-Hant", "zh-TW", "zh-HK"},
+}
+
+// SetLocalizedTitles turns storing the providers' titles in every language on
+// or off. Off, titles already stored stay.
+func (s *MetadataService) SetLocalizedTitles(on bool) {
+	s.localizedTitles.Store(on)
+}
+
+// localizedTitles picks an item's title in every language the providers sent
+// one for. sent is in provider order, and the first title for a language wins.
+//
+// canonical is the language of the item's own title, which may come from an
+// NFO. A plain language covers its main region too, and the other way round.
+// Those languages get an empty title, so only another region's own title goes
+// beside it, and one stored before the item changed language is cleared.
+func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTitle {
+	titles := make(map[string]string)
+	add := func(tag, title string) {
+		if _, taken := titles[tag]; !taken {
+			titles[tag] = title
+		}
+	}
+	// A language's plain tag takes its main region's title over another
+	// region's, so those wait until every main one is in. The languages with
+	// regions of their own never take another region's: TMDB leaves the French
+	// title of Breaking Bad empty, as it is the original one, beside a Canadian
+	// "Breaking Bad : Le chimiste".
+	var otherRegions []TitleAlias
+	for _, localized := range sent {
+		// TranslationTag drops empty and undetermined languages.
+		tag := lang.TranslationTag(localized.Language)
+		title := strings.TrimSpace(localized.Title)
+		if tag == "" || title == "" {
+			continue
+		}
+		base, mainRegion := titleLanguage(tag)
+		if mainRegion {
+			add(base, title)
+		} else if !hasRegionalTitles(base) {
+			otherRegions = append(otherRegions, TitleAlias{Title: title, Language: base})
+		}
+		add(tag, title)
+	}
+	for _, localized := range otherRegions {
+		add(localized.Language, localized.Title)
+	}
+
+	canonical = lang.TranslationTag(canonical)
+	canonicalBase, canonicalIsMain := titleLanguage(canonical)
+	var out []catalog.LocalizedTitle
+	pick := func(language, source string) {
+		title := titles[source]
+		base, mainRegion := titleLanguage(source)
+		if language == canonical || (canonicalIsMain && mainRegion && base == canonicalBase) {
+			title = ""
+		}
+		out = append(out, catalog.LocalizedTitle{Language: language, Title: title, SortTitle: titleutil.DeriveDefaultSortTitle(title)})
+	}
+	for tag := range titles {
+		if !strings.Contains(tag, "-") {
+			pick(tag, tag)
+		}
+	}
+	for regional, sources := range regionalTitleLanguages {
+		if i := slices.IndexFunc(sources, func(tag string) bool { return titles[tag] != "" }); i >= 0 {
+			pick(regional, sources[i])
+		}
+	}
+	return out
+}
+
+// persistLocalizedTitles stores the titles the providers sent in other
+// languages, so a profile that reads one of them sees it. replace overwrites
+// stored titles, except in a language one of the item's libraries uses: that
+// library's own refresh sets the title there, from an NFO if it has one.
+func (s *MetadataService) persistLocalizedTitles(ctx context.Context, item *models.MediaItem, sent []TitleAlias, language string, replace bool) error {
+	titles := localizedTitles(sent, item.DefaultMetadataLanguage)
+	if replace && len(titles) > 0 {
+		own := []string{language}
+		if s.libraryRepo != nil {
+			languages, err := s.libraryRepo.GetDistinctMetadataLanguagesForItem(ctx, item.ContentID)
+			if err != nil {
+				return fmt.Errorf("loading item library languages: %w", err)
+			}
+			own = append(own, languages...)
+		}
+		for i := range titles {
+			// An empty title is one the item's own covers now.
+			titles[i].Replace = titles[i].Title == "" || !slices.Contains(own, titles[i].Language)
+		}
+	}
+	return s.itemLocalizationRepo.UpsertTitlesForIdentity(ctx, item.ContentID, titles,
+		catalog.ItemIdentity{Tmdb: item.TmdbID, Tvdb: item.TvdbID, Imdb: item.ImdbID})
+}
+
+func hasRegionalTitles(base string) bool {
+	for regional := range regionalTitleLanguages {
+		if strings.HasPrefix(regional, base+"-") {
+			return true
+		}
+	}
+	return false
+}
+
+// titleLanguage splits a provider's tag into its language and whether it is
+// the form the plain language means: no region, or the language's main one.
+func titleLanguage(tag string) (base string, mainRegion bool) {
+	parsed := language.Make(tag)
+	parsedBase, _ := parsed.Base()
+	base = parsedBase.String()
+	if base == "nb" {
+		// Profiles and libraries pick Bokmål as plain Norwegian.
+		base = "no"
+	}
+	if !strings.Contains(tag, "-") {
+		return base, true
+	}
+	region, _ := parsed.Region()
+	main, _ := language.Make(base).Region()
+	if base == "pt" {
+		// Unicode's main region is Brazil. Providers and libraries use plain
+		// "pt" for Portugal.
+		main = language.MustParseRegion("PT")
+	}
+	return base, region == main
+}
