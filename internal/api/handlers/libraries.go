@@ -18,7 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
@@ -61,7 +60,6 @@ type LibraryHandler struct {
 	ArtworkStore          blobstore.Store
 	ArtworkResolver       artworkurl.Resolver
 	appCtx                context.Context
-	EventBus              cache.EventBus
 	EventsHub             *evt.Hub
 	// ArtworkReservations reserves a poster upload's key with the artwork
 	// collector before the object is written. NewLibraryHandler sets it when
@@ -981,19 +979,6 @@ func stringPtr(v string) *string {
 
 func boolPtr(v bool) *bool {
 	return &v
-}
-
-func (h *LibraryHandler) publishCatalogStatsInvalidation(eventType, payload string) {
-	if h.EventBus == nil {
-		return
-	}
-	if err := h.EventBus.Publish(h.appCtx, cache.ChannelCatalog, cache.Event{Type: eventType, Payload: payload}); err != nil {
-		slog.Warn("scan: failed to publish catalog invalidation event",
-			"type", eventType,
-			"payload", payload,
-			"error", err,
-		)
-	}
 }
 
 type libraryMetadataMatchQueueStatusResponse struct {

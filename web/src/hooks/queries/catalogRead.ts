@@ -8,7 +8,6 @@ import type {
   ItemDetail,
   MangaSeriesFiles,
   Season,
-  SeasonDetailResponse,
   SeasonsResponse,
 } from "@/api/types";
 import {
@@ -81,20 +80,6 @@ export async function fetchCatalogSeriesSeasons(
     signal: signalOf(options),
   });
   return { seasons: seasons.items.map(seasonFromV2) };
-}
-
-export async function fetchCatalogSeasonDetail(
-  seriesId: string,
-  seasonNum: number,
-  libraryId?: number,
-  options?: ReadOptions,
-): Promise<SeasonDetailResponse> {
-  const season = await v2("GET /api/v2/catalog/series/{id}/seasons/{num}", {
-    path: { id: seriesId, num: seasonNum },
-    query: { ...libraryQuery(libraryId), ...artworkQuery("detail") },
-    signal: signalOf(options),
-  });
-  return { season: seasonFromV2(season) };
 }
 
 export async function fetchCatalogSeasonEpisodes(
@@ -184,14 +169,6 @@ export function useFreshCatalogItemDetail(id: string, libraryId?: number) {
     error: current?.error ?? null,
     retry: () => setRead(undefined),
   };
-}
-
-export function useCatalogItemVersions(id: string | undefined) {
-  return useQuery({
-    queryKey: catalogKeys.itemVersions(id!),
-    queryFn: ({ signal }) => fetchCatalogItemVersions(id!, { signal }),
-    enabled: !!id,
-  });
 }
 
 export async function fetchMangaSeriesFiles(
@@ -304,19 +281,6 @@ export function useCatalogSeriesSeasons(
     queryKey: catalogKeys.seriesSeasons(seriesId!, libraryId),
     queryFn: ({ signal }) => fetchCatalogSeriesSeasons(seriesId!, libraryId, { signal }),
     enabled: enabled && !!seriesId,
-  });
-}
-
-export function useCatalogSeasonDetail(
-  seriesId: string | undefined,
-  seasonNum: number,
-  libraryId?: number,
-) {
-  return useQuery({
-    queryKey: catalogKeys.seasonDetail(seriesId!, seasonNum, libraryId),
-    queryFn: ({ signal }) => fetchCatalogSeasonDetail(seriesId!, seasonNum, libraryId, { signal }),
-    select: (data) => data.season,
-    enabled: !!seriesId && seasonNum >= 0,
   });
 }
 

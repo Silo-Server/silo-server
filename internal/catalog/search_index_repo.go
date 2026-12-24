@@ -366,10 +366,6 @@ func rollbackSearchIndexSavepoint(ctx context.Context, tx pgx.Tx, name string) e
 	return nil
 }
 
-func EnqueueSearchIndexUpsert(ctx context.Context, execer itemExecer, contentID string) error {
-	return NewSearchIndexEventRepository(nil).EnqueueUpsert(ctx, execer, contentID)
-}
-
 func EnqueueSearchIndexUpserts(ctx context.Context, execer itemExecer, contentIDs []string) error {
 	return NewSearchIndexEventRepository(nil).EnqueueUpserts(ctx, execer, contentIDs)
 }

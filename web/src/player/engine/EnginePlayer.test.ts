@@ -310,6 +310,53 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
+  it("reports a wait for as long as the picture stands still", async () => {
+    audioOutput.resumes = true;
+    audioOutput.state = "suspended";
+    audioOutput.contextTime = 0.8;
+    const { player, worker } = start();
+    await open(worker, true);
+    const { generation } = worker;
+    worker.emit({ type: "frame", generation, frame: fakeFrame(0) });
+    worker.emit({ type: "frame", generation, frame: fakeFrame(0.04) });
+    worker.emit({ type: "audio-buffered", generation });
+    await settle();
+    await player.play();
+    const seen: [string, number][] = [];
+    for (const type of ["waiting", "playing"]) {
+      element.addEventListener(type, () => seen.push([type, player.currentTime]));
+    }
+    const worklet = player as unknown as { onWorklet(message: unknown): void };
+    const clock = { type: "clock", generation, advancing: true };
+    worklet.onWorklet({ ...clock, contextTime: 0, mediaTime: 0 });
+    // 200 ms of the audio before the underrun is still on its way out.
+    worklet.onWorklet({ type: "underrun", generation, contextTime: 1, mediaTime: 1 });
+    await settle();
+    expect(seen).toEqual([]);
+    audioOutput.contextTime = 1;
+    await settle();
+    expect(seen).toEqual([["waiting", 1]]);
+    // New audio is rendered, but not heard yet.
+    worklet.onWorklet({ ...clock, contextTime: 3, mediaTime: 1 });
+    audioOutput.contextTime = 2.9;
+    await settle();
+    expect(seen).toHaveLength(1);
+    // It is too little to last until the next check.
+    worklet.onWorklet({ type: "underrun", generation, contextTime: 3.02, mediaTime: 1.02 });
+    audioOutput.contextTime = 3.1;
+    await settle();
+    expect(seen).toEqual([
+      ["waiting", 1],
+      ["playing", 1.02],
+      ["waiting", 1.02],
+    ]);
+    worklet.onWorklet({ ...clock, contextTime: 4, mediaTime: 1.02 });
+    audioOutput.contextTime = 4;
+    await settle();
+    expect(seen.slice(3)).toEqual([["playing", 1.02]]);
+    player.destroy();
+  });
+
   it("stops the clock on pause once the audio has drained, even after decoding ended", async () => {
     audioOutput.resumes = true;
     audioOutput.state = "suspended";
