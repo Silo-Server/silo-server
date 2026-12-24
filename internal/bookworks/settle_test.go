@@ -390,7 +390,7 @@ func (r memoryReader) related(_ context.Context, editions []*edition, workIDs []
 		if slices.ContainsFunc(workIDs, o.names) || slices.ContainsFunc(editions, func(e *edition) bool {
 			return slices.ContainsFunc(e.claims, func(c claim) bool { return o.names(c.contentID) }) ||
 				e.editionIDs["isbn"] != "" && e.editionIDs["isbn"] == o.editionIDs["isbn"] ||
-				e.author != "" && e.author == o.author && (e.title == o.title ||
+				e.author != "" && e.author == o.author && (e.title == o.title && !differentPositions(e.seriesIndex, o.seriesIndex) ||
 					e.series != "" && e.series == o.series && e.seriesIndex != nil && o.seriesIndex != nil && *e.seriesIndex == *o.seriesIndex)
 		}) {
 			ids = append(ids, o.id)

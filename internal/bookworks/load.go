@@ -43,8 +43,8 @@ type reader interface {
 	// editions returns the audiobooks and ebooks among ids.
 	editions(ctx context.Context, ids []string) ([]*edition, error)
 	// related returns the editions that share a work ID, an edition ID, a
-	// series position with the author, or a title with the author, with one of
-	// editions, and those that name one of the workIDs.
+	// series position with the author, or a title with the author and no other
+	// position, with one of editions, and those that name one of the workIDs.
 	related(ctx context.Context, editions []*edition, workIDs []string) ([]string, error)
 	// folderBooks returns the books in or under each folder, and leaves out a
 	// folder that is a library's root or holds too many files.
@@ -344,17 +344,17 @@ func (r dbReader) editions(ctx context.Context, ids []string) ([]*edition, error
 // relatedSQL has one branch per link rule, each on its own index, so that the
 // plan stays the same once PostgreSQL caches it for any parameters. The series
 // and title branches also return the author and which of them was asked for,
-// counting the series positions first.
+// counting the series positions first. A title also comes with its position.
 var relatedSQL = `
-	SELECT w.content_id, 0, ''
+	SELECT w.content_id, 0, '', NULL::float8
 	FROM unnest($1::text[], $2::text[]) AS k(provider, id)
 	JOIN media_item_work_ids w ON w.provider = k.provider AND w.provider_id = k.id
 	UNION ALL
-	SELECT p.content_id, 0, ''
+	SELECT p.content_id, 0, '', NULL
 	FROM unnest($3::text[], $4::text[]) AS k(provider, id)
 	JOIN ` + editionIDsSQL + ` p ON p.provider = k.provider AND p.provider_id = k.id
 	UNION ALL
-	SELECT s.content_id, b.n, ` + firstAuthorSQL("s.content_id") + `
+	SELECT s.content_id, b.n, ` + firstAuthorSQL("s.content_id") + `, NULL
 	FROM unnest($5::text[], $6::float8[]) WITH ORDINALITY AS b(series, position, n)
 	CROSS JOIN LATERAL (
 		(SELECT content_id FROM audiobook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
@@ -362,7 +362,9 @@ var relatedSQL = `
 		(SELECT content_id FROM ebook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
 	) s
 	UNION ALL
-	SELECT t.content_id, b.n + COALESCE(cardinality($5::text[]), 0), ` + firstAuthorSQL("t.content_id") + `
+	SELECT t.content_id, b.n + COALESCE(cardinality($5::text[]), 0), ` + firstAuthorSQL("t.content_id") + `,
+	       COALESCE((SELECT series_index FROM audiobook_series WHERE content_id = t.content_id),
+	                (SELECT series_index FROM ebook_series WHERE content_id = t.content_id))::float8
 	FROM unnest($7::text[]) WITH ORDINALITY AS b(title, n)
 	CROSS JOIN LATERAL (
 		SELECT content_id FROM media_items WHERE title_normalized = b.title AND type IN ('audiobook', 'ebook') LIMIT ` + fmt.Sprint(maxTitleMatches) + `
@@ -395,7 +397,8 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 		position       float64
 	}
 	type name struct{ title, author string }
-	places, names := make(map[place]bool), make(map[name]bool)
+	places := make(map[place]bool)
+	names := make(map[name][]*float64) // the positions of the editions with that title
 	for _, e := range editions {
 		for provider, value := range e.editionIDs {
 			editionKeys, editionValues = append(editionKeys, provider), append(editionValues, value)
@@ -408,16 +411,19 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 			places[place{e.series, e.author, *e.seriesIndex}] = true
 		}
 		if e.title != "" {
-			names[name{e.title, e.author}] = true
+			n := name{e.title, e.author}
+			names[n] = append(names[n], e.seriesIndex)
 		}
 	}
 	var series, titles, authors []string
 	var positions []float64
+	var askedBy [][]*float64 // the positions of the editions that ask, for each of authors
 	for p := range places {
-		series, positions, authors = append(series, p.series), append(positions, p.position), append(authors, p.author)
+		series, positions = append(series, p.series), append(positions, p.position)
+		authors, askedBy = append(authors, p.author), append(askedBy, []*float64{&p.position})
 	}
-	for n := range names {
-		titles, authors = append(titles, n.title), append(authors, n.author)
+	for n, positions := range names {
+		titles, authors, askedBy = append(titles, n.title), append(authors, n.author), append(askedBy, positions)
 	}
 	rows, err := r.tx.Query(ctx, relatedSQL, workKeys, workValues, editionKeys, editionValues, series, positions, titles) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
@@ -426,8 +432,12 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 	var ids []string
 	var id, author string
 	var n int
-	_, err = pgx.ForEachRow(rows, []any{&id, &n, &author}, func() error {
-		if n == 0 || personKey(author) == authors[n-1] {
+	var position *float64
+	_, err = pgx.ForEachRow(rows, []any{&id, &n, &author, &position}, func() error {
+		// Another position is another book, and an author can have many of one
+		// title: a series whose books are all named after it.
+		if n == 0 || personKey(author) == authors[n-1] &&
+			slices.ContainsFunc(askedBy[n-1], func(asked *float64) bool { return !differentPositions(asked, position) }) {
 			ids = append(ids, id)
 		}
 		return nil
