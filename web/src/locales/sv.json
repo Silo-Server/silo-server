@@ -2105,10 +2105,22 @@
       "value": "Hoppa över sammanfattning"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Videofilen verkar vara skadad. Prova en annan version eller rapportera problemet till serverns administratör."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Gå tillbaka"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Hoppade över en skadad sektion av videon."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2627,6 +2639,68 @@
       "value": "Det gick inte att uppdatera aviseringen"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Begär 4K-versionen av en titel."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Begär i 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Godkänn och avvisa andra personers förfrågningar."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Godkänn förfrågningar"
+    }
+  ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Ange en medietyp här bara om den skiljer sig från de allmänna inställningarna för förfrågningar. En typ med en egen gräns räknas separat."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Begär titlar"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Destination "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Mapp "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Biblioteksmapp"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -2730,7 +2804,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Gör ett avsnitts miniatyrbild suddig tills du börjar titta på det, så att bilden inte avslöjar handlingen."
+      "value": "Gör ett avsnitts miniatyrbild suddig tills du börjar titta på det."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2754,7 +2828,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Reservspråk som Silo föredrar för titlar, beskrivningar och bilder."
+      "value": "Önskat språk för titlar, beskrivningar och bilder när det finns."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2784,7 +2858,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Visa en rekommenderad lägsta ålder för tittare från en rådgivningstjänst, till exempel Common Sense Media, på objektets detaljsida."
+      "value": "Visa rekommenderad ålder för tittare på titelsidor. Begränsar inte uppspelningen."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2904,7 +2978,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Visa sektionen Ljudböcker i navigeringen."
+      "value": "Visa ljudboksbibliotek i navigeringen."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3897,6 +3971,18 @@
       "value": "Antal avsnitt på ej påbörjade serier"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Profilspecifika åsidosättningar av anpassade affischmärken som definieras på servern."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Anpassade affischmärken"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4294,7 +4380,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Spela nästa avsnitt"
+      "value": "Spela upp nästa"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -18951,6 +19037,20 @@
       "value": "Välj igen"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "En tjänsts adress har ändrats och säkerhetskopian saknar inloggningsuppgifter som den här servern kan använda för tjänsten. Återställningen rensade eller stängde av: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Konfigurera tjänsten igen för att använda den."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19161,6 +19261,20 @@
     {
       "type": 0,
       "value": "Gäller efter en omstart: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Återställt: "
     },
     {
       "type": 1,
@@ -20223,6 +20337,24 @@
     {
       "type": 0,
       "value": "Spara säkerhetskopior i en S3-bucket"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Säkerhetskopiera före uppgraderingar"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Sparar databasen innan en ny version ändrar den. Utan den här kopian kan en misslyckad uppgradering bara återställas till den senaste nattliga eller manuella säkerhetskopian."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "”Nattliga säkerhetskopior” är av, så Silo gör inte heller någon säkerhetskopia före uppgraderingar."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -30490,6 +30622,16 @@
       "value": "Uppgiften misslyckades. Se administratörsdiagnostiken för mer information."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Stoppades efter att ha nått den maximala körtiden på "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -30500,6 +30642,36 @@
     {
       "type": 0,
       "value": "körs"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Sökning efter onlinemarkörer är avstängd. Ändra Markörkälla för att slå på den."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ingen markörleverantör är aktiverad för att hämta markörer. Ändra detta under Markörleverantörer."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Spara onlinemarkörer är inte inställt på Spara i biblioteket. Markörer hämtas ändå vid behov."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Sökningar efter onlinemarkörer är pausade tills du slutför konfigurationen på /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "överhoppad"
     }
   ],
   "web.admin.common.title.header.accessGroups": [
@@ -36436,10 +36608,58 @@
       "value": " d"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Konto"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Enhet"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Enheter"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Senast aktiv"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Åsidosättningar"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Användare"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Hitta alla enheter som har använt den här servern och ändra deras uppspelningsinställningar för varje profil."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "avvikelse"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Enheter"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -36452,6 +36672,16 @@
     {
       "type": 0,
       "value": "Välj en enhet"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Senast aktiv "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -36496,6 +36726,12 @@
       "value": "Öppna användare"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Enhetsinställningar"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -36536,6 +36772,66 @@
       "value": "Inga enheter matchar dina filter"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "När som helst"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Senaste 24 timmarna"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Senaste "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dagen"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Senaste "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dagarna"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Alla typer"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -36566,6 +36862,54 @@
       "value": "Mycket anpassade"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "För över "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dag sedan"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "För över "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dagar sedan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Enhetstyp"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -36582,6 +36926,22 @@
     {
       "type": 0,
       "value": "inga"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Alla"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " eller fler"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -36738,6 +37098,40 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konton"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -36832,6 +37226,64 @@
             {
               "type": 0,
               "value": " enheter"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in enheter"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in fler enheter"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in fler användare"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in användarens enheter"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " användare"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " användare"
             }
           ]
         }
@@ -37006,6 +37458,58 @@
     {
       "type": 0,
       "value": "Avvikelse: åsidosättningsmönstret skiljer sig från andra enheter på samma plattform, eller så är enheten inaktiv"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " till"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " åsidosättning"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " åsidosättningar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -37234,6 +37738,24 @@
     {
       "type": 0,
       "value": "Namnlös enhet"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Alla enheter"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Vy"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Per användare"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -54323,6 +54845,12 @@
       "value": "Säkerhet"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Filsökväg"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -55705,6 +56233,126 @@
     {
       "type": 0,
       "value": "Det gick inte att ångra"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "De här filerna hör till en serie men är inte kopplade till något avsnitt, så de visas inte i någon säsong. Byt namn på en fil så att namnet innehåller ett säsongs- och avsnittsnummer som "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", eller "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " för ett specialavsnitt ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " stöds inte), och skanna sedan biblioteket. Om filnamnet redan är rätt använder du i stället Uppdatera metadata på seriens sida."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Inga okopplade avsnittsfiler."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrera efter titel, sökväg eller bibliotek…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in okopplade avsnittsfiler."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Inga okopplade avsnittsfiler matchar filtret."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Visar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " filer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Okopplade avsnittsfiler"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -60535,6 +61183,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Lägg till"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Lägg till i "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60551,6 +61215,50 @@
     {
       "type": 0,
       "value": "Behåll sparad hemlighet"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Ny"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Inga tillagda"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Inte konfigurerad"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Ta bort"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Pluginet slutar använda de här inställningarna tills du anger dem igen."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Vill du ta bort "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -63810,6 +64518,12 @@
       "value": "Avvisa"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Försök igen med misslyckade kopior"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -64216,6 +64930,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Stäng kopia"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo slutar bara spåra den här kopian av ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Den kan begäras igen. Övriga kopior och beställningen på servern förblir oförändrade."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Stäng den här kopian?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo slutar spåra alla återstående kopior av ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. De kan begäras igen. Tillgängliga kopior och beställningar på servern förblir oförändrade."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Stäng den här förfrågan?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -65430,6 +66198,12 @@
       "value": "Avbruten"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopia stängd"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65476,6 +66250,12 @@
     {
       "type": 0,
       "value": "Skickad till servern"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Förfrågan stängd"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -65774,6 +66554,136 @@
       "value": "Läser in historik…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Båda"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Standard · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Välj vem som kan ändra varje inställning för en förfrågan. Låsta inställningar följer servern och dirigeringsreglerna."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Låst"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Serverns standard"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Alternativ för förfrågan"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Alternativen för förfrågan har uppdaterats"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Leverantören har godkänt beställningen. Silo väntar på en matchande fil i biblioteket."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Kontrollera beställning"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Beställning kontrollerad"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Jag har kontrollerat leverantören och bekräftat att den inte godkände beställningen."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Det här markerar beställningen som misslyckad. Ingen ny beställning skickas."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Kontrollera leverantören och biblioteket utan att skicka en ny beställning."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Markera som avvisad"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Avvisning bekräftad"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Beställning avvecklad"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Befintlig post återanvänd"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Beställningen skickas fortfarande. Kontrollera igen om en stund."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Kontrollera servern direkt innan du markerar beställningen som avvisad."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att bekräfta förfrågan"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo kunde inte bekräfta om servern godkände förfrågan. Kontrollera beställningen innan du försöker igen."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -65798,6 +66708,18 @@
       "value": "Godkänn, avvisa och följ medieförfrågningar."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Gjorda innan bytet till ett plugin. De som fortfarande är öppna slutförs här."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Silos inbyggda förfrågningar"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -65816,10 +66738,132 @@
       "value": "Hantering av förfrågningar är inte tillgänglig"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Alla kompatibla profiler"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Tillgängliga"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Använd serverns standarddestination för att välja tillgängliga profiler."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Välj en standardprofil."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Ta bort begränsning"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Standard"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Standard · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Välj vilka profiler som kan användas och vilken som gäller som standard. Nya profiler förblir dolda när du begränsar listan."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Ärv från servern"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profiler är inte tillgängliga för "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planeringen är pausad. Återuppta den för att redigera profilerna."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Valda profiler"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Servern eller dess profiler har ändrats. Återställ listan och välj profilerna igen."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Tillgängliga kvalitetsprofiler"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profilerna för den här regeln är inte tillgängliga. Kontrollera serverinställningarna."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Administratörsvyer"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Allt klart"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " av "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " tillgängliga"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -65836,6 +66880,22 @@
     {
       "type": 0,
       "value": "Visa förfrågningar från alla konton"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Fäll ihop "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Fäll ihop alla"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -65870,6 +66930,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Fäll ut "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Fäll ut alla"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -65956,6 +67032,12 @@
       "value": "Inte skickad till någon server"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Valfri"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -65970,6 +67052,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Begärd version"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Dirigeringsregel"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66520,6 +67614,12 @@
       "value": "Klistra in en offentlig lista från themoviedb.org. Silo läser in den igen ungefär var 12:e timme."
     }
   ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Stängd"
+    }
+  ],
   "web.admin.requests.target.failed": [
     {
       "type": 0,
@@ -66806,6 +67906,12 @@
     {
       "type": 0,
       "value": "Regel raderad"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att spara regeln"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -67793,13 +68899,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Godkända AI-förfrågningar för text i Silo använder ditt ChatGPT-abonnemang. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
+      "value": "Om du vill använda ditt abonnemang för de AI-förfrågningar för text som omfattas väljer du ChatGPT-abonnemang som leverantör för Textmodell, väljer en modell och sparar. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du använder ditt ChatGPT-abonnemang"
+      "value": "Ditt ChatGPT-abonnemang är anslutet"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -68638,6 +69744,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Anslut eller hantera ditt ChatGPT-konto under Leverantörer."
+    }
+  ],
   "web.admin.settings.ai.text.connectAccount": [
     {
       "type": 0,
@@ -69102,6 +70214,152 @@
       "value": "Färger"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Radera"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Detta tar bort det anpassade överlägget och dess märkestilldelningar från alla kort. Uppladdade bilder finns kvar i bildbiblioteket."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Radera ”"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Radera "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Hantera anpassade affischmärken som definieras via v2-API:et med en API-nyckel för "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", baserade på uttryckliga titellistor eller samlingar och ofta synkroniserade av externa verktyg som Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Inga anpassade överlägg än. Definiera dem via v2-API:et eller anslut ett överläggsverktyg från tredje part med en API-nyckel för admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att radera det anpassade överlägget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att uppdatera det anpassade överlägget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Anpassade överlägg"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Läser in anpassade överlägg…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Uttryckliga objekt"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Samling"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Den underliggande samlingen har raderats."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titlar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -69389,7 +70647,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "För appar som Findroid, som öppnar länkar för direktuppspelning och nedladdning utan inloggning. Ger åtkomst i 2 timmar efter att en inloggad app på samma IP-adress har begärt uppspelning av filen. Alla som delar den IP-adressen (samma hemnätverk, mobiloperatör eller VPN) kan också spela upp den – slå bara på det här om du använder någon av de apparna."
+      "value": "För appar som Findroid, som öppnar länkar för direktuppspelning och nedladdning utan inloggning, och för äldre versioner av Rivulet, som läser in undertexter på samma sätt. Ger åtkomst i 2 timmar efter att en inloggad app på samma IP-adress har begärt uppspelning av filen. Alla som delar den IP-adressen (samma hemnätverk, mobiloperatör eller VPN) kan också spela upp den – slå bara på det här om du använder någon av de apparna."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -71904,6 +73162,66 @@
     {
       "type": 0,
       "value": "Allmänt"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Alla språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Använder cirka 10 MB databasutrymme per 1 000 objekt."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Sparar titlar och beskrivningar från leverantörer på de språk du väljer, så att profiler kan se dem och söka efter titlar på sitt eget språk. AI-översättning fyller bara i beskrivningar som saknas. Befintliga objekt får dem vid nästa uppdatering."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titlar och beskrivningar på andra språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Varje språk använder cirka 0,5 MB databasutrymme per 1 000 objekt."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Välj minst ett språk. Tills du gör det är inställningen avstängd."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Språk att spara"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Välj språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Av"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valda språk"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -76964,6 +78282,44 @@
       "value": "Förlopp under detta ignoreras."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Enhet"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuts uppspelning"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuters uppspelning"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% av speltiden"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -78406,6 +79762,12 @@
       "value": "Lägg till regel"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Destination"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -78538,6 +79900,16 @@
       "value": "Regeln"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Redigera "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -78624,6 +79996,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Matchning"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -78782,6 +80160,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Filmer utan matchning"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Serier utan matchning"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -79376,6 +80766,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "När en titel "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -79922,6 +81322,170 @@
     {
       "type": 0,
       "value": "Inställningar för förfrågningar är inte tillgängliga på den här servern."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Använd förslagen"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att spara förslagen. Försök igen."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "De föreslagna behörigheterna har sparats"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pluginet lade till "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " behörighetsinställning. Den är avstängd tills du slår på den."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pluginet lade till "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " behörighetsinställningar. De är avstängda tills du slår på dem."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Administratörer: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Administratörer kan alltid godkänna förfrågningar."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Använd allmänna inställningar"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Standardvärden för alla. Åtkomstgrupper och konton kan ha egna."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Behörigheter"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in behörigheter för förfrågningar."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Läser in behörigheter för förfrågningar…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att spara behörigheter för förfrågningar. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Tills du ställer in dem är de här behörigheterna avstängda för alla utom administratörer."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Vill du börja med pluginets förslag?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
     }
   ],
   "web.admin.settings.requests.presets.adding": [
@@ -80528,6 +82092,12 @@
       "value": "Filmer"
     }
   ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Den första matchande regeln hanterar varje version. Ändringar sparas automatiskt."
+    }
+  ],
   "web.admin.settings.requests.routing.series": [
     {
       "type": 0,
@@ -80772,6 +82342,154 @@
     {
       "type": 0,
       "value": "Vart de skickas"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Vad regeln ställer in"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Förfrågningar som regeln matchar följer dina andra regler och inställningarna ovan."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Reglerna körs uppifrån och ned. Den första matchande regeln som ställer in ett alternativ avgör det, och allt som ingen regel ställer in följer inställningarna ovan. Ändringar sparas automatiskt."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Välj vilka förfrågningar regeln matchar och vad den ställer in."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Varje film följer inställningarna ovan. Lägg till en regel om vissa filmer behöver andra inställningar, till exempel anime eller barntitlar."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Varje serie följer inställningarna ovan. Lägg till en regel om vissa serier behöver andra inställningar, till exempel anime eller barntitlar."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Varje förfrågan följer inställningarna ovan. Lägg till en regel om vissa behöver andra inställningar."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Den här regeln använder ett alternativ som den här versionen av Silo inte stöder än, så den kan inte sparas här."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " svarade inte, så det går inte att visa vad regeln ställer in."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Regler"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in reglerna."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " hanterar inte förfrågningar av den här typen just nu. De här reglerna används inte förrän pluginet gör det."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Regler för "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " svarade inte, så det går inte att visa resultatet för den här titeln."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " – matchar"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Testa vilka sparade regler en titel matchar och hur en förfrågan om den skulle hanteras."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " svarade inte. Bara det som reglerna matchar visas."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -81255,7 +82973,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Installera ett plugin under "
+      "value": "Installera ett plugin för förfrågningar under "
     },
     {
       "type": 8,
@@ -81269,7 +82987,7 @@
     },
     {
       "type": 0,
-      "value": " först för att ansluta Sonarr, Radarr eller en annan server för förfrågningar."
+      "value": " för att ansluta en server för förfrågningar."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -81430,6 +83148,174 @@
     {
       "type": 0,
       "value": "Sparar…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (inbyggt)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Hantera förfrågningar med"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Ett plugin avgör vad personer kan begära och vart förfrågningarna går. Gränser och godkännande stannar i Silo."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Byt"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Nya förfrågningar går till "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Befintliga förfrågningar stannar i Silos inbyggda system. De som fortfarande är öppna slutförs där."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Förfrågningar som gjorts med "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " stannar där. De är dolda och pausade tills du byter tillbaka."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Hantera förfrågningar med "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Någon annan har ändrat detta. Kontrollera inställningarna och försök igen."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Förfrågningssystem"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (inte installerat eller avstängt)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " kan inte ta emot förfrågningar än. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " kan inte ta emot förfrågningar än."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Plugininställningar"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att ändra förfrågningssystemet. Försök igen."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Förfrågningssystemet har ändrats"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Dela e-postadresser för dem som skickar förfrågningar"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Skicka e-postadressen till kontot för varje person som skickar en förfrågan till "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", så att personer kan matchas mot konton på en annan tjänst."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att ändra delningen av e-postadresser. Försök igen."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Delningen av e-postadresser har uppdaterats"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -82949,7 +84835,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Visa i Fortsätt titta efter (%)"
+      "value": "Visa i Fortsätt titta efter"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -83161,7 +85047,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Godkännande, gränser för förfrågningar, Sonarr- och Radarr-servrar samt dirigering av förfrågningar."
+      "value": "Godkännande, gränser för förfrågningar, servrar och dirigering."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -87322,10 +89208,46 @@
       "value": "Det gick inte att förbereda lagringsmigreringen."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-lagringen nekade åtkomst. Kontrollera bucketnamnet, åtkomstnyckeln och den hemliga nyckeln. Nycklarna behöver behörighet att lista bucketen och att läsa, skriva och radera dess filer."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Det gick inte att hitta S3-bucketen. Kontrollera bucketnamnet och slutpunkten."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Det gick inte att verifiera mållagringen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kan inte skriva till den nya mappen. Ge skrivbehörighet till den systemanvändare som kör Silo. I Docker kontrollerar du också att mappen är monterad i containern."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Den nya mappen är skrivskyddad. Montera den med skrivbehörighet och försök sedan igen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Det finns inte tillräckligt med ledigt utrymme för den nya mappen. Frigör utrymme, höj eventuell lagringskvot eller välj en annan disk och försök sedan igen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Det gick inte att nå S3-lagringen. Kontrollera slutpunkten och att den här servern kan ansluta till den."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -89442,6 +91364,12 @@
     {
       "type": 0,
       "value": "Körningshistorik"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detaljer"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -92712,6 +94640,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Behörigheter för förfrågningar"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -101252,6 +103186,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adressen är kopierad"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att kopiera adressen. Markera den och kopiera den manuellt."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Välj Logga in med en kod i Silo på iPhone, iPad eller Mac. Om du använder samma enhet klistrar du in serveradressen och koden."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101262,6 +103214,12 @@
     {
       "type": 0,
       "value": "Koden har kopierats"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopiera adress"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101298,6 +103256,18 @@
     {
       "type": 0,
       "value": "Ange koden manuellt"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Ange serveradressen och koden i Silo för att skapa ditt konto. Den som har koden kan gå med i ditt ställe. Håll den hemlig."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Ange serveradressen och koden i Silo för att logga in. Den som har koden kan logga in på det här kontot. Håll den hemlig."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -104613,6 +106583,20 @@
     {
       "type": 0,
       "value": "Samlingens ordning"
+    }
+  ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Standard ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.catalog.sort.descShort": [
@@ -115239,6 +117223,12 @@
       "value": "Det gick inte att ändra ordningen på objekten"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att byta till standardsorteringen"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -118853,6 +120843,12 @@
     {
       "type": 0,
       "value": "Rapportera ett problem"
+    }
+  ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Begär"
     }
   ],
   "web.detail.actions.requestSeasons": [
@@ -132547,6 +134543,12 @@
       "value": "Lägg till land…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Lägg till tagg…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -132593,6 +134595,18 @@
     {
       "type": 0,
       "value": "Länder"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Egna taggar"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Dina egna etiketter. En uppdatering av metadata ändrar dem aldrig, och en profil kan dölja titlarna som har dem."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -140027,6 +142041,18 @@
       "value": "Fjärr"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media överförs via en direktanslutning mellan enheten och den här servern."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -141083,6 +143109,12 @@
       "value": "Det gick inte att tillåta samlingens titlar"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Dold av en tagg"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -141829,6 +143861,30 @@
       "value": "Konfigurera privat S3-lagring för avatarer för att kunna ladda upp egna profilavatarer."
     }
   ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Använd initialer"
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Den här profilen kan inte se eller spela upp titlar som har någon av de här egna taggarna."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Välj minst en tagg."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Dölj titlar med taggar"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -141863,6 +143919,48 @@
     {
       "type": 0,
       "value": "Valfri kvalitet"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Döljer "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tagg"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Döljer "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " taggar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -144227,6 +146325,160 @@
       "value": "Förfrågningar som den här profilen har gjort, grupperade efter vad som händer härnäst."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Godkännare"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "De tillgängliga inställningarna har ändrats. Välj igen innan du fortsätter."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Välj ett alternativ"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Redigera alternativ"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Redigera alternativ för "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Redigera alternativ för "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in alternativen för förfrågan. Försök igen."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Inställningarna gäller bara den här förfrågan."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Det finns inga inställningar som du kan ändra för den här förfrågan."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Kvalitetsprofil"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Inställningarna är inte längre tillgängliga. Stäng dialogrutan och granska förfrågan igen."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Begär "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Den som begär"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Granska "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Förfrågan har ändrats. Granska de senaste inställningarna innan du godkänner."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Vissa sparade inställningar är inte längre tillgängliga. Granska de aktuella valen innan du godkänner. Låsta inställningar använder de konfigurerade standardvärdena."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Granska de begärda inställningarna innan du godkänner."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att uppdatera förfrågan."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Alternativen för förfrågan har sparats."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Vald av den som begärde"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Serverns standard"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Inställd av din administratör"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Den som begärde måste välja nya inställningar i Mina förfrågningar innan du kan godkänna."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -144235,6 +146487,180 @@
     {
       "type": 0,
       "value": " - Förfrågningar"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Åtkomst"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "förfrågningar per"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "dagar"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Antal dagar i gränsperioden"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Ange ett heltal för antalet förfrågningar, 0 eller mer."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Använd 1 till "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " dagar."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Någon annan har ändrat de här behörigheterna. Läs in igen för att se de senaste och försök sedan igen."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Behörigheter för förfrågningar"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Samma som ditt konto"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Du kan göra dem striktare för den här profilen. Den får aldrig mer än ditt konto tillåter."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in behörigheter för förfrågningar."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Läser in behörigheter för förfrågningar…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Läs in igen"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att spara behörigheter för förfrågningar. Försök igen."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Tillåten"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Kräver godkännande"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Av"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Gräns"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Anpassad gräns"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Ingen gräns"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Tillåtna förfrågningar"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Ny"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -144465,6 +146891,30 @@
     {
       "type": 0,
       "value": "Kommande säsonger"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Begär en annan version"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatisk"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Visa förfrågningar"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Din förfrågan"
     }
   ],
   "web.requests.status.active": [
@@ -144699,6 +147149,326 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Godkänn"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Avvisa"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte igenom. Försök igen."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Inga förfrågningar än."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Alla förfrågningar på den här servern, nyaste först."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Gör en ny förfrågan"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Den här förfrågan kräver ett alternativ som den här versionen av Silo inte stöder än, så den kan inte skickas här."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Välj…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Välj ett alternativ."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Tidigare förfrågningar"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att söka efter tidigare förfrågningar."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Gjorda innan den här servern ändrade hur den hanterar förfrågningar. De som fortfarande är öppna slutförs som tidigare."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Fyll i det här fältet."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Formuläret har uppdaterats. Kontrollera dina val och försök igen."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in fler förfrågningar."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Läser in förfrågningar…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Inga alternativ är tillgängliga för dig."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Förfrågningar är inte tillgängliga just nu"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "Det går inte att nå "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " just nu. Du kan visa förfrågningar, men du kan inte göra eller ändra dem."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "Förfrågningssystemet är inte tillgängligt just nu. Du kan visa förfrågningar, men du kan inte göra eller ändra dem."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Inväntar godkännande"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Kräver åtgärd"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Tillgänglig"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Avslutad"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Borttagen"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Väntande"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "Pågående"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Kö"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Inget väntar på godkännande."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in förfrågningar."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Förfrågningar som väntar på ditt godkännande, nyaste först."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Förfrågan har ändrats. Granska den och försök igen."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Begärd av "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Obligatoriskt"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Förfrågningar att visa"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att bekräfta att det gick igenom. Försök igen. Det skickas inte två gånger."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Förfrågan uppdaterad"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Uppdaterar formuläret…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Alla förfrågningar"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Inväntar godkännande"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " behöver godkännas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " behöver godkännas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Förfrågningar från ditt konto, nyaste först."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Förfrågningar från den här profilen, nyaste först."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -144849,6 +147619,202 @@
     {
       "type": 0,
       "value": "Förslag att begära"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Tillåt förfrågningar"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Tillåt"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Den här förfrågan måste godkännas av en administratör."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Godkännande"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Båda kopiorna väntar på godkännande av en administratör."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatiskt"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Godkänns oftast automatiskt."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blockera"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standard + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "De tillgängliga versionerna eller inställningarna har ändrats. Välj igen för att fortsätta."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Välj en version"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Välj säsonger"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Två separata kopior"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Ingår även via din server · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Ärv"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Ärv använder gruppens eller serverns inställning. Manuellt godkännande här gäller fortfarande om du inte uttryckligen väljer Automatiskt för en version. Uppspelningen påverkas inte."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Krävs"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Av som standard"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Endast när den väljs"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Ställ in åtkomst och godkännande för varje version, även för saknade exemplar av titlar som redan finns i ditt bibliotek. Dirigeringen avgör vilka versioner som visas. Uppspelningsgränserna förblir desamma."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Använd serverns standardprofil"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Val av version är inte längre tillgängligt. Stäng den här dialogrutan och granska förfrågan igen."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Begär båda versionerna"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Begär Standard"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Begär 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Begärd version"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standard"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Versioner för förfrågningar"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "En Ultra HD-kopia"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Den vanliga förfrågan är inte tillgänglig. Välj en version för att fortsätta."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Vanliga regler"
     }
   ],
   "web.search.boxSets": [
@@ -152631,6 +155597,12 @@
     {
       "type": 0,
       "value": "År"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Anpassade"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

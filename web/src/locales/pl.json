@@ -2105,10 +2105,22 @@
       "value": "Pomiń podsumowanie"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Ten plik wideo wygląda na uszkodzony. Wypróbuj inną wersję lub zgłoś problem administratorowi serwera."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Wróć"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Pominięto uszkodzoną sekcję wideo."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2649,6 +2661,68 @@
       "value": "Nie udało się zaktualizować powiadomienia"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Pozwala poprosić o wersję 4K tytułu."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Prośby o 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Pozwala zatwierdzać i odrzucać prośby innych osób."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Zatwierdzanie próśb"
+    }
+  ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Ustaw tu typ multimediów tylko wtedy, gdy ma się różnić od ogólnych ustawień próśb. Prośby dla typu z własnym limitem liczą się osobno."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Prośby o tytuły"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Miejsce docelowe "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Folder biblioteki"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -2796,7 +2870,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Rozmywaj miniaturę odcinka, dopóki nie zaczniesz go oglądać, aby obraz nie zdradzał fabuły."
+      "value": "Rozmywaj miniaturę odcinka, dopóki nie zaczniesz go oglądać."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2820,7 +2894,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Zapasowy język, który Silo preferuje dla tytułów, opisów i grafik."
+      "value": "Preferowany język tytułów, opisów i grafik, jeśli są dostępne."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2850,7 +2924,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Pokazuj w szczegółach pozycji zalecany minimalny wiek widza z serwisu z rekomendacjami, takiego jak Common Sense Media."
+      "value": "Pokazuj na stronach tytułów zalecany wiek widza. Nie ogranicza odtwarzania."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2970,7 +3044,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Pokazuj sekcję Audiobooki w nawigacji."
+      "value": "Pokazuj biblioteki audiobooków w nawigacji."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3963,6 +4037,18 @@
       "value": "Liczba odcinków przy nierozpoczętych serialach"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Ustawienia profilu nadpisujące własne plakietki na plakatach zdefiniowane na serwerze."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Własne plakietki na plakatach"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4360,7 +4446,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Odtwórz następne odcinki"
+      "value": "Odtwórz następną pozycję"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -22989,6 +23075,20 @@
       "value": "Wybierz ponownie"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Adres usługi się zmienił, a kopia zapasowa nie zawiera danych logowania, których ten serwer mógłby dla niej użyć. Podczas przywracania wyczyszczono lub wyłączono: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Skonfiguruj usługę ponownie, aby jej używać."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -23239,6 +23339,20 @@
     {
       "type": 0,
       "value": "Zacznie obowiązywać po ponownym uruchomieniu: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Przywrócono: "
     },
     {
       "type": 1,
@@ -24573,6 +24687,24 @@
     {
       "type": 0,
       "value": "Przechowuj kopie zapasowe w buckecie S3"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Kopia zapasowa przed aktualizacjami"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Zapisuje bazę danych, zanim nowa wersja ją zmieni. Bez tej kopii po nieudanej aktualizacji można wrócić tylko do ostatniej nocnej lub ręcznej kopii zapasowej."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "Opcja „Nocne kopie zapasowe” jest wyłączona, więc Silo nie tworzy też kopii zapasowej przed aktualizacjami."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -37198,6 +37330,16 @@
       "value": "Zadanie nie powiodło się. Sprawdź szczegóły w diagnostyce administratora."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Zatrzymano po osiągnięciu maksymalnego czasu działania: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -37208,6 +37350,36 @@
     {
       "type": 0,
       "value": "w toku"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Wyszukiwanie znaczników online jest wyłączone. Aby je włączyć, zmień ustawienie Źródło znaczników."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Żaden dostawca znaczników nie ma włączonego pobierania znaczników. Zmień to w sekcji Dostawcy znaczników."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Opcja Zapisuj znaczniki online nie jest ustawiona na Zapisz w bibliotece. Znaczniki są nadal pobierane w razie potrzeby."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Wyszukiwanie znaczników online jest wstrzymane, dopóki nie ukończysz konfiguracji w /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "pominięto"
     }
   ],
   "web.admin.common.title.header.accessGroups": [
@@ -44686,10 +44858,58 @@
       "value": " d"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Konto"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Urządzenie"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Urządzenia"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Ostatnia aktywność"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Nadpisania"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Użytkownik"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Znajdź dowolne urządzenie, które korzystało z tego serwera, i zmień jego ustawienia odtwarzania dla każdego profilu."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "anomalia"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Urządzenia"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -44702,6 +44922,16 @@
     {
       "type": 0,
       "value": "Wybierz urządzenie"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Ostatnia aktywność: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -44746,6 +44976,12 @@
       "value": "Otwórz konto użytkownika"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Ustawienia urządzenia"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -44786,6 +45022,98 @@
       "value": "Żadne urządzenie nie pasuje do filtrów"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Dowolny okres"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Ostatnie 24 godziny"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatni "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dzień"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dni"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dni"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dnia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Wszystkie typy"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -44816,6 +45144,86 @@
       "value": "Dużo nadpisań"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ponad "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dzień temu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ponad "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dni temu"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ponad "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dni temu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ponad "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dnia temu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Typ urządzenia"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -44832,6 +45240,22 @@
     {
       "type": 0,
       "value": "brak"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Dowolna liczba"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " lub więcej"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -44986,6 +45410,64 @@
     {
       "type": 0,
       "value": "JSON"
+    }
+  ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konto"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kont"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.list.clearAll": [
@@ -45158,6 +45640,88 @@
             {
               "type": 0,
               "value": " urządzeń"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać urządzeń"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać kolejnych urządzeń"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać kolejnych użytkowników"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać urządzeń tego użytkownika"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " użytkownik"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " użytkowników"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " użytkowników"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " użytkownika"
             }
           ]
         }
@@ -45360,6 +45924,82 @@
     {
       "type": 0,
       "value": "Anomalia: wzorzec nadpisań odbiega od innych urządzeń tej platformy lub urządzenie jest nieaktywne"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " więcej"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nadpisanie"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nadpisania"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nadpisań"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nadpisania"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -45668,6 +46308,24 @@
     {
       "type": 0,
       "value": "Urządzenie bez nazwy"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Wszystkie urządzenia"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Widok"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Według użytkownika"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -67277,6 +67935,12 @@
       "value": "Pewność"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Ścieżka pliku"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -68919,6 +69583,158 @@
     {
       "type": 0,
       "value": "Nie udało się cofnąć"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Te pliki należą do serialu, ale nie są powiązane z odcinkiem, więc nie pojawiają się w żadnym sezonie. Zmień nazwę pliku tak, aby zawierała numer sezonu i odcinka, np. "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", albo "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " w przypadku odcinka specjalnego ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nie jest obsługiwane), a potem przeskanuj bibliotekę. Jeśli nazwa pliku jest już poprawna, użyj zamiast tego akcji „Odśwież metadane” na stronie serialu."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Brak niepowiązanych plików odcinków."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtruj według tytułu, ścieżki lub biblioteki…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać niepowiązanych plików odcinków."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Żaden niepowiązany plik odcinka nie pasuje do filtra."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plik"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliki"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plików"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliku"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Niepowiązane pliki odcinków"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -74309,6 +75125,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Dodaj"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Dodaj do ustawienia "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -74325,6 +75157,50 @@
     {
       "type": 0,
       "value": "Zachowaj zapisany sekret"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Nowy wpis"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Nie dodano"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Nie skonfigurowano"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Usuń"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Wtyczka przestanie używać tych ustawień, dopóki nie wprowadzisz ich ponownie."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Usunąć połączenie "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -78172,6 +79048,12 @@
       "value": "Odrzuć"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Ponów nieudane kopie"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -78898,6 +79780,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Zamknij kopię"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo przestanie śledzić tylko tę kopię tytułu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Można o nią ponownie poprosić. Inne kopie i zamówienie na serwerze pozostaną bez zmian."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Zamknąć tę kopię?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo przestanie śledzić wszystkie oczekujące kopie tytułu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. Można o nie ponownie poprosić. Dostępne kopie i zamówienia na serwerze pozostaną bez zmian."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Zamknąć tę prośbę?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -80492,6 +81428,12 @@
       "value": "Anulowano"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Zamknięto kopię"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -80538,6 +81480,12 @@
     {
       "type": 0,
       "value": "Wysłano na serwer"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Zamknięto prośbę"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -80836,6 +81784,136 @@
       "value": "Wczytywanie historii…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Obie strony"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Domyślnie · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Wybierz, kto może zmieniać poszczególne ustawienia prośby. Zablokowane ustawienia są zgodne z regułami serwera i routingu."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Zablokowane"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Domyślne ustawienie serwera"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Opcje prośby"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Zaktualizowano opcje prośby"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Dostawca przyjął to zamówienie. Silo czeka na pasujący plik w bibliotece."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Sprawdź zamówienie"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Sprawdzono zamówienie"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Po sprawdzeniu u dostawcy potwierdzam, że nie przyjął tego zamówienia."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Zamówienie zostanie oznaczone jako nieudane. Nie zostanie wysłane kolejne zamówienie."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Sprawdź dostawcę i bibliotekę bez wysyłania kolejnego zamówienia."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Oznacz jako odrzucone"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Potwierdzono odrzucenie"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Wycofano zamówienie"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Użyto istniejącego wpisu"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Zamówienie jest nadal wysyłane. Sprawdź ponownie za chwilę."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Zanim oznaczysz to zamówienie jako odrzucone, sprawdź bezpośrednio serwer."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nie udało się potwierdzić prośby"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo nie może potwierdzić, czy serwer przyjął tę prośbę. Przed ponowieniem sprawdź zamówienie."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -80860,6 +81938,18 @@
       "value": "Zatwierdzaj, odrzucaj i śledź prośby o multimedia."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Wysłane przed przejściem na wtyczkę. Wciąż otwarte zostaną dokończone tutaj."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Prośby we wbudowanym systemie Silo"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -80878,10 +81968,132 @@
       "value": "Zarządzanie prośbami niedostępne"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Wszystkie zgodne profile"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Dostępne"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Użyj domyślnego miejsca docelowego serwera, aby wybrać dostępne profile."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Wybierz domyślny profil."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Usuń ograniczenie"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Domyślny"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Domyślny · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Wybierz, których profili można używać i który jest stosowany domyślnie. Po ograniczeniu listy nowe profile pozostają ukryte."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Dziedzicz z serwera"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profile niedostępne dla: "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planowanie jest wstrzymane. Wznów je, aby edytować te profile."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Wybrane profile"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Serwer lub jego profile się zmieniły. Zresetuj tę listę i ponownie wybierz profile."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Dostępne profile jakości"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profile dla tej reguły są niedostępne. Sprawdź ustawienia serwera."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Widoki administratora"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Wszystko załatwione"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Dostępne: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -80898,6 +82110,22 @@
     {
       "type": 0,
       "value": "Pokaż prośby ze wszystkich kont"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Zwiń: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Zwiń wszystkie"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -80932,6 +82160,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Rozwiń: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Rozwiń wszystkie"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -81018,6 +82262,12 @@
       "value": "Nie wysłano na serwer"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Opcjonalna"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -81032,6 +82282,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Wersja z prośby"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Reguła routingu"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -81676,6 +82938,12 @@
       "value": "Wklej publiczną listę z themoviedb.org. Silo odczytuje ją ponownie mniej więcej co 12 godzin."
     }
   ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Zamknięto"
+    }
+  ],
   "web.admin.requests.target.failed": [
     {
       "type": 0,
@@ -82154,6 +83422,12 @@
     {
       "type": 0,
       "value": "Usunięto regułę"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zapisać reguły"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -83173,13 +84447,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Kwalifikujące się tekstowe żądania AI w aplikacji Silo korzystają z twojego planu ChatGPT. Dostępem Silo i limitami użycia możesz zarządzać w ustawieniach ChatGPT."
+      "value": "Aby używać swojego planu do kwalifikujących się tekstowych żądań AI, w sekcji Model tekstowy ustaw „Plan ChatGPT” jako dostawcę, wybierz model i zapisz. Dostępem aplikacji Silo i limitami użycia możesz zarządzać w ustawieniach ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Korzystasz z planu ChatGPT"
+      "value": "Twój plan ChatGPT jest połączony"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84168,6 +85442,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Połącz konto ChatGPT lub zarządzaj nim w sekcji Dostawcy."
+    }
+  ],
   "web.admin.settings.ai.text.connectAccount": [
     {
       "type": 0,
@@ -84632,6 +85912,174 @@
       "value": "Kolory"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Usuń"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Spowoduje to usunięcie własnej nakładki i przypisań jej plakietki ze wszystkich kart. Przesłane obrazy pozostaną w bibliotece obrazów."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Usunąć „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Usuń: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Zarządzaj własnymi plakietkami na plakatach zdefiniowanymi przez API v2 za pomocą klucza API z zakresem "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Opierają się one na jawnych listach tytułów lub kolekcjach i często są synchronizowane przez zewnętrzne narzędzia, takie jak Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Nie ma jeszcze własnych nakładek. Zdefiniuj je przez API v2 lub połącz zewnętrzne narzędzie do nakładek za pomocą klucza API z zakresem admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się usunąć własnej nakładki."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zaktualizować własnej nakładki."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Własne nakładki"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Wczytywanie własnych nakładek…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Wskazane pozycje"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kolekcja"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Usunięto kolekcję źródłową."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tytuł"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tytuły"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tytułów"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tytułu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -84919,7 +86367,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Dla aplikacji takich jak Findroid, które otwierają linki do odtwarzania bezpośredniego i pobierania bez logowania. Zezwala na dostęp przez 2 godziny po tym, jak zalogowana aplikacja z tego samego adresu IP wyśle żądanie odtworzenia tego pliku. Każda osoba współdzieląca ten adres IP (ta sama sieć domowa, operator komórkowy lub VPN) również może go odtworzyć – włącz tę opcję tylko wtedy, gdy używasz jednej z takich aplikacji."
+      "value": "Dla aplikacji takich jak Findroid, które otwierają linki do odtwarzania bezpośredniego i pobierania bez logowania, oraz starszych wersji aplikacji Rivulet, które w ten sposób wczytują napisy. Zezwala na dostęp przez 2 godziny po tym, jak zalogowana aplikacja z tego samego adresu IP wyśle żądanie odtworzenia tego pliku. Każda osoba współdzieląca ten adres IP (ta sama sieć domowa, operator komórkowy lub VPN) również może go odtworzyć – włącz tę opcję tylko wtedy, gdy używasz jednej z takich aplikacji."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -87462,6 +88910,66 @@
     {
       "type": 0,
       "value": "Ogólne"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Wszystkie języki"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Zajmuje około 10 MB miejsca w bazie danych na 1000 elementów."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Zapisuje tytuły i opisy od dostawców w wybranych językach, aby profile mogły je wyświetlać i wyszukiwać tytuły we własnym języku. Tłumaczenie AI uzupełnia tylko brakujące opisy. Istniejące elementy zostaną zaktualizowane przy następnym odświeżeniu."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Tytuły i opisy w innych językach"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Każdy język zajmuje około 0,5 MB miejsca w bazie danych na 1000 elementów."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Wybierz co najmniej jeden język. Do tego czasu to ustawienie pozostaje wyłączone."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Języki do zapisania"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Wybierz języki"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Wyłączone"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Wybrane języki"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -92797,13 +94305,67 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Pokaż w „Kontynuuj oglądanie” po"
+      "value": "Pokaż w rzędzie „Kontynuuj oglądanie” po"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Postęp poniżej tej wartości jest ignorowany."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Jednostka"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minucie odtwarzania"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutach odtwarzania"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutach odtwarzania"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuty odtwarzania"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% czasu trwania"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -94278,6 +95840,12 @@
       "value": "Dodaj regułę"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Miejsce docelowe"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -94426,6 +95994,16 @@
       "value": "bez nazwy"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Edytuj: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -94516,6 +96094,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Dopasowanie"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -94674,6 +96258,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Niedopasowane filmy"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Niedopasowane seriale"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -95268,6 +96864,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Gdy tytuł "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -95814,6 +97420,202 @@
     {
       "type": 0,
       "value": "Ustawienia sekcji Prośby są niedostępne na tym serwerze."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Użyj sugestii"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zapisać sugestii. Spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Zapisano sugerowane uprawnienia"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wtyczka dodała "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ustawienie uprawnień. Jest wyłączone, dopóki go nie włączysz."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wtyczka dodała "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ustawienia uprawnień. Są wyłączone, dopóki ich nie włączysz."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wtyczka dodała "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ustawień uprawnień. Są wyłączone, dopóki ich nie włączysz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wtyczka dodała "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ustawienia uprawnień. Są wyłączone, dopóki ich nie włączysz."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Administratorzy: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Administratorzy zawsze mogą zatwierdzać prośby."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Użyj ogólnych ustawień"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Ustawienia domyślne dla wszystkich. Grupy dostępu i konta mogą mieć własne."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Uprawnienia"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać uprawnień do próśb."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Wczytywanie uprawnień do próśb…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zapisać uprawnień do próśb. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Dopóki ich nie ustawisz, te uprawnienia są wyłączone dla wszystkich oprócz administratorów."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Zacząć od sugestii wtyczki?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
     }
   ],
   "web.admin.settings.requests.presets.adding": [
@@ -96420,6 +98222,12 @@
       "value": "Filmy"
     }
   ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Każdą wersję obsługuje pierwsza pasująca reguła. Zmiany zapisują się automatycznie."
+    }
+  ],
   "web.admin.settings.requests.routing.series": [
     {
       "type": 0,
@@ -96704,6 +98512,170 @@
     {
       "type": 0,
       "value": "Dokąd trafiają"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Co ustawia"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Pasujące do niej prośby będą podlegać pozostałym regułom i ustawieniom powyżej."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Reguły są stosowane od góry do dołu. O danej opcji decyduje pierwsza pasująca reguła, która ją ustawia, a wszystko, czego nie ustawia żadna reguła, podlega ustawieniom powyżej. Zmiany są zapisywane automatycznie."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Wybierz, które prośby pasują do tej reguły i co ona ustawia."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Każdy film podlega ustawieniom powyżej. Dodaj regułę, jeśli niektóre filmy wymagają innych ustawień, np. anime lub tytuły dla dzieci."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Każdy serial podlega ustawieniom powyżej. Dodaj regułę, jeśli niektóre seriale wymagają innych ustawień, np. anime lub tytuły dla dzieci."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Każda prośba podlega ustawieniom powyżej. Dodaj regułę, jeśli niektóre prośby wymagają innych ustawień."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Ta reguła używa opcji, której ta wersja Silo jeszcze nie obsługuje, więc nie można jej tu zapisać."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Wtyczka "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nie odpowiedziała, więc nie można pokazać, co ustawia ta reguła."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Reguły"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać reguł."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Wtyczka "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " obecnie nie obsługuje próśb tego typu. Te reguły nie będą używane, dopóki nie zacznie ich obsługiwać."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Reguły dla typu "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Wtyczka "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nie odpowiedziała, więc nie można pokazać wyniku dla tego tytułu."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — pasuje"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Sprawdź, do których zapisanych reguł pasuje tytuł i jak zostałaby obsłużona prośba o niego."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Wtyczka "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " nie odpowiedziała. Wyświetlane jest tylko to, do czego pasują te reguły."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -97235,7 +99207,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Zainstaluj najpierw wtyczkę w sekcji "
+      "value": "Aby połączyć serwer obsługujący prośby, zainstaluj wtyczkę próśb w sekcji "
     },
     {
       "type": 8,
@@ -97249,7 +99221,7 @@
     },
     {
       "type": 0,
-      "value": ", aby połączyć aplikację Sonarr, Radarr lub inny serwer obsługujący prośby."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -97410,6 +99382,182 @@
     {
       "type": 0,
       "value": "Zapisywanie…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (wbudowany)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Prośby obsługuje"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Wtyczka decyduje, o co można poprosić i dokąd trafiają prośby. Limity i zatwierdzanie pozostają w Silo."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Przełącz"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Nowe prośby będzie obsługiwać "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Istniejące prośby pozostaną we wbudowanym systemie Silo. Wciąż otwarte zostaną tam dokończone."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Prośby wysłane przez wtyczkę "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pozostaną w niej. Będą ukryte i wstrzymane, dopóki do niej nie wrócisz."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Czy prośby ma obsługiwać "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Ktoś inny to zmienił. Sprawdź ustawienia i spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "System próśb"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (nie zainstalowano lub wyłączono)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Wtyczka "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nie może jeszcze przyjmować próśb. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "Wtyczka "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nie może jeszcze przyjmować próśb."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Ustawienia wtyczki"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zmienić systemu próśb. Spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Zmieniono system próśb"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Udostępniaj adresy e-mail osób wysyłających prośby"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Wysyłaj adres e-mail konta każdej osoby wysyłającej prośbę do wtyczki "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", aby dopasować osoby do kont w innej usłudze."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zmienić udostępniania adresów e-mail. Spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Zaktualizowano udostępnianie adresów e-mail"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -98945,7 +101093,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Pokazuj w rzędzie Kontynuuj oglądanie po (%)"
+      "value": "Pokaż w rzędzie „Kontynuuj oglądanie” po"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -99157,7 +101305,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Zatwierdzanie, limity na prośby, serwery Sonarr i Radarr oraz routing próśb."
+      "value": "Zatwierdzanie, limity próśb, serwery i routing."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -103764,10 +105912,46 @@
       "value": "Nie udało się przygotować migracji magazynu."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Magazyn S3 odmówił dostępu. Sprawdź nazwę zasobnika, klucz dostępu i klucz tajny. Klucze muszą mieć uprawnienia do wyświetlania zawartości zasobnika oraz do odczytu, zapisu i usuwania jego plików."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nie udało się znaleźć zasobnika S3. Sprawdź nazwę zasobnika i punkt końcowy."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nie udało się zweryfikować magazynu docelowego."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nie może zapisywać w nowym folderze. Przyznaj uprawnienia do zapisu użytkownikowi systemowemu, na którym działa Silo. W środowisku Docker sprawdź też, czy folder jest zamontowany w kontenerze."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nowy folder jest tylko do odczytu. Zamontuj go z uprawnieniami do zapisu, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Brakuje wolnego miejsca na nowy folder. Zwolnij miejsce, zwiększ ewentualny limit przestrzeni dyskowej lub wybierz inny dysk, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nie udało się połączyć z magazynem S3. Sprawdź punkt końcowy i to, czy ten serwer może się z nim połączyć."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -106024,6 +108208,12 @@
     {
       "type": 0,
       "value": "Historia uruchomień"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Szczegóły"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -109862,6 +112052,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Uprawnienia do próśb"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -119774,6 +121970,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Skopiowano adres"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się skopiować adresu. Zaznacz go i skopiuj ręcznie."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Na urządzeniu iPhone, iPad lub Mac wybierz „Zaloguj się kodem” w aplikacji Silo. Jeśli korzystasz z tego samego urządzenia, wklej adres serwera i kod."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -119784,6 +121998,12 @@
     {
       "type": 0,
       "value": "Skopiowano kod"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Skopiuj adres"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -119820,6 +122040,18 @@
     {
       "type": 0,
       "value": "Wpisz kod ręcznie"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Aby utworzyć konto, wpisz adres serwera i kod w aplikacji Silo. Każdy, kto ma ten kod, może dołączyć zamiast ciebie. Nie udostępniaj go."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Aby się zalogować, wpisz adres serwera i kod w aplikacji Silo. Każdy, kto ma ten kod, może zalogować się na to konto. Nie udostępniaj go."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -123351,6 +125583,20 @@
     {
       "type": 0,
       "value": "Kolejność kolekcji"
+    }
+  ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Domyślnie ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.catalog.sort.descShort": [
@@ -136635,6 +138881,12 @@
       "value": "Nie udało się zmienić kolejności elementów"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się przełączyć na domyślne sortowanie"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -140889,6 +143141,12 @@
     {
       "type": 0,
       "value": "Zgłoś problem"
+    }
+  ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Poproś"
     }
   ],
   "web.detail.actions.requestSeasons": [
@@ -155461,7 +157719,7 @@
     },
     {
       "type": 0,
-      "value": " · Część "
+      "value": " · część "
     },
     {
       "type": 1,
@@ -156513,6 +158771,12 @@
       "value": "Dodaj kraj…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Dodaj tag…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -156559,6 +158823,18 @@
     {
       "type": 0,
       "value": "Kraje"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Własne tagi"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Twoje własne etykiety. Odświeżenie metadanych nigdy ich nie zmienia, a profil może ukryć tytuły, które je mają."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -164929,6 +167205,18 @@
       "value": "Zdalny"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media są przesyłane przez bezpośrednie połączenie między urządzeniem a tym serwerem."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -166185,6 +168473,12 @@
       "value": "Nie udało się zezwolić na tytuły z kolekcji"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Ukryte przez tag"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -167079,6 +169373,30 @@
       "value": "Skonfiguruj prywatny magazyn S3 na awatary, aby włączyć przesyłanie awatarów profili."
     }
   ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Użyj inicjałów"
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Ten profil nie może wyświetlać ani odtwarzać tytułów, które mają którykolwiek z tych własnych tagów."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Wybierz co najmniej jeden tag."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Ukryj tytuły z tagami"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -167113,6 +169431,80 @@
     {
       "type": 0,
       "value": "Dowolna jakość"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ukrywa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tag"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ukrywa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tagi"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ukrywa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tagów"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ukrywa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tagu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -169703,6 +172095,160 @@
       "value": "Prośby wysłane z tego profilu pogrupowane według tego, co stanie się dalej."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Osoba zatwierdzająca"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Dostępne ustawienia się zmieniły. Wybierz ponownie, zanim przejdziesz dalej."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Wybierz opcję"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Edytuj opcje"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Edytuj opcje: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Edytuj opcje: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać opcji prośby. Spróbuj ponownie."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Te ustawienia dotyczą tylko tej prośby."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "W tej prośbie nie ma ustawień, które możesz zmienić."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Profil jakości"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Te ustawienia nie są już dostępne. Zamknij to okno i ponownie przejrzyj prośbę."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Poproś o tytuł "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Osoba składająca prośbę"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Sprawdź prośbę: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Ta prośba się zmieniła. Przed zatwierdzeniem sprawdź najnowsze ustawienia."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Niektóre zapisane ustawienia nie są już dostępne. Przed zatwierdzeniem sprawdź bieżące opcje. Zablokowane ustawienia otrzymają skonfigurowane wartości domyślne."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Przed zatwierdzeniem sprawdź ustawienia z prośby."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zaktualizować tej prośby."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Zapisano opcje prośby."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Wybrano w prośbie"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Domyślne ustawienie serwera"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Ustawione przez administratora"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Zanim zatwierdzisz, osoba składająca prośbę musi wybrać nowe ustawienia w sekcji „Moje prośby”."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -169711,6 +172257,180 @@
     {
       "type": 0,
       "value": " - Prośby"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Dostęp"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "próśb na"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "dni"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Liczba dni w okresie limitu"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Podaj liczbę próśb: liczbę całkowitą równą 0 lub większą."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Podaj od 1 do "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " dni."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Ktoś inny zmienił te uprawnienia. Wczytaj ponownie, aby zobaczyć najnowsze, i spróbuj jeszcze raz."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Uprawnienia do próśb"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Tak jak na twoim koncie"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Możesz zaostrzyć te uprawnienia dla tego profilu. Nigdy nie dostanie więcej, niż pozwala twoje konto."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać uprawnień do próśb."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Wczytywanie uprawnień do próśb…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Wczytaj ponownie"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zapisać uprawnień do próśb. Spróbuj ponownie."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Dozwolone"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Wymaga zatwierdzenia"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Wyłączone"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Limit"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Własny limit"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Bez limitu"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Dozwolona liczba próśb"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Nowe"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -169941,6 +172661,30 @@
     {
       "type": 0,
       "value": "Nadchodzące sezony"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Poproś o inną wersję"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatycznie"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Wyświetl prośby"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Twoja prośba"
     }
   ],
   "web.requests.status.active": [
@@ -170263,6 +173007,358 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Zatwierdź"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Odrzuć"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się. Spróbuj ponownie."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Nie ma jeszcze żadnych próśb."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Wszystkie prośby na tym serwerze, od najnowszych."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Złóż kolejną prośbę"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Ta prośba wymaga opcji, której ta wersja Silo jeszcze nie obsługuje, więc nie można jej tu wysłać."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Wybierz…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Wybierz opcję."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Wcześniejsze prośby"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się sprawdzić wcześniejszych próśb."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Złożone, zanim ten serwer zmienił sposób obsługi próśb. Te, które są nadal otwarte, zostaną zakończone tak jak wcześniej."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Wypełnij to pole."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Ten formularz został zaktualizowany. Sprawdź swoje wybory i spróbuj ponownie."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać więcej próśb."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Wczytywanie próśb…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Brak dostępnych opcji."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Prośby są teraz niedostępne"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "Wtyczka "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jest teraz niedostępna. Możesz przeglądać prośby, ale nie możesz ich składać ani zmieniać."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "System próśb jest teraz niedostępny. Możesz przeglądać prośby, ale nie możesz ich składać ani zmieniać."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Oczekuje na zatwierdzenie"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Wymaga uwagi"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Dostępne"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Zakończono"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Usunięto"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Oczekuje"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "W toku"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Kolejka"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Nic nie czeka na zatwierdzenie."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać próśb."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Prośby czekające na twoje zatwierdzenie, od najnowszych."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Ta prośba została zmieniona. Sprawdź ją i spróbuj ponownie."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Prośba od: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Wymagane"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Wyświetlane prośby"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nie udało się potwierdzić wysłania. Spróbuj ponownie – nic nie zostanie wysłane dwukrotnie."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Zaktualizowano prośbę"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Aktualizowanie formularza…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Wszystkie prośby"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Oczekuje na zatwierdzenie"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " prośba wymaga zatwierdzenia"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " prośby wymagają zatwierdzenia"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " próśb wymaga zatwierdzenia"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " prośby wymaga zatwierdzenia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Prośby z twojego konta, od najnowszych."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Prośby z tego profilu, od najnowszych."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -170413,6 +173509,202 @@
     {
       "type": 0,
       "value": "Propozycje próśb"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Zezwalaj na prośby"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Zezwalaj"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Ta prośba wymaga zatwierdzenia przez administratora."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Zatwierdzanie"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Obie kopie będą czekać na zatwierdzenie przez administratora."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatycznie"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Zwykle zatwierdzane automatycznie."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blokuj"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standardowa + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Dostępne wersje lub ustawienia uległy zmianie. Wybierz ponownie, aby kontynuować."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Wybierz wersję"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Wybierz sezony"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Dwie osobne kopie"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Twój serwer dołącza również · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Dziedzicz"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Opcja Dziedzicz używa ustawienia grupy lub serwera. Ręczne zatwierdzanie ustawione tutaj nadal obowiązuje, chyba że dla danej wersji wyraźnie wybierzesz opcję Automatycznie. Odtwarzanie się nie zmienia."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Wymagane"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Domyślnie wyłączone"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Tylko po wybraniu"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Ustaw dostęp i zatwierdzanie dla każdej wersji, w tym brakujących kopii tytułów, które są już w twojej bibliotece. Routing określa, które wersje są wyświetlane. Limity odtwarzania pozostają bez zmian."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Użyj standardowego profilu serwera"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Wybór wersji nie jest już dostępny. Zamknij to okno i ponownie przejrzyj prośbę."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Poproś o obie wersje"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Poproś o wersję standardową"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Poproś o 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Wersja, o którą poproszono"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standardowa"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Prośby o wersje"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Jedna kopia Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Zwykła prośba jest niedostępna. Wybierz wersję, aby kontynuować."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Zwykłe reguły"
     }
   ],
   "web.search.boxSets": [
@@ -178971,6 +182263,12 @@
     {
       "type": 0,
       "value": "Rok"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Własne"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

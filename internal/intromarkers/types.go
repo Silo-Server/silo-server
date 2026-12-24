@@ -252,8 +252,8 @@ type Candidate struct {
 	FileSize        int64
 	DurationSeconds float64
 	// MarkersInvalidatedAt is when the database last cleared the file's
-	// derived markers because its identity changed, or when a manual reset
-	// handed its markers back to automatic sources; nil when neither happened.
+	// derived markers because its identity changed, or when an editor handed
+	// its manual markers back; nil when neither happened.
 	MarkersInvalidatedAt *time.Time
 	// CodecVideo and CodecAudio are the probed codecs of the file's first
 	// video and audio streams, empty when it has none.
@@ -261,14 +261,14 @@ type Candidate struct {
 	CodecAudio string
 	// VideoBitDepth is the probed bit depth of the first video stream, zero
 	// when unknown. Hardware decoding on VideoToolbox needs it.
-	VideoBitDepth          int
-	PresentationGroupKey   string
-	EditionKey             string
-	AudioLanguage          string
-	Chapters               []models.MediaChapter
-	ChaptersHash           string
-	SubtitleTracks         []models.SubtitleTrack
-	ExternalSubtitles      []models.ExternalSubtitle
+	VideoBitDepth int
+	EditionKey    string
+	AudioLanguage string
+	Chapters      []models.MediaChapter
+	ChaptersHash  string
+	// SubtitleInventory lists the file's subtitles for InputSignature
+	// (subtitleInventory).
+	SubtitleInventory      string
 	IntroStart             *float64
 	IntroEnd               *float64
 	IntroMarkersSource     *string
@@ -317,11 +317,13 @@ func (c Candidate) expectedFile() *models.MediaFile {
 	}
 }
 
+// AnalysisGroupKey names the files of a season that detection compares with
+// each other: those of one edition and audio language. A file's presentation
+// group does not split them: the candidate query leaves out the parts of a
+// split episode, and a file with a part in its name but no part total ("The
+// Story, Part 1") counts as a whole episode (scanner's variantPartTotals).
+// The leading "default" keeps the keys stored in season state.
 func (c Candidate) AnalysisGroupKey() string {
-	group := strings.TrimSpace(c.PresentationGroupKey)
-	if group == "" {
-		group = "default"
-	}
 	edition := strings.TrimSpace(c.EditionKey)
 	if edition == "" {
 		edition = "default"
@@ -330,7 +332,7 @@ func (c Candidate) AnalysisGroupKey() string {
 	if audio == "" {
 		audio = "und"
 	}
-	return strings.Join([]string{group, edition, audio}, "|")
+	return "default|" + edition + "|" + audio
 }
 
 type Segment struct {
@@ -420,6 +422,12 @@ func (s SeasonState) settled(now time.Time) bool {
 	}
 }
 
+// standsFor reports whether s, which may be nil, is an analysis that still
+// stands at now for a group whose inputs have signature.
+func (s *SeasonState) standsFor(signature string, now time.Time) bool {
+	return s != nil && s.InputSignature == signature && s.settled(now)
+}
+
 const (
 	silenceAttemptNoImprovement = "no_improvement"
 	silenceAttemptFailed        = "failed"
@@ -456,6 +464,9 @@ func (a SilenceRefinementAttempt) sameInputs(other SilenceRefinementAttempt) boo
 }
 
 type RunSummary struct {
+	// failedSeasons are the seasons of the files addFileError noted.
+	failedSeasons map[string]struct{}
+
 	LibrariesScanned            int      `json:"libraries_scanned"`
 	FilesConsidered             int      `json:"files_considered"`
 	SeasonGroupsConsidered      int      `json:"season_groups_considered"`
@@ -517,4 +528,14 @@ type RunSummary struct {
 	// leave the movies their share of the run's time limit; the rest wait
 	// for the next run.
 	EpisodeBudgetExhausted bool `json:"episode_budget_exhausted"`
+}
+
+// addFileError records an error that left work on c's file undone, so its
+// season has to be checked again by the next run.
+func (s *RunSummary) addFileError(c Candidate, err error) {
+	s.Errors = append(s.Errors, fmt.Sprintf("file %d: %v", c.FileID, err))
+	if s.failedSeasons == nil {
+		s.failedSeasons = map[string]struct{}{}
+	}
+	s.failedSeasons[c.SeasonID] = struct{}{}
 }

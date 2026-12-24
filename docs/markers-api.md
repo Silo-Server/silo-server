@@ -84,9 +84,13 @@ has them, lookups and contributions also carry the episode's own provider IDs,
 its title, and whose numbering it follows. Episode rows merge metadata
 providers' episodes by number in the order of the library's episode chain, so
 the numbering is that of the first TVDB or TMDB provider in the chain whose ID
-the episode carries. Automatic sharing skips specials; sharing a manually
-edited special's markers is allowed. Automatic sharing also skips intro
-chapters preceded by a leading recap and intros copied from another version.
+the episode carries. Automatic sharing skips specials, intro chapters preceded
+by a leading recap, and intros copied from another version; sharing a manually
+edited special's markers is allowed. Silo skips single parts of a split movie
+or episode across automatic sharing, manual saves, and
+`POST /api/v2/admin/files/{fileId}/contribute`, except during a brief window
+while a scan is updating the part. Saving markers on a part still works on the
+server, and players still use them.
 A separate audio detection remains subject to the provider's confidence
 threshold.
 
@@ -156,39 +160,19 @@ marker.
 A manual deletion removes every occurrence of that kind for the selected file.
 The empty range retains manual provenance: provider lookups, local detection,
 rescans, and file-identity changes cannot restore it. An explicit manual set
-adds the kind again, and a reset hands it back to automatic sources. Other
-marker kinds are unchanged.
+adds the kind again, and `{"automatic":true}` hands it back to automatic
+sources. Other marker kinds are unchanged.
 
-`POST /api/v2/markers/files/{file_id}/reset` removes manual provenance, a
-manual marker or a manual deletion, from the kinds its optional `segments`
-array names, or from every kind when the body or `segments` is absent. A
-`null` body or `segments` is a 422 validation error. A reset kind has no
-bounds and no provenance, so provider lookups and local detection may fill it
-like a kind nobody edited. A selected kind from another source keeps its
-marker, and so does a kind with bounds but no `source` while another kind has
-one (a catalog import writes those). A reset that finds no manual kind changes
-nothing. The server never contributes the reset to providers. A manual
-marker already shared with a provider stays there.
-
-When a reset changes a kind, the server tells active playback and requests
-a background fill for that file alone. The fill is best effort. The 200
-response shows the markers immediately after the reset. Active players can
-receive refilled markers in a later update. If the fill skips the file or
-stops early, recovery depends on `markers.online_storage`.
-
-- In `stored` mode, the reset makes settled provider lookups (hits and
-  misses) due again. **Sync online markers** can pick up outstanding
-  lookups on a later run.
-- In `on_demand` mode, scheduled sync skips provider lookups. A later
-  read or playback can use a cached answer or query the provider again.
-
-Both modes respect provider backoff and active leases. A reset needs the same
-`marker_edit` permission as a manual write, and each reset kind is recorded in
-the marker edit history with action `reset`. A reset of an intro, credits or
-preview also makes local detection analyze the file again; a recap reset does
-not, since local detection never reads a recap.
-`GET /api/v2/markers/capabilities` needs `marker_edit` too and reports
-`manual_reset: true` on servers that support it.
+Handing a kind back removes its manual marker or manual deletion, and the
+marker edit history records it with action `reset`. A kind from any other
+source keeps its marker. The response shows the file right after the change,
+usually without a marker of that kind. The server then asks the enabled online
+providers about the file in the background and tells active playback what they
+return. Local detection analyzes the file on its next scheduled run. If the
+provider lookup fails in `stored` mode, **Sync online markers** retries it; in
+`on_demand` mode the next read does. Nothing guarantees that a source finds the
+marker again. A manual marker already shared with a provider stays there, so
+that provider can return it.
 
 Manual writes require a Movie or Series library, including their mixed-library
 variants. Unsupported library kinds return `422 validation_failed` without
@@ -251,12 +235,10 @@ detection for it, through `refresh-markers`, `redetect-markers` and
 | PUT | `/api/v2/markers/files/{file_id}` | `setFileMarkers` |
 | PUT | `/api/v2/markers/items/{item_id}` | `setItemMarkers` |
 | DELETE | `/api/v2/markers/files/{file_id}/{segment}` | `clearFileMarkerSegment` |
-| POST | `/api/v2/markers/files/{file_id}/reset` | `resetFileMarkers` |
-| GET | `/api/v2/markers/capabilities` | `getMarkerCapabilities` |
 
 Item routes select the item's first accessible file, using episode files before
-content files. Every success except `getMarkerCapabilities` returns HTTP 200 with
-a string `file_id` and four objects: `intro`, `credits`, `recap`, and `preview`. A segment with no marker is an
+content files. Every success returns HTTP 200 with a string `file_id` and four
+objects: `intro`, `credits`, `recap`, and `preview`. A segment with no marker is an
 empty object. Present boundaries are `start_seconds` and `end_seconds`, measured
 in source-file seconds. Provenance fields (`source`, `provider`, `confidence`,
 `algorithm`, `detected_at`) are omitted when absent. A manual save stores
@@ -281,7 +263,10 @@ populate markers after access checks according to the configured provider mode;
 provider failures preserve the existing readable marker state.
 
 PUT accepts a partial update: omit a segment to leave it unchanged, send `null`
-to clear it, or send an object to set it. For example:
+to clear it, or send an object to set it. The object `{"automatic":true}`,
+without boundaries, hands a manual segment back to automatic sources; send it
+only when the playback capability `manual_marker_reset_v1` is present, since
+older servers refuse it. For example:
 
 ```json
 {"intro":{"end_seconds":48.5},"credits":null}
@@ -299,16 +284,21 @@ Credits from every source follow the placement local detection uses, because
 skipping credits that run to the end of the file finishes the item, and playback
 that reaches stored credits in the tail window marks the item watched for the
 profile even below the watched threshold. Offline progress sync, which doesn't
-name the played file, keeps the watched threshold alone. When the
-duration is known, credits
-must start in the file's tail window (for an episode the last 450 seconds or
-40% of the file, whichever is shorter; for anything else the last 900 seconds
-or 25%), at or after the end of the intro, and run from 15 seconds up to the
-window's seconds limit (450 or 900). PUT rejects credits that fail this and
-names the rule they broke. Provider, sidecar, and on-demand results drop those
-occurrences instead, and a refreshed provider that returns only misplaced
-credits loses its stored ones. `markers.CreditsLimits` holds the rule, and `markers.CreditsLimitsForFile` picks
-the episode or movie bounds for a file.
+name the played file, keeps the watched threshold alone. When the duration is
+known, credits must start in the file's tail window (for an episode the last 450
+seconds or 40% of the file, whichever is shorter; for anything else the last 900
+seconds or 25%), at or after the end of the intro, and run from 15 seconds up to
+the window's seconds limit (450 or 900). For a manual edit on a movie, credits
+may instead start anywhere in the last 25% of the file and run up to that
+length, because a long movie's credits can take more than 900 seconds. Players
+still offer to skip these credits, but when they start before the last 900
+seconds, reaching them does not mark the movie watched; only the watched
+threshold or finishing the movie does. PUT rejects credits that break a rule and
+names the rule. Provider, sidecar, and on-demand results drop those occurrences
+instead, and a refreshed provider that returns only misplaced credits loses its
+stored ones. `markers.CreditsLimits` holds the rule,
+`markers.CreditsLimitsForFile` picks the episode or movie bounds for a file, and
+`markers.ManualCreditsLimitsForFile` picks the bounds for a manual edit.
 
 The existing manual fields address one kind at a time. Setting one replaces
 that kind's occurrences with the supplied range; clearing it removes every

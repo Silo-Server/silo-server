@@ -3,12 +3,9 @@ package handlers
 import (
 	"context"
 	"errors"
-	"iter"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
@@ -100,8 +97,16 @@ func markerServiceError(err error) error {
 // applyManualMarkers is shared by the legacy adapter and the typed service.
 // Validate every segment before the one atomic writer call.
 func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.MediaFile, changes MarkerChanges) (FileMarkersView, error) {
-	if err := h.checkMarkerWrite(ctx, file, maps.Keys(changes)); err != nil {
+	if err := h.ensureMarkerEditable(ctx, file); err != nil {
 		return FileMarkersView{}, err
+	}
+	if h.Writer == nil {
+		return FileMarkersView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Marker writing is not configured")
+	}
+	for segment := range changes {
+		if !isMarkerSegment(segment) {
+			return FileMarkersView{}, apiError(http.StatusBadRequest, "bad_request", "Unknown marker segment")
+		}
 	}
 	update := scanner.MarkerUpdate{MarkersSource: models.MarkerSourceManual, MarkersConfidence: &manualMarkerConfidence, MarkersAlgorithm: markers.ManualAlgorithm}
 	var clears, sets []string
@@ -120,6 +125,13 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 			clears = append(clears, segment)
 			continue
 		}
+		if value.Automatic {
+			if segment == models.MarkerSegmentIntro {
+				introEnd = nil
+			}
+			update.ResetSegments = append(update.ResetSegments, segment)
+			continue
+		}
 		start, end, err := normalizeManualSegment(segment, *value, float64(file.Duration))
 		if err != nil {
 			return FileMarkersView{}, apiError(http.StatusBadRequest, "bad_request", err.Error())
@@ -128,7 +140,7 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 		case models.MarkerSegmentIntro:
 			introEnd = &end
 		case models.MarkerSegmentCredits:
-			if err := markers.CreditsLimitsForFile(file).CheckCreditsPlacement(start, end, float64(file.Duration), introEnd); err != nil {
+			if err := markers.ManualCreditsLimitsForFile(file, float64(file.Duration)).CheckCreditsPlacement(start, end, float64(file.Duration), introEnd); err != nil {
 				return FileMarkersView{}, apiError(http.StatusBadRequest, "bad_request", errSegment(segment, err.Error()).Error())
 			}
 		}
@@ -138,16 +150,50 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 	if len(sets) > 0 || len(clears) > 0 {
 		h.withholdKeptProviderMarkers(ctx, file, &update, clears)
 	}
-	if _, err := h.Writer.UpsertAndClearMarkers(ctx, file.ID, update, clears); err != nil {
-		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "save", "Failed to save markers")
+	wrote, err := h.Writer.UpsertAndClearMarkers(ctx, file.ID, update, clears)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return FileMarkersView{}, err
+		}
+		h.logger.ErrorContext(ctx, "markers: save failed", "file_id", file.ID, "error", err)
+		return FileMarkersView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to save markers")
 	}
 	refreshed, err := h.reloadAndNotify(ctx, file.ID)
 	if err != nil {
-		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reload after save", "Markers saved but failed to reload")
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return FileMarkersView{}, err
+		}
+		h.logger.ErrorContext(ctx, "markers: reload after save failed", "file_id", file.ID, "error", err)
+		return FileMarkersView{}, apiError(http.StatusInternalServerError, "internal_error", "Markers saved but failed to reload")
 	}
 	// A clear goes to providers that accept absent submissions.
 	h.maybeContribute(refreshed, slices.Concat(sets, clears))
+	if wrote && len(update.ResetSegments) > 0 {
+		h.refillFromProviders(refreshed)
+	}
 	return h.fileMarkersView(ctx, refreshed), nil
+}
+
+// refillFromProviders asks the online marker providers about a file whose
+// manual markers were just handed back, in the background. Detection, and the
+// scheduled provider sync if this stops early, find the file on their own.
+func (h *MarkersHandler) refillFromProviders(file *models.MediaFile) {
+	providers, ok := h.MarkerPopulation.(MarkerRefreshService)
+	if !ok {
+		return
+	}
+	base := h.BaseContext
+	if base == nil {
+		base = context.Background()
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(base, markerRefillTimeout)
+		defer cancel()
+		// The refresh tells active playback about the markers it finds.
+		if _, _, err := providers.Refresh(ctx, file); err != nil {
+			h.logger.WarnContext(ctx, "markers: provider lookup after a reset failed", "file_id", file.ID, "error", err)
+		}
+	}()
 }
 
 // markerStorageReader reports whether a player is shown only a file's stored
@@ -232,95 +278,4 @@ func (h *MarkersHandler) ensureMarkerEditable(ctx context.Context, file *models.
 		return apiError(http.StatusUnprocessableEntity, "validation_failed", "Markers can only be edited in Movie and Series libraries")
 	}
 	return nil
-}
-
-// ResetMarkers hands the file's manual marker kinds in segments (every kind
-// when empty) back to automatic sources: a manual marker or a manual deletion
-// of a selected kind is removed, and other kinds keep their markers. When a
-// kind was reset it tells active playback and asks the online marker
-// providers to fill that file again; local detection revisits it on its
-// schedule. The reset is not contributed to providers.
-func (h *MarkersHandler) ResetMarkers(ctx context.Context, access catalog.AccessFilter, fileID int, segments []string) (FileMarkersView, error) {
-	file, err := h.resolveMarkerTarget(ctx, access, MarkerTarget{FileID: fileID})
-	if err != nil {
-		return FileMarkersView{}, err
-	}
-	if err := h.checkMarkerWrite(ctx, file, slices.Values(segments)); err != nil {
-		return FileMarkersView{}, err
-	}
-	reset, err := h.Writer.ResetManualMarkers(ctx, file.ID, segments)
-	if err != nil {
-		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reset", "Failed to reset markers")
-	}
-	if len(reset) == 0 {
-		// Nothing was manual once the row was locked. Another write, such as
-		// a concurrent reset, may have changed it since it was read above.
-		current, err := h.reloadMarkerFile(ctx, file.ID)
-		if err != nil {
-			return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reload after reset", "Failed to reload markers")
-		}
-		return h.fileMarkersView(ctx, current), nil
-	}
-	refreshed, err := h.reloadAndNotify(ctx, file.ID)
-	if err != nil {
-		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reload after reset", "Markers reset but failed to reload")
-	}
-	h.fillAfterReset(refreshed, reset)
-	return h.fileMarkersView(ctx, refreshed), nil
-}
-
-// checkMarkerWrite refuses a manual write to file that its library does not
-// allow, that no writer is configured for, or that names an unknown segment.
-func (h *MarkersHandler) checkMarkerWrite(ctx context.Context, file *models.MediaFile, segments iter.Seq[string]) error {
-	if err := h.ensureMarkerEditable(ctx, file); err != nil {
-		return err
-	}
-	if h.Writer == nil {
-		return apiError(http.StatusServiceUnavailable, "unavailable", "Marker writing is not configured")
-	}
-	for segment := range segments {
-		if !isMarkerSegment(segment) {
-			return apiError(http.StatusBadRequest, "bad_request", "Unknown marker segment")
-		}
-	}
-	return nil
-}
-
-// markerWriteError passes a cancellation through and otherwise logs err with
-// the step of the write that failed and answers 500 with message.
-func (h *MarkersHandler) markerWriteError(ctx context.Context, fileID int, err error, step, message string) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	h.logger.ErrorContext(ctx, "markers: write failed", "step", step, "file_id", fileID, "error", err)
-	return apiError(http.StatusInternalServerError, "internal_error", message)
-}
-
-// markerResetFillTimeout bounds the detached provider fill after a reset.
-// The fill's provider pass, including any wait for another pass over the file
-// to release it, has its own shorter limit; this one also covers the settings
-// and provider reads before that pass.
-const markerResetFillTimeout = 2 * time.Minute
-
-// fillAfterReset asks the online marker providers, in the background, to fill
-// the kinds a reset returned to them on file alone. The reset made the file's
-// settled provider lookups due, so each of those providers is asked again; a
-// provider backing off after failures keeps its backoff. The fill tells
-// active playback of what it writes. Nothing runs when online markers are
-// off; local detection revisits the file through markers_invalidated_at.
-func (h *MarkersHandler) fillAfterReset(file *models.MediaFile, kinds []string) {
-	if h.Filler == nil || file == nil {
-		return
-	}
-	base := h.BaseContext
-	if base == nil {
-		base = context.Background()
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(base, markerResetFillTimeout)
-		defer cancel()
-		if _, _, err := h.Filler.Fill(ctx, file); err != nil {
-			h.logger.InfoContext(ctx, "markers: provider fill after reset failed", "file_id", file.ID, "kinds", kinds, "error", err)
-		}
-	}()
 }

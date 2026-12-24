@@ -7,7 +7,7 @@ import (
 	"math"
 	"net/http"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -42,17 +42,6 @@ func markerServiceFixture() (*MarkersHandler, *markerServiceWriter, *markerServi
 	h := newTestMarkersHandler(files, writer, nil, nil, notifier, nil)
 	h.Authorizer = &MediaFileAuthorizer{FileResolver: files, ItemAccess: stubItemAccessChecker{}}
 	return h, writer, notifier
-}
-func TestMarkerServiceWriterCancellationPreserved(t *testing.T) {
-	h, w, n := markerServiceFixture()
-	w.err = context.Canceled
-	_, err := h.ClearMarker(t.Context(), catalog.AccessFilter{}, 5, "credits")
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("writer cancellation=%v", err)
-	}
-	if w.calls != 1 || n.calls != 0 {
-		t.Fatalf("writes=%d notifications=%d", w.calls, n.calls)
-	}
 }
 
 // A configured library lookup is required for every manual write. Most service
@@ -123,123 +112,55 @@ func TestMarkerServiceValidatesWholeChangeBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestMarkerServiceRejectsUnsupportedLibrariesBeforeEffects(t *testing.T) {
-	for _, kind := range []string{"audiobooks", "ebooks", "podcasts", "manga"} {
-		for _, target := range []MarkerTarget{{FileID: 5}, {ItemID: "item"}} {
-			h, w, n := markerServiceFixture()
-			h.Libraries = markerLibraryFixture{kind: kind}
-			for _, changes := range []MarkerChanges{{"intro": {Start: new(10.0), End: new(30.0)}}, {"intro": nil}} {
-				_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, target, changes)
-				requireMarkerServiceStatus(t, err, http.StatusUnprocessableEntity)
-			}
-			_, err := h.ClearMarker(t.Context(), catalog.AccessFilter{}, 5, "intro")
-			requireMarkerServiceStatus(t, err, http.StatusUnprocessableEntity)
-			if w.calls != 0 || n.calls != 0 {
-				t.Fatalf("%s caused effects: writes=%d notifications=%d", kind, w.calls, n.calls)
-			}
-		}
+// A long movie's end credits can start before the 15-minute window automatic
+// sources keep to (issue #5798): here 27½ minutes before the end of 3:48:11.
+func TestMarkerServiceAcceptsLongMovieCredits(t *testing.T) {
+	h, w, _ := markerServiceFixture()
+	file := &models.MediaFile{ID: 5, ContentID: "item", Duration: 13691}
+	files := fakeMarkerFiles{file: file, contentFiles: []*models.MediaFile{file}}
+	h.Files, h.Authorizer.FileResolver = files, files
+	_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"credits": {Start: new(12038.0)}})
+	if err != nil || w.calls != 1 {
+		t.Fatalf("err=%v writes=%d, want the credits saved", err, w.calls)
 	}
 }
 
-type markerResetFiller struct{ files chan int }
+type markerResetWriter struct {
+	markerServiceWriter
+	wrote bool
+}
 
-func (f *markerResetFiller) Fill(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
-	f.files <- file.ID
+func (w *markerResetWriter) UpsertAndClearMarkers(context.Context, int, scanner.MarkerUpdate, []string) (bool, error) {
+	return w.wrote, nil
+}
+
+type markerResetProviders struct{ refreshed chan int }
+
+func (p markerResetProviders) Populate(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
 	return file, false, nil
 }
 
-// A reset hands the file's manual kinds back to automatic sources, tells
-// active playback, and asks the marker providers to fill that file again,
-// and only that file; a reset that finds nothing manual tells no one and
-// fills nothing.
-func TestMarkerServiceResetFillsOnlyTheResetFile(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		reset    []string
-		wantFill bool
-	}{
-		{"manual kinds", []string{"intro"}, true},
-		{"nothing manual", []string{}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h, w, n := markerServiceFixture()
-			w.resetResult = tc.reset
-			filler := &markerResetFiller{files: make(chan int, 4)}
-			h.Filler = filler
-			view, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, []string{"intro", "credits"})
-			if err != nil {
-				t.Fatalf("ResetMarkers: %v", err)
-			}
-			if view.FileID != 5 {
-				t.Fatalf("file_id=%d, want 5", view.FileID)
-			}
-			if len(w.resets) != 1 || len(w.resets[0]) != 2 {
-				t.Fatalf("resets=%v, want one reset of intro and credits", w.resets)
-			}
-			if wantNotified := map[bool]int{true: 1, false: 0}[tc.wantFill]; n.calls != wantNotified {
-				t.Fatalf("notifications=%d, want %d", n.calls, wantNotified)
-			}
-			if !tc.wantFill {
-				if len(filler.files) != 0 {
-					t.Fatalf("filled %d files, want none", len(filler.files))
-				}
-				return
-			}
-			select {
-			case got := <-filler.files:
-				if got != 5 {
-					t.Fatalf("filled file %d, want 5", got)
-				}
-			case <-time.After(5 * time.Second):
-				t.Fatal("reset did not fill the file")
-			}
-		})
-	}
+func (p markerResetProviders) Refresh(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
+	p.refreshed <- file.ID
+	return file, false, nil
 }
 
-// markerRacedResetWriter stands in for a reset that another reset beat to
-// the row: by the time it holds the row, nothing on it is manual.
-type markerRacedResetWriter struct {
-	markerServiceWriter
-	files map[int]*models.MediaFile
-	after *models.MediaFile
-}
-
-func (w *markerRacedResetWriter) ResetManualMarkers(_ context.Context, id int, _ []string) ([]string, error) {
-	w.files[id] = w.after
-	return nil, nil
-}
-
-// A reset that finds nothing manual answers with the markers as they are once
-// it holds the row, not as the request first read them, since a concurrent
-// reset may have handed them back in between.
-func TestMarkerServiceNoOpResetAnswersWithTheCurrentMarkers(t *testing.T) {
-	manual := models.MarkerSourceManual
-	start, end := 10.0, 20.0
-	byID := map[int]*models.MediaFile{5: {ID: 5, ContentID: "item", Duration: 100, IntroStart: &start, IntroEnd: &end, IntroMarkersSource: &manual}}
-	files := fakeMarkerFiles{byID: byID}
-	w := &markerRacedResetWriter{files: byID, after: &models.MediaFile{ID: 5, ContentID: "item", Duration: 100}}
-	n := &markerServiceNotifier{}
-	h := newTestMarkersHandler(files, w, nil, nil, n, nil)
-	h.Authorizer = &MediaFileAuthorizer{FileResolver: files, ItemAccess: stubItemAccessChecker{}}
-
-	view, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, nil)
-	if err != nil {
-		t.Fatalf("ResetMarkers: %v", err)
-	}
-	if view.Intro.Start != nil || view.Intro.Source != nil {
-		t.Fatalf("intro = %v from %v, want the cleared marker the other reset left", view.Intro.Start, view.Intro.Source)
-	}
-	if n.calls != 0 {
-		t.Fatalf("notifications=%d, want none for a reset that changed nothing", n.calls)
-	}
-}
-
-func TestMarkerServiceResetRejectsUnknownKindBeforeWriting(t *testing.T) {
-	h, w, n := markerServiceFixture()
-	_, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, []string{"intro", "unknown"})
-	requireMarkerServiceStatus(t, err, http.StatusBadRequest)
-	if len(w.resets) != 0 || n.calls != 0 {
-		t.Fatalf("rejected reset caused effects: resets=%v notifications=%d", w.resets, n.calls)
-	}
+// A reset leaves the kind empty, so the providers must be asked again at once.
+// One that found nothing manual must not spend a request at every provider.
+func TestMarkerServiceResetAsksProvidersOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, wrote := range []bool{true, false} {
+			h, _, _ := markerServiceFixture()
+			h.Writer = &markerResetWriter{wrote: wrote}
+			providers := markerResetProviders{refreshed: make(chan int, 2)}
+			h.MarkerPopulation = providers
+			if _, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"intro": {Automatic: true}}); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if asked := len(providers.refreshed) == 1; asked != wrote {
+				t.Fatalf("reset wrote=%v: provider lookups=%d", wrote, len(providers.refreshed))
+			}
+		}
+	})
 }

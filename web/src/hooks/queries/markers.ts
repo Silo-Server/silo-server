@@ -1,17 +1,21 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t } from "@/i18n";
-import type { FileMarkersResponse, SetMarkersRequest } from "@/api/types";
+import type { FileMarkersResponse, MarkerKind, SetMarkersRequest } from "@/api/types";
 import {
   getFileMarkerHistory,
   getFileMarkers,
   getItemMarkerHistory,
   getItemMarkers,
-  resetFileMarkers,
   setFileMarkers,
 } from "@/api/v2/markers";
 import { v2 } from "@/api/v2/request";
 import { adminKeys, itemKeys } from "@/hooks/queries/keys";
+
+// The editor fills its fields once, from the first read it gets. Keeping no
+// copy after it closes makes every opening start from the server's markers,
+// which detection and providers change on their own.
+const EDITOR_READ = { staleTime: 30_000, gcTime: 0 };
 
 /** Loads the markers + provenance for a catalog item's primary file. */
 export function useItemMarkers(itemId: string | undefined, options?: { enabled?: boolean }) {
@@ -19,7 +23,7 @@ export function useItemMarkers(itemId: string | undefined, options?: { enabled?:
     queryKey: itemKeys.markers(itemId ?? ""),
     queryFn: ({ signal }) => getItemMarkers(itemId ?? "", signal),
     enabled: Boolean(itemId) && (options?.enabled ?? true),
-    staleTime: 30_000,
+    ...EDITOR_READ,
   });
 }
 
@@ -34,7 +38,7 @@ export function useFileMarkers(
     queryKey: itemKeys.fileMarkers(itemId, id),
     queryFn: ({ signal }) => getFileMarkers(id, signal),
     enabled: fileId != null && (options?.enabled ?? true),
-    staleTime: 30_000,
+    ...EDITOR_READ,
   });
 }
 
@@ -68,40 +72,29 @@ export function useSetFileMarkers(itemId: string) {
 }
 
 /**
- * Reads which marker edits this server supports. The web bundle can be newer
- * than the server answering, so callers gate newer actions on it and treat a
- * failed read as "not supported".
+ * Whether this server can hand manual markers back to detection and providers.
+ * The web app can be newer than the server that answers, which would refuse
+ * the request.
  */
-export function useMarkerCapabilities(enabled = true) {
-  return useQuery({
-    queryKey: adminKeys.markerEditCapabilities(),
-    queryFn: ({ signal }) => v2("GET /api/v2/markers/capabilities", { signal }),
-    staleTime: 30_000,
-    retry: false,
-    enabled,
+export function useManualMarkerReset() {
+  const { data } = useQuery({
+    queryKey: ["playback", "connection-capabilities"],
+    queryFn: () => v2("GET /api/v2/playback/capabilities"),
   });
+  return data?.features.includes("manual_marker_reset_v1") === true;
 }
 
 /**
- * Hands one file's manually set or removed markers back to automatic
- * sources. The server then asks the marker providers to fill that file again
- * in the background, and local detection revisits it on its schedule, so the
- * response is only a snapshot: drop the cached reads instead of storing it,
- * and the next read fetches whatever they placed.
+ * Hands the named manual markers of one file back to detection and providers.
+ * They fill in later, so there is no result to keep.
  */
 export function useResetFileMarkers(itemId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (fileId: string) => resetFileMarkers(fileId),
+    mutationFn: ({ fileId, kinds }: { fileId: string; kinds: MarkerKind[] }) =>
+      setFileMarkers(fileId, Object.fromEntries(kinds.map((kind) => [kind, "automatic"]))),
     onSuccess: () => {
       toast.success(t("web.common.toast.markers.reset"));
-      // The item prefix covers the item read and every file read under it.
-      // The editor is still open here, so refetching now would cache the same
-      // pre-fill state as fresh; mark them stale and let the next open read.
-      void queryClient.invalidateQueries({
-        queryKey: itemKeys.markers(itemId),
-        refetchType: "none",
-      });
       invalidateItemMarkerViews(queryClient, itemId);
     },
     onError: (error: unknown) => {

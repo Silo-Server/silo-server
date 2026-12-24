@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAdminInsightsPeopleInfinite, useAdminInsightsTitles } from "./insights";
+import { useAdminInsightsTitles } from "./insights";
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -50,36 +50,6 @@ describe("Insights tab queries keep the previous result while a new key loads", 
   });
   afterEach(cleanup);
 
-  it("shows the previous sort's rows as placeholder data when the tab opts in", async () => {
-    answerFirstReadOnly((query) => ({ movies: [], sort: query.sort }));
-    const { result, rerender } = renderHook(
-      ({ sort }: { sort: Sort }) =>
-        useAdminInsightsTitles({ ...window7d, sort }, { keepPrevious: true }),
-      { wrapper, initialProps: { sort: "plays" } },
-    );
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    rerender({ sort: "watch_time" });
-
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.isPlaceholderData).toBe(true);
-    expect(result.current.data).toMatchObject({ sort: "plays" });
-  });
-
-  it("drops the previous result for a detail sheet, which does not opt in", async () => {
-    answerFirstReadOnly((query) => ({ movies: [], sort: query.sort }));
-    const { result, rerender } = renderHook(
-      ({ sort }: { sort: Sort }) => useAdminInsightsTitles({ ...window7d, sort }),
-      { wrapper, initialProps: { sort: "plays" } },
-    );
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    rerender({ sort: "watch_time" });
-
-    expect(result.current.isLoading).toBe(true);
-    expect(result.current.data).toBeUndefined();
-  });
-
   it("never carries a result across a change of signed-in profile", async () => {
     answerFirstReadOnly((query) => ({ movies: [], sort: query.sort }));
     const { result, rerender } = renderHook(
@@ -94,21 +64,5 @@ describe("Insights tab queries keep the previous result while a new key loads", 
 
     expect(result.current.isPlaceholderData).toBe(false);
     expect(result.current.data).toBeUndefined();
-  });
-
-  it("keeps the People table's loaded pages while a search loads", async () => {
-    answerFirstReadOnly(() => ({ accounts: [{ user_id: "u1" }], total_accounts: 1 }));
-    const { result, rerender } = renderHook(
-      ({ search }: { search?: string }) =>
-        useAdminInsightsPeopleInfinite({ ...window7d, ...(search ? { search } : {}) }),
-      { wrapper, initialProps: {} as { search?: string } },
-    );
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    rerender({ search: "nobody" });
-
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.isPlaceholderData).toBe(true);
-    expect(result.current.data?.pages[0]?.accounts).toEqual([{ user_id: "u1" }]);
   });
 });

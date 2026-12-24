@@ -437,6 +437,9 @@ func (h *AdminHandler) TransferAdminOwnership(ctx context.Context, id int) error
 			h.DirectRevoker.RevokeSession(ctx, id, sessionID)
 		}
 	}
+	if len(ended) > 0 {
+		auth.RunSessionCleanup(ctx, id, h.OnLoginSessionEnded)
+	}
 	return nil
 }
 func (h *AdminHandler) ListAdminAccountProfiles(ctx context.Context, id int) ([]AdminProfileView, error) {

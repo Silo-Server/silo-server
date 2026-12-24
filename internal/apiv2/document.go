@@ -462,7 +462,7 @@ func resolvesProfile(class Class) bool {
 // X-Profile-Id before the handler runs); a service-backed handler adds 503
 // (its service is not wired); every gated class adds 401, 429 and 503 (a
 // gate the wiring lacks fails closed); an operation naming a rate-limit
-// bucket adds 429 on any class, public included (gateChain runs its
+// bucket adds 429 on any class, public included (buildGateChain runs its
 // limiter); a class that resolves a profile or a demo-restricted mutation
 // adds 403; a guarded mutation adds 412 and 428; a conditional read adds
 // 304; a create-only PUT adds 412. Statuses an operation produces on its own
@@ -690,6 +690,7 @@ func registerAll(reg *Registry) {
 	registerAdminServerStatus(reg)
 	registerAdminBrandingAssets(reg)
 	registerOverlayImages(reg)
+	registerAdminOverlays(reg)
 	registerAdminJellyfinCompatWeb(reg)
 	registerAdminServerRestart(reg)
 	registerAdminEmailTest(reg)
@@ -725,6 +726,7 @@ func registerAll(reg *Registry) {
 	registerAdminCatalogPeople(reg)
 	registerAdminCatalogTranslation(reg)
 	registerAdminCatalogItemMetadata(reg)
+	registerCatalogCustomTags(reg)
 	registerAdminEpisodeOrder(reg)
 	registerAdminCustomSeasons(reg)
 	registerAdminCatalogIntro(reg)
@@ -754,6 +756,7 @@ func registerAll(reg *Registry) {
 	registerPlayback(reg)
 	registerPlaybackConnection(reg)
 	registerPlaybackDelivery(reg)
+	registerSubtitleFonts(reg)
 	registerPlaybackBandwidthProbe(reg)
 	registerProfiles(reg)
 	registerProfileSet(reg)
@@ -800,6 +803,7 @@ func registerAll(reg *Registry) {
 	registerUserLibraries(reg)
 	registerPolicyCapability(reg)
 	registerArtwork(reg)
+	registerPresetAvatars(reg)
 	registerItemPosters(reg)
 	registerAdminRequestPoster(reg)
 	registerBranding(reg)

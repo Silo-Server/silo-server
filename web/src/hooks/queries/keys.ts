@@ -67,6 +67,7 @@ export const catalogKeys = {
   list: (params: CatalogParams) => ["catalog", "list", params] as const,
   filters: (params: Omit<CatalogParams, "limit">) => ["catalog", "filters", params] as const,
   allLetters: ["catalog", "letters"] as const,
+  customTags: ["catalog", "customTags"] as const,
   letters: (params: Pick<CatalogParams, "library_id" | "type" | "query_fingerprint">) =>
     ["catalog", "letters", params] as const,
   allCounts: ["catalog", "count"] as const,
@@ -464,6 +465,7 @@ export const adminKeys = {
   downloadStorage: () => ["admin", "downloadStorage"] as const,
   backups: () => ["admin", "backups"] as const,
   serverSettings: () => ["admin", "serverSettings"] as const,
+  customOverlays: () => ["admin", "customOverlays"] as const,
   serverStatus: () => ["admin", "serverStatus"] as const,
   dashboardLayout: () => ["admin", "dashboard", "layout"] as const,
   // Dashboard insight endpoints are keyed by their window so a 1h tile and a
@@ -480,6 +482,7 @@ export const adminKeys = {
   apiClientEndpoints: (sessionId: string, hours: number) =>
     ["admin", "dashboard", "api-clients", "endpoints", sessionId, hours] as const,
   restartKeys: () => ["admin", "restartKeys"] as const,
+  profileMetadataLanguages: () => ["admin", "profileMetadataLanguages"] as const,
   catalogSearchStatus: () => ["admin", "catalogSearchStatus"] as const,
   jellyfinCompatStatus: () => ["admin", "jellyfinCompatStatus"] as const,
   networkAccessCapabilities: () => ["admin", "networkAccess", "capabilities"] as const,
@@ -609,8 +612,6 @@ export const adminKeys = {
   taskHistory: (key: string) => ["admin", "tasks", key, "history"] as const,
   taskMetrics: (key: string) => ["admin", "tasks", key, "metrics"] as const,
   markerCapabilities: () => ["admin", "markerCapabilities"] as const,
-  // Read by every marker editor, not only admins.
-  markerEditCapabilities: () => ["markers", "capabilities"] as const,
   ratingSources: () => ["admin", "ratingSources"] as const,
   ratingSourceCapabilities: () => ["admin", "ratingSourceCapabilities"] as const,
   markerProviders: () => ["admin", "markerProviders"] as const,

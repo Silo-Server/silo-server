@@ -47,13 +47,13 @@ flush timeout so buffered spans/logs drain on exit.
 ### Log handler chain
 
 Logs are bridged, not rerouted. The OTel `otelslog` handler is added to the existing
-`slog` handler chain via **fan-out**, so every record still reaches stderr and the
-`opslog` DB/admin-stream pipeline unchanged:
+`slog` handler chain via **fan-out**, so OTLP receives what stderr does and the `opslog`
+DB/admin-stream pipeline is unchanged:
 
 ```
 slog.<Level>Context(ctx, …)
   → opslog.Handler            (DB capture + admin stream, when level ≥ capture)
-    → logfilter.Handler       (drops quieted subsystem prefixes)
+    → logfilter.Handler       (when level ≥ server log level; drops muted prefixes)
       → slog.MultiHandler
         ├── stderr (json/text)
         └── otelslog → OTLP    (level-gated + best-effort)
@@ -110,8 +110,11 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   goroutine later, and a caller may change a map once the log call returns.
 - A full buffer drops the entry, and a batch that is given up is dropped. Both are
   counted in `silo_log_writer_dropped_total{stream, reason}` (`buffer_full`,
-  `insert_failed`). App records also reach stderr and OTLP. Audit entries have no
-  other copy, so an audit drop is permanent loss.
+  `insert_failed`). The server log level and muted prefixes apply to stderr and
+  configured OTLP export independently of Admin capture. For example, with capture
+  at INFO and console output at ERROR, a dropped INFO record has no fallback copy.
+  Dropped audit entries are also lost. Recovery resumes delivery of queued entries
+  but cannot restore discarded ones.
 - After a batch is inserted, `logstream.Hub` hands each row to local live-tail
   subscribers directly and queues it (1,024 rows) for a goroutine that publishes to
   other nodes through the Redis event bus. The consumer never waits on Redis. While
@@ -121,7 +124,13 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   `publish_failed`). The hub logs when publishing starts failing and when it recovers,
   not for each row.
 - The opslog consumer reports its own failures to stderr and OTLP only, so a failing
-  batch cannot queue records about itself.
+  batch cannot queue records about itself. Both consumers bypass prefix muting
+  for the final error when they discard a batch. Retry warnings still respect muting.
+  If a retry succeeds after the buffer fills, the counter records the overflow
+  but there is no final error to explain the outage.
+- A startup failure in `cmd/silo` exits through `fatalf`, which logs at ERROR and bypasses
+  prefix muting. `log.Fatalf` becomes an INFO record once the handler is installed, so a
+  higher server log level would hide it, and the exit loses the Admin copy.
 - Consumers run past the application context and stop after the HTTP servers drain,
   and the hub then sends its queue before the event bus closes, so graceful-shutdown
   logging is persisted and reaches other nodes. A node that dies loses the entries
@@ -291,6 +300,12 @@ present; responses carry `Cache-Control: no-store`. Loopback binding trusts ever
 process in the network namespace; it does not isolate tenants sharing a host or
 pod.
 
+Heap profile sampling runs only while the listener is on. Go keeps a record of
+every distinct sampled stack for the life of the process, so a process that
+serves no profiles samples nothing. `GODEBUG=memprofilerate=N` changes the rate,
+one sample per `N` bytes allocated. Go reads it at startup, so set it in the
+process environment, not in `.env`.
+
 Captures are bounded per process:
 
 | Profile | Bound |
@@ -354,6 +369,16 @@ state. `silo_subprocess_cpu_seconds_total` reports user and system CPU at
 completion, `silo_subprocess_exits_total` counts bounded workload and outcome
 categories, and `silo_subprocess_peak_rss_bytes` is a distribution of per-child
 maximum RSS, normalized to bytes and omitted on unsupported platforms.
+On Linux, Go's `os/exec` shares Silo's address space until `execve`, so the
+kernel carries Silo's own peak into the child's `ru_maxrss`. When the child
+exits, Silo compares `ru_maxrss` with its own peak and records RSS only if the
+child's value is higher; CPU time and exit counts are still recorded. The
+kernel's counts are approximate, so Silo's peak is the higher of `VmHWM` and
+`getrusage`. Because Silo's peak never falls before restart, children at or
+below it have no RSS sample (leaving quantiles empty or describing only runs
+larger than Silo), and a genuine reading is also dropped if Silo's peak passes
+the child's while it runs. A recorded value can also be the peak of a process
+the child itself started.
 Instrumented owners are playback transcodes and restarts, progressive remux,
 scanner probes, plugin shutdown and failed startup, and media analysis,
 chapter thumbnail, and trickplay runs through `internal/mediasample`
@@ -364,7 +389,11 @@ claiming coverage. No second waiter or reaper is installed.
 
 `internal/nodemetrics` samples CPU, memory, disk, network and GPU in every
 serving process every five seconds and keeps only the current sample; trends and
-alerts belong to Prometheus. The sample feeds the admin Nodes page, each node's
+alerts belong to Prometheus. After five minutes without a reader, the API
+process samples once a minute. The next read or scrape waits for a new sample,
+whose rates cover half a second, and concurrent readers share it. After two
+seconds they get the old sample with the time it was taken. Proxy and transcode
+nodes keep the five-second pace. The sample feeds the admin Nodes page, each node's
 `/api/v1/health` and `/status`, `GET /api/v2/admin/system/resources`, and
 `streamapp_node_*` gauges. Proxy and transcode nodes serve `/metrics` on their
 application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
@@ -388,10 +417,14 @@ application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
   FFmpeg processes. NVIDIA exposes no fdinfo, so `nvidia-smi` supplies
   whole-GPU utilization, encoder and decoder utilization, and VRAM, including
   other tenants; a missing or repeatedly failing binary reports
-  `source: unavailable`. Whole-GPU Intel sampling would need `intel_gpu_top`
-  with `CAP_PERFMON` and a permissive `kernel.perf_event_paranoid`, which a
-  default container should not get, so Intel `total_busy_pct` is absent rather
-  than zero. Every device reports its `source`.
+  `source: unavailable`. Each sample runs `nvidia-smi` once, except on WSL2
+  (`/dev/dxg`), where one process stays running because the kernel logs an error
+  on every start. There, each GPU's latest reading can be up to two intervals
+  old (under 10 seconds at the five-second pace); readings from GPUs silent that
+  long are omitted. Whole-GPU Intel sampling would need `intel_gpu_top` with
+  `CAP_PERFMON` and a permissive `kernel.perf_event_paranoid`, which a default
+  container should not get, so Intel `total_busy_pct` is absent rather than
+  zero. Every device reports its `source`.
 - **Container scope.** `/proc/stat` and `/proc/meminfo` describe the host, so
   the sampler corrects both against the process's cgroup. Memory is the cgroup
   limit and working set without page cache, the OOM basis. CPU is the cgroup's
@@ -465,6 +498,46 @@ kept. A raw response that already sent its status is broken with
 `http.ErrAbortHandler` instead and recorded as aborted. A hijacked connection
 is recorded as aborted too, but net/http leaves it open: the handler that
 hijacked it must close it.
+
+The native and Jellyfin-compatible listeners' own recoverer (`apimw.Recoverer`)
+logs a panic once as `panic serving request`, with its value masked by
+`logredact.SanitizeText`. If the handler has not sent its status, the client
+gets an empty 500 without the header fields that described the handler's body. A
+response that already sent its status is broken with `http.ErrAbortHandler`
+instead. Unlike `recoverRaw`, it does not abort a hijacked connection: its 500
+never reaches the client (net/http discards it), and the handler must close the
+connection. The native listener's activity log records that 500; the
+Jellyfin-compatible listener's request metrics and span record the request as
+hijacked, while its log line and activity row say 200. On the
+Jellyfin-compatible listener, the compressor sits inside the recoverer, so a
+response it still holds counts as not sent; a broken request is recorded as
+aborted. On the native listener, a held response is broken too, and a broken
+request leaves nothing in the activity log, request log or request metrics.
+
+## Native API v2 request durations
+
+`streamapp_apiv2_request_duration_seconds` is a histogram by operation whose
+largest finite bucket is 10 s. WebSockets, long polls, and GETs of media and
+file downloads are counted in `streamapp_apiv2_requests_total` but not timed.
+Their duration is the client's connection, viewing or transfer time, or a
+deliberate wait, not how long the server took to answer; timing them would push
+p95 to the 10 s ceiling. Besides WebSockets, the untimed operations are
+`getDirectConnectionNetmap` (a long poll held up to 25 s while nothing has
+changed) and GETs for original media streams, HLS segments, playback subtitles,
+the CJK subtitle font file, theme audio, managed and direct downloads and their
+subtitles, the bandwidth probe, ebook files, backup objects, diagnostic
+bundles, job artifacts and the node binary. HLS manifests, artwork and other
+images, uploads, the synchronous catalog export (`exportAdminCatalog`, built on
+the server before it is sent), and every HEAD request stay timed: manifests are
+short documents and HEAD sends no body.
+
+An untimed operation is left out whatever its result, refused requests
+included. The `apiv2 request` log line still has `duration_ms` for every
+request, and the trace span is unchanged. `RegisterRaw` always leaves out
+WebSockets and keeps timing HEAD. Structured (`Register`) and raw
+(`RegisterRaw`) operations opt out by setting `Untimed` on `Operation`, and any
+new operation whose duration is the client's transfer time or a deliberate wait
+must set it too.
 
 ## Jellyfin-compatible listener
 
@@ -544,6 +617,16 @@ S3 operations, notification sends and configured pool roles. They exclude SQL, b
 keys, object names, URLs, request bodies and arbitrary error messages. Workload
 spans use fixed categories. Asynchronous attempts link an initiating trace when
 available and start their own trace; durable job identity is not a metric label.
+One attempt's trace records at most 1,000 dependency spans. Later calls still
+count in the dependency metrics but add no span. The trace context they pass to a
+worker node is marked unsampled, so a node with a parent-based sampler (the
+default) adds none either; `always_on` and `traceidratio` ignore that flag, so
+under those a node keeps adding its own spans. The work span's
+`silo.work.unrecorded_dependency_spans` attribute gives how many calls were left
+out by the time the attempt finished.
+Without that cap, a job that queries once per profile, series or file grows one
+trace past a tracing backend's per-trace limit, and the backend drops the rest of
+the trace, including the work span, which ends last.
 Persisted queues do not currently retain initiating trace context across restarts.
 
 API metric client labels are `web`, `apple`, `android`, `other`, or `none`.

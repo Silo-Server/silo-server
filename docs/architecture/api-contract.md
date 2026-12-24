@@ -155,7 +155,7 @@ generic instantiation whose type is a router by its method set, the `reflect` ca
 method or the memory behind a value (`MethodByName`, `Method`, `NumMethod` on `reflect.Value` or
 `reflect.Type`; `reflect.NewAt`; `reflect.Value.UnsafePointer`, `UnsafeAddr`, `Pointer`), an import
 of `unsafe` in the audited packages, and `http.DefaultServeMux`. Short of `unsafe`, refused there,
-nothing recovers the router; `make lint-router-recovery` reports the same shapes tree-wide in CI.
+nothing recovers the router.
 
 To add a route: register it inside the constructor or in a `chi.Router`-taking helper it calls in
 an audited package, with a literal path and method; run `make route-inventory` and commit the
@@ -284,9 +284,11 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   policy (`internal/contractspec`): pre-lock, a breaking change against the merge base needs
   an exact entry — operation id, rule id, fingerprint — in
   `contracts/api/v2/breaking-approvals.json`; once `contracts/api/v2/LOCKED` exists no entry
-  applies. A new value on a response enum is additive under the enum rules below, so the policy
-  reports oasdiff's `response-property-enum-value-added` as information that needs no entry,
-  before and after the lock. Two cases stay breaking: an addition paired with a removal on the
+  applies. Adding an optional property to a response object or a new value to a response enum
+  is additive under the lenient-decoding and enum rules below, so the policy reports oasdiff's
+  `response-optional-property-added` and `response-property-enum-value-added` as information
+  that needs no entry, before and after the lock (while adding a required response property
+  remains breaking). Two enum cases stay breaking: an addition paired with a removal on the
   same response property, which is a rename, and a value removed from a request enum, which
   stays closed. The spec lint also requires the variants
   of a `oneOf` to keep a shared required tag (such as `kind`) disjoint, so a new tag value can't make a
@@ -315,7 +317,10 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   fallbacks), `method`, `status_class`, `error_code` (the problem type identifier),
   `auth_class` (`public`, `anonymous`, `session`, `api_key`, `plugin`) and a clamped client
   name — on `streamapp_apiv2_requests_total` and `streamapp_apiv2_request_duration_seconds`,
-  and the same attributes plus the request id on the `apiv2 request` log line. The API
+  and the same attributes plus the request id on the `apiv2 request` log line. The
+  histogram leaves out operations whose duration is the client's connection, viewing or
+  transfer time, or a deliberate wait; see
+  [Native API v2 request durations](observability.md#native-api-v2-request-durations). The API
   listener's own request logger and metrics skip `/api/v2/` so nothing is counted twice.
   `streamapp_apiv2_validation_failures_total` counts `validation_failed` problems per
   operation; `streamapp_apiv1_tombstone_requests_total` counts requests the `/api/v1`
@@ -931,19 +936,18 @@ of what they describe is open to it and some is not:
   (`lobby_ready`, `member_state`, `picker`, `max_member_state_ids`, `connection_replaced`,
   `socket_protocol`) stay.
 
-The person's own session reads both as before. `TestCapabilityReadsAnswerForTheSession` checks
-every member of both reads for both kinds of session.
+The person's own session reads both as before.
 
 `TestPermissionMembersStateTheirCase` fails by name on a member with no row. A live check, run over
 fakes that report each service available and against Postgres, fails on a true member with no row,
-or a governed one that is true when its operations are all refused. The governed members its harness
-cannot make true for the person's own session have tests of their own: the top-level `allowed` of
+or a governed one that is true when its operations are all refused. Its harness cannot make these
+governed members true for the person's own session, so check them by hand when you change them: the
+top-level `allowed` of
 `getApplePushRegistrationCapabilities`, `getPushRegistrationCapabilities`,
 `getDiagnosticsCapabilities`, `getHistoryImportCapability`, `getOnboardingCapabilities`,
 `getProfileExportCapability`, `getTitleAllowanceCapability`, `getTrailersCapability` and
-`getMetadataAICapability` (`TestRefusedCapabilitiesTellAnotherAppNotAllowed`), and the room read's
-and join's `self_can_manage_room` and `self_can_control_transport`
-(`TestRoomReadLeavesOutAnotherDevicesStream`). Every other governed member names an operation open to
+`getMetadataAICapability`, and the room read's and join's `self_can_manage_room` and
+`self_can_control_transport`. Every other governed member names an operation open to
 such a session, so the rule never makes it false. The exempt members are documents that describe
 server behavior (`getImageCapabilities`, `getNetworkAccessCapabilities`, `getPolicyCapability`,
 `getServerConnections`), whose only action is reading them, the playback plan's

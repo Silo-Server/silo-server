@@ -31,9 +31,6 @@ export const titleAllowanceKeys = {
 
 export type TitleAllowanceProfile =
   V2Result<"GET /api/v2/catalog/items/{id}/title-allowances">["items"][number];
-export type AllowedCollection =
-  V2Result<"GET /api/v2/profiles/{id}/allowed-collections">["items"][number];
-
 export function useTitleAllowanceCapabilityQuery(enabled = true) {
   return useQuery({
     queryKey: titleAllowanceKeys.capability(),
@@ -128,6 +125,8 @@ export function allowanceRowState(state: TitleAllowanceProfile["state"]): {
       };
     case "no_library_access":
       return { checked: false, disabled: true, note: t("web.profiles.allowances.noLibraryAccess") };
+    case "hidden_by_tag":
+      return { checked: false, disabled: true, note: t("web.profiles.allowances.hiddenByTag") };
     default:
       return { checked: false, disabled: false };
   }

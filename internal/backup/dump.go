@@ -32,7 +32,10 @@ func (s *Service) dump(ctx context.Context, t target, tools Tools, snapshot stri
 		return ObjectEntry{}, "", err
 	}
 	defer conn.Close()
-	args := []string{"--format=custom", "--compress=zstd:3", "--no-password", "--snapshot=" + snapshot}
+	// zstd level 1: on a large library's dump it was a third faster than
+	// level 3 and its output slightly smaller (embedding vectors, which COPY
+	// writes as text, dominate both).
+	args := []string{"--format=custom", "--compress=zstd:1", "--no-password", "--snapshot=" + snapshot}
 	for _, table := range excluded {
 		args = append(args, "--exclude-table-data-and-children=public."+table)
 	}

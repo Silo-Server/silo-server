@@ -1,0 +1,2 @@
+# Once a person edited a marker, nothing automatic could ever place it again.
+./internal/scanner TestResetHandsManualMarkersBackToAutomaticSourcesDB

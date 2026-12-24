@@ -8,8 +8,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -32,9 +32,9 @@ import { type MessageKey, numberText, type Translate, useT } from "@/i18n";
 import {
   useFileMarkerHistory,
   useFileMarkers,
-  useMarkerCapabilities,
   useItemMarkerHistory,
   useItemMarkers,
+  useManualMarkerReset,
   useResetFileMarkers,
   useSetFileMarkers,
 } from "@/hooks/queries/markers";
@@ -203,27 +203,10 @@ function MarkerEditorBody({
   const itemHistory = useItemMarkerHistory(itemId, { enabled: isAdmin && !byFile, limit: 25 });
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setFileMarkers = useSetFileMarkers(itemId);
-  const resetMarkers = useResetFileMarkers(itemId);
-  const capabilities = useMarkerCapabilities();
-  const canReset =
-    !capabilities.isError &&
-    capabilities.data?.allowed === true &&
-    capabilities.data?.manual_reset === true;
-  const saving = setFileMarkers.isPending || resetMarkers.isPending;
-  const markers = byFile ? fileMarkers : itemMarkers;
-  const { data, isError } = markers;
-  // The form pins the markers it opens with, so a stale cached read (another
-  // writer, such as the provider fill after a reset, may have moved them) waits for
-  // the read this opening starts instead of filling the fields. Once the form
-  // on screen shows, a later refetch never swaps it for the spinner, which
-  // would drop unsaved edits; switching versions starts that wait again.
-  const formKey = fileId ?? "item";
-  const [shownForm, setShownForm] = useState<number | "item" | null>(null);
-  const formShown = shownForm === formKey;
-  const isLoading =
-    markers.isLoading ||
-    (!formShown && markers.isStale && markers.isFetching && !markers.isFetchedAfterMount);
-  if (!formShown && data && !isLoading) setShownForm(formKey);
+  const resetFileMarkers = useResetFileMarkers(itemId);
+  const canReset = useManualMarkerReset();
+  const saving = setFileMarkers.isPending || resetFileMarkers.isPending;
+  const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;
 
   return (
@@ -278,10 +261,10 @@ function MarkerEditorBody({
           save={(body, onSaved) =>
             setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
           }
-          // The file the form read, which an item read names too.
           reset={
             canReset
-              ? (onReset) => resetMarkers.mutate(data.file_id, { onSuccess: onReset })
+              ? (kinds) =>
+                  resetFileMarkers.mutate({ fileId: data.file_id, kinds }, { onSuccess: onClose })
               : undefined
           }
           saving={saving}
@@ -307,8 +290,8 @@ function MarkerEditorForm({
 }: {
   data: FileMarkersResponse;
   save: (body: SetMarkersRequest, onSaved: () => void) => void;
-  /** Absent when the server cannot reset markers. */
-  reset?: (onReset: () => void) => void;
+  /** Absent when the server can't hand markers back to automatic sources. */
+  reset?: (kinds: MarkerKind[]) => void;
   saving: boolean;
   history: MarkerEditAuditEntry[];
   historyLoading: boolean;
@@ -323,10 +306,8 @@ function MarkerEditorForm({
   const [fields, setFields] = useState<FieldState>(() => fieldsFromResponse(initialMarkers));
   const [error, setError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
-  // A marker set or removed by hand keeps detection and providers away from
-  // its kind until it is handed back.
-  const canReset =
-    reset != null && MARKER_KINDS.some((kind) => initialMarkers[kind].source === "manual");
+  // Set or removed by hand: detection and providers leave these alone.
+  const manualKinds = MARKER_KINDS.filter((kind) => initialMarkers[kind].source === "manual");
 
   const setField = (kind: MarkerKind, edge: "start" | "end", value: string) => {
     setFields((prev) => ({ ...prev, [kind]: { ...prev[kind], [edge]: value } }));
@@ -415,7 +396,7 @@ function MarkerEditorForm({
       {showHistory && <MarkerHistory rows={history} isLoading={historyLoading} />}
 
       <DialogFooter>
-        {canReset && (
+        {reset && manualKinds.length > 0 && (
           <Button
             variant="ghost"
             className="sm:me-auto"
@@ -444,12 +425,7 @@ function MarkerEditorForm({
         variant="destructive"
         irreversible
         isPending={saving}
-        onConfirm={() =>
-          reset?.(() => {
-            setConfirmReset(false);
-            onClose();
-          })
-        }
+        onConfirm={() => reset?.(manualKinds)}
       />
     </>
   );
@@ -484,9 +460,7 @@ function MarkerHistory({ rows, isLoading }: { rows: MarkerEditAuditEntry[]; isLo
               </div>
               <div className="text-sm">
                 <div className="font-medium">
-                  {t(HISTORY_ACTION_KEYS[row.action], {
-                    kind: segmentLabel(t, row.segment),
-                  })}
+                  {t(HISTORY_ACTION_KEYS[row.action], { kind: segmentLabel(t, row.segment) })}
                 </div>
                 <div className="text-muted-foreground font-mono text-xs">
                   {t("web.markers.history.change", {

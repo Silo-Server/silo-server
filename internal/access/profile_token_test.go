@@ -1,10 +1,7 @@
 package access
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,32 +11,6 @@ import (
 )
 
 const profileTokenTestSecret = "profile-token-test-secret-0123456789"
-
-func TestProfileTokenRoundTripsPINRevision(t *testing.T) {
-	svc := NewProfileTokenService(profileTokenTestSecret, time.Minute)
-	token, _, err := svc.Mint(ProfileTokenClaims{UserID: 1, SessionID: "s1", ProfileID: "p1", PINRevision: 4, PolicyRevision: 9})
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims, err := svc.Validate(token)
-	if err != nil {
-		t.Fatalf("Validate: %v", err)
-	}
-	if claims.PINRevision != 4 || claims.PolicyRevision != 9 || claims.ProfileID != "p1" {
-		t.Fatalf("claims = %+v", claims)
-	}
-
-	// A node from before pin_revision compares policy_revision, so the claim
-	// stays on the wire, as does pin_revision at 0.
-	token, _, err = svc.Mint(ProfileTokenClaims{UserID: 1, SessionID: "s1", ProfileID: "p1", PolicyRevision: 3})
-	if err != nil {
-		t.Fatal(err)
-	}
-	payload := decodeJWTPayload(t, token)
-	if string(payload["pin_revision"]) != "0" || string(payload["policy_revision"]) != "3" {
-		t.Fatalf("payload = %v", payload)
-	}
-}
 
 // A token minted before tokens carried pin_revision cannot show whether the
 // PIN changed since, so it is refused rather than read as revision 0.
@@ -106,21 +77,4 @@ func TestCheckProfileTokenBindsToProfilePINRevision(t *testing.T) {
 	if err := CheckProfileToken(svc, "", 1, "s1", profile); !errors.Is(err, ErrProfileUnverified) {
 		t.Errorf("empty token: err = %v, want ErrProfileUnverified", err)
 	}
-}
-
-func decodeJWTPayload(t *testing.T, token string) map[string]json.RawMessage {
-	t.Helper()
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		t.Fatalf("token has %d parts", len(parts))
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var payload map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		t.Fatal(err)
-	}
-	return payload
 }

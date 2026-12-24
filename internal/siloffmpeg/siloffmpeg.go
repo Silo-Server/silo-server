@@ -21,7 +21,8 @@ import (
 
 // MacOSVersion is the Silo FFmpeg release a macOS node installs. Release
 // assets are immutable, so the version and MacOSArchiveSHA256 change together.
-const MacOSVersion = "8.1.3-silo7"
+// The note beside SILO_FFMPEG_VERSION in the Dockerfile applies to it too.
+const MacOSVersion = "8.1.3-silo8"
 
 // MacOSArchiveURL is the release's self-contained macOS Apple Silicon tarball:
 // one silo-ffmpeg/ folder holding bin/, lib/ and share/licenses/.
@@ -30,7 +31,7 @@ const MacOSArchiveURL = "https://github.com/Silo-Server/silo-ffmpeg/releases/dow
 
 // MacOSArchiveSHA256 is the tarball's SHA-256, from the release's
 // SHA256SUMS.txt.
-const MacOSArchiveSHA256 = "8d4de17e535333b12b824a8445fe65a7f63ed37eb136c3d0954221caf8d655a4"
+const MacOSArchiveSHA256 = "845a22540bd0e03b1d8d6678ee69900136bf1209e3f9123b908f1e7436a225da"
 
 // maxArchiveBytes and maxUnpackedBytes bound the download and what it unpacks
 // to; the release is a few tens of MB either way.
