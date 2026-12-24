@@ -16,13 +16,13 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/reasoning"
+	"github.com/Silo-Server/silo-server/internal/cronspec"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	redisv9 "github.com/redis/go-redis/v9"
-	"github.com/robfig/cron/v3"
 )
 
 // Direct connection settings control the readiness self-check and the API host's
@@ -1121,7 +1121,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	case "recommendations.embeddings_cron", "recommendations.taste_profiles_cron",
 		"recommendations.cowatch_cron", "recommendations.recommendations_cron":
-		if _, err := cron.ParseStandard(value); err != nil {
+		if _, err := cronspec.Standard.Parse(value); err != nil {
 			return "", fmt.Errorf("%s must be a valid five-field cron expression: %w", key, err)
 		}
 		return value, nil

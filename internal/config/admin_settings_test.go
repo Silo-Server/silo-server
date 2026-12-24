@@ -25,6 +25,7 @@ func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 		{key: "auth.access_token_expiry", value: "forever"},
 		{key: AuthPasswordMinLengthSettingKey, value: "7"},
 		{key: "recommendations.embeddings_cron", value: "not a cron"},
+		{key: "recommendations.embeddings_cron", value: "TZ=UTC"},
 		{key: "catalog.search.meilisearch.semantic_ratio", value: "1.2"},
 		{key: "theme.catalog_url", value: "https://example.com/catalog.json"},
 		{key: "redis.url", value: "not-a-url"},
