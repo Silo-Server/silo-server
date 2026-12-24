@@ -3635,6 +3635,12 @@ func (s *DetailService) buildSeasonDetail(ctx context.Context, season *models.Se
 		}
 	}
 
+	if s.episodeRepo != nil {
+		episodes, err = s.episodeRepo.WithinQualityCeiling(ctx, episodes, filter)
+		if err != nil {
+			return nil, err
+		}
+	}
 	episodeCount := len(episodes)
 	seasonNumber := season.SeasonNumber
 	castCredits, crewCredits := s.fetchCredits(ctx, season.SeriesID, filter)

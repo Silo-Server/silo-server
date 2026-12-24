@@ -356,6 +356,12 @@ func (c SeriesWatchCounts) ProgressRatio() (ratio float64, ok bool) {
 	return float64(c.WatchedCount) / float64(c.TotalEpisodes), true
 }
 
+// EpisodeCondition renders a further SQL condition on the episode whose content
+// ID is the SQL expression episodeExpr. bind records a value and returns its
+// placeholder position. The catalog owns which episodes a viewer sees, so it
+// builds the condition (catalog.EpisodeCeilingCondition); nil means none.
+type EpisodeCondition func(episodeExpr string, bind func(any) int) string
+
 // SeriesEpisodeRollupStore is an optional store capability: compute the
 // per-series or per-season episode watch-state rollup (total / watched /
 // in-progress episode counts) in SQL instead of materializing every episode
@@ -371,8 +377,9 @@ func (c SeriesWatchCounts) ProgressRatio() (ratio float64, ok bool) {
 // absent from the result.
 type SeriesEpisodeRollupStore interface {
 	SeriesEpisodeWatchCounts(ctx context.Context, profileID string, seriesIDs []string) (map[string]SeriesWatchCounts, error)
-	// SeriesSeasonWatchCounts groups one series' episodes by season number.
-	SeriesSeasonWatchCounts(ctx context.Context, profileID, seriesID string) (map[int]SeriesWatchCounts, error)
+	// SeriesSeasonWatchCounts groups one series' episodes by season number,
+	// leaving out those that fail condition.
+	SeriesSeasonWatchCounts(ctx context.Context, profileID, seriesID string, condition EpisodeCondition) (map[int]SeriesWatchCounts, error)
 	// SeasonEpisodeWatchCounts groups episodes by their season row ID.
 	SeasonEpisodeWatchCounts(ctx context.Context, profileID string, seasonIDs []string) (map[string]SeriesWatchCounts, error)
 	// SeriesLatestViewedAt returns when the profile last finished an episode

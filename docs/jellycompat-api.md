@@ -134,7 +134,11 @@ later progress for the item.
 Positional updates require a playable item; marking a series or season played
 uses its child episodes. Parent reads and mutation responses derive `Played`,
 `PlayCount`, and `UnplayedItemCount` from those episodes while retaining the
-parent's favorite status; an empty parent remains unplayed. As in Jellyfin,
+parent's favorite status; an empty parent remains unplayed.
+For a viewer with a playback-quality ceiling, the season list counts only the episodes
+the season lists, in `ChildCount`, `Played` and `UnplayedItemCount`. UserData reads and
+marking still cover every child episode.
+As in Jellyfin,
 reads derive `PlayedPercentage` from the resume position, so a watched movie or
 episode with no resume point omits it, while a played series or season reports
 100. A combined

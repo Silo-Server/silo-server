@@ -1,0 +1,3 @@
+# A profile with a quality limit sees "6 episodes" above an empty season, or a
+# season that never reaches watched.
+./internal/api/handlers TestSeasonCountsFollowTheQualityCeilingDB

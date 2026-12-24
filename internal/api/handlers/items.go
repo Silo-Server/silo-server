@@ -1989,9 +1989,13 @@ func (h *ItemsHandler) episodeRollupStore(ctx context.Context, v ItemViewer) (us
 
 // parentRollupUserData is getAggregateUserData for a series or season row,
 // computed by the SQL rollup without loading its episodes. ok is false when
-// the store cannot aggregate or the query fails; the caller then folds the
-// episodes itself.
+// the store cannot aggregate or the query fails, and for a season when the
+// viewer has a quality ceiling, which the store does not know; the caller then
+// folds the episodes itself.
 func (h *ItemsHandler) parentRollupUserData(ctx context.Context, v ItemViewer, itemType, contentID string) (*catalog.SeasonUserData, bool) {
+	if itemType == "season" && v.Access.HasQualityCeiling() {
+		return nil, false
+	}
 	rollup, ok := h.episodeRollupStore(ctx, v)
 	if !ok {
 		return nil, false
@@ -2021,10 +2025,11 @@ func (h *ItemsHandler) parentRollupUserData(ctx context.Context, v ItemViewer, i
 // seriesSeasonRollups returns each season number's available episode count
 // and, when the viewer's store is reachable, its aggregate user data. A store
 // with the SQL rollup answers both in one query; otherwise the series'
-// episodes are loaded and their progress folded.
+// episodes are loaded and their progress folded. Both leave out episodes above
+// the viewer's quality ceiling, as the season's episode list does.
 func (h *ItemsHandler) seriesSeasonRollups(ctx context.Context, v ItemViewer, seriesID string) (map[int]int, map[int]*catalog.SeasonUserData, error) {
 	if rollup, ok := h.episodeRollupStore(ctx, v); ok {
-		counts, err := rollup.SeriesSeasonWatchCounts(ctx, v.ProfileID, seriesID)
+		counts, err := rollup.SeriesSeasonWatchCounts(ctx, v.ProfileID, seriesID, catalog.EpisodeCeilingCondition(v.Access))
 		if err == nil {
 			episodeCounts := make(map[int]int, len(counts))
 			userData := make(map[int]*catalog.SeasonUserData, len(counts))
@@ -2039,7 +2044,7 @@ func (h *ItemsHandler) seriesSeasonRollups(ctx context.Context, v ItemViewer, se
 		}
 		slog.WarnContext(ctx, "season watch rollup failed, folding episodes instead", "component", "api", "error", err)
 	}
-	episodesBySeason, err := h.episodeRepo.ListBySeriesGroupedBySeason(ctx, seriesID)
+	episodesBySeason, err := h.episodeRepo.ListBySeriesGroupedBySeason(ctx, seriesID, v.Access)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -2053,6 +2058,24 @@ func (h *ItemsHandler) seriesSeasonRollups(ctx context.Context, v ItemViewer, se
 		}
 	}
 	return episodeCounts, userData, nil
+}
+
+// listedSeasonsUserData is a series' watch state added up from the seasons its
+// page lists, so under a quality ceiling the series is watched once they all
+// are. It is nil when no season is listed or the state cannot be read.
+func (h *ItemsHandler) listedSeasonsUserData(ctx context.Context, v ItemViewer, seriesID string) *catalog.SeasonUserData {
+	_, seasons, err := h.seriesSeasonRollups(ctx, v, seriesID)
+	if err != nil || len(seasons) == 0 {
+		return nil
+	}
+	total := &catalog.SeasonUserData{Played: true}
+	for _, season := range seasons {
+		total.WatchedCount += season.WatchedCount
+		total.UnplayedCount += season.UnplayedCount
+		total.InProgressCount += season.InProgressCount
+		total.Played = total.Played && season.Played
+	}
+	return total
 }
 
 func (h *ItemsHandler) progressMapForEpisodes(ctx context.Context, v ItemViewer, episodes []*models.Episode) (map[string]userstore.WatchProgress, bool) {

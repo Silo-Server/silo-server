@@ -1298,20 +1298,29 @@ func (r *EpisodeRepository) partitionIDs(ctx context.Context, parentColumn, pare
 // buildListBySeriesGroupedBySeasonQuery returns the SQL and bound args used by
 // ListBySeriesGroupedBySeason. Extracted so tests can assert SQL shape without
 // a live Postgres pool.
-func (r *EpisodeRepository) buildListBySeriesGroupedBySeasonQuery(seriesID string) (string, []any) {
+func (r *EpisodeRepository) buildListBySeriesGroupedBySeasonQuery(seriesID string, filter AccessFilter) (string, []any) {
+	args := []any{seriesID}
+	ceiling := EpisodeNotAboveCeilingSQL("episodes.content_id", filter, func(value any) int {
+		args = append(args, value)
+		return len(args)
+	})
+	if ceiling != "" {
+		ceiling = " AND " + ceiling
+	}
 	sql := `SELECT ` + episodeColumns + `
 		FROM episodes
 		WHERE series_id = $1
-		  AND ` + episodeAvailabilityPredicate + `
+		  AND ` + episodeAvailabilityPredicate + ceiling + `
 		ORDER BY season_number ASC, episode_number ASC`
-	return sql, []any{seriesID}
+	return sql, args
 }
 
 // ListBySeriesGroupedBySeason returns all available episodes for a series
-// grouped by season number. Replaces N+1 per-season ListBySeason calls
-// (audit 2026-05-01 §2.2).
-func (r *EpisodeRepository) ListBySeriesGroupedBySeason(ctx context.Context, seriesID string) (map[int][]*models.Episode, error) {
-	query, args := r.buildListBySeriesGroupedBySeasonQuery(seriesID)
+// grouped by season number, without those above the playback-quality ceiling of
+// filter (EpisodeNotAboveCeilingSQL). Replaces N+1 per-season ListBySeason
+// calls (audit 2026-05-01 §2.2).
+func (r *EpisodeRepository) ListBySeriesGroupedBySeason(ctx context.Context, seriesID string, filter AccessFilter) (map[int][]*models.Episode, error) {
+	query, args := r.buildListBySeriesGroupedBySeasonQuery(seriesID, filter)
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing episodes grouped by season: %w", err)
@@ -1327,6 +1336,47 @@ func (r *EpisodeRepository) ListBySeriesGroupedBySeason(ctx context.Context, ser
 		grouped[ep.SeasonNumber] = append(grouped[ep.SeasonNumber], ep)
 	}
 	return grouped, nil
+}
+
+// WithinQualityCeiling drops the episodes whose every version exceeds the
+// viewer's playback-quality ceiling, as the season episode lists do, so an
+// episode count matches the list under it. An episode with no present file
+// stays: the ceiling is not what keeps it from playing. Without a ceiling the
+// episodes are returned as they are, and no query runs.
+func (r *EpisodeRepository) WithinQualityCeiling(ctx context.Context, episodes []*models.Episode, filter AccessFilter) ([]*models.Episode, error) {
+	if len(episodes) == 0 || !filter.HasQualityCeiling() {
+		return episodes, nil
+	}
+	ids := make([]string, 0, len(episodes))
+	for _, ep := range episodes {
+		ids = append(ids, ep.ContentID)
+	}
+	args := []any{ids}
+	bind := func(value any) int {
+		args = append(args, value)
+		return len(args)
+	}
+	rows, err := r.pool.Query(ctx, `SELECT e.content_id FROM episodes e
+		WHERE e.content_id = ANY($1::text[])
+		  AND `+EpisodeNotAboveCeilingSQL("e.content_id", filter, bind), args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing episodes within the quality ceiling: %w", err)
+	}
+	within, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading episodes within the quality ceiling: %w", err)
+	}
+	keep := make(map[string]bool, len(within))
+	for _, id := range within {
+		keep[id] = true
+	}
+	kept := make([]*models.Episode, 0, len(within))
+	for _, ep := range episodes {
+		if keep[ep.ContentID] {
+			kept = append(kept, ep)
+		}
+	}
+	return kept, nil
 }
 
 // SeasonSummary contains summary info about a season.
@@ -1693,7 +1743,12 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	} else {
 		conditions = append(conditions, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id)")
 	}
-	if playable := EpisodePlayableUnderCeilingSQL("e.content_id", access, func(value any) int {
+	// One series lists the episodes its seasons count.
+	underCeiling := EpisodePlayableUnderCeilingSQL
+	if seriesID != "" {
+		underCeiling = EpisodeNotAboveCeilingSQL
+	}
+	if playable := underCeiling("e.content_id", access, func(value any) int {
 		args = append(args, value)
 		index = len(args) + 1
 		return len(args)

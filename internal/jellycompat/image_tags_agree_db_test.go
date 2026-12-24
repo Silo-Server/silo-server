@@ -330,3 +330,36 @@ func TestItemImageTagsAgreeAcrossResponsesDB(t *testing.T) {
 		})
 	}
 }
+
+// Under a quality ceiling a season's ChildCount and UnplayedItemCount cover
+// the episodes the season lists, in the season list and in its detail, and a
+// season with nothing within the ceiling is not listed. An episode whose file is
+// missing is not above the ceiling: it stays listed and counted.
+func TestSeasonCountsFollowTheQualityCeilingDB(t *testing.T) {
+	f := newImageTagFixture(t)
+	codec := f.handler.codec
+	f.restrict = func(filter *catalog.AccessFilter) { filter.MaxPlaybackQuality = "1080p" }
+	// The first series keeps one watched episode within the ceiling. The second
+	// has none until its first file goes missing.
+	f.exec(t, `UPDATE media_files SET resolution = '1080p' WHERE episode_id = $1`, f.series[0]+"-e1")
+	f.exec(t, `UPDATE media_files SET resolution = '2160p' WHERE episode_id = ANY($1)`, []string{f.series[0] + "-e2", f.series[1] + "-e1", f.series[1] + "-e2"})
+
+	check := func(i int, want string) {
+		t.Helper()
+		route, seasonID := codec.EncodeStringID(EncodedIDItem, f.series[i]), codec.EncodeStringID(EncodedIDSeason, f.seasons[i])
+		seasons := decodeItems(t, f.call(t, f.handler.HandleSeasons, "/Shows/"+route+"/Seasons", map[string]string{"id": route}))
+		got := "not listed"
+		if season, ok := seasons[seasonID]; ok {
+			listed := decodeItems(t, f.call(t, f.handler.HandleEpisodes, "/Shows/"+route+"/Episodes?SeasonId="+seasonID, map[string]string{"id": route}))
+			detail := decodeItem(t, f.call(t, f.handler.HandleItem, "/Items/"+seasonID, map[string]string{"id": seasonID}))
+			got = fmt.Sprintf("counts %d, detail %d, lists %d, unplayed %d", season.ChildCount, detail.ChildCount, len(listed), season.UserData.UnplayedItemCount)
+		}
+		if got != want {
+			t.Errorf("series %d: season %s, want %s", i, got, want)
+		}
+	}
+	check(0, "counts 1, detail 1, lists 1, unplayed 0")
+	check(1, "not listed")
+	f.exec(t, `UPDATE media_files SET missing_since = now() WHERE episode_id = $1`, f.series[1]+"-e1")
+	check(1, "counts 1, detail 1, lists 1, unplayed 1")
+}

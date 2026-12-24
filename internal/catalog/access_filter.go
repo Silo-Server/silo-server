@@ -7,6 +7,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 const LibraryCollectionVisibilityVisible = "visible"
@@ -461,6 +462,11 @@ func FilterMediaFilesByAccess(files []*models.MediaFile, filter AccessFilter) []
 const SQLTrimSpaceChars = `E' \t\n\013\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004` +
 	`\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'`
 
+// HasQualityCeiling reports whether the filter caps playback quality.
+func (f AccessFilter) HasQualityCeiling() bool {
+	return access.NormalizePlaybackQuality(f.MaxPlaybackQuality) != ""
+}
+
 // MediaFileQualityCeilingSQL renders the playback-quality ceiling as a SQL
 // condition over the given media_files alias, or "" when the filter sets no
 // ceiling. It mirrors access.QualityAllowed, trimming whitespace the way Go
@@ -493,6 +499,33 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 	return episodePlayableSQL(episodeExpr, filter, bind)
 }
 
+// EpisodeNotAboveCeilingSQL is EpisodePlayableUnderCeilingSQL for the reads of
+// one series: it also keeps an episode with no present file, which the ceiling
+// does not hide, so a season lists and counts the same episodes.
+//
+// OFFSET 0 keeps each file check an index lookup per episode. Without it the
+// planner may instead read every file in the catalog to answer for one series.
+func EpisodeNotAboveCeilingSQL(episodeExpr string, filter AccessFilter, bind func(any) int) string {
+	if !filter.HasQualityCeiling() {
+		return ""
+	}
+	const perEpisode = " OFFSET 0"
+	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter, bind), " AND ")
+	return `(` + episodeFileExistsSQL(episodeExpr, fileAccess+perEpisode) +
+		` OR NOT ` + episodeFileExistsSQL(episodeExpr, cursorTruePredicate+perEpisode) + `)`
+}
+
+// EpisodeCeilingCondition is EpisodeNotAboveCeilingSQL for a watch-state rollup
+// in the user store, nil when filter sets no playback-quality ceiling.
+func EpisodeCeilingCondition(filter AccessFilter) userstore.EpisodeCondition {
+	if !filter.HasQualityCeiling() {
+		return nil
+	}
+	return func(episodeExpr string, bind func(any) int) string {
+		return EpisodeNotAboveCeilingSQL(episodeExpr, filter, bind)
+	}
+}
+
 // episodePlayableSQL requires a present linked or spanning file the viewer
 // may play, even when there is no quality ceiling.
 func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) int) string {
@@ -500,12 +533,18 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 	if fileAccess == "" {
 		fileAccess = cursorTruePredicate
 	}
+	return episodeFileExistsSQL(episodeExpr, fileAccess)
+}
+
+// episodeFileExistsSQL requires a present file linked to or spanning the episode
+// that meets fileCondition, an SQL condition on media_files mf.
+func episodeFileExistsSQL(episodeExpr, fileCondition string) string {
 	return `(EXISTS (
 		SELECT 1 FROM media_files mf
 		WHERE mf.episode_id = ` + episodeExpr + `
 		  AND mf.missing_since IS NULL
-		  AND ` + fileAccess + `
-	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileAccess) + `)`
+		  AND ` + fileCondition + `
+	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileCondition) + `)`
 }
 
 // MediaFileAccessSQL renders FileAllowedByAccess as SQL conditions over the

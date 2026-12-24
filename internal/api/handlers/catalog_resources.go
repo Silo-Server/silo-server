@@ -75,6 +75,18 @@ func (h *CatalogResourceHandler) syntheticSeasonDetail(ctx context.Context, v It
 		return nil, catalog.ErrItemNotFound
 	}
 
+	episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, filter)
+	if err != nil {
+		return nil, err
+	}
+
+	userData := h.items.getAggregateUserData(ctx, v, episodes)
+	if len(episodes) == 0 {
+		// Every episode is above the ceiling: nothing is watched, which is
+		// not the same as progress that could not be read (nil).
+		userData = &catalog.SeasonUserData{}
+	}
+
 	season := &models.Season{
 		ContentID:    seasonID,
 		SeriesID:     seriesID,
@@ -91,7 +103,7 @@ func (h *CatalogResourceHandler) syntheticSeasonDetail(ctx context.Context, v It
 		seriesID,
 		season,
 		episodes,
-		h.items.getAggregateUserData(ctx, v, episodes),
+		userData,
 		filter.ImageSizeFor(imagesize.SlotPoster),
 	)
 	return &catalog.ItemDetail{
@@ -120,6 +132,25 @@ func parseSyntheticSeasonID(contentID string) (string, int, bool) {
 	return catalog.ParseSyntheticSeasonID(contentID)
 }
 
+// seasonDetailUserData is a stored season's watch state for the viewer, nil
+// when it has none or its episodes cannot be read.
+func (h *CatalogResourceHandler) seasonDetailUserData(ctx context.Context, v ItemViewer, seasonID string) *catalog.SeasonUserData {
+	if h.items.episodeRepo == nil {
+		return nil
+	}
+	if userData, ok := h.items.parentRollupUserData(ctx, v, itemTypeSeason, seasonID); ok {
+		return userData
+	}
+	episodes, err := h.items.episodeRepo.ListBySeasonID(ctx, seasonID)
+	if err != nil {
+		return nil
+	}
+	if episodes, err = h.items.episodeRepo.WithinQualityCeiling(ctx, episodes, v.Access); err != nil {
+		return nil
+	}
+	return h.items.getAggregateUserData(ctx, v, episodes)
+}
+
 // enrichItemDetail adds the viewer's state to detail. curates is
 // CanViewFilePaths for the request; file paths and names are stripped
 // without it.
@@ -142,16 +173,16 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 	state, batched := h.batchedViewerState(ctx, v, detail)
 	switch detail.Type {
 	case "season":
-		if h.items.episodeRepo != nil {
-			if userData, ok := h.items.parentRollupUserData(ctx, v, detail.Type, detail.ContentID); ok {
-				detail.SeasonUserData = userData
-			} else if episodes, err := h.items.episodeRepo.ListBySeasonID(ctx, detail.ContentID); err == nil {
-				detail.SeasonUserData = h.items.getAggregateUserData(ctx, v, episodes)
-			}
+		// A synthetic season arrives with its watch state. Its ID links no
+		// episodes, so reading them again by it would drop that state.
+		if detail.SeasonUserData == nil {
+			detail.SeasonUserData = h.seasonDetailUserData(ctx, v, detail.ContentID)
 		}
 	case "series":
 		if h.items.episodeRepo != nil {
-			if userData, ok := h.items.parentRollupUserData(ctx, v, detail.Type, detail.ContentID); ok {
+			if v.Access.HasQualityCeiling() {
+				detail.SeasonUserData = h.items.listedSeasonsUserData(ctx, v, detail.ContentID)
+			} else if userData, ok := h.items.parentRollupUserData(ctx, v, detail.Type, detail.ContentID); ok {
 				detail.SeasonUserData = userData
 			} else if episodes, err := h.items.episodeRepo.ListBySeries(ctx, detail.ContentID); err == nil {
 				detail.SeasonUserData = h.items.getAggregateUserData(ctx, v, episodes)

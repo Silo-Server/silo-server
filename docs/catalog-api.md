@@ -1602,6 +1602,13 @@ Android clients can ignore the field until they draw it.
 first, ahead of season 1. Clients list seasons in this order and label season `0`
 "Specials". The Jellyfin compatibility surface lists a series' seasons the same way.
 
+For a viewer with a playback-quality ceiling, a season's `episode_count` and the watch
+state in its `user_data` leave out an episode whose every version is above the ceiling,
+as the season's episode list does. A season left with none is not listed. The `user_data`
+of a series' item detail adds up the seasons the list returns. Series cards, and season
+cards outside the season list, still count every available episode. The Jellyfin season
+list applies the same rule to `ChildCount`, `Played` and `UnplayedItemCount`.
+
 List order is not selection order. A client that opens a series on a season picks
 it from `play_season_number` (see [Play target season](#play-target-season)) or the
 viewer's progress, and otherwise the first numbered season: a series with specials
