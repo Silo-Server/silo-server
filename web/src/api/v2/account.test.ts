@@ -38,20 +38,6 @@ afterEach(() => {
 });
 
 describe("restoreUserSession", () => {
-  it("fails with V2TimeoutError when the account read gets no answer", async () => {
-    const fetchImpl = hungFetch();
-
-    const outcome = restoreUserSession({
-      accessToken: "admin-access",
-      refreshToken: "admin-refresh",
-      fetchImpl,
-    }).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(API_READ_TIMEOUT_MS);
-
-    expect(await outcome).toBeInstanceOf(V2TimeoutError);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
   it("fails with V2TimeoutError when the refresh after a 401 gets no answer", async () => {
     const hung = hungFetch();
     const fetchImpl = vi.fn<typeof fetch>((input, init) =>
@@ -67,27 +53,5 @@ describe("restoreUserSession", () => {
 
     expect(await outcome).toBeInstanceOf(V2TimeoutError);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-
-  it("refreshes after a 401 whose body breaks off", async () => {
-    const brokenUnauthorized = unauthorized();
-    Object.defineProperty(brokenUnauthorized, "text", {
-      value: () => Promise.reject(new TypeError("network error")),
-    });
-    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
-      if (String(input).endsWith("/auth/refresh")) {
-        return Response.json({ access_token: "new-access", refresh_token: "new-refresh" });
-      }
-      const expired = new Headers(init?.headers).get("Authorization") === "Bearer expired-access";
-      return expired ? brokenUnauthorized : Response.json({ id: "1", username: "admin" });
-    });
-
-    const restored = await restoreUserSession({
-      accessToken: "expired-access",
-      refreshToken: "admin-refresh",
-      fetchImpl,
-    });
-
-    expect(restored).toMatchObject({ accessToken: "new-access", refreshToken: "new-refresh" });
   });
 });

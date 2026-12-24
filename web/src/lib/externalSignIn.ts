@@ -98,9 +98,10 @@ export function leaveForProvider(url: string, options: { replace?: boolean } = {
   else window.location.assign(url);
 }
 
-// Set when someone signs out in this tab, so the login page does not send
-// them straight back to a provider that still has its own session open;
-// that would sign them in again at once. Cleared by the next sign-in.
+// Set when someone signs out in this tab, or in another one this tab follows,
+// so the login page does not send them straight back to a provider that still
+// has its own session open; that would sign them in again at once. Cleared by
+// the next sign-in.
 const SIGNED_OUT_KEY = "silo.auth.signedOut";
 const SESSION_END_KEY = "silo.auth.sessionEnd";
 

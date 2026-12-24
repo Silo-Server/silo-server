@@ -143,7 +143,7 @@ func checkCopySource(ctx context.Context, path, expected string) error {
 		return err
 	}
 	if revision != expected {
-		return fmt.Errorf("%w: the source file changed", ErrKeyframePlanChanged)
+		return fmt.Errorf("%w: %w", ErrKeyframePlanChanged, errCopySourceChanged)
 	}
 	return nil
 }
@@ -839,7 +839,7 @@ func (s *TranscodeSession) plannedManifestWhenReady() ([]byte, error) {
 	start, head, _, _ := s.copyGroups.progress()
 	if !s.copyGroups.refused() && head >= min(start+startupSegmentRequirement(opts)-1, len(s.copyPlan.durations)-1) &&
 		s.copyGroups.firstSegmentReady() == nil && s.copyGroups.segmentFileReady(start) {
-		return s.copyPlan.manifest(opts, "", ""), nil
+		return s.copyPlan.manifest(opts, "", "")
 	}
 	if !running && !restarting && waitErr != nil {
 		if stderr != "" {
@@ -895,9 +895,12 @@ func (s *TranscodeSession) notePlannedSegmentRequest(segNum int) {
 }
 
 // manifest returns the plan as a complete VOD playlist for the session's
-// segment files, in the same shape as GenerateFullManifest.
-func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery string) []byte {
-	queryDefinition, suffix, queryVersion := syntheticManifestQuery(len(p.durations), rawQuery)
+// segment files, in the same shape as GenerateFullManifest and with its error.
+func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery string) ([]byte, error) {
+	queryDefinition, suffix, queryVersion, err := syntheticManifestQuery(len(p.durations), rawQuery, opts.HLSVariableSubstitution)
+	if err != nil {
+		return nil, err
+	}
 	segExt := hlsSegmentExtension(opts)
 	fmp4 := videoUsesFMP4(opts)
 	hlsVersion := 3
@@ -914,6 +917,7 @@ func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery strin
 	}
 
 	var buf bytes.Buffer
+	buf.Grow(len(p.durations) * (manifestSegmentBytes + len(suffix)))
 	buf.WriteString("#EXTM3U\n")
 	fmt.Fprintf(&buf, "#EXT-X-VERSION:%d\n", hlsVersion)
 	buf.WriteString(queryDefinition)
@@ -928,5 +932,5 @@ func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery strin
 		fmt.Fprintf(&buf, "%sseg_%05d%s%s\n", segPrefix, i, segExt, suffix)
 	}
 	buf.WriteString("#EXT-X-ENDLIST\n")
-	return buf.Bytes()
+	return buf.Bytes(), nil
 }

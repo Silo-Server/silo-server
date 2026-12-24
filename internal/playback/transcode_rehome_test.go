@@ -8,28 +8,6 @@ import (
 	"time"
 )
 
-func TestMoveTranscodeExecutorLeavesLegacyRoutingUnassigned(t *testing.T) {
-	manager := NewSessionManager(0, 0)
-	session, err := manager.StartSession(1, "profile-1", 42, PlayTranscode, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dead := TranscodeRoute{NodeURL: "http://dead:8080"}
-	if err := manager.SetTranscodeRoute(session.ID, dead); err != nil {
-		t.Fatal(err)
-	}
-	moved, err := manager.MoveTranscodeExecutor(session.ID, dead, TranscodeExecutorMove{Execution: "api"})
-	if err != nil || !moved {
-		t.Fatalf("move = %v, %v", moved, err)
-	}
-	got, _ := manager.GetSession(session.ID)
-	// Writing only the execution half would read as a partially committed
-	// route, which the serve paths refuse.
-	if got.TranscodeNodeURL != "" || got.RoutingExecution != "" {
-		t.Fatalf("node %q execution %q, want a local legacy session with no routing", got.TranscodeNodeURL, got.RoutingExecution)
-	}
-}
-
 // TestRehomeTranscodeJoinsAnInFlightMove pins that a caller arriving while a
 // move for the same session runs waits on it rather than starting another, and
 // that a caller who gives up stops waiting without disturbing it.

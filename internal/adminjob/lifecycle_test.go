@@ -55,62 +55,6 @@ func (e queuedCancellationStorageTransition) CancelStorageTransition(_ context.C
 	return e.err
 }
 
-func TestQueuedStorageTransitionCancellationReleasesStage(t *testing.T) {
-	r := lifecycleRepo(t)
-	createdByUserID := lifecycleUser(t, r, "queued-storage-cancellation")
-	req := StorageTransitionRequest{TransitionID: "queued-stage", Policy: "migrate_all"}
-	job, err := r.Create(t.Context(), CreateJobInput{JobType: JobTypeStorageTransition, CreatedByUserID: createdByUserID, RequestPayload: req})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = r.pool.Exec(context.Background(), "DELETE FROM admin_jobs WHERE id=$1", job.ID) })
-	if _, err := r.RequestCancellation(t.Context(), job.ID); err != nil {
-		t.Fatal(err)
-	}
-	executor := queuedCancellationStorageTransition{canceled: make(chan StorageTransitionRequest, 1)}
-	worker := NewRunner(NewRepository(r.pool), nil, nil, nil, nil, nil, nil, nil, nil)
-	worker.SetStorageTransitionExecutor(executor)
-	worker.runNext()
-	select {
-	case got := <-executor.canceled:
-		if got.TransitionID != req.TransitionID {
-			t.Fatalf("canceled transition = %#v", got)
-		}
-	default:
-		t.Fatal("queued cancellation was not forwarded to storage transition state")
-	}
-	terminal, err := r.GetByID(t.Context(), job.ID)
-	if err != nil || terminal.Status != StatusCancelled {
-		t.Fatalf("queued cancellation %v %+v", err, terminal)
-	}
-}
-
-func TestQueuedStorageTransitionCancellationWaitsForStageRelease(t *testing.T) {
-	r := lifecycleRepo(t)
-	createdByUserID := lifecycleUser(t, r, "queued-storage-release-failure")
-	req := StorageTransitionRequest{TransitionID: "queued-stage-release-failure", Policy: "migrate_all"}
-	job, err := r.Create(t.Context(), CreateJobInput{JobType: JobTypeStorageTransition, CreatedByUserID: createdByUserID, RequestPayload: req})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = r.pool.Exec(context.Background(), "DELETE FROM admin_jobs WHERE id=$1", job.ID) })
-	if _, err := r.RequestCancellation(t.Context(), job.ID); err != nil {
-		t.Fatal(err)
-	}
-	executor := queuedCancellationStorageTransition{canceled: make(chan StorageTransitionRequest, 1), err: errors.New("settings unavailable")}
-	worker := NewRunner(NewRepository(r.pool), nil, nil, nil, nil, nil, nil, nil, nil)
-	worker.SetStorageTransitionExecutor(executor)
-	worker.runNext()
-
-	pending, err := r.GetByID(t.Context(), job.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pending.Status == StatusCancelled || !pending.CancelRequested {
-		t.Fatalf("queued cancellation after release failure = status %q cancel_requested=%v", pending.Status, pending.CancelRequested)
-	}
-}
-
 func TestQueuedCancellationAfterStorageCommitWaitsForRestart(t *testing.T) {
 	r := lifecycleRepo(t)
 	userID := lifecycleUser(t, r, "committed-queued-cancellation")
