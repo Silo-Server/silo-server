@@ -9,9 +9,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/jackc/pgx/v5"
 )
 
 // The server Owner is the account that claimed the server at first-run setup
@@ -76,6 +77,44 @@ func CheckOwnerTarget(actor OwnerActor, target *models.User) error {
 		return ErrAdminProtected
 	}
 	return nil
+}
+
+// lockAdminActorAndTarget locks the acting administrator, the target account
+// and the request's audit actors (auditmutation.ActorIDs) in id order, the
+// order ownership transfers take, so a transfer cannot race the check. It
+// refuses an actor that is not an enabled admin (ErrAdminProtected) and
+// applies CheckOwnerTarget. ErrNotFound when the target does not exist.
+func lockAdminActorAndTarget(ctx context.Context, tx pgx.Tx, actorID, userID int) error {
+	rows, err := tx.Query(ctx, `SELECT id, role, enabled, is_owner FROM users
+		WHERE id = ANY($1) ORDER BY id FOR UPDATE`, append([]int{actorID, userID}, auditmutation.ActorIDs(ctx)...))
+	if err != nil {
+		return err
+	}
+	var actor, target *models.User
+	for rows.Next() {
+		var user models.User
+		if err := rows.Scan(&user.ID, &user.Role, &user.Enabled, &user.IsOwner); err != nil {
+			rows.Close()
+			return err
+		}
+		if user.ID == actorID {
+			actor = &user
+		}
+		if user.ID == userID {
+			target = &user
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if target == nil {
+		return ErrNotFound
+	}
+	if actor == nil || actor.Role != models.RoleAdmin || !actor.Enabled {
+		return ErrAdminProtected
+	}
+	return CheckOwnerTarget(OwnerActor{ID: actor.ID, IsOwner: actor.IsOwner}, target)
 }
 
 // CheckGrantAdmin refuses a caller other than the Owner creating or inviting
@@ -243,60 +282,66 @@ func (r *UserRepository) CheckOwnerTargetByID(ctx context.Context, actorID, user
 }
 
 // TransferOwnership makes toID the Owner in place of fromID, which must be
-// the Owner. toID must be another enabled admin. fromID stays an admin.
-func (r *UserRepository) TransferOwnership(ctx context.Context, fromID, toID int) error {
+// the Owner. toID must be another enabled admin. fromID stays an admin. It
+// returns the IDs of toID's login sessions that ended with its app keys, for
+// the caller to withdraw their direct-connection entries after the commit.
+func (r *UserRepository) TransferOwnership(ctx context.Context, fromID, toID int) ([]string, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if fromID == toID {
-		return ErrOwnershipTarget
+		return nil, ErrOwnershipTarget
+	}
+	if err := lockOwnership(ctx, tx, false); err != nil {
+		return nil, err
 	}
 	// Lock both accounts in id order so a transfer cannot interleave with
 	// another change to either.
 	rows, err := tx.Query(ctx, `SELECT id, role, enabled, is_owner FROM users WHERE id = ANY($1) ORDER BY id FOR UPDATE`, []int{fromID, toID})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	accounts := map[int]models.User{}
 	for rows.Next() {
 		var u models.User
 		if err := rows.Scan(&u.ID, &u.Role, &u.Enabled, &u.IsOwner); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		accounts[u.ID] = u
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	from, ok := accounts[fromID]
 	if !ok || !from.IsOwner {
-		return ErrNotOwner
+		return nil, ErrNotOwner
 	}
 	to, ok := accounts[toID]
 	if !ok {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
 	if to.Role != models.RoleAdmin || !to.Enabled {
-		return ErrOwnershipTarget
+		return nil, ErrOwnershipTarget
 	}
-	if err := moveOwnership(ctx, tx, fromID, toID); err != nil {
-		return err
+	ended, err := moveOwnership(ctx, tx, fromID, toID)
+	if err != nil {
+		return nil, err
 	}
 	audit, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionOwnershipTransferred, auditmutation.TargetUser,
 		strconv.Itoa(toID), http.StatusNoContent,
 		auditmutation.Changes(map[string]any{auditFieldOwner: fromID}, map[string]any{auditFieldOwner: toID}))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	auditmutation.CommitMutation(ctx, audit)
-	return nil
+	return ended, nil
 }
 
 // auditFieldOwner names the server Owner's account in an ownership transfer.
@@ -312,27 +357,40 @@ const auditFieldOwner = "owner_user_id"
 // sessions viewing as other admins, and deletes the new Owner's API keys and
 // reset link, and revokes pending admin invitations: nobody may act as the
 // Owner, only the Owner may act as another admin, and nothing issued before
-// the move may carry the Owner's authority.
-func moveOwnership(ctx context.Context, tx pgx.Tx, fromID, toID int) error {
+// the move may carry the Owner's authority. It returns the IDs of the new
+// Owner's login sessions that its revoked app keys had opened.
+func moveOwnership(ctx context.Context, tx pgx.Tx, fromID, toID int) ([]string, error) {
 	if fromID > 0 {
 		if _, err := tx.Exec(ctx, `UPDATE users SET is_owner = false WHERE id = $1`, fromID); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET is_owner = true, break_glass = true WHERE id = $1`, toID); err != nil {
-		return err
+		return nil, err
+	}
+	// The previous Owner may have created keys and a reset link on the
+	// account before handing it over; none of them may carry Owner authority.
+	// They go first: key rows are locked before sessions on every path.
+	ended, err := revokeCredentialsIssuedToNonAdmin(ctx, tx, toID)
+	if err != nil {
+		return nil, err
+	}
+	// Both sets of sessions below, locked in id order first.
+	if err := lockSessionsInOrder(ctx, tx, `s.revoked_at IS NULL AND ((s.user_id = $1 AND s.impersonator_user_id IS NOT NULL)
+		OR (s.impersonator_user_id = $2 AND EXISTS (SELECT 1 FROM users t WHERE t.id = s.user_id AND t.role = 'admin')))`, toID, fromID); err != nil {
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE auth_sessions SET revoked_at = NOW()
 		WHERE user_id = $1 AND impersonator_user_id IS NOT NULL AND revoked_at IS NULL`, toID); err != nil {
-		return fmt.Errorf("ending sessions viewing as the owner: %w", err)
+		return nil, fmt.Errorf("ending sessions viewing as the owner: %w", err)
 	}
 	// Only the Owner may view as another admin, so the previous Owner's
 	// sessions viewing as an admin end with its ownership.
 	if _, err := tx.Exec(ctx, `
 		UPDATE auth_sessions s SET revoked_at = NOW() FROM users t
 		WHERE s.impersonator_user_id = $1 AND s.user_id = t.id AND t.role = 'admin' AND s.revoked_at IS NULL`, fromID); err != nil {
-		return fmt.Errorf("ending the previous owner's sessions viewing as admins: %w", err)
+		return nil, fmt.Errorf("ending the previous owner's sessions viewing as admins: %w", err)
 	}
 	// Pending admin invitations were issued under the previous ownership; a
 	// kept link must not let a former Owner grant the admin role. The new
@@ -340,11 +398,9 @@ func moveOwnership(ctx context.Context, tx pgx.Tx, fromID, toID int) error {
 	if _, err := tx.Exec(ctx, `
 		UPDATE invitations SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
 		WHERE role = 'admin' AND accepted_at IS NULL AND revoked_at IS NULL`); err != nil {
-		return fmt.Errorf("revoking pending admin invitations: %w", err)
+		return nil, fmt.Errorf("revoking pending admin invitations: %w", err)
 	}
-	// The previous Owner may have created keys and a reset link on the
-	// account before handing it over; none of them may carry Owner authority.
-	return revokeCredentialsIssuedToNonAdmin(ctx, tx, toID)
+	return ended, nil
 }
 
 // SetOwner makes the account username the Owner, for recovery from the
@@ -357,6 +413,9 @@ func (r *UserRepository) SetOwner(ctx context.Context, username string) (*models
 		return nil, 0, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := lockOwnership(ctx, tx, false); err != nil {
+		return nil, 0, err
+	}
 	// Lock the named account and the current Owner in one statement, in id
 	// order, so concurrent recoveries serialize instead of deadlocking.
 	rows, err := tx.Query(ctx, `
@@ -399,7 +458,9 @@ func (r *UserRepository) SetOwner(ctx context.Context, username string) (*models
 				return nil, 0, err
 			}
 		}
-		if err := moveOwnership(ctx, tx, previous, id); err != nil {
+		// The command line has no direct-connection coordination to withdraw
+		// the ended sessions' entries from; they lapse at their lease end.
+		if _, err := moveOwnership(ctx, tx, previous, id); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -411,4 +472,32 @@ func (r *UserRepository) SetOwner(ctx context.Context, username string) (*models
 		return nil, 0, err
 	}
 	return user, previous, nil
+}
+
+// ownershipLock names the advisory lock around moving ownership. The two
+// writers of ownership (TransferOwnership and SetOwner) take it exclusively
+// before any row. A settings write that could turn the app key switch off
+// takes it shared before the settings lock (LockOwnershipShared), and the
+// Owner check under that write only tries it (CheckSwitchOffActor). So every
+// path takes it first: ownership then account rows (a transfer), ownership
+// then settings (the write), and no path holds an account row or the
+// settings lock while it waits for this lock.
+const ownershipLock = "silo:auth:ownership"
+
+// LockOwnershipShared takes the ownership lock in shared mode for the rest of
+// tx. A settings write that could turn the app key switch off takes it first,
+// before the settings lock.
+func LockOwnershipShared(ctx context.Context, tx pgx.Tx) error {
+	return lockOwnership(ctx, tx, true)
+}
+
+func lockOwnership(ctx context.Context, tx pgx.Tx, shared bool) error {
+	fn := "pg_advisory_xact_lock"
+	if shared {
+		fn = "pg_advisory_xact_lock_shared"
+	}
+	if _, err := tx.Exec(ctx, `SELECT `+fn+`(hashtextextended($1, 0))`, ownershipLock); err != nil {
+		return fmt.Errorf("locking ownership: %w", err)
+	}
+	return nil
 }

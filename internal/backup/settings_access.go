@@ -24,14 +24,14 @@ import (
 // whether the restored one grants more. Restores never widen them: a full
 // restore keeps the live value where the backup's is wider
 // (keepStricterSettings), and a selective restore never writes a wider one.
-// One classification serves both; TestAccessSettingsAreClassified keeps it
-// complete for the settings it names.
+// One classification serves both. Add a new access setting here.
 var accessSettings = func() map[string]widerFunc {
 	m := map[string]widerFunc{
 		// Who may sign in, and how.
-		settingLocalPasswordLogin:        on,
-		"auth.email_auto_match":          on,
-		config.AuthUserAPIKeysSettingKey: on,
+		settingLocalPasswordLogin:         on,
+		"auth.email_auto_match":           on,
+		config.AuthUserAPIKeysSettingKey:  on,
+		config.AuthAppKeySignInSettingKey: on,
 		// What a new password must contain: a weaker policy grants more.
 		config.AuthPasswordMinLengthSettingKey:        shorterPasswordMinimum,
 		config.AuthPasswordRequireUppercaseSettingKey: off,

@@ -10,7 +10,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/Silo-Server/silo-server/internal/workmetrics"
 )
 
 const metricsListenEnv = "SILO_METRICS_LISTEN"
@@ -27,6 +30,22 @@ func (h metricsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.mu
 
 func newMetricsHandler() http.Handler { return metricsHandler{mux: newMetricsMux()} }
 
+// metricsListenAddress is where the operator wants metrics served, or "" when
+// nothing can scrape this process.
+func metricsListenAddress() string { return strings.TrimSpace(os.Getenv(metricsListenEnv)) }
+
+// startQueueMetrics counts the queued work in the database for as long as ctx
+// lives. Only a scrape can read the result, so without a listener it does
+// nothing.
+func startQueueMetrics(ctx context.Context, pool *pgxpool.Pool) {
+	if metricsListenAddress() == "" {
+		return
+	}
+	if err := workmetrics.StartQueueSampler(ctx, pool); err != nil {
+		slog.WarnContext(ctx, "queue metrics registration failed", "component", "metrics", "error", err)
+	}
+}
+
 // startMetricsListener starts the opt-in operator listener. The public
 // application listener deliberately has no metrics route; an operator must
 // choose a separate address and expose it through an internal monitoring
@@ -35,7 +54,7 @@ func startMetricsListener(serving bool) (func(), error) {
 	if !serving {
 		return func() {}, nil
 	}
-	addr := strings.TrimSpace(os.Getenv(metricsListenEnv))
+	addr := metricsListenAddress()
 	if addr == "" {
 		return func() {}, nil
 	}

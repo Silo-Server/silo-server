@@ -82,7 +82,20 @@ export function remakeDescription(
     : t("web.admin.settings.playback.remake.widthNoPreviews");
 }
 
-export const WATCH_KEYS = ["playback.watched_threshold", "playback.min_resume_threshold"];
+export const NEW_PROFILE_SUBTITLES_KEY = "playback.new_profile_subtitles";
+
+export const MIN_RESUME_PERCENT_KEY = "playback.min_resume_threshold";
+export const MIN_RESUME_UNIT_KEY = "playback.min_resume_unit";
+export const MIN_RESUME_MINUTES_KEY = "playback.min_resume_minutes";
+export const MIN_RESUME_UNIT_PERCENT = "percent";
+export const MIN_RESUME_UNIT_MINUTES = "minutes";
+
+export const WATCH_KEYS = [
+  "playback.watched_threshold",
+  MIN_RESUME_PERCENT_KEY,
+  MIN_RESUME_UNIT_KEY,
+  MIN_RESUME_MINUTES_KEY,
+];
 
 export const PAUSED_SESSION_TIMEOUT_KEY = "playback.paused_session_timeout_minutes";
 export const PAUSED_PLAYBACK_KEYS = [PAUSED_SESSION_TIMEOUT_KEY];
@@ -109,6 +122,7 @@ export const MARKER_KEYS = [
 // loaded or saved here.
 export const KEYS = [
   ...WATCH_KEYS,
+  NEW_PROFILE_SUBTITLES_KEY,
   ...PAUSED_PLAYBACK_KEYS,
   ...SPEED_TEST_KEYS,
   ...TRANSCODING_ESSENTIAL_KEYS,

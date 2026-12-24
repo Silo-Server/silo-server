@@ -197,6 +197,12 @@
       "value": "再試行"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "エピソードを読み込めませんでした。"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -542,7 +548,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "このペアリングは有効期限が切れたか、キャンセルされたか、すでに使用されています。管理画面で「Macを追加」をもう一度始めてください。"
+      "value": "このペアリングは有効期限が切れたか、キャンセルされたか、すでに使用されています。管理画面からMacをもう一度ペアリングしてください。"
     }
   ],
   "error.not_acceptable": [
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "リクエストが多すぎます。しばらく待ってからもう一度お試しください。"
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "もう一度サインインしてから、すぐにもう一度お試しください。"
     }
   ],
   "error.request_timeout": [
@@ -2093,10 +2105,22 @@
       "value": "あらすじをスキップ"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "この動画ファイルは破損しているようです。別のバージョンをお試しいただくか、サーバーの管理者に問題を報告してください。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "戻る"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "動画の破損した部分をスキップしました。"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2130,6 +2154,468 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "アルパカ"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "オレンジのヒジャブを着けたアミナ"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "動物"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "リンゴ"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "青いキャップのアルン"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "納屋"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "赤いヘアバンドのビー"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "建物"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "ニンジン"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "納屋の猫"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "トウモロコシ"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "牛"
+    }
+  ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "農薬散布機"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "紫のターバンのデーヴ"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "ロバ"
+    }
+  ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "半信半疑の農家の人"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "アヒル"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "大はしゃぎの子犬"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "農業用四輪バギー"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "農家の人"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "農場の家"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "ヤギ"
+    }
+  ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "温室"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "にっこり笑う農家の人"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "不機嫌なラマ"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "黄色いサンバイザーのハナ"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "ごきげんなカエル"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "収穫"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "コンバイン"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "めんどり"
+    }
+  ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "ハイランド牛の子牛"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "ガーガー鳴くガチョウ"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "馬"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "麦わら帽子のジューン"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "青緑のニット帽のキット"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "笑う牛"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "大笑いする農家の人"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "笑う馬"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "スキッドステアローダー"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "緑の眼鏡のルー"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "カウボーイハットのルイス"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "機械"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "ドレッドロックスのマリク"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "赤い巻き毛のマックス"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "銀髪のメイ"
+    }
+  ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "牛乳用タンクローリー"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "そわそわするアライグマ"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "白い口ひげのオーティス"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "ピックアップトラック"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "ブタ"
+    }
+  ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "農産物直売所"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "得意げな七面鳥"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "カボチャ"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "ウサギ"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "赤いトラクター"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "赤い眼鏡のローザ"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "灰色のあごひげのサミール"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "羊"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "牧羊犬"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "穀物サイロ"
+    }
+  ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "疑わしそうな顔の農家の人"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "疑わしそうな顔のフクロウ"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "眠っている羊"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "眠そうなアヒルのひな"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "ほほ笑む農家の人"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "にやりと笑うキツネ"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "びっくりしためんどり"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "びっくりしたウサギ"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "驚いた農家の人"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "三つ編みのタラ"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "トラクター"
+    }
+  ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "給水塔"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "水車小屋"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "口笛を吹く農家の人"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "風車"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "ウインクする農家の人"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "ウインクするブタ"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2140,6 +2626,68 @@
     {
       "type": 0,
       "value": "通知を更新できませんでした"
+    }
+  ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "タイトルの4K版をリクエストします。"
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "4Kでリクエスト"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "他のユーザーのリクエストを承認または却下します。"
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "リクエストの承認"
+    }
+  ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "全般のリクエスト設定と異なる場合にのみ、ここでメディアの種類ごとに設定してください。独自の上限がある種類は別にカウントされます。"
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "タイトルのリクエスト"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "保存先"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "フォルダー"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "ライブラリフォルダー"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -2231,7 +2779,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "エピソードのサムネイルを視聴を始めるまでぼかし、画像からストーリーがわからないようにします。"
+      "value": "エピソードのサムネイルを視聴を始めるまでぼかします。"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2255,7 +2803,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Siloがタイトル、説明、アートワークに優先して使う代替の言語です。"
+      "value": "利用できる場合に、タイトル、説明、アートワークに優先して使う言語です。"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2285,7 +2833,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Common Sense Mediaなどの評価サービスによる推奨最低視聴年齢を詳細画面に表示します。"
+      "value": "タイトルのページに推奨視聴年齢を表示します。再生は制限されません。"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2405,7 +2953,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "ナビゲーションにオーディオブックのセクションを表示します。"
+      "value": "ナビゲーションにオーディオブックのライブラリを表示します。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -2417,7 +2965,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Siloが最初に優先する音声の言語を選択します。"
+      "value": "Siloが最初に再生する音声の言語を選択します。「元の言語」を選ぶと、各タイトルが制作された言語になります。"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2429,7 +2977,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "指定なし"
+      "value": "元の言語"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2640,6 +3188,18 @@
     {
       "type": 0,
       "value": "最大ビットレート"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "エピソードの終わり近くに次のエピソードのカードを表示します。"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "次のエピソードを表示"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3374,6 +3934,30 @@
       "value": "カードのクイックアクションを有効化"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "視聴を始める前のシリーズやシーズンのポスターに、エピソード数を表示します。"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "未視聴のシリーズのエピソード数"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "サーバーで定義されたカスタムポスターバッジの、プロフィールごとの設定です。"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "カスタムポスターバッジ"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3771,7 +4355,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "次のエピソードを再生"
+      "value": "次を再生"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -3796,6 +4380,84 @@
       "value": "シャッフルを停止"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがWatch Partyに参加しました"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがWatch Partyから退出しました"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが一時停止しました"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが再生を再開しました"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に移動しました"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがイントロをスキップしました"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがあらすじをスキップしました"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3818,6 +4480,164 @@
     {
       "type": 0,
       "value": "Watch Partyを終了"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "エピソード終了後"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "次のエピソードを自動再生"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "再生操作"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "秒後に再生"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "全員"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Watch Partyの候補から非表示にしました"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "自分だけ非表示"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "ホストのみ"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "ゲストも再生と一時停止が可能"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "シークはホストのみ"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "視聴を続ける"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "今すぐ再生"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "次のエピソードを準備しています…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "人が準備完了"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "最初から再生"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "から再開"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "全員が再生、一時停止、シーク、イントロのスキップを操作可能"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "開始しています…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "全員で次に再生"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "一緒に続きを見る"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "ホストを待つ"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9303,7 +10123,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "ライブラリの除外ファイルによってこのファイルは除外されているため、スキャンされませんでした。"
+      "value": "ファイルまたはフォルダーが隠し項目であるか、ライブラリの除外ルールで除外されているため、このパスはスキャンの対象外です。"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -16770,6 +17590,20 @@
       "value": "選び直す"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "サービスのアドレスが変更されており、このサーバーで使用できる認証情報がバックアップにありません。復元によりクリアまたはオフにした項目："
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "。使用するには、サービスをもう一度設定してください。"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -16968,6 +17802,20 @@
     {
       "type": 0,
       "value": "再起動後に適用されます："
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "復元した項目："
     },
     {
       "type": 1,
@@ -17908,6 +18756,24 @@
     {
       "type": 0,
       "value": "S3バケットにバックアップを保存"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "アップグレード前にバックアップ"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "新しいバージョンがデータベースを変更する前に、データベースを保存します。このコピーがないと、アップグレードに失敗した場合は最後の毎晩のバックアップまたは手動バックアップにしか戻せません。"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "「毎晩のバックアップ」がオフのため、Siloはアップグレード前のバックアップも作成しません。"
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -21033,7 +21899,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "このアカウントはパスワードでサインインできないため、緊急用アカウントとして機能しません。パスワードを設定してください。"
+      "value": "このアカウントはパスワードでサインインできないため、緊急用アカウントとして機能しません。"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21472,6 +22338,12 @@
     {
       "type": 0,
       "value": "はSiloのパスワードでサインインできます。"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "アカウントにSiloのパスワードを設定するよう、サーバーのオーナーに依頼してください。"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -24107,6 +24979,12 @@
     {
       "type": 0,
       "value": "今すぐ再試行"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "映画の上映時間が動画ファイルの長さと大きく異なります。"
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -27033,6 +27911,36 @@
     {
       "type": 0,
       "value": "実行中"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "オンラインマーカーの検索はオフです。オンにするには「マーカーのソース」を変更してください。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "マーカーの取得が有効なマーカープロバイダーがありません。「マーカープロバイダー」で変更してください。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "「オンラインマーカーの保存」が「ライブラリに保存」に設定されていません。マーカーは引き続き必要に応じて取得されます。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "/setupでセットアップを完了するまで、オンラインマーカーの検索は一時停止されます。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "スキップ"
     }
   ],
   "web.admin.common.title.header.accessGroups": [
@@ -32208,10 +33116,58 @@
       "value": "日間未更新"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "アカウント"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "最終アクティビティ"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "オーバーライド"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "ユーザー"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "このサーバーを使用したデバイスを検索し、プロフィールごとに再生設定を変更します。"
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "異常"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "デバイス"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -32224,6 +33180,16 @@
     {
       "type": 0,
       "value": "デバイスを選択"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "最終アクティビティ："
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -32268,6 +33234,12 @@
       "value": "ユーザーを開く"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "デバイスの設定"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 1,
@@ -32308,6 +33280,50 @@
       "value": "フィルターに一致するデバイスがありません"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "すべての期間"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "過去24時間"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "過去"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "日間"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "すべての種類"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -32338,6 +33354,34 @@
       "value": "多数のカスタマイズ"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "日以上前"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "デバイスの種類"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -32354,6 +33398,22 @@
     {
       "type": 0,
       "value": "なし"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "すべて"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件以上"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -32510,6 +33570,28 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件のアカウント"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -32566,6 +33648,52 @@
             {
               "type": 0,
               "value": "台のデバイス"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "デバイスを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "これ以上デバイスを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "これ以上ユーザーを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "このユーザーのデバイスを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "人のユーザー"
             }
           ]
         }
@@ -32712,6 +33840,50 @@
     {
       "type": 0,
       "value": "異常：オーバーライドの傾向が同じプラットフォームのデバイスと異なるか、デバイスが休止しています"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "、他"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "オーバーライド"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -32900,6 +34072,24 @@
     {
       "type": 0,
       "value": "名前のないデバイス"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "すべてのデバイス"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "表示"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "ユーザー別"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -44539,6 +45729,948 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "開始失敗"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "セッション中"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "セッション中"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "セッション中"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "セッション内"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "問題には含まれません"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "問題"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "サーバーによる拒否"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "拒否された開始"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "拒否された開始"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "拒否された開始"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "未検証のWebセッション"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "未検証のWebセッション"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "未検証のWebセッション"
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "デバイス："
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "クライアント／デバイス"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "根拠"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "種類"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "最終"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "問題"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "理由"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "回数"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "タイトル"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "日時"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "ユーザー"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "映像あり"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "セッション中"
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "セッションで映像が報告されました。"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "セッション中"
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "セッションで映像が報告されました。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "セッション中"
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "セッションで映像が報告されました。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "セッションはレポートを送信しませんでした。"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "セッションはレポートを送信しませんでした。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "セッションはレポートを送信しませんでした。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "以降のレポートです。"
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "この範囲に問題はありません。"
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "これらのセッションには再生レポートがありません。レポートはこのアップデートから送信されます。Jellyfinプレーヤーなど、レポートを送信しないアプリもあります。"
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "この範囲にセッションはありません。"
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "開始から"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "後に映像なしで停止"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "プレーヤーエラー："
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "サーバーがセッションを終了"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": "中"
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": "停止（"
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%）"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "すべての理由"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "変換なし"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "不明"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "（未検証"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件）"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "変換の理由"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "クライアント"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "行をクリックして絞り込み"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "グループ化"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "再生方法"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "映像表示前に終了"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "開始失敗"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "障害"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "頻繁なバッファリング"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "非対応"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "ポリシー"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "ポリシーによる拒否："
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": "。問題には含まれません。"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "すべての経路を試行済み"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "クライアントが再生できる経路なし"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "音声の変換に非対応"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "音声のトランスコードがオフ"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "ビットレート制限内の経路なし"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "処理能力に空きなし"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "クライアントがHLSに非対応"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "変換ツールなし"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Visionの変換に非対応"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDRのトランスコードに非対応"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "サーバーエラー"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "このサーバーでのトランスコードがオフ"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "再生できる別バージョンなし"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "サーバーのポリシーにより拒否"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "経路の処理能力に空きなし"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "ルーティングポリシーで許可された経路なし"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "ファイル未解析"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "ファイル利用不可"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "ファイル読み取り不可"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "ストリーム数の上限に到達"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "このソースの字幕は焼き込み不可"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "字幕形式に非対応"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "字幕の焼き込み不可"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "無効な字幕トラック"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "字幕トラック利用不可"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "このバージョンに字幕なし"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "トランスコード数の上限に到達"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "利用可能なトランスコードノードなし"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "トランスコードの開始に失敗"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "トランスコードがオフ"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "映像の変換に非対応"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "最近の問題"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "拒否された開始は90日間保存されます。"
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "拒否された開始"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "セッション数が多い上位"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "グループを表示しています。"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "セッション数が多い上位"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "グループを表示しています。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "セッション数が多い上位"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "グループを表示しています。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "さらに表示するには、範囲またはフィルターを絞り込んでください。"
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最新の"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "行を表示しています。"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最新の"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "行を表示しています。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最新の"
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "行を表示しています。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "さらに表示するには、範囲またはフィルターを絞り込んでください。"
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "このアップデートより前に読み込まれたSilo Webプレーヤーは、ブロックされた自動再生をバッファリングとして数える場合があります。ページを再読み込みするまで、これらのバッファリングの数値は除外されます。"
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -44643,6 +46775,12 @@
     {
       "type": 0,
       "value": "ユーザー"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "問題"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -49633,12 +51771,6 @@
       "value": "Silo Nodeアプリ"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Macを追加"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -49709,12 +51841,6 @@
     {
       "type": 0,
       "value": "ペアリングを作成"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Appleシリコン搭載のMacをトランスコードノードとして使用します。Mac自身のハードウェアで動画を変換します。"
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -49841,16 +51967,40 @@
       "value": "ターミナル"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Macを追加"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "この接続は暗号化されていません。信頼できるネットワークでのみ使用してください。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Siloコンテナ"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "別のマシンでSiloのDockerイメージをトランスコードノードとして実行します。そのアドレスを入力してください。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "ノードの実行方法"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Appleシリコン搭載のMac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo NodeアプリでMacをこのサーバーとペアリングし、Mac自体のハードウェアで動画を変換します。"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -52710,6 +54860,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "追加"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に追加"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -52726,6 +54892,46 @@
     {
       "type": 0,
       "value": "保存済みのシークレットを保持"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "新規"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "未追加"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "これらの設定を再度入力するまで、プラグインはこの設定を使用しません。"
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除しますか？"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -55703,6 +57909,12 @@
       "value": "却下"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "失敗したコピーを再試行"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -55957,6 +58169,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "コピーを終了"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Siloは「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」のこのコピー（"
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "）のみ追跡を停止します。再度リクエストできます。他のコピーとサーバー上の注文は変更されません。"
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "このコピーを終了しますか？"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Siloは「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」の未完了のコピーすべての追跡を停止します。これらは再度リクエストできます。視聴可能なコピーとサーバー上の注文は変更されません。"
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "このリクエストを終了しますか？"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -57009,6 +59275,12 @@
       "value": "キャンセル済み"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "コピーを終了"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -57055,6 +59327,12 @@
     {
       "type": 0,
       "value": "サーバーに送信済み"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "リクエストを終了"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -57353,6 +59631,136 @@
       "value": "履歴を読み込み中…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "両方"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "デフォルト · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "リクエストの各設定を変更できるユーザーを選択してください。ロックされた設定は、サーバーとルーティングルールに従います。"
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "ロック"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "サーバーのデフォルト"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "リクエストのオプション"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "リクエストのオプションを更新"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "プロバイダーがこの注文を受け付けました。Siloは一致するライブラリファイルを待っています。"
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "注文を確認"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "注文を確認済み"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "プロバイダーを確認し、この注文が受け付けられなかったことを確かめました。"
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "この注文を失敗として記録します。新しい注文は送信されません。"
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "新しい注文を送信せずに、プロバイダーとライブラリを確認します。"
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "拒否として記録"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "拒否を確認済み"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "注文を廃止"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "既存のエントリーを再利用"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "注文はまだ送信中です。しばらくしてからもう一度確認してください。"
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "この注文を拒否として記録する前に、サーバーを直接確認してください。"
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "リクエストを確認できません"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Siloは、サーバーがこのリクエストを受け付けたかどうかを確認できませんでした。再試行する前に注文を確認してください。"
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -57377,6 +59785,18 @@
       "value": "メディアリクエストの承認、却下、追跡を行います。"
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "プラグインに切り替える前に作成されたリクエストです。未完了のものはここで処理されます。"
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Siloの組み込みリクエスト"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -57395,10 +59815,132 @@
       "value": "リクエスト管理は利用できません"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "互換性のあるすべてのプロフィール"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "利用可能"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "サーバーのデフォルトの送信先を使用して、利用可能なプロフィールを選択してください。"
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "デフォルトのプロフィールを選択してください。"
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "制限を解除"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "デフォルト · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "使用できるプロフィールと、デフォルトで適用するプロフィールを選択してください。リストを制限すると、新しいプロフィールは非表示のままになります。"
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "サーバーから継承"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": "のプロフィールを利用できません"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "プランニングは一時停止中です。これらのプロフィールを編集するには再開してください。"
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "選択したプロフィール"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "サーバーまたはそのプロフィールが変更されました。このリストをリセットして、プロフィールを選択し直してください。"
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "利用可能な画質プロフィール"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "このルールのプロフィールを利用できません。サーバーの設定を確認してください。"
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "管理者ビュー"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "リクエストはありません"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "件中"
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "件が視聴可能"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -57415,6 +59957,22 @@
     {
       "type": 0,
       "value": "すべてのアカウントのリクエストを表示"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を折りたたむ"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "すべて折りたたむ"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -57449,6 +60007,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を展開"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "すべて展開"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -57535,6 +60109,12 @@
       "value": "サーバーに未送信"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "任意"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -57549,6 +60129,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "リクエストされたバージョン"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "ルーティングルール"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -58052,6 +60644,12 @@
       "value": "themoviedb.orgの公開リストを貼り付けてください。Siloは約12時間ごとに再読み込みします。"
     }
   ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "終了"
+    }
+  ],
   "web.admin.requests.target.failed": [
     {
       "type": 0,
@@ -58274,6 +60872,12 @@
     {
       "type": 0,
       "value": "ルールを削除しました"
+    }
+  ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "ルールを保存できませんでした"
     }
   ],
   "web.admin.requests.toast.ruleSaved": [
@@ -60495,6 +63099,137 @@
       "value": "カラー"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイと、そのバッジの割り当てをすべてのカードから削除します。アップロードした画像は画像ライブラリに残ります。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を削除しますか？"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "のAPIキーを使ってv2 APIで定義したカスタムポスターバッジを管理します。バッジは明示的なタイトルのリストやコレクションに基づき、多くの場合Kometaなどの外部ツールで同期されます。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイはまだありません。v2 APIで定義するか、admin:overlaysのAPIキーでサードパーティのオーバーレイツールを接続してください。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイを削除できませんでした。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイを更新できませんでした。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイを読み込み中…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · 明示的なアイテム"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "コレクション"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "元のコレクションが削除されました。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "タイトル"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -60782,7 +63517,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Findroidなど、サインインせずにダイレクト再生やダウンロードのリンクを開くアプリ向けの設定です。同じIPアドレスのサインイン済みアプリがそのファイルの再生をリクエストしてから2時間、アクセスを許可します。そのIPを共有する人（同じ自宅ネットワーク、モバイル通信事業者、VPNなど）も再生できるようになるため、該当するアプリを使用する場合にのみオンにしてください。"
+      "value": "Findroidなど、サインインせずにダイレクト再生やダウンロードのリンクを開くアプリや、同様にサインインせずに字幕を読み込む旧バージョンのRivulet向けの設定です。同じIPアドレスのサインイン済みアプリがそのファイルの再生をリクエストしてから2時間、アクセスを許可します。そのIPを共有する人（同じ自宅ネットワーク、モバイル通信事業者、VPNなど）も再生できるようになるため、これらのアプリを使用する場合にのみオンにしてください。"
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -63279,6 +66014,78 @@
       "value": "一般"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "すべての言語"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "1,000項目あたり約10MBのデータベース容量を使用します。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "選択した言語でプロバイダーのタイトルと説明を保存し、各プロフィールが自分の言語でタイトルを表示・検索できるようにします。AI翻訳は不足している説明のみを補います。既存の項目は次回の更新時に反映されます。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "他の言語のタイトルと説明"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "1言語につき、1,000項目あたり約0.5MBのデータベース容量を使用します。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "言語を1つ以上選択してください。選択するまで、この設定はオフのままです。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "保存する言語"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "言語を選択"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "選択した言語"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "タイトルページに、放送済みでもライブラリにないエピソードとシーズン、およびまだ放送されていないものを表示します。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "欠落エピソードと放送予定のエピソードを表示"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -63795,6 +66602,12 @@
     {
       "type": 0,
       "value": "設定"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "共有のみ"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -67625,6 +70438,18 @@
       "value": "ライブラリに保存"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "字幕の見た目と表示するタイミングを選択してください。既存のプロフィールの設定は変更されません。"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "新しいプロフィールの字幕"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -68158,13 +70983,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "「視聴を続ける」に表示する進行度"
+      "value": "「視聴を続ける」に表示する再生位置"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "これ未満の進行度は無視されます。"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "単位"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "分（再生開始から）"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "%（再生時間に対する割合）"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -69578,6 +72433,12 @@
       "value": "ルールを追加"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "送信先"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 1,
@@ -69702,6 +72563,16 @@
       "value": "このルール"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を編集"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -69788,6 +72659,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "条件"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -69946,6 +72823,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "一致しない映画"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "一致しないシリーズ"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -70580,6 +73469,20 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "タイトルが"
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    },
+    {
+      "type": 0,
+      "value": "場合"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -71138,6 +74041,154 @@
     {
       "type": 0,
       "value": "このサーバーではリクエストの設定を利用できません。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "提案を使用"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "提案を保存できませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "提案された権限を保存しました"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "プラグインによって"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件の権限設定が追加されました。オンにするまではオフになっています。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "管理者："
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "管理者はいつでもリクエストを承認できます。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "全般の設定を使用"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "全員のデフォルトです。アクセスグループやアカウントごとに個別に設定できます。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "権限"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "リクエストの権限を読み込めませんでした。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "リクエストの権限を読み込み中…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "リクエストの権限を保存できませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "設定するまで、これらの権限は管理者以外の全員に対してオフになります。"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "プラグインの提案から始めますか？"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "level"
     }
   ],
   "web.admin.settings.requests.presets.adding": [
@@ -71748,6 +74799,12 @@
       "value": "映画"
     }
   ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "各バージョンは、最初に一致したルールで処理されます。変更は自動的に保存されます。"
+    }
+  ],
   "web.admin.settings.requests.routing.series": [
     {
       "type": 0,
@@ -71978,6 +75035,154 @@
       "value": "送信先"
     }
   ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "設定する内容"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "このルールに一致するリクエストは、ほかのルールと上記の設定に従います。"
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "ルールは上から順に適用されます。オプションを設定する最初の一致したルールがその値を決め、どのルールも設定しない項目は上記の設定に従います。変更は自動的に保存されます。"
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "このルールが一致するリクエストと、設定する内容を選択してください。"
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "すべての映画は上記の設定に従います。アニメや子ども向けのタイトルなど、一部の映画で別の設定が必要な場合はルールを追加してください。"
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "すべてのシリーズは上記の設定に従います。アニメや子ども向けのタイトルなど、一部のシリーズで別の設定が必要な場合はルールを追加してください。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "すべてのリクエストは上記の設定に従います。一部で別の設定が必要な場合はルールを追加してください。"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "このルールは、このバージョンのSiloがまだ対応していないオプションを使用しているため、ここでは保存できません。"
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "から応答がないため、このルールで設定する内容を表示できません。"
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "ルール"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "ルールを読み込めませんでした。"
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "は現在、この種類のリクエストを処理していません。処理するようになるまで、これらのルールは使用されません。"
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": "のルール"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "から応答がないため、このタイトルの結果を表示できません。"
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — 一致"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "保存済みのどのルールにタイトルが一致し、そのリクエストがどのように処理されるかをテストします。"
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "から応答がありません。これらのルールが一致する対象のみを表示しています。"
+    }
+  ],
   "web.admin.settings.requests.serverEditor.addTitle": [
     {
       "type": 0,
@@ -72068,6 +75273,18 @@
     {
       "type": 0,
       "value": "削除に失敗しました。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "このサーバーでは、まだ処理中のリクエストがあります。完了するまで待つか、先にサーバーを無効にしてください。無効にしたサーバーを削除すると、それらのリクエストは失敗として扱われ、再試行できるようになります。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "ルーティングルールがまだこのサーバーにリクエストを送信しています。削除する前に、送信先を別のサーバーに変更してください。標準ルーティングではこれらのルールは一時停止されています。変更するには詳細ルーティングに切り替えてください。"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -72423,7 +75640,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarr、Radarr、またはその他のリクエストサーバーを接続するには、先に"
+      "value": "リクエストサーバーを接続するには、"
     },
     {
       "type": 8,
@@ -72437,7 +75654,7 @@
     },
     {
       "type": 0,
-      "value": "でプラグインをインストールしてください。"
+      "value": "でリクエストプラグインをインストールしてください。"
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -72598,6 +75815,166 @@
     {
       "type": 0,
       "value": "保存中…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo（組み込み）"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "リクエストの処理方法"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "何をリクエストできるか、リクエストの送り先はプラグインが決めます。上限と承認はSiloで管理されます。"
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "切り替え"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "新しいリクエストは"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に送られます。"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "既存のリクエストはSiloの組み込みシステムに残ります。未完了のものはそこで処理されます。"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "で作成されたリクエストはそのまま残ります。元に戻すまで非表示になり、保留されます。"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "でリクエストを処理しますか？"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "他のユーザーがこの設定を変更しました。設定を確認して、もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "リクエストシステム"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "（未インストールまたはオフ）"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "はまだリクエストを受け付けられません。"
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "はまだリクエストを受け付けられません。"
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "プラグインの設定"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "リクエストシステムを変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "リクエストシステムを変更しました"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "リクエストしたユーザーのメールアドレスを共有"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "他のサービスのアカウントと照合するため、リクエストしたユーザーのアカウントのメールアドレスを"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に送信します。"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "メールアドレスの共有設定を変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "メールアドレスの共有設定を更新しました"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -74117,7 +77494,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "視聴を続けるに表示する位置（%）"
+      "value": "「視聴を続ける」に表示する再生位置"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -74329,7 +77706,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "承認、リクエストの上限、SonarrとRadarrのサーバー、リクエストのルーティング。"
+      "value": "承認、リクエストの上限、サーバー、ルーティング。"
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -75338,6 +78715,18 @@
       "value": "ポスターのリクエスト"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Siloアプリのサインイン：チャレンジ"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Siloアプリのサインイン：サインインとデバイスの追加"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -75354,6 +78743,12 @@
     {
       "type": 0,
       "value": "パスワードの変更"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Siloアプリ：プロフィールの変更"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -75546,6 +78941,349 @@
     {
       "type": 0,
       "value": "セキュリティ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "のサインインリンクを作成"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "追加したデバイスのSiloアプリで、パスワードなしでサインインできます。ここでの変更は確認するとすぐに適用されます。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Siloアプリ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Siloアプリでサインイン"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "サインインリンクを作成する前に、サーバーの公開URLを設定してください。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "サインインリンクは"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "まで有効"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "このアカウントのサインインリンクは作成できません。アカウントのサインイン設定を確認してください。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "パスワードによるサインインがオフのため、このアカウントはサインインリンクを使用できません。このアカウントに"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "サインインプロバイダーのアカウントをリンク"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "するか、パスワードによるサインインをオンに戻してパスワードを設定してください。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "まだサインイン方法が必要なユーザーを確認できませんでした。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "まだサインイン方法が必要なユーザーを確認中…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "別のリンクを作成"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "の別のサインインリンクを作成"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "有効なサインインリンクなし"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "パスワードもサインインプロバイダーのアカウントもなし"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "リンクは24時間有効で、1回だけ使用できます。期限までにパスワードを設定しなかったユーザーには、別のリンクを送る必要があります。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "その間にサインインの状態が変わりました。リンクが使用されたか期限切れになったか、新たにSiloアプリだけでサインインするユーザーがいます。リストは最新の状態に更新されました。リンクがないアカウントにはリンクを作成してください。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "オフにする"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "これをオフにすると、Siloアプリでサインインしているすべてのデバイスがサインアウトされます。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "上記のすべてのアカウントにサインインリンクが作成されると、「オフにする」を選択できるようになります。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "上記のすべてのアカウントにサインインリンクまたはサインインプロバイダーのアカウントがあると、「オフにする」を選択できるようになります。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Siloアプリだけでサインインするアカウントを確認できなかったため、まだオフにできません。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Siloアプリだけでサインインするアカウントを確認中…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "すべてのアカウントに別のサインイン方法があります。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "これらのユーザーがSiloアプリのデバイスから承認したデバイス（テレビ、Quick ConnectでペアリングしたJellyfinアプリ、リモート再生の引き継ぎ）は、それぞれ独自のセッションを維持します。これらをサインアウトするには、ユーザーで"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "そのアカウントのセッションを終了"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "してください。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "ここではSiloアプリでサインインしているため、オフにするとこのページからもサインアウトされます。再度サインインするには、パスワードまたはサインインプロバイダーが必要です。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "サーバーの所有者が現在Siloアプリでサインインしています。オフにすると所有者がサインアウトされるため、その間は所有者のみがオフにできます。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件のアカウントがSiloアプリだけでサインインしています。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "パスワードを設定できるよう、それぞれにサインインリンクを作成してください。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件のアカウントがSiloアプリだけでサインインしています。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "パスワードによるサインインがオフのため、サインインリンクを使用できるのは緊急用管理者のみです。それ以外のユーザーには、サインインプロバイダーのアカウントが必要です。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Siloアプリでのサインインをオフにしますか？"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "オフにしています…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "オンにする"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Siloアプリのキーがあるデバイスは、自動的に再度サインインします。ユーザー側での操作は不要です。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Siloアプリでのサインインをオンにしますか？"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "オンにしています…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "この設定を変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "このページを読み込んだ後に、別の場所で設定が変更されました。ページには最新の設定が表示されています。このページに未保存の変更がある場合は、先に破棄してから、もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "これらのアカウントはSiloアプリだけでサインインしていました。それぞれに、パスワード（サインインリンクで本人が設定できます）またはサインインプロバイダーのアカウントが必要です。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "これらのアカウントはSiloアプリだけでサインインしていました。パスワードによるサインインがオフのため、それぞれにサインインプロバイダーのアカウントが必要です。サインインリンクでパスワードを設定できるのは緊急用管理者のみです。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "人がまだサインインし直していません"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Siloアプリでのサインインをオフにしました。使用していたデバイスはサインアウトされました。"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Siloアプリでのサインインをオンにしました。"
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -76587,6 +80325,41 @@
       "value": "ユーザーにAPIキーの作成を許可"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "これらのアカウントが表示されている間は、パスワードによるサインインをオフにできません。ユーザーにある各アカウントのページから"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "アカウントにリンクするか、緊急用管理者にパスワードを設定してください。"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件のアカウントが、Siloアプリのキーでしかサインインできないか、サインインできなくなります"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -76605,6 +80378,20 @@
     {
       "type": 0,
       "value": "でサインインします。"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "パスワードによるサインインがオフの間は、緊急用管理者のみがパスワードでサインインできます。他のアカウントにもパスワードを設定できますが、使用できるのはパスワードによるサインインを再びオンにした後です。続行する前に、各アカウントを"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "アカウントにリンクしてください。アプリのキーを取り消すと、そのアカウントにはサインイン方法がなくなります。"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -76658,6 +80445,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "プロバイダーのアカウントをリンク"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "のプロバイダーのアカウントをリンク"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -76744,6 +80547,24 @@
       "value": "この変更後も、すべてのアカウントがサインインできます。"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "パスワードによるサインインがオフの間は、緊急用管理者以外はパスワードでサインインできません。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -76756,10 +80577,22 @@
       "value": "メールアドレスの照合がオフ"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "アプリのキーでのみサインイン可能"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "メールアドレスなし"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "サインインできなくなる"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -79453,6 +83286,150 @@
       "value": "ユーザーID"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "自動"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "文字起こしと翻訳"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "の字幕ジョブをキャンセル"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "字幕ジョブをキャンセルできませんでした。"
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "過去24時間"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "この期間に完了または失敗したジョブはありません。"
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "失敗"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "ファイル"
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "字幕ジョブの履歴を読み込めませんでした。"
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "完了したジョブの多い言語"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "字幕ジョブを読み込めませんでした。"
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "過去30日"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "ジョブをさらに表示"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "期間"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "最近のジョブ"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "リクエスト元："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "AI字幕ジョブ"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "文字起こし"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "翻訳"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "不明なリクエスト元"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "過去7日"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -79721,6 +83698,12 @@
     {
       "type": 0,
       "value": "実行履歴"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "詳細"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -82663,6 +86646,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "リクエストの権限"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -87440,7 +91429,7 @@
     },
     {
       "type": 0,
-      "value": "のスマートフォンに同期をリクエストしました。"
+      "value": "のデバイスに同期をリクエストしました。"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -87468,7 +91457,7 @@
     },
     {
       "type": 0,
-      "value": "のスマートフォンに同期をリクエストしました。"
+      "value": "のデバイスに同期をリクエストしました。"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -90527,6 +94516,38 @@
       "value": "サインインを承認"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "の"
+    },
+    {
+      "type": 1,
+      "value": "account"
+    }
+  ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーしました"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーできませんでした。アドレスを選択して手動でコピーしてください。"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone、iPad、MacのSiloで「コードでサインイン」を選択してください。同じデバイスを使用している場合は、サーバーのアドレスとコードを貼り付けてください。"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -90537,6 +94558,12 @@
     {
       "type": 0,
       "value": "コードをコピーしました"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "アドレスをコピー"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -90569,6 +94596,24 @@
       "value": "「Siloを開く」を押すと、このデバイスのSiloアプリで続行できます。アプリがインストールされていない場合は、インストールしてからこのタブに戻り、もう一度「Siloを開く」を押してください。"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "コードを手動で入力"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Siloでサーバーのアドレスとコードを入力して、アカウントを作成してください。このコードがあれば誰でも代わりに参加できます。他人に知られないようにしてください。"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Siloでサーバーのアドレスとコードを入力して、サインインしてください。このコードがあれば誰でもこのアカウントにサインインできます。他人に知られないようにしてください。"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -90579,6 +94624,12 @@
     {
       "type": 0,
       "value": "Siloを開く"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "代わりにコードをスキャンまたは入力"
     }
   ],
   "web.auth.appCode.renew": [
@@ -90603,6 +94654,18 @@
     {
       "type": 0,
       "value": "Siloアプリのスキャナーでスキャンするか、下のサーバーのアドレスとコードを入力またはコピーしてください。"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Siloアプリでスキャンしてアカウントを作成してください。このコードがあれば誰でも本人に代わって参加できます。コードは他人に教えないでください。"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Siloアプリでスキャンしてサインインしてください。このコードがあれば誰でもこのアカウントにサインインできます。コードは他人に教えないでください。"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -105918,6 +109981,12 @@
       "value": "問題を報告"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "リクエスト"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -107657,6 +111726,255 @@
       "value": "はい"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "放送"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "、欠落、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "放送"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "折りたたむ"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "はリクエスト済みです。リクエストが完了したら通知を受け取ります"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "通知を受け取る"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "通知オン"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "リクエスト"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "欠落しているエピソードのために"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "をリクエストします"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "リクエスト済み"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "リクエスト中…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "すべて表示"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "放送"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "欠落エピソード"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "欠落エピソード"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "から"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "。すべて表示。"
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "欠落エピソード"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "。すべて表示。"
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "はリクエスト済みです。このリクエスト全体の通知をオフにします"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "欠落"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -108103,6 +112421,178 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "、欠落。"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話が放送済み"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話放送済み"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "シーズン"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "が欠落"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "シーズン"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "折りたたむ"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "シーズン"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "から"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "が欠落、"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "シーズン"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "。すべて表示。"
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "シーズン"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "欠落"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -108161,6 +112651,30 @@
     {
       "type": 0,
       "value": "件"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "、放送予定。"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "に放送開始。"
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "放送予定"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -108523,6 +113037,73 @@
     {
       "type": 0,
       "value": "翻訳中…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "放送予定 – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "今日放送"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "放送"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "日後"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "放送予定"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "明日"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -118030,6 +122611,12 @@
       "value": "国を追加…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "タグを追加…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -118076,6 +122663,18 @@
     {
       "type": 0,
       "value": "国"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "カスタムタグ"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "独自のラベルです。メタデータを更新しても変更されません。プロフィールでは、これらのタグが付いたタイトルを非表示にできます。"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -122997,6 +127596,36 @@
       "value": "この人物を読み込めませんでした"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "ライブラリ外に表示できる作品はありません。"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "ライブラリ外の作品を読み込めません。"
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "リクエストがオンかどうかを確認できないため、現在これらの作品はリクエストできません。"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "このサーバーではリクエストがオフになっているため、これらの作品はリクエストできません。"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "この人物はTMDBに関連付けられていないため、ライブラリ外の作品を一覧表示できません。"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -123055,6 +127684,18 @@
     {
       "type": 0,
       "value": "この人物は利用できません"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "ライブラリ内"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "ライブラリ外"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -124902,6 +129543,18 @@
       "value": "リモート"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "メディアはデバイスとこのサーバー間の直接接続で送信されています。"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -125135,6 +129788,12 @@
     {
       "type": 0,
       "value": "管理者がこの再生セッションを終了しました。"
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "再生が長時間停止したままだったため、再生を停止しました。"
     }
   ],
   "web.player.session.endedPausedTimeout": [
@@ -125856,6 +130515,12 @@
       "value": "コレクションのタイトルを許可できませんでした"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "タグにより非表示"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -126403,7 +131068,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "DiceBearのスタイルを選ぶか、楽しい候補をシャッフルするか、空欄のままにしてイニシャルを表示します。カスタムアップロードはプリセットより優先されます。"
+      "value": "アバターを選択するか、空欄のままにしてイニシャルを表示します。"
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -126496,6 +131161,12 @@
       "value": "保存中…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "アバター、名前、アクセスルールを設定します。同期されたPINを変更できるのはアカウントの所有者のみです。"
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -126518,6 +131189,30 @@
     {
       "type": 0,
       "value": "プロフィールのアバターをアップロードするには、非公開のS3アバターストレージを設定してください。"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "イニシャルを使用"
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "このプロフィールでは、これらのカスタムタグのいずれかが付いたタイトルを表示・再生できません。"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "タグを1つ以上選択してください。"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "タグ付きのタイトルを非表示"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
@@ -126558,6 +131253,32 @@
     {
       "type": 0,
       "value": "画質制限なし"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "タグ"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件を非表示"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -128787,6 +133508,160 @@
       "value": "このプロフィールが行ったリクエストを、次に起こることごとにまとめています。"
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "承認者"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "利用可能な設定が変更されました。続行する前に選択し直してください。"
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "オプションを選択"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "オプションを編集"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "のオプションを編集"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "のオプションを編集"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "リクエストのオプションを読み込めませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "これらの設定はこのリクエストにのみ適用されます。"
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "このリクエストで変更できる設定はありません。"
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "画質プロフィール"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "これらの設定は利用できなくなりました。このダイアログを閉じて、リクエストをもう一度確認してください。"
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "をリクエスト"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "リクエスト者"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を確認"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "このリクエストは変更されました。承認する前に最新の設定を確認してください。"
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "保存された設定の一部が利用できなくなりました。承認する前に現在の選択内容を確認してください。ロックされた設定には、構成済みのデフォルトが使用されます。"
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "承認する前に、リクエストされた設定を確認してください。"
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "このリクエストを更新できませんでした。"
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "リクエストのオプションを保存しました。"
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "リクエスト者が選択"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "サーバーのデフォルト"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "管理者が設定"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "承認する前に、リクエスト者がマイリクエストで新しい設定を選択する必要があります。"
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -128795,6 +133670,180 @@
     {
       "type": 0,
       "value": " - リクエスト"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "アクセス"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "日あたり"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "件"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "上限の対象期間（日数）"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "リクエスト数は0以上の整数で入力してください。"
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "1〜"
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "日の範囲で指定してください。"
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "他のユーザーがこれらの権限を変更しました。再読み込みして最新の内容を確認してから、もう一度お試しください。"
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "リクエストの権限"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "アカウントと同じ"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "このプロフィールに対して、より厳しく設定できます。アカウントで許可されている範囲を超えることはありません。"
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "リクエストの権限を読み込めませんでした。"
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "リクエストの権限を読み込み中…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "再読み込み"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "リクエストの権限を保存できませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "承認が必要"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "上限"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "カスタム上限"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "上限なし"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "許可するリクエスト数"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "新規"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -129027,6 +134076,30 @@
       "value": "今後のシーズン"
     }
   ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "別のバージョンをリクエスト"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "自動"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "リクエストを表示"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "自分のリクエスト"
+    }
+  ],
   "web.requests.status.active": [
     {
       "type": 0,
@@ -129215,6 +134288,306 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "承認"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "却下"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "処理できませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "リクエストはまだありません。"
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "このサーバーのすべてのリクエスト（新しい順）。"
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "別のリクエストを作成"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "このリクエストには、このバージョンのSiloではまだ対応していないオプションが必要なため、ここでは送信できません。"
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "選択…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "オプションを選択してください。"
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "以前のリクエスト"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "以前のリクエストを確認できませんでした。"
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "このサーバーのリクエストの処理方法が変わる前に作成されたものです。未完了のものはこれまでどおり処理されます。"
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "この項目を入力してください。"
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "このフォームは更新されました。選択内容を確認して、もう一度お試しください。"
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "さらにリクエストを読み込めませんでした。"
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "リクエストを読み込み中…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "利用できるオプションがありません。"
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "現在リクエストは利用できません"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "は現在利用できません。リクエストの閲覧はできますが、作成や変更はできません。"
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "リクエストシステムは現在利用できません。リクエストの閲覧はできますが、作成や変更はできません。"
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "承認待ち"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "要対応"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "視聴可能"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "終了"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "削除済み"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "待機中"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "処理中"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "キュー"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "承認待ちのリクエストはありません。"
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "リクエストを読み込めませんでした。"
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "承認待ちのリクエスト（新しい順）。"
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "このリクエストは変更されています。内容を確認して、もう一度お試しください。"
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "リクエスト者："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "必須"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "表示するリクエスト"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "送信されたか確認できませんでした。もう一度お試しください。二重に送信されることはありません。"
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "リクエストを更新しました"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "フォームを更新中…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "すべてのリクエスト"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "承認待ち"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "、"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件が承認待ち"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "このアカウントからのリクエスト（新しい順）。"
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "このプロフィールからのリクエスト（新しい順）。"
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -129357,6 +134730,202 @@
     {
       "type": 0,
       "value": "リクエスト候補"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "リクエストを許可"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "このリクエストには管理者の承認が必要です。"
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "承認"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "両方のコピーが管理者の承認待ちになります。"
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "自動"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "通常は自動で承認されます。"
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "ブロック"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "標準＋4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "利用可能なバージョンまたは設定が変更されました。続行するにはもう一度選択してください。"
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "バージョンを選択"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "シーズンを選択"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "別々のコピーを2つ"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "サーバーにより追加されるバージョン · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "継承"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "「継承」はグループまたはサーバーの設定を使用します。バージョンに対して明示的に「自動」を選択しない限り、ここでの手動承認は引き続き適用されます。再生には影響しません。"
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "必須"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "デフォルトでオフ"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "選択時のみ"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "バージョンごとにアクセスと承認を設定します。ライブラリにすでにあるタイトルの不足しているコピーも対象です。表示されるバージョンはルーティングによって決まります。再生の制限は変わりません。"
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "サーバーの標準プロフィールを使用"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "バージョンの選択は利用できなくなりました。このダイアログを閉じて、もう一度リクエストを確認してください。"
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "両方のバージョンをリクエスト"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "標準をリクエスト"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4Kをリクエスト"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "リクエストされたバージョン"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "標準"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "リクエストのバージョン"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Ultra HDのコピーを1つ"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "通常のリクエストは利用できません。続行するにはバージョンを選択してください。"
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "通常のルール"
     }
   ],
   "web.search.boxSets": [
@@ -129900,6 +135469,30 @@
       "value": "アクセシビリティ"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "パスワードを設定"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "このアカウントにはまだパスワードがありません。パスワードを設定すると、このサーバーのサイトや、パスワードを求めるアプリでサインインできます。"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "パスワードを設定しました。このパスワードでサインインできるようになりました。"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "設定中…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -129940,6 +135533,18 @@
     {
       "type": 0,
       "value": "共有アカウントのパスワードを変更できるのはメインのプロフィールのみです。現在のパスワードが必要です。"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "パスワードを設定できませんでした。"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "このアカウントにはすでにパスワードがあります。このページで変更できます。"
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -130968,6 +136573,16 @@
       "value": "デバイスを削除"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "を削除するとサインアウトされ、今後のダウンロードが停止します。保存済みのファイルはデバイスに残る場合があります。このアプリを再度使用するには、Silo Syncで許可してください。"
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 1,
@@ -131195,7 +136810,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "ほかのアプリ"
+      "value": "サードパーティ"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -131446,6 +137061,12 @@
       "value": "ショートカットをリセットできませんでした"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "この設定を保存できませんでした"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -131532,6 +137153,12 @@
     {
       "type": 0,
       "value": "の統合バッジがオンの間は非表示になります。"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "この設定を読み込めませんでした。ページを再読み込みして、もう一度お試しください。"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -136164,6 +141791,12 @@
       "value": "Siloアプリ用のコードを取得するには、メインプロフィールのPINを入力してください。"
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "このサイトでプロバイダーにサインインしてから、もう一度「Siloで開く」をお試しください。"
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -136638,6 +142271,12 @@
     {
       "type": 0,
       "value": "年"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "カスタム"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
@@ -139026,7 +144665,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "デバイスを管理するには再度サインインしてください"
+      "value": "ここで視聴を続けるには、Siloアプリでデバイスを管理するか、ブラウザのプライベートウィンドウでこのサーバーにサインインしてください。"
     }
   ],
   "web.settings.signInAgain.useApp": [

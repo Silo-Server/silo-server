@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/logredact"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -31,12 +32,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Observability for the v2 listener. Every v2 request is counted, timed and
-// logged once, here, with labels that are stable across releases and bounded
-// in cardinality: the operation ID (never the raw path), the method folded
-// into the fixed standard set, the status class, the problem type
-// identifier, the credential class, and a fixed client family. The listener-wide request logger and metrics middleware skip the /api/v2/
-// subtree so a v2 request is not recorded twice with two label vocabularies.
+// Observability for the v2 listener. Every v2 request is counted and logged
+// once, here, and timed unless its operation is untimed (metaUntimed), with
+// labels that are stable across releases and bounded in cardinality: the
+// operation ID (never the raw path), the method folded into the fixed standard
+// set, the status class, the problem type identifier, the credential class, and
+// a fixed client family. The listener-wide request logger and metrics
+// middleware skip the /api/v2/ subtree so a v2 request is not recorded twice
+// with two label vocabularies.
 //
 // Nothing here logs a URL, a query string, a header value other than the
 // clamped client identity, or a body. The request ID is the correlation
@@ -82,7 +85,7 @@ var (
 
 	requestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "streamapp_apiv2_request_duration_seconds",
-		Help:    "Native API v2 request duration in seconds by operation.",
+		Help:    "Native API v2 request duration in seconds by operation. Media, file download, long poll and WebSocket operations are counted but not timed.",
 		Buckets: prometheus.DefBuckets,
 	}, []string{labelAPIMajor, labelOperationID, labelMethod})
 
@@ -115,10 +118,12 @@ type observation struct {
 	errorCode   string
 	authClass   string
 	userID      *int
-	// clientName and clientVersion are the clamped X-Silo-Client identity,
-	// read once when the request arrives.
-	clientName    string
-	clientVersion string
+	// untimed keeps the request out of requestDuration (metaUntimed).
+	untimed bool
+	// clientNamedByGate marks a request whose client name the origin gate set
+	// (a session another app's key opened); only then is the reserved name
+	// logged.
+	clientNamedByGate bool
 }
 
 type observationKey struct{}
@@ -143,7 +148,6 @@ func observe(next http.Handler) http.Handler {
 		ctx, db := queryattr.StartRequest(ctx)
 		r = r.WithContext(ctx)
 		o := &observation{db: db, operationID: labelNone, errorCode: labelNone, authClass: authClassAnonymous}
-		o.clientName, o.clientVersion = clientIdentity(r)
 		r = r.WithContext(context.WithValue(r.Context(), observationKey{}, o))
 		sw := &statusRecorder{ResponseWriter: w}
 		httpstream.Serve(recoverRaw(next, sw), sw, r, func(aborted bool) {
@@ -309,7 +313,10 @@ func (s *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 }
 
 func report(r *http.Request, o *observation, status int, aborted, hijacked bool, bodyBytes int64, elapsed time.Duration) {
-	name, version := o.clientName, o.clientVersion
+	// Read when the line is written, not when the request arrives: the origin
+	// gate names the client of a session another app's key opened, and drops
+	// that name from every other caller, on the request's shared headers.
+	name, version := clientIdentity(r, o.clientNamedByGate)
 	major := strconv.Itoa(APIMajor)
 	method := methodLabel(r.Method)
 	class := statusClass(status)
@@ -321,7 +328,9 @@ func report(r *http.Request, o *observation, status int, aborted, hijacked bool,
 		class = "hijacked"
 	}
 	requestsTotal.WithLabelValues(major, o.operationID, method, class, o.errorCode, o.authClass, telemetry.ClientLabel(name)).Inc()
-	requestDuration.WithLabelValues(major, o.operationID, method).Observe(elapsed.Seconds())
+	if !o.untimed {
+		requestDuration.WithLabelValues(major, o.operationID, method).Observe(elapsed.Seconds())
+	}
 	if o.errorCode == TypeValidationFailed.ID {
 		validationFailures.WithLabelValues(o.operationID).Inc()
 	}
@@ -346,6 +355,9 @@ func report(r *http.Request, o *observation, status int, aborted, hijacked bool,
 	}
 	if version != "" {
 		attrs = append(attrs, "client_version", version)
+	}
+	if build := clampLabel(r.Header.Get("X-Silo-Client-Build"), maxClientVersionLen); build != "" {
+		attrs = append(attrs, "client_build", build)
 	}
 	if o.userID != nil {
 		attrs = append(attrs, "user_id", *o.userID)
@@ -380,10 +392,21 @@ func statusClass(status int) string {
 
 // clientIdentity reads the client's self-reported name and version, clamped
 // to a printable bounded string. The values are opaque: trimmed, length
-// limited, control characters dropped, never parsed or validated.
-func clientIdentity(r *http.Request) (name, version string) {
-	return clampLabel(r.Header.Get("X-Silo-Client"), maxClientNameLen),
-		clampLabel(r.Header.Get("X-Silo-Client-Version"), maxClientVersionLen)
+// limited, control characters dropped, never parsed or validated. The
+// reserved client name is logged only for a request the origin gate named
+// (namedByGate); any other request whose logged name is the reserved name is
+// logged with none, whether it never reached the gate (a public operation, a
+// refused credential, an unknown route) or the log's shorter cut left only
+// the reserved name.
+func clientIdentity(r *http.Request, namedByGate bool) (name, version string) {
+	name = clampLabel(r.Header.Get("X-Silo-Client"), maxClientNameLen)
+	switch {
+	case namedByGate:
+		name = playback.GrantedAppClientName
+	case playback.IsGrantedAppClientName(name):
+		name = ""
+	}
+	return name, clampLabel(r.Header.Get("X-Silo-Client-Version"), maxClientVersionLen)
 }
 
 func clampLabel(v string, limit int) string {
@@ -412,6 +435,7 @@ func observeOperation(ctx huma.Context, next func(huma.Context)) {
 		op := ctx.Operation()
 		o.operationID = op.OperationID
 		o.pathPattern = op.Path
+		o.untimed, _ = op.Metadata[metaUntimed].(bool)
 		if class, _ := op.Metadata[metaClass].(Class); class == ClassPublic {
 			o.authClass = authClassPublic
 		}

@@ -66,7 +66,9 @@ export function KindCard({
           {tag ? (
             <span
               aria-hidden
-              className="bg-background/70 ring-border inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-full px-2 text-xs font-semibold ring-1 ring-inset"
+              // A minimum, not a fixed height: Text Size and the browser's font size
+              // grow the text and icon, and the tag grows with them.
+              className="bg-background/70 ring-border inline-flex min-h-[22px] max-w-full min-w-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
             >
               <Check className="text-success size-3 shrink-0" />
               <span className="truncate">{tag.label}</span>

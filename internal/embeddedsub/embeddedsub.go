@@ -183,7 +183,7 @@ type Track struct {
 	DefaultDuration time.Duration
 	// Cues are a Matroska track's index entries, in file order. An MP4
 	// track's sample table lives unexported in the track.
-	Cues []Cue
+	Cues CueList
 	// FrameCount is the NUMBER_OF_FRAMES statistics tag, or -1; for MP4
 	// the sample count.
 	FrameCount int64
@@ -270,6 +270,14 @@ type Packet struct {
 // unknown.
 func (p Packet) End() time.Duration { return p.PTS + p.Duration }
 
+// Standalone reports whether the packet is a block of its own that says how
+// long it shows, so FFmpeg reads just this text for just this time from what
+// WriteStream writes. It is false for a laced frame, and for a duration taken
+// from the cue or the track or missing altogether.
+func (p Packet) Standalone() bool {
+	return p.laces <= 1 && p.Duration > 0 && !p.inferredDuration
+}
+
 // ReadStats reports what a read cost.
 type ReadStats struct {
 	// Reads and Bytes count the read calls and bytes read.
@@ -293,12 +301,12 @@ const (
 
 // memSize estimates the bytes an Index keeps alive.
 func (idx *Index) memSize() int64 {
-	const cueSize, trackSize, sampleSize = 32, 256, 24
+	const trackSize, sampleSize = 256, 24
 	n := int64(128)
 	for i := range idx.Tracks {
 		t := &idx.Tracks[i]
 		n += trackSize + int64(len(t.CodecPrivate)+len(t.Language)+len(t.LanguageBCP47)+len(t.Name)+len(t.CodecID))
-		n += int64(len(t.Cues)) * cueSize
+		n += int64(len(t.Cues.data))
 		if t.Compression != nil {
 			n += int64(len(t.Compression.Settings))
 		}
@@ -309,10 +317,10 @@ func (idx *Index) memSize() int64 {
 	return n
 }
 
-// sortedCueTimes returns the track's cue times in ascending order.
-func (t *Track) sortedCueTimes() []time.Duration {
-	times := make([]time.Duration, len(t.Cues))
-	for i, c := range t.Cues {
+// sortedCueTimes returns the cues' times in ascending order.
+func sortedCueTimes(cues []Cue) []time.Duration {
+	times := make([]time.Duration, len(cues))
+	for i, c := range cues {
 		times[i] = c.Time
 	}
 	slices.Sort(times)

@@ -35,6 +35,9 @@ func (t *Task) Description() string {
 func (t *Task) Category() taskmanager.TaskCategory { return taskmanager.TaskCategorySystem }
 func (t *Task) IsHidden() bool                     { return false }
 
+// KeepScheduledInQuietMode leaves the nightly decision to backup.enabled.
+func (*Task) KeepScheduledInQuietMode() bool { return true }
+
 // DefaultTriggers runs daily at backup.time. SyncSchedule keeps a stored
 // schedule on the setting afterwards.
 func (t *Task) DefaultTriggers() []taskmanager.TriggerConfig {
@@ -172,8 +175,9 @@ type ScheduleManager interface {
 }
 
 // SyncSchedule points the backup task's trigger at backup.time. The setting
-// is the one place the time is edited; main calls this at startup and on
-// every settings change, on each server. A backup.time it cannot read leaves
+// is the one place the time is edited; main calls this at startup, on each
+// settings event and every ten minutes, on each server. A trigger already at
+// that time is left armed. A backup.time it cannot read leaves
 // the trigger as it is: moving it to the default would run every nightly
 // backup at that time until the next sync.
 func (s *Service) SyncSchedule(ctx context.Context, mgr ScheduleManager) error {

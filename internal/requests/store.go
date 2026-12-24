@@ -97,8 +97,8 @@ type Store interface {
 	// ClearRequestFollowers serve a request's fulfilled notification. All are
 	// idempotent. FollowTitle answers ErrNotRequested when the title has no
 	// open request.
-	FollowTitle(ctx context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error
-	UnfollowTitle(ctx context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error
+	FollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error
+	UnfollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error
 	FollowedRequests(ctx context.Context, requestIDs []string, viewer Viewer) (map[string]bool, error)
 	ListRequestFollowers(ctx context.Context, req Request) ([]Follower, error)
 	ClearRequestFollowers(ctx context.Context, req Request, followers []Follower) error
@@ -130,6 +130,10 @@ type Store interface {
 	// holds leaseUntil. It answers ErrInvalidState when the claim was lost
 	// and ErrNotFound when only the target is gone.
 	DeleteTarget(ctx context.Context, requestID string, id int64, leaseUntil time.Time) error
+	// DeleteUnwantedTargets removes the given targets of an active queued or
+	// downloading request, those that are still failed. It leaves a request
+	// in any other state, a failed one included, alone without an error.
+	DeleteUnwantedTargets(ctx context.Context, requestID string, ids []int64) error
 	// UpdateTargetStatus writes only a queued or downloading target, and
 	// answers ErrInvalidState for one that already completed or failed. It
 	// also clears the target's download progress when it completes or fails.

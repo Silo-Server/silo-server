@@ -442,23 +442,6 @@ func NewSubtitleTranslationFailedEvent(sessionID string, fileID int, jobID int64
 	return NewEventEnvelope(sessionID, RealtimeEventSubtitleTranslationFail, payload)
 }
 
-// ParseEventEnvelope decodes and validates a realtime event envelope.
-func ParseEventEnvelope(data []byte) (EventEnvelope, error) {
-	var env EventEnvelope
-	if err := json.Unmarshal(data, &env); err != nil {
-		return EventEnvelope{}, err
-	}
-	normalizedPayload, err := normalizeJSONPayload(env.Payload)
-	if err != nil {
-		return EventEnvelope{}, err
-	}
-	env.Payload = normalizedPayload
-	if err := env.Validate(); err != nil {
-		return EventEnvelope{}, err
-	}
-	return env, nil
-}
-
 // Validate checks the event envelope shape.
 func (e *EventEnvelope) Validate() error {
 	if e == nil {
@@ -547,23 +530,6 @@ func NewCommandEnvelope(sessionID, commandID string, name CommandName, payload j
 	return env, nil
 }
 
-// ParseCommandEnvelope decodes and validates a command envelope.
-func ParseCommandEnvelope(data []byte) (CommandEnvelope, error) {
-	var env CommandEnvelope
-	if err := json.Unmarshal(data, &env); err != nil {
-		return CommandEnvelope{}, err
-	}
-	normalizedPayload, err := normalizeJSONPayload(env.Payload)
-	if err != nil {
-		return CommandEnvelope{}, err
-	}
-	env.Payload = normalizedPayload
-	if err := env.Validate(); err != nil {
-		return CommandEnvelope{}, err
-	}
-	return env, nil
-}
-
 // Validate checks the envelope for required fields and supported command names.
 func (e *CommandEnvelope) Validate() error {
 	if e == nil {
@@ -592,13 +558,6 @@ func ValidateCommandName(name CommandName) error {
 		return ErrUnsupportedCommandName
 	}
 	return nil
-}
-
-// SupportedCommandNames returns a copy of the supported command names.
-func SupportedCommandNames() []CommandName {
-	out := make([]CommandName, len(supportedCommandNames))
-	copy(out, supportedCommandNames)
-	return out
 }
 
 // HelloEnvelope is the client hello message.

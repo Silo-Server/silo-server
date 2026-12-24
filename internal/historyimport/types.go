@@ -126,10 +126,6 @@ type PlexPinResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-type PlexCheckRequest struct {
-	SessionID string `json:"session_id"`
-}
-
 type PlexCheckResponse struct {
 	Authenticated bool               `json:"authenticated"`
 	Servers       []PlexServerPublic `json:"servers,omitempty"`
@@ -174,8 +170,14 @@ type Run struct {
 	PlayedSince *time.Time `json:"-"`
 }
 
+// MappingGuard checks the mapping and both display names while the storage
+// transaction holds their rows. It must not perform I/O.
+type MappingGuard func(*UserMapping) error
+
 // AdminRunOptions shapes an admin-queued run. The zero value is a full import.
 type AdminRunOptions struct {
+	// Guard is optional for callers that start the latest mapping by ID.
+	Guard MappingGuard
 	// PlayedSince limits the played-history read to items last played at or
 	// after it. Only Jellyfin sources support it.
 	PlayedSince *time.Time
@@ -387,12 +389,9 @@ type CreateMappingInput struct {
 }
 
 type UpdateMappingInput struct {
-	SiloUserID    *int    `json:"silo_user_id,omitempty"`
-	SiloProfileID *string `json:"silo_profile_id,omitempty"`
-}
-
-type SetAdminTokenInput struct {
-	Token string `json:"token"`
+	ExpectedProfileName *string `json:"expected_profile_name,omitempty"`
+	SiloUserID          *int    `json:"silo_user_id,omitempty"`
+	SiloProfileID       *string `json:"silo_profile_id,omitempty"`
 }
 
 // BulkRunResult is the response from a bulk admin run request.
@@ -408,15 +407,6 @@ type BulkRunResult struct {
 	Runs     []*Run           `json:"runs"`
 	Skipped  int              `json:"skipped"`
 	Errors   int              `json:"errors"`
-}
-
-type PlexLoginInput struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
-type PlexLoginResult struct {
-	Token string `json:"token"`
 }
 
 // sourceRatingScore converts a source's 0-to-10 user rating to a Silo score,

@@ -339,6 +339,11 @@ func (h *Handler) handlePublicTrack(w http.ResponseWriter, r *http.Request) {
 	if h.beginNativePlaybackTransport(sid) {
 		defer h.endNativePlaybackTransport(sid)
 	}
+	if h.deps.NativeSessions != nil {
+		w = httpstream.NotifyDelivery(w, r, func() {
+			h.deps.NativeSessions.TouchPlayback(sid, playback.WholeStream)
+		})
+	}
 
 	access, err := h.sessionPlaybackOwnerAccess(r.Context(), sess)
 	if err != nil {

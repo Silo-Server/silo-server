@@ -46,6 +46,9 @@ func (h *Handler) SetAdmin(s AdminServices) {
 type AdminError struct {
 	Status  int
 	Message string
+	// Ignored marks a scan refused because scans skip the path, such as a
+	// hidden file.
+	Ignored bool
 }
 
 func (e *AdminError) Error() string { return e.Message }

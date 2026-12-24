@@ -24,10 +24,6 @@ type SettingsStore interface {
 	GetAll(ctx context.Context) (map[string]string, error)
 }
 
-type settingsBatchWriter interface {
-	SetMany(ctx context.Context, values map[string]string) error
-}
-
 // LoadConfig reads rate limit settings from the settings store.
 // Missing keys fall back to DefaultConfig() values.
 func LoadConfig(ctx context.Context, store SettingsStore) (Config, error) {
@@ -110,6 +106,12 @@ func DefaultSettings() map[string]string {
 		"ratelimit.auth.device_poll.burst":                   "30",
 		"ratelimit.auth.oauth_start.requests_per_minute":     "40",
 		"ratelimit.auth.oauth_start.burst":                   "20",
+		"ratelimit.auth.key_challenge.requests_per_minute":   "60",
+		"ratelimit.auth.key_challenge.burst":                 "20",
+		"ratelimit.auth.key_sign_in.requests_per_minute":     "60",
+		"ratelimit.auth.key_sign_in.burst":                   "20",
+		"ratelimit.auth.profile_set.requests_per_minute":     "20",
+		"ratelimit.auth.profile_set.burst":                   "10",
 		"ratelimit.auth.item_poster.requests_per_minute":     "600",
 		"ratelimit.auth.item_poster.burst":                   "400",
 		sessionModeSetting:                                   SessionQuotaLog,
@@ -170,25 +172,6 @@ func ConfigSettings(cfg Config) map[string]string {
 	pairs[sessionRequestsPerHourSetting] = strconv.FormatFloat(cfg.Session.RequestsPerHour, 'f', -1, 64)
 	pairs[sessionBurstSetting] = strconv.Itoa(cfg.Session.Burst)
 	return pairs
-}
-
-// SaveConfig persists rate limit settings to the store. Production stores
-// support SetMany, so the full config changes atomically; the per-key fallback
-// keeps small test and embedding stores backwards-compatible.
-func SaveConfig(ctx context.Context, store SettingsStore, cfg Config) error {
-	pairs := ConfigSettings(cfg)
-	if writer, ok := store.(settingsBatchWriter); ok {
-		if err := writer.SetMany(ctx, pairs); err != nil {
-			return fmt.Errorf("save rate limit config: %w", err)
-		}
-		return nil
-	}
-	for key, value := range pairs {
-		if err := store.Set(ctx, key, value); err != nil {
-			return fmt.Errorf("save rate limit config %s: %w", key, err)
-		}
-	}
-	return nil
 }
 
 // parseBool/parseRate/parseInt are lenient helpers (silent fallback on parse error).

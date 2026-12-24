@@ -12,10 +12,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
 
@@ -53,6 +55,8 @@ type Service struct {
 	staleCheckInterval     time.Duration
 	staleAfter             time.Duration
 	wake                   chan struct{}
+	queued                 workpoll.Signal // accepted runs to dispatch
+	active                 workpoll.Signal // runs to recover if their server dies
 	stop                   chan struct{}
 	stopOnce               sync.Once
 	runningMu              sync.Mutex
@@ -101,10 +105,20 @@ func NewService(
 	}
 }
 
-func (s *Service) Start() {
+func (s *Service) Start(queues *workpoll.Poller) {
 	if s == nil || s.repo == nil || s.folders == nil || s.ingester == nil {
 		return
 	}
+	s.queued = queues.Watch(workpoll.Queue{
+		Name:    "scan_runs_accepted",
+		HasWork: `EXISTS (SELECT 1 FROM scan_runs WHERE status = 'accepted')`,
+		Every:   s.maxIdlePollInterval,
+	})
+	s.active = queues.Watch(workpoll.Queue{
+		Name:    "scan_runs_active",
+		HasWork: `EXISTS (SELECT 1 FROM scan_runs WHERE status IN ('accepted', 'running'))`,
+		Every:   s.staleCheckInterval,
+	})
 
 	go s.maintenanceLoop()
 	go s.dispatchLoop()
@@ -267,10 +281,6 @@ func (s *Service) CancelByLibrary(ctx context.Context, libraryID int) (int, erro
 	return cancelled, nil
 }
 
-func (s *Service) ListActive(ctx context.Context) ([]evt.ScanRun, error) {
-	return s.listActive(ctx, 0)
-}
-
 func (s *Service) ListActiveSnapshot(ctx context.Context, limit int) ([]evt.ScanRun, error) {
 	return s.listActive(ctx, limit)
 }
@@ -299,23 +309,15 @@ func (s *Service) listActive(ctx context.Context, limit int) ([]evt.ScanRun, err
 }
 
 func (s *Service) maintenanceLoop() {
-	s.requeueStale()
-
-	interval := s.staleCheckInterval
-	if interval <= 0 {
-		interval = s.heartbeatInterval
-	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
 	for {
+		s.requeueStale()
 		select {
 		case <-s.stop:
 			return
 		case <-s.appCtx.Done():
 			return
-		case <-ticker.C:
-			s.requeueStale()
+		case <-s.active.C:
+		case <-time.After(s.active.Interval):
 		}
 	}
 }
@@ -362,8 +364,9 @@ func (s *Service) stopped() bool {
 
 // dispatchLoop replaces N concurrent polling worker loops with one dispatcher
 // backed by a bounded worker semaphore. Local enqueues and worker completions
-// wake it immediately; when idle it backs off up to maxIdlePollInterval so an
-// empty queue does not keep multiple PostgreSQL connections warm.
+// wake it immediately, and s.queued when another server accepted a run; its own
+// poll backs off while idle so an empty queue does not keep multiple PostgreSQL
+// connections warm.
 func (s *Service) dispatchLoop() {
 	workerCap := max(1, s.maxConcurrentLibraries+s.maxConcurrentScoped)
 	sem := make(chan struct{}, workerCap)
@@ -372,7 +375,7 @@ func (s *Service) dispatchLoop() {
 	if base <= 0 {
 		base = defaultPollInterval
 	}
-	maxIdle := max(base, s.maxIdlePollInterval)
+	maxIdle := max(base, s.queued.Interval)
 	interval := base
 	woken := true
 	timer := time.NewTimer(interval)
@@ -464,6 +467,8 @@ func (s *Service) dispatchLoop() {
 			timer.Stop()
 			interval = base
 			woken = true
+		case <-s.queued.C:
+			timer.Stop()
 		case <-timer.C:
 		}
 	}
@@ -725,7 +730,8 @@ func (s *Service) failRun(claimed *models.ScanRun, runErr error) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	run, followUp, err := s.repo.FailWithFollowUp(ctx, claimed.ID, claimed.StartedAt, errString(runErr))
+	sweep, _ := errors.AsType[*scanner.TrashError](runErr)
+	run, followUp, err := s.repo.FailWithFollowUp(ctx, claimed.ID, claimed.StartedAt, errString(runErr), sweep)
 	if errors.Is(err, ErrScanRunNotFound) {
 		return s.claimLost(ctx, claimed)
 	}

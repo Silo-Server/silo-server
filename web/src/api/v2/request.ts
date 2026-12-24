@@ -76,9 +76,6 @@ function defaultTimeoutMs(method: string, key: V2OperationKey): number | false {
   return false;
 }
 
-/** The operation id the spec assigns to a `METHOD /path`. */
-export type V2OperationId<K extends V2OperationKey> = (typeof v2Operations)[K];
-
 type SplitKey<K extends string> = K extends `${infer M} ${infer P}` ? [Lowercase<M>, P] : never;
 
 type OperationOf<K extends V2OperationKey> =
@@ -212,6 +209,8 @@ interface CommonOptions {
    * the account or server has changed underneath it.
    */
   profileContext?: ProfileRequestContextSnapshot;
+  /** For a captured profile, defer deselection until its inline PIN prompt closes. */
+  pinPrompt?: AbortSignal;
   /** Let the browser finish the request after navigation or tab close. */
   keepalive?: boolean;
   /** Disable refresh-and-replay for a mutation that must be sent only once. */
@@ -654,7 +653,7 @@ async function sendV2<K extends V2OperationKey>(
       err.status === 403 &&
       err.problemType === "profile_verification_required"
     ) {
-      reportProfileUnverified(requestProfileId, requestProfileToken, snapshot);
+      reportProfileUnverified(requestProfileId, requestProfileToken, snapshot, options.pinPrompt);
     }
     throw err;
   }

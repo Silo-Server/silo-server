@@ -6,7 +6,13 @@ import {
   StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
-import { v2, type V2Query, type V2Result } from "@/api/v2/request";
+import {
+  v2,
+  V2ProblemError,
+  V2TransportError,
+  type V2Query,
+  type V2Result,
+} from "@/api/v2/request";
 import type { WidgetRange } from "@/components/admin/dashboard/types";
 import {
   detectBrowserTimezone,
@@ -14,15 +20,14 @@ import {
 } from "@/pages/admin-insights/insightsHelpers";
 import { adminKeys } from "../keys";
 
-export type AdminInsightsCapabilities = V2Result<"GET /api/v2/admin/insights/capabilities">;
 export type AdminInsightsActivity = V2Result<"GET /api/v2/admin/insights/activity">;
-export type AdminInsightsPeople = V2Result<"GET /api/v2/admin/insights/people">;
 export type AdminInsightsDevices = V2Result<"GET /api/v2/admin/insights/devices">;
-export type AdminInsightsBandwidth = V2Result<"GET /api/v2/admin/insights/bandwidth">;
 export type AdminInsightsAI = V2Result<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitles = V2Result<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitle = V2Result<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibrary = V2Result<"GET /api/v2/admin/insights/library">;
+export type AdminInsightsProblemsPage = V2Result<"GET /api/v2/admin/insights/problems/page">;
+export type AdminInsightsProblems = V2Result<"GET /api/v2/admin/insights/problems">;
 
 export type AdminInsightsActivityQuery = V2Query<"GET /api/v2/admin/insights/activity">;
 export type AdminInsightsPeopleQuery = V2Query<"GET /api/v2/admin/insights/people">;
@@ -32,6 +37,7 @@ export type AdminInsightsAIQuery = V2Query<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitlesQuery = V2Query<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitleQuery = V2Query<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibraryQuery = V2Query<"GET /api/v2/admin/insights/library">;
+export type AdminInsightsProblemsQuery = V2Query<"GET /api/v2/admin/insights/problems">;
 
 const INSIGHTS_STALE_TIME = 45_000;
 
@@ -243,22 +249,6 @@ export function useAdminInsightsActivity(
   );
 }
 
-export function useAdminInsightsPeople(
-  query: AdminInsightsPeopleQuery,
-  options: InsightTabQueryOptions = {},
-) {
-  return useAdminInsightQuery(
-    adminKeys.insightsPeople(query as Record<string, unknown>),
-    (profileContext, signal) =>
-      v2("GET /api/v2/admin/insights/people", {
-        query: withRefreshFlag(query),
-        profileContext,
-        signal,
-      }),
-    options,
-  );
-}
-
 const INSIGHTS_PEOPLE_PAGE_SIZE = 50;
 
 export function useAdminInsightsPeopleInfinite(
@@ -374,6 +364,49 @@ export function useAdminInsightsLibrary(
       }),
     options,
   );
+}
+
+function isMissingProblemsRoute(error: unknown) {
+  return (
+    (error instanceof V2ProblemError || error instanceof V2TransportError) && error.status === 404
+  );
+}
+
+type ProblemsPaging = Omit<
+  V2Query<"GET /api/v2/admin/insights/problems/page">,
+  keyof AdminInsightsProblemsQuery
+>;
+
+export function useAdminInsightsProblems(scope: AdminInsightsProblemsQuery, page: ProblemsPaging) {
+  // The Insights page shows this tab only once it has the capability document,
+  // and a failed background refetch keeps the last one, so a loaded tab keeps
+  // its reads. Servers without the member serve only the original read.
+  const { data: capabilities } = useAdminInsightsCapabilities();
+  const paged = capabilities ? capabilities.problems_page === true : undefined;
+  const query = useAdminInsightQuery<AdminInsightsProblems | AdminInsightsProblemsPage>(
+    [...adminKeys.insightsRoot(), "problems", scope, paged ? page : null],
+    async (profileContext, signal) => {
+      if (paged) {
+        try {
+          return await v2("GET /api/v2/admin/insights/problems/page", {
+            query: withRefreshFlag({ ...scope, ...page }),
+            profileContext,
+            signal,
+          });
+        } catch (error) {
+          // A rolling upgrade can route the page request to an older node.
+          if (!isMissingProblemsRoute(error)) throw error;
+        }
+      }
+      return v2("GET /api/v2/admin/insights/problems", {
+        query: withRefreshFlag(scope),
+        profileContext,
+        signal,
+      });
+    },
+    { enabled: paged !== undefined, keepPrevious: true },
+  );
+  return { paged, query };
 }
 
 /** Reads one movie or series. The server does not cache title detail, so it takes no refresh flag. */

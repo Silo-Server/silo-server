@@ -75,12 +75,6 @@ func (w failingPreferenceSettingsWriter) UpsertSettingValue(
 	return nil, errors.New("settings storage unavailable")
 }
 
-// --- Read side ---
-//
-// The mirror of the tests above: the view's preference fields are served from
-// the canonical rows, so a write that never touched a legacy column is still
-// visible to every profile reader on every platform.
-
 func updateOwnProfile(handler *ProfileHandler, profileID string, req ProfileUpdateRequest) (ProfileView, error) {
 	return handler.UpdateProfile(profileServiceContext(profileID), ProfileUpdateCommand{
 		UserID: 1, ProfileID: profileID, ActiveProfileID: profileID, Request: req,

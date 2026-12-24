@@ -97,24 +97,3 @@ export async function endWatchTogetherRoom(closeRoom: () => Promise<void>): Prom
       );
   }
 }
-
-/** Reports only the current promotion receipt, without assuming it started playback. */
-export async function promoteWatchTogetherWithFeedback(
-  promote: (id: string) => Promise<WatchTogetherRoomSnapshot | null>,
-  id: string,
-): Promise<void> {
-  const authority = captureProfileRequestContext();
-  try {
-    const room = await promote(id);
-    if (room && authority && isCapturedProfileAuthorityActive(authority))
-      toast.success(t("web.watchTogether.actions.selectionUpdated"));
-  } catch (error) {
-    if (error instanceof StaleApiRequestContextError) return;
-    if (authority && isCapturedProfileAuthorityActive(authority))
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("web.watchTogether.actions.startSuggestionFailed"),
-      );
-  }
-}

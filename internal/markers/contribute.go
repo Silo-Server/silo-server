@@ -40,9 +40,12 @@ const (
 // submission settles. contributionSupersededReason is the skip reason for a
 // payload the file's current state no longer gives: a later save or
 // detection replaced the marker, or the file's duration or IDs changed.
+// contributionSplitPartReason tells an admin who asked to send the marker why
+// it was not sent.
 const (
 	contributionInFlightReason   = "another submission for this item is in flight"
 	contributionSupersededReason = "the file changed since this marker was read"
+	contributionSplitPartReason  = "the file is one part of a split movie or episode, so markers on it do not apply to the whole title"
 )
 
 // ContributeOptions scopes a contribution run.
@@ -219,6 +222,22 @@ func AutoContributedKinds() []MarkerKind {
 
 func autoContributedKind(kind MarkerKind) bool {
 	return slices.Contains(AutoContributedKinds(), kind)
+}
+
+const copiedIntroAlgorithm = "episode-version-copy:v1"
+
+var introChapterAlgorithms = []string{chapterAlgorithm, legacyChapterSilenceAlgorithm, chapterSilenceAlgorithm}
+
+// A stored chapter may predate the check for a recap missing from the
+// file. A version copy does not retain its source's chapters, so there's
+// no way to check that copy. Keep both out of automatic sharing even if
+// the provider accepts their confidence. See localMarkerCandidateSQL.
+func unverifiedIntro(file *models.MediaFile, seg segmentData) bool {
+	if seg.kind != MarkerKindIntro || seg.algorithm == nil {
+		return false
+	}
+	return *seg.algorithm == copiedIntroAlgorithm ||
+		(slices.Contains(introChapterAlgorithms, *seg.algorithm) && LeadingRecapEnd(file.Chapters, *seg.start) > 0)
 }
 
 func (s *ContributionService) submitters() []Submitter {
@@ -539,7 +558,7 @@ func (s *ContributionService) contributeSegment(
 		if seg.confidence != nil {
 			confidence = *seg.confidence
 		}
-		if confidence < cfg.ContributeMinConfidence {
+		if confidence < cfg.ContributeMinConfidence || unverifiedIntro(file, seg) {
 			return ContributionOutcome{}, false
 		}
 	}
@@ -570,6 +589,9 @@ func (s *ContributionService) contributeSegment(
 	}
 	if errors.Is(err, errContributionInFlight) {
 		return ContributionOutcome{Provider: providerID, Segment: seg.kind, Status: OutcomeStatusSkipped, Reason: contributionInFlightReason}, true
+	}
+	if errors.Is(err, errContributionSplitPart) {
+		return ContributionOutcome{Provider: providerID, Segment: seg.kind, Status: OutcomeStatusSkipped, Reason: contributionSplitPartReason}, true
 	}
 	if errors.Is(err, errContributionSuperseded) {
 		return ContributionOutcome{Provider: providerID, Segment: seg.kind, Status: OutcomeStatusSkipped, Reason: contributionSupersededReason}, true

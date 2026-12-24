@@ -289,6 +289,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.cardOverlay.shortcutsTitle",
           "web.settings.cardOverlay.badgesTitle",
           "web.settings.cardOverlay.showBadges",
+          "settingsManifest.ui.card_unstarted_episode_counts.label",
           "web.settings.cardOverlay.style",
           "web.settings.nav.setting.mediaInfo",
           "web.settings.nav.setting.ratingsCertifications",
@@ -671,7 +672,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
   },
 ];
 
-export interface UserSettingsNavAccess {
+interface UserSettingsNavAccess {
   /** Admins and primary profiles manage the household's sign-in and profiles. */
   canManageProfiles: boolean;
   /** Whether the server has requests turned on. */

@@ -198,6 +198,12 @@ type Claims struct {
 	TargetAudioChannels    int     `json:"tac,omitempty"`
 	TargetAudioBitrateKbps int     `json:"tabr,omitempty"`
 
+	// KeyframePlanned and KeyframePlanTimeline record that a node serves the
+	// keyframe plan, and on which timeline, so a move of the transport to
+	// another node can require the plan and keep the timeline.
+	KeyframePlanned      bool     `json:"kfpd,omitempty"`
+	KeyframePlanTimeline *float64 `json:"kfpt,omitempty"`
+
 	// SubtitleRenditionTracks lists the on-demand subtitle renditions by
 	// container track number, in order, SubtitleRenditionDefault names the
 	// default one (0 for none), and SubtitleRenditionSourceSize and
@@ -217,6 +223,13 @@ type Claims struct {
 	// taken from the probe request's X-Silo-Device-Id. The serving proxy puts it
 	// in the receipt it sends. It is internal to Silo's token.
 	ProbeDevice string `json:"pdev,omitempty"`
+
+	// ProxyNodeID binds a download or bandwidth-probe token to the media
+	// proxy it was issued for, by that proxy's stream_nodes row id, the
+	// identity routed playback binds its egress to. A proxy refuses a token
+	// bound to another proxy. Zero is a token from a server that predates the
+	// binding; proxies accept it until its short lifetime ends.
+	ProxyNodeID int `json:"pxnid,omitempty"`
 
 	// Connection receipt fields (PlayMethodConnectionReceipt; the account is
 	// UserID). DeviceID is the device, Host the serving host, ConnectionClass

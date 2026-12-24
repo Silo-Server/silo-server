@@ -145,9 +145,8 @@ func (r *Resolver) Resolve(ctx context.Context, input ResolveInput) (Scope, erro
 
 	if input.EffectivePolicyOut != nil {
 		*input.EffectivePolicyOut = ResolvedUserPolicy{
-			UserID:   user.ID,
-			Policy:   effective,
-			Resolved: true,
+			UserID: user.ID, Policy: effective, Resolved: true,
+			Enabled: user.Enabled, Permissions: user.Permissions,
 		}
 	}
 	scope := Scope{
@@ -278,20 +277,6 @@ func CheckProfileToken(
 	return nil
 }
 
-// DisabledLibraryIDs resolves the libraries the acting profile has hidden from
-// its own browsing: the canonical profile-scoped ui.disabled_library_ids row.
-//
-// The legacy account-wide disabled_library_ids setting is no longer read. The
-// Postgres migration materialize_retired_settings_fallbacks and SQLite schema
-// v26 copied it onto every profile that had no canonical row, so each profile
-// keeps the value the fallback used to supply; a store restored from a
-// pre-cutover snapshot runs both the backfill and that migration before it
-// serves a request.
-func DisabledLibraryIDs(ctx context.Context, store userstore.UserStore, profileID string) []int {
-	// ui.disabled_library_ids declares no admin_default.
-	return ResolveViewerPreferences(ctx, store, nil, profileID).DisabledLibraryIDs
-}
-
 // parseLibraryIDList decodes a JSON library-id array, dropping anything that
 // is not a positive id. Malformed JSON reads as an empty list.
 func parseLibraryIDList(raw json.RawMessage) []int {
@@ -328,14 +313,15 @@ func subtractInts(src, exclude []int) []int {
 }
 
 // ProfileMaturity is the profile's maturity limits under the server's
-// unrated-content decision, with its allowed titles, as Resolve applies them.
+// unrated-content decision, with its excluded tags and allowed titles, as
+// Resolve applies them.
 func ProfileMaturity(profile *userstore.Profile, allowUnrated bool) MaturityLimits {
 	return MaturityLimits{
 		MaxContentRating:    profile.MaxContentRating,
 		AllowUnratedContent: allowUnrated,
 		MaxAdvisoryAge:      profile.MaxAdvisoryAge,
 		RequireAdvisoryAge:  profile.RequireAdvisoryAge && profile.MaxAdvisoryAge > 0,
-	}.WithAllowedTitles(profile.AllowedTitleIDs)
+	}.WithExcludedTags(profile.ExcludedTags).WithAllowedTitles(profile.AllowedTitleIDs)
 }
 
 // ProfileLibraries is the libraries a profile may see under its account's

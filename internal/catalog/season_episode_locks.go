@@ -119,11 +119,11 @@ func lockableFields(fields []int, columns []childLockedColumn, artwork []int) []
 	return kept
 }
 
-// childOverviewApplies reports whether a localized overview shows over a season
-// or episode's own. Provider text doesn't cover a locked overview. A manual or
+// overviewApplies reports whether a localized overview shows over an item's,
+// season's or episode's own. Provider text doesn't cover a locked overview. A manual or
 // AI translation does: it is a translation for that language, not a provider's
 // competing text.
-func childOverviewApplies(locks []int, source string) bool {
+func overviewApplies(locks []int, source string) bool {
 	return !slices.Contains(locks, fieldOverviewLocked) || source != models.LocalizationSourceProvider
 }
 
@@ -212,8 +212,8 @@ func clearChildEditsSQL(table string, columns []childLockedColumn, edited []stri
 // its locks, for Reset to Provider. The refresh that follows writes the
 // provider's values over the empty ones, so a field the provider has no value
 // for stays empty. With keepText the title, overview and text title details
-// stay: a reset in another language than the series' own keeps the row's own
-// text, as an item's reset does.
+// stay: a reset in a language that is neither the series' own nor the one the
+// row's text is in keeps that text, as an item's reset does.
 func (r *SeasonRepository) ResetEdits(ctx context.Context, contentID string, keepText bool) error {
 	if _, err := r.pool.Exec(ctx, clearChildEditsSQL(seasonsTable, resetColumns(seasonLockedColumns, keepText), resetEditedColumns(seasonEditedColumns, keepText))+` WHERE content_id = $1`, contentID); err != nil {
 		return fmt.Errorf("resetting season %s: %w", contentID, err)

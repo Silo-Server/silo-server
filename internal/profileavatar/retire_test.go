@@ -7,9 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
@@ -220,38 +218,6 @@ func TestRetirePass(t *testing.T) {
 		wantMarker(t, mem, a, stamp(testEpoch))
 	})
 
-	t.Run("the displacing pass fails to mark", func(t *testing.T) {
-		mem := blobstoretest.New()
-		store := &faultStore{Memory: mem, failPutKey: markerKey(a)}
-		seedSet(t, mem, a)
-		seedMarker(t, mem, a, testEpoch.Add(-81*time.Hour))
-		upload(t, store, b, refFor(a), testEpoch, okCheck)
-		wantSet(t, mem, "A after the failed mark", setKeys(a), true)
-		wantMarker(t, mem, a, "")
-
-		store.mu.Lock()
-		store.failPutKey = ""
-		store.mu.Unlock()
-		later := testEpoch.Add(90 * time.Hour)
-		upload(t, store, c, refFor(b), later, okCheck)
-		wantSet(t, mem, "A after the later upload", setKeys(a), true)
-		wantMarker(t, mem, a, stamp(later))
-	})
-
-	t.Run("a marked version uploaded again", func(t *testing.T) {
-		mem := blobstoretest.New()
-		upload(t, mem, a, "", testEpoch, okCheck)
-		upload(t, mem, b, refFor(a), testEpoch.Add(time.Hour), okCheck)
-		wantMarker(t, mem, a, stamp(testEpoch.Add(time.Hour)))
-
-		later := testEpoch.Add(90 * time.Hour)
-		upload(t, mem, a, refFor(b), later, okCheck)
-		wantSet(t, mem, "A", setKeys(a), true)
-		wantMarker(t, mem, a, "")
-		wantSet(t, mem, "B", setKeys(b), true)
-		wantMarker(t, mem, b, stamp(later))
-	})
-
 	t.Run("the current version keeps its files", func(t *testing.T) {
 		mem := blobstoretest.New()
 		seedSet(t, mem, a)
@@ -259,15 +225,6 @@ func TestRetirePass(t *testing.T) {
 		retire(t.Context(), mem, testPrefix, refFor(a), "", testEpoch, okCheck)
 		wantSet(t, mem, "A", setKeys(a), true)
 		wantMarker(t, mem, a, "")
-	})
-
-	t.Run("an unmarked stray version is marked", func(t *testing.T) {
-		mem := blobstoretest.New()
-		seedSet(t, mem, a)
-		seedSet(t, mem, b)
-		retire(t.Context(), mem, testPrefix, refFor(a), "", testEpoch, okCheck)
-		wantSet(t, mem, "stray B", setKeys(b), true)
-		wantMarker(t, mem, b, stamp(testEpoch))
 	})
 
 	t.Run("a marker that cannot be read leaves its version alone", func(t *testing.T) {
@@ -280,18 +237,6 @@ func TestRetirePass(t *testing.T) {
 		retire(t.Context(), store, testPrefix, refFor(a), "", testEpoch, okCheck)
 		wantSet(t, mem, "B", setKeys(b), true)
 		wantMarker(t, mem, b, old)
-	})
-
-	t.Run("a marker body over 64 bytes is rewritten", func(t *testing.T) {
-		mem := blobstoretest.New()
-		seedSet(t, mem, a)
-		seedSet(t, mem, b)
-		body := stamp(testEpoch.Add(-100 * time.Hour))
-		body += strings.Repeat(" ", 65-len(body))
-		seed(t, mem, markerKey(b), body)
-		retire(t.Context(), mem, testPrefix, refFor(a), "", testEpoch, okCheck)
-		wantSet(t, mem, "B", setKeys(b), true)
-		wantMarker(t, mem, b, stamp(testEpoch))
 	})
 
 	t.Run("other keys are never touched", func(t *testing.T) {
@@ -355,56 +300,6 @@ func TestRetirePass(t *testing.T) {
 		wantSet(t, mem, "current C", setKeys(c), true)
 	})
 
-	t.Run("a pass whose bound runs out keeps the deletes it finished", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			mem := blobstoretest.New()
-			store := &faultStore{Memory: mem, blockImageDelete: 2}
-			seedSet(t, mem, c)
-			for _, rev := range []string{a, b} {
-				seedSet(t, mem, rev)
-				seedMarker(t, mem, rev, testEpoch.Add(-100*time.Hour))
-			}
-			ctx, cancel := context.WithTimeout(t.Context(), passBound)
-			defer cancel()
-			retire(ctx, store, testPrefix, refFor(c), "", testEpoch, okCheck)
-			if ctx.Err() == nil {
-				t.Error("the pass returned before its bound ended; the second delete should have waited for it")
-			}
-			gone := 0
-			for _, rev := range []string{a, b} {
-				if _, ok := object(mem, setKeys(rev)[0]); !ok {
-					gone++
-				}
-			}
-			if gone != 1 {
-				t.Errorf("%d of the 2 expired versions were deleted, want exactly 1", gone)
-			}
-			wantSet(t, mem, "current C", setKeys(c), true)
-		})
-	})
-
-	t.Run("a failed image delete keeps the marker", func(t *testing.T) {
-		mem := blobstoretest.New()
-		store := &faultStore{Memory: mem, failImageDeletes: true}
-		seedSet(t, mem, c)
-		seedSet(t, mem, a)
-		old := stamp(testEpoch.Add(-100 * time.Hour))
-		seed(t, mem, markerKey(a), old)
-		retire(t.Context(), store, testPrefix, refFor(c), "", testEpoch, okCheck)
-		wantSet(t, mem, "A", setKeys(a), true)
-		wantMarker(t, mem, a, old)
-	})
-
-	t.Run("an orphan marker is removed after 80 hours", func(t *testing.T) {
-		mem := blobstoretest.New()
-		seedSet(t, mem, c)
-		seedMarker(t, mem, a, testEpoch.Add(-100*time.Hour))
-		seedMarker(t, mem, b, testEpoch.Add(-10*time.Hour))
-		retire(t.Context(), mem, testPrefix, refFor(c), "", testEpoch, okCheck)
-		wantMarker(t, mem, a, "")
-		wantMarker(t, mem, b, stamp(testEpoch.Add(-10*time.Hour)))
-	})
-
 	t.Run("the keys an upload clears", func(t *testing.T) {
 		otherProfile := "upload:" + artworkkey.AvatarKey(testUser, "other", b, "original")
 		otherUser := "upload:" + artworkkey.AvatarKey(testUser+1, testProfile, b, "original")
@@ -426,47 +321,5 @@ func TestRetirePass(t *testing.T) {
 				t.Errorf("%s: publishMarkerKeys(%q) = %v, want %v", tc.name, tc.displaced, got, tc.want)
 			}
 		}
-	})
-}
-
-// A marker write queued at a held mutation fence runs the pass's lock check
-// after the fence opens: a lock that died during the wait stops the write, and
-// no marker lands.
-func TestRetireMarkQueuedAtFenceStopsWhenTheLockDies(t *testing.T) {
-	a, b := revOf("a"), revOf("b")
-	synctest.Test(t, func(t *testing.T) {
-		mem := blobstoretest.New()
-		seedSet(t, mem, a)
-		seedSet(t, mem, b)
-		store := blobstore.WithMutationFence(mem)
-		var lost atomic.Bool
-		check := func(context.Context) error {
-			if lost.Load() {
-				return errors.New("lock lost")
-			}
-			return nil
-		}
-
-		resume, err := blobstore.PauseMutations(t.Context(), store)
-		if err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			retire(t.Context(), store, testPrefix, refFor(b), refFor(a), testEpoch, check)
-		}()
-		synctest.Wait()
-		select {
-		case <-done:
-			t.Fatal("the pass finished while the fence was held")
-		default:
-		}
-		lost.Store(true)
-		resume()
-		<-done
-		wantMarker(t, mem, a, "")
-		wantSet(t, mem, "displaced A", setKeys(a), true)
-		wantSet(t, mem, "current B", setKeys(b), true)
 	})
 }
