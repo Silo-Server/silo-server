@@ -24,18 +24,37 @@ describe("EditMetadataPanel", () => {
 
   function showPanel() {
     v2Recorder.answer("PATCH /api/v2/admin/items/{id}/metadata", movie);
-    render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <EditMetadataPanel item={movie} />
-      </QueryClientProvider>,
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const panel = (item: ItemDetail) => (
+      <QueryClientProvider client={client}>
+        <EditMetadataPanel item={item} />
+      </QueryClientProvider>
     );
+    const { rerender } = render(panel(movie));
+    return (item: ItemDetail) => rerender(panel(item));
   }
 
   it("offers Save only after a change, and saves just that field with its lock", async () => {
     showPanel();
     expect(screen.queryByRole("button", { name: "Save Changes" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Overview"), { target: { value: "New overview" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));
+
+    await vi.waitFor(() =>
+      expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")).toHaveLength(1),
+    );
+    expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.body).toEqual({
+      overview: "New overview",
+      lock_fields: [1],
+    });
+  });
+
+  it("keeps a lock another editor sets after the same lock was toggled and put back", async () => {
+    const update = showPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Lock Title" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lock Title" }));
+    update({ ...movie, locked_fields: [0, 1, 14] });
 
     fireEvent.change(screen.getByLabelText("Overview"), { target: { value: "New overview" } });
     fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));

@@ -55,8 +55,7 @@ func TestLockChangesRejectContradictions(t *testing.T) {
 		body    AdminItemMetadataUpdate
 		refused bool
 	}{
-		{"add and remove", AdminItemMetadataUpdate{LockFields: []int{14}, UnlockFields: []int{15}}, false},
-		{"the last field", AdminItemMetadataUpdate{UnlockFields: []int{int(metadata.FieldLanguage)}}, false},
+		{"add one, remove the last field", AdminItemMetadataUpdate{LockFields: []int{14}, UnlockFields: []int{int(metadata.FieldLanguage)}}, false},
 		{"with a replacement list", AdminItemMetadataUpdate{LockedFields: &[]int{}, LockFields: []int{14}}, true},
 		{"the same lock both ways", AdminItemMetadataUpdate{LockFields: []int{14}, UnlockFields: []int{14}}, true},
 		{"no such field", AdminItemMetadataUpdate{UnlockFields: []int{1 << 40}}, true},
