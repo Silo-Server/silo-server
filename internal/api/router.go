@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -82,6 +83,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
@@ -962,7 +964,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if accessGroupStore != nil {
 			libraryHandler.AccessGroups = accessGroupStore
 		}
-		libraryHandler.EventBus = deps.EventBus
 		libraryHandler.EventsHub = deps.EventsHub
 		libraryHandler.RealtimeHub = deps.RealtimeHub
 		libraryHandler.ScanRegistry = deps.ScanRegistry
@@ -1641,6 +1642,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	// Build playback handler if session manager is available.
 	var playbackHandler *handlers.PlaybackHandler
+	var remotePlayback apiv2.RemotePlaybackService
 	var adminPlaybackControlHandler *handlers.AdminPlaybackControlHandler
 	var playbackCommandDispatcher *playback.CommandDispatcher
 	var streamHandler *handlers.StreamHandler
@@ -1690,6 +1692,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// replica. Nil-safe: without Redis a stopped session serves from a valid
 		// token until the token expires, as before.
 		playbackHandler.StreamDeny = deps.streamDeny()
+		if deps.DB != nil && playbackHandler.InstallationID != "" && playbackHandler.StreamDeny != nil && os.Getenv("SILO_REMOTE_PLAYBACK") == "1" {
+			playbackHandler.RemoteHistoryEnabled = true
+			devices := remote.New(deps.DB, deps.SessionMgr)
+			if deps.EventBus != nil {
+				busCtx := deps.AppContext
+				if busCtx == nil {
+					busCtx = context.Background()
+				}
+				if err := devices.UseEventBus(busCtx, deps.EventBus); err != nil {
+					slog.Warn("remote playback devices on other nodes will notice changes more slowly", "component", "api", "error", err)
+				}
+			}
+			remotePlayback = devices
+		}
 		// Maintenance also bounds the in-memory fallback store: without it a
 		// DB-less deployment accumulates attempts and replans forever.
 		playbackHandler.StartV3Maintenance(deps.AppContext)
@@ -3147,6 +3163,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if playbackHandler != nil {
 		v2deps.Playback = playbackHandler
+		v2deps.PlaybackRemote = remotePlayback
 		if sessionRepo != nil && userRepo != nil {
 			v2deps.PlaybackControlSocket = handlers.NewPlaybackControlSocketV2(playbackHandler, deps.RedisClient, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		}

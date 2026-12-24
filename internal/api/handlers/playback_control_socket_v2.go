@@ -62,12 +62,11 @@ const (
 
 // Errors the control-socket seam reports; each transport renders its own shape.
 var (
-	ErrPlaybackControlSocketUnavailable   = errors.New("playback control socket unavailable")
-	ErrPlaybackControlSocketNotOwner      = errors.New("playback session belongs to another account or profile")
-	ErrPlaybackControlSocketInstallation  = errors.New("playback installation does not match the session")
-	ErrPlaybackControlSocketStale         = errors.New("playback control authority is stale")
-	ErrPlaybackControlSocketLaneHeld      = errors.New("playback control lane is held by another installation")
-	ErrPlaybackControlSocketInvalidTicket = evt.ErrSocketTicket
+	ErrPlaybackControlSocketUnavailable  = errors.New("playback control socket unavailable")
+	ErrPlaybackControlSocketNotOwner     = errors.New("playback session belongs to another account or profile")
+	ErrPlaybackControlSocketInstallation = errors.New("playback installation does not match the session")
+	ErrPlaybackControlSocketStale        = errors.New("playback control authority is stale")
+	ErrPlaybackControlSocketLaneHeld     = errors.New("playback control lane is held by another installation")
 	// ErrPlaybackControlSocketSessionEnded: the session's durable attempt was
 	// stopped, so no later request rebuilds it and the client should stop.
 	ErrPlaybackControlSocketSessionEnded = errors.New("playback session has ended")

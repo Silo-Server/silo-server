@@ -73130,6 +73130,18 @@
       "value": "Yleiset"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Tallentaa palveluista elokuvien ja sarjojen nimet kaikilla kielillä, jotta profiilit näkevät ne omalla kielellään ja voivat hakea niitä sillä. Vie noin 4 MB tietokantatilaa 1 000 kohdetta kohden. Olemassa olevat kohteet päivittyvät, kun ne päivitetään seuraavan kerran."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Nimien tallennus kaikilla kielillä"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

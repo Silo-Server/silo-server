@@ -4722,15 +4722,6 @@ func compatIntValueOf(value int) compatIntValue {
 	return compatIntValue{value: value, set: true}
 }
 
-func (h *PlaybackHandler) playbackUnavailable(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, ErrSessionNotFound):
-		writeError(w, http.StatusUnauthorized, "Unauthorized", "Authentication failed")
-	default:
-		writeCompatUpstreamError(w, err)
-	}
-}
-
 func compatSubtitleExtractionURL(track catalog.VersionSubtitleTrack, item, source string, index int, format, session string) string {
 	if !subtitleTrackStreamable(track.Codec, track.External) {
 		return ""

@@ -88702,6 +88702,18 @@
       "value": "Ogólne"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Zapisuje tytuły filmów i seriali od dostawców we wszystkich językach, aby w każdym profilu były wyświetlane i wyszukiwane w jego języku. Zajmuje około 4 MB miejsca w bazie danych na 1000 elementów. Istniejące elementy zostaną zaktualizowane przy następnym odświeżeniu."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Zapisywanie tytułów we wszystkich językach"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

@@ -345,6 +345,11 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 	if cfg.Metadata.FallbackLanguage == MetadataFallbackOriginal {
 		cfg.Metadata.FallbackLanguage = ""
 	}
+	localizedTitles, err := boolOr(m, MetadataLocalizedTitlesSettingKey, false)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Metadata.LocalizedTitles = localizedTitles
 	detectionWorkers, err := intOr(m, MarkersDetectionWorkersSettingKey, 1)
 	if err != nil {
 		return nil, err
