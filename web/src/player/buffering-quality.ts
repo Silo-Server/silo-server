@@ -658,10 +658,11 @@ export class BufferingQualityController {
   }
 
   /**
-   * The evidence a lowering needs before the attempt has played, and a start
-   * deadline's always: the plan's media arrived more slowly than it plays.
-   * Without a measurement, or with one at the delivered bitrate or above, the
-   * link may be silent, or the stream failing for another reason.
+   * Slow-link evidence: the plan's media arrived more slowly than it plays. A
+   * lowering needs it to teach the server a limit, and to happen at all before
+   * the attempt has played or at a start deadline. Without a measurement, or
+   * with one at the delivered bitrate or above, the link may be silent, the
+   * server slow, or the stream failing for another reason.
    */
   private mediaArrivedSlowly() {
     const kbps = this.measuredKbps?.();
@@ -740,15 +741,19 @@ export class BufferingQualityController {
     this.setAction(undo ? "lowered" : "accepted");
     // Kept from the moment the lowering is sent; the next one replaces it.
     if (plan.quality === "auto") this.keep(estimate);
-    // A lowered Auto teaches the server a limit; a picked quality steps down
-    // one rung for this playback only.
+    // With slow-link evidence, a lowered Auto teaches the server a limit.
+    // Without it the stall may be the server's own, so the estimate goes
+    // without a source: the server plans under it and records nothing. A
+    // picked quality steps down one rung for this playback only.
     const body: BufferingReplan =
       plan.quality === "auto"
         ? {
             operation: "quality_change",
             quality_preference: "auto",
             bandwidth_estimate_kbps: estimate,
-            bandwidth_estimate_source: "observed_rebuffer",
+            ...(this.mediaArrivedSlowly()
+              ? { bandwidth_estimate_source: "observed_rebuffer" as const }
+              : {}),
           }
         : { operation: "quality_change", quality_preference: rung.label };
     this.emit({ type: "replan", body }, now);
