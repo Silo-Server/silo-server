@@ -618,30 +618,6 @@ func SubDLLanguageCode(value string) string {
 	return strings.ToUpper(base)
 }
 
-// SubDLLanguageAliases lists lowercase provider values equivalent to a language
-// for queries against rows saved before provider language normalization.
-func SubDLLanguageAliases(value string) []string {
-	code := NormalizeProviderLanguage(subDLProviderName, value)
-	aliases := []string{strings.ToLower(strings.TrimSpace(code))}
-	for name, language := range subDLLanguageCodes {
-		if language == code {
-			aliases = append(aliases, strings.ToLower(name))
-		}
-	}
-	for name, language := range metadataLanguageNames {
-		if language == code {
-			aliases = append(aliases, name)
-		}
-	}
-	for name, language := range filenameLanguageAliases {
-		if language == code {
-			aliases = append(aliases, name)
-		}
-	}
-	slices.Sort(aliases)
-	return slices.Compact(aliases)
-}
-
 // LanguageAliases lists known legacy spellings that canonicalize to value.
 // It is used when comparing rows written before canonical storage, regardless
 // of provider; provider protocol codes remain adapter-specific.

@@ -613,8 +613,3 @@ func truncateStderr(s string) string {
 	}
 	return s
 }
-
-// FormatSubtitleTrackArg formats a subtitle track index for ffmpeg mapping.
-func FormatSubtitleTrackArg(trackIndex int) string {
-	return "0:s:" + strconv.Itoa(trackIndex)
-}
