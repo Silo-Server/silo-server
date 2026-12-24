@@ -184,6 +184,9 @@ type AttemptRecordV3 struct {
 	// A replica reaping a stale local copy compares it with its own activity
 	// clock, since requests can land on other replicas.
 	LastSampleAt time.Time
+	// PauseSequence is the sequence of the accepted sample that last changed the
+	// pause state, or 0 when none is known to have.
+	PauseSequence int64
 	// The memory store tracks sample acceptance separately because a replan
 	// advances LastSampleAt for recovery. Postgres keeps this in last_sample.
 	acceptedSampleAt time.Time
@@ -817,6 +820,9 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 	}
 	record.LastSequence, record.LastSample = sample.Sequence, &applied
 	record.LastSampleAt = now
+	if sample.IsPaused != wasPaused {
+		record.PauseSequence = sample.Sequence
+	}
 	if s.pausedAt == nil {
 		s.pausedAt = make(map[string]time.Time)
 	}

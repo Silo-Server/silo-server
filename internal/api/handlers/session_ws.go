@@ -152,7 +152,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(from *playback.RealtimeReg
 				return nil
 			}
 			// Stop authority and transport immediately. Only provider/history
-			// finalization waits for an in-flight pause or resume scrobble.
+			// finalization waits for an earlier pause or resume to be applied.
 			h.runRealtimeResult(sessionID, false, func() {
 				h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
 				h.recordRealtimeStoppedSession(ctx, session)

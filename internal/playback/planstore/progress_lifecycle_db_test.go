@@ -77,6 +77,20 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 	if want := []int64{1, 3, 5}; !slices.Equal(pauseChanges, want) {
 		t.Fatalf("samples %v changed the pause state, want %v", pauseChanges, want)
 	}
+	for _, step := range []struct {
+		sequence int64
+		paused   bool
+		want     int64
+	}{{6, true, 5}, {7, false, 7}, {8, false, 7}} {
+		apply(step.sequence, step.paused)
+		record, err := store.GetAttempt(ctx, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if record.PauseSequence != step.want {
+			t.Fatalf("after sample %d the latest pause change is %d, want %d", step.sequence, record.PauseSequence, step.want)
+		}
+	}
 
 	stopID := uuid.NewString()
 	if expired, err := store.ExpireIdleAttempt(ctx, session, stopID, time.Now().Add(-time.Hour)); err != nil || expired {

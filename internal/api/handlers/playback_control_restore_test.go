@@ -26,6 +26,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
 // controlRestartFixture starts a direct play and then stands in for API servers
@@ -1124,8 +1125,7 @@ func TestWatchProviderHearsEachReportedPauseChangeOnce(t *testing.T) {
 
 // Any server can end the play, or accept a newer report, while another prepares
 // the event of a resume. The resume must not reach the watch provider after either,
-// also when a server cannot read the attempt. An unreadable attempt alone does not
-// lose the resume of a play that goes on.
+// also when a server cannot read the attempt.
 func TestOvertakenResumeIsNotToldToTheWatchProvider(t *testing.T) {
 	type play struct {
 		*controlRestartFixture
@@ -1156,7 +1156,15 @@ func TestOvertakenResumeIsNotToldToTheWatchProvider(t *testing.T) {
 			p.there.StreamDeny.Deny(t.Context(), p.sessionID)
 		}},
 		"paused again": {overtake: func(t *testing.T, p play) { p.report(t, p.there, 3, true) }, want: []string{"pause"}},
-		"unreadable":   {overtake: func(_ *testing.T, p play) { p.store.down.Store(true) }, want: []string{"start"}},
+		"paused and resumed again": {overtake: func(t *testing.T, p play) {
+			p.report(t, p.there, 3, true)
+			p.report(t, p.there, 4, false)
+		}, want: []string{"pause", "start"}},
+		"paused again, then unreadable": {overtake: func(t *testing.T, p play) {
+			p.report(t, p.there, 3, true)
+			p.store.down.Store(true)
+		}, want: []string{"pause"}},
+		"still playing": {overtake: func(t *testing.T, p play) { p.report(t, p.there, 3, false) }, want: []string{"start"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newControlRestartFixture(t, true)
@@ -1182,6 +1190,54 @@ func TestOvertakenResumeIsNotToldToTheWatchProvider(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A pause can be accepted before the provider hears of the start, which waits for
+// a worker. The provider must end up paused, whichever server accepted the pause,
+// and the report must not wait for the start.
+func TestPauseBeforeTheStartIsToldEndsPaused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		here bool
+		want []string
+	}{
+		"on the same server": {true, []string{"start", "pause"}},
+		"on another server":  {false, []string{"pause", "start", "pause"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newControlRestartFixture(t, true)
+			hereSocket, _ := f.server(NewPlaybackControlTicketStore(nil))
+			thereSocket, _ := f.server(NewPlaybackControlTicketStore(nil))
+			here, there := hereSocket.Playback, thereSocket.Playback
+			provider := &actionScrobbler{}
+			there.WatchScrobbler = provider
+			reporter := there
+			if tc.here {
+				reporter = here
+			}
+			here.WatchScrobbler = lateStartScrobbler{provider, sync.OnceFunc(func() { f.report(t, reporter, 1, true) })}
+			file, err := here.fileResolver.GetByID(t.Context(), 42)
+			if err != nil {
+				t.Fatal(err)
+			}
+			session := &playback.Session{ID: f.sessionID, UserID: 1, ProfileID: "profile-1", MediaFileID: file.ID}
+			here.enqueuePlaybackStartSideEffectsV3(t.Context(), session, file, nil, 1, "profile-1", nil, false)
+			here.waitForPlaybackStartSideEffectsV3(t.Context(), f.sessionID)
+			if told := provider.told(); !reflect.DeepEqual(told, tc.want) {
+				t.Fatalf("the provider was told %v, want %v", told, tc.want)
+			}
+		})
+	}
+}
+
+// lateStartScrobbler runs before ahead of each start it records.
+type lateStartScrobbler struct {
+	*actionScrobbler
+	before func()
+}
+
+func (s lateStartScrobbler) ScrobbleStart(ctx context.Context, event watchsync.ScrobbleEvent) error {
+	s.before()
+	return s.actionScrobbler.ScrobbleStart(ctx, event)
 }
 
 // report sends a player's progress report to h.

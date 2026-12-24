@@ -307,6 +307,8 @@ type playbackStartSideEffectsV3 struct {
 }
 
 type playbackStartSideEffectsStateV3 struct {
+	// told is whether the watch provider heard of the start, or never will.
+	told          bool
 	ctx           context.Context
 	cancel        context.CancelFunc
 	done          chan struct{}
@@ -3273,6 +3275,11 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 	ctx := state.ctx
 
 	h.submitPlaybackStart(ctx, task)
+	h.v3StartEffectsMu.Lock()
+	state.told = true
+	h.v3StartEffectsMu.Unlock()
+	// After told: a report accepted from here on tells the provider itself.
+	h.scrobblePauseAfterStart(ctx, task.session.ID)
 	if ctx.Err() != nil {
 		return
 	}
@@ -3302,6 +3309,15 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 	}
 	h.persistSeriesPlaybackPreference(ctx, task.userID, task.profileID, preferenceFile)
 	h.syncSessionsNow(ctx, "v3_start")
+}
+
+// playbackStartUntold reports whether this server still has to tell the watch
+// provider that the play started.
+func (h *PlaybackHandler) playbackStartUntold(sessionID string) bool {
+	h.v3StartEffectsMu.Lock()
+	defer h.v3StartEffectsMu.Unlock()
+	state := h.v3StartEffectsPending[sessionID]
+	return state != nil && !state.told
 }
 
 func (h *PlaybackHandler) waitForPlaybackStartSideEffectsV3(ctx context.Context, sessionID string) {
