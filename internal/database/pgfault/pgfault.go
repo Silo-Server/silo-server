@@ -29,6 +29,9 @@ func Transient(err error) bool {
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return transientState(pgErr.Code)
 	}
+	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "remote error" {
+		return false // a TLS alert: the server refuses this client's TLS settings
+	}
 	// A pgconn.ConnectError alone proves nothing: it also wraps a server
 	// certificate or configuration this client refuses, which waiting does not
 	// fix. The network errors inside it match here, as does

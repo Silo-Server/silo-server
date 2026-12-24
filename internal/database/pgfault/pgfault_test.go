@@ -2,6 +2,7 @@ package pgfault
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -61,6 +62,7 @@ func TestTransient(t *testing.T) {
 
 		{"caller canceled", canceledDial, false},
 		{"TLS required but not offered", refusedTLS, false},
+		{"TLS refused by the server", &net.OpError{Op: "remote error", Err: errors.New("tls: certificate required")}, false},
 		{"constraint violation", &pgconn.PgError{Code: "23514"}, false},
 		{"protocol violation", &pgconn.PgError{Code: "08P01"}, false},
 	} {

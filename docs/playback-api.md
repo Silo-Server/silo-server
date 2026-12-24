@@ -454,11 +454,11 @@ HLS media URLs in the plan are projected into the `/api/v2` namespace; the signe
 `st` reference they carry (a query parameter, or a path segment on HLS URLs) is
 unchanged.
 
-A start that loses the database while it looks up or saves the attempt answers
-`503 dependency_unavailable` with `Retry-After` and stores no failure. Send the
-same body again. If the save had reached the database after all, that request
-replays the stored decision; for a playable one that is the `session_expired`
-terminal above.
+A start that loses the database while it looks up the attempt, reserves the
+stream, or saves the decision answers `503 dependency_unavailable` with
+`Retry-After` and stores no failure. Send the same body again. If the save had
+reached the database after all, that request replays the stored decision; for a
+playable one that is the `session_expired` terminal above.
 
 A start that returns a playable decision registers the device the client
 declares in `X-Silo-Device-Id` (with the optional `X-Silo-Device-Name` and

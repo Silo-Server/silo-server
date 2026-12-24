@@ -2947,14 +2947,16 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		r = r.WithContext(preparation)
 	}
 	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
+	// discard is an abort without history or a provider notice.
+	discard := func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
+		defer cancel()
+		h.discardRefusedStartSessionV3(cleanup, session.ID)
+	}
 	if intent.partyRevision != 0 || playback.IsSurroundBitstreamConversionV3(result.Plan) {
 		// Neither a failed preparation nor a refused surround conversion has
-		// actually played. Abort without history or a provider notice.
-		abort = func() {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
-			defer cancel()
-			h.discardRefusedStartSessionV3(cleanup, session.ID)
-		}
+		// actually played.
+		abort = discard
 	}
 	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionKeepsMultipartProgressV3(effectiveFile, req.ClientFeatures) {
 		if err := h.sessionMgr.SetProgressPersistenceDisabled(session.ID, true); err != nil {
@@ -3053,7 +3055,9 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	r = request
 	if saveErr != nil {
 		transport.rollback()
-		abort()
+		// No client got this plan, so nothing played. The client may send the
+		// start again, and each try would add a history entry.
+		discard()
 		// A database connect timeout is a DeadlineExceeded too, with time left.
 		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) && !time.Now().Before(deadline) {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}

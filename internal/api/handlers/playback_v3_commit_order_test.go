@@ -224,7 +224,7 @@ func (s *faultyAttemptStoreV3) SaveAttempt(ctx context.Context, record playback.
 
 // A start that loses the database while it reads or saves its attempt answers
 // a retryable 503 and stores no decision, so the same body plays once the
-// database is back.
+// database is back. Nothing played, so it adds no watch history.
 func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
 	shutdown := &pgconn.PgError{Code: "57P01"}
 	for _, tc := range []struct {
@@ -232,24 +232,27 @@ func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
 		store faultyAttemptStoreV3
 		// unplayable makes the start save a refusal instead of a plan.
 		unplayable bool
-		// reserved gives the start a stream reservation with time left on it.
-		reserved bool
+		reserveErr error // fails the first stream reservation
 	}{
 		{name: "lookup", store: faultyAttemptStoreV3{lookupErr: shutdown}},
+		{name: "reservation", reserveErr: shutdown},
 		{name: "plan save", store: faultyAttemptStoreV3{saveErr: shutdown}},
 		{name: "duplicate lookup", store: faultyAttemptStoreV3{saveErr: playback.ErrPlaybackAttemptExistsV3, afterSaveErr: shutdown}},
 		{name: "refusal save", store: faultyAttemptStoreV3{saveErr: shutdown}, unplayable: true},
-		{name: "save connect timeout", store: faultyAttemptStoreV3{saveErr: context.DeadlineExceeded}, reserved: true},
+		{name: "save connect timeout", store: faultyAttemptStoreV3{saveErr: context.DeadlineExceeded}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newDirectStartV3(t, &directStateV3{}, 1)
 			tc.store.PlanStoreV3 = f.handler.PlanStoreV3
 			f.handler.PlanStoreV3 = &tc.store
-			if tc.reserved {
-				f.handler.sessionMgr.(*playback.SessionManager).SetSharedAdmission(func(context.Context, playback.Session, playback.SessionLimits, bool) (playback.SharedClaim, error) {
-					return playback.SharedClaim{Release: func() {}}, nil
-				}, func(context.Context, *playback.Session) {})
-			}
+			watched := newPlaybackTestStore(t)
+			f.handler.StoreProvider = testUserStoreProvider{store: watched}
+			f.request.StartPosition = new(300.0)
+			f.handler.sessionMgr.(*playback.SessionManager).SetSharedAdmission(func(context.Context, playback.Session, playback.SessionLimits, bool) (playback.SharedClaim, error) {
+				err := tc.reserveErr
+				tc.reserveErr = nil
+				return playback.SharedClaim{Release: func() {}}, err
+			}, func(context.Context, *playback.Session) {})
 			if tc.unplayable {
 				f.request.Capabilities.VideoDecode = nil
 				f.request.ClientPlaybackContext.Deliveries = nil
@@ -258,6 +261,9 @@ func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
 			failure, ok := errors.AsType[*PlaybackOperationError](err)
 			if !ok || failure.Status != http.StatusServiceUnavailable || failure.Code != "dependency_unavailable" || failure.RetryAfter <= 0 {
 				t.Fatalf("start = %+v, error %+v; want a retryable 503", response, err)
+			}
+			if history, err := watched.ListHistory(t.Context(), "profile-1", 10, 0); err != nil || len(history) != 0 {
+				t.Fatalf("failed start added history %+v, error %v", history, err)
 			}
 			response, err = f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
 			if err != nil || (response.PlaybackPlan == nil) != tc.unplayable || response.Terminal != nil && response.Terminal.Reason == "internal_error" {
