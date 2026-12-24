@@ -40980,7 +40980,7 @@ export interface components {
       release_date?: string;
       request: components["schemas"]["RequestMediaState"];
       /**
-       * @description The person's roles on the title: characters played, then crew jobs. Empty, never null
+       * @description The person's roles on the title as display text in TMDB's wording: characters played, then crew jobs. Empty, never null
        * @example [
        *       "Lead Detective"
        *     ]
@@ -41003,7 +41003,7 @@ export interface components {
       year?: number;
     };
     PersonMissingTitles: {
-      /** @description Movies and series the library does not have, newest first and undated titles last. A page holds at most 20, whatever the limit, and can be shorter or empty while page.has_more is true. Empty, never null */
+      /** @description Movies and series the library does not have, newest first and undated titles last. A page can be shorter than the limit while page.has_more is true, but is empty only when no titles are left. Empty, never null */
       items: components["schemas"]["PersonMissingTitle"][];
       /** @description Cursor state */
       page: components["schemas"]["PageInfo"];
@@ -136691,7 +136691,7 @@ export interface operations {
       query?: {
         /** @description Opaque cursor from page.next_cursor */
         cursor?: string;
-        /** @description Page size; default 50, maximum 200 */
+        /** @description Most titles to return. A page never holds more than 20, whatever the limit */
         limit?: number;
         /** @description Restrict the list to movies or series */
         media_type?: "movie" | "series" | "all";

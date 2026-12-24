@@ -14,9 +14,9 @@ const (
 	// personTitlesPageSize is the most titles a page holds, however many the
 	// client asks for: like a Discover page, each title can cost a TMDB lookup.
 	personTitlesPageSize = 20
-	// personTitlesReadBudget bounds the credits one page reads, so a page of
-	// titles the library mostly has can come back short, or empty, with more to
-	// read.
+	// personTitlesReadBudget is how many credits a page reads before it settles
+	// for the titles it has. A page without any reads on, so it is empty only
+	// when nothing is left.
 	personTitlesReadBudget = sectionBackfillBudgetSingle * personTitlesPageSize
 )
 
@@ -94,11 +94,15 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 	slices.SortFunc(credits, newestCreditFirst)
 
 	limit := min(query.Limit, personTitlesPageSize)
-	next := max(query.Offset, 0)
-	end := min(next+personTitlesReadBudget, len(credits))
-	for next < end && len(page.Titles) < limit {
-		batch := credits[next:min(next+personTitlesPageSize, end)]
-		missing, err := s.missingCredits(ctx, viewer, batch, ceiling)
+	next := min(max(query.Offset, 0), len(credits))
+	held, err := s.creditsHeldByTMDBID(ctx, credits[next:])
+	if err != nil {
+		return page, err
+	}
+	budgetEnd := next + personTitlesReadBudget
+	for next < len(credits) && len(page.Titles) < limit && (next < budgetEnd || len(page.Titles) == 0) {
+		batch := credits[next:min(next+personTitlesPageSize, len(credits))]
+		missing, err := s.missingCredits(ctx, viewer, batch, held, ceiling)
 		if err != nil {
 			return page, err
 		}
@@ -118,12 +122,36 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 	return page, nil
 }
 
+// creditsHeldByTMDBID finds the credits the library has under their TMDB ID, in
+// one query, so that only the others cost TMDB lookups.
+func (s *Service) creditsHeldByTMDBID(ctx context.Context, credits []tmdb.PersonCredit) (map[certKey]bool, error) {
+	candidates := map[MediaType][]PresenceCandidate{}
+	for _, credit := range credits {
+		mediaType := MediaType(credit.MediaType)
+		candidates[mediaType] = append(candidates[mediaType], PresenceCandidate{TMDBID: credit.ID})
+	}
+	held := map[certKey]bool{}
+	for mediaType, titles := range candidates {
+		matches, err := s.lookupPresence(ctx, mediaType, titles)
+		if err != nil {
+			return nil, err
+		}
+		for id, match := range matches {
+			held[certKey{mediaType, id}] = match.Available
+		}
+	}
+	return held, nil
+}
+
 // missingCredits returns the titles among credits that the viewer's rating
-// ceiling allows and the library does not have.
-func (s *Service) missingCredits(ctx context.Context, viewer Viewer, credits []tmdb.PersonCredit, ceiling string) (map[certKey]MediaResult, error) {
+// ceiling allows and the library does not have. Those not in held are matched
+// by their other IDs too, as Discover matches them.
+func (s *Service) missingCredits(ctx context.Context, viewer Viewer, credits []tmdb.PersonCredit, held map[certKey]bool, ceiling string) (map[certKey]MediaResult, error) {
 	raw := &tmdb.MediaPage{Results: make([]tmdb.MediaResult, 0, len(credits))}
 	for _, credit := range credits {
-		raw.Results = append(raw.Results, credit.MediaResult)
+		if !held[certKey{MediaType(credit.MediaType), credit.ID}] {
+			raw.Results = append(raw.Results, credit.MediaResult)
+		}
 	}
 	if ceiling != "" {
 		var err error

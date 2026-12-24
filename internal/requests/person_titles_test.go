@@ -15,6 +15,15 @@ type creditsTMDBClient struct {
 	certTMDBClient
 	credits []tmdb.PersonCredit
 	err     error
+	// gone lists titles TMDB answers 404 for.
+	gone map[int]bool
+}
+
+func (f *creditsTMDBClient) GetCertification(ctx context.Context, mediaType string, id int) (string, error) {
+	if f.gone[id] {
+		return "", tmdb.ErrNotFound
+	}
+	return f.certTMDBClient.GetCertification(ctx, mediaType, id)
 }
 
 func (f *creditsTMDBClient) PersonCredits(context.Context, int) ([]tmdb.PersonCredit, error) {
@@ -64,7 +73,8 @@ func TestPersonMissingTitlesPagesReadEveryTitleOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(page.Titles) > min(limit, personTitlesPageSize) {
+			// Apps take an empty page for the end of the list.
+			if len(page.Titles) > min(limit, personTitlesPageSize) || len(page.Titles) == 0 {
 				t.Fatalf("limit %d: page of %d titles", limit, len(page.Titles))
 			}
 			for _, title := range page.Titles {
@@ -82,7 +92,7 @@ func TestPersonMissingTitlesKeepsProfileLimits(t *testing.T) {
 	movie := func(id int) tmdb.PersonCredit {
 		return tmdb.PersonCredit{MediaResult: tmdb.MediaResult{ID: id, MediaType: "movie"}}
 	}
-	client := &creditsTMDBClient{credits: []tmdb.PersonCredit{movie(1), movie(2), movie(3)}}
+	client := &creditsTMDBClient{credits: []tmdb.PersonCredit{movie(1), movie(2), movie(3), movie(4)}, gone: map[int]bool{4: true}}
 	client.certs = map[int]string{1: "PG", 2: "R"} // 3 has no rating
 	service := newPersonTitlesService(client, nil, "PG-13")
 	query := PersonTitlesQuery{TMDBPersonID: 5, Limit: 20}
@@ -90,6 +100,11 @@ func TestPersonMissingTitlesKeepsProfileLimits(t *testing.T) {
 	page, err := service.PersonMissingTitles(t.Context(), parentViewer, query)
 	if err != nil || len(page.Titles) != 1 || page.Titles[0].TMDBID != 1 {
 		t.Fatalf("PG-13 profile: titles %+v, err %v; want only title 1", page.Titles, err)
+	}
+	service.store.(*fakeStore).settings.RequestsEnabled = false
+	page, err = service.PersonMissingTitles(t.Context(), parentViewer, query)
+	if err != nil || len(page.Titles) != 1 || page.Titles[0].Request.Requestable {
+		t.Fatalf("requests off: titles %+v, err %v; want title 1, not requestable", page.Titles, err)
 	}
 	// Without ratings the list cannot tell what to hide: it fails as an outage
 	// rather than showing them or an empty page.

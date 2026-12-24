@@ -7,7 +7,8 @@ import (
 )
 
 // One entry per title, with every role on it. Left out are the credits the
-// library would not store for the title, and appearances as themselves.
+// library would not store for the title, appearances as themselves, and adult
+// titles.
 func TestPersonCredits(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{
@@ -18,7 +19,8 @@ func TestPersonCredits(t *testing.T) {
 		    {"id": 3, "media_type": "tv", "name": "Guest", "character": "Marianne", "episode_count": 2},
 		    {"id": 4, "media_type": "movie", "title": "Awards", "character": "Himself (uncredited)"},
 		    {"id": 5, "media_type": "tv", "name": "Talk", "character": "Guest", "genre_ids": [10767], "episode_count": 9},
-		    {"id": 6, "media_type": "movie", "title": "Clips", "character": "Various Roles (Archive Footage)"}
+		    {"id": 6, "media_type": "movie", "title": "Clips", "character": "Various Roles (Archive Footage)"},
+		    {"id": 10, "media_type": "movie", "title": "Adult", "character": "Ada", "adult": true}
 		  ],
 		  "crew": [
 		    {"id": 1, "media_type": "movie", "title": "Lead", "release_date": "2015-06-23", "job": "Producer", "department": "Production"},

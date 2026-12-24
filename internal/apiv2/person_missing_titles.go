@@ -12,21 +12,21 @@ import (
 type PersonMissingTitlesInput struct {
 	ID        ID     `path:"id" doc:"Person identifier" example:"7"`
 	MediaType string `query:"media_type" enum:"movie,series,all" default:"all" doc:"Restrict the list to movies or series" example:"all"`
-	LimitParam
-	Cursor string `query:"cursor" maxLength:"1024" doc:"Opaque cursor from page.next_cursor" example:"eyJpIjo1MH0"`
+	Limit     int    `query:"limit" minimum:"1" maximum:"200" default:"20" doc:"Most titles to return. A page never holds more than 20, whatever the limit" example:"20"`
+	Cursor    string `query:"cursor" maxLength:"1024" doc:"Opaque cursor from page.next_cursor" example:"eyJpIjo1MH0"`
 }
 
 // PersonMissingTitle is one title the person is credited on that the library
 // does not have, as a request card.
 type PersonMissingTitle struct {
 	RequestMediaResult
-	Roles []string `json:"roles" doc:"The person's roles on the title: characters played, then crew jobs. Empty, never null" example:"[\"Lead Detective\"]"`
+	Roles []string `json:"roles" doc:"The person's roles on the title as display text in TMDB's wording: characters played, then crew jobs. Empty, never null" example:"[\"Lead Detective\"]"`
 }
 
 // PersonMissingTitles is the listPersonMissingTitles response.
 type PersonMissingTitles struct {
 	TMDBLinked bool                 `json:"tmdb_linked" doc:"Whether the person has a TMDB ID. A person without one has no filmography to read, so items is empty" example:"true"`
-	Items      []PersonMissingTitle `json:"items" doc:"Movies and series the library does not have, newest first and undated titles last. A page holds at most 20, whatever the limit, and can be shorter or empty while page.has_more is true. Empty, never null"`
+	Items      []PersonMissingTitle `json:"items" doc:"Movies and series the library does not have, newest first and undated titles last. A page can be shorter than the limit while page.has_more is true, but is empty only when no titles are left. Empty, never null"`
 	Page       PageInfo             `json:"page" doc:"Cursor state"`
 }
 
@@ -116,8 +116,10 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, cursors *Curso
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	// A TMDB ID that is missing or not a number leaves 0: nothing to read.
-	tmdbPersonID, _ := strconv.Atoi(person.TmdbID)
+	tmdbPersonID, err := strconv.Atoi(person.TmdbID)
+	if err != nil {
+		tmdbPersonID = 0 // missing or not a TMDB ID: nothing to read
+	}
 	// A corrected TMDB ID is another filmography, so its cursors differ.
 	scope := CursorScope{
 		OperationID: "listPersonMissingTitles",

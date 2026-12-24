@@ -15,10 +15,12 @@ type PersonCredit struct {
 }
 
 // A person's titles follow the credits the TMDB metadata plugin stores for a
-// library title, so a title listed here still credits the person once the
-// library has it: the top billed cast, the directing, writing and production
-// crew, and a series' creators. A series credit for one or two episodes is a
-// guest role, which the plugin's series-level credits leave out.
+// library title, so that a title listed here usually credits the person once
+// the library has it: the top billed cast, the directing, writing and
+// production crew, and a series' creators. For a series it is an estimate. A
+// filmography gives episode counts instead of billing, so one or two episodes
+// count as a guest role, and the plugin stores only the credits TMDB gives for
+// the series as a whole.
 const (
 	libraryCastLimit  = 20
 	minSeriesEpisodes = 3
@@ -35,6 +37,7 @@ var (
 
 type personCredit struct {
 	mediaMultiSearchResponse
+	Adult        bool   `json:"adult"`
 	GenreIDs     []int  `json:"genre_ids"`
 	Order        *int   `json:"order"`
 	EpisodeCount *int   `json:"episode_count"`
@@ -50,7 +53,8 @@ type personCreditsResponse struct {
 
 // PersonCredits lists the movies and series a TMDB person is credited on, one
 // entry per title in no particular order. Appearances as themselves or in
-// archive footage are left out. The answer is cached and shared: callers must
+// archive footage are left out, and so are adult titles, which this endpoint
+// has no parameter to exclude. The answer is cached and shared: callers must
 // not change it.
 func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredit, error) {
 	if personID <= 0 {
@@ -85,6 +89,9 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 	index := map[titleKey]int{}
 	out := []PersonCredit{}
 	add := func(credit personCredit, role string) {
+		if credit.Adult {
+			return
+		}
 		for _, title := range appendMultiResults(nil, []mediaMultiSearchResponse{credit.mediaMultiSearchResponse}) {
 			key := titleKey{title.MediaType, title.ID}
 			i, seen := index[key]

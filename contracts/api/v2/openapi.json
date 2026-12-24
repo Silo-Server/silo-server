@@ -57882,7 +57882,7 @@
             "$ref": "#/components/schemas/RequestMediaState"
           },
           "roles": {
-            "description": "The person's roles on the title: characters played, then crew jobs. Empty, never null",
+            "description": "The person's roles on the title as display text in TMDB's wording: characters played, then crew jobs. Empty, never null",
             "examples": [
               [
                 "Lead Detective"
@@ -57934,7 +57934,7 @@
         "additionalProperties": false,
         "properties": {
           "items": {
-            "description": "Movies and series the library does not have, newest first and undated titles last. A page holds at most 20, whatever the limit, and can be shorter or empty while page.has_more is true. Empty, never null",
+            "description": "Movies and series the library does not have, newest first and undated titles last. A page can be shorter than the limit while page.has_more is true, but is empty only when no titles are left. Empty, never null",
             "items": {
               "$ref": "#/components/schemas/PersonMissingTitle"
             },
@@ -209779,15 +209779,15 @@
             }
           },
           {
-            "description": "Page size; default 50, maximum 200",
+            "description": "Most titles to return. A page never holds more than 20, whatever the limit",
             "explode": false,
             "in": "query",
             "name": "limit",
             "schema": {
-              "default": 50,
-              "description": "Page size; default 50, maximum 200",
+              "default": 20,
+              "description": "Most titles to return. A page never holds more than 20, whatever the limit",
               "examples": [
-                50
+                20
               ],
               "format": "int64",
               "maximum": 200,

@@ -107,7 +107,6 @@ export default function PersonDetail() {
   const missingCapability = useQuery({
     queryKey: requestKeys.personMissingCapability(),
     queryFn: ({ signal }) => getPersonMissingTitlesCapability({ signal }),
-    staleTime: Infinity,
   }).data;
   const tmdbId = person?.tmdb_id;
   const canShowMissing =
