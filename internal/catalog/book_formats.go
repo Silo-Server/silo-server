@@ -49,18 +49,26 @@ func FileHiddenByFormatSQL(file string) string {
 			  AND ` + HidesFormatSQL("file_library", "file_item.type") + `))`
 }
 
-// LockShownFormatTx reports whether the library still shows books of the
-// format, and keeps it so until the transaction ends: a change of formats
-// locks the row FOR UPDATE, which this waits for and then blocks. A scan calls
-// it before it removes anything, since the formats it started with may be old.
-func LockShownFormatTx(ctx context.Context, tx pgx.Tx, folderID int, format string) (bool, error) {
+// ErrFormatNotShown reports that a library is not, or no longer, a books
+// library that shows a format. A scan of the format then has nothing to do.
+var ErrFormatNotShown = errors.New("the library does not show books of this format")
+
+// LockShownFormatTx returns ErrFormatNotShown unless the library is a books
+// library that shows the format, and keeps it one until the transaction ends:
+// a change of type or formats locks the row FOR UPDATE, which this waits for
+// and then blocks. A scan calls it before it writes or removes a book, since
+// the library may have changed after the scan began.
+func LockShownFormatTx(ctx context.Context, tx pgx.Tx, folderID int, format string) error {
 	var shown bool
-	err := tx.QueryRow(ctx, `SELECT NOT `+HidesFormatSQL("f", "$2::text")+` FROM media_folders f WHERE f.id = $1 FOR KEY SHARE`,
+	err := tx.QueryRow(ctx, `SELECT type = 'books' AND $2 = ANY (book_formats) FROM media_folders WHERE id = $1 FOR KEY SHARE`,
 		folderID, format).Scan(&shown)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return false, fmt.Errorf("reading book formats of folder %d: %w", folderID, err)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows), err == nil && !shown:
+		return ErrFormatNotShown
+	case err != nil:
+		return fmt.Errorf("reading book formats of folder %d: %w", folderID, err)
 	}
-	return shown, nil
+	return nil
 }
 
 // ApplyBookFormatsTx moves the folder's memberships to match its stored type

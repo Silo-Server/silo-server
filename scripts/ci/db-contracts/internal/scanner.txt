@@ -6,10 +6,10 @@
 # Switching a book format off hides its books and loses nothing; switching it on
 # brings them back with their dates and progress.
 ./internal/scanner TestBooksFormatOffAndOnDB
-# A scan running while a format is switched off does not clean up its books.
-./internal/scanner TestBooksFormatSwitchedOffDuringScanDB
 # An audiobook does not take over the item of an ebook in its folder.
 ./internal/scanner TestBooksInOneFolderKeepTheirOwnItemsDB
+# A scan running while a library changes its formats or type adds and cleans up nothing it no longer owns.
+./internal/scanner TestBooksLibraryChangedDuringScanDB
 # One library holding both formats never loses one because of the other.
 ./internal/scanner TestBooksLibraryScansBothFormatsDB
 # An emptied books library keeps its catalog until an admin confirms, once.

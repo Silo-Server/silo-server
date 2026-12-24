@@ -3156,34 +3156,15 @@ func (r *FileRepository) markMissing(ctx context.Context, id int, filePath strin
 
 // MarkMissingWrittenBefore is MarkMissing for a row last written before
 // before. A row another scan wrote since then is left alone and reported as
-// ErrFileNotFound, so a scan cannot hide a file a later scan just indexed. So
-// is a file whose book format its library has switched off since the scan
-// began: the lock waits for a change of formats in progress.
+// ErrFileNotFound, so a scan cannot hide a file a later scan just indexed.
 func (r *FileRepository) MarkMissingWrittenBefore(ctx context.Context, id int, filePath string, since, before time.Time) error {
-	tag, err := r.pool.Exec(ctx, `
-		WITH library AS MATERIALIZED (
-			SELECT f.type, f.book_formats FROM media_folders f
-			WHERE f.id = (SELECT media_folder_id FROM media_files WHERE id = $2)
-			FOR KEY SHARE
-		)
-		UPDATE media_files mf SET missing_since = $1, updated_at = NOW()
-		FROM library
-		WHERE mf.id = $2 AND mf.file_path = $3 AND mf.updated_at < $4
-		  AND NOT COALESCE(`+catalog.HidesFormatSQL("library", "(SELECT mi.type FROM media_items mi WHERE mi.content_id = mf.content_id)")+`, false)`,
-		since, id, filePath, before)
-	if err != nil {
-		return fmt.Errorf("marking file missing: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrFileNotFound
-	}
-	return nil
+	return markMissingWrittenBefore(ctx, r.pool, id, filePath, since, before, false)
 }
 
 // An incomplete inventory may have missed the destination of an earlier
 // move, even when the source's root was fully readable.
-func (r *FileRepository) markMissingWrittenBefore(ctx context.Context, id int, filePath string, since, before time.Time, protectMoves bool) error {
-	tag, err := r.pool.Exec(ctx,
+func markMissingWrittenBefore(ctx context.Context, db ebookSQLExecutor, id int, filePath string, since, before time.Time, protectMoves bool) error {
+	tag, err := db.Exec(ctx,
 		`UPDATE media_files SET missing_since = $1, updated_at = NOW()
 		 WHERE id = $2 AND file_path = $3 AND updated_at < $4
 		   AND NOT ($5 AND identity_json ? 'pending_move')`,

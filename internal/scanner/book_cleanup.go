@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -27,8 +28,7 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 	}
 	err = catalog.RetryOnDeadlock(ctx, func() error {
 		return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
-			// The format can have been switched off since the scan walked.
-			if shown, err := catalog.LockShownFormatTx(ctx, tx, folder.ID, scope.Format); err != nil || !shown {
+			if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, scope.Format); err != nil {
 				return err
 			}
 			var err error
@@ -46,6 +46,9 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 			return nil
 		})
 	})
+	if errors.Is(err, catalog.ErrFormatNotShown) {
+		return 0, 0, 0, nil
+	}
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -58,6 +61,20 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 		}
 	}
 	return trashed, removedMemberships, deletedItems, nil
+}
+
+// markFileMissing is MarkMissingWrittenBefore for a scan of folder. In a books
+// library it returns catalog.ErrFormatNotShown once the format is not shown.
+func (s *Scanner) markFileMissing(ctx context.Context, folder *models.MediaFolder, format string, id int, path string, since, before time.Time) error {
+	if !librarykind.IsBooks(folder.Type) {
+		return s.fileRepo.MarkMissingWrittenBefore(ctx, id, path, since, before)
+	}
+	return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+		if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, format); err != nil {
+			return err
+		}
+		return markMissingWrittenBefore(ctx, tx, id, path, since, before, false)
+	})
 }
 
 func (s *Scanner) deleteOrphanedBookArtwork(ctx context.Context, imageDirs []string) {

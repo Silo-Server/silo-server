@@ -479,13 +479,36 @@ func TestBooksScanKeepsPDFMovedBesideAudioDB(t *testing.T) {
 	}
 }
 
-// A format is switched off after a scan has walked and before it cleans up.
-// The files the walk did not find belong to the hidden format now, so they are
-// neither marked missing nor deleted.
-func TestBooksFormatSwitchedOffDuringScanDB(t *testing.T) {
+// A library's formats or type change after a scan has walked. What the scan
+// found is no longer the library's: it adds nothing, and the files it did not
+// find are neither marked missing nor deleted. The scan itself succeeds.
+func TestBooksLibraryChangedDuringScanDB(t *testing.T) {
+	walk := func(t *testing.T, l *booksLibrary) func() {
+		started := l.folder
+		audiobooks, err := l.scanner.walkAudiobooks(t.Context(), started, started.Paths, true, true, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ebooks, err := l.scanner.walkEbooks(t.Context(), started, started.Paths, true, audiobooks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			t.Helper()
+			if _, err := l.scanner.finishBooks(t.Context(), started, audiobooks, ebooks, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	items := func(t *testing.T, l *booksLibrary) (n int) {
+		t.Helper()
+		if err := l.pool.QueryRow(t.Context(), `SELECT count(*) FROM media_items`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
 	for off, on := range map[string]string{"ebook": "audiobook", "audiobook": "ebook"} {
-		t.Run(off, func(t *testing.T) {
-			ctx := t.Context()
+		t.Run(off+" off", func(t *testing.T) {
 			l := newBooksLibrary(t)
 			l.noGrace()
 			paths := map[string]string{"audiobook": l.write(t, l.root(), "Title/part.m4b"), "ebook": l.write(t, l.root(), "Title/Title.epub")}
@@ -496,25 +519,41 @@ func TestBooksFormatSwitchedOffDuringScanDB(t *testing.T) {
 			if err := os.Remove(paths[off]); err != nil {
 				t.Fatal(err)
 			}
+			added := map[string]string{"audiobook": l.write(t, l.root(), "New/part.m4b"), "ebook": l.write(t, l.root(), "New/New.epub")}
 			started := l.folder
-			audiobooks, err := l.scanner.walkAudiobooks(ctx, started, started.Paths, true, true, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			ebooks, err := l.scanner.walkEbooks(ctx, started, started.Paths, true, audiobooks)
-			if err != nil {
-				t.Fatal(err)
-			}
+			finish := walk(t, l)
 			l.setFormats(t, on)
-			before := l.snapshot(t, gone.contentID)
-			if _, err := l.scanner.finishBooks(ctx, started, audiobooks, ebooks, true); err != nil {
-				t.Fatal(err)
+			before, itemsBefore := l.snapshot(t, gone.contentID), items(t, l)
+			finish()
+			if err := l.scanner.ScanFile(t.Context(), paths[off], started); err != nil {
+				t.Fatalf("scan of the deleted file alone: %v", err)
 			}
 			if after := l.snapshot(t, gone.contentID); after != before {
 				t.Fatalf("the hidden book changed from %q to %q", before, after)
 			}
+			l.requireListed(t, added[on], on)
+			if row, ok := l.row(t, added[off]); ok || items(t, l) != itemsBefore+1 {
+				t.Fatalf("cataloged %v, row %+v, %d new items; want only the %s added", ok, row, items(t, l)-itemsBefore, on)
+			}
 		})
 	}
+	t.Run("made a movie library", func(t *testing.T) {
+		l := newBooksLibrary(t)
+		l.write(t, l.root(), "Title/part.m4b")
+		l.write(t, l.root(), "Title/Title.epub")
+		finish, before := walk(t, l), items(t, l)
+		for _, kind := range []string{"movies", "books"} {
+			if _, err := l.folders.Update(t.Context(), l.folder.ID, catalog.UpdateFolderInput{Type: &kind}); err != nil {
+				t.Fatalf("change to %s after the scan: %v", kind, err)
+			}
+			if kind == "movies" {
+				finish()
+			}
+		}
+		if after := items(t, l); after != before {
+			t.Fatalf("the scan added %d items to a movie library", after-before)
+		}
+	})
 }
 
 // Switching a format off hides its books everywhere a viewer can look and

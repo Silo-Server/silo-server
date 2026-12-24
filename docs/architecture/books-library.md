@@ -37,11 +37,15 @@ With both formats, one scan works like this:
    cleaned up normally while the other format's books are there, and an
    unreachable or empty root still protects both.
 4. Each pipeline marks files missing, and removes memberships, items and trash,
-   for its own format only (`BookCleanupScope.Format`). It first locks the
-   library row and stops if its format was switched off since the scan began.
+   for its own format only (`BookCleanupScope.Format`).
 5. The scan reports one result and one progress count. When one format fails,
    the other still runs. The scan then fails, and what it changed is announced
    (`PartialBookScanError`).
+
+A library's formats or type can change while a scan runs. Before a pipeline
+writes or removes a book, it asks `catalog.LockShownFormatTx`, which locks the
+library row and says whether it is still a books library that shows the format.
+If not, the scan drops that book and succeeds.
 
 Lookups of an item by its folder match only the format being scanned, because
 an ebook and an audiobook can share a folder.

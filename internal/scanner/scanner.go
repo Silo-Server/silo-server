@@ -2444,7 +2444,7 @@ func (s *Scanner) markMissingExcludingProtected(
 			err = s.fileRepo.markMissing(ctx, existing.ID, existing.FilePath, now, true)
 		} else {
 			// A scoped scan can restore the same path while other roots walk.
-			err = s.fileRepo.markMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt, len(protectedRoots) != 0)
+			err = markMissingWrittenBefore(ctx, s.fileRepo.pool, existing.ID, existing.FilePath, now, inventoryAt, len(protectedRoots) != 0)
 		}
 		if err != nil {
 			if errors.Is(err, ErrFileNotFound) {
@@ -3389,7 +3389,10 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 				return vanishedFileNeedsSweep, fmt.Errorf("media file %s not found, but its library root is unreachable or empty (lost mount?): %s; the file stays listed until the root is back, or until its cleanup is confirmed after a library scan",
 					filePath, strings.Join(offlineRoots, ", "))
 			}
-			err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
+			err = s.markFileMissing(ctx, folder, bookFormatOf(file.FilePath), file.ID, file.FilePath, time.Now().UTC(), checkedAt)
+			if errors.Is(err, catalog.ErrFormatNotShown) {
+				return vanishedFileUncataloged, nil
+			}
 			if errors.Is(err, ErrFileNotFound) {
 				continue
 			}

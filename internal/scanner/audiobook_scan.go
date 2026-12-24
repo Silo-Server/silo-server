@@ -1103,7 +1103,10 @@ func (s *Scanner) reconcileAudiobookMissingFiles(ctx context.Context, folder *mo
 				continue
 			}
 			if mf.MissingSince == nil {
-				err := s.fileRepo.MarkMissingWrittenBefore(ctx, mf.ID, mf.FilePath, now, inventoryAt)
+				err := s.markFileMissing(ctx, folder, librarykind.FormatAudiobook, mf.ID, mf.FilePath, now, inventoryAt)
+				if errors.Is(err, catalog.ErrFormatNotShown) {
+					return nil
+				}
 				if errors.Is(err, ErrFileNotFound) {
 					// Another scan wrote, relinked, or deleted the row since it
 					// was listed. It is no longer this scan's to mark.
@@ -1260,6 +1263,10 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	}
 
 	contentID, err := s.upsertAudiobookMediaItem(ctx, folder.ID, folderPath, physical, parsed)
+	if errors.Is(err, catalog.ErrFormatNotShown) {
+		outcome.stale = true
+		return outcome, nil
+	}
 	if err != nil {
 		return outcome, fmt.Errorf("upsert audiobook item: %w", err)
 	}
@@ -1460,6 +1467,9 @@ func (s *Scanner) claimAudiobookIdentity(ctx context.Context, folderID int, phys
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	defer func() { _ = tx.Rollback(cleanupCtx) }()
+	if err := catalog.LockShownFormatTx(ctx, tx, folderID, librarykind.FormatAudiobook); err != nil {
+		return "", err
+	}
 	if err := lockAudiobookRoot(ctx, tx, folderID, physical); err != nil {
 		return "", err
 	}
@@ -1821,10 +1831,10 @@ func noteStaleAudiobookInventory(ctx context.Context, folderID int, folderPath s
 }
 
 func lockAudiobookInventoryTx(ctx context.Context, tx pgx.Tx, folderID int, physical, folderPath string, files []parsedAudiobookFile, inventoryAt time.Time) error {
-	if shown, err := catalog.LockShownFormatTx(ctx, tx, folderID, librarykind.FormatAudiobook); err != nil {
+	if err := catalog.LockShownFormatTx(ctx, tx, folderID, librarykind.FormatAudiobook); errors.Is(err, catalog.ErrFormatNotShown) {
+		return errAudiobookInventoryStale
+	} else if err != nil {
 		return err
-	} else if !shown {
-		return errAudiobookInventoryStale // audiobooks were switched off since the walk
 	}
 	if err := lockAudiobookRoot(ctx, tx, folderID, physical); err != nil {
 		return err

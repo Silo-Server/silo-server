@@ -580,7 +580,10 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 				continue
 			}
 			if mf.MissingSince == nil {
-				err := s.fileRepo.MarkMissingWrittenBefore(ctx, mf.ID, mf.FilePath, now, inventoryAt)
+				err := s.markFileMissing(ctx, folder, librarykind.FormatEbook, mf.ID, mf.FilePath, now, inventoryAt)
+				if errors.Is(err, catalog.ErrFormatNotShown) {
+					return nil
+				}
 				if errors.Is(err, ErrFileNotFound) {
 					// Another scan wrote, relinked, or deleted the row since it
 					// was listed. It is no longer this scan's to mark.
@@ -702,6 +705,16 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 				}
 			}
 		}
+	}
+
+	err = pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+		return catalog.LockShownFormatTx(ctx, tx, folder.ID, librarykind.FormatEbook)
+	})
+	if errors.Is(err, catalog.ErrFormatNotShown) {
+		return nil
+	}
+	if err != nil {
+		return err
 	}
 
 	groupKey := ebookContentGroupKey(&parsed, filePath)
