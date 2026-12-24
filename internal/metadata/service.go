@@ -5370,7 +5370,7 @@ func (s *MetadataService) syncRefreshDebtForEpisode(ctx context.Context, episode
 		episodeID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now, episode),
+		nextRefreshAtForEpisode(reasonMask, attemptCount, now, episode),
 	)
 }
 
@@ -9190,7 +9190,7 @@ func syncEpisodeRefreshDebtsInBatch(ctx context.Context, repo batchedEpisodeDebt
 			ContentID:     episode.ContentID,
 			Priority:      effectiveRefreshDebtPriority(reasonMask, attemptCount),
 			ReasonMask:    reasonMask,
-			NextRefreshAt: nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now.UTC(), episode),
+			NextRefreshAt: nextRefreshAtForEpisode(reasonMask, attemptCount, now.UTC(), episode),
 		})
 	}
 	return repo.MarkTargetSuccessMany(ctx, RefreshTargetEpisode, entries)
@@ -9218,7 +9218,7 @@ func (s *MetadataService) syncVisibleEpisodeRefreshDebt(ctx context.Context, epi
 		episode.ContentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now.UTC(), episode),
+		nextRefreshAtForEpisode(reasonMask, attemptCount, now.UTC(), episode),
 	)
 }
 
