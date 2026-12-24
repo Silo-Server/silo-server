@@ -7,8 +7,11 @@ lint:
 	BASE_REF="$${LINT_BASE_REF}" LINT_CHANGED_BASE_MODE="$${LINT_BASE_MODE}" LINT_SHARD="$${LINT_SHARD:-all}" bash .ci-tools/scripts/lint-changed.sh
 
 # These check generated artifacts; assertions about them belong to the tests.
-# Run with --keep-going to report every stale artifact at once.
-contracts: modules generated api-compat macos-node
+# They don't depend on each other, so they run side by side. --keep-going
+# reports every stale artifact at once, and --output-sync keeps the output of
+# each check together.
+contracts:
+	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) --jobs=4 --keep-going --output-sync=target modules generated api-compat macos-node
 
 modules:
 	go mod tidy -diff
