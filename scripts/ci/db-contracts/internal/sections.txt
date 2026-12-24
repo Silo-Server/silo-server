@@ -2,3 +2,5 @@
 ./internal/sections TestCardsKeepLockedTitlePostgres
 # A Home row added from the gallery, or switched to another preset, shows its title in English in translated apps.
 ./internal/sections TestPresetNamedRowsCarryThePresetKeyDB
+# Returning Shows leaves out a season that just arrived, or shows one that didn't.
+./internal/sections TestReturningShowsGoesBySeasonArrivalPostgres

@@ -236,6 +236,16 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if asksToExcludeFavorites(r) && query.canExcludeFavorites() {
+		favorites, err := h.favoriteIDs(r.Context(), session)
+		if err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+		query.excludesFavorites = true
+		query.excludeIDs = append(query.excludeIDs, favorites...)
+	}
+
 	switch {
 	case len(query.specificIDs) > 0 || len(query.specificCollectionIDs) > 0 || idsRequestCollectionsView(r):
 		h.handleSpecificItems(w, r, session, query)
@@ -1185,8 +1195,9 @@ type itemCountsDTO struct {
 }
 
 // HandleItemCounts serves GET /Items/Counts: how many movies, series, episodes
-// and box sets the caller can see, optionally only their favorites. Seasons are
-// left out of ItemCount, which Jellyfin otherwise sums over every item type.
+// and box sets the caller can see, optionally only their favorites or only the
+// rest. Seasons are left out of ItemCount, which Jellyfin otherwise sums over
+// every item type.
 func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) {
 	if h.content == nil {
 		writeError(w, 503, "Unavailable", "Catalog unavailable")
@@ -1202,6 +1213,14 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	isFavorite := parseBool(q.Get("isFavorite"), false)
+	var excluded []string
+	var err error
+	if asksToExcludeFavorites(r) {
+		if excluded, err = h.favoriteIDs(r.Context(), session); err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+	}
 
 	count := func(itemType string) (int, error) {
 		params := url.Values{}
@@ -1212,6 +1231,7 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 			params.Set("compose_state", "true")
 			params.Set("is_favorite", "true")
 		}
+		params.Set("exclude_content_ids", strings.Join(excluded, ","))
 		result, err := h.content.BrowseItems(r.Context(), session, params)
 		if err != nil {
 			return 0, err
@@ -1219,7 +1239,6 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 		return result.Total, nil
 	}
 	var counts itemCountsDTO
-	var err error
 	if counts.MovieCount, err = count(compatMovieType); err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -1231,7 +1250,7 @@ func (h *ItemsHandler) HandleItemCounts(w http.ResponseWriter, r *http.Request) 
 	// Episodes live outside the media_items browse, so they are counted with
 	// the episode browse /Items uses for IncludeItemTypes=Episode.
 	if repo, ok := h.episodeRepo.(episodeBrowser); ok {
-		access, filters := h.episodeBrowseFilters(r.Context(), session, itemsQuery{isFavorite: isFavorite})
+		access, filters := h.episodeBrowseFilters(r.Context(), session, itemsQuery{isFavorite: isFavorite, excludeIDs: excluded})
 		_, total, err := h.browseEpisodes(r.Context(), session, repo, "", "", nil, "", filters, access, true)
 		if err != nil {
 			writeCompatUpstreamError(w, err)
@@ -1992,6 +2011,9 @@ func (h *ItemsHandler) handleSeasonChildItems(w http.ResponseWriter, r *http.Req
 		writeCompatUpstreamError(w, err)
 		return
 	}
+	seasons = slices.DeleteFunc(seasons, func(season upstreamSeason) bool {
+		return slices.Contains(query.excludeIDs, season.ContentID)
+	})
 	h.writeSeasonItemsResponse(w, r, session, query.parentItemID, seasons, query, true)
 }
 

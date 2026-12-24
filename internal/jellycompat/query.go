@@ -68,7 +68,8 @@ type itemsQuery struct {
 	// Jellyfin browse filters served by catalog compat predicates.
 	nameLessThan            string
 	nameStartsWithOrGreater string
-	excludeIDs              []string // decoded content IDs from ExcludeItemIds
+	excludeIDs              []string // decoded content IDs from ExcludeItemIds, and the favorites when excludesFavorites
+	excludesFavorites       bool     // IsFavorite=false applies; set by HandleItems
 	studios                 []string // decoded studio names from StudioIds
 	officialRatings         []string
 	minCommunityRating      float64
@@ -908,7 +909,7 @@ func (q caseInsensitiveQuery) Values(key string) []string {
 // hasCompatBrowseFilters reports Jellyfin filters that only the catalog browse
 // path applies.
 func (q itemsQuery) hasCompatBrowseFilters() bool {
-	return q.nameLessThan != "" || q.nameStartsWithOrGreater != "" || len(q.excludeIDs) > 0 || len(q.studios) > 0 ||
+	return q.nameLessThan != "" || q.nameStartsWithOrGreater != "" || len(q.excludeIDs) > 0 || q.excludesFavorites || len(q.studios) > 0 ||
 		len(q.officialRatings) > 0 || q.minCommunityRating > 0 || q.minCriticRating > 0 || q.minPremiereDate != "" || q.maxPremiereDate != ""
 }
 
