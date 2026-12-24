@@ -251,11 +251,11 @@ func TestItemRefreshClearsCachedRailsWhenMetadataFails(t *testing.T) {
 		case cache.EventCatalogItemChanged:
 			published = append(published, event.Payload)
 		case cache.EventScanComplete:
-			rotated = true
+			rotated = event.Payload == "3"
 		}
 	}
-	// Recently Added shows a season's poster on its episode cards, which
-	// evicting the season's own ID does not reach.
+	// Evicting by content ID misses some Recently Added cards, such as the
+	// episodes that show a refreshed season's poster.
 	if !rotated {
 		t.Error("Recently Added was not refreshed")
 	}
