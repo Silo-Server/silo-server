@@ -89,17 +89,18 @@ export default function CatalogFiltersPanel({
     usesSourceOrder || usesRelevance
       ? { ...guidedState, sortField: CATALOG_SOURCE_ORDER_SORT_FIELD }
       : guidedState;
-  const isAudiobookLibrary =
-    libraryType === "audiobook" ||
-    libraryType === "audiobooks" ||
-    guidedState.mediaScope === "audiobook";
+  const isAudiobookLibrary = libraryType === "audiobook" || guidedState.mediaScope === "audiobook";
+  const isBooksLibrary = libraryType === "books";
   // Guided badges list every rule only when Guided can show them all. Otherwise
   // they would hide rules, and clearing one would rebuild the definition
   // without them, so the count comes from the rules and no badges show.
   const badges = useMemo(
-    () => (guidedAvailable ? getActiveFilterBadges(guidedState, { isAudiobookLibrary }) : []),
+    () =>
+      guidedAvailable
+        ? getActiveFilterBadges(guidedState, { isAudiobookLibrary, isBooksLibrary })
+        : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the labels' language
-    [guidedAvailable, guidedState, isAudiobookLibrary, language],
+    [guidedAvailable, guidedState, isAudiobookLibrary, isBooksLibrary, language],
   );
   const activeCount = guidedAvailable
     ? badges.length

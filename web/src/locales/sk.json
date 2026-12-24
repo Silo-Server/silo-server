@@ -33174,18 +33174,6 @@
       "value": "Preložiť"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audioknihy"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-knihy"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -83751,13 +83739,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Oprávnené textové požiadavky na AI v aplikácii Silo využívajú váš plán ChatGPT. Prístup aplikácie Silo a limity používania môžete spravovať v nastaveniach ChatGPT."
+      "value": "Ak chcete svoj plán používať na oprávnené textové požiadavky na AI, vyberte Plán ChatGPT ako poskytovateľa pre Textový model, zvoľte model a uložte zmeny. Prístup aplikácie Silo a limity používania môžete spravovať v nastaveniach ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Používate svoj plán ChatGPT"
+      "value": "Váš plán ChatGPT je pripojený"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84744,6 +84732,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Účet ChatGPT pripojte alebo spravujte v časti Poskytovatelia."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -139725,18 +139719,6 @@
     {
       "type": 0,
       "value": "Úloha zlyhala"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audioknihy"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-knihy"
     }
   ],
   "web.common.libraryType.manga": [

@@ -28388,18 +28388,6 @@
       "value": "Tõlgi"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audioraamatud"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-raamatud"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -69437,13 +69425,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Sobivad tekstipõhised AI-päringud kasutavad Silos teie ChatGPT paketti. Silo juurdepääsu ja kasutuslimiite saate hallata ChatGPT seadetes."
+      "value": "Kui soovite kasutada oma paketti sobivate tekstipõhiste AI-päringute jaoks, valige jaotises „Tekstimudel“ teenusepakkujaks „ChatGPT pakett“, valige mudel ja salvestage. Silo juurdepääsu ja kasutuslimiite saate hallata ChatGPT seadetes."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Kasutate oma ChatGPT paketti"
+      "value": "Teie ChatGPT pakett on ühendatud"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -70296,6 +70284,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Ühendage või hallake oma ChatGPT kontot jaotises „Teenusepakkujad“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -119099,18 +119093,6 @@
     {
       "type": 0,
       "value": "Töö ebaõnnestus"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audioraamatud"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-raamatud"
     }
   ],
   "web.common.libraryType.manga": [

@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Library } from "@/api/types";
+import { V2ProblemError } from "@/api/v2/request";
 import { useLibraryForm } from "./useLibraryForm";
 
 const { mutate } = vi.hoisted(() => ({ mutate: vi.fn() }));
@@ -80,29 +81,69 @@ describe("saving library processing settings", () => {
     });
   });
 
-  it.each(["audiobooks", "podcasts"])(
-    "disables stale video settings after changing to %s",
-    (type) => {
-      const library = {
-        id: 1,
-        name: "Library",
-        type: "series",
-        paths: ["/media"],
-        trailer_kinds: ["trailer"],
-        chapter_thumbnails_enabled: true,
-        intro_detection_enabled: true,
-      } as Library;
-      expect(submitted(library, (form) => form.handleTypeChange(type))).toMatchObject({
-        id: 1,
-        body: {
-          type,
-          trailer_kinds: [],
-          chapter_thumbnails_enabled: false,
-          intro_detection_enabled: false,
-        },
-      });
-    },
-  );
+  it.each(["books", "podcasts"])("disables stale video settings after changing to %s", (type) => {
+    const library = {
+      id: 1,
+      name: "Library",
+      type: "series",
+      paths: ["/media"],
+      trailer_kinds: ["trailer"],
+      chapter_thumbnails_enabled: true,
+      intro_detection_enabled: true,
+    } as Library;
+    expect(submitted(library, (form) => form.handleTypeChange(type))).toMatchObject({
+      id: 1,
+      body: {
+        type,
+        trailer_kinds: [],
+        chapter_thumbnails_enabled: false,
+        intro_detection_enabled: false,
+      },
+    });
+  });
+});
+
+describe("books library", () => {
+  const books = {
+    id: 1,
+    name: "Books",
+    type: "books",
+    book_formats: ["audiobook", "ebook"],
+    paths: ["/media"],
+  } as Library;
+
+  // The form can hold an outdated list; sending it would hide or show books.
+  it("sends the formats only when they change", () => {
+    expect(submitted(books, (form) => form.setName("Novels")).body).not.toHaveProperty(
+      "book_formats",
+    );
+    mutate.mockClear();
+    expect(submitted(books, (form) => form.setBookFormats(["audiobook"])).body).toMatchObject({
+      book_formats: ["audiobook"],
+    });
+  });
+
+  // The save hook shows no toast for this one, so the form has to.
+  it("shows that the server refused the type", () => {
+    const { result } = renderHook(() => useLibraryForm({ library: books }));
+    act(() => result.current.handleTypeChange("movies"));
+    act(() => {
+      result.current.submit();
+    });
+    act(() =>
+      mutate.mock.calls[0]![1].onError(
+        new V2ProblemError("PATCH /api/v2/libraries/{id}", {
+          type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
+          title: "Validation failed",
+          status: 422,
+          detail: "",
+          instance: "",
+          errors: [{ location: "body.type", code: "invalid", detail: "" }],
+        }),
+      ),
+    );
+    expect(result.current.errors.type).toBeTruthy();
+  });
 });
 
 describe("seek preview switch", () => {

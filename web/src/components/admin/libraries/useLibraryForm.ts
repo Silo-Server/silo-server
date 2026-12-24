@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
 
-import type { CreateLibraryRequest, Library, LibraryProviderChainResponse } from "@/api/types";
+import type {
+  BookFormat,
+  CreateLibraryRequest,
+  Library,
+  LibraryProviderChainResponse,
+} from "@/api/types";
+import { isLibraryTypeRefusal } from "@/api/v2/libraries";
 import {
   useCreateLibrary,
   useLibraryProviderDefaults,
@@ -9,6 +15,7 @@ import {
   useUpdateLibrary,
 } from "@/hooks/queries/admin/libraries";
 import { t as translate, useT, type MessageKey } from "@/i18n";
+import { BOOK_FORMATS, holdsBookFormat, isBooksLibraryType } from "@/lib/bookFormats";
 import { PROVIDER_TRAILER_KINDS } from "@/lib/extraKinds";
 
 import { DEFAULT_BOX_SET_MIN_MOVIES, librarySettingSupport } from "./libraryTypes";
@@ -35,6 +42,8 @@ function hasChainProviders(chains: Record<string, LevelChainItem[]>): boolean {
 export interface LibraryFormErrors {
   name?: string;
   paths?: string;
+  /** The server refused the type: only an empty library changes to or from books. */
+  type?: string;
 }
 
 export interface UseLibraryFormOptions {
@@ -44,7 +53,7 @@ export interface UseLibraryFormOptions {
   resetAfterCreate?: boolean;
 }
 
-function contentLevelsForType(libraryType: string): string[] {
+function contentLevelsForType(libraryType: string): readonly string[] {
   switch (libraryType) {
     case "series":
       return ["series", "season", "episode"];
@@ -52,11 +61,9 @@ function contentLevelsForType(libraryType: string): string[] {
       return ["movie"];
     case "mixed":
       return ["movie", "series", "season", "episode", "audiobook", "ebook"];
-    case "audiobooks":
-      return ["audiobook"];
-    case "ebooks":
-    case "ebook":
-      return ["ebook"];
+    case "books":
+      // A format's name is also the content level of its items.
+      return BOOK_FORMATS;
     case "manga":
       return ["manga"];
     case "podcasts":
@@ -187,6 +194,11 @@ export function useLibraryForm({
   const [paths, setPaths] = useState<string[]>(library?.paths?.length ? library.paths : [""]);
   const [type, setType] = useState(library?.type ?? "movies");
   const settingSupport = librarySettingSupport(type);
+  const isBooks = isBooksLibraryType(type);
+  const [bookFormats, setBookFormats] = useState<readonly BookFormat[]>(
+    library?.book_formats ?? BOOK_FORMATS,
+  );
+  const [refusedType, setRefusedType] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(library?.enabled ?? true);
   const [metadataLanguage, setMetadataLanguage] = useState(library?.metadata_language ?? "en");
   const [autoTranslateMetadata, setAutoTranslateMetadata] = useState(
@@ -247,7 +259,12 @@ export function useLibraryForm({
     }
     return mergeChainWithDefaults(levelChainsFromResponse(currentChain), defaultLevelChains, type);
   }, [currentChain, defaultLevelChains, levelChains, library, type]);
-  const activeLevelChains = chainDirty ? levelChains : resolvedLevelChains;
+  const allLevelChains = chainDirty ? levelChains : resolvedLevelChains;
+  const contentLevels = isBooks ? bookFormats : contentLevelsForType(type);
+  // The server keeps the chain of a format that is off, so its level is neither shown nor sent.
+  const activeLevelChains = isBooks
+    ? Object.fromEntries(bookFormats.map((format) => [format, allLevelChains[format] ?? []]))
+    : allLevelChains;
   // The chain editor has nothing truthful to show until the server chain (for
   // an existing library) and the type's defaults have arrived; local edits
   // always render immediately.
@@ -261,7 +278,12 @@ export function useLibraryForm({
       next.paths = t("web.admin.common.libraryEditor.errors.pathsRequired");
     return next;
   }, [name, paths, t]);
-  const errors: LibraryFormErrors = submitAttempted ? allErrors : {};
+  const errors: LibraryFormErrors = {
+    ...(submitAttempted ? allErrors : {}),
+    ...(refusedType === type
+      ? { type: t("web.admin.common.libraryEditor.errors.booksTypeNotEmpty") }
+      : {}),
+  };
 
   function updatePath(index: number, value: string) {
     const next = [...paths];
@@ -308,7 +330,7 @@ export function useLibraryForm({
   // the local metadata entry stays first and follows its own switch.
   function reorderLevel(level: string, remote: LevelChainItem[]) {
     const items = activeLevelChains[level] ?? [];
-    setLevelChains({ ...activeLevelChains, [level]: withLocalFirst(items, remote) });
+    setLevelChains({ ...allLevelChains, [level]: withLocalFirst(items, remote) });
     setChainDirty(true);
   }
 
@@ -316,7 +338,7 @@ export function useLibraryForm({
     const items = activeLevelChains[level] ?? [];
     const remote = items.filter((item) => !item.local);
     remote[remoteIndex] = { ...remote[remoteIndex]!, enabled: !remote[remoteIndex]!.enabled };
-    setLevelChains({ ...activeLevelChains, [level]: withLocalFirst(items, remote) });
+    setLevelChains({ ...allLevelChains, [level]: withLocalFirst(items, remote) });
     setChainDirty(true);
   }
 
@@ -326,7 +348,7 @@ export function useLibraryForm({
     .filter((item) => item.local);
 
   function toggleLocalMetadata(enabled: boolean) {
-    setLevelChains(setLocalMetadataEnabled(activeLevelChains, enabled));
+    setLevelChains(setLocalMetadataEnabled(allLevelChains, enabled));
     setChainDirty(true);
   }
 
@@ -343,6 +365,7 @@ export function useLibraryForm({
 
   function submit(): { ok: boolean; errors: LibraryFormErrors } {
     setSubmitAttempted(true);
+    setRefusedType(null);
     if (allErrors.name || allErrors.paths) {
       return { ok: false, errors: allErrors };
     }
@@ -359,6 +382,17 @@ export function useLibraryForm({
       trailer_kinds: settingSupport.trailers ? trailerKinds : [],
       realtime_monitoring: realtimeMonitoring,
     };
+    // Sent only when they change: a list read before another admin's change
+    // would hide or show books again.
+    if (
+      isBooks &&
+      (!library ||
+        BOOK_FORMATS.some(
+          (format) => holdsBookFormat(library, format) !== bookFormats.includes(format),
+        ))
+    ) {
+      body.book_formats = [...bookFormats];
+    }
     // Sent only when it changes: servers without seek previews reject the
     // member, and a web build can reach one during a rolling upgrade.
     const trickplay = settingSupport.trickplay && trickplayEnabled;
@@ -408,6 +442,9 @@ export function useLibraryForm({
               onClose?.();
             }
           },
+          onError: (error) => {
+            if (isLibraryTypeRefusal(error)) setRefusedType(type);
+          },
         },
       );
       return { ok: true, errors: {} };
@@ -432,6 +469,16 @@ export function useLibraryForm({
     mergeBrowsedPaths,
     type,
     handleTypeChange,
+    // The change needs an empty library, which only the server can tell.
+    crossesBooksType: !!library && isBooks !== isBooksLibraryType(library.type),
+    isBooks,
+    bookFormats,
+    setBookFormats,
+    hidesBookFormat:
+      !!library &&
+      BOOK_FORMATS.some(
+        (format) => holdsBookFormat(library, format) && !bookFormats.includes(format),
+      ),
     enabled,
     setEnabled,
     metadataLanguage,
@@ -462,7 +509,7 @@ export function useLibraryForm({
       episodeOrderChoice || episodeChainProvider(remoteChains["episode"] ?? []) || "tvdb",
     episodeOrderChanged: !!library && episodeOrderChoice !== savedEpisodeOrderProvider,
     setEpisodeOrderProvider,
-    contentLevels: contentLevelsForType(type),
+    contentLevels,
     activeLevelChains,
     remoteLevelChains: remoteChains,
     chainLoading,

@@ -1,6 +1,7 @@
 import type { Library, PageSectionConfig } from "@/api/types";
 import type { components } from "@/api/v2/schema";
 import { t, type MessageKey } from "@/i18n";
+import { holdsBookFormat, type LibraryContents } from "@/lib/bookFormats";
 import type {
   ApplyCollectionTemplateBundleFeaturedRequest,
   ApplyCollectionTemplateBundleResponse,
@@ -52,12 +53,12 @@ export function starterPacksOf(bundles: readonly TemplateBundle[]): StarterPack[
 }
 
 /**
- * Whether a template's lists can go in a library of this type. It follows the
- * server's `templateEligibleForLibrary`, except that library types it doesn't
- * name (ebooks, podcasts) take nothing here: a movie list has no place there.
+ * Whether a template's lists can go in a library. It follows the server's
+ * `templateEligibleForLibrary`, except that library types it doesn't name
+ * (manga, podcasts) take nothing here: a movie list has no place there.
  */
-export function templateFitsLibrary(mediaKind: string, libraryType: string): boolean {
-  switch (libraryType.trim().toLowerCase()) {
+function templateFitsLibrary(mediaKind: string, library: LibraryContents): boolean {
+  switch (library.type.trim().toLowerCase()) {
     case "":
     case "mixed":
       return true;
@@ -70,9 +71,8 @@ export function templateFitsLibrary(mediaKind: string, libraryType: string): boo
     case "shows":
     case "tvshows":
       return mediaKind === "tv" || mediaKind === "mixed";
-    case "audiobook":
-    case "audiobooks":
-      return mediaKind === "audiobook" || mediaKind === "mixed";
+    case "books":
+      return mediaKind === "audiobook" && holdsBookFormat(library, "audiobook");
     default:
       return false;
   }
@@ -80,9 +80,7 @@ export function templateFitsLibrary(mediaKind: string, libraryType: string): boo
 
 /** The pack's lists that fit a library, in pack order. */
 export function heroTemplates(pack: StarterPack, library: Library): PackTemplate[] {
-  return pack.templates.filter((template) =>
-    templateFitsLibrary(template.media_kind, library.type),
-  );
+  return pack.templates.filter((template) => templateFitsLibrary(template.media_kind, library));
 }
 
 /** The enabled libraries that can take at least one of the pack's lists. */

@@ -33078,18 +33078,6 @@
       "value": "Prevedi"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Zvočne knjige"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-knjige"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -83488,13 +83476,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Ustrezne zahteve za besedilno umetno inteligenco v aplikaciji Silo uporabljajo vaš paket ChatGPT. Dostop aplikacije Silo in omejitve uporabe lahko upravljate v nastavitvah ChatGPT."
+      "value": "Če želite svoj paket uporabljati za ustrezne zahteve za besedilno UI, kot ponudnika za Besedilni model izberite Paket ChatGPT, izberite model in shranite. Dostop aplikacije Silo in omejitve uporabe lahko upravljate v nastavitvah ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Uporabljate svoj paket ChatGPT"
+      "value": "Vaš paket ChatGPT je povezan"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84481,6 +84469,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Račun ChatGPT povežite ali upravljajte v razdelku Ponudniki."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -139318,18 +139312,6 @@
     {
       "type": 0,
       "value": "Posel ni uspel"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Zvočne knjige"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-knjige"
     }
   ],
   "web.common.libraryType.manga": [

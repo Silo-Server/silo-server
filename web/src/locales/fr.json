@@ -30467,18 +30467,6 @@
       "value": "Traduire"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Livres audio"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Livres numériques"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -75854,13 +75842,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Les demandes d’IA textuelle éligibles dans Silo utilisent votre forfait ChatGPT. Vous pouvez gérer l’accès de Silo et les limites d’utilisation dans les paramètres de ChatGPT."
+      "value": "Pour utiliser votre forfait pour les demandes d’IA textuelle éligibles, sélectionnez Forfait ChatGPT comme fournisseur du Modèle de texte, choisissez un modèle, puis enregistrez. Vous pouvez gérer l’accès de Silo et les limites d’utilisation dans les paramètres de ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Vous utilisez votre forfait ChatGPT"
+      "value": "Votre forfait ChatGPT est connecté"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76764,6 +76752,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Connectez ou gérez votre compte ChatGPT dans Fournisseurs."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -128321,18 +128315,6 @@
     {
       "type": 0,
       "value": "Échec du travail"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Livres audio"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Livres numériques"
     }
   ],
   "web.common.libraryType.manga": [

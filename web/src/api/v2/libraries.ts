@@ -13,7 +13,7 @@ import type {
   StaleMediaID,
   UnmatchedLibraryItem,
 } from "@/api/types";
-import type { V2Body, V2Result } from "@/api/v2/request";
+import { V2ProblemError, type V2Body, type V2Result } from "@/api/v2/request";
 import type { components } from "@/api/v2/schema";
 
 /**
@@ -40,6 +40,7 @@ export function libraryFromV2(library: LibraryV2): Library {
     id: Number(library.id),
     paths: library.paths,
     type: library.type,
+    book_formats: library.book_formats,
     name: library.name,
     enabled: library.enabled,
     metadata_language: library.metadata_language,
@@ -75,6 +76,7 @@ export function libraryCreateToV2(body: CreateLibraryRequest): V2Body<"POST /api
     ...(body.providers ? { providers: providerChainToV2(body.providers.levels) } : {}),
     paths: body.paths,
     type: body.type,
+    ...(body.book_formats === undefined ? {} : { book_formats: body.book_formats }),
     name: body.name,
     ...(body.metadata_language === undefined ? {} : { metadata_language: body.metadata_language }),
     ...(body.chapter_thumbnails_enabled === undefined
@@ -99,6 +101,17 @@ export function libraryCreateToV2(body: CreateLibraryRequest): V2Body<"POST /api
       ? {}
       : { realtime_monitoring: body.realtime_monitoring }),
   };
+}
+
+/**
+ * Whether the server refused a library's new type. A library that holds files can't change to or
+ * from the books type.
+ */
+export function isLibraryTypeRefusal(error: unknown): boolean {
+  return (
+    error instanceof V2ProblemError &&
+    (error.problem.errors?.some((detail) => detail.location === "body.type") ?? false)
+  );
 }
 
 export function libraryRealtimeMonitoringFromV2(

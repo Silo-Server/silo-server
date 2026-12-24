@@ -38004,18 +38004,6 @@
       "value": "ترجمة"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "كتب صوتية"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "كتب إلكترونية"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -95976,13 +95964,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "تستخدم طلبات الذكاء الاصطناعي النصية المؤهلة في Silo خطة ChatGPT الخاصة بك. يمكنك إدارة وصول Silo وحدود استخدامه في إعدادات ChatGPT."
+      "value": "لاستخدام خطتك في طلبات الذكاء الاصطناعي النصية المؤهلة، اختر «خطة ChatGPT» مزودًا لـ«نموذج النص»، ثم اختر نموذجًا واحفظ. يمكنك إدارة وصول Silo وحدود استخدامه في إعدادات ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "أنت تستخدم خطة ChatGPT الخاصة بك"
+      "value": "تم ربط خطة ChatGPT الخاصة بك"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -97091,6 +97079,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "اربط حساب ChatGPT أو أدره ضمن «المزودون»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -157154,18 +157148,6 @@
     {
       "type": 0,
       "value": "فشلت العملية"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "كتب صوتية"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "كتب إلكترونية"
     }
   ],
   "web.common.libraryType.manga": [

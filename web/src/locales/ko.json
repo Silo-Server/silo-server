@@ -25757,18 +25757,6 @@
       "value": "번역"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "오디오북"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "전자책"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -62325,13 +62313,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo의 대상 텍스트 AI 요청에는 ChatGPT 요금제가 사용돼요. ChatGPT 설정에서 Silo의 액세스 권한과 사용량 한도를 관리할 수 있어요."
+      "value": "지원되는 텍스트 AI 요청에 요금제를 사용하려면 텍스트 모델 제공자로 ChatGPT 요금제를 선택하고 모델을 고른 다음 저장하세요. ChatGPT 설정에서 Silo의 액세스 권한과 사용량 한도를 관리할 수 있어요."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPT 요금제를 사용하고 있어요"
+      "value": "ChatGPT 요금제를 연결했어요"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63093,6 +63081,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "제공자에서 ChatGPT 계정을 연결하거나 관리하세요."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -108579,18 +108573,6 @@
     {
       "type": 0,
       "value": "작업 실패"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "오디오북"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "전자책"
     }
   ],
   "web.common.libraryType.manga": [

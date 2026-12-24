@@ -30476,18 +30476,6 @@
       "value": "תרגום"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "ספרי שמע"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "ספרים אלקטרוניים"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -75326,13 +75314,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "בקשות AI מתאימות לטקסט ב-Silo משתמשות בתוכנית ChatGPT שלך. אפשר לנהל את הגישה של Silo ואת מגבלות השימוש בהגדרות של ChatGPT."
+      "value": "כדי להשתמש בתוכנית שלך לבקשות AI מתאימות לטקסט, יש לבחור באפשרות ”תוכנית ChatGPT” כספק של ”מודל טקסט”, לבחור מודל ולשמור. אפשר לנהל את הגישה של Silo ואת מגבלות השימוש בהגדרות של ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "נעשה שימוש בתוכנית ChatGPT שלך"
+      "value": "תוכנית ChatGPT שלך מחוברת"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76256,6 +76244,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "אפשר לחבר או לנהל את חשבון ChatGPT שלך בקטע ”ספקים”."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -127589,18 +127583,6 @@
     {
       "type": 0,
       "value": "העבודה נכשלה"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "ספרי שמע"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "ספרים דיגיטליים"
     }
   ],
   "web.common.libraryType.manga": [

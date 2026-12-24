@@ -27976,18 +27976,6 @@
       "value": "Oversett"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Lydbøker"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-bøker"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -68869,13 +68857,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Kvalifiserte AI-forespørsler for tekst i Silo bruker ChatGPT-abonnementet ditt. Du kan administrere Silos tilgang og bruksgrenser i innstillingene i ChatGPT."
+      "value": "For å bruke abonnementet ditt til kvalifiserte AI-forespørsler for tekst velger du ChatGPT-abonnement som leverandør for Tekstmodell, velger en modell og lagrer. Du kan administrere Silos tilgang og bruksgrenser i innstillingene i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du bruker ChatGPT-abonnementet ditt"
+      "value": "ChatGPT-abonnementet ditt er koblet til"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69712,6 +69700,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Koble til eller administrer ChatGPT-kontoen din under Leverandører."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -118395,18 +118389,6 @@
     {
       "type": 0,
       "value": "Jobb mislyktes"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Lydbøker"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-bøker"
     }
   ],
   "web.common.libraryType.manga": [

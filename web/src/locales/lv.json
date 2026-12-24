@@ -31235,18 +31235,6 @@
       "value": "Tulkot"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiogrāmatas"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-grāmatas"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -77307,13 +77295,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Atbilstošie Silo teksta AI pieprasījumi izmanto jūsu ChatGPT plānu. Silo piekļuvi un lietojuma limitus varat pārvaldīt ChatGPT iestatījumos."
+      "value": "Lai izmantotu savu plānu atbilstošiem teksta AI pieprasījumiem, sadaļā „Teksta modelis” kā nodrošinātāju atlasiet „ChatGPT plāns”, izvēlieties modeli un saglabājiet. Silo piekļuvi un lietojuma limitus varat pārvaldīt ChatGPT iestatījumos."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Jūs izmantojat savu ChatGPT plānu"
+      "value": "Jūsu ChatGPT plāns ir savienots"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -78233,6 +78221,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Savienojiet vai pārvaldiet savu ChatGPT kontu sadaļā „Nodrošinātāji”."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -130489,18 +130483,6 @@
     {
       "type": 0,
       "value": "Darbs neizdevās"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiogrāmatas"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-grāmatas"
     }
   ],
   "web.common.libraryType.manga": [

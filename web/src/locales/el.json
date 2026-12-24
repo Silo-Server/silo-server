@@ -28084,18 +28084,6 @@
       "value": "Μετάφραση"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Ηχητικά βιβλία"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Ηλεκτρονικά βιβλία"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -69133,13 +69121,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Τα κατάλληλα αιτήματα AI κειμένου στο Silo χρησιμοποιούν τη συνδρομή ChatGPT σας. Μπορείτε να διαχειριστείτε την πρόσβαση του Silo και τα όρια χρήσης στις ρυθμίσεις του ChatGPT."
+      "value": "Για να χρησιμοποιείτε τη συνδρομή σας για τα κατάλληλα αιτήματα AI κειμένου, επιλέξτε «Συνδρομή ChatGPT» ως πάροχο για το «Μοντέλο κειμένου», επιλέξτε μοντέλο και αποθηκεύστε. Μπορείτε να διαχειριστείτε την πρόσβαση του Silo και τα όρια χρήσης στις ρυθμίσεις του ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Χρησιμοποιείτε τη συνδρομή ChatGPT σας"
+      "value": "Η συνδρομή ChatGPT σας συνδέθηκε"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69992,6 +69980,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Συνδέστε ή διαχειριστείτε τον λογαριασμό ChatGPT σας στην ενότητα «Πάροχοι»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -118905,18 +118899,6 @@
     {
       "type": 0,
       "value": "Η διεργασία απέτυχε"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Ηχητικά βιβλία"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "Ηλεκτρονικά βιβλία"
     }
   ],
   "web.common.libraryType.manga": [

@@ -28048,18 +28048,6 @@
       "value": "Käännä"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Äänikirjat"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-kirjat"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -68901,13 +68889,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silon kelvolliset tekstiä käsittelevät tekoälypyynnöt käyttävät ChatGPT-tilaustasi. Voit hallita Silon käyttöoikeutta ja käyttörajoja ChatGPT:n asetuksissa."
+      "value": "Jos haluat käyttää tilaustasi kelvollisiin tekstiä käsitteleviin tekoälypyyntöihin, valitse kohdan Tekstimalli palveluksi ChatGPT-tilaus, valitse malli ja tallenna. Voit hallita Silon käyttöoikeutta ja käyttörajoja ChatGPT:n asetuksissa."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Käytät ChatGPT-tilaustasi"
+      "value": "ChatGPT-tilauksesi on yhdistetty"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69744,6 +69732,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Yhdistä tai hallitse ChatGPT-tiliäsi kohdassa Palvelut."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -118515,18 +118509,6 @@
     {
       "type": 0,
       "value": "Työ epäonnistui"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Äänikirjat"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-kirjat"
     }
   ],
   "web.common.libraryType.manga": [

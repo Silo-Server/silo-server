@@ -6,6 +6,7 @@ import {
   type QueryRule,
 } from "@/api/types";
 import { parseRuleValueParam } from "@/components/collections/collectionBuilderFields";
+import { isBooksLibraryType } from "@/lib/bookFormats";
 import {
   normalizeQuerySortField,
   normalizeQuerySortForScope,
@@ -85,12 +86,12 @@ export function getLibrarySortRelevanceScope(
   if (libraryType === "movie" || libraryType === "series") {
     return libraryType;
   }
-  // The DB stores book library types as plurals; sort scopes are singular
-  // values matching QueryDefinition.media_scope.
-  if (libraryType === "audiobook" || libraryType === "audiobooks") {
+  // A books library of both formats offers the audiobook sorts, which are the
+  // ebook ones and Narrator.
+  if (isAudiobookLibraryType(libraryType) || isBooksLibraryType(libraryType)) {
     return "audiobook";
   }
-  if (libraryType === "ebook" || libraryType === "ebooks") {
+  if (isEbookLibraryType(libraryType)) {
     return "ebook";
   }
   // Manga series rows are file-less containers with their own sort universe
@@ -110,12 +111,14 @@ export function getLibrarySortRelevanceScope(
   return "all";
 }
 
+// Here and on the library's pages, libraryType is its libraryPageKind: a books
+// library that holds one format goes by that format.
 export function isAudiobookLibraryType(libraryType: string): boolean {
-  return libraryType === "audiobook" || libraryType === "audiobooks";
+  return libraryType === "audiobook";
 }
 
 export function isEbookLibraryType(libraryType: string): boolean {
-  return libraryType === "ebook" || libraryType === "ebooks";
+  return libraryType === "ebook";
 }
 
 export function isMangaLibraryType(libraryType: string): boolean {

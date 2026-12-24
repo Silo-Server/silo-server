@@ -171,6 +171,7 @@ export function useAdminHomeRows(): AdminHomeRows {
         ref: { kind: "library" as const, libraryId: library.id },
         label: library.name,
         libraryType: library.type,
+        bookFormats: library.book_formats,
       })),
     ],
     [libraries, t],

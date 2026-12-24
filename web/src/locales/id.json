@@ -25509,18 +25509,6 @@
       "value": "Terjemahkan"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Buku audio"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "Ebook"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -61713,13 +61701,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Permintaan AI teks yang memenuhi syarat di Silo menggunakan paket ChatGPT Anda. Anda dapat mengelola akses dan batas penggunaan Silo di pengaturan ChatGPT."
+      "value": "Untuk menggunakan paket Anda bagi permintaan AI teks yang memenuhi syarat, pilih Paket ChatGPT sebagai penyedia Model teks, pilih model, lalu simpan. Anda dapat mengelola akses dan batas penggunaan Silo di pengaturan ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Anda kini menggunakan paket ChatGPT"
+      "value": "Paket ChatGPT Anda terhubung"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62489,6 +62477,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Hubungkan atau kelola akun ChatGPT Anda di bagian Penyedia."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -108097,18 +108091,6 @@
     {
       "type": 0,
       "value": "Pekerjaan gagal"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Buku audio"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-book"
     }
   ],
   "web.common.libraryType.manga": [

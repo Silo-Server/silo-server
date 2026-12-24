@@ -25933,18 +25933,6 @@
       "value": "แปล"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "หนังสือเสียง"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "อีบุ๊ก"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -62805,13 +62793,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "คำขอ AI ด้านข้อความที่เข้าเกณฑ์ใน Silo จะใช้แพ็กเกจ ChatGPT ของคุณ คุณจัดการสิทธิ์เข้าถึงและขีดจำกัดการใช้งานของ Silo ได้ในการตั้งค่า ChatGPT"
+      "value": "หากต้องการใช้แพ็กเกจกับคำขอ AI ด้านข้อความที่เข้าเกณฑ์ ให้เลือก “แพ็กเกจ ChatGPT” เป็นผู้ให้บริการของโมเดลข้อความ เลือกโมเดล แล้วบันทึก คุณจัดการสิทธิ์เข้าถึงและขีดจำกัดการใช้งานของ Silo ได้ในการตั้งค่า ChatGPT"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "คุณกำลังใช้แพ็กเกจ ChatGPT"
+      "value": "เชื่อมต่อแพ็กเกจ ChatGPT แล้ว"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63597,6 +63585,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อหรือจัดการบัญชี ChatGPT ในส่วนผู้ให้บริการ"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -109393,18 +109387,6 @@
     {
       "type": 0,
       "value": "งานล้มเหลว"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "หนังสือเสียง"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "อีบุ๊ก"
     }
   ],
   "web.common.libraryType.manga": [

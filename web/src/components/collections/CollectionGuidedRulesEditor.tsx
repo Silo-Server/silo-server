@@ -424,14 +424,12 @@ export default function CollectionGuidedRulesEditor({
   const metadataFiltersQuery = useCatalogMetadataFilters();
   const filters = providedFilters ?? metadataFiltersQuery.data;
   const filtersLoading = providedFiltersLoading ?? metadataFiltersQuery.isLoading;
-  // Backend stores book library types as plurals, while some API surfaces
-  // use singular media scopes; accept both.
-  const isAudiobookLibrary =
-    libraryType === "audiobook" || libraryType === "audiobooks" || state.mediaScope === "audiobook";
-  // Manga is read like ebooks, so it shares the ebook "Read Status" labels.
+  const isAudiobookLibrary = libraryType === "audiobook" || state.mediaScope === "audiobook";
+  // Manga is read like ebooks, so it shares the ebook "Read Status" labels, as
+  // does a books library of both formats.
   const isEbookLibrary =
     libraryType === "ebook" ||
-    libraryType === "ebooks" ||
+    libraryType === "books" ||
     libraryType === "manga" ||
     state.mediaScope === "ebook" ||
     state.mediaScope === "manga";

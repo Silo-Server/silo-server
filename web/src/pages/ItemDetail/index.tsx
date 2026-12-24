@@ -19,9 +19,9 @@ import {
 } from "@/components/sidebarItemNavigationContext";
 import { parseOptionalLibraryId } from "@/components/sidebarItemNavigation";
 import { useShowAdvisoryAge } from "@/hooks/useShowAdvisoryAge";
+import { holdsBookFormat } from "@/lib/bookFormats";
 import { markItemDetailShown } from "@/lib/itemNavigationTiming";
 import { useShowTitleArt } from "@/hooks/useTitleArt";
-import { isAudiobookLibraryType, isEbookLibraryType } from "@/pages/libraryPageSearchParams";
 import { ITEM_CONTENT_IMPORTS } from "@/pages/itemDetailRoute";
 import { useT } from "@/i18n";
 
@@ -185,19 +185,19 @@ export default function ItemDetail() {
   // whether the page will be a book, so the placeholder can take its layout.
   // The sidebar has already read the library list; this only looks at that copy.
   const { data: availableLibraries } = useAvailableUserLibraries({ enabled: false });
-  const linkedLibraryType =
+  const linkedLibrary =
     libraryId !== undefined
-      ? availableLibraries?.find((library) => library.id === libraryId)?.type
+      ? availableLibraries?.find((library) => library.id === libraryId)
       : undefined;
   const loadingBookKind: "audiobook" | "ebook" | undefined =
     item?.type === "audiobook"
       ? "audiobook"
       : item?.type === "ebook"
         ? "ebook"
-        : linkedLibraryType && isAudiobookLibraryType(linkedLibraryType)
-          ? "audiobook"
-          : linkedLibraryType && isEbookLibraryType(linkedLibraryType)
-            ? "ebook"
+        : linkedLibrary && holdsBookFormat(linkedLibrary, "ebook")
+          ? "ebook"
+          : linkedLibrary && holdsBookFormat(linkedLibrary, "audiobook")
+            ? "audiobook"
             : undefined;
 
   const tabTitle = item?.type === "season" ? (series?.title ?? item.series_title) : item?.title;

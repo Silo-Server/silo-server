@@ -27948,18 +27948,6 @@
       "value": "Übersetzen"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Hörbücher"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-Books"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -68657,13 +68645,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Geeignete KI-Textanfragen in Silo nutzen dein ChatGPT-Abo. Den Zugriff und die Nutzungslimits von Silo verwaltest du in den Einstellungen von ChatGPT."
+      "value": "Um dein Abo für geeignete KI-Textanfragen zu nutzen, wähle „ChatGPT-Abo“ als Anbieter für das Textmodell, wähle ein Modell aus und speichere. Den Zugriff und die Nutzungslimits von Silo verwaltest du in den Einstellungen von ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du nutzt dein ChatGPT-Abo"
+      "value": "Dein ChatGPT-Abo ist verbunden"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69496,6 +69484,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Verbinde oder verwalte dein ChatGPT-Konto unter „Anbieter“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -117851,18 +117845,6 @@
     {
       "type": 0,
       "value": "Auftrag fehlgeschlagen"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Hörbücher"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-Books"
     }
   ],
   "web.common.libraryType.manga": [

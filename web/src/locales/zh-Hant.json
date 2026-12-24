@@ -25789,18 +25789,6 @@
       "value": "翻譯"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "有聲書"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "電子書"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -62387,13 +62375,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo 中符合資格的文字 AI 請求會使用你的 ChatGPT 方案。你可以在 ChatGPT 設定中管理 Silo 的存取權和用量限制。"
+      "value": "若要讓符合資格的文字 AI 請求使用你的方案，請將「文字模型」的提供者設為「ChatGPT 方案」，選擇模型，然後儲存。你可以在 ChatGPT 設定中管理 Silo 的存取權和用量限制。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "你正在使用你的 ChatGPT 方案"
+      "value": "你的 ChatGPT 方案已連結"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -63183,6 +63171,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "請在「提供者」下連結或管理你的 ChatGPT 帳號。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -109169,18 +109163,6 @@
     {
       "type": 0,
       "value": "作業失敗"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "有聲書"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "電子書"
     }
   ],
   "web.common.libraryType.manga": [

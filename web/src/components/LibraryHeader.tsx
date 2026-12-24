@@ -3,6 +3,7 @@ import { Tabs as TabsPrimitive } from "radix-ui";
 import { Shuffle } from "lucide-react";
 import { edgeMask, useScrollStrip } from "@/hooks/useScrollStrip";
 import { useT, type MessageKey } from "@/i18n";
+import { isBooksLibraryType } from "@/lib/bookFormats";
 import { hasArabicScript } from "@/lib/direction";
 import { cn } from "@/lib/utils";
 import { isAudiobookLibraryType } from "@/pages/libraryPageSearchParams";
@@ -11,7 +12,7 @@ type LibraryTab = "recommended" | "library" | "collections";
 
 interface LibraryHeaderProps {
   libraryName: string;
-  /** Library type ("movies", "series", "audiobooks", ...); drives tab labels. */
+  /** The library's libraryPageKind ("movies", "series", "books", ...); drives tab labels. */
   libraryType?: string;
   /**
    * When true, the header renders transparently to sit over a hero backdrop,
@@ -34,9 +35,9 @@ const TAB_LABELS: Record<LibraryTab, MessageKey> = {
   collections: "web.library.header.collectionsTab",
 };
 
-// Audiobook libraries open on a resume-first deck rather than a discovery
+// Libraries with audiobooks open on a resume-first deck rather than a discovery
 // feed, so "Recommended" would mislabel what the tab actually shows.
-const AUDIOBOOK_TAB_LABELS: Record<LibraryTab, MessageKey> = {
+const BOOKS_TAB_LABELS: Record<LibraryTab, MessageKey> = {
   ...TAB_LABELS,
   recommended: "web.library.header.homeTab",
 };
@@ -56,7 +57,10 @@ export default function LibraryHeader({
   shuffleDisabled = false,
 }: LibraryHeaderProps) {
   const t = useT();
-  const tabLabels = isAudiobookLibraryType(libraryType) ? AUDIOBOOK_TAB_LABELS : TAB_LABELS;
+  const tabLabels =
+    isAudiobookLibraryType(libraryType) || isBooksLibraryType(libraryType)
+      ? BOOKS_TAB_LABELS
+      : TAB_LABELS;
   const [pastThreshold, setPastThreshold] = useState(false);
   // The active tab stops clear of the edge fade, which the strip pins to 24px
   // so the two match at any text size.

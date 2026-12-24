@@ -27960,18 +27960,6 @@
       "value": "अनुवाद करें"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "ऑडियोबुक"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "ई-बुक"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -68501,13 +68489,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo में टेक्स्ट AI के योग्य अनुरोध आपके ChatGPT प्लान का इस्तेमाल करते हैं। Silo की ऐक्सेस और उपयोग की सीमाएँ ChatGPT सेटिंग में मैनेज की जा सकती हैं।"
+      "value": "अपने प्लान को टेक्स्ट AI के योग्य अनुरोधों में इस्तेमाल करने के लिए, टेक्स्ट मॉडल के प्रोवाइडर के रूप में “ChatGPT प्लान” चुनें, कोई मॉडल चुनें और सेव करें। Silo की ऐक्सेस और उपयोग की सीमाएँ ChatGPT सेटिंग में मैनेज की जा सकती हैं।"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "अब आपका ChatGPT प्लान इस्तेमाल हो रहा है"
+      "value": "आपका ChatGPT प्लान कनेक्ट हो गया है"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69348,6 +69336,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "अपना ChatGPT खाता प्रोवाइडर में कनेक्ट या मैनेज करें।"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -117727,18 +117721,6 @@
     {
       "type": 0,
       "value": "जॉब विफल रही"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "ऑडियोबुक"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "ई-बुक"
     }
   ],
   "web.common.libraryType.manga": [

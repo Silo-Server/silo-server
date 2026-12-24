@@ -30815,18 +30815,6 @@
       "value": "Traduzir"
     }
   ],
-  "web.admin.common.libraryEditor.type.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiolivros"
-    }
-  ],
-  "web.admin.common.libraryEditor.type.ebooks": [
-    {
-      "type": 0,
-      "value": "E-books"
-    }
-  ],
   "web.admin.common.libraryEditor.type.manga": [
     {
       "type": 0,
@@ -76182,13 +76170,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "As solicitações de IA de texto qualificadas no Silo usam seu plano do ChatGPT. Você pode gerenciar o acesso e os limites de uso do Silo nas configurações do ChatGPT."
+      "value": "Para usar seu plano em solicitações de IA de texto qualificadas, selecione Plano do ChatGPT como provedor do Modelo de texto, escolha um modelo e salve. Você pode gerenciar o acesso e os limites de uso do Silo nas configurações do ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Você está usando seu plano do ChatGPT"
+      "value": "Seu plano do ChatGPT está conectado"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77092,6 +77080,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conecte ou gerencie sua conta do ChatGPT em Provedores."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -128579,18 +128573,6 @@
     {
       "type": 0,
       "value": "O trabalho falhou"
-    }
-  ],
-  "web.common.libraryType.audiobooks": [
-    {
-      "type": 0,
-      "value": "Audiolivros"
-    }
-  ],
-  "web.common.libraryType.ebooks": [
-    {
-      "type": 0,
-      "value": "E-books"
     }
   ],
   "web.common.libraryType.manga": [
