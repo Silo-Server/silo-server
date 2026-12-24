@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -105,6 +106,19 @@ func (n rollupPlanNode) progressReads() (indexes []string, rows float64) {
 		rows += childRows
 	}
 	return indexes, rows
+}
+
+// rowsRead counts the rows the plan reads from the tables, including those a
+// filter then drops.
+func (n rollupPlanNode) rowsRead(tables ...string) float64 {
+	var rows float64
+	if slices.Contains(tables, n.Relation) {
+		rows = (n.Rows + n.FilterRows) * n.Loops
+	}
+	for _, child := range n.Children {
+		rows += child.rowsRead(tables...)
+	}
+	return rows
 }
 
 // seriesKeyRangeFixtureSQL builds the series page of
@@ -260,5 +274,115 @@ func TestSeriesWatchCountsReadsProgressByKeyRangeDB(t *testing.T) {
 	// unanchored episodes; its 10,000 others must stay unread.
 	if rows > 20 {
 		t.Fatalf("generic plan read %.0f progress rows; want only the requested series' rows\n%s", rows, raw)
+	}
+}
+
+// Walking a history page by page returns every visible play once, newest
+// second first and by ID within a second. The plays share seconds across page
+// edges, sit less than a second apart, and include removed ones.
+func TestListHistoryPageWalksEveryVisiblePlayDB(t *testing.T) {
+	pool := testPool(t)
+	ctx := t.Context()
+	userID := seedTestUser(t, pool, "history-page")
+	store := newStore(pool, userID)
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)
+	// A removal deletes the plays it finds, so it comes first: the listing must
+	// hide the ones a restore or an older version left behind.
+	if err := store.RemoveHistoryItems(ctx, "p1", []string{"removed"}, base.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for i := range 60 {
+		// Seven plays to a second, out of ID order, at mixed fractions.
+		second, item := i/7, "kept"
+		at := base.Add(time.Duration(second)*time.Second + time.Duration(i*37%10)*100*time.Millisecond)
+		id := fmt.Sprintf("%02d-play-%02d", second, i*17%60)
+		if i%5 == 0 {
+			item = "removed"
+		} else {
+			want = append(want, id)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds)
+			VALUES ($1, $2, 'p1', $3, $4, 60)`, id, userID, item, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// IDs start with their second, so listing order is reverse ID order.
+	slices.Sort(want)
+	slices.Reverse(want)
+	for _, limit := range []int{1, 3, 10, 200} {
+		var got []string
+		var after *userstore.HistoryKey
+		for range len(want) + 1 {
+			page, err := store.ListHistoryPage(ctx, "p1", after, limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range page {
+				got = append(got, e.ID)
+				after = &userstore.HistoryKey{WatchedAt: e.WatchedAt, ID: e.ID}
+			}
+			if len(page) == 0 {
+				break
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("pages of %d = %v\nwant %v", limit, got, want)
+		}
+	}
+}
+
+// A page reads its own plays and looks up their hidden items by key, at the
+// start of a long history and far down, even when the statistics still say no
+// item is hidden.
+func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One connection keeps the temporary tables below in scope.
+	cfg.MaxConns = 1
+	capture := &rollupCapture{match: "ORDER BY date_trunc('second', h.watched_at) DESC"}
+	cfg.ConnConfig.Tracer = capture
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(t.Context(), `
+		CREATE TEMP TABLE user_watch_history (LIKE public.user_watch_history INCLUDING ALL);
+		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
+		INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds)
+			SELECT 'play-' || n, 1, 'p', 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - n * interval '1 minute', 60 FROM generate_series(1, 20000) n;
+		ANALYZE user_watch_history; ANALYZE user_history_hidden_items;
+		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, removed_before)
+			SELECT 1, 'p', 'movie-' || n, '-infinity' FROM generate_series(1, 20000, 10) n;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	store := newStore(pool, 1)
+	const limit = 50
+	deep := &userstore.HistoryKey{WatchedAt: time.Date(2026, 1, 1, 0, -15000, 0, 0, time.UTC).Format(time.RFC3339)}
+	for _, after := range []*userstore.HistoryKey{nil, deep} {
+		if page, err := store.ListHistoryPage(t.Context(), "p", after, limit); err != nil || len(page) != limit {
+			t.Fatalf("page after %v = %d plays, err %v", after, len(page), err)
+		}
+	}
+	if len(capture.statements) != 2 {
+		t.Fatalf("captured %d pages, want 2", len(capture.statements))
+	}
+	for _, statement := range capture.statements {
+		// Once to find where the page ends, and once to read it.
+		raw, plan := explainGenericRollup(t, pool, statement)
+		if rows := plan.rowsRead("user_watch_history", "user_history_hidden_items"); rows > 4*limit {
+			t.Errorf("generic plan read %.0f rows for a page of %d\n%s", rows, limit, raw)
+		}
 	}
 }

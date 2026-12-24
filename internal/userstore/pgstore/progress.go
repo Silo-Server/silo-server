@@ -1869,6 +1869,8 @@ func LockHistoryCutoff(ctx context.Context, tx pgx.Tx, userID int, profileID str
 const historyListSelect = `
 		SELECT h.id, h.profile_id, h.media_item_id, h.watched_at, h.duration_seconds, h.completed, h.source, h.watch_identity::text` + historyListFrom
 
+// The OFFSET 0 fence keeps the check a key lookup per play. As a join, stale
+// statistics can have it compare every play with every hidden item.
 const historyListFrom = `
 		FROM user_watch_history h
 		WHERE h.user_id = $1 AND h.profile_id = $2
@@ -1879,6 +1881,7 @@ const historyListFrom = `
 			  AND hhi.profile_id = h.profile_id
 			  AND hhi.media_item_id = h.media_item_id
 			  AND h.watched_at <= COALESCE(hhi.removed_before, hhi.hidden_before)
+			OFFSET 0
 		  )`
 
 func (s *PostgresUserStore) ListHistory(ctx context.Context, profileID string, limit, offset int) ([]userstore.WatchHistoryEntry, error) {
