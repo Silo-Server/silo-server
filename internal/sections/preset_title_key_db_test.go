@@ -38,14 +38,12 @@ func TestPresetNamedRowsCarryThePresetKeyDB(t *testing.T) {
 		if err := repo.Update(t.Context(), row); err != nil {
 			t.Fatal(err)
 		}
-		listed, err := repo.ListByScope(t.Context(), scopeHome, nil)
+		got, err := repo.GetByID(t.Context(), row.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, s := range listed {
-			if s.ID == row.ID && s.TitleKey != tc.want {
-				t.Errorf("row titled %q has title key %q, want %q", tc.title, s.TitleKey, tc.want)
-			}
+		if got.TitleKey != tc.want {
+			t.Errorf("row titled %q has title key %q, want %q", tc.title, got.TitleKey, tc.want)
 		}
 	}
 }
