@@ -61,9 +61,10 @@ func newSiblingsFor(seriesID, preferred string) *newSiblings {
 
 // keepStored drops the episodes the last write did not add after all, because
 // another writer stored theirs first: a later language must not translate those.
-func (n *newSiblings) keepStored(created seriesChildWrites) {
+// It reports whether it dropped any.
+func (n *newSiblings) keepStored(created seriesChildWrites) (lost bool) {
 	if n == nil {
-		return
+		return false
 	}
 	stored := make(map[int]bool, len(created.episodes))
 	for key := range created.episodes {
@@ -72,8 +73,10 @@ func (n *newSiblings) keepStored(created seriesChildWrites) {
 	for number, write := range n.added {
 		if write == siblingAdd && !stored[number] {
 			delete(n.added, number)
+			lost = true
 		}
 	}
+	return lost
 }
 
 // retainTarget returns the target and the siblings to add from a season's
@@ -168,8 +171,8 @@ func (held episodeProviderIDSet) holdsAny(ids map[string]string) bool {
 
 // heldEpisodeProviderIDs returns the provider IDs of episodes that a stored
 // episode already has. The provider moved such an episode to another number.
-// Storing it under the new number would take the ID from the stored row, so
-// it waits for a refresh of the whole season or series.
+// Only a refresh of the whole season or series moves the ID, so the episode
+// waits for one. InsertMissing holds to this when a row takes the ID later.
 func (s *MetadataService) heldEpisodeProviderIDs(ctx context.Context, episodes []EpisodeResult) (episodeProviderIDSet, error) {
 	if s.dbPool == nil || len(episodes) == 0 {
 		return nil, nil

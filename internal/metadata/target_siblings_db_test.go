@@ -46,6 +46,8 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 			"en": {
 				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: id("tvdb", "t1")},
 				{SeasonNumber: 1, EpisodeNumber: 5, Title: "Next week", AirDate: "2099-01-05", ProviderIDs: id("tvdb", "t5")},
+				// The provider repeats S1E5's ID.
+				{SeasonNumber: 1, EpisodeNumber: 8, Title: "In two weeks", AirDate: "2099-01-19", ProviderIDs: id("tvdb", "t5")},
 				// Stored as S2E1.
 				{SeasonNumber: 1, EpisodeNumber: 6, Title: "Moved", AirDate: "2099-01-12", ProviderIDs: id("tvdb", "t21")},
 			},
@@ -97,8 +99,8 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 		{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: id("tmdb", "m3")},
 	}
 	refresh()
-	if got := numbers(); len(got) != 4 || got[3] != 5 {
-		t.Fatalf("season 1 episodes = %v, want [1 2 3 5]", got)
+	if got := numbers(); len(got) != 5 || got[3] != 5 || got[4] != 8 {
+		t.Fatalf("season 1 episodes = %v, want [1 2 3 5 8]", got)
 	}
 	var added models.Episode
 	var dated bool
@@ -142,7 +144,8 @@ func (r *afterPrefetchEpisodeRepo) ListBySeriesAndNumbers(ctx context.Context, s
 
 // Another refresh of the season can store an episode, or give its provider ID
 // to another number, after an episode refresh found it missing. The refresh
-// that writes last leaves the stored rows alone and adds no translation to them.
+// that writes last leaves the stored rows alone, on the calendar too, and adds
+// no translation to them.
 func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
@@ -201,7 +204,7 @@ func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 			refresh()
 
 			rows, err := pool.Query(ctx, `
-				SELECT e.episode_number, e.title, e.tvdb_id, COALESCE(l.title, '')
+				SELECT e.episode_number, e.title, e.tvdb_id, COALESCE(l.title, ''), e.unlisted
 				FROM episodes e LEFT JOIN episode_localizations l ON l.episode_content_id = e.content_id AND l.language = 'fr'
 				WHERE e.series_id = $1 AND e.season_number = 1 AND e.episode_number > 3`, fx.series)
 			if err != nil {
@@ -210,6 +213,7 @@ func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 			type stored struct {
 				Number              int
 				Title, TVDB, French string
+				Unlisted            bool
 			}
 			got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stored])
 			if err != nil {

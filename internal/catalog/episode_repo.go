@@ -697,17 +697,17 @@ func (r *EpisodeRepository) BulkUpsert(ctx context.Context, seriesID string, epi
 func checkEpisodeBatch(seriesID string, episodes []*models.Episode) error {
 	for i, ep := range episodes {
 		if ep == nil {
-			return fmt.Errorf("bulk upserting episodes: episode %d is nil", i)
+			return fmt.Errorf("episode batch: episode %d is nil", i)
 		}
 		if ep.SeriesID != seriesID {
-			return fmt.Errorf("bulk upserting episodes: episode %d belongs to series %q, want %q", i, ep.SeriesID, seriesID)
+			return fmt.Errorf("episode batch: episode %d belongs to series %q, want %q", i, ep.SeriesID, seriesID)
 		}
 		if !FitsPostgresInteger(ep.SeasonNumber) || !FitsPostgresInteger(ep.EpisodeNumber) {
-			return fmt.Errorf("bulk upserting episodes: episode %d number %d/%d is outside PostgreSQL integer range",
+			return fmt.Errorf("episode batch: episode %d number %d/%d is outside PostgreSQL integer range",
 				i, ep.SeasonNumber, ep.EpisodeNumber)
 		}
 		if !FitsPostgresInteger(ep.Runtime) {
-			return fmt.Errorf("bulk upserting episodes: episode %d runtime %d is outside PostgreSQL integer range", i, ep.Runtime)
+			return fmt.Errorf("episode batch: episode %d runtime %d is outside PostgreSQL integer range", i, ep.Runtime)
 		}
 	}
 	return nil

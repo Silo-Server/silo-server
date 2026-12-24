@@ -5865,8 +5865,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			// caller records the failure and the admin sees it.
 			return persistErr
 		}
-		siblings.keepStored(created)
-		if canonical {
+		// When another writer stored an episode this refresh meant to add, its
+		// season list can be newer than this one, so its listing stands.
+		if lost := siblings.keepStored(created); canonical && !lost {
 			if err := s.listScoped(ctx, seriesID, scoped, answer.structures); err != nil {
 				slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
 					"series_id", seriesID, "season", seasonNumber, "error", err)
@@ -8102,7 +8103,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					freshEpisodeIDs = append(freshEpisodeIDs, ep.ProviderIDs)
 				}
 			}
-			releaseInheritedEpisodeProviderIDs(ctx, seriesID, modelsToPersist, freshEpisodeIDs)
+			batch, batchIDs := slices.Clone(modelsToPersist), freshEpisodeIDs
+			for _, write := range siblings {
+				if write.created {
+					batch, batchIDs = append(batch, write.model), append(batchIDs, write.provider.ProviderIDs)
+				}
+			}
+			releaseInheritedEpisodeProviderIDs(ctx, seriesID, batch, batchIDs)
 			s.freeTakenEpisodeIDs(ctx, modelsToPersist)
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
