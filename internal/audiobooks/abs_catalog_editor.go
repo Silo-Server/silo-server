@@ -568,6 +568,11 @@ func renameAuthorInTx(ctx context.Context, tx pgx.Tx, id int64, name string) (re
 	if books, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		return 0, false, nil, fmt.Errorf("list author books: %w", err)
 	}
+	// Writing the books first takes their rows before any person or credit
+	// row, the order a book edit locks them in.
+	if _, err := tx.Exec(ctx, lockFieldsSQL, books, []int{lockCrew}); err != nil {
+		return 0, false, nil, fmt.Errorf("lock author credits: %w", err)
+	}
 	target, err := mergeTargetAuthor(ctx, tx, id, name)
 	if err != nil {
 		return 0, false, nil, err
@@ -594,16 +599,14 @@ func renameAuthorInTx(ctx context.Context, tx pgx.Tx, id int64, name string) (re
 			return 0, false, nil, fmt.Errorf("merge author credits: %w", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, lockFieldsSQL, books, []int{lockCrew}); err != nil {
-		return 0, false, nil, fmt.Errorf("lock author credits: %w", err)
-	}
 	return resultID, merged, books, nil
 }
 
 // mergeTargetAuthor returns the audiobook author a rename of id to name merges
 // into: the oldest other one of that name whose external IDs do not conflict
 // with id's, or 0 when there is none. It locks id and the candidates, lowest id
-// first, until tx ends, and judges them as read under those locks.
+// first, until tx ends, and judges them as read under those locks. The lock
+// stops updates and deletes of those rows but lets a new credit name them.
 func mergeTargetAuthor(ctx context.Context, tx pgx.Tx, id int64, name string) (int64, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT p.id FROM people p
@@ -621,7 +624,7 @@ func mergeTargetAuthor(ctx context.Context, tx pgx.Tx, id int64, name string) (i
 
 	rows, err = tx.Query(ctx, `
 		SELECT id, name, tmdb_id, imdb_id, tvdb_id, plex_guid, LOWER(name) = LOWER($2)
-		FROM people WHERE id = ANY($1) ORDER BY id FOR UPDATE`, append(candidates, id), name)
+		FROM people WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE`, append(candidates, id), name)
 	if err != nil {
 		return 0, fmt.Errorf("lock authors to merge: %w", err)
 	}

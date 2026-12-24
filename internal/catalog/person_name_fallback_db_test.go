@@ -128,6 +128,19 @@ func TestPersonSaveKeepsConflictingPeopleApartPostgres(t *testing.T) {
 	assertIDs(created[0], id("tmdb-dana"), "")
 	assertIDs(created[1], id("tmdb-eli"), "")
 
+	hal := batch("seeding a TMDB-only person", models.Person{Name: id("Hal"), TmdbID: id("tmdb-hal")})[0]
+	contested := batch("a stored and a new person both gaining one IMDb ID",
+		models.Person{Name: id("Hal"), TmdbID: id("tmdb-hal"), ImdbID: id("nm-contested")},
+		models.Person{Name: id("Ivy"), TmdbID: id("tmdb-ivy"), ImdbID: id("nm-contested")},
+		models.Person{Name: id("Jo"), ImdbID: id("nm-contested")},
+	)
+	if contested[0] != hal || contested[1] == hal || contested[2] == hal || contested[2] == contested[1] {
+		t.Fatalf("BatchFindOrCreate = %v, want person %d, then two others apart", contested, hal)
+	}
+	assertIDs(hal, id("tmdb-hal"), "")
+	assertIDs(contested[1], id("tmdb-ivy"), "")
+	assertIDs(contested[2], "", "")
+
 	fay := batch("namesakes within one batch",
 		models.Person{Name: id("Fay"), TvdbID: id("tvdb-fay")},
 		models.Person{Name: id("Fay"), TvdbID: id("tvdb-other-fay")},

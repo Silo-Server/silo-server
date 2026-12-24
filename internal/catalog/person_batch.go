@@ -199,7 +199,11 @@ func (r *PersonRepository) matchBatchByName(ctx context.Context, b *personBatch)
 
 // matchFoldedIDs resolves the credits naming a TMDB or IMDb id that another
 // credit of this batch is about to give a stored person, so they do not create
-// a second one. An id two people would gain matches neither.
+// a second one. It matches nothing on an id that two stored people would gain,
+// or one stored person and a new credit that conflicts with them when the id's
+// column starts. A claimant this step resolves can make a later one conflict;
+// that order is not covered. A credit already resolved, by name included, stays
+// where it is.
 func (b *personBatch) matchFoldedIDs() {
 	for _, column := range []string{tmdbIDColumn, imdbIDColumn} {
 		gaining := map[string]int64{}
@@ -213,9 +217,26 @@ func (b *personBatch) matchFoldedIDs() {
 			}
 			gaining[id] = rowID
 		}
+		// A new credit that conflicts with the stored person, but names the
+		// id, would gain it too.
+		contested := map[string]bool{}
 		for u, p := range b.people {
-			rowID := gaining[externalIDValue(p, column)]
-			if b.ids[u] == 0 && rowID != 0 && !ExternalIDsConflict(p, *b.known[rowID]) {
+			id := externalIDValue(p, column)
+			if rowID := gaining[id]; b.ids[u] == 0 && rowID != 0 && ExternalIDsConflict(p, *b.known[rowID]) {
+				contested[id] = true
+			}
+		}
+		for u, p := range b.people {
+			id := externalIDValue(p, column)
+			rowID, gained := gaining[id]
+			switch {
+			case !gained || b.ids[u] != 0:
+			case rowID != 0 && ExternalIDsConflict(p, *b.known[rowID]):
+				// It keeps the id, so dropClaimedExternalIDs takes it from both.
+			case rowID == 0 || contested[id]:
+				// Without the id, newPeople cannot fold this credit into a claimant.
+				setExternalIDField(&b.people[u], column, "")
+			default:
 				b.resolve(u, b.stored[rowID], p)
 			}
 		}

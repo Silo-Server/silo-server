@@ -1374,8 +1374,10 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 	}
 
 	// Another writer can give a loaded person a conflicting ID before the
-	// import writes to them. The update then leaves that row out, so roll the
-	// people back to a savepoint and resolve the credits against what is stored.
+	// import writes to them, which leaves that row out of the update, or take a
+	// TMDB or IMDb ID the import is about to store, which the unique index
+	// refuses. Either way, roll the people back to a savepoint and resolve the
+	// credits against what is stored.
 	const attempts = 3
 	for attempt := 1; ; attempt++ {
 		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
@@ -1384,7 +1386,7 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 		if err == nil {
 			break
 		}
-		if !errors.Is(err, errImportPersonChanged) || attempt == attempts {
+		if attempt == attempts || !errors.Is(err, errImportPersonChanged) && !isPersonIDTaken(err) {
 			return err
 		}
 	}
@@ -1396,6 +1398,14 @@ func (s *Service) replacePeople(ctx context.Context, tx pgx.Tx, people []PersonR
 // errImportPersonChanged reports that a person the import resolved a credit to
 // was changed or removed before the import could update them.
 var errImportPersonChanged = errors.New("a person changed while being imported")
+
+// isPersonIDTaken reports that a write to people broke the unique index on
+// TMDB or IMDb IDs.
+func isPersonIDTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505" &&
+		(pgErr.ConstraintName == "idx_people_tmdb_id" || pgErr.ConstraintName == "idx_people_imdb_id")
+}
 
 // writeImportPeople resolves each credit to a stored or new person and writes
 // the people and their credits.

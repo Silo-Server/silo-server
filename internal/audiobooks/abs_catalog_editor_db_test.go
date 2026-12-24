@@ -16,7 +16,8 @@ import (
 
 // Renaming an author to another author's name moves their books onto that
 // author only when their provider IDs do not conflict; otherwise the author
-// is renamed where they are.
+// is renamed where they are. A rename takes its books before any credit, and
+// its lock on an author lets a new credit name them.
 func TestABSAuthorRenameMergesOnlyCompatiblePeopleDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -83,5 +84,59 @@ func TestABSAuthorRenameMergesOnlyCompatiblePeopleDB(t *testing.T) {
 	got, merged, err = editor.RenameAuthor(ctx, strconv.FormatInt(renaming, 10), unique("Shared"))
 	if err != nil || !merged || got != strconv.FormatInt(compatible, 10) {
 		t.Fatalf("rename onto two namesakes = %s, merged %v, %v; want a merge into person %d", got, merged, err, compatible)
+	}
+
+	// A merge waits for a listed book before it holds a credit, so the writer
+	// that has the book can still remove one.
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	var holderPID int
+	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid() FROM media_items WHERE content_id = $1 FOR UPDATE`, book).Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
+	var into string
+	renamed := make(chan error, 1)
+	go func() {
+		var err error
+		into, _, err = editor.RenameAuthor(ctx, got, unique("Taken"))
+		renamed <- err
+	}()
+	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for blocked := false; !blocked; {
+		if err := pool.QueryRow(waitCtx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&blocked); err != nil {
+			t.Fatalf("waiting for the rename to block on the book: %v", err)
+		}
+		select {
+		case err := <-renamed:
+			t.Fatalf("the rename finished (%v) while the book was locked", err)
+		case <-tick.C:
+		}
+	}
+	_, deleteErr := holder.Exec(ctx, `DELETE FROM item_people WHERE content_id = $1 AND person_id = $2`, book, compatible)
+	commitErr := holder.Commit(ctx)
+	if renameErr := <-renamed; deleteErr != nil || commitErr != nil || renameErr != nil || into != strconv.FormatInt(authors[1], 10) {
+		t.Fatalf("credit removed beside a merge: delete %v, commit %v, rename into %q, %v; want a merge into person %d", deleteErr, commitErr, into, renameErr, authors[1])
+	}
+
+	// The merge left the first author uncredited. A rename of them finishes
+	// while a new credit that names them is still uncommitted.
+	crediting, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = crediting.Rollback(context.Background()) }()
+	if _, err := crediting.Exec(ctx, `INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $3, $4)`, run, book, renaming, authorKind); err != nil {
+		t.Fatal(err)
+	}
+	renameCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	if _, _, err := editor.RenameAuthor(renameCtx, strconv.FormatInt(renaming, 10), unique("Unclaimed")); err != nil {
+		t.Fatalf("rename beside an uncommitted credit: %v", err)
 	}
 }

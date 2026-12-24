@@ -112,7 +112,7 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 }
 
 // importBehindRival imports data while another writer holds an uncommitted TMDB
-// ID for person, and commits that once the import is waiting on the row.
+// ID for person, and commits that once the import is waiting on it.
 func importBehindRival(t *testing.T, pool *pgxpool.Pool, data []byte, person int64, tmdbID string) {
 	t.Helper()
 	ctx := t.Context()
@@ -131,7 +131,7 @@ func importBehindRival(t *testing.T, pool *pgxpool.Pool, data []byte, person int
 	imported := make(chan error, 1)
 	go func() {
 		_, err := NewService(pool, catalog.NewPersonRepository(pool), nil).
-			Import(ctx, data, ImportOptions{ConflictMode: ConflictModeSkipExisting})
+			Import(ctx, data, ImportOptions{ConflictMode: ConflictModeOverwrite})
 		imported <- err
 	}()
 	deadline := time.After(30 * time.Second)
@@ -246,6 +246,16 @@ func TestImportKeepsNamesakesAndHeldIDsApartDB(t *testing.T) {
 	}
 	if newcomer := got["held"]; newcomer.id == holder || newcomer.tmdbID != id("tmdb-newcomer") || newcomer.imdb != "" {
 		t.Errorf("credit naming a held IMDb ID = %+v, want a new person without it, apart from %d", newcomer, holder)
+	}
+
+	// Another writer takes the TMDB ID of a person the import is about to create.
+	bundle.People = []PersonRecord{{ContentID: movieID, PersonID: 1, Kind: int(models.PersonKindActor), Character: "late", Name: id("Late"), TmdbID: id("tmdb-late")}}
+	if data, err = encodeBundle(bundle); err != nil {
+		t.Fatal(err)
+	}
+	importBehindRival(t, pool, data, holder, id("tmdb-late"))
+	if late := creditedPeople(t, pool, movieID)["late"]; late.id != holder {
+		t.Errorf("credit whose TMDB ID was taken = person %d, want its holder %d", late.id, holder)
 	}
 }
 
