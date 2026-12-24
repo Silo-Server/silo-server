@@ -843,6 +843,39 @@
 ./internal/playback/planstore TestLatePlaybackProgressCannotOverwriteFinalStopDB
 ./internal/playback/planstore TestPlaybackStopCommitsResumeAndEpisodeSpanOnceDB
 
+# Remote playback across replicas, including interrupted moves and changes of writer.
+./internal/playback/remote TestRemoteTransferAcrossReplicasDB
+./internal/playback/remote TestCapacityBeforeLifecycleDB
+./internal/playback/remote TestFailedReservationCanRestoreBeforeAttemptCommitDB
+./internal/playback/remote TestAbandonedLifecycleDoesNotHoldCapacityDB
+./internal/playback/remote TestStalledPlaybackFreesOnlyStreamAcrossReplicasDB
+./internal/playback/remote TestReconstructionRespectsOtherReplicaReservationDB
+./internal/playback/remote TestRejectedReconstructionReturnsProvisionalClaimDB
+./internal/playback/remote TestReplacementCapacityRollbackDB
+./internal/playback/remote TestStoppedDuringSharedAdmissionDB
+./internal/playback/remote TestScreenThatCannotPlayTheVersionSaysSoDB
+./internal/playback/remote TestLeaderSentToTheBackgroundLeavesItsGroupDB
+./internal/playback/remote TestStopEverywhereHistoryDB
+./internal/playback/remote TestGroupFollowsAnEpisodeChangeDB
+./internal/playback/remote TestGroupSettlesOnOneEpisodeDB
+./internal/playback/remote TestGroupSurvivesAPlayerChangeDB
+./internal/playback/remote TestTVLeadsOnceItHasCaughtUpDB
+./internal/playback/remote TestScreenRemovedWhileLoadingStopsDB
+./internal/playback/remote TestStopEverywhereReachesARestartedPlayerDB
+./internal/playback/remote TestPositionHoldsWhenItWasReadDB
+./internal/playback/remote TestLeavingScreenDoesNotPauseTheOthersDB
+./internal/playback/remote TestSourceChangesVersionBeforeATVAnswersDB
+./internal/playback/remote TestSecondEpisodeOfAFileCanMoveDB
+./internal/playback/remote TestMoveRecoversWithoutAnAnswerDB
+./internal/playback/remote TestReplacedSessionDoesNotCountDB
+./internal/playback/planstore TestRemoteHistoryOwnershipDB
+./internal/playback/planstore TestRemoteCheckpointUsesWinningStopDB
+./internal/playback/planstore TestOnlyTheRemoteWriterSavesProgressDB
+./internal/playback/planstore TestAPausedScreenThatTakesOverCanSaveDB
+./internal/playback/planstore TestRemoteHistorySurvivesStopCleanupDB
+./internal/playback/planstore TestRemoteExpiredFollowerCanRejoinDB
+./internal/api/handlers TestRemoteLastScreenHistoryDB
+
 # Server collections show a restricted viewer only the members it can open, and
 # leave out a collection whose members it can open none of (#2828).
 ./internal/api/handlers TestServerCollectionCountsFollowTheViewerDB

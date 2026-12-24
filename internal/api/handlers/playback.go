@@ -249,6 +249,8 @@ type PlaybackHandler struct {
 	// history rows when the session itself does not carry one recovered from
 	// playback_sessions_sync.
 	ReportingNode string
+	// RemoteHistoryEnabled follows the device coordination feature gate.
+	RemoteHistoryEnabled bool
 	// WatchTogetherAvailable is set when the room service and authenticated
 	// socket are wired, so capability discovery reflects their dependencies.
 	WatchTogetherAvailable bool
@@ -1125,6 +1127,10 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 	if sample.Position <= 0 {
 		return false
 	}
+	owner, err := h.playbackHistory(ctx, session)
+	if err != nil || !owner.Accepts(acceptedAt) {
+		return false
+	}
 
 	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
 	targetID := playbackProgressTarget(file)
@@ -1174,6 +1180,9 @@ type nativeStopKey struct{}
 // state, whichever server finishes it.
 type nativeStop struct {
 	historyID string
+	// sample is the last accepted position. Screens that play together save by
+	// it, and only the stop it names may.
+	sample userstore.PlaybackSample
 	// expiry or stop orders the final position against other sessions.
 	expiry *userstore.PlaybackSample
 	stop   *userstore.PlaybackSample
@@ -1190,10 +1199,11 @@ func (h *PlaybackHandler) withNativeStop(ctx context.Context, record *playback.A
 		}
 	}
 	stop := nativeStop{historyID: uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+receipt.StopID)).String()}
-	sample := &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt, HoldUntil: holdUntilV3(record)}
+	sample := &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt, HoldUntil: holdUntilV3(record), StopID: receipt.StopID}
 	if receipt.Accepted != nil {
 		sample.Sequence = receipt.Accepted.Sequence
 	}
+	stop.sample = *sample
 	if endReasonForStop(sessionID, receipt.StopID) == PlaybackEndExpired {
 		stop.expiry = sample
 	} else {
@@ -1224,10 +1234,26 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		return watchstate.PlaybackStopResult{}
 	}
 
-	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
-	targetID := playbackProgressTarget(file)
+	owner, err := h.playbackHistory(ctx, session)
+	if err != nil {
+		return watchstate.PlaybackStopResult{WatchStateErr: err}
+	}
 	nativeEnd := nativeStopFromContext(ctx)
 	historyID := nativeEnd.historyID
+	if owner.ViewingID != "" {
+		// A torn-down transport can still be rebuilt. Only the durable
+		// stop, with a sample this writer accepted, can finish a viewing.
+		if nativeEnd.sample.SessionID != session.ID || nativeEnd.sample.Sequence == 0 ||
+			!owner.AcceptsStop(nativeEnd.sample.AcceptedAt, nativeEnd.sample.StopID) {
+			return watchstate.PlaybackStopResult{}
+		}
+		historyID = uuid.NewSHA1(nativeStopHistoryNamespace, []byte("remote:"+owner.ViewingID)).String()
+		// Order the last position by acceptance, not by when a replica
+		// eventually recovers the stop. Both user stores enforce this.
+		nativeEnd.expiry, nativeEnd.stop = &nativeEnd.sample, nil
+	}
+	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
+	targetID := playbackProgressTarget(file)
 	if err != nil || targetID == "" {
 		if historyID != "" && err != nil && !isPlaybackFileLookupMissing(err) {
 			return watchstate.PlaybackStopResult{WatchStateErr: err}
@@ -1253,6 +1279,20 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 	stoppedAt := time.Now().UTC()
 	hints := frame.hints
 	var result watchstate.PlaybackStopResult
+	if owner.Checkpoint {
+		store, storeErr := h.StoreProvider.ForUser(ctx, session.UserID)
+		if storeErr != nil {
+			return watchstate.PlaybackStopResult{WatchStateErr: storeErr}
+		}
+		written, completed, writeErr := userstore.WritePlaybackProgress(ctx, store, nativeEnd.sample, session.ProfileID, targetID, position, duration, thresholds, hints)
+		if errors.Is(writeErr, userstore.ErrPlaybackSampleNotLatest) {
+			writeErr = nil // Another screen of the viewing saves from here on.
+		}
+		if completed && h.CompletionObserver != nil {
+			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
+		}
+		return watchstate.PlaybackStopResult{ProgressWritten: written, WatchStateErr: writeErr}
+	}
 	if session.IsJellyfinCompat {
 		result, err = watchSvc.RecordPlaybackStopOnce(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, thresholds, compatPlayHistoryID(session.ID))
 	} else if historyID != "" {
@@ -1345,6 +1385,16 @@ func (h *PlaybackHandler) scrobbleEventForStoppedSession(
 		return watchsync.ScrobbleEvent{}, false
 	}
 
+	owner, err := h.playbackHistory(ctx, session)
+	if err != nil || (!owner.Writer && !owner.LastFollower) || owner.Checkpoint {
+		return watchsync.ScrobbleEvent{}, false
+	}
+	// A stop below the resume threshold has no history row but still
+	// ends the provider session. Require a durable stop so tearing down
+	// a transport for recovery cannot close the viewing.
+	if owner.ViewingID != "" && (owner.StopID == "" || stopResult.AlreadyRecorded) {
+		return watchsync.ScrobbleEvent{}, false
+	}
 	mediaItemID := stopResult.MediaItemID
 	duration := stopResult.DurationSeconds
 	position := stopResult.FinalPositionSeconds
@@ -1360,12 +1410,18 @@ func (h *PlaybackHandler) scrobbleEventForStoppedSession(
 		if !ok {
 			return watchsync.ScrobbleEvent{}, false
 		}
+		if owner.ViewingID != "" {
+			event.PlaybackSessionID = owner.ViewingID
+		}
 		event.HistoryID = stopResult.HistoryID
 		event.Completed = stopResult.Completed
 		return event, true
 	}
 
 	event := h.scrobbleEventForSession(ctx, session, mediaItemID, duration, position)
+	if owner.ViewingID != "" {
+		event.PlaybackSessionID = owner.ViewingID
+	}
 	event.HistoryID = stopResult.HistoryID
 	event.Completed = stopResult.Completed
 	return event, true
@@ -1744,6 +1800,13 @@ func (h *PlaybackHandler) scrobbleAbortedSession(ctx context.Context, session *p
 	event, ok := h.sessionScrobbleEvent(ctx, session, file)
 	if !ok {
 		return
+	}
+	owner, err := h.playbackHistory(ctx, session)
+	if err != nil || (!owner.Writer && !owner.LastFollower) || owner.Checkpoint {
+		return
+	}
+	if owner.ViewingID != "" {
+		event.PlaybackSessionID = owner.ViewingID
 	}
 	event.SessionEnded = true
 	if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {

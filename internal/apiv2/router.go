@@ -317,6 +317,7 @@ type Dependencies struct {
 	SubtitleAICancel      SubtitleAICancelService
 	SubtitleAICreate      SubtitleAICreateService
 	Playback              PlaybackService
+	PlaybackRemote        RemotePlaybackService
 	PlaybackMedia         *PlaybackMediaHandlers
 	// SubtitleFonts is the installed font collection subtitle clients may read;
 	// nil serves none.
