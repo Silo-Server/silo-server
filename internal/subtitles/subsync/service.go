@@ -710,33 +710,45 @@ func (s *Service) align(ctx context.Context, r *run) (Outcome, error) {
 	}
 	windows, plan, executedOn, err := s.speech(ctx, file, subj.language, job.Trigger == TriggerAuto, decoded)
 	outcome := Outcome{ExecutedOn: executedOn}
-	if err != nil {
+	unreadable := failureOf(err) == FailureNoAudio
+	if err != nil && !unreadable {
 		return outcome, err
 	}
-	r.report(ctx, PhaseMatching, matchingStart)
 	runtime := time.Duration(plan.Runtime * float64(time.Second))
-	alignment, err := Align(windows, cues)
-	if err != nil && !errors.Is(err, ErrNoSpeech) {
-		return outcome, err
+	var alignment Alignment
+	var alignErr error
+	if !unreadable {
+		r.report(ctx, PhaseMatching, matchingStart)
+		alignment, alignErr = Align(windows, cues)
+		if alignErr != nil && !errors.Is(alignErr, ErrNoSpeech) {
+			return outcome, alignErr
+		}
 	}
-	noSpeech := err != nil
-	if noSpeech || Decide(alignment, subj.timing, runtime) == StatusNoMatch {
-		// The planned stream may be a dub the subtitle does not follow;
-		// before reporting no_match, listen to the file's other streams.
-		other, otherOn, ok, err := s.alignOtherStreams(ctx, r, file, plan, cues, decoded)
-		if err != nil {
-			outcome.ExecutedOn = otherOn
+	if unreadable || alignErr != nil || Decide(alignment, subj.timing, runtime) == StatusNoMatch {
+		// The planned stream may be a dub the subtitle does not follow, or
+		// one the file itself can't decode; before reporting no_match or
+		// no_audio, listen to the file's other streams.
+		other, otherErr := s.alignOtherStreams(ctx, r, file, plan, cues, decoded)
+		if otherErr != nil {
+			outcome.ExecutedOn = other.executedOn
+			return outcome, otherErr
+		}
+		if unreadable && !other.heard {
 			return outcome, err
 		}
-		if ok {
-			alignment, noSpeech = other, false
-			outcome.ExecutedOn = otherOn
+		// The first stream heard stands in for a planned one that can't be.
+		if unreadable || other.matched {
+			alignment, alignErr = other.alignment, other.alignErr
+			outcome.ExecutedOn = other.executedOn
 		}
 	}
-	if noSpeech {
+	if errors.Is(alignErr, ErrNoSpeech) {
 		outcome.Status = string(StatusNoMatch)
 		outcome.Confidence = new(0.0)
 		return outcome, nil
+	}
+	if alignErr != nil {
+		return outcome, alignErr
 	}
 	outcome.Status = string(Decide(alignment, subj.timing, runtime))
 	outcome.Confidence = &alignment.Confidence
@@ -744,23 +756,34 @@ func (s *Service) align(ctx context.Context, r *run) (Outcome, error) {
 	return outcome, nil
 }
 
+// otherStream is what alignOtherStreams found on one of the file's streams.
+type otherStream struct {
+	// heard says a stream could be read, matched that the cues follow it.
+	heard, matched bool
+	alignment      Alignment
+	// alignErr is Align's error for a stream that was heard.
+	alignErr   error
+	executedOn string
+}
+
 // alignOtherStreams aligns the cues against the file's other audio streams,
-// in the order fallbackAudioStreams ranks them, and returns the first
-// alignment that matches. A stream the file itself can't decode is skipped.
-// Any other read failure (no node, a busy host, a canceled run, a storage
-// error loading cached speech) means the subtitle was never heard against
-// that stream, so when no stream matches, the first such error is returned,
-// with where that stream ran, and the job fails with it rather than ending
-// no_match. Each stream reports its phases and decode progress as the planned
-// stream does.
-func (s *Service) alignOtherStreams(ctx context.Context, r *run, file *models.MediaFile, used speechPlan, cues []subtitles.SubtitleCue, decoded func(done, total int)) (Alignment, string, bool, error) {
+// in the order fallbackAudioStreams ranks them, and returns the first that
+// matches, else the first it could read. A stream the file itself can't
+// decode is skipped. Any other read failure (no node, a busy host, a canceled
+// run, a storage error loading cached speech) means the subtitle was never
+// heard against that stream, so when no stream matches, the first such error
+// is returned, with where that stream ran, and the job fails with it rather
+// than ending no_match or no_audio. Each stream reports its phases and decode
+// progress as the planned stream does.
+func (s *Service) alignOtherStreams(ctx context.Context, r *run, file *models.MediaFile, used speechPlan, cues []subtitles.SubtitleCue, decoded func(done, total int)) (otherStream, error) {
 	runtime := time.Duration(used.Runtime * float64(time.Second))
 	background := r.job.Trigger == TriggerAuto
+	var first otherStream
 	var unread error
 	var unreadOn string
 	for _, stream := range fallbackAudioStreams(file.AudioTracks, r.subject.language, used.AudioStream) {
 		if err := ctx.Err(); err != nil {
-			return Alignment{}, unreadOn, false, err
+			return otherStream{executedOn: unreadOn}, err
 		}
 		plan, err := planSpeechStream(file, stream)
 		if err != nil {
@@ -776,12 +799,19 @@ func (s *Service) alignOtherStreams(ctx context.Context, r *run, file *models.Me
 		}
 		r.report(ctx, PhaseMatching, matchingStart)
 		alignment, err := Align(windows, cues)
-		if err != nil || Decide(alignment, r.subject.timing, runtime) == StatusNoMatch {
-			continue
+		found := otherStream{heard: true, alignment: alignment, alignErr: err, executedOn: executedOn}
+		if err == nil && Decide(alignment, r.subject.timing, runtime) != StatusNoMatch {
+			found.matched = true
+			return found, nil
 		}
-		return alignment, executedOn, true, nil
+		if !first.heard {
+			first = found
+		}
 	}
-	return Alignment{}, unreadOn, false, unread
+	if unread != nil {
+		return otherStream{executedOn: unreadOn}, unread
+	}
+	return first, nil
 }
 
 // Causes failureOf tells apart.
