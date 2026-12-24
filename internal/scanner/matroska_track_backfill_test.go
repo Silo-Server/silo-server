@@ -13,8 +13,10 @@ import (
 )
 
 // A file probed before scans recorded hearing_impaired (#5290) gets the flag
-// on the tracks its entries mark, keeps one already set, and is read once. A
-// file probed since is not read: its scan recorded what the file says.
+// on the tracks its entries mark, even when an older matcher checked it, keeps
+// one already set, and is read once. A file probed since is not read: its scan
+// recorded what the file says. A file with a queued prepared download waits,
+// since the download fails if its tracks change.
 func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	ctx := context.Background()
@@ -30,6 +32,7 @@ func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 		entries []entry
 		stored  string
 		recent  bool
+		queued  bool
 		want    []bool
 	}{
 		{
@@ -59,6 +62,13 @@ func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 			recent:  true,
 			want:    []bool{false},
 		},
+		{
+			name:    "queued download",
+			entries: []entry{{"S_TEXT/UTF8", true}},
+			stored:  `[{"index":2,"codec":"subrip","language":"eng","container_track_id":"3"}]`,
+			queued:  true,
+			want:    []bool{false},
+		},
 	}
 
 	ids := make([]int, len(cases))
@@ -68,9 +78,21 @@ func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 		ids[i] = id
 		if _, err := pool.Exec(ctx, `
 			UPDATE media_files
-			SET subtitle_tracks = $2::jsonb, probe_updated_at = CASE WHEN $3 THEN now() ELSE probe_updated_at END
+			SET subtitle_tracks = $2::jsonb, probe_updated_at = CASE WHEN $3 THEN now() + interval '1 day' ELSE probe_updated_at END
 			WHERE id = $1`, id, tc.stored, tc.recent); err != nil {
 			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO matroska_track_backfill_checks (media_file_id, matcher_version, file_size, file_modified_at, probe_md5)
+			SELECT id, 2, file_size, file_modified_at, `+matroskaTrackProbeMD5+` FROM media_files WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if tc.queued {
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO download_artifacts (id, media_file_id, format, params_hash, track_recipe_version, status)
+				VALUES ($1, $2, 'mkv', 'x', '1', 'tracks_v1_queued')`, fmt.Sprintf("sdh-%d", id), id); err != nil {
+				t.Fatal(err)
+			}
 		}
 		tracks := []matroska.TrackEntry{{Type: matroska.TrackTypeVideo, CodecID: "V_MPEG4/ISO/AVC"}, {Type: matroska.TrackTypeAudio, CodecID: "A_EAC3"}}
 		for _, e := range tc.entries {
@@ -132,8 +154,8 @@ func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 				t.Errorf("%s: track %d hearing_impaired = %t, want %t", tc.name, j, tracks[j].HearingImpaired, want)
 			}
 		}
-		if left[ids[i]] {
-			t.Errorf("%s: read again on the next pass", tc.name)
+		if left[ids[i]] != tc.queued {
+			t.Errorf("%s: read again on the next pass = %t, want %t", tc.name, left[ids[i]], tc.queued)
 		}
 	}
 }

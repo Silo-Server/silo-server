@@ -47,5 +47,5 @@
 # A manga chapter keeps ignoring its info file after the file was repaired.
 ./internal/scanner TestMangaChapterReadsRepairedInfoFileDB
 
-# Older files keep their subtitles marked as for the hearing impaired, or are read again on every start.
+# Files scanned before Silo read the flag keep SDH subtitles unmarked, are read on every start, or fail a queued download.
 ./internal/scanner TestMatroskaTrackBackfillRecordsHearingImpairedDB
