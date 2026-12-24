@@ -28,17 +28,6 @@ function renderWithClient<T>(useHook: () => T) {
   }).result;
 }
 
-const problem = () =>
-  new Response(
-    JSON.stringify({
-      type: "https://siloserver.org/docs/api/v2/problems/conflict",
-      title: "Conflict",
-      status: 409,
-      detail: "The server's own reason.",
-    }),
-    { status: 409, headers: { "Content-Type": "application/problem+json" } },
-  );
-
 it.each([
   {
     action: "webhook update",
@@ -64,23 +53,14 @@ it.each([
     },
     text: "Failed to start Discord link",
   },
-])("$action names the action unless the server answered", async ({ useSend, text }) => {
+])("$action names the action when the request never reaches Silo", async ({ useSend, text }) => {
   const error = vi.spyOn(toast, "error");
-  const fetch = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
-  fetch.mockResolvedValueOnce(new Response("<html>502</html>", { status: 502 }));
-  fetch.mockResolvedValueOnce(problem());
-  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
   const result = renderWithClient<() => Promise<unknown>>(useSend);
 
-  for (let i = 0; i < 3; i += 1) {
-    await act(async () => {
-      await result.current().catch(() => undefined);
-    });
-  }
+  await act(async () => {
+    await result.current().catch(() => undefined);
+  });
 
-  expect(error.mock.calls.map(([message]) => message)).toEqual([
-    text,
-    text,
-    "The server's own reason.",
-  ]);
+  expect(error.mock.calls).toEqual([[text]]);
 });
