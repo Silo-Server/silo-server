@@ -22,7 +22,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -423,32 +422,12 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 	return h.toLibraryResponseWithPoster(ctx, folder), nil
 }
 
-// libraryEnabledPublishTimeout bounds a single library-enabled notification
-// after the database update commits.
-const libraryEnabledPublishTimeout = 5 * time.Second
-
-// publishLibraryEnabledChanged tells administrator catalog subscribers that turning the
-// library on or off changed which items the admin listing returns.
+// publishLibraryEnabledChanged announces a saved change to whether the library
+// is on, even if the caller has gone away.
 func (h *LibraryHandler) publishLibraryEnabledChanged(ctx context.Context, libraryID int, enabled bool) {
-	if h.RealtimeHub == nil {
-		return
-	}
-	// The database change has already committed, so detach caller
-	// cancellation while still bounding the publish. RedisEventBus sockets
-	// do not enable ContextTimeoutEnabled; the Redis URL's read and write
-	// timeouts bound a stalled socket.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryEnabledPublishTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	reason := "library_disabled"
-	if enabled {
-		reason = "library_enabled"
-	}
-	if err := h.RealtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{
-		LibraryID: libraryID,
-		Reason:    reason,
-		// The listing this tells mirrors to re-read is administrator-only.
-		AdminOnly: true,
-	}); err != nil {
+	if err := h.RealtimeHub.PublishLibraryEnabledChanged(ctx, libraryID, enabled); err != nil {
 		slog.WarnContext(ctx, "publish library enabled change", "component", "api", "library_id", libraryID, "error", err)
 	}
 }
@@ -516,12 +495,12 @@ func (h *LibraryHandler) DeleteLibrary(ctx context.Context, id, userID int) (*mo
 	}
 
 	creator, ok := h.JobRepo.(interface {
-		CreateLibraryDeletion(context.Context, int, adminjob.DeleteLibraryRequest) (*models.AdminJob, bool, error)
+		CreateLibraryDeletion(context.Context, int, adminjob.DeleteLibraryRequest) (*models.AdminJob, error)
 	})
 	if !ok {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Atomic library deletion is not configured")
 	}
-	job, disabledLibrary, err := creator.CreateLibraryDeletion(ctx, userID, adminjob.DeleteLibraryRequest{LibraryID: folder.ID, LibraryName: folder.Name})
+	job, err := creator.CreateLibraryDeletion(ctx, userID, adminjob.DeleteLibraryRequest{LibraryID: folder.ID, LibraryName: folder.Name})
 	if err != nil {
 		if errors.Is(err, adminjob.ErrJobNotFound) {
 			return nil, apiError(http.StatusNotFound, "not_found", "Library not found")
@@ -547,9 +526,7 @@ func (h *LibraryHandler) DeleteLibrary(ctx context.Context, id, userID int) (*mo
 			slog.InfoContext(ctx, "library delete: canceled queued scans", "component", "api", "library_id", folder.ID, "canceled", queuedCancelled)
 		}
 	}
-	if disabledLibrary {
-		h.publishLibraryEnabledChanged(ctx, folder.ID, false)
-	}
+	h.publishLibraryEnabledChanged(ctx, folder.ID, false)
 	publishEventJob(ctx, h.EventsHub, "job.created", job)
 	return job, nil
 }
