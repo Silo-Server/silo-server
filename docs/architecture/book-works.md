@@ -67,7 +67,8 @@ joins two groups unless something between them forbids it:
 
 - a pair of editions an admin said are different books;
 - an edition linked by hand in each: such a link never moves;
-- two works with different IDs in one catalog. No refresh merges those;
+- two works with different IDs in one catalog. No refresh merges those, nor one
+  after the other into a third, as long as its editions name the first one's ID;
 - for rules 4 to 6, editions that name different works in one catalog;
 - for rules 5 and 6, any two editions with different series positions, a box set
   and one of its books, or two titles that differ only in a number.

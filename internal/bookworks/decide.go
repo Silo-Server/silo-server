@@ -217,11 +217,13 @@ func (w *work) movesTo(editions []*edition, provider string) (ids []string) {
 
 // workIDs returns the work IDs that each edition counts as naming, and the
 // works with a catalog ID that it holds: no refresh merges two of one catalog.
+// known adds to these what the editions of such a work name in the other
+// catalog.
 //
 // A refresh may answer with another ID, but that alone moves no work. So when
 // no edition names a work's ID any more, its editions count as naming it still,
 // unless a file or an Identify moves them. One linked by hand always does.
-func (st *state) workIDs(editions []*edition) (names, holds []workNames) {
+func (st *state) workIDs(editions []*edition) (names, holds, known []workNames) {
 	names, holds = make([]workNames, len(editions)), make([]workNames, len(editions))
 	named, members := make(map[string]bool), make(map[string][]int)
 	for i, e := range editions {
@@ -254,7 +256,16 @@ func (st *state) workIDs(editions []*edition) (names, holds []workNames) {
 			}
 		}
 	}
-	return names, holds
+	known = slices.Clone(holds)
+	for i, e := range editions {
+		own, _, ok := contentid.ProviderAnchor(e.workID)
+		for c, provider := range catalogs {
+			if ok && provider != own {
+				known[i][c] = names[i][c]
+			}
+		}
+	}
+	return names, holds, known
 }
 
 type edge struct {
@@ -266,7 +277,7 @@ type edge struct {
 // a rule holds for, the strongest rule first and then the oldest editions, and
 // joins their books unless something keeps those apart.
 func (st *state) group(editions []*edition) []*group {
-	names, holds := st.workIDs(editions)
+	names, holds, known := st.workIDs(editions)
 	bookOf, members := make([]int, len(editions)), make([][]int, len(editions))
 	pinned := make([]string, len(editions)) // by book, the work of an edition linked by hand
 	links := make([]rule, len(editions))
@@ -300,10 +311,14 @@ func (st *state) group(editions []*edition) []*group {
 		if r >= ruleFolder && conflictingBooks(a, b, names, names) {
 			return true
 		}
-		// No refresh merges two works of one catalog.
+		// No refresh merges two works of one catalog, nor one after the other into a
+		// third, whose ID is from the other catalog but whose editions name the first.
+		if r != ruleManual && (conflictingBooks(a, b, holds, known) || conflictingBooks(b, a, holds, known)) {
+			return true
+		}
 		return slices.ContainsFunc(a, func(i int) bool {
 			return slices.ContainsFunc(b, func(j int) bool {
-				return st.apart(editions[i], editions[j], r) || r != ruleManual && conflicting(holds[i], holds[j])
+				return st.apart(editions[i], editions[j], r)
 			})
 		})
 	}
@@ -425,16 +440,6 @@ func differentBooks(a, b *edition) bool {
 }
 
 func differentPositions(a, b *float64) bool { return a != nil && b != nil && *a != *b }
-
-// conflicting reports whether a and b name different works in one catalog.
-func conflicting(a, b workNames) bool {
-	for c := range catalogs {
-		if a[c] != "" && b[c] != "" && a[c] != b[c] {
-			return true
-		}
-	}
-	return false
-}
 
 // conflictingBooks reports whether two books have works in one catalog, those of
 // a in ours and those of b in theirs, and none there in common.

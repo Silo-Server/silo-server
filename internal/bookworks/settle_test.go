@@ -532,6 +532,12 @@ func TestDecideGroups(t *testing.T) {
 			groups: "0 1", works: []string{"book-ol-1", "book-ol-2"},
 		},
 		{
+			name:   "a refresh ties two works of one catalog to a third",
+			before: []worldBook{road("One", work(0, 1)), road("Two", work(0, 2)), road("Three", work(3, 0))},
+			after:  []worldBook{road("One", work(0, 1)), road("Two", work(3, 2)), road("Three", work(3, 1))},
+			groups: "0 1 0", works: []string{"book-ol-3", "book-hc-2", "book-ol-3"},
+		},
+		{
 			name:   "a refresh ties works of two catalogs",
 			before: []worldBook{road("One", work(1, 0)), road("Two", work(0, 5))},
 			after:  []worldBook{road("One", work(1, 5)), road("Two", work(0, 5))},
