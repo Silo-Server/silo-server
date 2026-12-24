@@ -79,6 +79,30 @@ func isAPIV2Group(dir string) bool {
 	}
 }
 
+// apiv2Shards returns how many of the first shards run only the internal/apiv2
+// group. Compiling internal/apiv2 takes most of a shard's time, and its own
+// tests need a second build of it. With six or more shards each build gets a
+// runner: shard 1 tests its importers and shard 2 tests internal/apiv2 itself.
+func apiv2Shards(count int) int {
+	switch {
+	case count >= 6:
+		return 2
+	case count >= 3:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// apiv2Shard returns the index of the shard that runs a package of the
+// internal/apiv2 group when the first dedicated shards run only that group.
+func apiv2Shard(dir string, dedicated int) int {
+	if dir == apiv2Package {
+		return dedicated - 1
+	}
+	return 0
+}
+
 func packageWeight(dir string, pinCount int) int {
 	if w, ok := packageWeights[dir]; ok {
 		return w
@@ -187,6 +211,7 @@ func runMain() int {
 			return 1
 		}
 		res, waitErr, readErr = runParallelPins(ctx, pins, moduleName, template, run, max(1, runtime.NumCPU()), compile)
+		readErr = errors.Join(readErr, units.wait())
 	}
 	if readErr != nil {
 		fmt.Fprintf(os.Stderr, "dbpins: %v\n", readErr)
@@ -195,7 +220,7 @@ func runMain() int {
 
 	report, problems := summarizeRun(res, pins, moduleName, waitErr)
 	fmt.Print(report)
-	if units.failed {
+	if units.failed.Load() {
 		fmt.Println("\n::error::a test failed without a database; its output is above the database tests")
 	}
 	if len(problems) > 0 {
@@ -206,7 +231,7 @@ func runMain() int {
 		return 1
 	}
 	fmt.Printf("\ndbpins: all %d pins passed\n", len(pins))
-	if units.failed {
+	if units.failed.Load() {
 		return 1
 	}
 	return 0
@@ -406,9 +431,9 @@ type pkgChunk struct {
 	weight int
 }
 
-// Spread packages across runners after validating both complete lists. When 3+
-// shards run and apiv2-importing packages are present alongside others, shard 1
-// runs those packages alone, so shards 2..N never compile internal/apiv2.
+// Spread packages across runners after validating both complete lists. When
+// apiv2-importing packages are present alongside others, the first apiv2Shards
+// run those packages alone, so the rest never compile internal/apiv2.
 // Remaining packages only split when a single package exceeds the per-shard
 // target weight, avoiding redundant compilation of moderate packages across
 // every runner.
@@ -428,20 +453,19 @@ func selectShard(pins []pin, shard string) ([]pin, error) {
 			otherPins = append(otherPins, p)
 		}
 	}
-	dedicatedAPIV2 := count >= 3 && len(apiv2Pins) > 0 && len(otherPins) > 0
-	if dedicatedAPIV2 && number == 1 {
-		return apiv2Pins, nil
+	dedicated := apiv2Shards(count)
+	if len(apiv2Pins) == 0 || len(otherPins) == 0 {
+		dedicated = 0
 	}
-	workerPins := pins
-	workerCount := count
-	targetWorker := number - 1
-	if dedicatedAPIV2 {
-		workerPins = otherPins
-		workerCount = count - 1
-		targetWorker = number - 2
+	var group []pin
+	switch {
+	case number <= dedicated:
+		group = slices.DeleteFunc(apiv2Pins, func(p pin) bool { return apiv2Shard(p.dir, dedicated) != number-1 })
+	case dedicated > 0:
+		group = packShards(otherPins, count-dedicated)[number-dedicated-1]
+	default:
+		group = packShards(pins, count)[number-1]
 	}
-	buckets := packShards(workerPins, workerCount)
-	group := buckets[targetWorker]
 	if len(group) == 0 {
 		return nil, fmt.Errorf("shard %s has no tests", shard)
 	}

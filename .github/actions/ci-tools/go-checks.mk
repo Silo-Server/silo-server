@@ -27,8 +27,9 @@ api-compat:
 macos-node:
 	$(MAKE) -f Makefile verify-darwin-node
 
-# Shard 1 tests internal/apiv2 and the packages that import it, so only one
-# runner compiles it. The other shards split the rest. A pull request onto a
+# internal/apiv2 is the slowest package to compile and its own tests need a
+# second build of it, so shard 1 tests its importers and shard 2 tests the
+# package itself. The other shards split the rest. A pull request onto a
 # branch from before December 2026 has a Makefile without test-shard: it gets
 # the older targets, which run the same tests more slowly.
 tests-shard:

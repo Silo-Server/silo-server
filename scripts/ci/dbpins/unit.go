@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -57,8 +58,8 @@ func listPackages(ctx context.Context, module string) ([]testPackage, error) {
 }
 
 // shardPackages returns the packages without listed database tests that belong
-// to the shard: the internal/apiv2 group on shard 1, and the others spread over
-// the remaining shards by their number of test files.
+// to the shard: the internal/apiv2 group on the first shards, and the others
+// spread over the remaining shards by their number of test files.
 func shardPackages(packages []testPackage, pins []pin, shard string) ([]testPackage, error) {
 	number, count, err := parseShard(shard)
 	if err != nil {
@@ -70,10 +71,7 @@ func shardPackages(packages []testPackage, pins []pin, shard string) ([]testPack
 	}
 	rest := slices.DeleteFunc(slices.Clone(packages), func(p testPackage) bool { return listed[p.dir] })
 	slices.SortStableFunc(rest, func(a, b testPackage) int { return cmp.Compare(b.files, a.files) })
-	first := 0
-	if count >= 3 {
-		first = 1
-	}
+	first := apiv2Shards(count)
 	loads := make([]int, count)
 	var mine []testPackage
 	for _, p := range rest {
@@ -84,7 +82,7 @@ func shardPackages(packages []testPackage, pins []pin, shard string) ([]testPack
 			}
 		}
 		if first > 0 && isAPIV2Group(p.dir) {
-			target = 0
+			target = apiv2Shard(p.dir, first)
 		}
 		loads[target] += p.files + 1
 		if target == number-1 {
@@ -97,15 +95,18 @@ func shardPackages(packages []testPackage, pins []pin, shard string) ([]testPack
 // unitTests runs the tests that need no database.
 type unitTests struct {
 	packages []testPackage
-	// deferred packages run with the first ones compiled for their database
-	// tests.
+	// deferred packages run beside the database tests, once the first packages
+	// with database tests are compiled.
 	deferred []testPackage
-	failed   bool
+	// background receives the result of the deferred packages, and is nil until
+	// they start.
+	background chan error
+	failed     atomic.Bool
 }
 
 // runUnlisted tests the shard's packages that have no listed database test. It
-// defers those that import internal/apiv2: its two large compiles overlap only
-// within one go command.
+// defers those that import internal/apiv2, so the packages with database tests
+// compile first and those tests start sooner.
 func (u *unitTests) runUnlisted(ctx context.Context, module string, pins []pin, shard string) error {
 	packages, err := listPackages(ctx, module)
 	if err != nil {
@@ -134,9 +135,23 @@ func (u *unitTests) runUnlisted(ctx context.Context, module string, pins []pin, 
 // cached results: the binaries have to be linked either way.
 func (u *unitTests) compile(ctx context.Context, binDir string, dirs []string) error {
 	packages := slices.DeleteFunc(slices.Clone(u.packages), func(p testPackage) bool { return !slices.Contains(dirs, p.dir) })
-	packages = append(packages, u.deferred...)
-	u.deferred = nil
-	return u.run(ctx, packages, "-count=1", "-ldflags=-s -w", "-o", binDir+string(os.PathSeparator))
+	if err := u.run(ctx, packages, "-count=1", "-ldflags=-s -w", "-o", binDir+string(os.PathSeparator)); err != nil {
+		return err
+	}
+	if len(u.deferred) > 0 {
+		deferred, background := u.deferred, make(chan error, 1)
+		u.deferred, u.background = nil, background
+		go func() { background <- u.run(ctx, deferred, "-count=1", "-ldflags=-s -w") }()
+	}
+	return nil
+}
+
+// wait returns once the deferred packages have finished.
+func (u *unitTests) wait() error {
+	if u.background == nil {
+		return nil
+	}
+	return <-u.background
 }
 
 func (u *unitTests) run(ctx context.Context, packages []testPackage, flags ...string) error {
@@ -160,7 +175,7 @@ func (u *unitTests) run(ctx context.Context, packages []testPackage, flags ...st
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) && exitErr.ExitCode() >= 0 {
-		u.failed = true
+		u.failed.Store(true)
 		return nil
 	}
 	return err
