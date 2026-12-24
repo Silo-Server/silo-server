@@ -462,6 +462,9 @@ type ClientIPConfig struct {
 	// TrustedProxies is the comma-separated CIDR list of reverse proxies
 	// whose X-Forwarded-For headers are trusted ("" = built-in defaults).
 	TrustedProxies string `yaml:"-"`
+	// LocalNetworks is the comma-separated CIDR list of client networks that
+	// count as local besides the private ranges ("" = private ranges only).
+	LocalNetworks string `yaml:"-"`
 }
 
 type ArtworkConfig struct {

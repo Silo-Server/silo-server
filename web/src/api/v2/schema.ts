@@ -30998,7 +30998,7 @@ export interface components {
        */
       last_seen: string;
       /**
-       * @description Address class: private, loopback and link-local addresses are local, everything else remote. Request logs do not record the network-access route, so a provider path from a private address reads as local here.
+       * @description Address class: private, loopback and link-local addresses and the configured local networks are local, everything else remote. Request logs do not record the network-access route, so a provider path from a private address reads as local here.
        * @enum {string}
        */
       location: "local" | "remote";

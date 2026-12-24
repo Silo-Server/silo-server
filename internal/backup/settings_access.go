@@ -63,7 +63,9 @@ var accessSettings = func() map[string]widerFunc {
 		"notifications.webhooks.allow_private_destinations": on,
 		"media_servers.allow_private_destinations":          on,
 		settingTrustedProxies:                               moreNetworks,
-		settingSMTPSecurity:                                 byRank(map[string]int64{smtpStartTLS: 0, smtpTLS: 0, smtpNone: 1}),
+		// Which clients get the local bitrate limit instead of the remote one.
+		settingLocalNetworks: moreNetworks,
+		settingSMTPSecurity:  byRank(map[string]int64{smtpStartTLS: 0, smtpTLS: 0, smtpNone: 1}),
 		// What delivers notifications and mail to destinations without a
 		// session: a channel an admin turned off stays off.
 		settingEmailEnabled:                           on,
@@ -113,6 +115,7 @@ var accessSettings = func() map[string]widerFunc {
 const (
 	settingLocalPasswordLogin = "auth.local_password_login" //nolint:gosec // G101: a setting key, not a credential
 	settingTrustedProxies     = "clientip.trusted_proxies"
+	settingLocalNetworks      = "clientip.local_networks"
 	settingSMTPSecurity       = "email.smtp_security"
 	smtpStartTLS, smtpTLS     = "starttls", "tls"
 	smtpNone                  = "none"

@@ -223,6 +223,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 	// Client IP resolution ("" = clientip package defaults). Kept in the
 	// config snapshot so the nodeconfig watcher hot-reloads the resolver.
 	cfg.ClientIP.TrustedProxies = stringOr(m, "clientip.trusted_proxies", "")
+	cfg.ClientIP.LocalNetworks = stringOr(m, "clientip.local_networks", "")
 	cfg.Server.PublicURL = stringOr(m, "server.public_url", "")
 	cfg.Server.LocalURL = stringOr(m, ServerLocalURLSettingKey, "")
 	lanDiscovery, err := boolOr(m, ServerLANDiscoverySettingKey, true)

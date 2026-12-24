@@ -218,6 +218,7 @@ func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv, listen pr
 		node.stopLogging()
 		return nil, fmt.Errorf("load trusted CIDRs: %w", err)
 	}
+	applyLocalNetworks(cfg)
 	registerClientIPConfigReload(remote, resolver)
 	node.Node, err = corebackend.NewNode(corebackend.NodeOptions{
 		Core: client, Config: remote, NodeKey: env.nodeKey,

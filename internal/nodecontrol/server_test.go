@@ -439,6 +439,7 @@ func (f *controlFixture) addKeyedProxy(id int, name string) string {
 func TestConfigServesAProxysDocument(t *testing.T) {
 	f := newControlFixture(t)
 	f.settings["clientip.trusted_proxies"] = "10.0.0.0/8,192.168.0.0/16"
+	f.settings["clientip.local_networks"] = "2001:db8:1::/48"
 	f.settings["download.server_bandwidth_mbps"] = "800"
 	f.settings["download.user_bandwidth_mbps"] = "40"
 	key := f.addKeyedProxy(3, "edge-3")
@@ -450,7 +451,7 @@ func TestConfigServesAProxysDocument(t *testing.T) {
 	if doc.Node != (NodeIdentity{ID: 3, Name: "edge-3", URL: "http://edge-3:8090"}) {
 		t.Fatalf("identity %+v", doc.Node)
 	}
-	want := &ProxyConfig{TrustedProxies: "10.0.0.0/8,192.168.0.0/16",
+	want := &ProxyConfig{TrustedProxies: "10.0.0.0/8,192.168.0.0/16", LocalNetworks: "2001:db8:1::/48",
 		Download: ProxyDownloadConfig{ServerBandwidthBPS: 800 * 125000, UserBandwidthBPS: 40 * 125000}}
 	if !reflect.DeepEqual(doc.Proxy, want) {
 		t.Fatalf("proxy section %+v, want %+v", doc.Proxy, want)
@@ -475,6 +476,7 @@ func TestConfigServesAProxysDocument(t *testing.T) {
 		{"playback.ffmpeg_path", remote.Playback.FFmpegPath, watcher.Playback.FFmpegPath},
 		{"playback.transcode_dir", remote.Playback.TranscodeDir, watcher.Playback.TranscodeDir},
 		{"clientip.trusted_proxies", remote.ClientIP.TrustedProxies, watcher.ClientIP.TrustedProxies},
+		{"clientip.local_networks", remote.ClientIP.LocalNetworks, watcher.ClientIP.LocalNetworks},
 		{"download server bandwidth", remote.Download.ServerBandwidthBPS, watcher.Download.ServerBandwidthBPS},
 		{"download user bandwidth", remote.Download.UserBandwidthBPS, watcher.Download.UserBandwidthBPS},
 		{"server.log_level", remote.Server.LogLevel, watcher.Server.LogLevel},

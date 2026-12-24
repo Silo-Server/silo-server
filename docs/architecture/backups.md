@@ -2436,7 +2436,7 @@ neither list.
   provider re-check lifetimes and the provider outage policy, what a
   rating-capped profile sees (`access.unrated_content`), private-network
   destinations, trusted proxies (a list that trusts any network the live
-  one does not is wider), mail transport security, and the sign-in rate
+  one does not is wider), local networks (compared the same way), mail transport security, and the sign-in rate
   limits (`ratelimit.enabled`, `ratelimit.auth.*`, `ratelimit.ip.*`), and
   the delivery switches (`email.enabled` and the email, Web Push, webhook,
   Apple and Android push, Discord, server-channel, and fan-out notification
