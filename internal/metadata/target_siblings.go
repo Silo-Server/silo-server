@@ -81,6 +81,11 @@ func (s *MetadataService) retainTarget(ctx context.Context, episodes []EpisodeRe
 				continue
 			}
 			episode.sibling = siblings.added[episode.EpisodeNumber]
+			if episode.sibling == siblingTranslate {
+				// The row keeps the IDs it was added with. Another language's
+				// could be ones a stored episode holds.
+				episode.ProviderIDs = nil
+			}
 		}
 		kept = append(kept, episode)
 	}

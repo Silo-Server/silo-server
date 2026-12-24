@@ -52,9 +52,9 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 	tmdb := &languageTextProvider{
 		slug: "tmdb", types: []string{"series"},
 		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
-		// The French answer gives S1E5 the ID stored on S1E3.
-		episodes: map[string][]EpisodeResult{"fr": {{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: id("tmdb", "m3")}}, "en": {
+		episodes: map[string][]EpisodeResult{"en": {
 			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: id("tmdb", "m1")},
+			{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: id("tmdb", "m5")},
 			{SeasonNumber: 1, EpisodeNumber: 7, Title: "TMDB numbering", AirDate: "2099-01-19", ProviderIDs: id("tmdb", "m7")},
 		}},
 	}
@@ -87,6 +87,11 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 	}
 
 	tvdb.failIn = ""
+	// The French answer gives the target S1E5's ID, and S1E5 the one stored on S1E3.
+	tmdb.episodes["fr"] = []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 1, ProviderIDs: id("tmdb", "m5")},
+		{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: id("tmdb", "m3")},
+	}
 	refresh()
 	if got := numbers(); len(got) != 4 || got[3] != 5 {
 		t.Fatalf("season 1 episodes = %v, want [1 2 3 5]", got)
