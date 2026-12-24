@@ -361,6 +361,22 @@ func (qb *QueryBuilder) bookRuntimeJoin() string {
 		) sort_book_runtime ON sort_book_runtime.content_id = %s.content_id`, qb.listedEditions(), qb.inScopeFormat("le.format"), qb.alias)
 }
 
+// bookLengthJoin gives each book the length in minutes of its longest listed
+// audiobook, over the files that the viewer may have.
+func (qb *QueryBuilder) bookLengthJoin() string {
+	return fmt.Sprintf(`LEFT JOIN (
+			SELECT recording.content_id, GREATEST(ROUND(MAX(recording.seconds) / 60.0), 1) AS minutes
+			FROM (
+				SELECT mf.work_content_id AS content_id, SUM(mf.duration) AS seconds
+				FROM %s mf
+				JOIN media_folders pf ON pf.id = mf.media_folder_id AND pf.enabled
+				WHERE mf.duration > 0 AND mf.edition_format = 'audiobook'%s
+				GROUP BY mf.work_content_id, mf.content_id
+			) recording
+			GROUP BY recording.content_id
+		) book_length ON book_length.content_id = %s.content_id`, qb.listedFiles(), qb.inScopeFormat("mf.edition_format"), qb.alias)
+}
+
 // fileClause matches an item with a present file for which every one of
 // conditions on the alias mf holds, and a book through its listed files.
 func (qb *QueryBuilder) fileClause(conditions ...string) string {

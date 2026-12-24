@@ -94,7 +94,7 @@ func playableTargetLibraryIDs(req catalog.CatalogRequest) []int {
 	return req.Query.LibraryIDs
 }
 
-func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer, resultItems []*models.MediaItem, sortField string, libraryIDs []int, accessFilter catalog.AccessFilter) []itemListResponse {
+func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer, resultItems []*models.MediaItem, sortField, mediaScope string, libraryIDs []int, accessFilter catalog.AccessFilter) []itemListResponse {
 	var (
 		localizedItems   []*models.MediaItem
 		overlaySummaries map[string]*models.OverlaySummary
@@ -169,7 +169,7 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 			v.accountID(ctx),
 			profileID,
 		)
-		h.itemsH.setBookSortMetrics(ctx, localizedItems, sortField, libraryIDs, accessFilter, userStates, sortMetrics)
+		h.itemsH.setBookSortMetrics(ctx, localizedItems, sortField, mediaScope, libraryIDs, accessFilter, userStates, sortMetrics)
 	}()
 	responseWG.Wait()
 

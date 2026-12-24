@@ -24,10 +24,12 @@ type BookSortValue struct {
 }
 
 // BookSortValues returns what a list of libraryIDs, or of all libraries without
-// any, has each of the books bookIDs sorted by when it is sorted by field. It is
-// read as the sort reads it, from the editions the viewer may see and from all that
-// the profile finished. A book without a value is left out.
-func BookSortValues(ctx context.Context, q rowQuerier, bookIDs []string, field string, libraryIDs []int, viewer AccessFilter) (map[string]BookSortValue, error) {
+// any, in mediaScope has each of the books bookIDs sorted by when it is sorted by
+// field. It is read as the sort reads it, from the editions that the viewer may see
+// there and from all that the profile finished. Only a length is of the files that the
+// viewer may have, as on the book's card: the sort goes by the stored runtime, which
+// can be that of a copy elsewhere. A book without a value is left out.
+func BookSortValues(ctx context.Context, q rowQuerier, bookIDs []string, field, mediaScope string, libraryIDs []int, viewer AccessFilter) (map[string]BookSortValue, error) {
 	scope, none := viewer.LibraryScope(libraryIDs)
 	if none {
 		return nil, nil
@@ -36,18 +38,21 @@ func BookSortValues(ctx context.Context, q rowQuerier, bookIDs []string, field s
 	if len(libraryIDs) > 0 {
 		listed.AllowedLibraryIDs = scope
 	}
-	builder := NewQueryBuilder("mi").WithUserScope(viewer.UserID, viewer.ProfileID).WithBooks(viewer, listed, "")
+	builder := NewQueryBuilder("mi").WithUserScope(viewer.UserID, viewer.ProfileID).WithBooks(viewer, listed, mediaScope)
 	builder.books.only = bookIDs
 	sort, err := builder.BuildSortPlan(QuerySort{Field: field})
 	if err != nil {
 		return nil, err
+	}
+	value := sort.terms[0].expression
+	if field == querySortRuntime {
+		value, sort.Joins = "book_length.minutes", []string{builder.bookLengthJoin()}
 	}
 	with := ""
 	ctes, args := builder.leadingCTEs()
 	if len(ctes) > 0 {
 		with = "WITH " + strings.Join(ctes, ", ") + "\n"
 	}
-	value := sort.terms[0].expression
 	columns := value + "::float8, 'epoch'::timestamptz"
 	if field == querySortDateViewed {
 		columns = "0::float8, " + value

@@ -39,6 +39,8 @@
 ./internal/api/handlers TestRatingAnEditionRatesTheBookDB
 # Removing a book from history also removes plays of editions out of reach.
 ./internal/api/handlers TestRemovingABookFromHistoryDB
+# A Home row's card opens an edition that its page, opened from the row, does not list.
+./internal/api/handlers TestRowCardsKeepToTheLibraryOfTheRowDB
 # A server collection keeps an edition an admin removed, or lists a book twice.
 ./internal/api/handlers TestServerCollectionsHoldBooksDB
 ./internal/api/handlers TestWatchedBatchTakesBooksDB

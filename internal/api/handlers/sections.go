@@ -1296,10 +1296,10 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	goSectionLookup(ctx, &wg, sectionLookupImageURLs, timings, func() { imageURLs = h.resolveSectionItemImageURLs(ctx, withItems, art) })
 	goSectionLookup(ctx, &wg, sectionLookupEpisodeMeta, timings, func() { episodeMeta = h.listSectionEpisodeItemMeta(ctx, withItems, viewerAccess) })
 	goSectionLookup(ctx, &wg, sectionLookupMangaChapterMeta, timings, func() { mangaChapterMeta = h.listSectionMangaChapterItemMeta(ctx, allItems) })
-	var books map[string]*BookCardView
+	var books map[int]map[string]*BookCardView
 	goSectionLookup(ctx, &wg, sectionLookupBookCards, timings, func() {
 		progress := editionProgressStore{userID: apimw.GetUserID(ctx), profileID: apimw.GetProfileID(ctx), audiobooks: h.sectionProgressStore(ctx), ebooks: h.EbookProgress}
-		books = h.Books.bookCards(ctx, allItems, sectionLibraryIDs(libraryID), viewerAccess, progress)
+		books = h.sectionBookCards(ctx, withItems, libraryID, viewerAccess, progress)
 	})
 	availability := h.startSectionAvailability(ctx, &wg, timings, includeAvailability, viewerAccess, allItems)
 
@@ -1326,7 +1326,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 			imageKey := sectionItemImageKey{sectionID: s.ID, contentID: item.ContentID}
 			response := h.toSectionItemResponse(s.SectionType, card, meta, overlaySummaries[item.ContentID], userStates[item.ContentID], imageURLs[imageKey], playTargets[playableTargetKeyForItem(item)])
 			response.PendingTranslationLanguage = pendingTranslations[item.ContentID]
-			response.applyBookCard(books[item.ContentID])
+			response.applyBookCard(books[sectionCardLibrary(s, libraryID, viewerAccess)][item.ContentID])
 			items = append(items, response)
 		}
 		resp.Sections = append(resp.Sections, resolvedSectionResponse{
@@ -1398,6 +1398,33 @@ func sectionLibraryIDs(libraryID *int) []int {
 		return nil
 	}
 	return []int{*libraryID}
+}
+
+// sectionCardLibrary is the library that a client opens the cards of a section in when
+// versions are kept to it: that of the library page, or the one that a Home row names.
+// It is 0 for none.
+func sectionCardLibrary(section sections.SectionWithItems, libraryID *int, viewerAccess catalog.AccessFilter) int {
+	if libraryID == nil && viewerAccess.ScopeFilesToLibrary {
+		libraryID = section.SingleLibraryID(viewerAccess)
+	}
+	if libraryID == nil {
+		return 0
+	}
+	return *libraryID
+}
+
+// sectionBookCards describes the books of all sections, by sectionCardLibrary and ID.
+func (h *SectionHandler) sectionBookCards(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewerAccess catalog.AccessFilter, progress editionProgressStore) map[int]map[string]*BookCardView {
+	itemsIn := make(map[int][]*models.MediaItem)
+	for _, section := range withItems {
+		library := sectionCardLibrary(section, libraryID, viewerAccess)
+		itemsIn[library] = append(itemsIn[library], section.Items...)
+	}
+	cards := make(map[int]map[string]*BookCardView, len(itemsIn))
+	for library, items := range itemsIn {
+		cards[library] = h.Books.bookCards(ctx, items, sectionLibraryIDs(&library), viewerAccess, progress)
+	}
+	return cards
 }
 
 // resolveSectionPlayableTargets resolves the play target of every section

@@ -282,7 +282,7 @@ type BookGroupCollectionOutput struct {
 
 // WatchRollup is the viewer's progress over an item or a group of episodes.
 type WatchRollup struct {
-	PositionSeconds float64 `json:"position_seconds,omitempty" doc:"Resume position of the leaf or of the next episode"`
+	PositionSeconds float64 `json:"position_seconds,omitempty" doc:"Resume position of the leaf or of the next episode. On a book, that in the audiobook that play_content_id names; absent when that is an ebook, whose share is book.progress_ratio"`
 	DurationSeconds float64 `json:"duration_seconds,omitempty"`
 	IsInProgress    bool    `json:"is_in_progress,omitempty"`
 	WatchedCount    int     `json:"watched_count"`
@@ -1051,6 +1051,10 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 		if err := req.ValidateQueryDefinition(); err != nil {
 			return nil, NewProblem(TypeValidationFailed, "Invalid structured filters.").WithErrors(ProblemError{Location: locationQueryGroups, Code: codeInvalid, Detail: err.Error()})
 		}
+	}
+	if req.LibraryID > 0 || len(req.Query.LibraryIDs) > 0 {
+		// The cards of books in the list keep to what their pages show from there.
+		viewer.Access.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
 	}
 	operationID := in.operationID
 	if operationID == "" {

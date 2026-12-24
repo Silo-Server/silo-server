@@ -3,9 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -68,44 +66,6 @@ func editionsForViewer(ctx context.Context, q rowQuerier, bookIDs []string, filt
 		editions[edition.Book] = append(editions[edition.Book], viewerEdition{BookEdition{ContentID: edition.ContentID, Type: edition.Type}, edition.Visible})
 	}
 	return editions, nil
-}
-
-// playableEditionSQL holds for an edition be with a file that is there and that
-// the viewer may play, in one of libraryIDs if there are any.
-func playableEditionSQL(filter AccessFilter, libraryIDs []int, args *[]any, argIdx *int) string {
-	bind := func(value any) int {
-		*args = append(*args, value)
-		*argIdx++
-		return *argIdx - 1
-	}
-	conditions := append([]string{"mf.content_id = be.edition_content_id", playableFileExists}, mediaFileAccessConditions("mf", filter, bind)...)
-	if len(libraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf("mf.media_folder_id = ANY($%d)", bind(libraryIDs)))
-	}
-	return `EXISTS (SELECT 1 FROM media_files mf JOIN media_folders pf ON pf.id = mf.media_folder_id AND pf.enabled
-			WHERE ` + strings.Join(conditions, " AND ") + `)`
-}
-
-// PlayableEditions returns which editions of each of bookIDs have a file that is
-// there and that filter's viewer may play.
-func PlayableEditions(ctx context.Context, q rowQuerier, bookIDs []string, filter AccessFilter) (map[string][]string, error) {
-	args := []any{bookIDs}
-	argIdx := 2
-	rows, err := q.Query(ctx, `
-		SELECT be.work_content_id, be.edition_content_id FROM book_editions be
-		WHERE be.work_content_id = ANY($1::text[]) AND `+playableEditionSQL(filter, nil, &args, &argIdx), args...)
-	if err != nil {
-		return nil, fmt.Errorf("reading which editions have a file: %w", err)
-	}
-	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Book, Edition string }])
-	if err != nil {
-		return nil, fmt.Errorf("reading which editions have a file: %w", err)
-	}
-	playable := make(map[string][]string, len(bookIDs))
-	for _, edition := range found {
-		playable[edition.Book] = append(playable[edition.Book], edition.Edition)
-	}
-	return playable, nil
 }
 
 // PlayEdition returns the edition that the play button of a book opens: the one
@@ -217,69 +177,4 @@ func lastUses(states map[string]editionState) map[string]time.Time {
 		uses[id] = state.usedAt
 	}
 	return uses
-}
-
-// resolveBooks resolves the books among the cards of q: the edition each one's
-// play button opens, among those with a file the profile may play in the card's
-// libraries.
-func (r *PlayableTargetResolver) resolveBooks(ctx context.Context, q PlayableTargetQuery, result map[string]PlayableTarget) error {
-	var ids []string
-	for _, item := range q.Items {
-		if strings.EqualFold(strings.TrimSpace(item.Type), bookItemType) {
-			ids = append(ids, strings.TrimSpace(item.ContentID))
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	args := []any{ids}
-	argIdx := 2
-	conditions := editionConditions(q.Access, false, &args, &argIdx) + " AND " + playableEditionSQL(q.Access, q.LibraryIDs, &args, &argIdx)
-	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
-	rows, err := r.pool.Query(ctx, `
-		SELECT be.work_content_id, be.edition_content_id, edition.type, COALESCE(bw.source_edition_id, '')
-		FROM book_editions be
-		JOIN media_items edition ON edition.content_id = be.edition_content_id
-		LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
-		WHERE be.work_content_id = ANY($1::text[])
-		  AND `+conditions+`
-		ORDER BY be.work_content_id, be.created_at, be.edition_content_id`, args...)
-	if err != nil {
-		return fmt.Errorf("resolving the playable editions of books: %w", err)
-	}
-	playable := make(map[string][]BookEdition, len(ids))
-	shown := make(map[string]string, len(ids))
-	var editions []BookEdition
-	var book, source string
-	var edition BookEdition
-	if _, err := pgx.ForEachRow(rows, []any{&book, &edition.ContentID, &edition.Type, &source}, func() error {
-		playable[book] = append(playable[book], edition)
-		shown[book] = source
-		editions = append(editions, edition)
-		return nil
-	}); err != nil {
-		return fmt.Errorf("resolving the playable editions of books: %w", err)
-	}
-	instead, err := editionsShownInstead(ctx, r.pool, ids, q.Access)
-	if err != nil {
-		return err
-	}
-	maps.Copy(shown, instead)
-	states, err := editionStates(ctx, r.pool, q.ProgressStore, q.UserID, q.ProfileID, editions)
-	if err != nil {
-		return err
-	}
-	uses := lastUses(states)
-	for _, item := range q.Items {
-		id := strings.TrimSpace(item.ContentID)
-		if !strings.EqualFold(strings.TrimSpace(item.Type), bookItemType) || len(playable[id]) == 0 {
-			continue
-		}
-		play := strings.TrimSpace(item.PreferredContentID)
-		if !slices.ContainsFunc(playable[id], func(edition BookEdition) bool { return edition.ContentID == play }) {
-			play = PlayEdition(playable[id], shown[id], uses)
-		}
-		result[item.Key()] = PlayableTarget{ContentID: play}
-	}
-	return nil
 }

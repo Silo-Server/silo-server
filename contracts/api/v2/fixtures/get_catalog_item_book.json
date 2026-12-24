@@ -200,7 +200,9 @@
           }
         ],
         "chapters": [],
-        "played": true,
+        "played": false,
+        "progress_ratio": 0.5,
+        "position_seconds": 5760,
         "last_used_at": "2026-01-01T20:30:00.000Z"
       },
       {

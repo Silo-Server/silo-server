@@ -32084,7 +32084,7 @@ export interface components {
       ebook?: string;
     };
     BookSeries: {
-      /** @description Up to 30 books of the series in its order, this one among them; empty, never null, when the viewer sees no other */
+      /** @description Up to 30 books of the series in its order: this one and those around it. Empty, never null, when the viewer sees no other */
       entries: components["schemas"]["RelatedBook"][];
       /**
        * Format: double
@@ -32636,7 +32636,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -32991,7 +32991,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       sort_title?: string;
       /**
@@ -37025,7 +37025,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -47580,7 +47580,7 @@ export interface components {
       played: boolean;
       /**
        * Format: double
-       * @description Resume position of the leaf or of the next episode
+       * @description Resume position of the leaf or of the next episode. On a book, that in the audiobook that play_content_id names; absent when that is an ebook, whose share is book.progress_ratio
        */
       position_seconds?: number;
       /** Format: int64 */
@@ -48148,7 +48148,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -48396,7 +48396,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see in the list's libraries and media scope: the longest one's runtime_minutes and the highest bitrate_kbps, over the files the viewer may have. progress_ratio is that of the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item

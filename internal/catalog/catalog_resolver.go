@@ -52,6 +52,9 @@ type CatalogResult struct {
 	EffectiveSort QuerySort
 	// EffectiveSortResolved distinguishes source order from an unresolved sort.
 	EffectiveSortResolved bool
+	// MediaScope is the media scope of a collection's own definition, when the
+	// request names none.
+	MediaScope string
 }
 
 type CatalogFiltersResult struct {

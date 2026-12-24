@@ -220,8 +220,8 @@ func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.exec(`UPDATE user_watch_progress SET last_edition_key = 'hidden' WHERE user_id = $1 AND media_item_id = $2`, f.user, f.away)
-	if detail := f.page(); detail == nil || !detail.IsInProgress || detail.PositionSeconds != 0.4 || detail.LastEditionKey != nil {
-		t.Fatalf("the book's page = %+v, want the position in the ebook, the last visible edition used", detail)
+	if detail := f.page(); detail == nil || !detail.IsInProgress || detail.PositionSeconds != 0 || detail.DurationSeconds != 0 || detail.LastEditionKey != nil {
+		t.Fatalf("the book's page = %+v, want no time: the last visible edition used is the ebook", detail)
 	}
 	f.mark(f.book, true)
 	f.wantFinished("with the ebook used last", f.ebook)
@@ -687,7 +687,7 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	f.personal.SetEbookReaderProgressStore(f.items.ebookProgressStore)
 	f.addRecordings()
 	f.exec(`UPDATE media_files SET duration = 474 WHERE content_id = $1`, f.ebook)
-	f.exec(`UPDATE media_items SET runtime = 612 WHERE content_id = $1`, f.audiobook)
+	f.exec(`UPDATE media_files SET duration = 36720 WHERE content_id = $1`, f.audiobook)
 	used := time.Now().Add(-time.Hour)
 	listen := func(id string, position float64) {
 		t.Helper()
@@ -727,7 +727,7 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 			return out
 		}
 		got := map[string]string{}
-		for _, card := range browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}, "", nil, f.viewer) {
+		for _, card := range browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}, "", "", nil, f.viewer) {
 			got["browse"] = describe(card.Book, card.PositionSeconds, card.DurationSeconds)
 		}
 		row := sections.SectionWithItems{Items: []*models.MediaItem{{ContentID: f.movie, Type: itemTypeMovie}, {ContentID: f.book, Type: itemTypeBook}}}
@@ -774,6 +774,30 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	listen(f.audiobook, 25000)
 	f.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, f.audiobook)
 	check("once the recording's file is gone", "[audiobook ebook] ebook 0s 474p at 30%")
+}
+
+// A client opens the cards of a Home row in the one library that the row names. When
+// versions are kept to that library, the card shows a book as its page then does.
+func TestRowCardsKeepToTheLibraryOfTheRowDB(t *testing.T) {
+	f := newBookFixture(t)
+	f.addRecordings()
+	var elsewhere int
+	f.scan(&elsewhere, `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, f.away)
+	f.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress) SELECT $1, $2, content_id, id, 'here', 0.4 FROM media_files WHERE content_id = $3`,
+		f.user, f.profile, f.ebook)
+	rows := NewSectionHandler(nil, sections.NewFetcher(f.pool))
+	rows.StoreProvider, rows.EbookProgress, rows.Books = pgstore.NewPostgresProvider(f.pool), f.items.ebookProgressStore, f.items.books
+	asProfile := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: f.user}), f.profile)
+	for scoped, want := range map[bool]string{false: f.ebook, true: f.away} {
+		viewer := catalog.AccessFilter{UserID: f.user, ProfileID: f.profile, ScopeFilesToLibrary: scoped}
+		everywhere := sections.SectionWithItems{ResolvedSection: sections.ResolvedSection{ID: "everywhere"}, Items: []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}}
+		inLibrary := everywhere
+		inLibrary.ID, inLibrary.Config = "in library", json.RawMessage(fmt.Sprintf(`{"filter_library_id":%d}`, elsewhere))
+		built := rows.buildSections(asProfile, []sections.SectionWithItems{everywhere, inLibrary}, nil, viewer, imagesize.Request{}, false).Sections
+		if got := []string{built[0].Items[0].PlayContentID, built[1].Items[0].PlayContentID}; !slices.Equal(got, []string{f.ebook, want}) {
+			t.Errorf("versions kept to the library %t: the rows open %q, want the ebook read last and %q", scoped, got, want)
+		}
+	}
 }
 
 // A book whose title and cover come from an edition the viewer may not see is
@@ -841,7 +865,7 @@ func TestCardsSayNothingOfAHiddenEditionDB(t *testing.T) {
 			return "no book", nil
 		},
 		"browse": func(viewer catalog.AccessFilter) (string, *BookCardView) {
-			card := browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: viewer}, []*models.MediaItem{f.item(f.book)}, "", nil, viewer)[0]
+			card := browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: viewer}, []*models.MediaItem{f.item(f.book)}, "", "", nil, viewer)[0]
 			return card.Title, card.Book
 		},
 		"history": func(viewer catalog.AccessFilter) (string, *BookCardView) {

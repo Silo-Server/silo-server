@@ -49,7 +49,7 @@ type BookPlayContentIDs struct {
 type BookSeries struct {
 	Name    string        `json:"name" example:"Sherlock Holmes"`
 	Index   *float64      `json:"index,omitempty" doc:"The book's own place in the series, which can lie between two books. Absent when unknown" example:"3"`
-	Entries []RelatedBook `json:"entries" doc:"Up to 30 books of the series in its order, this one among them; empty, never null, when the viewer sees no other"`
+	Entries []RelatedBook `json:"entries" doc:"Up to 30 books of the series in its order: this one and those around it. Empty, never null, when the viewer sees no other"`
 }
 
 // RelatedBooks are the rows of other books on the page of one.
@@ -134,13 +134,8 @@ func bookDetailOf(d *catalogpkg.ItemDetail) *BookDetail {
 			out.Formats = append(out.Formats, edition.Format)
 		}
 	}
-	if play := book.PlayEdition(librarykind.FormatAudiobook); play != nil {
-		out.PlayContentIDs.Audiobook = play.ContentID
-	}
-	if play := book.PlayEdition(librarykind.FormatEbook); play != nil {
-		out.PlayContentIDs.Ebook = play.ContentID
-	}
-	if of := book.Described(d.PlayContentID); of != nil {
+	out.PlayContentIDs = BookPlayContentIDs{Audiobook: book.PlayContentIDs[librarykind.FormatAudiobook], Ebook: book.PlayContentIDs[librarykind.FormatEbook]}
+	if of := book.Described; of != nil {
 		out.Format, out.DurationSeconds, out.PageCount = of.Format, of.DurationSeconds, of.PageCount
 		if d.UserState == nil || !d.UserState.Played {
 			out.ProgressRatio = of.ProgressRatio

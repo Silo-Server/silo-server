@@ -128,10 +128,8 @@ func (r *BookRatings) Get(ctx context.Context, userID int, profileID, mediaItemI
 type bookTarget struct {
 	item     *models.MediaItem
 	editions []bookEdition
-	// shown is the edition the viewer is shown the book's text and cover from.
-	shown string
-	// playable are the editions with a file they may play.
-	playable []string
+	// offered are the visible editions as the book's page has them.
+	offered []catalog.CardEdition
 	// changed are the editions that a mark writes, and played how; see choose.
 	changed []bookEdition
 	played  bool
@@ -151,11 +149,11 @@ func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter
 	if h.books == nil {
 		return nil, nil
 	}
-	visible, err := catalog.VisibleEditions(ctx, h.books.pool, ids, filter)
-	if err != nil || len(visible) == 0 {
+	offered, err := catalog.PageEditions(ctx, h.books.pool, ids, filter)
+	if err != nil || len(offered) == 0 {
 		return nil, err
 	}
-	bookIDs := slices.Collect(maps.Keys(visible))
+	bookIDs := slices.Collect(maps.Keys(offered))
 	editions, err := h.books.editionsOf(ctx, bookIDs)
 	if err != nil {
 		return nil, err
@@ -174,26 +172,20 @@ func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter
 	for _, item := range items {
 		byID[item.ContentID] = item
 	}
-	shown, err := catalog.ShownEditions(ctx, h.books.pool, bookIDs, filter)
-	if err != nil {
-		return nil, err
-	}
-	playable, err := catalog.PlayableEditions(ctx, h.books.pool, bookIDs, filter)
-	if err != nil {
-		return nil, err
-	}
 	targets := make(map[string]*bookTarget, len(editions))
 	for bookID, of := range editions {
-		target := &bookTarget{item: byID[bookID], shown: shown[bookID], playable: playable[bookID]}
+		target := &bookTarget{item: byID[bookID]}
 		if target.item == nil {
 			continue
 		}
+		target.offered = slices.DeleteFunc(offered[bookID], func(edition catalog.CardEdition) bool { return byID[edition.ContentID] == nil })
 		for _, edition := range of {
 			if item := byID[edition.ContentID]; item != nil {
-				target.editions = append(target.editions, bookEdition{item, slices.Contains(visible[bookID], edition)})
+				visible := slices.ContainsFunc(target.offered, func(offered catalog.CardEdition) bool { return offered.ContentID == edition.ContentID })
+				target.editions = append(target.editions, bookEdition{item, visible})
 			}
 		}
-		if slices.ContainsFunc(target.editions, func(edition bookEdition) bool { return edition.visible }) {
+		if len(target.offered) > 0 {
 			targets[bookID] = target
 		}
 	}
@@ -272,37 +264,15 @@ func lastUses(progress map[string]editionProgress) map[string]time.Time {
 	return uses
 }
 
-// playOf is the edition that the play button of a book opens, for what describes
-// or marks the book: of the visible ones, one that is playable. A book without a
-// file has no such button, and any visible edition stands in.
-func playOf(visible []catalog.BookEdition, playable []string, shown string, progress map[string]editionProgress) string {
-	noFile := func(edition catalog.BookEdition) bool { return !slices.Contains(playable, edition.ContentID) }
-	if having := slices.DeleteFunc(slices.Clone(visible), noFile); len(having) > 0 {
-		visible = having
-	}
-	return catalog.PlayEdition(visible, shown, lastUses(progress))
-}
-
-// playEdition is playOf for the book.
-func (t *bookTarget) playEdition(progress map[string]editionProgress) bookEdition {
-	var visible []catalog.BookEdition
-	for _, edition := range t.editions {
-		if edition.visible {
-			visible = append(visible, catalog.BookEdition{ContentID: edition.ContentID, Type: edition.Type})
-		}
-	}
-	play := playOf(visible, t.playable, t.shown, progress)
-	return t.editions[slices.IndexFunc(t.editions, func(edition bookEdition) bool { return edition.ContentID == play })]
-}
-
-// choose sets the editions that marking the book writes: the one its play
-// button opens, or every finished one when unmarking, also those the viewer may
-// not see. Otherwise nobody could undo a book they finished in a library or
+// choose sets the editions that marking the book writes: the one its page describes
+// (catalog.DescribedEdition), or every finished one when unmarking, also those the
+// viewer may not see. Otherwise nobody could undo a book they finished in a library or
 // format that was switched off since.
 func (t *bookTarget) choose(played bool, progress map[string]editionProgress) {
 	t.played = played
 	if played {
-		t.changed = []bookEdition{t.playEdition(progress)}
+		described := catalog.DescribedEdition(t.offered, lastUses(progress))
+		t.changed = slices.DeleteFunc(slices.Clone(t.editions), func(edition bookEdition) bool { return edition.ContentID != described.ContentID })
 		return
 	}
 	for _, edition := range t.editions {
@@ -366,7 +336,8 @@ func (h *ItemsHandler) setBookWatchedState(ctx context.Context, userID int, prof
 
 // bookUserData is the profile's progress on a book. It is finished when any
 // edition is. Everything else comes from the editions the viewer may see: in
-// progress when any is, and the position in the one that its play button opens.
+// progress when any is, and the position in the one that its page describes. That
+// is a time, so there is none when that one is an ebook.
 func (h *ItemsHandler) bookUserData(ctx context.Context, v ItemViewer, bookID string) *catalog.SeasonUserData {
 	editions, err := h.books.editionsOf(ctx, []string{bookID})
 	if err != nil {
@@ -376,31 +347,31 @@ func (h *ItemsHandler) bookUserData(ctx context.Context, v ItemViewer, bookID st
 	if err != nil || len(progress) == 0 {
 		return nil
 	}
-	visible, err := catalog.VisibleEditions(ctx, h.books.pool, []string{bookID}, v.Access)
+	offered, err := catalog.PageEditions(ctx, h.books.pool, []string{bookID}, v.Access)
 	if err != nil {
 		return nil
 	}
-	playable, err := catalog.PlayableEditions(ctx, h.books.pool, []string{bookID}, v.Access)
-	if err != nil {
-		return nil
-	}
-	var seen []catalog.BookEdition
 	finished, inProgress, usedAny := false, false, false
-	for _, edition := range editions[bookID] {
-		p, used := progress[edition.ContentID]
-		finished = finished || used && p.userData.Played
-		if slices.Contains(visible[bookID], edition) {
-			seen = append(seen, edition)
-			usedAny = usedAny || used
-			inProgress = inProgress || used && p.userData.IsInProgress
+	for _, p := range progress {
+		finished = finished || p.userData.Played
+	}
+	for _, edition := range offered[bookID] {
+		if p, used := progress[edition.ContentID]; used {
+			usedAny = true
+			inProgress = inProgress || p.userData.IsInProgress
 		}
 	}
 	if !usedAny && !finished {
 		return nil
 	}
 	userData := catalog.SeasonUserData{}
-	if p, used := progress[playOf(seen, playable[bookID], "", progress)]; used {
-		userData = *p.userData
+	if described := catalog.DescribedEdition(offered[bookID], lastUses(progress)); described != nil {
+		if p, used := progress[described.ContentID]; used {
+			userData = *p.userData
+		}
+		if described.Type == itemTypeEbook {
+			userData.PositionSeconds, userData.DurationSeconds = 0, 0
+		}
 	}
 	userData.Played, userData.IsInProgress = finished, inProgress
 	return &userData

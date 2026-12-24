@@ -127,7 +127,7 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 	if detail == nil {
 		return
 	}
-	{
+	if detail.Type != itemTypeBook { // Its detail names the edition already.
 		input := catalog.PlayableTargetInput{
 			ContentID:    detail.ContentID,
 			Type:         detail.Type,

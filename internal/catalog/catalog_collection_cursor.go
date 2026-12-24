@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -419,7 +420,7 @@ func resolveCollectionExecutorCursor(ctx context.Context, executor *QueryExecuto
 	if err != nil {
 		return nil, err
 	}
-	return &CatalogResult{Items: page.Items, Total: page.Total, TotalExact: page.TotalExact, HasMore: page.HasMore, Next: page.Next}, nil
+	return &CatalogResult{Items: page.Items, Total: page.Total, TotalExact: page.TotalExact, HasMore: page.HasMore, Next: page.Next, MediaScope: cmp.Or(def.MediaScope, executor.Scope)}, nil
 }
 
 func (r *CatalogResolver) collectionVisibleBatch(ctx context.Context, ids []string, req CatalogRequest, access AccessFilter) ([]*models.MediaItem, error) {

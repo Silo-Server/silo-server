@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -49,7 +50,7 @@ func (h *CatalogResourceHandler) ItemCardsBatch(ctx context.Context, v ItemViewe
 	if err != nil {
 		return CatalogItemsBatchResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load catalog item state")
 	}
-	books := h.items.books.bookCards(ctx, batchCardItems(details), nil, v.Access, h.items.editionProgressStore(ctx, v.accountID(ctx), v.ProfileID))
+	books := h.batchBookCards(ctx, v, batchCardItems(details))
 	out := CatalogItemsBatchResult{
 		Items:      make([]CatalogItemBatchCard, 0, len(details)),
 		MissingIDs: make([]string, 0),
@@ -61,6 +62,9 @@ func (h *CatalogResourceHandler) ItemCardsBatch(ctx context.Context, v ItemViewe
 			continue
 		}
 		card := CatalogItemBatchCard{Detail: d, Book: books[id].unlessPlayed(userStates[id])}
+		if card.Book != nil {
+			d.PlayContentID = card.Book.PlayContentID
+		}
 		if st := userStates[id]; st != nil {
 			d.UserState = &catalog.ItemUserState{
 				Played:        st.Played,
@@ -163,16 +167,15 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 		if store != nil && h.promotesWatchlist(v, d) {
 			watchlistIDs = append(watchlistIDs, d.ContentID)
 		}
-		if d.Type == itemTypeSeries || d.Type == itemTypeSeason || d.Type == itemTypeBook {
+		if d.Type == itemTypeSeries || d.Type == itemTypeSeason {
 			parents = append(parents, catalog.PlayableTargetInput{
 				ContentID: d.ContentID, Type: d.Type, SeriesID: d.SeriesID, SeasonNumber: d.SeasonNumber,
 			})
 		}
 	}
 
-	// Series and seasons need the viewer's next playable episode, and books the
-	// edition to open. Resolve them together using the same store and access rules
-	// as the cards.
+	// Series and seasons need the viewer's next playable episode. Resolve
+	// them together using the same store and access rules as the cards.
 	if len(parents) > 0 {
 		targets := h.items.optionalPlayableTargets(ctx, catalog.PlayableTargetQuery{
 			UserID: userID, ProfileID: v.ProfileID, Access: v.Access, Items: parents, ProgressStore: store,
@@ -194,6 +197,22 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 		EbookProgressStore: h.items.ebookProgressStore,
 		Books:              h.items.books,
 	})
+}
+
+// batchBookCards describes the books among items. Like every title of a batch, a
+// book that is not in the library the batch names is read as if none were named.
+func (h *CatalogResourceHandler) batchBookCards(ctx context.Context, v ItemViewer, items []*models.MediaItem) map[string]*BookCardView {
+	progress := h.items.editionProgressStore(ctx, v.accountID(ctx), v.ProfileID)
+	cards := h.items.books.bookCards(ctx, items, nil, v.Access, progress)
+	elsewhere := slices.DeleteFunc(slices.Clone(items), func(item *models.MediaItem) bool { return cards[item.ContentID] != nil })
+	if !v.Access.ScopeFilesToLibrary || len(elsewhere) == 0 {
+		return cards
+	}
+	if cards == nil {
+		cards = make(map[string]*BookCardView, len(elsewhere))
+	}
+	maps.Copy(cards, h.items.books.bookCards(ctx, elsewhere, nil, v.Access.WithoutPresentationLibrary(), progress))
+	return cards
 }
 
 // batchCardItems are the items of details as far as their cards need them.

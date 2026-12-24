@@ -19,7 +19,8 @@ type AccessFilter struct {
 	DisabledLibraryIDs    []int // libraries whose membership globally hides an item
 	PresentationLibraryID *int
 	// ScopeFilesToLibrary limits file versions to PresentationLibraryID when
-	// both are set. Callers opt in per read from the server setting
+	// both are set, and the editions on the cards of books to the libraries of
+	// the list. Callers opt in per read from the server setting
 	// catalog.scope_versions_to_library; playback and watch-together reads never
 	// set it, so an item always plays from its full accessible version list.
 	ScopeFilesToLibrary bool
@@ -87,6 +88,20 @@ func (f AccessFilter) WithoutPresentationLibrary() AccessFilter {
 	f.ScopeFilesToLibrary = false
 	f.SeriesLibraryCoversEpisodes = false
 	return f
+}
+
+// versionLibraries returns the libraries that hold the editions and files a book is
+// read with, on a card in a list from libraryIDs or on its page: none, for all of
+// them, unless versions are kept to the library a title is opened from.
+func (f AccessFilter) versionLibraries(libraryIDs []int) []int {
+	switch {
+	case !f.ScopeFilesToLibrary:
+		return nil
+	case len(libraryIDs) == 0 && f.PresentationLibraryID != nil:
+		return []int{*f.PresentationLibraryID}
+	default:
+		return libraryIDs
+	}
 }
 
 // seesEveryLibrary reports whether the filter names no library restriction.

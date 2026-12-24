@@ -200,8 +200,15 @@ is the person's own history. In progress, and how far, come from the editions th
 profile used last, else an audiobook before an ebook. Among several of that format it is
 the one the book is described by, else the first. So a book that nobody has opened can
 show the ebook's upright cover and still start as an audiobook. Only editions with a file
-the viewer may play count. Every surface with a play button uses it, so that they all
-open the same edition.
+the viewer may play count.
+
+One query (`cardEditions`) reads the editions of books with the length, pages and files
+that the viewer may have, and one function chooses among them (`OpenedEdition`, and
+`DescribedEdition` for a book without a file). The page, the cards of lists and rows, the
+batch card fetch, the position in `user_data` and a mark on the book all take their
+answer from there. Do not choose an edition anywhere else: a card and the page behind it
+would disagree. When versions are kept to the library that a title is opened from
+(`AccessFilter.ScopeFilesToLibrary`), the query keeps to that library or the list's.
 
 The rows beside a book hold books: the others of its series and of its authors, and similar
 ones, which share the most genres. The page of an edition has the same rows.
