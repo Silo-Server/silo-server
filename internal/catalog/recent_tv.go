@@ -811,18 +811,11 @@ func buildRecentTVConditions(q RecentTVQuery) recentTVConditions {
 
 	access := q.Access
 	access.NamePrefix = ""
-	appendLibraryAccessConditions("si.content_id", access, &eventConditions, &args, &argIdx)
-	applyAccessFilter("si", AccessFilter{
-		MaturityLimits:     access.MaturityLimits,
-		ExcludedMediaTypes: access.ExcludedMediaTypes,
-	}, &eventConditions, &args, &argIdx)
+	seriesOnly := ItemRead{Types: []string{recentTVTypeSeries}}
+	ApplyItemAccess("si", seriesOnly, access, &eventConditions, &args, &argIdx)
 	appendAllowedContentCondition("si.content_id", access.AllowedContentIDs, &eventConditions, &args, &argIdx)
 
-	appendLibraryAccessConditions("mi.content_id", access, &seriesConditions, &args, &argIdx)
-	applyAccessFilter("mi", AccessFilter{
-		MaturityLimits:     access.MaturityLimits,
-		ExcludedMediaTypes: access.ExcludedMediaTypes,
-	}, &seriesConditions, &args, &argIdx)
+	ApplyItemAccess("mi", seriesOnly, access, &seriesConditions, &args, &argIdx)
 	appendAllowedContentCondition("mi.content_id", access.AllowedContentIDs, &seriesConditions, &args, &argIdx)
 
 	if prefix := strings.TrimSpace(q.NamePrefix); prefix != "" {

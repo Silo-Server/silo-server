@@ -2680,6 +2680,7 @@ func catalogSearchAccess(req CatalogRequest, access AccessFilter) (AccessFilter,
 		AllowedLibraryIDs:  allowedLibraryIDs,
 		DisabledLibraryIDs: slices.Clone(access.DisabledLibraryIDs),
 		MaturityLimits:     access.MaturityLimits,
+		ExcludedMediaTypes: access.ExcludedMediaTypes,
 		UserID:             access.UserID,
 		ProfileID:          access.ProfileID,
 	}
@@ -2706,7 +2707,8 @@ func catalogBrowseFilters(req CatalogRequest, access AccessFilter) (BrowseFilter
 		// The ceiling string and the unrated-content policy are one boundary:
 		// carrying the string without the flag silently ignores
 		// access.unrated_content on every browse, facet and filter read.
-		MaturityLimits: access.MaturityLimits,
+		MaturityLimits:     access.MaturityLimits,
+		ExcludedMediaTypes: access.ExcludedMediaTypes,
 	}
 	applyCatalogBrowseOverlayRules(&filters, req.Query)
 

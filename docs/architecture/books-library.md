@@ -89,7 +89,8 @@ Switching the format on moves them back and queues a scan; unchanged files are
 not read again.
 
 - **Reads by ID** open an item in no library for a viewer without library
-  limits. `notHiddenByBookFormatSQL` closes that for hidden books.
+  limits. `notHiddenByBookFormatSQL` closes that for hidden editions, and for a
+  book whose editions are all hidden. `ApplyItemAccess` includes it.
 - **Files.** A book can have files in several libraries. A file is visible only
   if its own library shows the format of the item it belongs to.
   `FileHiddenByFormatSQL` is that rule. Files loaded by `FileRepository` carry

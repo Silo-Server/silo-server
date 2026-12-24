@@ -374,7 +374,7 @@ func buildPersonalCollectionCollageSourcesSQL(userID int, collectionIDs []string
 	args := []any{userID, collectionIDs, CollectionCollageSourceLimit}
 	argIdx := 4
 	var memberWhere strings.Builder
-	for _, condition := range itemAccessConditions(access, &args, &argIdx) {
+	for _, condition := range listedItemAccessConditions(access, &args, &argIdx) {
 		memberWhere.WriteString("\n\t\t\t  AND " + condition)
 	}
 	return `

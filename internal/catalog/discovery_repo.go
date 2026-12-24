@@ -75,7 +75,7 @@ func AppendTMDBRatingFloor(conditions *[]string, args *[]any, argIdx *int, minRa
 }
 
 // AppendContentScope narrows a query over alias mi to filter's content
-// allow-list and name prefix, the content-level limits applyAccessFilter
+// allow-list and name prefix, the content-level limits ApplyItemAccess
 // leaves out, matching them the way the query executor does: a non-nil empty
 // allow-list matches nothing, and the prefix matches the sort-title key.
 func AppendContentScope(conditions *[]string, args *[]any, argIdx *int, filter AccessFilter) {
@@ -113,11 +113,10 @@ func buildRatingThresholdQuery(f RatingFilter) (string, []any) {
 		argIdx++
 	}
 
-	if ok := appendDiscoveryLibraryScope(&conditions, &args, &argIdx, f.LibraryID, f.LibraryIDs, f.Filter); !ok {
+	if ok := appendDiscoveryAccess(&conditions, &args, &argIdx, f.LibraryID, f.LibraryIDs, f.Filter); !ok {
 		return "", nil
 	}
 
-	applyAccessFilter("mi", f.Filter, &conditions, &args, &argIdx)
 	AppendContentScope(&conditions, &args, &argIdx, f.Filter)
 
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
@@ -221,11 +220,10 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 		argIdx += 2
 	}
 
-	if ok := appendDiscoveryLibraryScope(&conditions, &args, &argIdx, f.LibraryID, f.LibraryIDs, f.Filter); !ok {
+	if ok := appendDiscoveryAccess(&conditions, &args, &argIdx, f.LibraryID, f.LibraryIDs, f.Filter); !ok {
 		return "", nil
 	}
 
-	applyAccessFilter("mi", f.Filter, &conditions, &args, &argIdx)
 	AppendContentScope(&conditions, &args, &argIdx, f.Filter)
 
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
@@ -325,11 +323,10 @@ func buildForgottenFavoritesQuery(f ForgottenFavoritesFilter) (string, []any) {
 	args = append(args, f.UserID, f.ProfileID, f.LookbackDays)
 	argIdx += 3
 
-	if ok := appendDiscoveryLibraryScope(&conditions, &args, &argIdx, f.LibraryID, f.LibraryIDs, f.Filter); !ok {
+	if ok := appendDiscoveryAccess(&conditions, &args, &argIdx, f.LibraryID, f.LibraryIDs, f.Filter); !ok {
 		return "", nil
 	}
 
-	applyAccessFilter("mi", f.Filter, &conditions, &args, &argIdx)
 	AppendContentScope(&conditions, &args, &argIdx, f.Filter)
 
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
@@ -370,7 +367,9 @@ func (r *DiscoveryRepository) ListForgottenFavorites(ctx context.Context, f Forg
 	return scanDiscoveryItems(rows)
 }
 
-func appendDiscoveryLibraryScope(
+// appendDiscoveryAccess keeps media_items mi to the section's libraries and
+// the viewer's access. It reports false when no library is left.
+func appendDiscoveryAccess(
 	conditions *[]string,
 	args *[]any,
 	argIdx *int,
@@ -399,27 +398,10 @@ func appendDiscoveryLibraryScope(
 		return false
 	}
 
-	// buildLibraryScopeJoin uses semi-joins: disabled libraries are an item-level
-	// exclusion, matching the rest of catalog access filtering and avoiding row fanout.
-	whereSQL, scopeArgs, ok := buildLibraryScopeJoin(
-		allowed,
-		filter.DisabledLibraryIDs,
-		*argIdx,
-		"",
-		"mi.content_id",
-	)
-	if ok {
-		*conditions = append(*conditions, whereSQL)
-		*args = append(*args, scopeArgs...)
-		*argIdx += len(scopeArgs)
-	} else {
-		// No library named or denied: the item must still belong to one, so a
-		// media_items row whose files were removed stays out of Home rows as
-		// it does out of library rows.
-		*conditions = append(*conditions,
-			"EXISTS (SELECT 1 FROM media_item_libraries mil_scope_in WHERE mil_scope_in.content_id = mi.content_id)",
-		)
-	}
+	filter.AllowedLibraryIDs = allowed
+	// Listed: a media_items row whose files were removed stays out of Home rows
+	// as it does out of library rows.
+	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true}, filter, conditions, args, argIdx)
 	return true
 }
 

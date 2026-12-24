@@ -149,10 +149,74 @@ edition. An edition in no library is used only when all are.
   edition does not move the book to the front of Recently Added.
 - `content_rating`, `content_rating_age`, `advisory_age` and `advisory_source`
   stay empty. **They say nothing about who may see the book.** Access is judged on
-  each edition; a query that tests the work's own columns is wrong.
+  each edition; a query that tests the work's own columns is wrong. See
+  [Who may see a book](#who-may-see-a-book).
 - `poster_path` is the source edition's cached path. `poster_source_path` stays
   empty, so no artwork job downloads or repairs the cover a second time.
 - `status` is `matched`, which keeps works off the lists of unmatched titles.
+
+## Who may see a book
+
+A viewer sees a book when they may see one of its editions. That one edition must
+pass every limit at once: allowed and disabled libraries, content rating, advisory
+age and excluded tags. A book with one edition in an allowed library and another
+under the rating limit stays hidden unless one of them is both.
+
+`catalog.ApplyItemAccess` is this rule and the rule for every other item. Lists,
+facets, counts and reads by ID call it; do not write it again. `ItemRead` tells it
+what the query already guarantees:
+
+- `Types`, when the query keeps to item types. Without `book` among them it adds
+  nothing for books.
+- `InLibrary`, when the query joins a library. The filter must then name that
+  library, so a book appears there only for an edition the viewer may see in it.
+- `ByKey`, when the query finds its items by ID, person or search term.
+
+A read by key tests each book it finds with a subquery. A read of a library uses an
+anti-join on the books that have no visible edition instead: PostgreSQL cannot join
+a subquery under `OR`, so it would run it for every row of a count, or build the set
+of all visible books for one page.
+
+Either join would double the time to count a movies library that is read without an
+item type, as the web app's library page does. Only a books library holds books, so
+`ApplyItemAccess` leaves the joins out when none of the read's libraries is one, and
+excludes the type. It knows the library types from a snapshot that each node keeps
+(`catalog.TrackBooksLibraries`). A snapshot counts for nothing once a library on the
+node changed or after a minute, and never for a library it does not hold. If it is
+wrong, books are missing for a moment; none is shown that should be hidden.
+
+A viewer without limits needs no edition test in a list, because a work's
+libraries are its editions'. A read by ID does, for books whose format is switched
+off: see [books-library.md](books-library.md#switching-a-format-off).
+
+`ApplySectionAccessFilter`, `ApplyMaturityLimits` and `ApplyLibraryAccessFilter`
+serve queries that have not moved to `ApplyItemAccess`. They cannot judge one
+edition by all limits, so they hide more: every book from a viewer with a rating,
+age or tag limit or with an edition's type excluded, and a book with any edition in a
+disabled library.
+
+A copy of the filter with a field emptied, to check that field elsewhere, breaks the
+rule: a book is judged by its editions under all limits together. Empty a field only
+where the query returns no books.
+
+A search index cannot apply the rule. It knows the libraries of all of a book's
+editions, but not which one passes every limit. So a Meilisearch search asks the
+database which hits the viewer may see before it reads anything else off them
+(`dropHiddenHits`). Otherwise the total, the next page, or how well the best hit
+matches would tell of a hidden title.
+
+## Lists
+
+Every list, count and facet shows a book once, in place of its editions. An edition
+that has no book yet shows as itself, so nothing is missing while the upgrade runs.
+`ItemRead.OnePerBook` asks `ApplyItemAccess` for this; a query that does not use it
+adds `catalog.LinkedEditionExclusionWhere`. Continue rows and Audiobookshelf list
+editions, and leave both out. History shows a play of an edition as its book, as it
+shows an episode as its series.
+
+A book holds its own people, genres and dates, so facets and counts read them from
+its row and count books. The search index has a document for the book and none for
+its editions.
 
 ## What a person keeps
 
@@ -253,8 +317,7 @@ ends with `LinkMissing`, which tries up to 500 due editions and links up to 500
 that have no work. An edition that is still waiting is skipped, so it does not
 hold up the others.
 
-Cleanup that removes items without files must leave works alone. So must a list
-that shows works hide their editions, with `catalog.LinkedEditionExclusionWhere`.
+Cleanup that removes items without files must leave works alone.
 
 When Match or Identify merges an edition into another item, the book's favorites
 and ratings go along (`catalog.MoveBookLinksTx`). An admin cannot merge books,

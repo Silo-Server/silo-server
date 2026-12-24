@@ -230,6 +230,13 @@ func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q Audiobook
 	}, nil
 }
 
+// appendAudiobookGroupAccess applies the viewer's access to the audiobooks mi of
+// a query joined to their memberships in libraryID.
+func appendAudiobookGroupAccess(libraryID int, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	read, viewer := ItemRead{Listed: true, Types: []string{detailTypeAudiobook}}.inLibrary(libraryID, filter)
+	ApplyItemAccess("mi", read, viewer, conditions, args, argIdx)
+}
+
 func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilter, maxLimit int) (audiobookGroupsSQLPlan, error) {
 	if q.LibraryID <= 0 {
 		return audiobookGroupsSQLPlan{}, fmt.Errorf("audiobook groups: library id is required")
@@ -244,7 +251,7 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 		"mi.type = 'audiobook'",
 		"mil.media_folder_id = $1",
 	}
-	if !appendLibraryAudiobookAccessConditions("mi", q.LibraryID, filter, &conditions, &args, &argIdx) {
+	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
 		return audiobookGroupsSQLPlan{
 			Limit:        limit,
 			FetchLimit:   fetchLimit,
@@ -252,6 +259,7 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 			IncludeTotal: q.IncludeTotal,
 		}, nil
 	}
+	appendAudiobookGroupAccess(q.LibraryID, filter, &conditions, &args, &argIdx)
 
 	// nameColumn is the raw group name. Its LOWER(BTRIM) form is the group
 	// identity that cursors and the author/narrator/series filters round-trip.

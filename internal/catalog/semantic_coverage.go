@@ -71,7 +71,7 @@ SELECT mi.type, COUNT(*) AS eligible, COUNT(e.media_item_id) AS vectorized
 FROM media_items mi
 LEFT JOIN media_item_embeddings e
   ON e.media_item_id = mi.content_id AND ($2 = '' OR e.model = $2)
-WHERE ` + catalogSearchExcludeMangaChaptersSQL + `
+WHERE ` + catalogSearchListedSQL + `
   AND ($1::text[] IS NULL OR mi.type = ANY($1))
   AND ` + embeddingEligibleSQL + `
 GROUP BY mi.type`

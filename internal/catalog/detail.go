@@ -3077,61 +3077,6 @@ func (s *DetailService) presignAudiobookPosterURL(ctx context.Context, posterPat
 	return s.PresignImageURL(ctx, posterPath, "poster", string(filter.ImageSizeFor(imagesize.SlotPoster)))
 }
 
-func appendAudiobookItemAccessConditions(
-	alias string,
-	filter AccessFilter,
-	conditions *[]string,
-	args *[]any,
-	argIdx *int,
-) bool {
-	return appendLibraryAudiobookAccessConditions(alias, 0, filter, conditions, args, argIdx)
-}
-
-// appendLibraryAudiobookAccessConditions is appendAudiobookItemAccessConditions
-// for a query whose every row is joined to the item's media_item_libraries row
-// in libraryID (0 when the query joins none). That row already proves the item
-// sits in a library, and in an allowed one when libraryID is allowed, so those
-// EXISTS checks are left out. The disabled-library and rating checks stay.
-func appendLibraryAudiobookAccessConditions(
-	alias string,
-	libraryID int,
-	filter AccessFilter,
-	conditions *[]string,
-	args *[]any,
-	argIdx *int,
-) bool {
-	joined := libraryID > 0
-	switch {
-	case filter.AllowedLibraryIDs == nil:
-		if !joined {
-			*conditions = append(*conditions, InSomeLibraryWhere(alias+".content_id"))
-		}
-	case len(filter.AllowedLibraryIDs) == 0:
-		return false
-	case !joined || !slices.Contains(filter.AllowedLibraryIDs, libraryID):
-		*conditions = append(*conditions, fmt.Sprintf(`
-			EXISTS (
-				SELECT 1 FROM media_item_libraries mil_allowed
-				WHERE mil_allowed.content_id = %s.content_id
-				  AND mil_allowed.media_folder_id = ANY($%d)
-			)`, alias, *argIdx))
-		*args = append(*args, filter.AllowedLibraryIDs)
-		*argIdx = *argIdx + 1
-	}
-	if len(filter.DisabledLibraryIDs) > 0 {
-		*conditions = append(*conditions, fmt.Sprintf(`
-			NOT EXISTS (
-				SELECT 1 FROM media_item_libraries mil_disabled
-				WHERE mil_disabled.content_id = %s.content_id
-				  AND mil_disabled.media_folder_id = ANY($%d)
-			)`, alias, *argIdx))
-		*args = append(*args, filter.DisabledLibraryIDs)
-		*argIdx = *argIdx + 1
-	}
-	ApplySectionAccessFilter(alias, AccessFilter{MaturityLimits: filter.MaturityLimits}, conditions, args, argIdx)
-	return true
-}
-
 // relatedBookDurationSQL selects the total listening time of the audiobook at
 // alias: the durations of its present files the viewer may play, summed as
 // total_duration_seconds is. MediaFileAccessSQL is the SQL form of the access
@@ -3294,9 +3239,7 @@ func (s *DetailService) fetchBookAlsoByAuthor(ctx context.Context, contentID str
 		"ip1.kind = $2",
 		"m2.type = $3",
 	}
-	if !appendAudiobookItemAccessConditions("m2", filter, &conditions, &args, &argIdx) {
-		return []AudiobookRelatedItem{}
-	}
+	ApplyItemAccess("m2", ItemRead{Listed: true, Types: []string{mediaType}}, filter, &conditions, &args, &argIdx)
 	duration := relatedBookDurationSQL("m2", mediaType, filter, &args, &argIdx)
 	query := fmt.Sprintf(`
 		SELECT m2.content_id, m2.title, COALESCE(m2.year, 0), COALESCE(m2.poster_path, ''),
@@ -3363,9 +3306,7 @@ func (s *DetailService) fetchBookSimilarByGenres(ctx context.Context, contentID 
 			  AND ip.person_id IN (SELECT person_id FROM this_author)
 		)`,
 	}
-	if !appendAudiobookItemAccessConditions("m", filter, &conditions, &args, &argIdx) {
-		return []AudiobookRelatedItem{}
-	}
+	ApplyItemAccess("m", ItemRead{Listed: true, Types: []string{mediaType}}, filter, &conditions, &args, &argIdx)
 	duration := relatedBookDurationSQL("m", mediaType, filter, &args, &argIdx)
 	query := fmt.Sprintf(`
 		WITH this_genres AS (
@@ -3433,9 +3374,7 @@ func (s *DetailService) fetchBookSeries(ctx context.Context, contentID string, m
 		"root.content_id = $1",
 		"m.type = $2",
 	}
-	if !appendAudiobookItemAccessConditions("m", filter, &conditions, &args, &argIdx) {
-		return nil
-	}
+	ApplyItemAccess("m", ItemRead{Listed: true, Types: []string{mediaType}}, filter, &conditions, &args, &argIdx)
 	duration := relatedBookDurationSQL("m", mediaType, filter, &args, &argIdx)
 	query := fmt.Sprintf(`
 		SELECT
@@ -3511,9 +3450,7 @@ func (s *DetailService) fetchAudiobookOtherNarrations(ctx context.Context, conte
 			  AND ip.person_id IN (SELECT person_id FROM this_author)
 		)`,
 	}
-	if !appendAudiobookItemAccessConditions("m", filter, &conditions, &args, &argIdx) {
-		return []AudiobookNarration{}
-	}
+	ApplyItemAccess("m", ItemRead{Listed: true, Types: []string{detailTypeAudiobook}}, filter, &conditions, &args, &argIdx)
 	query := fmt.Sprintf(`
 		WITH this_book AS (
 			SELECT trim(regexp_replace(title, $1, '', 'g')) AS norm_title
