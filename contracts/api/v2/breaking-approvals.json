@@ -1,3 +1,46 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "operation_id": "unlinkAdminLiteraryItem",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "a82ea6ecf40a11adcc8e0c547c7cc04b825c65603d14a1c4ce36f9861d865c44",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. listAdminBookEditions, linkAdminBookEdition, moveAdminBookEditionOut and chooseAdminBookEdition replace the literary works administration. No first-party client calls this operation.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "listAdminLiteraryCandidates",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "e842f9a8f3d0488247f61e670ace004f24260c4fb4f9bb650e4cb413a8a991c9",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. listAdminBookEditions, linkAdminBookEdition, moveAdminBookEditionOut and chooseAdminBookEdition replace the literary works administration. No first-party client calls this operation.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "getLiteraryWork",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "bee854042d026941ea2c4a9ca281ec28a9df7c9149aac3b320ede2b76eab61c6",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. Its item detail lists the editions and replaces this operation. No first-party client calls it.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "linkAdminLiteraryItems",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "c582cefb5e450a15c1df13c5ca0faa5e4b94c5bb7ea9ad9f0b4df65e7aca82a8",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. listAdminBookEditions, linkAdminBookEdition, moveAdminBookEditionOut and chooseAdminBookEdition replace the literary works administration. No first-party client calls this operation.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "confirmAdminLiteraryMatch",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "9a9cc4110a151935ffd52c1066400a1600248cc59c46c6e54fe3d2ba95fe0176",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. listAdminBookEditions, linkAdminBookEdition, moveAdminBookEditionOut and chooseAdminBookEdition replace the literary works administration. No first-party client calls this operation.",
+      "approved_in": "#0"
+    },
+    {
+      "operation_id": "ignoreAdminLiteraryMatch",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "661b2a236072f03f9dc47affaacfa90e3fc033fbba17cd3715337a4c28947c8e",
+      "reason": "A book is one catalog item with its editions, before the 1.0 lock. listAdminBookEditions, linkAdminBookEdition, moveAdminBookEditionOut and chooseAdminBookEdition replace the literary works administration. No first-party client calls this operation.",
+      "approved_in": "#0"
+    }
+  ]
 }

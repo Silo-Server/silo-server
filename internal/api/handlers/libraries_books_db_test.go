@@ -18,10 +18,10 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/downloads"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -134,6 +134,123 @@ func TestLibraryBookFormatsDB(t *testing.T) {
 		}
 		_, err := h.UpdateLibrary(ctx, target.id, 0, LibraryUpdateRequest{Type: target.kind})
 		requireLibraryFieldError(t, err, http.StatusConflict, "type")
+	}
+}
+
+// signalingBooks reports when a refresh that a request started is done.
+type signalingBooks struct {
+	*bookworks.Service
+	done chan error
+}
+
+func (b signalingBooks) RefreshPending(ctx context.Context) error {
+	err := b.Service.RefreshPending(ctx)
+	b.done <- err
+	return err
+}
+
+// Switching a format off gives a book the text, cover and narrators of the
+// edition that is left. A scan skips the unchanged files when the format is
+// switched on again, so the switch itself must bring back the book from before,
+// with what an admin chose and locked.
+func TestBookFormatRoundTripKeepsBooksDB(t *testing.T) {
+	h, pool, _ := newBookLibraryHandler(t)
+	ctx := t.Context()
+	books := signalingBooks{bookworks.NewService(pool), make(chan error, 1)}
+	h.BookWorks, h.appCtx = books, ctx
+	library, err := createTestLibrary(t, h, pool, "books", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tag := fmt.Sprintf("round-trip-%d", time.Now().UnixNano())
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, tag+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE name LIKE $1`, tag+"%")
+	})
+	person := func(name string) (id int64) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `INSERT INTO people (id, name, sort_name) SELECT COALESCE(MAX(id), 0) + 1 + floor(random() * 1e12)::bigint, $1, $1
+			FROM people RETURNING id`, tag+name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	author, narrator := person("author"), person("narrator")
+	works := make(map[string]string)
+	// The older edition describes a book, unless an admin chose the other.
+	for name, order := range map[string][]string{
+		"plain": {"audiobook", "ebook"}, "locked": {"audiobook", "ebook"}, "chosen": {"ebook", "audiobook"},
+	} {
+		var audiobook string
+		for i, format := range order {
+			id := fmt.Sprintf("%s-%s-%s", tag, name, format)
+			exec(`INSERT INTO media_items (content_id, type, title, overview, poster_path, status, created_at)
+				VALUES ($1, $2, $3, $2, $4, '', '2020-01-01'::timestamptz + $5 * interval '1 day')`, id, format, name+" "+tag, "local/"+id, i)
+			exec(`INSERT INTO item_people (id, content_id, person_id, kind) SELECT COALESCE(MAX(id), 0) + 1, $1, $2, 7 FROM item_people`, id, author)
+			exec(`INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
+				VALUES ($1, $2, '2021-01-01'::timestamptz + $3 * interval '1 day')`, id, library.ID, i)
+			if format == "audiobook" {
+				audiobook = id
+				exec(`INSERT INTO item_people (id, content_id, person_id, kind) SELECT COALESCE(MAX(id), 0) + 1, $1, $2, 8 FROM item_people`, id, narrator)
+				exec(`INSERT INTO audiobook_series (content_id, series_name, series_index) VALUES ($1, $2, 1)`, id, tag+name)
+			}
+		}
+		if works[name], err = books.EnsureWork(ctx, audiobook); err != nil || works[name] == "" {
+			t.Fatalf("book %q of %s, error %v", works[name], audiobook, err)
+		}
+	}
+	exec(`UPDATE book_works SET chosen_edition_id = $2 WHERE work_content_id = $1`, works["chosen"], tag+"-chosen-audiobook")
+	exec(`UPDATE media_items SET title = 'Edited', locked_fields = '{0}' WHERE content_id = $1`, works["locked"])
+	if _, err := books.EnsureWork(ctx, tag+"-chosen-ebook"); err != nil {
+		t.Fatal(err)
+	}
+
+	shown := func(name string) (book string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `
+			SELECT concat_ws(' | ', w.title, w.overview, w.poster_path, w.created_at, mil.first_seen_at, bs.series_name, bs.series_index,
+			       (SELECT string_agg(ip.kind::text, ',' ORDER BY ip.kind) FROM item_people ip WHERE ip.content_id = w.content_id),
+			       (SELECT count(*) FROM book_editions be WHERE be.work_content_id = w.content_id))
+			FROM media_items w
+			JOIN media_item_libraries mil ON mil.content_id = w.content_id AND mil.media_folder_id = $2
+			LEFT JOIN book_series bs ON bs.content_id = w.content_id
+			WHERE w.content_id = $1`, works[name], library.ID).Scan(&book); err != nil {
+			t.Fatal(err)
+		}
+		return book
+	}
+	change := func(formats ...string) {
+		t.Helper()
+		if _, err := h.UpdateLibrary(ctx, library.ID, 0, LibraryUpdateRequest{BookFormats: &formats}); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-books.done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := make(map[string]string)
+	for name := range works {
+		if before[name] = shown(name); !strings.Contains(before[name], "| audiobook |") || !strings.Contains(before[name], "| 7,8 |") {
+			t.Fatalf("%s book %q, want the audiobook's text and its narrator", name, before[name])
+		}
+	}
+	change("ebook")
+	for name := range works {
+		if got := shown(name); !strings.Contains(got, "| ebook |") || !strings.Contains(got, "| 7 |") {
+			t.Errorf("%s book without audiobooks %q, want the ebook's text and no narrator", name, got)
+		}
+	}
+	change("audiobook", "ebook")
+	for name := range works {
+		if got := shown(name); got != before[name] {
+			t.Errorf("%s book after the round trip\n%q, want the one from before\n%q", name, got, before[name])
+		}
 	}
 }
 
@@ -296,7 +413,6 @@ func TestFilesOfHiddenBooksDB(t *testing.T) {
 	allowed := true
 	direct := downloads.NewService(nil, nil, nil, files, items, nil,
 		singleUserRepo{user: &models.User{ID: 7, Enabled: true, DownloadAllowed: &allowed}}, items, nil, &config.DownloadConfig{Enabled: true})
-	works := literaryworks.NewRepository(pool)
 
 	for _, tc := range []struct{ format, other, extension string }{
 		{"audiobook", "ebook", ".m4b"},
@@ -367,10 +483,6 @@ func TestFilesOfHiddenBooksDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			formats, err := works.ListFiles(ctx, id, all)
-			if err != nil {
-				t.Fatal(err)
-			}
 			conditions, args := catalog.MediaFileAccessSQL("mf", all, []any{id})
 			var inSQL int
 			if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files mf WHERE mf.content_id = $1 AND `+
@@ -378,11 +490,10 @@ func TestFilesOfHiddenBooksDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			offered := map[string]int{
-				"versions":       len(catalog.FilterMediaFilesByAccess(byItem, all)),
-				"overlay files":  len(catalog.FilterMediaFilesByAccess(overlay[id], all)),
-				"detail files":   len(catalog.FilterMediaFilesByAccess(detail[id], all)),
-				"formats' files": len(formats),
-				"files in SQL":   inSQL,
+				"versions":      len(catalog.FilterMediaFilesByAccess(byItem, all)),
+				"overlay files": len(catalog.FilterMediaFilesByAccess(overlay[id], all)),
+				"detail files":  len(catalog.FilterMediaFilesByAccess(detail[id], all)),
+				"files in SQL":  inSQL,
 			}
 			for place, n := range offered {
 				if n != 1 {

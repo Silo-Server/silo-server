@@ -77,6 +77,7 @@ type LibraryCapabilities struct {
 	BatchIgnoreUnmatched bool `json:"batch_ignore_unmatched,omitempty" required:"false" doc:"This build supports patchUnmatchedItemsIgnore (PATCH /api/v2/libraries/unmatched-items/ignore) for atomic batch ignore/unignore updates" example:"true"`
 	BoxSets              bool `json:"box_sets" doc:"This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads" example:"true"`
 	BookFormats          bool `json:"book_formats,omitempty" required:"false" doc:"This build has one books library type, whose book_formats setting picks audiobooks, ebooks or both; it accepts no audiobooks or ebooks type" example:"true"`
+	CombineBooks         bool `json:"combine_books,omitempty" required:"false" doc:"This server can combine two books libraries into one (previewLibraryCombine, combineLibraries)" example:"true"`
 	EpisodeOrdering      bool `json:"episode_ordering" doc:"This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)" example:"true"`
 }
 
@@ -103,7 +104,7 @@ func registerLibraryMonitoring(reg *Registry) {
 			"Discover library features supported by this build."),
 		Class: ClassActingAdmin,
 	}, func(context.Context, *CapabilityInput) (*LibraryCapabilitiesOutput, error) {
-		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, Trickplay: true, TrickplaySidecars: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BatchIgnoreUnmatched: true, BoxSets: true, BookFormats: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil}}, nil
+		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, Trickplay: true, TrickplaySidecars: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BatchIgnoreUnmatched: true, BoxSets: true, BookFormats: true, CombineBooks: reg.deps.LibraryCombine != nil, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil}}, nil
 	})
 }
 

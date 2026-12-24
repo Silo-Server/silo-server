@@ -1,0 +1,41 @@
+{
+  "book_id": "book-ol-27448",
+  "title": "The Long Road",
+  "editions": [
+    {
+      "content_id": "1840000000000000001",
+      "type": "audiobook",
+      "title": "The Long Road",
+      "year": 2019,
+      "narrators": [
+        "Nell Reed"
+      ],
+      "library_ids": [
+        "2"
+      ],
+      "link_source": "work_id",
+      "linked_at": "2026-01-02T03:04:05.678Z",
+      "chosen": true,
+      "describes_now": true
+    },
+    {
+      "content_id": "1840000000000000002",
+      "type": "ebook",
+      "title": "The Long Road",
+      "narrators": [],
+      "library_ids": [
+        "3"
+      ],
+      "link_source": "manual",
+      "linked_at": "2026-01-02T03:04:05.678Z",
+      "chosen": false,
+      "describes_now": false
+    }
+  ],
+  "undo": {
+    "id": "12",
+    "action": "link",
+    "content_id": "1840000000000000002",
+    "changed_at": "2026-01-02T03:04:05.678Z"
+  }
+}

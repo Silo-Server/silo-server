@@ -389,9 +389,13 @@ Triggers in the migration that created the tables follow them:
 - A work is deleted with its last edition. One that keeps others loses the
   deleted edition's libraries, and its text is refreshed.
 
-When the source edition is deleted or leaves every library, the trigger clears
-`source_edition_id`, and `RefreshPending` gives the work another edition's text.
-Scans and library deletes call it.
+When an edition is deleted, leaves its last library or returns to one, the
+trigger clears `source_edition_id`, and `RefreshPending` lets the work choose its
+source and narrators again. So a format that is switched off and on again gives
+the book from before. Scans, library deletes and format changes call it, and so
+must any other code that takes editions out of libraries or brings them back. It
+works off every waiting book, in ID order, and leaves one that fails for the next
+call.
 
 `EnsureWork` gives up when other writers hold a book for several seconds, and
 later scans skip the edition as unchanged. So it notes the edition in
@@ -436,10 +440,52 @@ PostgreSQL looks for deadlocks (1 second), so it is always `EnsureWork` that giv
 way and starts over, never a delete or a merge. Code that changes a link or
 deletes a work must lock the work first.
 
+## Changes by hand
+
+`LinkEdition`, `MoveEditionOut`, `ChooseEdition` and `UndoChange` (`manual.go`,
+`undo.go`) change the books that the admin names, in one transaction under the
+locks of `EnsureWork`. They check the admin's rights on every edition of those
+books before they write. **They never run the link rules**: those could bring in an
+edition from a library that a delegated curator may not edit. The editions go to
+`book_link_retries` instead, as due, and the server groups them on its own.
+
+- **Link** marks the edition `manual`, and confirms its match with the edition
+  that stands for the book: one linked by hand, else the one it shows. Another
+  book that is linked as a whole is merged into this one.
+- **Move out** gives the edition a new work and records `ignored` against every
+  other edition. The rules alone would leave the work, and people's favorites,
+  with the edition that names its catalog ID, which can be the one that leaves.
+- **Undo** is for the last change of a book, for an hour (`book_edition_changes`).
+  It puts back exactly what the change did, or refuses when an edition is not
+  where the change left it. A merged book comes back with its row, its locks and
+  the rows of `stateTables`. A row that a person changed or removed since stays as
+  they left it. A table of what people say about a book belongs in that list.
+
 ## Upgrading a library
 
-`EnsureWork` is idempotent and needs only the edition's ID.
-`EditionsWithoutWork` lists the unlinked editions in ID order and in batches, so a
-job can walk them and resume anywhere. It leaves out those in
-`book_link_retries`, which the next full scan links. Until an edition is linked, lists
-keep showing it, so each book appears once throughout.
+The editions from before books existed get theirs from the task Group Book
+Editions (`bookworks.Upgrade`, `link_book_editions`). It runs shortly after a
+server starts and then hourly, and only when an edition has no work, a failed
+link is due, a work waits for a refresh, or an embedding was not copied. It stops
+when its server loses the lock.
+
+- **No saved state.** What is left to do is what has no work yet. So it goes on
+  where a stopped server left it, runs again after an older backup is restored,
+  and needs no reset. An advisory lock keeps it on one server.
+- **Every book shows once.** Each edition is one `EnsureWork` call, a short
+  transaction. Until it commits, lists show the edition, and after that the work.
+- **Quiet.** A work has the earliest dates of its editions and is never announced.
+  Caches and clients refresh every five minutes and at the end.
+- **Search index.** Linking an edition queues an event for it and its work, so the
+  index drops one and lists the other. The server's own sync takes one batch a
+  minute, which would leave hundreds of thousands of events for hours. So the task
+  keeps one event for each item, works them off after each of its batches, and
+  waits for Meilisearch while it does. Search is then one batch behind at most.
+- **Embeddings.** The work gets a copy of its source edition's vector when that is
+  of the edition's current text and the work says the same. No provider is asked.
+- **Links by hand.** A migration turns the manual links of `literary_work_items`
+  into confirmed matches. Automatic ones carry nothing over. Nothing reads the
+  `literary_works` tables afterwards; a later release drops them.
+
+A manual run goes through the editions that have a work too. That changes nothing
+unless `EnsureWork` has learned something since they were linked.

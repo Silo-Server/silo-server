@@ -24,8 +24,8 @@ CREATE INDEX idx_book_editions_work ON public.book_editions (work_content_id);
 -- What a work holds besides its media_items row. chosen_edition_id is an
 -- admin's choice of the edition the work's text and cover come from, and
 -- source_edition_id the edition they come from now. source_edition_id is NULL
--- while the work waits for a refresh: that edition was deleted or left every
--- library.
+-- while the work waits for a refresh: one of its editions was deleted, left
+-- every library, or returned to one.
 CREATE TABLE public.book_works (
     work_content_id text COLLATE "C" PRIMARY KEY
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
@@ -134,22 +134,42 @@ $$;
 -- Every scan, relink, merge and library delete changes edition memberships, so
 -- the works follow them here rather than in each of those writers. Changes to
 -- a work's own rows find no edition and stop.
+--
+-- An edition that leaves its last library, or returns to one, also changes what
+-- its work shows: the text and cover come from the best edition that is in a
+-- library, and the narrators from all of those. Clearing source_edition_id asks
+-- for that refresh, so hiding a format and showing it again brings back the
+-- book from before.
 -- +goose StatementBegin
 CREATE FUNCTION public.book_edition_libraries_changed() RETURNS trigger
     LANGUAGE plpgsql
 AS $$
 DECLARE
     works text[];
+    stale text[];
 BEGIN
     -- A session keeps the plan of its first call. Written as a join, one that
     -- began with a bulk change would read the whole table for each later row.
-    SELECT array_agg(DISTINCT linked.work) INTO works
-    FROM (SELECT (SELECT be.work_content_id FROM public.book_editions be
+    SELECT array_agg(DISTINCT linked.work),
+           array_agg(DISTINCT linked.work) FILTER (WHERE
+               (SELECT count(*) FROM public.media_item_libraries el WHERE el.content_id = linked.content_id)
+               = CASE TG_OP WHEN 'INSERT' THEN linked.changed WHEN 'DELETE' THEN 0 END)
+    INTO works, stale
+    FROM (SELECT c.content_id, count(*) AS changed,
+                 (SELECT be.work_content_id FROM public.book_editions be
                   WHERE be.edition_content_id = c.content_id) AS work
-          FROM changed_rows c) linked
+          FROM changed_rows c
+          GROUP BY c.content_id) linked
     WHERE linked.work IS NOT NULL;
     IF works IS NOT NULL THEN
         PERFORM public.sync_book_work_libraries(works);
+    END IF;
+    IF stale IS NOT NULL THEN
+        UPDATE public.book_works bw
+        SET source_edition_id = NULL, updated_at = now()
+        WHERE bw.work_content_id = ANY(stale)
+          AND bw.source_edition_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM public.media_item_libraries wl WHERE wl.content_id = bw.work_content_id);
     END IF;
     RETURN NULL;
 END;
@@ -178,7 +198,8 @@ CREATE TRIGGER trg_book_edition_library_moved_to
 -- snapshot that has it. A work that keeps other editions loses what the deleted
 -- one gave it: its libraries here, because the link is gone by the time the
 -- trigger on the edition's own memberships runs, and its text and narrators at
--- the next refresh, which clearing source_edition_id asks for.
+-- the next refresh, which clearing source_edition_id asks for. An edition that
+-- stays without a book gets its own search document again.
 -- +goose StatementBegin
 CREATE FUNCTION public.delete_empty_book_works() RETURNS trigger
     LANGUAGE plpgsql
@@ -203,9 +224,12 @@ BEGIN
         RETURNING w.content_id
     )
     SELECT array_agg(content_id) INTO deleted FROM gone;
-    IF deleted IS NOT NULL AND public.catalog_search_capture_enabled() THEN
+    IF public.catalog_search_capture_enabled() THEN
         INSERT INTO public.catalog_search_index_events (provider, action, content_id, previous_content_id)
-        SELECT 'meilisearch', 'delete', id, '' FROM unnest(deleted) AS id;
+        SELECT 'meilisearch', 'delete', id, '' FROM unnest(deleted) AS id
+        UNION ALL
+        SELECT 'meilisearch', 'upsert', mi.content_id, ''
+        FROM old_rows o JOIN public.media_items mi ON mi.content_id = o.edition_content_id;
     END IF;
     PERFORM public.sync_book_work_libraries(works);
     UPDATE public.book_works SET source_edition_id = NULL, updated_at = now()
@@ -251,7 +275,23 @@ CREATE TRIGGER trg_book_edition_cover
           AND (OLD.poster_path, OLD.poster_thumbhash) IS DISTINCT FROM (NEW.poster_path, NEW.poster_thumbhash))
     EXECUTE FUNCTION public.sync_book_work_cover();
 
+-- A work repeats the cached cover of its edition, whose own row already asked
+-- for any size that is missing. Checking the work too would lock the one row of
+-- the artwork backfill's state for every book, and could start that backfill
+-- again.
+DROP TRIGGER media_items_reopen_image_ladder ON public.media_items;
+CREATE TRIGGER media_items_reopen_image_ladder
+    AFTER INSERT OR UPDATE OF poster_path, logo_path, backdrop_path ON public.media_items
+    FOR EACH ROW
+    WHEN (NEW.type <> 'book')
+    EXECUTE FUNCTION public.reopen_image_ladder_backfill('3', 'poster_path', 'poster', '%/w1000.%', 'logo_path', 'logo', '%/w1280.%', 'backdrop_path', 'backdrop', '%/w2560.%');
+
 -- +goose Down
+DROP TRIGGER IF EXISTS media_items_reopen_image_ladder ON public.media_items;
+CREATE TRIGGER media_items_reopen_image_ladder
+    AFTER INSERT OR UPDATE OF poster_path, logo_path, backdrop_path ON public.media_items
+    FOR EACH ROW
+    EXECUTE FUNCTION public.reopen_image_ladder_backfill('3', 'poster_path', 'poster', '%/w1000.%', 'logo_path', 'logo', '%/w1280.%', 'backdrop_path', 'backdrop', '%/w2560.%');
 DROP TRIGGER IF EXISTS trg_book_edition_cover ON public.media_items;
 DROP TRIGGER IF EXISTS trg_book_edition_library_moved_to ON public.media_item_libraries;
 DROP TRIGGER IF EXISTS trg_book_edition_library_moved_from ON public.media_item_libraries;

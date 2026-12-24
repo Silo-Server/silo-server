@@ -1,3 +1,6 @@
+# An admin's link, move or choice is lost, cannot be undone, or reaches a library they may not edit.
+./internal/bookworks TestChooseEditionAndUndoDB
+./internal/bookworks TestEditionChangesAreRefusedDB
 # An audiobook and an ebook of one book appear as two books, two different books
 # collapse into one, or an admin's link or edit is undone.
 ./internal/bookworks TestEnsureWorkConvergesAcrossServersDB
@@ -36,11 +39,20 @@
 # Merging two items loses a book's favorites.
 ./internal/bookworks TestItemMergeKeepsStateOfUnlinkedEditionsDB
 ./internal/bookworks TestItemMergeKeepsTheBookDB
+./internal/bookworks TestLinkBookAndUndoDB
+# A link reaches a book the curator did not name, because its edition just moved.
+./internal/bookworks TestLinkFollowsAnEditionThatMovedDB
+./internal/bookworks TestMoveEditionOutAndUndoDB
+./internal/bookworks TestMoveEditionOutKeepsFileStateDB
 # A book stays in a library, or keeps a cover, that its editions left.
 ./internal/bookworks TestNewWorkSeesRacingLibrariesDB
 ./internal/bookworks TestRacingMergesKeepBookStateDB
 # Replacing a file loses the favorites and ratings of its book.
 ./internal/bookworks TestReplacedFileKeepsTheBookDB
+# Books keep the text and cover of a hidden or deleted edition.
+./internal/bookworks TestRefreshPendingWorksOffEveryBatchDB
+# Search lists an edition beside its book, or finds neither.
+./internal/bookworks TestSearchIndexHearsOfLinkedEditionsDB
 # Linking, renaming, merging or splitting a book loses someone's favorites,
 # rating or collection, or copies them.
 ./internal/bookworks TestStateFollowsTheBookDB
@@ -51,4 +63,7 @@
 # comes back.
 ./internal/bookworks TestStateWritesRaceLinksDB
 ./internal/bookworks TestStateWritesRaceRenamesDB
+# The update leaves old audiobooks and ebooks without a book, lists them as new,
+# or pays for their embeddings again.
+./internal/bookworks TestUpgradeFinishesWhereItStoppedDB
 ./internal/bookworks TestWorkFollowsItsEditionsDB

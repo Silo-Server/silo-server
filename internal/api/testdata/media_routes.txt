@@ -153,6 +153,12 @@ POST /api/v2/admin/backups/{id}/download-links	non-media
 GET /api/v2/admin/backups/{id}/objects/{name}	non-media
 POST /api/v2/admin/backups/{id}/restore	non-media
 GET /api/v2/admin/backups/{id}/restore-set	non-media
+GET /api/v2/admin/books/capabilities	non-media
+PUT /api/v2/admin/books/{id}/chosen-edition	non-media
+GET /api/v2/admin/books/{id}/editions	non-media
+POST /api/v2/admin/books/{id}/editions/changes/{change_id}/undo	non-media
+DELETE /api/v2/admin/books/{id}/editions/{content_id}	non-media
+PUT /api/v2/admin/books/{id}/editions/{content_id}	non-media
 DELETE /api/v2/admin/branding/assets/{kind}	non-media
 POST /api/v2/admin/branding/assets/{kind}	non-media
 GET /api/v2/admin/catalog/capabilities	non-media
@@ -337,11 +343,6 @@ PUT /api/v2/admin/libraries/{library_id}/collection-groups/order	non-media
 POST /api/v2/admin/libraries/{library_id}/metadata-translation	non-media
 GET /api/v2/admin/libraries/{library_id}/metadata-translation/jobs	non-media
 POST /api/v2/admin/libraries/{library_id}/metadata-translation/jobs/{job_id}/cancel	non-media
-GET /api/v2/admin/literary-works/items/{content_id}/candidates	non-media
-POST /api/v2/admin/literary-works/link	non-media
-POST /api/v2/admin/literary-works/matches/confirm	non-media
-POST /api/v2/admin/literary-works/matches/ignore	non-media
-DELETE /api/v2/admin/literary-works/{work_id}/items/{content_id}	non-media
 GET /api/v2/admin/logs/app	non-media
 GET /api/v2/admin/logs/audit	non-media
 GET /api/v2/admin/logs/ws	non-media
@@ -787,7 +788,6 @@ GET /api/v2/catalog/series/{id}/seasons	non-media
 GET /api/v2/catalog/series/{id}/seasons/{num}	non-media
 GET /api/v2/catalog/series/{id}/seasons/{num}/episodes	non-media
 GET /api/v2/catalog/themes/capabilities	non-media
-GET /api/v2/catalog/works/{work_id}	non-media
 GET /api/v2/collections	non-media
 POST /api/v2/collections	non-media
 GET /api/v2/collections/capabilities	non-media
@@ -947,6 +947,8 @@ PUT /api/v2/libraries/unmatched-items/{content_id}/ignore	non-media
 DELETE /api/v2/libraries/{id}	non-media
 PATCH /api/v2/libraries/{id}	non-media
 POST /api/v2/libraries/{id}/check-mount	non-media
+GET /api/v2/libraries/{id}/combine	non-media
+POST /api/v2/libraries/{id}/combine	non-media
 POST /api/v2/libraries/{id}/confirm-empty-root-cleanup	non-media
 GET /api/v2/libraries/{id}/metadata-match-queue	non-media
 POST /api/v2/libraries/{id}/metadata-match-queue/cancel	non-media
@@ -1442,6 +1444,12 @@ POST /api/v2/admin/backups/{id}/download-links	non-media
 GET /api/v2/admin/backups/{id}/objects/{name}	non-media
 POST /api/v2/admin/backups/{id}/restore	non-media
 GET /api/v2/admin/backups/{id}/restore-set	non-media
+GET /api/v2/admin/books/capabilities	non-media
+PUT /api/v2/admin/books/{id}/chosen-edition	non-media
+GET /api/v2/admin/books/{id}/editions	non-media
+POST /api/v2/admin/books/{id}/editions/changes/{change_id}/undo	non-media
+DELETE /api/v2/admin/books/{id}/editions/{content_id}	non-media
+PUT /api/v2/admin/books/{id}/editions/{content_id}	non-media
 DELETE /api/v2/admin/branding/assets/{kind}	non-media
 POST /api/v2/admin/branding/assets/{kind}	non-media
 GET /api/v2/admin/catalog/capabilities	non-media
@@ -1626,11 +1634,6 @@ PUT /api/v2/admin/libraries/{library_id}/collection-groups/order	non-media
 POST /api/v2/admin/libraries/{library_id}/metadata-translation	non-media
 GET /api/v2/admin/libraries/{library_id}/metadata-translation/jobs	non-media
 POST /api/v2/admin/libraries/{library_id}/metadata-translation/jobs/{job_id}/cancel	non-media
-GET /api/v2/admin/literary-works/items/{content_id}/candidates	non-media
-POST /api/v2/admin/literary-works/link	non-media
-POST /api/v2/admin/literary-works/matches/confirm	non-media
-POST /api/v2/admin/literary-works/matches/ignore	non-media
-DELETE /api/v2/admin/literary-works/{work_id}/items/{content_id}	non-media
 GET /api/v2/admin/logs/app	non-media
 GET /api/v2/admin/logs/audit	non-media
 GET /api/v2/admin/logs/ws	non-media
@@ -2076,7 +2079,6 @@ GET /api/v2/catalog/series/{id}/seasons	non-media
 GET /api/v2/catalog/series/{id}/seasons/{num}	non-media
 GET /api/v2/catalog/series/{id}/seasons/{num}/episodes	non-media
 GET /api/v2/catalog/themes/capabilities	non-media
-GET /api/v2/catalog/works/{work_id}	non-media
 GET /api/v2/collections	non-media
 POST /api/v2/collections	non-media
 GET /api/v2/collections/capabilities	non-media
@@ -2236,6 +2238,8 @@ PUT /api/v2/libraries/unmatched-items/{content_id}/ignore	non-media
 DELETE /api/v2/libraries/{id}	non-media
 PATCH /api/v2/libraries/{id}	non-media
 POST /api/v2/libraries/{id}/check-mount	non-media
+GET /api/v2/libraries/{id}/combine	non-media
+POST /api/v2/libraries/{id}/combine	non-media
 POST /api/v2/libraries/{id}/confirm-empty-root-cleanup	non-media
 GET /api/v2/libraries/{id}/metadata-match-queue	non-media
 POST /api/v2/libraries/{id}/metadata-match-queue/cancel	non-media

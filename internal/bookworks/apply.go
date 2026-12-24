@@ -30,13 +30,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 		}
 	}
 	for _, g := range st.renames {
-		if err := reattribute.MoveRenamedBook(ctx, tx, g.work.id, g.rename); err != nil {
+		if err := renameWork(ctx, tx, g.work.id, g.rename); err != nil {
 			return "", err
 		}
-		if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{g.work.id}, []string{g.rename}); err != nil {
-			return "", err
-		}
-		slog.InfoContext(ctx, "bookworks: book took its catalog ID", "component", "bookworks", "from", g.work.id, "to", g.rename)
 	}
 	for _, g := range groups {
 		if g.rename != "" || g.weighed {
@@ -46,7 +42,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 		}
 	}
 	var own *work
-	var editions, works, sources []string
+	var editions, works, sources, linked []string
 	var confidences []float64
 	for _, g := range groups {
 		to := g.work
@@ -70,6 +66,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 			}
 			editions, works = append(editions, e.id), append(works, id)
 			sources, confidences = append(sources, source), append(confidences, confidence)
+			if e.workID == "" {
+				linked = append(linked, e.id)
+			}
 			if moved {
 				touched[to], changed = true, true
 				if left := st.works[e.workID]; left != nil && !dissolved(groups, left) {
@@ -90,7 +89,11 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 			editions, works, sources, confidences); err != nil {
 			return "", fmt.Errorf("linking editions: %w", err)
 		}
-		if err := reattribute.MoveEditionsToBooks(ctx, tx, editions, works); err != nil {
+		// The search index lists the book instead of an edition from now on.
+		if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, linked); err != nil {
+			return "", fmt.Errorf("queueing the search update of linked editions: %w", err)
+		}
+		if err := editionsMoved(ctx, tx, editions, works); err != nil {
 			return "", err
 		}
 	}
@@ -144,6 +147,17 @@ func createWork(ctx context.Context, tx pgx.Tx, editionID, workID string) (strin
 		return "", err
 	}
 	return workID, nil
+}
+
+func renameWork(ctx context.Context, tx pgx.Tx, from, to string) error {
+	if err := reattribute.MoveRenamedBook(ctx, tx, from, to); err != nil {
+		return err
+	}
+	if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{from}, []string{to}); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "bookworks: book changed its ID", "component", "bookworks", "from", from, "to", to)
+	return nil
 }
 
 // mergeWork moves the editions and user state of one work onto another and

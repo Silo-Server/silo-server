@@ -1,0 +1,8 @@
+# Access, rows and settings that others change while the job runs.
+./internal/librarycombine TestCombineBesideOtherWritersDB
+# Two libraries become one, with a job that stops again and again.
+./internal/librarycombine TestCombineLibrariesDB
+# What profiles chose moves, and nobody gains access.
+./internal/librarycombine TestCombineProfilesDB
+# Every column that can hold a library ID has a rule.
+./internal/librarycombine TestReferencesCoverTheSchemaDB

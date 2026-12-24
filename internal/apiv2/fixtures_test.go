@@ -247,7 +247,7 @@ func fixtureCases() []fixtureCase {
 		// catalog-libraries section (Phase 4). Appended in row order; the
 		// 204 operations carry no body fixture.
 		{name: "list_libraries_ok", operationID: "listLibraries",
-			scenario: "Every library in sort order with its presigned poster URL and scan warning.",
+			scenario: "Every library in sort order with its presigned poster URL and scan warning. The second was being combined with another when the job stopped.",
 			method:   http.MethodGet, path: "/api/v2/libraries", headers: bearer(adminToken),
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/LibraryCollection"},
 		{name: "list_libraries_permission_denied", operationID: "listLibraries",
@@ -1428,18 +1428,6 @@ func fixtureCases() []fixtureCase {
 			scenario: "A person id that is not a positive integer identifier.",
 			method:   http.MethodPost, path: "/api/v2/catalog/people/0/refresh", headers: viewer,
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
-		{name: "get_literary_work_ok", operationID: "getLiteraryWork",
-			scenario: "A literary work with the editions the viewer can see and their reading progress.",
-			method:   http.MethodGet, path: "/api/v2/catalog/works/work:dune-1965", headers: viewer,
-			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/LiteraryWork"},
-		{name: "get_literary_work_authentication_required", operationID: "getLiteraryWork",
-			scenario: "A work without a credential.",
-			method:   http.MethodGet, path: "/api/v2/catalog/works/work:dune-1965",
-			status: http.StatusUnauthorized, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
-		{name: "get_literary_work_blank_id", operationID: "getLiteraryWork",
-			scenario: "A blank work id: a validation failure naming path.work_id.",
-			method:   http.MethodGet, path: "/api/v2/catalog/works/%20", headers: viewer,
-			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 	}
 	cases = append(cases, requestLifecycleFixtureCases()...)
 	cases = append(cases, adminRequestFixtureCases()...)
@@ -1660,7 +1648,8 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, notificationDiscordLinkFixtureCases()...)
 	cases = append(cases, notificationRelayFixtureCases()...)
 	cases = append(cases, notificationChannelFixtureCases()...)
-	cases = append(cases, adminCatalogLiteraryFixtureCases()...)
+	cases = append(cases, adminBooksFixtureCases()...)
+	cases = append(cases, libraryCombineFixtureCases()...)
 	cases = append(cases, adminRecommendationsFixtureCases()...)
 	cases = append(cases, adminCatalogPeopleFixtureCases()...)
 	cases = append(cases, adminCatalogTranslationFixtureCases()...)
@@ -2318,7 +2307,8 @@ func fixtureDeps() Dependencies {
 	deps.AdminFilesystem = &fakeAdminCatalogSources{}
 	deps.AdminCatalogTransfer = &fakeAdminCatalogTransfer{}
 	deps.AdminCatalogSearch = &fakeAdminCatalogTransfer{}
-	deps.AdminLiteraryWorks = &fakeAdminLiterary{}
+	deps.AdminBooks = &fakeAdminBooks{}
+	deps.LibraryCombine = fakeLibraryCombine{}
 	deps.AdminRecommendations = &fakeAdminRecommendations{}
 	deps.RatingSources = ratingsources.NewPolicy(fixtureRatingSettings{}, func(context.Context) ([]ratingsources.DeclaredSource, error) {
 		return []ratingsources.DeclaredSource{{RatingSourceDefinition: models.RatingSourceDefinition{Source: "kinopoisk", Name: "Kinopoisk", Label: "Kinopoisk", Scale: 10}, Provider: "Kinopoisk"}}, nil
@@ -2418,7 +2408,7 @@ func fixtureDeps() Dependencies {
 	catalog := &fakeCatalog{}
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = catalog, catalog, catalog
 	actions := &fakeCatalogActions{enabled: true, trailerView: handlers.TrailerRefreshView{Status: "queued"}}
-	deps.CatalogTrailers, deps.MetadataAI, deps.People, deps.LiteraryWorks = actions, actions, actions, actions
+	deps.CatalogTrailers, deps.MetadataAI, deps.People = actions, actions, actions
 	deps.ExternalSignIn = &fakeExternalSignIn{callbackMode: plugins.AuthCallbackInstallation}
 	deps.CursorSecret = []byte("fixture-cursor-key")
 	deps.SettingValues.(*fakeSettingValuesSeam).contendedLabel = "Contended"

@@ -50,6 +50,8 @@ type Library struct {
 	ScanWarningCode            *string  `json:"scan_warning_code,omitempty" doc:"Outstanding scan warning (empty_root, dead_root, …); absent when none" example:"empty_root"`
 	ScanWarningMessage         *string  `json:"scan_warning_message,omitempty" doc:"Human-readable warning; absent when none"`
 	ScanWarningAt              *Instant `json:"scan_warning_at,omitempty" doc:"When the warning was raised; absent when none"`
+
+	Combining *LibraryCombining `json:"combining,omitempty" doc:"Only on listLibraries, while the library is being combined with another. Scans of it wait, and it cannot be edited, refreshed or deleted"`
 }
 
 // LibraryCreate is the createLibrary body.
@@ -1112,6 +1114,9 @@ func (reg *Registry) listLibraries(ctx context.Context, _ *struct{}) (*LibraryCo
 	items := make([]Library, 0, len(views))
 	for i := range views {
 		items = append(items, libraryOf(views[i]))
+	}
+	if err := reg.markCombining(ctx, items); err != nil {
+		return nil, err
 	}
 	return &LibraryCollectionOutput{Body: LibraryCollection{Collection: NewCollection(items)}}, nil
 }

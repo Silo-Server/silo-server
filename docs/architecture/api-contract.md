@@ -1749,14 +1749,14 @@ per-profile playback preference is in the plan's "progress, playback" carve-out 
 domain behavior rather than a row version, so the `PUT`s and `PATCH` are unconditional
 last-write-wins replacements and the reads carry no `ETag`.
 
-**Section catalog-libraries (Phase 4).** Twenty-nine operations under the `libraries` tag: the
+**Section catalog-libraries (Phase 4).** Thirty-one operations under the `libraries` tag: the
 acting-admin management surface `listLibraries`, `createLibrary`, `updateLibrary`,
 `deleteLibrary`, `checkLibraryMount`, `confirmEmptyRootCleanup`, `listMetadataMatchQueues`,
 `getMetadataMatchQueue`, `retryMetadataMatchQueue`, `cancelMetadataMatchQueue`,
 `refreshLibraryMetadata`, `getLibraryProviderDefaults`, `getLibraryProviders`,
 `setLibraryProviders`, `uploadLibraryPoster`, `deleteLibraryPoster`, `reorderLibraries`,
 `listLibraryRoots`, `setRootOverride`, `deleteRootOverride`, `listSkippedRoots`, `listStaleIds`,
-`rematchStaleId`, `listUnmatchedItems`; and the profile-scoped viewer reads `getLibraryLayout`,
+`rematchStaleId`, `listUnmatchedItems`, `previewLibraryCombine`, `combineLibraries`; and the profile-scoped viewer reads `getLibraryLayout`,
 `listLibrarySections`, `getLibrarySectionItems`, `getLibraryCollections`,
 `listLibraryUserCollections`. The management mutations enforce the demo guard. Every card these reads answer is the
 one `CatalogItem` schema (`internal/apiv2/catalog_types.go`), which the catalog-items and
@@ -1990,9 +1990,8 @@ classified `coalescing`, while trailer and person refresh stay `non_retryable` w
 notes; an unconfigured action is `409 capability_not_configured` rather than `503`; the trailer
 `unsupported_type` refusal is `422` at `path.id`, and a missing `target_language` is `422` at
 `body.target_language`; `translateCatalogItemDescription` answers the job itself rather than
-`{job}`; people and works moved under `/catalog`, the people search is an `{items}` collection
-with `limit` validated `1..100`, integer identifiers are strings, and the work document's lists are
-empty arrays rather than `null`.
+`{job}`; people moved under `/catalog`, the people search is an `{items}` collection
+with `limit` validated `1..100`, and integer identifiers are strings.
 
 ## v1 lifecycle and release sequence
 

@@ -90,6 +90,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/lantls"
+	"github.com/Silo-Server/silo-server/internal/librarycombine"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/logfilter"
@@ -3631,6 +3632,7 @@ func main() {
 		}
 	}
 
+	var catalogSearchIndexer *catalog.CatalogSearchIndexer
 	// Wire up task manager for admin task API.
 	if needsWorkers && deps.DB != nil {
 		triggerRepo := taskrepository.NewPgTriggerRepository(deps.DB)
@@ -3710,12 +3712,24 @@ func main() {
 				deps.TrickplayAdmin = trickplay.NewAdmin(deps.DB, deps.Blobs.Assets, trickplayService.Kick)
 			}
 		}
-		catalogSearchIndexer := catalog.NewCatalogSearchIndexerFromSettings(deps.DB, settingsRepo, catalogSearchStartupSettings)
+		catalogSearchIndexer = catalog.NewCatalogSearchIndexerFromSettings(deps.DB, settingsRepo, catalogSearchStartupSettings)
 		if recEngine != nil {
 			catalogSearchIndexer.WithSemanticModelProvider(recEngine)
 		}
 		taskMgr.Register(tasks.NewSyncCatalogSearchIndexTask(catalogSearchIndexer))
 		taskMgr.Register(tasks.NewRebuildCatalogSearchIndexTask(catalogSearchIndexer))
+		taskMgr.Register(tasks.NewLinkBookEditionsTask(deps.DB, &bookworks.Upgrade{
+			Books:  bookWorkService,
+			Search: catalogSearchIndexer,
+			Refresh: func(ctx context.Context, libraryID int) {
+				if err := eventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: strconv.Itoa(libraryID)}); err != nil {
+					slog.WarnContext(ctx, "publishing grouped book editions failed", "component", "app", "library_id", libraryID, "error", err)
+				}
+				if err := realtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{LibraryID: libraryID, Reason: "book_editions_linked"}); err != nil {
+					slog.WarnContext(ctx, "publishing grouped book editions to clients failed", "component", "app", "library_id", libraryID, "error", err)
+				}
+			},
+		}))
 		maintenanceSteps = append(maintenanceSteps, tasks.NewCatalogSearchEventRetentionTask(catalog.NewSearchIndexEventRepository(deps.DB)))
 		if deps.IntroAnalyzer != nil {
 			taskMgr.Register(tasks.NewDetectIntroMarkersTask(deps.DB, deps.IntroAnalyzer, settingsRepo))
@@ -4217,7 +4231,13 @@ func main() {
 		// and log are wired now; the library editor, settings writer, item
 		// editor and test email come from the router once it builds them.
 		absAdmin := abs.AdminServices{
-			Catalog:     &audiobooks.ABSAdminStore{Pool: deps.DB},
+			Catalog: &audiobooks.ABSAdminStore{Pool: deps.DB, RefreshBooks: func() {
+				go func() {
+					if err := bookWorkService.RefreshPending(appCtx); err != nil {
+						slog.WarnContext(appCtx, "refreshing books after removing issue books failed", "component", "audiobooks", "error", err)
+					}
+				}()
+			}},
 			Directories: absDirectoryBrowser{h: handlers.NewFilesystemHandler()},
 		}
 		if deps.Backups != nil {
@@ -4472,6 +4492,10 @@ func main() {
 			deps.RealtimeHub,
 		)
 		adminJobRunner.SetCancelRegistry(adminJobCancelRegistry)
+		combines := librarycombine.NewService(deps.DB, userStoreProvider, bookWorkService)
+		combines.Search = catalogSearchIndexer
+		adminJobRunner.SetLibraryCombineExecutor(&adminjob.LibraryCombineExecutor{Service: combines, Pool: deps.DB, EventBus: deps.EventBus, Hub: deps.RealtimeHub,
+			Monitor: deps.LibraryMonitor, Providers: metadataService})
 		adminJobRunner.SetStorageTransitionExecutor(storageTransitionSvc)
 		if deps.Backups != nil {
 			adminJobRunner.SetBackupRestoreExecutor(backupRestoreExecutor{svc: deps.Backups})

@@ -1637,12 +1637,15 @@ func (r *FolderRepository) DistinctTypes(ctx context.Context) ([]string, error) 
 // LibraryRootsForContent returns the media folder root paths the given
 // content belongs to, resolved through media_item_libraries. The metadata
 // image-cache processor uses this to confine local file:// artwork sources
-// (metadata.LibraryRootResolver).
+// (metadata.LibraryRootResolver). While a library is being combined into
+// another, books that moved already still have their files in its folders.
 func (r *FolderRepository) LibraryRootsForContent(ctx context.Context, contentID string) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT DISTINCT mfp.path
-		FROM media_folder_paths mfp
-		JOIN media_item_libraries mil ON mil.media_folder_id = mfp.media_folder_id
+		FROM media_item_libraries mil
+		JOIN media_folder_paths mfp ON mfp.media_folder_id = mil.media_folder_id
+		 OR mfp.media_folder_id IN (SELECT c.source_library_id FROM library_combines c
+		                            WHERE c.target_library_id = mil.media_folder_id AND c.finished_at IS NULL)
 		WHERE mil.content_id = $1
 	`, contentID)
 	if err != nil {

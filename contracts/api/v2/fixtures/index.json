@@ -975,6 +975,245 @@
       "body_file": "admin_apple_push_test_notification.json"
     },
     {
+      "name": "admin_book_choose",
+      "operation_id": "chooseAdminBookEdition",
+      "scenario": "The chosen edition describes the book.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/books/book-ol-27448/chosen-edition",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "\"438789ebbc14c4d8bc82646c.1x9af24jaercv\""
+        },
+        "body": "{\"content_id\":\"1840000000000000001\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"438789ebbc14c4d8bc82646c.1x9af24jaercv\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminBookEditions",
+      "body_file": "admin_book_choose.json"
+    },
+    {
+      "name": "admin_book_choose_stale",
+      "operation_id": "chooseAdminBookEdition",
+      "scenario": "The editions changed between the check and the write.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/books/book-ol-27448/chosen-edition",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "\"438789ebbc14c4d8bc82646c.1x9af24jaercv\""
+        },
+        "body": "{\"content_id\":\"1840000000000000002\"}"
+      },
+      "expected_status": 412,
+      "response_headers": {
+        "Content-Type": "application/problem+json",
+        "ETag": "\"438789ebbc14c4d8bc82646c.1x9af24jaercv\""
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_book_choose_stale.json"
+    },
+    {
+      "name": "admin_book_editions",
+      "operation_id": "listAdminBookEditions",
+      "scenario": "A book with a chosen audiobook and an ebook linked by hand, and the change that can be undone.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/books/book-ol-27448/editions",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"438789ebbc14c4d8bc82646c.1x9af24jaercv\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminBookEditions",
+      "body_file": "admin_book_editions.json"
+    },
+    {
+      "name": "admin_book_editions_not_found",
+      "operation_id": "listAdminBookEditions",
+      "scenario": "The ID of an edition, or of no item, is not a book's.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/books/1840000000000000001/editions",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_book_editions_not_found.json"
+    },
+    {
+      "name": "admin_book_link",
+      "operation_id": "linkAdminBookEdition",
+      "scenario": "Linking an edition answers the book as it is now.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/books/book-ol-27448/editions/1840000000000000002",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "\"438789ebbc14c4d8bc82646c.1x9af24jaercv\""
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"438789ebbc14c4d8bc82646c.1x9af24jaercv\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminBookEditions",
+      "body_file": "admin_book_link.json"
+    },
+    {
+      "name": "admin_book_link_manga_chapter",
+      "operation_id": "linkAdminBookEdition",
+      "scenario": "A manga chapter cannot be linked.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/books/book-ol-27448/editions/manga-chapter-1",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "*"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_book_link_manga_chapter.json"
+    },
+    {
+      "name": "admin_book_link_separated",
+      "operation_id": "linkAdminBookEdition",
+      "scenario": "Two books that an administrator separated are joined only by linking the edition itself.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/books/book-ol-27448/editions/book-ol-99",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "*"
+        }
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_book_link_separated.json"
+    },
+    {
+      "name": "admin_book_link_unguarded",
+      "operation_id": "linkAdminBookEdition",
+      "scenario": "A change needs the ETag of the editions the curator saw.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/books/book-ol-27448/editions/1840000000000000002",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 428,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_book_link_unguarded.json"
+    },
+    {
+      "name": "admin_book_move_out",
+      "operation_id": "moveAdminBookEditionOut",
+      "scenario": "Moving an edition out has no response body; read the editions again for the undo.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/books/book-ol-27448/editions/1840000000000000002",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "\"438789ebbc14c4d8bc82646c.1x9af24jaercv\""
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "admin_book_undo",
+      "operation_id": "undoAdminBookEditionChange",
+      "scenario": "Undoing the last change answers the book as it was.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/books/book-ol-27448/editions/changes/12/undo",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"438789ebbc14c4d8bc82646c.ftrbn7fh1zft\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminBookEditions",
+      "body_file": "admin_book_undo.json"
+    },
+    {
+      "name": "admin_book_undo_changed_since",
+      "operation_id": "undoAdminBookEditionChange",
+      "scenario": "An edition was linked, moved, renamed or deleted since, so the change can no longer be undone exactly.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/books/book-ol-27448/editions/changes/11/undo",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_book_undo_changed_since.json"
+    },
+    {
+      "name": "admin_books_capability",
+      "operation_id": "getAdminBooksCapability",
+      "scenario": "The server groups editions into books and lets a curator change them.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/books/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminBooksCapability",
+      "body_file": "admin_books_capability.json"
+    },
+    {
       "name": "admin_catalog_capabilities",
       "operation_id": "getAdminCatalogCapabilities",
       "scenario": "Catalog capabilities report the item listing and its content_ids bound.",
@@ -2376,102 +2615,6 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionAdminTaskJob",
       "body_file": "admin_jobs.json"
-    },
-    {
-      "name": "admin_literary_candidates",
-      "operation_id": "listAdminLiteraryCandidates",
-      "scenario": "Bounded ranked candidates retain typed scoring evidence.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/literary-works/items/ebook-1/candidates",
-        "headers": {
-          "Authorization": "Bearer tok-admin"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminLiteraryCandidates",
-      "body_file": "admin_literary_candidates.json"
-    },
-    {
-      "name": "admin_literary_confirm",
-      "operation_id": "confirmAdminLiteraryMatch",
-      "scenario": "Confirmation returns after linking and recording the account-attributed decision.",
-      "request": {
-        "method": "POST",
-        "path": "/api/v2/admin/literary-works/matches/confirm",
-        "headers": {
-          "Authorization": "Bearer tok-admin"
-        },
-        "body": "{\"source_content_id\":\"ebook-1\",\"target_content_id\":\"audio-1\"}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminLiteraryDecision",
-      "body_file": "admin_literary_confirm.json"
-    },
-    {
-      "name": "admin_literary_ignore",
-      "operation_id": "ignoreAdminLiteraryMatch",
-      "scenario": "An ignored match has no returned work identity.",
-      "request": {
-        "method": "POST",
-        "path": "/api/v2/admin/literary-works/matches/ignore",
-        "headers": {
-          "Authorization": "Bearer tok-admin"
-        },
-        "body": "{\"source_content_id\":\"ebook-1\",\"target_content_id\":\"audio-1\"}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminLiteraryDecision",
-      "body_file": "admin_literary_ignore.json"
-    },
-    {
-      "name": "admin_literary_link",
-      "operation_id": "linkAdminLiteraryItems",
-      "scenario": "Synchronous service success returns the selected work identity.",
-      "request": {
-        "method": "POST",
-        "path": "/api/v2/admin/literary-works/link",
-        "headers": {
-          "Authorization": "Bearer tok-admin"
-        },
-        "body": "{\"content_ids\":[\"ebook-1\",\"audio-1\"]}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminLiteraryLink",
-      "body_file": "admin_literary_link.json"
-    },
-    {
-      "name": "admin_literary_unlink",
-      "operation_id": "unlinkAdminLiteraryItem",
-      "scenario": "Unlink success has no response body.",
-      "request": {
-        "method": "DELETE",
-        "path": "/api/v2/admin/literary-works/work-1/items/ebook-1",
-        "headers": {
-          "Authorization": "Bearer tok-admin"
-        }
-      },
-      "expected_status": 204,
-      "response_headers": {},
-      "response_media_type": null,
-      "schema": null,
-      "body_file": null
     },
     {
       "name": "admin_login_session_delete",
@@ -9130,65 +9273,6 @@
       "body_file": "get_library_section_items_ok.json"
     },
     {
-      "name": "get_literary_work_authentication_required",
-      "operation_id": "getLiteraryWork",
-      "scenario": "A work without a credential.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/catalog/works/work:dune-1965"
-      },
-      "expected_status": 401,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/problem+json"
-      },
-      "response_media_type": "application/problem+json",
-      "schema": "#/components/schemas/Problem",
-      "body_file": "get_literary_work_authentication_required.json"
-    },
-    {
-      "name": "get_literary_work_blank_id",
-      "operation_id": "getLiteraryWork",
-      "scenario": "A blank work id: a validation failure naming path.work_id.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/catalog/works/%20",
-        "headers": {
-          "Authorization": "Bearer tok-member",
-          "X-Profile-Id": "p-owner"
-        }
-      },
-      "expected_status": 422,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/problem+json"
-      },
-      "response_media_type": "application/problem+json",
-      "schema": "#/components/schemas/Problem",
-      "body_file": "get_literary_work_blank_id.json"
-    },
-    {
-      "name": "get_literary_work_ok",
-      "operation_id": "getLiteraryWork",
-      "scenario": "A literary work with the editions the viewer can see and their reading progress.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/catalog/works/work:dune-1965",
-        "headers": {
-          "Authorization": "Bearer tok-member",
-          "X-Profile-Id": "p-owner"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/LiteraryWork",
-      "body_file": "get_literary_work_ok.json"
-    },
-    {
       "name": "get_metadata_ai_capability_locked_profile",
       "operation_id": "getMetadataAICapability",
       "scenario": "A PIN-locked profile without X-Profile-Token.",
@@ -10751,6 +10835,106 @@
       "body_file": "invitation_lookup_not_found.json"
     },
     {
+      "name": "library_combine_accepted",
+      "operation_id": "combineLibraries",
+      "scenario": "Combining is queued as a library job.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/libraries/2/combine",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"source_library_id\":\"3\",\"revision\":\"9f86d081884c7d659a2feaa0c55ad015\"}"
+      },
+      "expected_status": 202,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "Location": "/api/v2/library-jobs/01J00000000000000000000009",
+        "Retry-After": "5"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminJob",
+      "body_file": "library_combine_accepted.json"
+    },
+    {
+      "name": "library_combine_outdated",
+      "operation_id": "combineLibraries",
+      "scenario": "Something changed since the preview, so the administrator has to look again.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/libraries/2/combine",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"source_library_id\":\"3\",\"revision\":\"another\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "library_combine_outdated.json"
+    },
+    {
+      "name": "library_combine_preview",
+      "operation_id": "previewLibraryCombine",
+      "scenario": "What combining a library of ebooks into one of audiobooks changes, as typed consequences.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/2/combine?source_library_id=3",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/LibraryCombinePreview",
+      "body_file": "library_combine_preview.json"
+    },
+    {
+      "name": "library_combine_preview_not_books",
+      "operation_id": "previewLibraryCombine",
+      "scenario": "Only books libraries can be combined.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/2/combine?source_library_id=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "library_combine_preview_not_books.json"
+    },
+    {
+      "name": "library_combine_preview_scanning",
+      "operation_id": "previewLibraryCombine",
+      "scenario": "A library that is being scanned cannot be combined now. The code of the error is the reason.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/2/combine?source_library_id=4",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "library_combine_preview_scanning.json"
+    },
+    {
       "name": "link_account_identity_with_credentials_directory_refused",
       "operation_id": "linkAccountIdentityWithCredentials",
       "scenario": "Directory credentials the directory refuses are a validation problem at the directory password member.",
@@ -12193,7 +12377,7 @@
     {
       "name": "list_libraries_ok",
       "operation_id": "listLibraries",
-      "scenario": "Every library in sort order with its presigned poster URL and scan warning.",
+      "scenario": "Every library in sort order with its presigned poster URL and scan warning. The second was being combined with another when the job stopped.",
       "request": {
         "method": "GET",
         "path": "/api/v2/libraries",

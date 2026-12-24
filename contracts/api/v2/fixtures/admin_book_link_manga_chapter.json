@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "A manga chapter cannot be an edition of a book.",
+  "instance": "urn:silo:request:0000000000000000000001f1",
+  "errors": [
+    {
+      "location": "path.content_id",
+      "code": "invalid",
+      "detail": "A manga chapter cannot be an edition of a book."
+    }
+  ]
+}

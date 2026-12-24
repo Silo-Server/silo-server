@@ -3,7 +3,7 @@
   "title": "Conflict",
   "status": 409,
   "detail": "A library that holds files cannot change to or from the books type; create a new library instead",
-  "instance": "urn:silo:request:00000000000000000000038f",
+  "instance": "urn:silo:request:000000000000000000000398",
   "errors": [
     {
       "location": "body.type",

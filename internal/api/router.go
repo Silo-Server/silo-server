@@ -57,8 +57,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/issues"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
+	"github.com/Silo-Server/silo-server/internal/librarycombine"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/mail"
 	"github.com/Silo-Server/silo-server/internal/markers"
@@ -981,6 +981,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		if deps.DB != nil {
 			libraryHandler.JobRepo = adminjob.NewRepository(deps.DB)
+			libraryHandler.BookWorks = bookworks.NewService(deps.DB)
 		}
 
 		// Library poster uploads are writable client-facing assets, so they
@@ -1028,7 +1029,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var catalogResolver *catalog.CatalogResolver
 	var itemCollections *handlers.ItemCollections
 	var shuffleService *shuffle.Service
-	var literaryWorkHandler *handlers.LiteraryWorkHandler
 	var peopleHandler *handlers.PeopleHandler
 	var itemRepo *catalog.ItemRepository
 	issueSvc := deps.Issues
@@ -1114,9 +1114,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 		rootClaimRepo := catalog.NewRootClaimRepository(deps.DB)
 		groupClaimRepo := catalog.NewGroupClaimRepository(deps.DB)
-		literaryRepo := literaryworks.NewRepository(deps.DB)
-		literaryService := literaryworks.NewService(literaryRepo)
-		literaryWorkHandler = &handlers.LiteraryWorkHandler{Service: literaryService}
 		detailSvc = catalog.NewDetailService(itemRepo, episodeRepo, seasonRepo, deps.PersonRepo, fileFetcher)
 		detailSvc.SetFolderRepository(folderRepo)
 		detailSvc.SetRootClaimRepository(rootClaimRepo)
@@ -3675,9 +3672,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.People = peopleHandler
 		v2deps.AdminPeople = peopleHandler
 	}
-	if literaryWorkHandler != nil {
-		v2deps.LiteraryWorks = literaryWorkHandler
-		v2deps.AdminLiteraryWorks = literaryWorkHandler.Service
+	if deps.DB != nil {
+		v2deps.LibraryCombine = &handlers.LibraryCombineHandler{Combines: librarycombine.NewService(deps.DB, deps.UserStoreProvider, bookworks.NewService(deps.DB)),
+			Jobs: adminjob.NewRepository(deps.DB), EventsHub: deps.EventsHub}
+		v2deps.AdminBooks = &handlers.AdminBooksHandler{Books: bookworks.NewService(deps.DB).
+			WithUserStoreOutsidePostgres(deps.Config != nil && deps.Config.UserDB.Backend == "sqlite"), EventBus: deps.EventBus, RealtimeHub: deps.RealtimeHub}
 	}
 	if calendarRepo != nil {
 		calendarPopular := recommendations.NewRepo(deps.DB)

@@ -67,7 +67,7 @@ func TestMatchMergesBookStateDB(t *testing.T) {
 		return waiting
 	}
 	merged, set := make(chan error, 1), make(chan error, 1)
-	go func() { merged <- (&MetadataService{dbPool: pool}).rebindItemOnto(ctx, from, to, false, false) }()
+	go func() { merged <- (&MetadataService{dbPool: pool}).rebindItemOnto(ctx, from, to, false) }()
 	merge := waitingFor(gate.Conn().PgConn().PID())
 	store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, user)
 	must(err)

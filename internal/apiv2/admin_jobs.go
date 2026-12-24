@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/httpetag"
+	"github.com/Silo-Server/silo-server/internal/librarycombine"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -45,6 +47,13 @@ type LibraryDeletionJobResult struct {
 	DeletedOrphanedItems int `json:"deleted_orphaned_items"`
 }
 
+// LibraryCombineJobResult says which library took in the other's books.
+type LibraryCombineJobResult struct {
+	LibraryID       ID  `json:"library_id" doc:"The library that stayed"`
+	SourceLibraryID ID  `json:"source_library_id" doc:"The library that is gone"`
+	MovedItems      int `json:"moved_items" doc:"The audiobooks and ebooks that the job moved. A job that went on after an interruption counts its own"`
+}
+
 // AdminJob is the canonical safe projection of accepted library work. Internal
 // request documents, operator messages, storage keys and diagnostics never leave
 // the job owner through this representation.
@@ -61,6 +70,7 @@ type AdminJob struct {
 	Progress       *JobProgress              `json:"progress,omitempty"`
 	RefreshResult  *LibraryRefreshJobResult  `json:"refresh_result,omitempty"`
 	DeletionResult *LibraryDeletionJobResult `json:"deletion_result,omitempty"`
+	CombineResult  *LibraryCombineJobResult  `json:"combine_result,omitempty"`
 	Failure        *JobFailure               `json:"failure,omitempty"`
 }
 
@@ -81,7 +91,7 @@ func adminJobOf(job *models.AdminJob) AdminJob {
 		out.State = "canceling"
 	}
 	out.Cancelable = adminjob.IsCancellableJobType(job.JobType) && !out.Terminal
-	if job.JobType == adminjob.JobTypeLibraryRefresh && job.ProgressTotal > 0 && job.ProgressCurrent >= 0 && job.ProgressCurrent <= job.ProgressTotal {
+	if (job.JobType == adminjob.JobTypeLibraryRefresh || job.JobType == adminjob.JobTypeCombineLibraries) && job.ProgressTotal > 0 && job.ProgressCurrent >= 0 && job.ProgressCurrent <= job.ProgressTotal {
 		out.Progress = &JobProgress{Current: job.ProgressCurrent, Total: job.ProgressTotal, Unit: "items"}
 	}
 	if job.Status == adminjob.StatusFailed {
@@ -98,6 +108,11 @@ func adminJobOf(job *models.AdminJob) AdminJob {
 			var result adminjob.DeleteLibraryResult
 			if json.Unmarshal(job.ResultPayload, &result) == nil {
 				out.DeletionResult = &LibraryDeletionJobResult{LibraryID: IDFromInt(int64(result.LibraryID)), DeletedMediaFiles: result.DeletedMediaFiles, DeletedItemLinks: result.DeletedItemLinks, DeletedOrphanedItems: result.DeletedOrphanedItems}
+			}
+		case adminjob.JobTypeCombineLibraries:
+			var result librarycombine.Result
+			if json.Unmarshal(job.ResultPayload, &result) == nil {
+				out.CombineResult = &LibraryCombineJobResult{LibraryID: IDFromInt(int64(result.Target)), SourceLibraryID: IDFromInt(int64(result.Source)), MovedItems: result.Moved}
 			}
 		}
 	}
@@ -136,7 +151,7 @@ type LibraryJobOutput struct {
 
 func registerLibraryJobs(reg *Registry) {
 	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/library-jobs/{job_id}", "getLibraryJob", "libraries", "Poll accepted library work. Terminal jobs remain available for at least 24 hours."), Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true, Conditional: true, Origins: grantedRefusedJobReads}, reg.getLibraryJob)
-	op := humaOp(http.MethodPost, Prefix+"/library-jobs/{job_id}/cancel", "cancelLibraryJob", "libraries", "Request best-effort cancellation of metadata refresh. Completed metadata changes remain. Deletion cannot be canceled.")
+	op := humaOp(http.MethodPost, Prefix+"/library-jobs/{job_id}/cancel", "cancelLibraryJob", "libraries", "Request best-effort cancellation of metadata refresh. Completed metadata changes remain. Deleting and combining libraries cannot be canceled.")
 	op.DefaultStatus = http.StatusAccepted
 	op.Errors = []int{http.StatusConflict}
 	op.Responses = map[string]*huma.Response{"200": {
@@ -167,7 +182,7 @@ func (reg *Registry) visibleLibraryJob(ctx context.Context, id string) (*models.
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	if job.JobType != adminjob.JobTypeLibraryRefresh && job.JobType != adminjob.JobTypeDeleteLibrary {
+	if !slices.Contains([]string{adminjob.JobTypeLibraryRefresh, adminjob.JobTypeDeleteLibrary, adminjob.JobTypeCombineLibraries}, job.JobType) {
 		return nil, NewProblem(TypeNotFound, "Job not found")
 	}
 	return job, nil

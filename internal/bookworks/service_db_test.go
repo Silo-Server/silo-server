@@ -971,6 +971,9 @@ func TestWorkFollowsItsEditionsDB(t *testing.T) {
 	}
 	s.exec(`DELETE FROM media_item_libraries WHERE content_id = $1`, second)
 	want(s.library)
+	if err := s.service.RefreshPending(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 
 	// Artwork caching replaces the path after the work was refreshed.
 	s.exec(`UPDATE media_items SET poster_path = 'local/a/original.webp', poster_thumbhash = 'x' WHERE content_id = $1`, first)
@@ -1012,6 +1015,68 @@ func TestWorkFollowsItsEditionsDB(t *testing.T) {
 	s.scan(&works, `SELECT count(*) FROM media_items WHERE content_id = $1`, workID)
 	if works != 0 {
 		t.Fatal("the work outlived its last edition")
+	}
+}
+
+// A format change can leave more books waiting than one batch reads.
+func TestRefreshPendingWorksOffEveryBatchDB(t *testing.T) {
+	s := newShelf(t)
+	var works []string
+	for i := range 5 {
+		works = append(works, s.ensure(s.add(book{title: fmt.Sprintf("Book %d of %s", i, s.tag), author: "Ada Marsh", series: "Roads", index: float64(i + 1)})))
+	}
+	s.exec(`UPDATE book_works SET source_edition_id = NULL WHERE work_content_id = ANY($1)`, works)
+	s.service.batch = 2
+	if err := s.service.RefreshPending(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if waiting := s.strings(`SELECT work_content_id FROM book_works WHERE work_content_id = ANY($1) AND source_edition_id IS NULL`, works); len(waiting) > 0 {
+		t.Fatalf("%d of %d books still wait for a refresh", len(waiting), len(works))
+	}
+}
+
+// The search index lists a book instead of its editions. So a new link must tell
+// it about the edition as well, and so must the end of a link, or the edition
+// would stay listed twice, or not at all, until the index is rebuilt.
+func TestSearchIndexHearsOfLinkedEditionsDB(t *testing.T) {
+	s := newShelf(t)
+	first := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	second := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh"})
+	// The setting is the server's, so only this transaction sees it.
+	tx := s.begin()
+	tx.run(`INSERT INTO server_settings (key, value) VALUES ('catalog.search.provider', 'meilisearch') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
+	queued := func() []string {
+		t.Helper()
+		rows, err := tx.Query(t.Context(), `WITH mine AS (DELETE FROM catalog_search_index_events WHERE content_id LIKE $1 RETURNING content_id)
+			SELECT DISTINCT content_id FROM mine ORDER BY 1`, s.tag+"%")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ids
+	}
+	ensure := func() (workID string) {
+		t.Helper()
+		workID, err := s.service.ensureTx(t.Context(), tx, first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return workID
+	}
+	workID := ensure()
+	if got := queued(); !slices.Equal(got, []string{first, second}) {
+		t.Fatalf("editions queued for a new link = %q, want both", got)
+	}
+	ensure()
+	if got := queued(); len(got) > 0 {
+		t.Fatalf("editions queued again for a link they have = %q", got)
+	}
+	tx.run(`DELETE FROM media_items WHERE content_id = $1`, workID)
+	if got := queued(); !slices.Equal(got, []string{first, second}) {
+		t.Fatalf("editions queued when their book is gone = %q, want both", got)
 	}
 }
 

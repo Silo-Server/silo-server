@@ -242,7 +242,11 @@ library off or on sends no per-item changes; it changes `library_ids` and which
 items the listing returns, so re-list after the `catalog.library.changed` it
 sends administrators, whose `reason` is `library_disabled` or `library_enabled`
 and whose counts are zero. Changing which formats a books library holds sends every
-viewer of the library one with the `reason` `book_formats_changed`. Metadata
+viewer of the library one with the `reason` `book_formats_changed`. Grouping
+audiobooks and ebooks into books sends `book_editions_linked`, and a curator who
+changes the editions of a book `book_editions_changed`: an edition's ID leaves the
+lists and its book's appears, or the other way round. Combining two books
+libraries sends `libraries_combined` once for each when it is done. Metadata
 edits arrive as `metadata_updated`, which names the item but not what changed. A
 few repairs send nothing, such as merging duplicate series, which moves their
 episodes to the surviving series; a mirror that must not drift re-lists

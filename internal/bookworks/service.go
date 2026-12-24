@@ -38,9 +38,6 @@ const (
 	lockWait       = 250 * time.Millisecond
 	// noteWait bounds how long a failure may take to be noted.
 	noteWait = 2 * time.Second
-
-	// catchUpBatch bounds each list that RefreshPending or LinkMissing works off.
-	catchUpBatch = 500
 )
 
 // errBooksChanged means another transaction changed the books between reading
@@ -51,10 +48,21 @@ var errBooksChanged = errors.New("books changed while they were being linked")
 type Service struct {
 	pool  *pgxpool.Pool
 	items *catalog.ItemRepository
+	// batch bounds each list that RefreshPending or LinkMissing reads.
+	batch int
+	// listsInFiles says that favorites and other lists are in a file for each
+	// account (userdb.backend=sqlite), where a change of books cannot restore them.
+	listsInFiles bool
+}
+
+// WithUserStoreOutsidePostgres sets that and returns the service.
+func (s *Service) WithUserStoreOutsidePostgres(outside bool) *Service {
+	s.listsInFiles = outside
+	return s
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, items: catalog.NewItemRepository(pool)}
+	return &Service{pool: pool, items: catalog.NewItemRepository(pool), batch: 500}
 }
 
 // EnsureWork gives an audiobook or ebook the work it belongs to, and returns
@@ -95,18 +103,26 @@ func (s *Service) EnsureWork(ctx context.Context, editionContentID string) (stri
 	return workID, nil
 }
 
-// ensureRetrying starts over while another writer changes the same books.
-func (s *Service) ensureRetrying(ctx context.Context, editionID string) (string, error) {
+func (s *Service) ensureRetrying(ctx context.Context, editionID string) (workID string, err error) {
+	err = retrying(ctx, func() (err error) {
+		workID, err = s.ensureOnce(ctx, editionID)
+		return err
+	})
+	return workID, err
+}
+
+// retrying runs fn, and starts over while another writer changes the same books.
+func retrying(ctx context.Context, fn func() error) error {
 	for attempt := 1; ; attempt++ {
-		workID, err := s.ensureOnce(ctx, editionID)
+		err := fn()
 		if err == nil || attempt == ensureAttempts || !retryable(err) {
-			return workID, err
+			return err
 		}
 		// The jitter keeps two servers from meeting again.
 		pause := time.Duration(attempt) * ensureBackoff
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return ctx.Err()
 		case <-time.After(pause/2 + rand.N(pause)): //nolint:gosec // G404: retry jitter needs no secrecy
 		}
 	}
@@ -156,15 +172,23 @@ func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID stri
 	return workID, err
 }
 
-func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (string, error) {
+// prepare sets up a transaction that changes works.
+func prepare(ctx context.Context, tx pgx.Tx) error {
 	// Every statement here probes indexes by ID, so one cached plan fits all
 	// values. Left to choose, PostgreSQL plans each of them again on every
 	// call, which takes three times as long as running them.
 	if _, err := tx.Exec(ctx, readtx.GenericPlan); err != nil {
-		return "", fmt.Errorf("choosing cached plans: %w", err)
+		return fmt.Errorf("choosing cached plans: %w", err)
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d", lockWait.Milliseconds())); err != nil {
-		return "", fmt.Errorf("limiting lock waits: %w", err)
+		return fmt.Errorf("limiting lock waits: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (string, error) {
+	if err := prepare(ctx, tx); err != nil {
+		return "", err
 	}
 	before, err := load(ctx, dbReader{tx}, editionID)
 	if err != nil || before == nil {
@@ -229,16 +253,50 @@ func (st *state) locked(after *state) bool {
 	return true
 }
 
-// RefreshPending gives works a new source for their text and cover when the
-// edition they came from was deleted or left every library. Scans call it
-// after they removed missing books. A failed work stays pending for the next
-// call.
+// RefreshPending lets every waiting work choose the source of its text and
+// cover again: one of its editions was deleted, left every library, or returned
+// to one. Scans call it after they removed missing books, and so does whatever
+// else takes editions out of libraries or brings them back. A failed work stays
+// pending for the next call.
 func (s *Service) RefreshPending(ctx context.Context) error {
 	if s == nil || s.pool == nil {
 		return nil
 	}
-	editions, err := s.list(ctx, `
-		SELECT remaining.id
+	return s.refreshPending(ctx, func([]string) {})
+}
+
+// refreshPending calls refreshed with the works of each batch.
+func (s *Service) refreshPending(ctx context.Context, refreshed func(works []string)) error {
+	var failed error
+	// The walk goes through the works in ID order, so it ends and tries none
+	// twice, whatever stays pending behind it.
+	for after := ""; ; {
+		editions, last, err := s.pendingWorks(ctx, after)
+		if err != nil {
+			return err
+		}
+		works, err := s.ensureAll(ctx, editions)
+		refreshed(works)
+		if err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			failed = cmp.Or(failed, err)
+		}
+		if len(editions) < s.batch {
+			return failed
+		}
+		after = last
+	}
+}
+
+// pendingWorks returns an edition of each of the next works that wait for a
+// refresh, in the order of the works' IDs from the one after afterID, and the ID
+// of the last of those works.
+func (s *Service) pendingWorks(ctx context.Context, afterID string) (editions []string, last string, err error) {
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+	rows, err := s.pool.Query(ctx, `
+		SELECT bw.work_content_id, remaining.id
 		FROM book_works bw
 		CROSS JOIN LATERAL (
 			SELECT be.edition_content_id AS id FROM book_editions be
@@ -248,13 +306,20 @@ func (s *Service) RefreshPending(ctx context.Context) error {
 			ORDER BY be.edition_content_id
 			LIMIT 1
 		) remaining
-		WHERE bw.source_edition_id IS NULL
+		WHERE bw.source_edition_id IS NULL AND bw.work_content_id > $1
 		ORDER BY bw.work_content_id
-		LIMIT $1`, catchUpBatch)
+		LIMIT $2`, afterID, s.batch)
 	if err != nil {
-		return fmt.Errorf("listing books waiting for a refresh: %w", err)
+		return nil, "", fmt.Errorf("listing books waiting for a refresh: %w", err)
 	}
-	return s.ensureAll(ctx, editions)
+	var edition string
+	if _, err := pgx.ForEachRow(rows, []any{&last, &edition}, func() error {
+		editions = append(editions, edition)
+		return nil
+	}); err != nil {
+		return nil, "", fmt.Errorf("listing books waiting for a refresh: %w", err)
+	}
+	return editions, last, nil
 }
 
 // LinkMissing tries the editions of a library again whose link failed and that
@@ -265,21 +330,33 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 	if s == nil || s.pool == nil {
 		return nil
 	}
+	due, err := s.dueRetries(ctx, folderID, s.batch)
+	if err != nil {
+		return err
+	}
+	missing, err := s.EditionsWithoutWork(ctx, folderID, "", s.batch)
+	if err != nil {
+		return err
+	}
+	_, err = s.ensureAll(ctx, append(due, missing...))
+	return err
+}
+
+// dueRetries returns up to limit editions in a library whose link failed and
+// that are due for another attempt. folderID 0 means every library.
+func (s *Service) dueRetries(ctx context.Context, folderID, limit int) ([]string, error) {
 	due, err := s.list(ctx, `
 		SELECT r.edition_content_id
 		FROM book_link_retries r
 		WHERE r.next_attempt_at <= now()
-		  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = r.edition_content_id AND mil.media_folder_id = $1)
+		  AND EXISTS (SELECT 1 FROM media_item_libraries mil
+		              WHERE mil.content_id = r.edition_content_id AND ($1 = 0 OR mil.media_folder_id = $1))
 		ORDER BY r.next_attempt_at, r.edition_content_id
-		LIMIT $2`, folderID, catchUpBatch)
+		LIMIT $2`, folderID, limit)
 	if err != nil {
-		return fmt.Errorf("listing editions to link again: %w", err)
+		return nil, fmt.Errorf("listing editions to link again: %w", err)
 	}
-	missing, err := s.EditionsWithoutWork(ctx, folderID, "", catchUpBatch)
-	if err != nil {
-		return err
-	}
-	return s.ensureAll(ctx, append(due, missing...))
+	return due, nil
 }
 
 // EditionsWithoutWork returns up to limit audiobooks and ebooks in a library
@@ -288,23 +365,45 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 // wait for LinkMissing. A caller that walks a whole server passes the last ID
 // it got.
 func (s *Service) EditionsWithoutWork(ctx context.Context, folderID int, afterID string, limit int) ([]string, error) {
-	editions, err := s.list(ctx, `
-		SELECT mi.content_id
+	return s.editions(ctx, unlinkedEditions, folderID, afterID, limit)
+}
+
+// editionSet is the SQL condition for a set of editions mi.
+type editionSet string
+
+const (
+	allEditions      editionSet = `true`
+	unlinkedEditions editionSet = `NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)
+		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = mi.content_id)`
+)
+
+// from selects the set's audiobooks and ebooks in library $1, or in any when
+// that is 0, whose ID comes after $2.
+func (set editionSet) from() string {
+	return `
 		FROM media_items mi
 		WHERE mi.type IN ('audiobook', 'ebook')
 		  AND mi.content_id > $2
-		  AND NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)
-		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = mi.content_id)
+		  AND ` + string(set) + `
 		  AND EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
 		              WHERE mil.content_id = mi.content_id AND lower(btrim(f.type)) <> 'manga'
 		                AND ($1 = 0 OR mil.media_folder_id = $1))
-		  AND `+catalog.MangaChapterExclusionWhere("mi")+`
-		ORDER BY mi.content_id
-		LIMIT $3`, folderID, afterID, limit)
+		  AND ` + catalog.MangaChapterExclusionWhere("mi")
+}
+
+func (s *Service) editions(ctx context.Context, set editionSet, folderID int, afterID string, limit int) ([]string, error) {
+	editions, err := s.list(ctx, `SELECT mi.content_id`+set.from()+` ORDER BY mi.content_id LIMIT $3`, folderID, afterID, limit)
 	if err != nil {
-		return nil, fmt.Errorf("listing editions without a book: %w", err)
+		return nil, fmt.Errorf("listing editions: %w", err)
 	}
 	return editions, nil
+}
+
+func (s *Service) countEditions(ctx context.Context, set editionSet, folderID int, afterID string) (count int, err error) {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*)`+set.from(), folderID, afterID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting editions: %w", err)
+	}
+	return count, nil
 }
 
 func (s *Service) list(ctx context.Context, sql string, args ...any) ([]string, error) {
@@ -315,18 +414,20 @@ func (s *Service) list(ctx context.Context, sql string, args ...any) ([]string, 
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// ensureAll runs EnsureWork for each edition. A failure is logged and does not
-// stop the others; the first one is returned.
-func (s *Service) ensureAll(ctx context.Context, editions []string) error {
-	var failed error
+// ensureAll runs EnsureWork for each edition and returns their works. A failure
+// is logged and does not stop the others; the first one is returned.
+func (s *Service) ensureAll(ctx context.Context, editions []string) (works []string, failed error) {
 	for _, id := range editions {
-		if _, err := s.EnsureWork(ctx, id); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
+		work, err := s.EnsureWork(ctx, id)
+		switch {
+		case err == nil && work != "":
+			works = append(works, work)
+		case err != nil && ctx.Err() != nil:
+			return works, ctx.Err()
+		case err != nil:
 			slog.WarnContext(ctx, "bookworks: linking an edition to its book failed", "component", "bookworks", "content_id", id, "error", err)
 			failed = cmp.Or(failed, err)
 		}
 	}
-	return failed
+	return works, failed
 }

@@ -360,6 +360,9 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		if errors.Is(err, catalog.ErrDuplicatePath) {
 			return LibraryView{}, apiError(http.StatusConflict, "conflict", "A library with this path already exists")
 		}
+		if catalog.IsLibraryCombining(err) {
+			return LibraryView{}, errLibraryCombining
+		}
 		if errors.Is(err, catalog.ErrBooksTypeNeedsEmptyFolder) {
 			return LibraryView{}, &APIError{Status: http.StatusConflict, Code: policyErrorConflict, Field: "type",
 				Message: "A library that holds files cannot change to or from the books type; create a new library instead"}
@@ -519,17 +522,35 @@ func (h *LibraryHandler) afterBookFormatsChanged(ctx context.Context, before, af
 			slog.WarnContext(ctx, "ensure home continue listening section", "component", "api", "library_id", after.ID, "error", err)
 		}
 	}
+	h.publishBookFormatsChanged(ctx, after.ID)
+	if h.BookWorks != nil {
+		go h.refreshBooksOfChangedFormats(h.appCtx, after.ID)
+	}
+	return len(levels) > 0
+}
+
+// refreshBooksOfChangedFormats gives each book that lost or regained an edition
+// the text and cover of the best one it shows now. In a large library this
+// takes minutes, so it runs beside the request. What a stopping server leaves,
+// the next scan does.
+func (h *LibraryHandler) refreshBooksOfChangedFormats(ctx context.Context, libraryID int) {
+	if err := h.BookWorks.RefreshPending(ctx); err != nil {
+		slog.WarnContext(ctx, "refreshing books after a format change failed", "component", "api", "library_id", libraryID, "error", err)
+	}
+	h.publishBookFormatsChanged(ctx, libraryID)
+}
+
+func (h *LibraryHandler) publishBookFormatsChanged(ctx context.Context, libraryID int) {
 	if h.EventBus != nil {
-		if err := h.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: strconv.Itoa(after.ID)}); err != nil {
-			slog.WarnContext(ctx, "publish book format change", "component", "api", "library_id", after.ID, "error", err)
+		if err := h.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: strconv.Itoa(libraryID)}); err != nil {
+			slog.WarnContext(ctx, "publish book format change", "component", "api", "library_id", libraryID, "error", err)
 		}
 	}
 	if h.RealtimeHub != nil {
-		if err := h.RealtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{LibraryID: after.ID, Reason: "book_formats_changed"}); err != nil {
-			slog.WarnContext(ctx, "publish book format change to clients", "component", "api", "library_id", after.ID, "error", err)
+		if err := h.RealtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{LibraryID: libraryID, Reason: "book_formats_changed"}); err != nil {
+			slog.WarnContext(ctx, "publish book format change to clients", "component", "api", "library_id", libraryID, "error", err)
 		}
 	}
-	return len(levels) > 0
 }
 
 // seedMissingChainLevels gives content levels without a provider chain their
@@ -648,6 +669,9 @@ func (h *LibraryHandler) DeleteLibrary(ctx context.Context, id, userID int) (*mo
 	}
 	job, err := creator.CreateLibraryDeletion(ctx, userID, adminjob.DeleteLibraryRequest{LibraryID: folder.ID, LibraryName: folder.Name})
 	if err != nil {
+		if catalog.IsLibraryCombining(err) {
+			return nil, errLibraryCombining
+		}
 		if errors.Is(err, adminjob.ErrJobNotFound) {
 			return nil, apiError(http.StatusNotFound, "not_found", "Library not found")
 		}
@@ -1697,6 +1721,9 @@ func (h *LibraryHandler) RefreshLibraryMetadata(ctx context.Context, id, userID 
 	if h.JobRepo == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Library refresh jobs are not configured")
 	}
+	if err := h.refuseWhileCombining(ctx, id); err != nil {
+		return nil, err
+	}
 	folder, err := h.folderRepo.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, catalog.ErrFolderNotFound) {
@@ -1818,6 +1845,9 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
 	}
 	if err := h.folderRepo.SetPosterPath(ctx, id, key); err != nil {
+		if catalog.IsLibraryCombining(err) {
+			return LibraryView{}, errLibraryCombining
+		}
 		slog.ErrorContext(ctx, "saving library poster path", "component", "api", "library_id", id, "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to save poster")
 	}
@@ -1843,6 +1873,9 @@ func (h *LibraryHandler) DeleteLibraryPoster(ctx context.Context, id int) error 
 	}
 	if folder.PosterPath != "" {
 		if err := h.folderRepo.ClearPosterPath(ctx, id); err != nil {
+			if catalog.IsLibraryCombining(err) {
+				return errLibraryCombining
+			}
 			slog.ErrorContext(ctx, "clearing library poster path", "component", "api", "library_id", id, "error", err)
 			return apiError(http.StatusInternalServerError, "internal_error", "Failed to clear poster")
 		}
@@ -1946,6 +1979,10 @@ func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels
 	if err := h.providerChainLibrary(ctx, id, "set"); err != nil {
 		return err
 	}
+	// The database lets a chain grow, so it would accept the first one of a library.
+	if err := h.refuseWhileCombining(ctx, id); err != nil {
+		return err
+	}
 	entries := providerChainEntries(levels)
 	// The editor does not show the chain of a format that is switched off, so
 	// saving keeps it for when the format is switched on again.
@@ -1962,6 +1999,9 @@ func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels
 	}
 	if err == nil {
 		err = h.ChainRepo.SetChain(ctx, id, entries)
+	}
+	if catalog.IsLibraryCombining(err) {
+		return errLibraryCombining
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "setting provider chain", "component", "api", "error", err)
