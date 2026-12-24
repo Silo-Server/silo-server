@@ -3,11 +3,10 @@ package metadata
 import (
 	"context"
 	"log/slog"
-
-	"github.com/Silo-Server/silo-server/internal/catalog"
+	"slices"
 )
 
-// newSiblings decides which other episodes of the season an episode refresh
+// newSiblings are the other episodes of the season that an episode refresh
 // stores with its target. The providers answer with the whole season, so the
 // episodes with no stored row yet, such as the next ones to air, are added.
 // Stored episodes are left to their own refreshes. One value serves every
@@ -17,84 +16,69 @@ type newSiblings struct {
 	seriesID string
 	// preferred is the provider that numbers the series.
 	preferred string
-	// added holds the episode numbers this refresh adds, stored the ones it
-	// leaves alone.
-	added, stored map[int]struct{}
+	// added holds the episode numbers this refresh adds.
+	added map[int]struct{}
 	// open is true while a language that writes the rows' own text is fetched.
 	// The other languages only translate the episodes already in added.
 	open bool
 }
 
 func newSiblingsFor(seriesID, preferred string) *newSiblings {
-	return &newSiblings{
-		seriesID: seriesID, preferred: preferred,
-		added: make(map[int]struct{}), stored: make(map[int]struct{}),
-	}
+	return &newSiblings{seriesID: seriesID, preferred: preferred, added: make(map[int]struct{})}
 }
 
-// retainTarget removes every episode from results except the target and the
-// siblings to add. A sibling must be listed by the series' numbering provider
+// retainTarget returns the target and the siblings to add from a season's
+// episodes. A sibling must be listed by the series' numbering provider
 // (defaultOrderListingFor), since another provider may number it differently.
-func (s *MetadataService) retainTarget(ctx context.Context, results map[episodeResultKey]*EpisodeResult, structures *providerStructures, episodeNumber int, siblings *newSiblings) {
+func (s *MetadataService) retainTarget(ctx context.Context, episodes []EpisodeResult, structures *providerStructures, episodeNumber int, siblings *newSiblings) []EpisodeResult {
 	if siblings != nil && siblings.open {
-		if err := s.findNewSiblings(ctx, results, structures, episodeNumber, siblings); err != nil {
+		if err := s.findNewSiblings(ctx, episodes, structures, episodeNumber, siblings); err != nil {
 			slog.WarnContext(ctx, "metadata: checking a season for new episodes failed; refreshing only the target", "component", "metadata",
 				"series_id", siblings.seriesID, "episode", episodeNumber, "error", err)
 		}
 	}
-	for key := range results {
-		if key.episodeNumber == episodeNumber {
-			continue
+	return slices.DeleteFunc(episodes, func(e EpisodeResult) bool {
+		if e.EpisodeNumber == episodeNumber {
+			return false
 		}
 		if siblings != nil {
-			if _, ok := siblings.added[key.episodeNumber]; ok {
-				continue
+			if _, ok := siblings.added[e.EpisodeNumber]; ok {
+				return false
 			}
 		}
-		delete(results, key)
-	}
+		return true
+	})
 }
 
-// findNewSiblings records which episodes of results are stored and which can
-// be added.
-func (s *MetadataService) findNewSiblings(ctx context.Context, results map[episodeResultKey]*EpisodeResult, structures *providerStructures, episodeNumber int, siblings *newSiblings) error {
+// findNewSiblings records which of episodes can be added.
+func (s *MetadataService) findNewSiblings(ctx context.Context, episodes []EpisodeResult, structures *providerStructures, episodeNumber int, siblings *newSiblings) error {
 	listing, ok := defaultOrderListingFor(structures, siblings.preferred)
 	if !ok {
 		return nil
 	}
-	candidates := make(map[int]*EpisodeResult)
-	var seasons, numbers []int32
-	for _, listed := range listing.listed {
-		number := listed.EpisodeNumber
-		_, added := siblings.added[number]
-		_, stored := siblings.stored[number]
-		episode := results[episodeResultKey{seasonNumber: listed.SeasonNumber, episodeNumber: number}]
-		if number == episodeNumber || added || stored || candidates[number] != nil || episode == nil ||
-			!catalog.FitsPostgresInteger(listed.SeasonNumber) || !catalog.FitsPostgresInteger(number) {
-			continue
-		}
-		candidates[number] = episode
-		seasons = append(seasons, int32(listed.SeasonNumber)) //nolint:gosec // FitsPostgresInteger checked the range
-		numbers = append(numbers, int32(number))              //nolint:gosec // FitsPostgresInteger checked the range
-	}
-	if len(candidates) == 0 {
-		return nil
-	}
+	seasons, numbers, _ := listing.numbers()
 	rows, err := s.episodeRepo.ListBySeriesAndNumbers(ctx, siblings.seriesID, seasons, numbers)
 	if err != nil {
 		return err
 	}
+	stored := make(map[int]struct{}, len(rows))
 	for _, row := range rows {
-		siblings.stored[row.EpisodeNumber] = struct{}{}
-		delete(candidates, row.EpisodeNumber)
+		stored[row.EpisodeNumber] = struct{}{}
+	}
+	var candidates []EpisodeResult
+	for _, episode := range episodes {
+		if _, ok := stored[episode.EpisodeNumber]; !ok && episode.EpisodeNumber != episodeNumber &&
+			slices.ContainsFunc(numbers, func(n int32) bool { return int(n) == episode.EpisodeNumber }) {
+			candidates = append(candidates, episode)
+		}
 	}
 	held, err := s.heldEpisodeProviderIDs(ctx, candidates)
 	if err != nil {
 		return err
 	}
-	for number, episode := range candidates {
+	for _, episode := range candidates {
 		if !held.holdsAny(episode.ProviderIDs) {
-			siblings.added[number] = struct{}{}
+			siblings.added[episode.EpisodeNumber] = struct{}{}
 		}
 	}
 	return nil
@@ -118,11 +102,11 @@ func (held episodeProviderIDSet) holdsAny(ids map[string]string) bool {
 // episode already has. The provider moved such an episode to another number.
 // Storing it under the new number would take the ID from the stored row, so
 // it waits for a refresh of the whole season or series.
-func (s *MetadataService) heldEpisodeProviderIDs(ctx context.Context, episodes map[int]*EpisodeResult) (episodeProviderIDSet, error) {
+func (s *MetadataService) heldEpisodeProviderIDs(ctx context.Context, episodes []EpisodeResult) (episodeProviderIDSet, error) {
 	if s.dbPool == nil || len(episodes) == 0 {
 		return nil, nil
 	}
-	ids := make(map[string][]string, len(uniqueEpisodeProviderIDs))
+	ids := make(map[string][]string)
 	for _, episode := range episodes {
 		for provider, id := range episode.ProviderIDs {
 			if id != "" {

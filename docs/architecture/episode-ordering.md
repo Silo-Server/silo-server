@@ -30,7 +30,10 @@ localization write never makes that switch. After a
 canonical write, `reconcileDefaultOrderListing` marks the rows that provider
 doesn't list `unlisted`, in each season it returned episodes for and, when its
 seasons call answered, in each season it doesn't have; a season refresh marks
-its own season (`listScoped`); a localization write, full or scoped, leaves
+its own season (`listScoped`). An episode refresh also stores the season's
+episodes that provider lists and Silo has no row for, unless another row holds
+their provider ID (`retainTarget`), and changes no other row's metadata. A
+localization write, full or scoped, leaves
 the other rows alone and unlists only the ones it created that the provider
 doesn't list (`unlistCreatedEpisodes`). A row with an `episode_libraries` link
 is always listed. Unlisted rows keep their text and IDs. The calendar,

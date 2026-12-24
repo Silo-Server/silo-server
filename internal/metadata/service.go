@@ -5723,7 +5723,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// child write when they are held by more than one library.
 	ctx = withChildArtworkViews(ctx, folderID)
 	// A series without an explicit order lists only its numbering
-	// provider's episodes; a failed lookup only skips that marking.
+	// provider's episodes; a failed lookup only skips that marking and adding
+	// the season's new episodes.
 	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: resolving the default-order listing failed", "component", "metadata",
@@ -5762,8 +5763,11 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if answer.seasons, seasonSearched, answer.seasonsComplete, err = s.fetchTargetSeasonResults(ctx, answer.providerIDs, folderID, language, seasonNumber, childCtx, skipLocal, strict); err != nil {
 			return nil, err
 		}
-		if answer.episodes, answer.structures, episodeSearched, err = s.fetchTargetEpisodeResults(ctx, answer.providerIDs, folderID, language, seasonNumber, episodeNumber, siblings, childCtx, skipLocal, strict); err != nil {
+		if answer.episodes, answer.structures, episodeSearched, err = s.fetchTargetEpisodeResults(ctx, answer.providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, strict); err != nil {
 			return nil, err
+		}
+		if episodeNumber > 0 {
+			answer.episodes = s.retainTarget(ctx, answer.episodes, answer.structures, episodeNumber, siblings)
 		}
 		answer.searched = seasonSearched | episodeSearched
 		return &answer, nil
@@ -6025,8 +6029,8 @@ func (s *MetadataService) fetchTargetSeasonResults(ctx context.Context, provider
 // fetchTargetEpisodeResults also reports localArtworkEpisode when the local
 // provider answered, as processInternal records it, and each provider's
 // episodes of the season, for listing a default-order series
-// (listScoped). An episode target comes with the siblings to add.
-func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, siblings *newSiblings, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, *providerStructures, localArtworkLevel, error) {
+// (listScoped). Even for an episode target it returns the whole season.
+func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, *providerStructures, localArtworkLevel, error) {
 	episodeChain, err := s.resolveChainCached(ctx, folderID, "episode")
 	if err != nil {
 		return nil, nil, 0, fmt.Errorf("resolve episode provider chain: %w", err)
@@ -6086,9 +6090,6 @@ func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, provide
 			structure.episodes = append(structure.episodes, episode)
 			accumulateEpisodeResults(episodeResults, []EpisodeResult{episode}, language)
 		}
-	}
-	if episodeNumber > 0 {
-		s.retainTarget(ctx, episodeResults, structures, episodeNumber, siblings)
 	}
 	return flattenEpisodeResults(episodeResults), structures, searched, nil
 }

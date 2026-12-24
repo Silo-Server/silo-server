@@ -593,8 +593,8 @@ func collectFallbackEpisodes(out map[episodeResultKey]EpisodeResult, episodes []
 }
 
 // fillTargetChildText fills the gaps a targeted season or episode refresh in
-// its series' base language left, fetching the same target in the fallback
-// language. It reads only remote providers: the local sidecar provider has no
+// its series' base language left, fetching the target's season in the
+// fallback language. It reads only remote providers: the local sidecar provider has no
 // other language. A Reset to Provider calls it before it empties its target,
 // so a fallback lookup that didn't answer fails the reset with the target
 // unchanged, and the target's stored text, which the reset replaces, is never
@@ -647,8 +647,7 @@ func (s *MetadataService) fillTargetChildText(
 		}
 	}
 	if len(episodeSeasons) > 0 {
-		// The whole season: an episode refresh can add siblings with gaps too.
-		found, _, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, 0, nil, childCtx, true, reset != nil)
+		found, _, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, episodeNumber, childCtx, true, reset != nil)
 		switch {
 		case err == nil:
 			fetched.episodes = make(map[episodeResultKey]EpisodeResult)

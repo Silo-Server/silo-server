@@ -4,6 +4,9 @@
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
+# Refreshing one episode leaves a show's next episodes off the calendar, or moves
+# a provider ID away from an episode that already has it.
+./internal/metadata TestEpisodeRefreshAddsNewSiblingsDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
@@ -13,6 +16,3 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
-# Refreshing one episode leaves a show's next episodes off the calendar, or moves
-# a provider ID away from an episode that already has it.
-./internal/metadata TestEpisodeRefreshAddsNewSiblingsDB
