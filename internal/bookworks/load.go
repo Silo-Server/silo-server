@@ -224,9 +224,8 @@ func (st *state) followWorks(ctx context.Context, r reader, editions []*edition)
 // localIDs returns the local work IDs the edition derives, the preferred one
 // first.
 func localIDs(e *edition) []string {
-	return contentid.LocalBookIDs(contentid.BookAnchors{
-		ISBN: e.editionIDs[bookid.ISBNProvider], ASIN: e.asin, RootPath: e.rootPath,
-	})
+	isbn, _ := bookid.CanonicalISBN(e.editionIDs[bookid.ISBNProvider])
+	return contentid.LocalBookIDs(contentid.BookAnchors{ISBN: isbn, ASIN: e.asin, RootPath: e.rootPath})
 }
 
 func newClaim(provider, value, source string) claim {

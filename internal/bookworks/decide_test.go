@@ -1,6 +1,9 @@
 package bookworks
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func seriesPosition(n float64) *float64 { return &n }
 
@@ -37,5 +40,19 @@ func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 				t.Errorf("reversed match = %d, want %d", got, tt.want)
 			}
 		})
+	}
+}
+
+// The scheme is frozen, so one ISBN must give one work ID however it is stored,
+// and a value that is no ISBN none.
+func TestLocalIDsUseTheCanonicalISBN(t *testing.T) {
+	ids := func(isbn string) []string {
+		return localIDs(&edition{editionIDs: map[string]string{"isbn": isbn}, rootPath: "/books/a"})
+	}
+	if long, short := ids("9780306406157"), ids("0-306-40615-2"); len(long) != 2 || !slices.Equal(long, short) {
+		t.Errorf("ISBN-13 and ISBN-10 of one edition derive %q and %q", long, short)
+	}
+	if got := ids("unknown"); len(got) != 1 {
+		t.Errorf("a value that is no ISBN derives %q, want the path ID alone", got)
 	}
 }
