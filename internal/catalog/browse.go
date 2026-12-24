@@ -1821,7 +1821,9 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 		add(sortTitleKeyExpr+" >= LOWER($%d)", value)
 	}
 	if len(filters.ExcludeContentIDs) > 0 {
-		add("NOT (mi.content_id = ANY($%d::text[]))", filters.ExcludeContentIDs)
+		// A subquery is hashed under a generic plan too. <> ALL($n) is not, and
+		// a long list, such as a profile's favorites, then takes seconds.
+		add("mi.content_id NOT IN (SELECT unnest($%d::text[]))", filters.ExcludeContentIDs)
 	}
 	if len(filters.Studios) > 0 {
 		add("mi.studios && $%d::text[]", filters.Studios)
