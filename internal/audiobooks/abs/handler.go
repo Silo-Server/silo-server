@@ -153,6 +153,7 @@ type MediaStore interface {
 	// GetMediaFilesForAudiobooks is GetMediaFiles for several books the
 	// caller has already authorized, keyed by content ID, in one query.
 	GetMediaFilesForAudiobooks(ctx context.Context, contentIDs []string, access catalog.AccessFilter) (map[string][]*models.MediaFile, error)
+	folderEbookStore
 	// AudiobooksInLibrary returns which of contentIDs are audiobooks in the
 	// library that the viewer may see.
 	AudiobooksInLibrary(ctx context.Context, libraryID int64, contentIDs []string, access catalog.AccessFilter) (map[string]bool, error)

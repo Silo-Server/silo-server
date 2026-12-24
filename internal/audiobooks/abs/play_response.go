@@ -158,7 +158,7 @@ func (h *Handler) playbackSessionForClient(r *http.Request, access catalog.Acces
 func (h *Handler) playbackSessionForClientWithBase(ctx context.Context, baseURL string, access catalog.AccessFilter, sess ABSPlaybackSession, item *models.MediaItem, files []*models.MediaFile) playbackSessionForClientJSON {
 	// The session's tracks, chapters and duration are its library item's,
 	// as in ABS (direct play hands out Book.getTracklist).
-	libraryItem := siloItemToLibraryItemDetail(item, files, h.libraryForFiles(ctx, access, files), baseURL)
+	libraryItem := siloItemToLibraryItemDetail(item, files, h.libraryForFiles(ctx, access, files), baseURL, h.bookFolders(ctx, access))
 	out := playbackSessionForClientJSON{
 		playbackSessionJSON: sessionJSON(sess, item, baseURL),
 		AudioTracks:         libraryItem.Media.Tracks,

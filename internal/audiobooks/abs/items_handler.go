@@ -100,7 +100,7 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	lib := h.libraryForFiles(r.Context(), access, files)
-	result := siloItemToLibraryItemDetail(item, files, lib, h.absBaseURL(r))
+	result := siloItemToLibraryItemDetail(item, files, lib, h.absBaseURL(r), h.bookFolders(r.Context(), access))
 	// Real ABS LibraryItemController.findOne sends LibraryItem.toOldJSON
 	// unless expanded=1, and reads include only for the expanded form.
 	q := r.URL.Query()

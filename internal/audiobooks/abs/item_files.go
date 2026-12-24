@@ -1,6 +1,7 @@
 package abs
 
 import (
+	"context"
 	"errors"
 	"hash/fnv"
 	"io/fs"
@@ -9,11 +10,13 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -505,6 +508,8 @@ var errItemFolderTooLarge = errors.New("item folder exceeds file limit")
 // metadata). It honors fspath encoding, skips dot files/folders, @eaDir,
 // .siloignore subtrees, scanner extras folders, unindexed audio files, and
 // separate subfolder books.
+//
+// The routes list through bookFolders, which applies the viewer's access.
 func listBookFolder(root string, files []*models.MediaFile) ([]folderEntry, error) {
 	if root == "" {
 		return nil, nil
@@ -529,6 +534,40 @@ func listBookFolder(root string, files []*models.MediaFile) ([]folderEntry, erro
 		return out, errItemFolderTooLarge
 	}
 	return out, nil
+}
+
+// folderEbookStore is the part of MediaStore that bookFolders reads.
+type folderEbookStore interface {
+	// HiddenEbooks returns which of the file paths are cataloged as ebooks
+	// the viewer may not see.
+	HiddenEbooks(ctx context.Context, paths []string, access catalog.AccessFilter) (map[string]bool, error)
+}
+
+// folderLister is listBookFolder for one viewer.
+type folderLister func(root string, files []*models.MediaFile) ([]folderEntry, error)
+
+// bookFolders lists book folders for a viewer. An ebook can share the folder
+// and be cataloged as an item of its own; it is left out for a viewer who may
+// not see that item, because its library does not show ebooks or the viewer's
+// limits hide it. Companion PDFs belong to the audiobook and stay.
+func (h *Handler) bookFolders(ctx context.Context, access catalog.AccessFilter) folderLister {
+	return func(root string, files []*models.MediaFile) ([]folderEntry, error) {
+		listing, err := listBookFolder(root, files)
+		var ebooks []string
+		for _, e := range listing {
+			if scanner.SupportsEbookFile(e.Path) {
+				ebooks = append(ebooks, e.Path)
+			}
+		}
+		if len(ebooks) == 0 {
+			return listing, err
+		}
+		hidden, hiddenErr := h.deps.MediaStore.HiddenEbooks(ctx, ebooks, access)
+		if hiddenErr != nil {
+			return nil, hiddenErr
+		}
+		return slices.DeleteFunc(listing, func(e folderEntry) bool { return hidden[e.Path] }), err
+	}
 }
 
 func walkBookFolder(root, cleanRoot string, authorizedAudio, audioDirs map[string]bool) (out []folderEntry, seen, foreignDirs map[string]bool, truncated bool, err error) {

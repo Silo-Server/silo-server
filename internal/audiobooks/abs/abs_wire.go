@@ -293,11 +293,12 @@ func (h *Handler) expandedItems(ctx context.Context, items []*models.MediaItem, 
 		slog.WarnContext(ctx, "abs expanded items: files unavailable", "component", "audiobooks", "err", err)
 		files = nil
 	}
+	list := h.bookFolders(ctx, access)
 	for _, it := range items {
 		if it == nil {
 			continue
 		}
-		out[it.ContentID] = toWireMap(siloItemToLibraryItemDetail(it, files[it.ContentID], lib, baseURL))
+		out[it.ContentID] = toWireMap(siloItemToLibraryItemDetail(it, files[it.ContentID], lib, baseURL, list))
 	}
 	return out
 }

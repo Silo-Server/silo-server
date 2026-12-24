@@ -624,7 +624,7 @@ func (h *Handler) handlePublicShareDownload(w http.ResponseWriter, r *http.Reque
 		h.serveFileDownload(w, r, owner, book.files[0].ID, req.access)
 		return
 	}
-	listing, err := listBookFolder(root, book.files)
+	listing, err := h.bookFolders(ctx, req.access)(root, book.files)
 	if errors.Is(err, errItemFolderTooLarge) {
 		writeABSStatus(w, http.StatusRequestEntityTooLarge)
 		return
