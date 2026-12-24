@@ -2597,7 +2597,11 @@ sibling must:
   readable on the sibling. A downloaded subtitle belongs to one file, so
   selecting one keeps the requested file;
 - keep the selected audio track's language and role. A commentary or audio
-  description track must have the same title;
+  description track must have the same title. So must a main track that the
+  viewer picked for this start or saved for the series, because two mixes can
+  share a language. If either has no title, each file must have a single main
+  track in that language. A codec name that the scanner used as a title counts
+  as none;
 - offer every audio language the requested file offers;
 - have a playable subtitle in the selected audio's language if the requested file
   has one, and a forced one if it has a forced one. Subtitles in other languages
@@ -2611,8 +2615,23 @@ sibling must:
   the requested file with its selected tracks on an allowed route. When no
   sibling passed and the conversion would exceed its route's budget, a lower
   original within that budget replaces the conversion if it keeps the tracks
-  as above; it can be below the conversion's quality. A stop that lands while
-  the transport is prepared ends the start with `session_expired`.
+  as above and the start position falls inside it; it can be below the
+  conversion's quality.
+
+When a version chosen this way can't start, the conversion is tried next. If
+the conversion is refused too, for example at the account's transcode limit, the
+server searches the lower originals within the route's budget once more, without
+those that failed. It takes the first of these that is left:
+
+1. a version that keeps the tracks as above;
+2. a version that keeps the selected audio track and subtitle but lacks an
+   unselected track;
+3. if the server chose the audio track, a version that keeps the selected
+   subtitle and plays a main track in another language.
+
+If none is left, the start returns the conversion's refusal. A stop that lands
+while any transport is prepared ends the start with `session_expired`, even when
+the route itself was refused.
 
 A bare language tag matches a regional one (`en` and `en-US`), but two regions
 differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.

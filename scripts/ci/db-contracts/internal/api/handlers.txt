@@ -6,4 +6,5 @@
 ./internal/api/handlers TestStartPlaybackV2ChecksEverySiblingAgainstProxyCapacityDB
 ./internal/api/handlers TestStartPlaybackV2DirectVersionWithProxyGrant
 ./internal/api/handlers TestStartPlaybackV2KeepsTracksWhenConversionUsesProxyDB
+./internal/api/handlers TestStartPlaybackV2OrdersVersionsAfterFailuresDB
 ./internal/api/handlers TestStartPlaybackV2RechecksDirectVersionOnProxyDB

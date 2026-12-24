@@ -229,8 +229,9 @@ type startIntentV3 struct {
 	audio, alternateAudio *playback.DesiredAudioTrackV3
 	// subtitle is the subtitle the request named, or nil when it named none.
 	subtitle *playback.TrackIdentityV3
-	// The chosen version is an optional replacement for a playable conversion.
-	preferredDirectVersion bool
+	// anotherVersionMayStart: the request can go on with another version if
+	// this one's transport fails, so a failed preparation isn't a play.
+	anotherVersionMayStart bool
 }
 
 // startDesiredTracksV3 records the chosen audio and the subtitle the

@@ -156,11 +156,14 @@ func reachableVersionsV3(ctx context.Context, versions []*models.MediaFile) []*m
 var directVersionSidecarOpensV3 = fspath.NewOpenLimit(8)
 
 // reachableSelectedSidecarV3 checks only a selected external track. Embedded
-// tracks share the video path, which the caller has already checked.
+// tracks share the video path, which the caller has already checked. The check
+// ends with the request's other missing-file checks.
 func reachableSelectedSidecarV3(ctx context.Context, file *models.MediaFile, index *int) bool {
 	if index == nil || *index >= len(file.ExternalSubtitles) {
 		return true
 	}
+	ctx, cancel := missingFileCheckContext(ctx)
+	defer cancel()
 	info, err := directVersionSidecarOpensV3.StatOpenContext(ctx, file.ExternalSubtitles[*index].Path)
 	return err == nil && info.Mode().IsRegular()
 }

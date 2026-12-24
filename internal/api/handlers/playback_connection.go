@@ -352,7 +352,7 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 			continue
 		}
 		candidate = h.ensurePlaybackProbe(r.Context(), candidate)
-		if multipartSeekPastEnd(candidate, req.StartPosition) {
+		if multipartSeekPastEnd(candidate, req.StartPosition) || p.cannotReplaceConversion(candidate, req.StartPosition) {
 			continue
 		}
 		descriptor := playback.SourceDescriptorFromFileV3(candidate, 0)
@@ -371,6 +371,8 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		}
 		return cmp.Compare(b.bitrate, a.bitrate)
 	})
+	// Held back while a version that keeps more may follow (planningV3.lastResort).
+	var sameAudio, otherAudio *alternateCandidateV3
 	for _, version := range fitting {
 		candidate := version.file
 		next, nextAudio, ok := h.bufferedCandidateTracksV3(r, req, base, candidate, audio, p.desired)
@@ -398,10 +400,26 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 			// language when it replaces a route that cannot convert audio.
 			p.audioLanguage = p.selectedAudioLanguage(base, audio)
 		}
-		if result.Plan != nil && result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 &&
-			(p.sameTracksAs == nil || keepsTracksV3(*p.sameTracksAs, alternateCandidateV3{file: candidate, audioIndex: nextAudio, result: result})) {
-			return candidate, next, nextAudio
+		if result.Plan == nil || result.Plan.Delivery == playback.DeliveryTranscodeHLSV3 {
+			continue
 		}
+		planned := &alternateCandidateV3{file: candidate, request: next, audioIndex: nextAudio, result: result}
+		switch {
+		case p.sameTracksAs == nil || keepsTracksV3(*p.sameTracksAs, *planned, !p.serverAudio):
+			return candidate, next, nextAudio
+		case !p.lastResort:
+		case keepsSelectedAudioV3(*p.sameTracksAs, *planned, !p.serverAudio):
+			sameAudio = cmp.Or(sameAudio, planned)
+		case p.otherAudioLanguage && playsMainAudioV3(*planned):
+			otherAudio = cmp.Or(otherAudio, planned)
+		}
+	}
+	if p.audioLanguage != "" {
+		// An audio refusal after a copy was held back still rules it out.
+		otherAudio = nil
+	}
+	if held := cmp.Or(sameAudio, otherAudio); held != nil {
+		return held.file, held.request, held.audioIndex
 	}
 	return base, req, audio
 }

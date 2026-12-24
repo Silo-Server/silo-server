@@ -500,14 +500,17 @@ func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV
 type keyRetryV3 struct {
 	pinned  bool
 	unkeyed bool
-	// The optional version failed before commit. Plan the requested file
-	// under its route's key without recording the observations again.
-	keepRequestedVersion bool
-	// The conversion the optional version was to replace, when no optional
-	// version suited the chosen route. A lower original within that route's
-	// budget can still replace it, with the same tracks. Nil after a
-	// transport failure, which leaves only the requested file.
+	// The conversion of the requested file that a direct version was to
+	// replace, set once no such version could start. From then on the request
+	// plans the requested file under its route's key, without recording the
+	// observations again. Only a lower original within that route's budget can
+	// replace it (see planLowerVersions).
 	replacedConversion *alternateCandidateV3
+	// failedVersions are the versions tried in the conversion's place that
+	// could not start.
+	failedVersions map[int]struct{}
+	// conversionRefusal is why the conversion itself could not start.
+	conversionRefusal *transportErrorV3
 	// A lost proxy can change the route, but the same source is still
 	// unavailable on workers that refused it during the pinned commit.
 	refusedFileID int
@@ -538,6 +541,39 @@ func (k *keyRetryV3) lost(failure *transportErrorV3) bool {
 	return k != nil && k.pinned && !k.unkeyed && failure != nil && failure.routeRefusal
 }
 
+// keepsConversion reports whether the request was started again for the
+// requested file, after no direct version could replace its conversion.
+func (k *keyRetryV3) keepsConversion() bool {
+	return k != nil && k.replacedConversion != nil
+}
+
+// planLowerVersions says which lower originals a request started again may
+// play instead of the conversion. The conversion comes before a second one:
+// after a version failed to start, the search waits until the conversion was
+// refused too. It is then the last resort, and takes any version that keeps
+// what the viewer selected. Another audio language needs a track that the
+// server chose, and a refusal that isn't about converting audio.
+func (k *keyRetryV3) planLowerVersions(p *planningV3) {
+	if !k.keepsConversion() || len(k.failedVersions) > 0 && k.conversionRefusal == nil {
+		return
+	}
+	p.sameTracksAs, p.failedVersions = k.replacedConversion, k.failedVersions
+	p.lastResort = k.conversionRefusal != nil
+	p.otherAudioLanguage = p.lastResort && p.serverAudio && k.conversionRefusal.reason != audioTranscodingDisabledReasonV3
+}
+
+// versionFailed records that fileID, tried in place of conversion, could not
+// start.
+func (k *keyRetryV3) versionFailed(fileID int, conversion *alternateCandidateV3) {
+	if conversion != nil {
+		k.replacedConversion = conversion
+	}
+	if k.failedVersions == nil {
+		k.failedVersions = make(map[int]struct{})
+	}
+	k.failedVersions[fileID] = struct{}{}
+}
+
 // planUnderKeysV3 runs plan under the connection keys of the start policy: at
 // most two plans beyond the first, only for a request assigned direct on the API
 // host.
@@ -562,7 +598,7 @@ func planUnderKeysV3[T any](h *PlaybackHandler, r *http.Request, record string, 
 	}
 	apiKey := h.connectionKeyV3(r.Context(), mediaHostAPI)
 	proxyKey := h.connectionKeyV3(r.Context(), mediaHostProxy)
-	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: retry == nil || !retry.keepRequestedVersion})
+	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: !retry.keepsConversion()})
 	if proxyKey == apiKey {
 		return first, r
 	}
