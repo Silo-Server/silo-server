@@ -45,7 +45,8 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 				// Stored as S2E1.
 				{SeasonNumber: 1, EpisodeNumber: 6, Title: "Moved", AirDate: "2099-01-12", ProviderIDs: id("tvdb", "t21")},
 			},
-			"fr": {{SeasonNumber: 1, EpisodeNumber: 5, Title: "La semaine prochaine", AirDate: "2099-01-05", ProviderIDs: id("tvdb", "t5")}},
+			// Without the air date, which the stored row keeps.
+			"fr": {{SeasonNumber: 1, EpisodeNumber: 5, Title: "La semaine prochaine", ProviderIDs: id("tvdb", "t5")}},
 		},
 	}
 	tmdb := &languageTextProvider{

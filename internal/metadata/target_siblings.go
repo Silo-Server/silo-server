@@ -20,7 +20,7 @@ const (
 	siblingNone siblingWrite = iota
 	// siblingAdd stores an episode that has no row.
 	siblingAdd
-	// siblingTranslate writes another language of a row siblingAdd stored.
+	// siblingTranslate writes only the localization of a row siblingAdd stored.
 	siblingTranslate
 )
 
@@ -81,11 +81,6 @@ func (s *MetadataService) retainTarget(ctx context.Context, episodes []EpisodeRe
 				continue
 			}
 			episode.sibling = siblings.added[episode.EpisodeNumber]
-			if episode.sibling == siblingTranslate {
-				// Its IDs were checked when it was added. This language's
-				// answer can carry one that another row holds.
-				episode.ProviderIDs = nil
-			}
 		}
 		kept = append(kept, episode)
 	}
@@ -165,7 +160,8 @@ func (s *MetadataService) heldEpisodeProviderIDs(ctx context.Context, episodes [
 			}
 		}
 	}
-	// The columns are those of uniqueEpisodeProviderIDs. The <> '' tests let each lookup use its column's partial unique index.
+	// The columns are those of uniqueEpisodeProviderIDs. The <> '' tests let
+	// each lookup use its column's partial unique index.
 	rows, err := s.dbPool.Query(ctx, `
 		SELECT 'imdb', imdb_id FROM episodes WHERE imdb_id <> '' AND imdb_id = ANY($1::text[])
 		UNION ALL

@@ -7957,6 +7957,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
+			if ep.sibling == siblingTranslate {
+				// This language's answer can lack the air date or carry a
+				// provider ID another row holds: only its text is stored.
+				*dbEp = *existingEpisode
+			}
 			return preparedEpisodeWrite{model: dbEp, provider: ep, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}
 

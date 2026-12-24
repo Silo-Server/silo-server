@@ -151,7 +151,8 @@ func TestRefreshScheduledTargetEpisodePersistsOnlySelectedEpisode(t *testing.T) 
 // no provider lists is still not found.
 func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
 	target := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 3, Title: "Provider Episode 3"}
-	upcoming := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 5, Title: "Next week", AirDate: "2099-01-05"}
+	upcoming := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 5, Title: "Next week", AirDate: "2099-01-05",
+		ProviderIDs: map[string]string{"tmdb": "505"}}
 	season := []SeasonResult{{SeasonNumber: 5, Title: "Provider Season 5"}}
 	for _, tt := range []struct {
 		name     string
@@ -205,5 +206,29 @@ func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
 				t.Fatalf("S05E05 after its own refresh = %+v, %v; want source provider", own, err)
 			}
 		})
+	}
+}
+
+// Two refreshes of one season can both find an episode missing. The one that
+// comes second leaves the stored row alone.
+func TestSiblingWriteSkipsRowsStoredMeanwhile(t *testing.T) {
+	ahead := &models.Episode{MetadataSource: episodeSourceSeasonList}
+	own := &models.Episode{MetadataSource: "provider"}
+	for _, tt := range []struct {
+		name     string
+		write    siblingWrite
+		existing *models.Episode
+		want     bool
+	}{
+		{"add missing", siblingAdd, nil, false},
+		{"add stored", siblingAdd, ahead, true},
+		{"translate added", siblingTranslate, ahead, false},
+		{"translate refreshed", siblingTranslate, own, true},
+		{"translate missing", siblingTranslate, nil, true},
+		{"target", siblingNone, own, false},
+	} {
+		if got := tt.write.skips(tt.existing); got != tt.want {
+			t.Errorf("%s: skips = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }
