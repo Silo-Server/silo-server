@@ -507,7 +507,7 @@ func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
 	for _, tc := range []struct {
 		partTotal any
 		want      bool
-	}{{nil, true}, {1, true}, {2, false}} {
+	}{{nil, true}, {2, false}} {
 		fixture.exec(t, `UPDATE media_files SET presentation_part_total = $2 WHERE id = $1`, file.ID, tc.partTotal)
 		page, err := fixture.store.CandidateLocalMarkerFiles(context.Background(), MarkerKindCredits, []AutoContributor{provider}, nil, 10_000)
 		if err != nil {

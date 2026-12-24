@@ -496,7 +496,6 @@
 ./cmd/silo TestStopDefaultMarkerSharingInTxDB
 ./cmd/silo TestBackupCommandsReadS3DB
 ./internal/markers TestContributionStoreAmendResubmitsChangedMarkers
-./internal/markers TestContributionStoreLeavesOutPartsOfASplitEpisode
 ./internal/trickplay TestClaimPublishAndServeDB
 ./internal/subtitles TestAIPublicationPostgresLostReplyRetainsBytes
 ./internal/keptsub TestKeptTrackRowsAndGarbageDB

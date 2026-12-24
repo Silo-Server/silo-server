@@ -152,7 +152,9 @@ var errContributionInFlight = errors.New("another marker submission for this tar
 // (currentAmendHashSQL), or, for a provider without amend, when the file no
 // longer holds the marker row describes (sameMarker): a later save, detection,
 // probe, or metadata change replaced something the payload carries, and the
-// new state is sent instead.
+// new state is sent instead. It is also Claim's answer when row.Auto is set and
+// the file is gone or is one part of a split movie or episode; nothing is sent
+// for a part.
 var errContributionSuperseded = errors.New("the file's marker changed since it was read")
 
 // errContributionNotCorrection is Claim's answer when row.Correction is set
@@ -202,12 +204,13 @@ func sameMs(s *float64, ms *int64) bool {
 // errContributionInFlight for an amend row, and an amend row whose content
 // hash no longer matches the file's current state returns
 // errContributionSuperseded, checked under the claim lock so an older payload
-// never replaces a newer one at the provider. A row.Correction the provider
-// may not take returns errContributionNotCorrection. A stale in-flight row, or
-// an invalid refusal older than contributionInvalidRecheck, can be reclaimed;
-// recording a retryable error releases the claim. The advisory lock and
-// partial unique index serialize claims across local media files and server
-// workers.
+// never replaces a newer one at the provider. A row.Auto for one part of a
+// split movie or episode returns errContributionSuperseded too. A
+// row.Correction the provider may not take returns
+// errContributionNotCorrection. A stale in-flight row, or an invalid refusal
+// older than contributionInvalidRecheck, can be reclaimed; recording a
+// retryable error releases the claim. The advisory lock and partial unique
+// index serialize claims across local media files and server workers.
 func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, staleAfter time.Duration) (ContributionClaim, bool, error) {
 	if s == nil || s.pool == nil {
 		return ContributionClaim{}, false, fmt.Errorf("contribution store unavailable")
