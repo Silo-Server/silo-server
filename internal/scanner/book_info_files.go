@@ -349,10 +349,6 @@ func (r bookInfoRead) file(name string) (file readInfoFile, ok bool) {
 	return readInfoFile{}, false
 }
 
-func (r bookInfoRead) unreadable() bool {
-	return slices.ContainsFunc(r.Files, func(file readInfoFile) bool { return file.unreadable })
-}
-
 // merged is what the info files say together. A field comes from the most
 // trusted file that gives it.
 func (r bookInfoRead) merged() bookInfo {
@@ -382,14 +378,13 @@ func (s *storedBookInfo) before() *bookInfo {
 
 // loadBookInfo returns the last applied read of the book rooted at root that wrote
 // to the item contentID, or nil when this table has none, as for a book an earlier
-// build indexed. With anywhere, it may be from a place the item was at before.
-func loadBookInfo(ctx context.Context, q fileQueryer, folderID int, contentID, root string, anywhere bool) (*storedBookInfo, error) {
+// build indexed.
+func loadBookInfo(ctx context.Context, q fileQueryer, folderID int, contentID, root string) (*storedBookInfo, error) {
 	var stored storedBookInfo
 	err := q.QueryRow(ctx, `
 		SELECT root_path, updated_at, fingerprint, info, tags, applied FROM book_info_files
-		WHERE media_folder_id = $1 AND content_id = $2 AND (root_path = $3 OR $4) AND info IS NOT NULL
-		ORDER BY root_path = $3 DESC, updated_at DESC LIMIT 1
-	`, folderID, contentID, root, anywhere).Scan(&stored.root, &stored.updatedAt, &stored.fingerprint, &stored.bookInfoRead, &stored.tags, &stored.applied)
+		WHERE media_folder_id = $1 AND content_id = $2 AND root_path = $3 AND info IS NOT NULL
+	`, folderID, contentID, root).Scan(&stored.root, &stored.updatedAt, &stored.fingerprint, &stored.bookInfoRead, &stored.tags, &stored.applied)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -451,19 +446,20 @@ func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, content
 	return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)
 }
 
-// bookInfoUnread reports whether a book without an applied read has an info file that
-// cannot be read, or that nobody could list. What the item shows may come from that
-// file, so reading the book without it would lose that, and nothing is written to the
-// item. The try is recorded: later scans only try to open the file again.
+// bookInfoUnread reports whether a book that has an item, but no applied read, has an
+// info file that cannot be used, or that nobody could list. What the item shows may
+// come from that file, so reading the book without it would lose that, and nothing is
+// written to the item. The try is recorded: later scans only look at the file again.
 func (r *FileRepository) bookInfoUnread(ctx context.Context, folderID int, root, contentID string, source bookInfoSource) (bool, error) {
 	read := source.read(ctx, nil)
-	if source.unlisted || !read.unreadable() {
+	if source.unlisted || !slices.ContainsFunc(read.Files, func(file readInfoFile) bool { return file.NeverRead }) {
 		return source.unlisted, nil
 	}
 	if _, err := r.pool.Exec(ctx, `
 		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET fingerprint = EXCLUDED.fingerprint
+		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint
 		WHERE book_info_files.info IS NULL
+		  AND (book_info_files.content_id, book_info_files.fingerprint) IS DISTINCT FROM (EXCLUDED.content_id, EXCLUDED.fingerprint)
 	`, folderID, root, contentID, read.fingerprint); err != nil {
 		return true, fmt.Errorf("record book info try: %w", err)
 	}
@@ -478,7 +474,7 @@ func (r *FileRepository) bookInfoUnread(ctx context.Context, folderID int, root,
 const bookFilesOfSizeSQL = `
 	WITH mf AS MATERIALIZED (
 		SELECT id, content_id, media_folder_id, file_path, file_modified_at, container, base_type,
-			content_group_key, group_key_version, created_at, updated_at
+			content_group_key, group_key_version, created_at, updated_at, missing_since
 		FROM media_files
 		WHERE base_type IN ('audiobook', 'ebook') AND file_size = $1
 	)`

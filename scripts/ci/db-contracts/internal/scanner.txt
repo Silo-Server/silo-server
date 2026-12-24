@@ -24,6 +24,15 @@
 # A copy of an audiobook whose library root is offline does not take its item.
 ./internal/scanner TestAudiobookUnderOfflineRootKeepsItsItemDB
 
+# Two identical ebooks never share an item, though one joined it while the other was away.
+./internal/scanner TestEbookBackBesideItsCopyDB
+
+# A scan that publishes a book never waits for a second connection.
+./internal/scanner TestMovedBookNeedsOneConnectionDB
+
+# Two folders of a merged audiobook do not overwrite each other at every scan.
+./internal/scanner TestMergedAudiobookFoldersDB
+
 # A renamed audiobook keeps its item and progress; a copy of it is another book.
 ./internal/scanner TestMovedAudiobookKeepsItsItemDB
 
