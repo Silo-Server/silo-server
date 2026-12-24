@@ -149,6 +149,13 @@ func (f *bookFixture) scan(dest any, sql string, args ...any) {
 	}
 }
 
+// addRecordings gives the recordings the files that the fixture leaves out.
+func (f *bookFixture) addRecordings() {
+	f.t.Helper()
+	f.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, container)
+		SELECT content_id, media_folder_id, '/' || content_id || '.m4b', 'm4b' FROM media_item_libraries WHERE content_id = ANY($1)`, []string{f.audiobook, f.away})
+}
+
 func (f *bookFixture) mark(id string, played bool) {
 	f.t.Helper()
 	if _, err := f.items.SetWatchedState(context.Background(), f.user, f.profile, id, played, played, f.viewer); err != nil {
@@ -189,6 +196,7 @@ func (f *bookFixture) page() *catalog.SeasonUserData {
 // every finished edition, and names none that the viewer may not see.
 func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 	f := newBookFixture(t)
+	f.addRecordings()
 	ctx := t.Context()
 	var refused *APIError
 	if _, err := f.items.SetWatchedState(ctx, f.user, f.profile, f.book, true, true, f.outsider); !errors.As(err, &refused) || refused.Status != http.StatusNotFound {
@@ -245,11 +253,23 @@ func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 	}
 	f.mark(f.book, false)
 	f.wantFinished("after unmarking that")
+
+	// The play button opens the ebook once the recording's file is gone.
+	if err := f.store.SetProgressAt(ctx, f.profile, f.audiobook, 60, 6000, false, time.Now().Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, f.audiobook)
+	if detail := f.page(); detail == nil || detail.PositionSeconds != 0 {
+		t.Fatalf("the book's page = %+v, want no position in a recording that is gone", detail)
+	}
+	f.mark(f.book, true)
+	f.wantFinished("with the recording used last gone", f.ebook)
 }
 
 // The batch does the same beside other titles.
 func TestWatchedBatchTakesBooksDB(t *testing.T) {
 	f := newBookFixture(t)
+	f.addRecordings()
 	batch := func(watched, unwatched []string) {
 		t.Helper()
 		if err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, watched, unwatched, f.viewer); err != nil {
@@ -270,11 +290,12 @@ func TestWatchedBatchTakesBooksDB(t *testing.T) {
 		t.Fatalf("a batch with a book out of reach = %v, want 404", err)
 	}
 
-	// The ebook the book would mark has no file left, so nothing is written.
+	// No edition has a file left, and an ebook cannot be marked without one, so nothing
+	// is written.
 	batch(nil, []string{f.book, f.movie})
 	f.exec(`DELETE FROM ebook_reader_progress WHERE user_id = $1`, f.user)
 	f.exec(`UPDATE book_works SET source_edition_id = $1 WHERE work_content_id = $2`, f.ebook, f.book)
-	f.exec(`DELETE FROM media_files WHERE content_id = $1`, f.ebook)
+	f.exec(`DELETE FROM media_files WHERE content_id = ANY($1)`, []string{f.audiobook, f.ebook})
 	if err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, []string{f.movie, f.book}, nil, f.viewer); err == nil {
 		t.Fatal("a batch marked an ebook without a file")
 	}
@@ -659,6 +680,7 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	f := newBookFixture(t)
 	ctx := t.Context()
 	f.personal.SetEbookReaderProgressStore(f.items.ebookProgressStore)
+	f.addRecordings()
 	f.exec(`UPDATE media_files SET duration = 474 WHERE content_id = $1`, f.ebook)
 	f.exec(`UPDATE media_items SET runtime = 612 WHERE content_id = $1`, f.audiobook)
 	used := time.Now().Add(-time.Hour)
@@ -732,6 +754,10 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	check("after finishing the ebook", "[audiobook ebook] ebook 0s 474p")
 	listen(f.audiobook, 20000)
 	check("after listening to a finished book", "[audiobook ebook] audiobook 36720s 0p")
+	read(0.3)
+	listen(f.audiobook, 25000)
+	f.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, f.audiobook)
+	check("once the recording's file is gone", "[audiobook ebook] ebook 0s 474p at 30%")
 }
 
 // A book whose title and cover come from an edition the viewer may not see is
@@ -750,7 +776,11 @@ func TestCardsSayNothingOfAHiddenEditionDB(t *testing.T) {
 	rows.Books = f.items.books
 	recommended := &RecommendationsHandler{Fetcher: fetcher, Books: f.items.books}
 	server := &LibraryCollectionHandler{Books: f.items.books}
-	personal := &CollectionHandler{Executor: &catalog.QueryExecutor{Pool: f.pool}, ItemPosters: posters, Books: f.items.books}
+	personal := NewCollectionHandler(pgstore.NewPostgresProvider(f.pool))
+	personal.Executor, personal.ItemPosters, personal.Books = &catalog.QueryExecutor{Pool: f.pool}, posters, f.items.books
+	f.items.detailSvc = f.items.books.details
+	browse := &CatalogHandler{itemsH: f.items}
+	f.played(f.audiobook, time.Hour)
 	library := f.viewer.AllowedLibraryIDs[0]
 	definition := json.RawMessage(fmt.Sprintf(`{"library_ids":[%d],"match":"all","groups":[]}`, library))
 	titles := map[string]func(viewer catalog.AccessFilter) (title string, card *BookCardView){
@@ -794,6 +824,37 @@ func TestCardsSayNothingOfAHiddenEditionDB(t *testing.T) {
 			}
 			return "no book", nil
 		},
+		"browse": func(viewer catalog.AccessFilter) (string, *BookCardView) {
+			card := browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: viewer}, []*models.MediaItem{f.item(f.book)}, "", nil, viewer)[0]
+			return card.Title, card.Book
+		},
+		"history": func(viewer catalog.AccessFilter) (string, *BookCardView) {
+			card := f.history(viewer)[0]
+			return card.Item.Title, card.Item.Book
+		},
+	}
+	for _, kind := range []string{"manual", "smart"} {
+		shelf, err := f.store.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: f.profile, Name: kind, CollectionType: kind, QueryDefinition: string(definition)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == "manual" {
+			if err := f.store.AddCollectionItem(ctx, shelf.ID, f.book, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		titles[kind+" personal collection"] = func(viewer catalog.AccessFilter) (string, *BookCardView) {
+			page, err := personal.PersonalCollectionItemsPage(ctx, f.user, f.profile, shelf.ID, viewer, userstore.CollectionItemsPageOptions{Limit: 10}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range page.Items {
+				if item.MediaItemID == f.book {
+					return item.Title, nil
+				}
+			}
+			return "no book", nil
+		}
 	}
 	for where, read := range titles {
 		if title, _ := read(catalog.AccessFilter{}); title != "Hidden" {
@@ -810,7 +871,80 @@ func TestCardsSayNothingOfAHiddenEditionDB(t *testing.T) {
 	}
 
 	f.mark(f.book, true)
-	f.wantFinished("after marking the book", f.ebook)
+	f.wantFinished("after a play of the recording, marking the book, which opens the ebook", f.audiobook, f.ebook)
+}
+
+// A play of any edition is on the history page once, as the book at its newest play.
+// The page does not name an edition that the viewer may not see.
+func TestHistoryShowsABookOnceDB(t *testing.T) {
+	f := newBookFixture(t)
+	f.played(f.movie, 3*time.Hour)
+	f.played(f.audiobook, 2*time.Hour)
+	want := func(when string, viewer catalog.AccessFilter, book string) {
+		t.Helper()
+		got := f.history(viewer)
+		if len(got) != 2 || got[0].Item.ContentID != f.book || got[0].Entry.MediaItemID != book || got[1].Item.ContentID != f.movie {
+			t.Errorf("%s, the history is %+v, want the book by %s and the movie", when, got, book)
+		}
+	}
+	want("after listening", f.viewer, f.audiobook)
+	f.played(f.away, time.Hour)
+	want("after a play out of reach", f.viewer, f.book)
+	want("without limits", catalog.AccessFilter{}, f.away)
+}
+
+// played puts a finished play of an item in the history, that long ago.
+func (f *bookFixture) played(id string, ago time.Duration) {
+	f.t.Helper()
+	if err := f.store.AddHistory(context.Background(), userstore.WatchHistoryEntry{
+		ID: id, ProfileID: f.profile, MediaItemID: id, WatchedAt: time.Now().Add(-ago).UTC().Format(time.RFC3339), Completed: true,
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *bookFixture) history(viewer catalog.AccessFilter) []HistoryCardView {
+	f.t.Helper()
+	ctx := context.Background()
+	f.personal.SetEpisodeRepo(catalog.NewEpisodeRepository(f.pool))
+	entries, err := f.personal.HistoryPage(ctx, f.user, f.profile, nil, 20)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	viewer.UserID, viewer.ProfileID = f.user, f.profile
+	cards, err := f.personal.HistoryPageCards(ctx, SectionViewer{Access: viewer}, entries)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return cards
+}
+
+// The list of dismissals has a dismissed ebook until it is read again, as Continue
+// Reading leaves it out until then.
+func TestDismissedEbookIsListedDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	h := NewHomeDismissalHandler(pgstore.NewPostgresProvider(f.pool))
+	h.SetEbookReaderProgressStore(f.items.ebookProgressStore)
+	read := func(at time.Time) {
+		f.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+			SELECT $1, $2, content_id, id, 'here', 0.4, $4 FROM media_files WHERE content_id = $3
+			ON CONFLICT (user_id, profile_id, content_id) DO UPDATE SET updated_at = EXCLUDED.updated_at`, f.user, f.profile, f.ebook, at)
+	}
+	at := time.Now().Add(-time.Hour)
+	read(at)
+	if err := h.DismissHomeItem(ctx, HomeDismissalCommand{
+		UserID: f.user, ProfileID: f.profile, Surface: userstore.HomeSurfaceContinueWatching, ItemID: f.ebook, ProgressUpdatedAt: at.UTC().Format(time.RFC3339),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := h.ListHomeDismissals(ctx, f.user, f.profile); err != nil || len(got) != 1 || got[0].ItemID != f.ebook {
+		t.Fatalf("dismissals = %+v, %v; want the ebook", got, err)
+	}
+	read(at.Add(time.Minute))
+	if got, err := h.ListHomeDismissals(ctx, f.user, f.profile); err != nil || len(got) != 0 {
+		t.Fatalf("after reading on, dismissals = %+v, %v; want none", got, err)
+	}
 }
 
 // fakeItemPosters records the posters it is asked for.

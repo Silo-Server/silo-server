@@ -1585,6 +1585,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		homeDismissalHandler = handlers.NewHomeDismissalHandler(deps.UserStoreProvider)
 		homeDismissalHandler.EventsHub = deps.EventsHub
+		if ebookProgressStore != nil {
+			homeDismissalHandler.SetEbookReaderProgressStore(ebookProgressStore)
+		}
 		if deps.DB != nil {
 			homeDismissalHandler.SetSeriesDrops(notifications.TrackDroppedSeries(catalog.NewDroppedSeriesRepo(deps.DB), deps.Notifications), itemRepo)
 		}

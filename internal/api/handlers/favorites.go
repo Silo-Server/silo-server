@@ -670,7 +670,34 @@ func (h *PersonalDataHandler) historyDisplayCards(ctx context.Context, viewer Se
 		}
 		cards = append(cards, HistoryCardView{Item: item, Entry: d.Entry})
 	}
+	if err := h.hideEditionsPlayed(ctx, viewer.Access, cards); err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve history items")
+	}
 	return cards, nil
+}
+
+// hideEditionsPlayed names the book in place of an edition that the profile played
+// and may not see now.
+func (h *PersonalDataHandler) hideEditionsPlayed(ctx context.Context, access catalog.AccessFilter, cards []HistoryCardView) error {
+	var bookIDs []string
+	for _, card := range cards {
+		if card.Item.Type == itemTypeBook {
+			bookIDs = append(bookIDs, card.Item.ContentID)
+		}
+	}
+	if len(bookIDs) == 0 || h.books == nil {
+		return nil
+	}
+	visible, err := catalog.VisibleEditions(ctx, h.books.pool, bookIDs, access)
+	if err != nil {
+		return err
+	}
+	for i, card := range cards {
+		if card.Item.Type == itemTypeBook && !slices.ContainsFunc(visible[card.Item.ContentID], func(edition catalog.BookEdition) bool { return edition.ContentID == card.Entry.MediaItemID }) {
+			cards[i].Entry.MediaItemID = card.Item.ContentID
+		}
+	}
+	return nil
 }
 
 // RemoveHistory hides every watch of the targets from the profile's history

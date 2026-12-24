@@ -323,7 +323,8 @@ see, the card has the edition's own.
 - Trending, Most Watched and What Others Watched add the plays of all editions up for
   the book. Reading an ebook records no play, so only audiobooks count.
 - Next in Your Series shows the first book after the ones the profile finished that it
-  has not opened in any edition and may see.
+  has not opened in any edition and may see. As on cards, a finished play counts without
+  progress, and what the profile took out of its history does not count.
 - A curated list saved with an edition's ID, or an ID that a book gave up, shows the
   book.
 - Similar titles compare books. Audiobookshelf clients get the audiobooks of the nearest
@@ -339,14 +340,20 @@ other kind, since a book in both formats would be in both. Rows stored with the 
 
 A book's card describes the edition that its play button opens (`catalog.PlayEdition`):
 the one the profile used last, else the one the viewer is shown the book's text from, else
-the first (`internal/api/handlers/book_cards.go`). It names the formats of
+the first, among those with a file that is there (`internal/api/handlers/book_cards.go`).
+Marking the book finished marks that edition. The card names the formats of
 the book and that edition's format, length or page count, and progress. Only editions the
 viewer may see count, and on a library page only those in that library. A finished book has
 no progress. A page of cards reads its editions with one query and their progress with
 another.
 
-Rows, recommendations, personal lists and collections pass their finished page through
-`BookEditions.shownTo`, which calls `ShowBooksTo`. A new list of cards must do the same.
+Rows, recommendations, personal lists, history and collections pass their finished page
+through `BookEditions.shownTo`, which calls `ShowBooksTo`. A new list of cards must do the
+same. For a viewer with limits that step reads the text of every book on the page anew,
+because a cached row can be older than the book's choice of its source edition.
+
+The history page shows a book once, at the newest play of any edition. The play names the
+book in place of an edition that the viewer may not see.
 
 ### Announcements
 

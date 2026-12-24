@@ -65,4 +65,34 @@ func TestNextBookInSeriesDB(t *testing.T) {
 			t.Errorf("%s: next is %+v, want %s", viewer.Name, next, first)
 		}
 	}
+
+	// A finished play counts without progress. What the profile took out of its
+	// history does not count, neither as finished nor as started.
+	everyone := func(when, want string) {
+		t.Helper()
+		next, err := repo.ListNextInSeries(t.Context(), catalog.NextInSeriesQuery{UserID: shelf.UserID, ProfileID: shelf.ProfileID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" && len(next) == 0 {
+			return
+		}
+		if len(next) != 1 || index[next[0].ContentID] != index[shelf.ID(want)] {
+			t.Errorf("%s, next is %+v, want %s", when, next, want)
+		}
+	}
+	shelf.Exec(t, `DELETE FROM user_watch_progress WHERE user_id = $1`, shelf.UserID)
+	everyone("with an ebook finished and the third book started", "in both libraries")
+	shelf.Exec(t, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed) VALUES ($1, $2, $3, $1, now() - interval '1 hour', true)`,
+		shelf.Edition("in both libraries", 0), shelf.UserID, shelf.ProfileID)
+	hide := func(name string, edition int) {
+		shelf.Exec(t, `INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before) VALUES ($1, $2, $3, now())`, shelf.UserID, shelf.ProfileID, shelf.Edition(name, edition))
+	}
+	hide("rating or tag", 1)
+	everyone("after a finished play, with the third book taken out of the history", "rating or tag")
+	shelf.Exec(t, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at) VALUES ($1, $2, $3, 0, 600, true, now() - interval '1 hour')`,
+		shelf.UserID, shelf.ProfileID, shelf.Edition("in both libraries", 0))
+	hide("in both libraries", 0)
+	hide("unrated", 0)
+	everyone("with nothing left in the history", "")
 }

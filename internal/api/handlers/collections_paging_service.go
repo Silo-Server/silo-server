@@ -91,7 +91,7 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 		if afterQuery != nil {
 			consumed = afterQuery.Consumed
 		}
-		for index, item := range page.Items {
+		for index, item := range h.Books.shownTo(ctx, page.Items, access) {
 			out.Items = append(out.Items, PersonalCollectionItemView{CollectionID: id, MediaItemID: item.ContentID, Title: item.Title, Position: consumed + index, AddedAt: c.CreatedAt})
 		}
 		out.Revision = witness
@@ -116,7 +116,7 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 		return out, collectionPageError(err)
 	}
 	titles := make(map[string]string, len(visible))
-	for _, i := range visible {
+	for _, i := range h.Books.shownTo(ctx, visible, access) {
 		titles[i.ContentID] = i.Title
 	}
 	for _, i := range page.Items {

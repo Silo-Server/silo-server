@@ -16,7 +16,7 @@ type BookCardView struct {
 	// Formats are audiobook and ebook, in that order, as far as the book has them.
 	Formats []string
 	// Format is that of the edition the rest describes, the one that the card's
-	// play button opens (catalog.PlayEdition).
+	// play button opens (playOf).
 	Format string
 	// DurationSeconds is an audiobook's length and PageCount an ebook's, 0 when
 	// unknown.
@@ -73,9 +73,13 @@ func (b *BookEditions) bookCards(ctx context.Context, items []*models.MediaItem,
 
 func newBookCard(editions []catalog.CardEdition, progress map[string]editionProgress) *BookCardView {
 	card := &BookCardView{}
-	ids, shown := make([]string, len(editions)), ""
-	for i, edition := range editions {
-		ids[i] = edition.ContentID
+	var ids, playable []string
+	shown := ""
+	for _, edition := range editions {
+		ids = append(ids, edition.ContentID)
+		if edition.Playable {
+			playable = append(playable, edition.ContentID)
+		}
 		if edition.Shown {
 			shown = edition.ContentID
 		}
@@ -85,7 +89,7 @@ func newBookCard(editions []catalog.CardEdition, progress map[string]editionProg
 			card.Formats = append(card.Formats, format)
 		}
 	}
-	edition := editions[slices.Index(ids, catalog.PlayEdition(ids, shown, lastUses(progress)))]
+	edition := editions[slices.Index(ids, playOf(ids, playable, shown, progress))]
 	card.Format, card.DurationSeconds, card.PageCount = edition.Type, edition.DurationSeconds, edition.PageCount
 	if p, ok := progress[edition.ContentID]; ok && !p.userData.Played && p.userData.PositionSeconds > 0 && p.userData.DurationSeconds > 0 {
 		card.ProgressRatio = new(min(p.userData.PositionSeconds/p.userData.DurationSeconds, 1))

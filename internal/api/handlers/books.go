@@ -130,6 +130,8 @@ type bookTarget struct {
 	editions []bookEdition
 	// shown is the edition the viewer is shown the book's text and cover from.
 	shown string
+	// playable are the editions with a file they may play.
+	playable []string
 	// changed are the editions that a mark writes, and played how; see choose.
 	changed []bookEdition
 	played  bool
@@ -176,9 +178,13 @@ func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter
 	if err != nil {
 		return nil, err
 	}
+	playable, err := catalog.PlayableEditions(ctx, h.books.pool, bookIDs, filter)
+	if err != nil {
+		return nil, err
+	}
 	targets := make(map[string]*bookTarget, len(editions))
 	for bookID, of := range editions {
-		target := &bookTarget{item: byID[bookID], shown: shown[bookID]}
+		target := &bookTarget{item: byID[bookID], shown: shown[bookID], playable: playable[bookID]}
 		if target.item == nil {
 			continue
 		}
@@ -266,8 +272,17 @@ func lastUses(progress map[string]editionProgress) map[string]time.Time {
 	return uses
 }
 
-// playEdition is the edition a book's play button opens, of those the viewer may
-// see.
+// playOf is the edition that the play button of a book opens, for what describes
+// or marks the book: of the visible ones, one that is playable. A book without a
+// file has no such button, and any visible edition stands in.
+func playOf(visible, playable []string, shown string, progress map[string]editionProgress) string {
+	if having := slices.DeleteFunc(slices.Clone(visible), func(id string) bool { return !slices.Contains(playable, id) }); len(having) > 0 {
+		visible = having
+	}
+	return catalog.PlayEdition(visible, shown, lastUses(progress))
+}
+
+// playEdition is playOf for the book.
 func (t *bookTarget) playEdition(progress map[string]editionProgress) bookEdition {
 	var visible []string
 	for _, edition := range t.editions {
@@ -275,7 +290,7 @@ func (t *bookTarget) playEdition(progress map[string]editionProgress) bookEditio
 			visible = append(visible, edition.ContentID)
 		}
 	}
-	play := catalog.PlayEdition(visible, t.shown, lastUses(progress))
+	play := playOf(visible, t.playable, t.shown, progress)
 	return t.editions[slices.IndexFunc(t.editions, func(edition bookEdition) bool { return edition.ContentID == play })]
 }
 
@@ -350,7 +365,7 @@ func (h *ItemsHandler) setBookWatchedState(ctx context.Context, userID int, prof
 
 // bookUserData is the profile's progress on a book. It is finished when any
 // edition is. Everything else comes from the editions the viewer may see: in
-// progress when any is, and the position in the one used last.
+// progress when any is, and the position in the one that its play button opens.
 func (h *ItemsHandler) bookUserData(ctx context.Context, v ItemViewer, bookID string) *catalog.SeasonUserData {
 	editions, err := h.books.editionsOf(ctx, []string{bookID})
 	if err != nil {
@@ -364,25 +379,27 @@ func (h *ItemsHandler) bookUserData(ctx context.Context, v ItemViewer, bookID st
 	if err != nil {
 		return nil
 	}
+	playable, err := catalog.PlayableEditions(ctx, h.books.pool, []string{bookID}, v.Access)
+	if err != nil {
+		return nil
+	}
 	var seen []string
-	finished, inProgress := false, false
+	finished, inProgress, usedAny := false, false, false
 	for _, edition := range editions[bookID] {
 		p, used := progress[edition.ContentID]
-		if !used {
-			continue
-		}
-		finished = finished || p.userData.Played
+		finished = finished || used && p.userData.Played
 		if slices.Contains(visible[bookID], edition) {
 			seen = append(seen, edition.ContentID)
-			inProgress = inProgress || p.userData.IsInProgress
+			usedAny = usedAny || used
+			inProgress = inProgress || used && p.userData.IsInProgress
 		}
 	}
-	if len(seen) == 0 && !finished {
+	if !usedAny && !finished {
 		return nil
 	}
 	userData := catalog.SeasonUserData{}
-	if len(seen) > 0 {
-		userData = *progress[catalog.PlayEdition(seen, "", lastUses(progress))].userData
+	if p, used := progress[playOf(seen, playable[bookID], "", progress)]; used {
+		userData = *p.userData
 	}
 	userData.Played, userData.IsInProgress = finished, inProgress
 	return &userData
