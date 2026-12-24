@@ -168,6 +168,12 @@ func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 		{name: "subtitle from other source", path: "/Videos/item123/other/Subtitles/2/stream.srt", want: http.StatusUnauthorized},
 		{name: "subtitle from other address", path: subtitlePath, peer: "198.51.100.7:4000", want: http.StatusUnauthorized},
 		{name: "proxied request for a directly connected negotiation", path: grantPath, peer: "10.0.0.9:5000", forwarded: "192.0.2.1", directNegotiation: true, want: http.StatusUnauthorized},
+		{name: "proxied request for a direct link-local negotiation", path: grantPath, peer: "10.0.0.9:5000", forwarded: "fe80::1", mutate: func(_ *time.Time, _ *SessionStore, playback *PlaybackSessionStore) {
+			_ = playback.Update("ps1", func(session *PlaybackSession) error {
+				session.ClientIP, session.ClientPeer = "fe80::1", "fe80::1%eth0"
+				return nil
+			})
+		}, want: http.StatusUnauthorized},
 		{name: "invalid token is not rescued by a grant", path: grantPath, token: "invalid", want: http.StatusUnauthorized},
 		{name: "idle negotiation", path: grantPath, mutate: func(now *time.Time, _ *SessionStore, _ *PlaybackSessionStore) {
 			*now = now.Add(staticStreamGrantIdle + time.Minute)
