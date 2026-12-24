@@ -1167,17 +1167,10 @@ func (r *EpisodeRepository) ListIDsBySeriesIDs(ctx context.Context, seriesIDs []
 	return r.listIDsByParent(ctx, "series_id", seriesIDs)
 }
 
-// LastIDsBySeriesIDs returns the ID of each series' last available episode by
-// season and episode number, by series ID. A series without an available
-// episode is absent. Each series costs one short backward walk of the unique
-// (series_id, season_number, episode_number) index.
-func (r *EpisodeRepository) LastIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string]string, error) {
-	result := make(map[string]string, len(seriesIDs))
-	if len(seriesIDs) == 0 {
-		return result, nil
-	}
-	rows, err := r.pool.Query(ctx, `
-		SELECT s.series_id, last.content_id
+// LastIDsBySeriesIDs returns each series' last available episode by season and
+// episode number, in the shape of ListIDsBySeriesIDs.
+func (r *EpisodeRepository) LastIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]string, error) {
+	return r.queryIDsByParent(ctx, "series_id", `SELECT last.content_id, s.series_id
 		FROM unnest($1::text[]) AS s(series_id)
 		CROSS JOIN LATERAL (
 			SELECT episodes.content_id FROM episodes
@@ -1185,18 +1178,6 @@ func (r *EpisodeRepository) LastIDsBySeriesIDs(ctx context.Context, seriesIDs []
 			ORDER BY episodes.season_number DESC, episodes.episode_number DESC
 			LIMIT 1
 		) AS last`, seriesIDs)
-	if err != nil {
-		return nil, fmt.Errorf("listing last episode ids: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var seriesID, contentID string
-		if err := rows.Scan(&seriesID, &contentID); err != nil {
-			return nil, fmt.Errorf("scanning last episode ids: %w", err)
-		}
-		result[seriesID] = contentID
-	}
-	return result, rows.Err()
 }
 
 // ListIDsBySeasonIDs is the season counterpart of ListIDsBySeriesIDs.
@@ -1205,16 +1186,21 @@ func (r *EpisodeRepository) ListIDsBySeasonIDs(ctx context.Context, seasonIDs []
 }
 
 func (r *EpisodeRepository) listIDsByParent(ctx context.Context, parentColumn string, parentIDs []string) (map[string][]string, error) {
-	result := make(map[string][]string, len(parentIDs))
-	if len(parentIDs) == 0 {
-		return result, nil
-	}
-
 	// parentColumn comes only from the two fixed-column wrappers above.
 	// Completion is order-independent; preserve the same availability rule
 	// as ListBySeriesIDs and ListBySeasonIDs, including missing-file rows.
 	query := fmt.Sprintf(`SELECT content_id, %s FROM episodes
 		WHERE %s = ANY($1) AND %s`, parentColumn, parentColumn, episodeAvailabilityPredicate)
+	return r.queryIDsByParent(ctx, parentColumn, query, parentIDs)
+}
+
+// queryIDsByParent groups the (episode ID, parent ID) rows of a query over
+// parentIDs by parent.
+func (r *EpisodeRepository) queryIDsByParent(ctx context.Context, parentColumn, query string, parentIDs []string) (map[string][]string, error) {
+	result := make(map[string][]string, len(parentIDs))
+	if len(parentIDs) == 0 {
+		return result, nil
+	}
 	rows, err := r.pool.Query(ctx, query, parentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing episode ids by %s: %w", parentColumn, err)

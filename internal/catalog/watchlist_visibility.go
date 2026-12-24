@@ -2,8 +2,6 @@ package catalog
 
 import (
 	"context"
-	"maps"
-	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -17,14 +15,12 @@ type watchlistVisibilityItemLookup interface {
 }
 
 // watchlistVisibilityEpisodeLookup lists the available episode IDs of the
-// given series. Satisfied by *EpisodeRepository (whose ListIDsBySeriesIDs
-// already excludes unaired/unavailable episodes, which is exactly the "is
-// there anything left to watch" semantics needed here).
+// given series, all of them or only the last. Satisfied by *EpisodeRepository
+// (which already excludes unaired/unavailable episodes, which is exactly the
+// "is there anything left to watch" semantics needed here).
 type watchlistVisibilityEpisodeLookup interface {
 	ListIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]string, error)
-	// LastIDsBySeriesIDs returns each series' last available episode by season
-	// and episode number, by series ID. A series without one is absent.
-	LastIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string]string, error)
+	LastIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]string, error)
 }
 
 // watchlistVisibilityStore is the slice of the user store the filter needs.
@@ -83,22 +79,26 @@ func (v *WatchlistVisibility) HiddenSeriesIDs(ctx context.Context, store watchli
 	if err != nil {
 		return nil, err
 	}
-	if len(seriesIDs) == 0 {
-		return hidden, nil
-	}
-
-	// A series is hidden only when every available episode is completed, its
-	// last one included. Checking that one first leaves the full episode read
-	// to the few series that can qualify.
-	seriesIDs, err = v.lastEpisodeCompleted(ctx, store, profileID, seriesIDs)
+	// One unfinished episode keeps a series, so check each one's last episode
+	// before reading every episode of the few that pass.
+	seriesIDs, err = completedSeries(ctx, store, profileID, seriesIDs, v.episodes.LastIDsBySeriesIDs)
 	if err != nil {
 		return nil, err
 	}
-	if len(seriesIDs) == 0 {
-		return hidden, nil
+	seriesIDs, err = completedSeries(ctx, store, profileID, seriesIDs, v.episodes.ListIDsBySeriesIDs)
+	if err != nil {
+		return nil, err
 	}
+	for _, seriesID := range seriesIDs {
+		hidden[seriesID] = struct{}{}
+	}
+	return hidden, nil
+}
 
-	episodesBySeries, err := v.episodes.ListIDsBySeriesIDs(ctx, seriesIDs)
+// completedSeries returns the series whose listed episodes the profile has all
+// completed.
+func completedSeries(ctx context.Context, store watchlistVisibilityStore, profileID string, seriesIDs []string, listEpisodes func(context.Context, []string) (map[string][]string, error)) ([]string, error) {
+	episodesBySeries, err := listEpisodes(ctx, seriesIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -107,13 +107,14 @@ func (v *WatchlistVisibility) HiddenSeriesIDs(ctx context.Context, store watchli
 		episodeIDs = append(episodeIDs, eps...)
 	}
 	if len(episodeIDs) == 0 {
-		return hidden, nil
+		return nil, nil
 	}
 	progress, err := store.ListProgressByMediaItems(ctx, profileID, episodeIDs)
 	if err != nil {
 		return nil, err
 	}
 
+	var completed []string
 	for _, seriesID := range seriesIDs {
 		eps := episodesBySeries[seriesID]
 		if len(eps) == 0 {
@@ -129,29 +130,6 @@ func (v *WatchlistVisibility) HiddenSeriesIDs(ctx context.Context, store watchli
 			}
 		}
 		if fully {
-			hidden[seriesID] = struct{}{}
-		}
-	}
-	return hidden, nil
-}
-
-// lastEpisodeCompleted returns the series whose last available episode the
-// profile has completed.
-func (v *WatchlistVisibility) lastEpisodeCompleted(ctx context.Context, store watchlistVisibilityStore, profileID string, seriesIDs []string) ([]string, error) {
-	lastBySeries, err := v.episodes.LastIDsBySeriesIDs(ctx, seriesIDs)
-	if err != nil {
-		return nil, err
-	}
-	if len(lastBySeries) == 0 {
-		return nil, nil
-	}
-	progress, err := store.ListProgressByMediaItems(ctx, profileID, slices.Collect(maps.Values(lastBySeries)))
-	if err != nil {
-		return nil, err
-	}
-	var completed []string
-	for _, seriesID := range seriesIDs {
-		if last, ok := lastBySeries[seriesID]; ok && progress[last].Completed {
 			completed = append(completed, seriesID)
 		}
 	}
