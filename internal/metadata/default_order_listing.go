@@ -573,9 +573,7 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 		numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] = ep
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT e.content_id, e.season_number, e.episode_number, e.title, COALESCE(e.air_date::text, ''), e.tvdb_id, e.tmdb_id,
-		       EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id AND f.missing_since IS NOT NULL)
-		         OR EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
+		SELECT e.content_id, e.season_number, e.episode_number, e.title, COALESCE(e.air_date::text, ''), e.tvdb_id, e.tmdb_id
 		FROM episodes e WHERE e.series_id = $1`, seriesID)
 	if err != nil {
 		return 0, fmt.Errorf("listing episodes of %s: %w", seriesID, err)
@@ -586,8 +584,7 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 	for rows.Next() {
 		ep := &models.Episode{}
 		var airDate string
-		var otherFiles bool
-		if err := rows.Scan(&ep.ContentID, &ep.SeasonNumber, &ep.EpisodeNumber, &ep.Title, &airDate, &ep.TvdbID, &ep.TmdbID, &otherFiles); err != nil {
+		if err := rows.Scan(&ep.ContentID, &ep.SeasonNumber, &ep.EpisodeNumber, &ep.Title, &airDate, &ep.TvdbID, &ep.TmdbID); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scanning an episode of %s: %w", seriesID, err)
 		}
@@ -601,7 +598,7 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 				}
 				places[key] = ep
 			}
-		} else if !otherFiles && (ep.TvdbID != "" || ep.TmdbID != "") &&
+		} else if (ep.TvdbID != "" || ep.TmdbID != "") &&
 			(ep.TvdbID == "" || off[contentid.ProviderTVDB]) && (ep.TmdbID == "" || off[contentid.ProviderTMDB]) {
 			staleTitles[ep.ContentID] = ep.Title
 		}
@@ -647,17 +644,32 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 		}
 	}
 	var from []string
-	var pairs []reattribute.IDPair
 	for id, to := range target {
 		if to != nil && pickedBy[to.ContentID] == id {
 			from = append(from, id)
-			pairs = append(pairs, reattribute.IDPair{From: id, To: to.ContentID})
-		} else {
-			target[id] = nil
 		}
 	}
 	if len(from) == 0 {
 		return 0, nil
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT e.content_id FROM episodes e
+		WHERE e.content_id = ANY($1::text[])
+		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id AND f.missing_since IS NOT NULL)
+		  AND NOT EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
+		ORDER BY e.content_id`, from)
+	if err != nil {
+		return 0, fmt.Errorf("checking the other files of %s: %w", seriesID, err)
+	}
+	if from, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return 0, fmt.Errorf("checking the other files of %s: %w", seriesID, err)
+	}
+	if len(from) == 0 {
+		return 0, nil
+	}
+	pairs := make([]reattribute.IDPair, len(from))
+	for i, id := range from {
+		pairs[i] = reattribute.IDPair{From: id, To: target[id].ContentID}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE episodes SET unlisted = true, updated_at = NOW() WHERE content_id = ANY($1::text[]) AND NOT unlisted`, from); err != nil {
 		return 0, fmt.Errorf("unlisting moved episodes of %s: %w", seriesID, err)
@@ -667,7 +679,8 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 	}
 	var relinks []fileRelink
 	for _, file := range files {
-		if to := target[file.EpisodeID]; to != nil {
+		if slices.Contains(from, file.EpisodeID) {
+			to := target[file.EpisodeID]
 			relinks = append(relinks, fileRelink{FileID: file.ID, From: file.EpisodeID, To: to.ContentID,
 				Season: to.SeasonNumber, Episode: to.EpisodeNumber})
 		}
