@@ -333,12 +333,17 @@ func TestBooksCompanionPDFsDB(t *testing.T) {
 	}
 	editions := []string{
 		"Single/Single.epub", "Author/Series guide.pdf", "Author/Volume/Volume.pdf", "Unrelated.pdf", "Single/Notes/essay.pdf",
+		// The ignore files leave out the audio beside it, so it has no audiobook.
+		"Preview/Preview.pdf",
 	}
 	for _, formats := range [][]string{{"audiobook", "ebook"}, {"ebook"}} {
 		t.Run(fmt.Sprint(formats), func(t *testing.T) {
 			l := newBooksLibrary(t, formats...)
-			for _, name := range slices.Concat(files, companions, editions, []string{"Author/Volume two/part.m4b"}) {
+			for _, name := range slices.Concat(files, companions, editions, []string{"Author/Volume two/part.m4b", "Preview/Sample.m4b"}) {
 				l.write(t, l.root(), name)
+			}
+			if err := writeBookFile(filepath.Join(l.root(), "Preview/.siloignore"), []byte("*.m4b\n")); err != nil {
+				t.Fatal(err)
 			}
 			l.scan(t)
 			for _, name := range editions {
@@ -360,6 +365,14 @@ func TestBooksCompanionPDFsDB(t *testing.T) {
 				}
 			}
 			if len(formats) > 1 {
+				// So does one that is no companion.
+				if _, err := l.pool.Exec(t.Context(), `DELETE FROM media_files WHERE file_path = $1`, filepath.Join(l.root(), "Preview/Preview.pdf")); err != nil {
+					t.Fatal(err)
+				}
+				if err := l.scanner.ScanFile(t.Context(), filepath.Join(l.root(), "Preview/Preview.pdf"), l.folder); err != nil {
+					t.Fatal(err)
+				}
+				l.requireListed(t, filepath.Join(l.root(), "Preview/Preview.pdf"), "ebook")
 				return
 			}
 			// Switching audiobooks on does not take away a PDF someone may be

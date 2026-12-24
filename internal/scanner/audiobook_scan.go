@@ -496,7 +496,7 @@ func readAudiobookDirectory(ctx context.Context, path string, scan *audiobookRoo
 		recordFailure(err)
 		return dir, false, nil
 	}
-	keepBookListing(ctx, path, dir.canonical, entries, scan.libraryRoots[path])
+	keepBookListing(ctx, path, dir.canonical, entries)
 	dir.childRules = ignoreRulesStack
 	if honorIgnores {
 		var skip bool

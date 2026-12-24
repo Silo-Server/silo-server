@@ -327,27 +327,19 @@ func newBookWalkListings() *walkListings {
 }
 
 // keepBookListing keeps one directory the audiobook walk read for the ebook
-// walk, without the entries neither it nor the companion PDF rule looks at.
-func keepBookListing(ctx context.Context, path, canonical string, entries []os.DirEntry, libraryRoot bool) {
+// walk, without the entries that walk does not look at.
+func keepBookListing(ctx context.Context, path, canonical string, entries []os.DirEntry) {
 	listings := scanWalkListings(ctx)
 	if listings == nil {
 		return
 	}
 	var kept []os.DirEntry
-	audio := false
 	for _, entry := range entries {
 		name := entry.Name()
 		switch {
 		case entry.IsDir(), entry.Type()&fs.ModeSymlink != 0, SupportsEbookFile(name), IsBookInfoFile(name),
 			name == ignoreMarkerNoMedia, name == ignoreFileName, name == siloIgnoreFileName:
 			kept = append(kept, entry)
-		case SupportsAudioFile(name):
-			// One is enough to show the folder holds audio. In a library
-			// root the names matter too.
-			if libraryRoot || !audio {
-				kept = append(kept, entry)
-			}
-			audio = true
 		}
 	}
 	listings.setPhysical(path, canonical, slices.Clip(kept))
@@ -363,99 +355,127 @@ func keepBookListing(ctx context.Context, path, canonical string, entries []os.D
 // A library root is never an audiobook's folder. Loose audio files there are a
 // book each, so a loose PDF is a companion only when it is named like one.
 //
-// Only PDFs are judged: an EPUB, MOBI, AZW, AZW3 or FB2 file beside an
-// audiobook is an edition of the book.
+// Only audio the scan accepts counts: audio the ignore files leave out makes no
+// audiobook, so the PDF beside it is an ebook. Only PDFs are judged: an EPUB,
+// MOBI, AZW, AZW3 or FB2 file beside an audiobook is an edition of the book.
 type companionPDFs struct {
-	listings     *walkListings
 	libraryRoots map[string]bool
-	bookFolders  map[string]bool
+	folders      map[string]bool // audiobooks' folders
+	loose        map[string]bool // audio files loose in a library root, by looseBookKey
 }
 
-func newCompanionPDFs(ctx context.Context, libraryRoots []string) *companionPDFs {
-	c := &companionPDFs{listings: scanWalkListings(ctx), libraryRoots: make(map[string]bool), bookFolders: make(map[string]bool)}
+func newCompanionPDFs(libraryRoots []string, audiobooks *audiobookWalk) *companionPDFs {
+	c := &companionPDFs{libraryRoots: make(map[string]bool), folders: make(map[string]bool), loose: make(map[string]bool)}
 	for _, root := range libraryRoots {
 		c.libraryRoots[cleanAudiobookRoot(root)] = true
+	}
+	if audiobooks != nil {
+		for i := range audiobooks.scans {
+			for path := range audiobooks.scans[i].seenPaths {
+				c.addAudio(path)
+			}
+		}
 	}
 	return c
 }
 
 func isPDF(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pdf") }
 
-func (c *companionPDFs) matches(path string) (bool, error) {
+// looseBookKey is the path of a loose file without its extension or case.
+func looseBookKey(path string) string {
+	return filepath.Join(filepath.Dir(path), strings.ToLower(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))))
+}
+
+// addAudio records the folder an accepted audio file makes an audiobook's.
+func (c *companionPDFs) addAudio(path string) {
+	if !SupportsAudioFile(path) {
+		return // a disc folder, which the walk records too
+	}
 	dir := filepath.Dir(path)
 	if c.libraryRoots[dir] {
-		entries, err := c.listings.read(dir)
-		if err != nil {
-			return false, fmt.Errorf("read folder %s: %w", dir, err)
-		}
-		stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-		return slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
-			name := entry.Name()
-			return !entry.IsDir() && SupportsAudioFile(name) && strings.EqualFold(strings.TrimSuffix(name, filepath.Ext(name)), stem)
-		}), nil
+		c.loose[looseBookKey(path)] = true
+		return
 	}
-	if companion, err := c.isBookFolder(dir); err != nil || companion {
-		return companion, err
+	c.folders[dir] = true
+	if parent := filepath.Dir(dir); isAudiobookDiscDirName(filepath.Base(dir)) && !c.libraryRoots[parent] {
+		c.folders[parent] = true
 	}
-	name, parent := filepath.Base(dir), filepath.Dir(dir)
-	if c.libraryRoots[parent] || !isAudiobookDiscDirName(name) && !isAudiobookExtrasDirName(name) {
-		return false, nil
-	}
-	return c.isBookFolder(parent)
 }
 
-// isBookFolder reports whether dir holds an audiobook's audio, directly or in
-// its disc subfolders.
-func (c *companionPDFs) isBookFolder(dir string) (bool, error) {
-	if book, ok := c.bookFolders[dir]; ok {
-		return book, nil
+// bookFolders lists the folders that can make a PDF in dir a companion: dir,
+// and its parent when dir is a disc or extras folder.
+func (c *companionPDFs) bookFolders(dir string) []string {
+	parent, name := filepath.Dir(dir), filepath.Base(dir)
+	if c.libraryRoots[dir] || c.libraryRoots[parent] || !isAudiobookDiscDirName(name) && !isAudiobookExtrasDirName(name) {
+		return []string{dir}
 	}
-	entries, err := c.listings.read(dir)
-	if err != nil {
-		return false, fmt.Errorf("read folder %s: %w", dir, err)
-	}
-	book := holdsAudio(entries)
-	for _, entry := range entries {
-		if book {
-			break
-		}
-		if !isAudiobookDiscDirName(entry.Name()) || !entry.IsDir() && entry.Type()&fs.ModeSymlink == 0 {
-			continue
-		}
-		disc, err := c.listings.read(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			return false, fmt.Errorf("read disc folder: %w", err)
-		}
-		book = holdsAudio(disc)
-	}
-	c.bookFolders[dir] = book
-	return book, nil
+	return []string{dir, parent}
 }
 
-func holdsAudio(entries []os.DirEntry) bool {
-	return slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
-		return !entry.IsDir() && SupportsAudioFile(entry.Name())
-	})
+func (c *companionPDFs) matches(path string) bool {
+	dir := filepath.Dir(path)
+	if c.libraryRoots[dir] {
+		return c.loose[looseBookKey(path)]
+	}
+	return slices.ContainsFunc(c.bookFolders(dir), func(folder string) bool { return c.folders[folder] })
+}
+
+// addAudioNear looks for the audio that decides one PDF, for a scan of that
+// file alone. One accepted audio file settles a folder.
+func (c *companionPDFs) addAudioNear(pdf string, libraryRoots []string) error {
+	for _, folder := range c.bookFolders(filepath.Dir(pdf)) {
+		files, dirs, err := listAudiobookDir(folder)
+		if err != nil {
+			return err
+		}
+		for _, dir := range dirs {
+			if c.libraryRoots[folder] || !isAudiobookDiscDirName(filepath.Base(dir)) {
+				continue
+			}
+			parts, _, err := listAudiobookDir(dir)
+			if err != nil {
+				return err
+			}
+			files = append(files, parts...)
+		}
+		for _, file := range files {
+			if !SupportsAudioFile(file) || c.libraryRoots[folder] && looseBookKey(file) != looseBookKey(pdf) {
+				continue
+			}
+			ignored, err := FileIgnored(file, libraryRoots)
+			if err != nil {
+				return fmt.Errorf("read ignore files for %s: %w", file, err)
+			}
+			if !ignored {
+				c.addAudio(file)
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // dropCompanionPDFs takes the companion PDFs out of the files an ebook walk
 // found. A PDF that is already an ebook in the library keeps its edition:
-// audio added beside it later must not take away a book someone is reading. A
-// PDF whose folder cannot be read again is left for the next scan.
-func (s *Scanner) dropCompanionPDFs(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan) error {
-	companions := newCompanionPDFs(ctx, folder.Paths)
+// audio added beside it later must not take away a book someone is reading.
+// Without an audiobook walk, as when one file is scanned, the folder is read,
+// and a PDF whose folder cannot be read is left for the next scan.
+func (s *Scanner) dropCompanionPDFs(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, audiobooks *audiobookWalk) error {
+	companions := newCompanionPDFs(folder.Paths, audiobooks)
 	dropped := make(map[string]bool)
 	for i := range scans {
 		for _, path := range scans[i].files {
 			if !isPDF(path) {
 				continue
 			}
-			companion, err := companions.matches(path)
-			if err != nil {
-				slog.WarnContext(ctx, "ebook scan: could not tell whether a PDF belongs to an audiobook", "component", "scanner",
-					"folder_id", folder.ID, "path", path, "error", err)
+			var err error
+			if audiobooks == nil {
+				if err = companions.addAudioNear(path, folder.Paths); err != nil {
+					slog.WarnContext(ctx, "ebook scan: could not tell whether a PDF belongs to an audiobook", "component", "scanner",
+						"folder_id", folder.ID, "path", path, "error", err)
+				}
 			}
-			if companion || err != nil {
+			if err != nil || companions.matches(path) {
 				dropped[path] = true
 			}
 		}

@@ -208,7 +208,7 @@ func (s *Scanner) walkEbooks(ctx context.Context, folder *models.MediaFolder, ro
 		return nil, err
 	}
 	if folder.HasAudiobooks() {
-		if err := s.dropCompanionPDFs(ctx, folder, scans); err != nil {
+		if err := s.dropCompanionPDFs(ctx, folder, scans, audiobooks); err != nil {
 			return nil, err
 		}
 	}
