@@ -4,9 +4,15 @@
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
+# Two scans saving new people at once deadlock, or store one person twice.
+./internal/catalog TestPersonBatchConcurrentNameLockedPostgres
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
+# Two different people who share a name are joined into one, or an admin's
+# typed ID is silently merged or dropped.
+./internal/catalog TestPersonSaveKeepsConflictingPeopleApartPostgres
+./internal/catalog TestPersonUpdateRefusesHeldExternalIDsPostgres
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB

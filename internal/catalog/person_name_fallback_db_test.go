@@ -2,11 +2,15 @@ package catalog
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -60,6 +64,171 @@ func TestPersonNameFallbackKeepsNamesakesApartPostgres(t *testing.T) {
 	placeholder := findOrCreate(models.Person{Name: placeholderName})
 	if got := findOrCreate(models.Person{Name: placeholderName}); got != placeholder {
 		t.Fatalf("a second name-only credit = %d, want the name-only person %d", got, placeholder)
+	}
+}
+
+// TestPersonSaveKeepsConflictingPeopleApartPostgres covers credits whose IDs
+// name different people: they never resolve onto one row, an ID two new people
+// name goes to neither, and a credit that carries its person's id stays there.
+func TestPersonSaveKeepsConflictingPeopleApartPostgres(t *testing.T) {
+	pool := collectionSortTestPool(t)
+	ctx := t.Context()
+	repo := NewPersonRepository(pool)
+	suffix := uuid.NewString()
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, _ = pool.Exec(cleanup, `DELETE FROM people WHERE name LIKE '%' || $1`, suffix)
+	})
+	id := func(value string) string { return value + " " + suffix }
+	batch := func(what string, people ...models.Person) []int64 {
+		t.Helper()
+		got, err := repo.BatchFindOrCreate(ctx, people)
+		if err != nil {
+			t.Fatalf("BatchFindOrCreate, %s: %v", what, err)
+		}
+		return got
+	}
+	assertIDs := func(personID int64, tmdbID, imdbID string) {
+		t.Helper()
+		got, err := repo.Get(ctx, personID)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if got.TmdbID != tmdbID || got.ImdbID != imdbID {
+			t.Errorf("person %q = tmdb %q imdb %q, want tmdb %q imdb %q", got.Name, got.TmdbID, got.ImdbID, tmdbID, imdbID)
+		}
+	}
+
+	chris := id("Chris")
+	stored := batch("seeding an IMDb-only person", models.Person{Name: chris, ImdbID: id("nm-chris")})[0]
+	two := batch("two TMDB people naming one IMDb ID",
+		models.Person{Name: chris, TmdbID: id("tmdb-first"), ImdbID: id("nm-chris")},
+		models.Person{Name: chris, TmdbID: id("tmdb-second"), ImdbID: id("nm-chris")},
+	)
+	if two[0] != stored || two[1] == stored {
+		t.Fatalf("BatchFindOrCreate = %v, want the first on person %d and the second apart", two, stored)
+	}
+	assertIDs(stored, id("tmdb-first"), id("nm-chris"))
+	assertIDs(two[1], id("tmdb-second"), "")
+
+	third, err := repo.FindOrCreate(ctx, models.Person{Name: chris, TmdbID: id("tmdb-third"), ImdbID: id("nm-chris")})
+	if err != nil || third == stored || third == two[1] {
+		t.Fatalf("FindOrCreate = %d, %v, want a third person apart from %d and %d", third, err, stored, two[1])
+	}
+	assertIDs(third, id("tmdb-third"), "")
+
+	created := batch("two new people naming one IMDb ID",
+		models.Person{Name: id("Dana"), TmdbID: id("tmdb-dana"), ImdbID: id("nm-shared")},
+		models.Person{Name: id("Eli"), TmdbID: id("tmdb-eli"), ImdbID: id("nm-shared")},
+	)
+	if created[0] == created[1] {
+		t.Fatalf("BatchFindOrCreate = %v, want two people", created)
+	}
+	assertIDs(created[0], id("tmdb-dana"), "")
+	assertIDs(created[1], id("tmdb-eli"), "")
+
+	fay := batch("namesakes within one batch",
+		models.Person{Name: id("Fay"), TvdbID: id("tvdb-fay")},
+		models.Person{Name: id("Fay"), TvdbID: id("tvdb-other-fay")},
+		models.Person{Name: id("Fay"), TvdbID: id("tvdb-fay"), PlexGUID: id("plex-fay")},
+	)
+	if fay[0] == fay[1] || fay[0] != fay[2] {
+		t.Fatalf("BatchFindOrCreate = %v, want the first and third on one person and the second apart", fay)
+	}
+
+	// Two rows share a TVDB ID, and a kept credit names the newer one.
+	older := batch("seeding the older namesake", models.Person{Name: id("Gil"), TvdbID: id("tvdb-gil")})[0]
+	newer := batch("seeding the newer namesake", models.Person{Name: id("Gil"), TmdbID: id("tmdb-gil")})[0]
+	if _, err := pool.Exec(ctx, `UPDATE people SET tvdb_id = $2 WHERE id = $1`, newer, id("tvdb-gil")); err != nil {
+		t.Fatalf("share the TVDB ID: %v", err)
+	}
+	kept := batch("a kept credit", models.Person{ID: newer, Name: id("Gil"), TvdbID: id("tvdb-gil")})
+	if older == newer || !slices.Equal(kept, []int64{newer}) {
+		t.Fatalf("BatchFindOrCreate = %v, want the credit's own person %d, not %d", kept, newer, older)
+	}
+
+	checkCreditOrder(t, repo, suffix)
+	checkLostIDRaces(t, repo, suffix)
+}
+
+// TestPersonBatchConcurrentNameLockedPostgres covers parallel batches creating
+// the same people who have no TMDB or IMDb ID, naming them in opposite orders:
+// every batch ends on one row per person, with no duplicate and no deadlock.
+func TestPersonBatchConcurrentNameLockedPostgres(t *testing.T) {
+	config := collectionSortTestPool(t).Config()
+	// The lookup must see the preceding lock holder's insert even when the
+	// connection default would keep a snapshot taken before the lock wait.
+	config.ConnConfig.RuntimeParams["default_transaction_isolation"] = "repeatable read"
+	ctx := t.Context()
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	repo := NewPersonRepository(pool)
+	suffix := uuid.NewString()
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, _ = pool.Exec(cleanup, `DELETE FROM people WHERE name LIKE '%' || $1`, suffix)
+	})
+
+	const rounds, workers = 20, 8
+	for round := range rounds {
+		first := models.Person{Name: fmt.Sprintf("Crossed A %d %s", round, suffix)}
+		second := models.Person{Name: fmt.Sprintf("Crossed B %d %s", round, suffix), TvdbID: fmt.Sprintf("tvdb-%d-%s", round, suffix)}
+		start := make(chan struct{})
+		ids := make([][]int64, workers)
+		errs := make([]error, workers)
+		var wg sync.WaitGroup
+		for w := range workers {
+			wg.Go(func() {
+				<-start
+				credits := []models.Person{first, second}
+				if w%2 == 1 {
+					credits = []models.Person{second, first}
+				}
+				ids[w], errs[w] = repo.BatchFindOrCreate(ctx, credits)
+				if w%2 == 1 {
+					slices.Reverse(ids[w])
+				}
+			})
+		}
+		close(start)
+		wg.Wait()
+		for w, err := range errs {
+			if err != nil {
+				t.Fatalf("round %d worker %d: BatchFindOrCreate: %v", round, w, err)
+			}
+		}
+		var rows int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM people WHERE name = ANY($1)`, []string{first.Name, second.Name}).Scan(&rows); err != nil {
+			t.Fatalf("count people: %v", err)
+		}
+		if rows != 2 || slices.ContainsFunc(ids, func(got []int64) bool { return !slices.Equal(got, ids[0]) }) {
+			t.Fatalf("round %d: %d people rows, ids %v; want the same two people for every batch", round, rows, ids)
+		}
+	}
+
+	// A writer holding the name lock gives a TMDB namesake the TVDB ID that a
+	// waiting batch carries: the batch decides on the row the lock shows it.
+	locked := "Locked " + suffix
+	namesake, err := repo.FindOrCreate(ctx, models.Person{Name: locked, TmdbID: "tmdb " + suffix})
+	if err != nil {
+		t.Fatalf("seed the namesake: %v", err)
+	}
+	got, err := behindUncommittedWriter(t, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, personNameLockSQL, locked); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE people SET tvdb_id = $2 WHERE id = $1`, namesake, "tvdb "+suffix)
+		return err
+	}, func() ([]int64, error) {
+		return repo.BatchFindOrCreate(ctx, []models.Person{{Name: locked, TvdbID: "tvdb " + suffix}})
+	})
+	if err != nil || !slices.Equal(got, []int64{namesake}) {
+		t.Fatalf("BatchFindOrCreate = %v, %v, want person %d, given the TVDB ID while the batch waited", got, err, namesake)
 	}
 }
 
@@ -175,7 +344,21 @@ func TestPersonEnrichmentSkipsHeldProviderIDsPostgres(t *testing.T) {
 func batchBehindUncommittedWriter(t *testing.T, repo *PersonRepository, other, credit models.Person) (int64, []int64, error) {
 	t.Helper()
 	ctx := t.Context()
-	holder, err := repo.pool.Begin(ctx)
+	var holderID int64
+	ids, err := behindUncommittedWriter(t, repo.pool, func(holder pgx.Tx) (err error) {
+		holderID, err = insertPerson(ctx, holder, other)
+		return err
+	}, func() ([]int64, error) { return repo.BatchFindOrCreate(ctx, []models.Person{credit}) })
+	return holderID, ids, err
+}
+
+// behindUncommittedWriter runs save while another transaction holds what write
+// did, uncommitted, so save cannot see it and has to wait for it. Once save is
+// blocked there, the other transaction commits.
+func behindUncommittedWriter(t *testing.T, pool *pgxpool.Pool, write func(pgx.Tx) error, save func() ([]int64, error)) ([]int64, error) {
+	t.Helper()
+	ctx := t.Context()
+	holder, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin other writer: %v", err)
 	}
@@ -184,9 +367,8 @@ func batchBehindUncommittedWriter(t *testing.T, repo *PersonRepository, other, c
 	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
 		t.Fatalf("other writer pid: %v", err)
 	}
-	holderID, err := insertPerson(ctx, holder, other)
-	if err != nil {
-		t.Fatalf("other writer insert: %v", err)
+	if err := write(holder); err != nil {
+		t.Fatalf("other writer: %v", err)
 	}
 	type result struct {
 		ids []int64
@@ -194,18 +376,18 @@ func batchBehindUncommittedWriter(t *testing.T, repo *PersonRepository, other, c
 	}
 	done := make(chan result, 1)
 	go func() {
-		got, err := repo.BatchFindOrCreate(ctx, []models.Person{credit})
+		got, err := save()
 		done <- result{got, err}
 	}()
 	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	for blocked := false; !blocked; {
-		if err := repo.pool.QueryRow(waitCtx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&blocked); err != nil {
+		if err := pool.QueryRow(waitCtx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&blocked); err != nil {
 			t.Fatalf("waiting for the write to block on the other writer: %v", err)
 		}
 		select {
 		case r := <-done:
-			t.Fatalf("BatchFindOrCreate finished (%v, %v) before the other writer committed", r.ids, r.err)
+			t.Fatalf("the save finished (%v, %v) before the other writer committed", r.ids, r.err)
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
@@ -213,5 +395,90 @@ func batchBehindUncommittedWriter(t *testing.T, repo *PersonRepository, other, c
 		t.Fatalf("commit other writer: %v", err)
 	}
 	r := <-done
-	return holderID, r.ids, r.err
+	return r.ids, r.err
+}
+
+// checkLostIDRaces covers another writer filling a person's TMDB ID between a
+// save's lookup and its write. A credit naming another TMDB ID writes nothing
+// to that person and resolves elsewhere; one naming the same ID stays on them.
+func checkLostIDRaces(t *testing.T, repo *PersonRepository, suffix string) {
+	t.Helper()
+	ctx := t.Context()
+	saves := map[string]func(models.Person) ([]int64, error){
+		"FindOrCreate": func(p models.Person) ([]int64, error) {
+			got, err := repo.FindOrCreate(ctx, p)
+			return []int64{got}, err
+		},
+		"BatchFindOrCreate": func(p models.Person) ([]int64, error) {
+			return repo.BatchFindOrCreate(ctx, []models.Person{p})
+		},
+	}
+	for how, save := range saves {
+		for _, agreed := range []bool{false, true} {
+			name := fmt.Sprintf("Race %s %t %s", how, agreed, suffix)
+			stored, err := repo.FindOrCreate(ctx, models.Person{Name: name, ImdbID: "nm " + name})
+			if err != nil {
+				t.Fatalf("seed %s: %v", name, err)
+			}
+			credit := models.Person{Name: name, TmdbID: "tmdb mine " + name, ImdbID: "nm " + name, Bio: "credit bio"}
+			theirs := "tmdb theirs " + name
+			if agreed {
+				theirs = credit.TmdbID
+			}
+			got, err := behindUncommittedWriter(t, repo.pool, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, `UPDATE people SET tmdb_id = $2 WHERE id = $1`, stored, theirs)
+				return err
+			}, func() ([]int64, error) { return save(credit) })
+			if err != nil || len(got) != 1 {
+				t.Fatalf("%s behind another writer = %v, %v", how, got, err)
+			}
+			if agreed {
+				if got[0] != stored {
+					t.Errorf("%s: the credit the other writer agreed with = person %d, want %d", how, got[0], stored)
+				}
+				continue
+			}
+			if got[0] == stored {
+				t.Errorf("%s: the credit with another TMDB ID resolved to person %d", how, stored)
+			}
+			person, err := repo.Get(ctx, stored)
+			if err != nil {
+				t.Fatalf("Get: %v", err)
+			}
+			if person.TmdbID != theirs || person.Bio != "" {
+				t.Errorf("%s: person %d = tmdb %q bio %q, want nothing from the losing credit", how, stored, person.TmdbID, person.Bio)
+			}
+		}
+	}
+}
+
+// checkCreditOrder covers an actor named by one ID, a director by another and
+// a writer by both: they are one person in whichever order they come, both for
+// IDs a unique index guards and for the others.
+func checkCreditOrder(t *testing.T, repo *PersonRepository, suffix string) {
+	t.Helper()
+	for i, order := range [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
+		name := fmt.Sprintf("Order %d %s", i, suffix)
+		other := "Unindexed " + name
+		for _, credits := range [][3]models.Person{
+			{{Name: name, TmdbID: "tmdb " + name}, {Name: name, ImdbID: "nm " + name},
+				{Name: name, TmdbID: "tmdb " + name, ImdbID: "nm " + name}},
+			{{Name: other, TvdbID: "tvdb " + name}, {Name: other, PlexGUID: "plex " + name},
+				{Name: other, TvdbID: "tvdb " + name, PlexGUID: "plex " + name}},
+		} {
+			got, err := repo.BatchFindOrCreate(t.Context(), []models.Person{credits[order[0]], credits[order[1]], credits[order[2]]})
+			if err != nil {
+				t.Fatalf("BatchFindOrCreate, credit order %v: %v", order, err)
+			}
+			person, err := repo.Get(t.Context(), got[0])
+			if err != nil {
+				t.Fatalf("Get: %v", err)
+			}
+			both := credits[2]
+			if got[1] != got[0] || got[2] != got[0] || person.TmdbID != both.TmdbID || person.ImdbID != both.ImdbID ||
+				person.TvdbID != both.TvdbID || person.PlexGUID != both.PlexGUID {
+				t.Errorf("credit order %v = people %v, the first %+v; want one person with both IDs", order, got, person)
+			}
+		}
+	}
 }

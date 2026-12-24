@@ -14,7 +14,7 @@ type peopleRepository interface {
 	GetVisible(ctx context.Context, id int64, filter catalog.AccessFilter) (*models.Person, error)
 	SearchAlphabetical(ctx context.Context, query string, limit int, filter catalog.AccessFilter) ([]models.Person, error)
 	SearchScoped(ctx context.Context, query string, limit int, mediaScope string, filter catalog.AccessFilter) ([]models.Person, error)
-	Update(ctx context.Context, p models.Person) error
+	Update(ctx context.Context, p models.Person) (*models.Person, error)
 }
 
 type PersonRefreshQueue interface {

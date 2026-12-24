@@ -19,7 +19,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database"
-	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -36,33 +35,58 @@ func NewPersonRepository(pool *pgxpool.Pool) *PersonRepository {
 // FindOrCreate looks up a person by tmdb_id, imdb_id, or a provider-safe
 // case-insensitive name match. If found, it enriches empty fields with new data
 // and returns the existing ID. If not found, it creates a new person and
-// returns the new ID.
+// returns the new ID. An id match never joins people whose IDs conflict.
 func (r *PersonRepository) FindOrCreate(ctx context.Context, p models.Person) (int64, error) {
-	var existing models.Person
+	id, err := r.findOrCreate(ctx, p)
+	// Another writer can act between the lookups and the write: take p's TMDB
+	// or IMDb id, or give the person p resolved to a conflicting one. Looking
+	// again sees their work.
+	if errors.Is(err, errPersonChanged) || isDuplicateKeyError(err) && (p.TmdbID != "" || p.ImdbID != "") {
+		return r.findOrCreate(ctx, p)
+	}
+	return id, err
+}
 
+func (r *PersonRepository) findOrCreate(ctx context.Context, p models.Person) (int64, error) {
 	if p.TmdbID != "" {
-		err := r.pool.QueryRow(ctx, "SELECT id, tmdb_id, imdb_id FROM people WHERE tmdb_id = $1", p.TmdbID).
-			Scan(&existing.ID, &existing.TmdbID, &existing.ImdbID)
-		if err == nil {
-			return r.enrichExisting(ctx, existing, p)
+		existing, found, err := r.findPersonByExternalID(ctx, "tmdb_id", p.TmdbID)
+		if err != nil {
+			return 0, err
 		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return 0, fmt.Errorf("lookup by tmdb_id: %w", err)
+		if found {
+			return r.enrichExisting(ctx, existing, p)
 		}
 	}
 
 	if p.ImdbID != "" {
-		err := r.pool.QueryRow(ctx, "SELECT id, tmdb_id, imdb_id FROM people WHERE imdb_id = $1", p.ImdbID).
-			Scan(&existing.ID, &existing.TmdbID, &existing.ImdbID)
-		if err == nil {
-			return r.enrichExisting(ctx, existing, p)
+		existing, found, err := r.findPersonByExternalID(ctx, "imdb_id", p.ImdbID)
+		if err != nil {
+			return 0, err
 		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return 0, fmt.Errorf("lookup by imdb_id: %w", err)
+		if found {
+			if !ExternalIDsConflict(p, existing) {
+				return r.enrichExisting(ctx, existing, p)
+			}
+			// The IMDb id names someone else, so p cannot take it.
+			p.ImdbID = ""
 		}
 	}
 
 	return r.findOrCreateByName(ctx, p)
+}
+
+// findPersonByExternalID returns the person holding value in a uniquely indexed
+// id column.
+func (r *PersonRepository) findPersonByExternalID(ctx context.Context, column, value string) (models.Person, bool, error) {
+	holders, err := queryPersonIdentities(ctx, r.pool,
+		fmt.Sprintf("SELECT %s FROM people WHERE %s = $1", personIdentityColumns, column), value)
+	if err != nil {
+		return models.Person{}, false, fmt.Errorf("lookup by %s: %w", column, err)
+	}
+	if len(holders) == 0 {
+		return models.Person{}, false, nil
+	}
+	return holders[0], true, nil
 }
 
 // personNameLockSQL serializes the name lookup and insert for one
@@ -124,7 +148,7 @@ func findPersonByName(ctx context.Context, tx pgx.Tx, p models.Person) (models.P
 		if err := rows.Scan(&candidate.ID, &candidate.Name, &candidate.TmdbID, &candidate.ImdbID, &candidate.TvdbID, &candidate.PlexGUID); err != nil {
 			return models.Person{}, false, fmt.Errorf("scan name lookup: %w", err)
 		}
-		if canResolvePersonByName(p, candidate) {
+		if CanResolvePersonByName(p, candidate) {
 			return candidate, true, nil
 		}
 	}
@@ -135,13 +159,9 @@ func findPersonByName(ctx context.Context, tx pgx.Tx, p models.Person) (models.P
 }
 
 func insertPerson(ctx context.Context, tx pgx.Tx, p models.Person) (int64, error) {
-	idStr, err := idgen.NextID()
+	id, err := nextPersonID()
 	if err != nil {
-		return 0, fmt.Errorf("generate person id: %w", err)
-	}
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("parse generated id: %w", err)
+		return 0, err
 	}
 
 	_, err = tx.Exec(ctx, `
@@ -186,6 +206,7 @@ var batchPersonEnrichmentSQL = sync.OnceValue(buildBatchPersonEnrichmentQuery)
 
 func buildBatchPersonEnrichmentQuery() string {
 	photoReplace := personPhotoReplacePredicate("people.photo_path", "t.photo_path")
+	conflict := PersonIDsConflictSQL("people", "t.resolved_tmdb_id", "t.resolved_imdb_id", "t.resolved_tvdb_id", "t.resolved_plex_guid")
 	return fmt.Sprintf(`
 		UPDATE people SET
 			tmdb_id = CASE WHEN COALESCE(people.tmdb_id, '') = '' AND t.tmdb_id <> '' THEN t.tmdb_id ELSE people.tmdb_id END,
@@ -200,10 +221,13 @@ func buildBatchPersonEnrichmentQuery() string {
 			homepage = CASE WHEN COALESCE(people.homepage, '') = '' AND t.homepage <> '' THEN t.homepage ELSE people.homepage END,
 			updated_at = NOW()
 		FROM UNNEST($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[],
-		            $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[])
+		            $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[],
+		            $12::text[], $13::text[], $14::text[], $15::text[])
 			AS t(id, tmdb_id, imdb_id, tvdb_id, plex_guid,
-			     photo_path, photo_source_path, photo_thumbhash, bio, birthplace, homepage)
+			     photo_path, photo_source_path, photo_thumbhash, bio, birthplace, homepage,
+			     resolved_tmdb_id, resolved_imdb_id, resolved_tvdb_id, resolved_plex_guid)
 		WHERE people.id = t.id
+		  AND NOT %[2]s
 		  AND (
 			(COALESCE(people.tmdb_id, '') = '' AND t.tmdb_id <> '') OR
 			(COALESCE(people.imdb_id, '') = '' AND t.imdb_id <> '') OR
@@ -213,36 +237,79 @@ func buildBatchPersonEnrichmentQuery() string {
 			(COALESCE(people.bio, '') = '' AND t.bio <> '') OR
 			(COALESCE(people.birthplace, '') = '' AND t.birthplace <> '') OR
 			(COALESCE(people.homepage, '') = '' AND t.homepage <> '')
-		  )`, photoReplace)
+		  )`, photoReplace, conflict)
 }
 
 // personEnrichment is one credit's gap fill of a stored person. stored carries
-// the row's id and the TMDB and IMDb ids it held when the credit resolved to it.
+// the row's id and the ids it held when the credit resolved to it.
 type personEnrichment struct {
 	stored, incoming models.Person
+	// resolved is stored with the empty ids filled from the credits, before any
+	// id they may not take is dropped. writePersonEnrichment sets it; a row that
+	// now conflicts with it is someone else and gets nothing.
+	resolved models.Person
 }
 
 // writePersonEnrichment runs write after dropping the provider ids it may not
 // store. Another writer can take one of those ids in between, and the unique
-// index then refuses the write, so it looks again and retries once.
-func (r *PersonRepository) writePersonEnrichment(ctx context.Context, fills []personEnrichment, write func() error) error {
+// index then refuses the write, so it looks again and retries once. inserts are
+// the people the caller creates next, which compete for the same ids. It
+// reports errPersonChanged when the caller has to resolve its credits again.
+func (r *PersonRepository) writePersonEnrichment(ctx context.Context, fills []personEnrichment, inserts []*pendingPersonInsert, write func() error) error {
+	for i := range fills {
+		fills[i].resolved = fills[i].stored
+		mergePersonFields(&fills[i].resolved, fills[i].incoming)
+	}
 	for retried := false; ; retried = true {
-		if err := r.dropClaimedExternalIDs(ctx, fills); err != nil {
+		if err := r.dropClaimedExternalIDs(ctx, fills, inserts); err != nil {
 			return err
 		}
 		err := write()
+		if err == nil {
+			return r.confirmPersonFills(ctx, fills)
+		}
 		if retried || !isDuplicateKeyError(err) {
 			return err
 		}
 	}
 }
 
+// confirmPersonFills reports errPersonChanged when a person the write meant to
+// give an id now conflicts with the credits that resolved to them, because
+// another writer filled that id first and the write's guard left the row alone.
+// A scan only fills empty ids, so no other fill can start a conflict.
+func (r *PersonRepository) confirmPersonFills(ctx context.Context, fills []personEnrichment) error {
+	externalIDs := func(p models.Person) [4]string { return [4]string{p.TmdbID, p.ImdbID, p.TvdbID, p.PlexGUID} }
+	resolved := map[int64]models.Person{}
+	for _, f := range fills {
+		if externalIDs(f.resolved) != externalIDs(f.stored) {
+			resolved[f.stored.ID] = f.resolved
+		}
+	}
+	if len(resolved) == 0 {
+		return nil
+	}
+	rows, err := queryPersonIdentities(ctx, r.pool,
+		"SELECT "+personIdentityColumns+" FROM people WHERE id = ANY($1::bigint[])",
+		slices.Collect(maps.Keys(resolved)))
+	if err != nil {
+		return fmt.Errorf("check filled people: %w", err)
+	}
+	for _, row := range rows {
+		if ExternalIDsConflict(resolved[row.ID], row) {
+			return errPersonChanged
+		}
+	}
+	return nil
+}
+
 // dropClaimedExternalIDs blanks the incoming TMDB and IMDb ids that must not be
 // written, since each names at most one person: an id another person holds, and
-// a free id that two of the people being filled would both take, which neither
-// gets. Credits for one person count once. It reads nothing when no credit
-// would fill an empty id.
-func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []personEnrichment) error {
+// a free id that two of the people being filled or created would both take,
+// which neither gets. Credits for one person count once. It reads nothing when
+// no credit would fill an empty id. An id held elsewhere stays on a person to be
+// created: the index refuses that insert, and FindOrCreate then finds the holder.
+func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []personEnrichment, inserts []*pendingPersonInsert) error {
 	// Each map takes an id to the one person who may take it, or to 0 when
 	// nobody may.
 	tmdb, imdb := map[string]int64{}, map[string]int64{}
@@ -255,11 +322,25 @@ func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []p
 		}
 		takers[externalID] = personID
 	}
+	drop := func(takers map[string]int64, externalID *string, personID int64) {
+		if taker, ok := takers[*externalID]; ok && taker != personID {
+			*externalID = ""
+		}
+	}
 	for _, f := range fills {
 		claim(tmdb, f.incoming.TmdbID, f.stored.TmdbID, f.stored.ID)
 		claim(imdb, f.incoming.ImdbID, f.stored.ImdbID, f.stored.ID)
 	}
-	if len(tmdb) == 0 && len(imdb) == 0 {
+	fillTMDB, fillIMDb := slices.Collect(maps.Keys(tmdb)), slices.Collect(maps.Keys(imdb))
+	for _, n := range inserts {
+		claim(tmdb, n.person.TmdbID, "", n.person.ID)
+		claim(imdb, n.person.ImdbID, "", n.person.ID)
+	}
+	for _, n := range inserts {
+		drop(tmdb, &n.person.TmdbID, n.person.ID)
+		drop(imdb, &n.person.ImdbID, n.person.ID)
+	}
+	if len(fillTMDB) == 0 && len(fillIMDb) == 0 {
 		return nil
 	}
 
@@ -268,7 +349,7 @@ func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []p
 		FROM people
 		WHERE (tmdb_id = ANY($1::text[]) AND tmdb_id <> '')
 		   OR (imdb_id = ANY($2::text[]) AND imdb_id <> '')`,
-		slices.Collect(maps.Keys(tmdb)), slices.Collect(maps.Keys(imdb)))
+		fillTMDB, fillIMDb)
 	if err != nil {
 		return fmt.Errorf("lookup external id holders: %w", err)
 	}
@@ -290,11 +371,6 @@ func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []p
 		return fmt.Errorf("lookup external id holders: %w", err)
 	}
 
-	drop := func(takers map[string]int64, externalID *string, personID int64) {
-		if taker, ok := takers[*externalID]; ok && taker != personID {
-			*externalID = ""
-		}
-	}
 	for i := range fills {
 		drop(tmdb, &fills[i].incoming.TmdbID, fills[i].stored.ID)
 		drop(imdb, &fills[i].incoming.ImdbID, fills[i].stored.ID)
@@ -306,8 +382,8 @@ func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []p
 // or IMDb id the person may not take (dropClaimedExternalIDs).
 func (r *PersonRepository) enrichExisting(ctx context.Context, stored, p models.Person) (int64, error) {
 	fills := []personEnrichment{{stored: stored, incoming: p}}
-	err := r.writePersonEnrichment(ctx, fills, func() error {
-		return r.fillPersonGaps(ctx, stored.ID, fills[0].incoming)
+	err := r.writePersonEnrichment(ctx, fills, nil, func() error {
+		return r.fillPersonGaps(ctx, fills[0])
 	})
 	if err != nil {
 		return 0, fmt.Errorf("enrich person %d: %w", stored.ID, err)
@@ -315,10 +391,12 @@ func (r *PersonRepository) enrichExisting(ctx context.Context, stored, p models.
 	return stored.ID, nil
 }
 
-// fillPersonGaps writes p into the empty fields of person id. It never rewrites
-// a field the catalog already holds, and it leaves the row — including
-// updated_at — untouched when there is nothing to fill.
-func (r *PersonRepository) fillPersonGaps(ctx context.Context, id int64, p models.Person) error {
+// fillPersonGaps writes a credit into the empty fields of its person. It never
+// rewrites a field the catalog already holds, and it leaves the row — including
+// updated_at — untouched when there is nothing to fill or the row now conflicts
+// with the person the credit resolved to.
+func (r *PersonRepository) fillPersonGaps(ctx context.Context, fill personEnrichment) error {
+	p := fill.incoming
 	var setClauses []string
 	var changePredicates []string
 	var args []interface{}
@@ -370,300 +448,80 @@ func (r *PersonRepository) fillPersonGaps(ctx context.Context, id int64, p model
 	}
 
 	setClauses = append(setClauses, "updated_at = now()")
+	text := func(offset int) string { return fmt.Sprintf("$%d::text", argIdx+offset) }
 	query := fmt.Sprintf(
-		"UPDATE people SET %s WHERE id = $%d AND (%s)",
-		strings.Join(setClauses, ", "), argIdx, strings.Join(changePredicates, " OR "),
+		"UPDATE people SET %s WHERE id = $%d AND NOT %s AND (%s)",
+		strings.Join(setClauses, ", "), argIdx,
+		PersonIDsConflictSQL("people", text(1), text(2), text(3), text(4)),
+		strings.Join(changePredicates, " OR "),
 	)
-	args = append(args, id)
+	args = append(args, fill.stored.ID,
+		fill.resolved.TmdbID, fill.resolved.ImdbID, fill.resolved.TvdbID, fill.resolved.PlexGUID)
 
 	_, err := r.pool.Exec(ctx, query, args...)
 	return err
 }
 
-// BatchFindOrCreate resolves a batch of people in 5 phases: lookup by tmdb_id,
-// imdb_id, and provider-safe name matching; enrich found people; insert new
-// people. Returns a slice of IDs positionally matching the input. Zero values
-// indicate failures.
+// BatchFindOrCreate resolves a batch of people: by TMDB id, IMDb id and
+// provider-safe name, filling gaps on those found and creating the rest. It
+// returns ids positionally matching the input. A credit that already carries an
+// id keeps it, and people whose external IDs conflict are never joined.
 func (r *PersonRepository) BatchFindOrCreate(ctx context.Context, people []models.Person) ([]int64, error) {
 	if len(people) == 0 {
 		return nil, nil
 	}
+	ids, err := r.batchFindOrCreate(ctx, people)
+	// Another writer gave a resolved person a conflicting id. Resolving the
+	// whole batch again finds the rows already written and sees theirs.
+	if errors.Is(err, errPersonChanged) {
+		return r.batchFindOrCreate(ctx, people)
+	}
+	return ids, err
+}
 
-	ids := make([]int64, len(people))
+func (r *PersonRepository) batchFindOrCreate(ctx context.Context, people []models.Person) ([]int64, error) {
+	b := newPersonBatch(people)
 
-	// Deduplicate input by (TmdbID, ImdbID, Name) so each unique person is
-	// looked up once. Track which input indices map to each unique person.
-	type dedupKey struct{ tmdb, imdb, name string }
-	uniqueMap := make(map[dedupKey]int)  // key → index in uniquePeople
-	indexMap := make([]int, len(people)) // input index → unique index
-	var uniquePeople []models.Person
-
-	for i, p := range people {
-		key := dedupKey{p.TmdbID, p.ImdbID, strings.ToLower(p.Name)}
-		if ui, ok := uniqueMap[key]; ok {
-			indexMap[i] = ui
-		} else {
-			ui := len(uniquePeople)
-			uniqueMap[key] = ui
-			indexMap[i] = ui
-			uniquePeople = append(uniquePeople, p)
+	for _, column := range []string{tmdbIDColumn, imdbIDColumn} {
+		if err := r.matchBatchByID(ctx, b, column); err != nil {
+			return nil, err
 		}
 	}
-
-	uniqueIDs := make([]int64, len(uniquePeople))
-	resolved := make([]bool, len(uniquePeople))
-
-	// Track which unique people need enrichment.
-	var toEnrich []personEnrichment
-
-	// Phase 1: Batch lookup by tmdb_id.
-	tmdbLookup := make(map[string][]int) // tmdb_id → unique indices
-	var tmdbIDs []string
-	for i, p := range uniquePeople {
-		if p.TmdbID != "" {
-			tmdbLookup[p.TmdbID] = append(tmdbLookup[p.TmdbID], i)
-			tmdbIDs = append(tmdbIDs, p.TmdbID)
-		}
+	if err := r.matchBatchByName(ctx, b); err != nil {
+		return nil, err
 	}
-	if len(tmdbIDs) > 0 {
-		rows, err := r.pool.Query(ctx,
-			"SELECT id, tmdb_id, imdb_id FROM people WHERE tmdb_id = ANY($1::text[]) AND tmdb_id <> ''",
-			tmdbIDs)
-		if err != nil {
-			return nil, fmt.Errorf("batch lookup by tmdb_id: %w", err)
-		}
-		for rows.Next() {
-			var stored models.Person
-			if err := rows.Scan(&stored.ID, &stored.TmdbID, &stored.ImdbID); err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("scanning tmdb_id result: %w", err)
-			}
-			for _, ui := range tmdbLookup[stored.TmdbID] {
-				if !resolved[ui] {
-					uniqueIDs[ui] = stored.ID
-					resolved[ui] = true
-					toEnrich = append(toEnrich, personEnrichment{stored, uniquePeople[ui]})
-				}
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("batch lookup by tmdb_id: %w", err)
-		}
+	b.matchFoldedIDs()
+	identified, unindexed, err := b.newPeople()
+	if err != nil {
+		return nil, err
 	}
 
-	// Phase 2: Batch lookup by imdb_id (remaining).
-	var imdbIDs []string
-	imdbLookup := make(map[string][]int)
-	for i, p := range uniquePeople {
-		if !resolved[i] && p.ImdbID != "" {
-			imdbLookup[p.ImdbID] = append(imdbLookup[p.ImdbID], i)
-			imdbIDs = append(imdbIDs, p.ImdbID)
-		}
-	}
-	if len(imdbIDs) > 0 {
-		rows, err := r.pool.Query(ctx,
-			"SELECT id, tmdb_id, imdb_id FROM people WHERE imdb_id = ANY($1::text[]) AND imdb_id <> ''",
-			imdbIDs)
-		if err != nil {
-			return nil, fmt.Errorf("batch lookup by imdb_id: %w", err)
-		}
-		for rows.Next() {
-			var stored models.Person
-			if err := rows.Scan(&stored.ID, &stored.TmdbID, &stored.ImdbID); err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("scanning imdb_id result: %w", err)
-			}
-			for _, ui := range imdbLookup[stored.ImdbID] {
-				if !resolved[ui] {
-					uniqueIDs[ui] = stored.ID
-					resolved[ui] = true
-					toEnrich = append(toEnrich, personEnrichment{stored, uniquePeople[ui]})
-				}
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("batch lookup by imdb_id: %w", err)
-		}
+	// Item-credit data fills gaps and may replace a photo that was never cached;
+	// a cached artwork key is immutable here. See personPhotoReplacePredicate.
+	err = r.writePersonEnrichment(ctx, b.fills, identified, func() error {
+		return r.execBatchPersonEnrichment(ctx, b.fills)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("batch enrich people: %w", err)
 	}
 
-	// Phase 3: Batch lookup by name (remaining). A name is not identity: only a
-	// shared provider id, or two records with no provider identity at all, may
-	// resolve here. This prevents unrelated namesakes from being folded together.
-	var nameValues []string
-	nameLookup := make(map[string][]int) // LOWER(name) → unique indices
-	for i, p := range uniquePeople {
-		if !resolved[i] && p.Name != "" {
-			lower := strings.ToLower(p.Name)
-			nameLookup[lower] = append(nameLookup[lower], i)
-			nameValues = append(nameValues, lower)
-		}
+	identified, unindexed = moveUnindexed(identified, unindexed)
+	if err := r.insertIdentifiedPeople(ctx, b, identified); err != nil {
+		return nil, err
 	}
-	if len(nameValues) > 0 {
-		rows, err := r.pool.Query(ctx,
-			`SELECT id, name, tmdb_id, imdb_id, tvdb_id, plex_guid
-			 FROM people
-			 WHERE LOWER(name) = ANY($1::text[])
-			 ORDER BY id`,
-			nameValues)
-		if err != nil {
-			return nil, fmt.Errorf("batch lookup by name: %w", err)
-		}
-		for rows.Next() {
-			candidate := models.Person{}
-			if err := rows.Scan(&candidate.ID, &candidate.Name, &candidate.TmdbID, &candidate.ImdbID, &candidate.TvdbID, &candidate.PlexGUID); err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("scanning name result: %w", err)
-			}
-			for _, ui := range nameLookup[strings.ToLower(candidate.Name)] {
-				if resolved[ui] || !canResolvePersonByName(uniquePeople[ui], candidate) {
-					continue
-				}
-				uniqueIDs[ui] = candidate.ID
-				resolved[ui] = true
-				toEnrich = append(toEnrich, personEnrichment{candidate, uniquePeople[ui]})
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("batch lookup by name: %w", err)
-		}
+	// Second, so that its lookup sees the rows just committed.
+	if err := r.insertPeopleByName(ctx, b, unindexed); err != nil {
+		return nil, err
 	}
-
-	// Phase 4: Batch enrich found people. Item-credit data fills gaps and may
-	// replace a photo that was never cached; a cached artwork key is immutable
-	// here. See personPhotoReplacePredicate.
-	if len(toEnrich) > 0 {
-		err := r.writePersonEnrichment(ctx, toEnrich, func() error {
-			return r.execBatchPersonEnrichment(ctx, toEnrich)
-		})
-		if err != nil {
-			return nil, fmt.Errorf("batch enrich people: %w", err)
-		}
-	}
-
-	// Phase 5: Batch insert new people.
-	var newIndices []int
-	for i := range uniquePeople {
-		if !resolved[i] {
-			newIndices = append(newIndices, i)
-		}
-	}
-	if len(newIndices) > 0 {
-		newIDs := make([]int64, len(newIndices))
-		names := make([]string, len(newIndices))
-		sortNames := make([]string, len(newIndices))
-		bios := make([]string, len(newIndices))
-		birthDates := make([]*time.Time, len(newIndices))
-		deathDates := make([]*time.Time, len(newIndices))
-		birthplaces := make([]string, len(newIndices))
-		homepages := make([]string, len(newIndices))
-		photoPaths := make([]string, len(newIndices))
-		photoSourcePaths := make([]string, len(newIndices))
-		photoThumbs := make([]string, len(newIndices))
-		nTmdbIDs := make([]string, len(newIndices))
-		nImdbIDs := make([]string, len(newIndices))
-		nTvdbIDs := make([]string, len(newIndices))
-		nPlexGUIDs := make([]string, len(newIndices))
-
-		for j, ui := range newIndices {
-			idStr, err := idgen.NextID()
-			if err != nil {
-				continue
-			}
-			id, err := strconv.ParseInt(idStr, 10, 64)
-			if err != nil {
-				continue
-			}
-			p := uniquePeople[ui]
-			newIDs[j] = id
-			names[j] = p.Name
-			sortNames[j] = p.SortName
-			bios[j] = p.Bio
-			birthDates[j] = p.BirthDate
-			deathDates[j] = p.DeathDate
-			birthplaces[j] = p.Birthplace
-			homepages[j] = p.Homepage
-			photoPaths[j] = p.PhotoPath
-			photoSourcePaths[j] = p.PhotoSourcePath
-			photoThumbs[j] = p.PhotoThumbhash
-			nTmdbIDs[j] = p.TmdbID
-			nImdbIDs[j] = p.ImdbID
-			nTvdbIDs[j] = p.TvdbID
-			nPlexGUIDs[j] = p.PlexGUID
-		}
-
-		rows, err := r.pool.Query(ctx, `
-			INSERT INTO people (id, name, sort_name, bio, birth_date, death_date, birthplace, homepage,
-				photo_path, photo_source_path, photo_thumbhash, tmdb_id, imdb_id, tvdb_id, plex_guid)
-			SELECT * FROM UNNEST(
-				$1::bigint[], $2::text[], $3::text[], $4::text[], $5::date[], $6::date[],
-				$7::text[], $8::text[], $9::text[], $10::text[], $11::text[], $12::text[],
-				$13::text[], $14::text[], $15::text[]
-			)
-			ON CONFLICT DO NOTHING
-			RETURNING id`,
-			newIDs, names, sortNames, bios, birthDates, deathDates,
-			birthplaces, homepages, photoPaths, photoSourcePaths, photoThumbs, nTmdbIDs, nImdbIDs,
-			nTvdbIDs, nPlexGUIDs,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("batch insert people: %w", err)
-		}
-
-		// Collect inserted IDs.
-		insertedSet := make(map[int64]bool)
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("scanning inserted person id: %w", err)
-			}
-			insertedSet[id] = true
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("batch insert people: %w", err)
-		}
-
-		// Assign IDs: either from successful insert or via re-query for race losers.
-		for j, ui := range newIndices {
-			if newIDs[j] == 0 {
-				continue
-			}
-			if insertedSet[newIDs[j]] {
-				uniqueIDs[ui] = newIDs[j]
-				resolved[ui] = true
-			}
-		}
-
-		// Re-query for any people that lost the insert race (ON CONFLICT DO NOTHING
-		// skipped them). Fall back to single-row FindOrCreate for these rare cases.
-		for j, ui := range newIndices {
-			if resolved[ui] || newIDs[j] == 0 {
-				continue
-			}
-			p := uniquePeople[ui]
-			id, err := r.FindOrCreate(ctx, p)
-			if err == nil {
-				uniqueIDs[ui] = id
-				resolved[ui] = true
-			}
-		}
-	}
-
-	// Map unique IDs back to the original input positions.
-	for i := range people {
-		ids[i] = uniqueIDs[indexMap[i]]
-	}
-
-	return ids, nil
+	return b.results(people), nil
 }
 
 // execBatchPersonEnrichment writes fills with one batchPersonEnrichmentSQL
 // statement.
 func (r *PersonRepository) execBatchPersonEnrichment(ctx context.Context, fills []personEnrichment) error {
+	if len(fills) == 0 {
+		return nil
+	}
 	enrichIDs := make([]int64, len(fills))
 	eTmdbIDs := make([]string, len(fills))
 	eImdbIDs := make([]string, len(fills))
@@ -675,7 +533,13 @@ func (r *PersonRepository) execBatchPersonEnrichment(ctx context.Context, fills 
 	eBios := make([]string, len(fills))
 	eBirthplaces := make([]string, len(fills))
 	eHomepages := make([]string, len(fills))
+	rTmdbIDs := make([]string, len(fills))
+	rImdbIDs := make([]string, len(fills))
+	rTvdbIDs := make([]string, len(fills))
+	rPlexGUIDs := make([]string, len(fills))
 	for i, f := range fills {
+		rTmdbIDs[i], rImdbIDs[i] = f.resolved.TmdbID, f.resolved.ImdbID
+		rTvdbIDs[i], rPlexGUIDs[i] = f.resolved.TvdbID, f.resolved.PlexGUID
 		enrichIDs[i] = f.stored.ID
 		eTmdbIDs[i] = f.incoming.TmdbID
 		eImdbIDs[i] = f.incoming.ImdbID
@@ -691,6 +555,7 @@ func (r *PersonRepository) execBatchPersonEnrichment(ctx context.Context, fills 
 	_, err := r.pool.Exec(ctx, batchPersonEnrichmentSQL(),
 		enrichIDs, eTmdbIDs, eImdbIDs, eTvdbIDs, ePlexGUIDs,
 		ePhotoPaths, ePhotoSourcePaths, ePhotoThumbs, eBios, eBirthplaces, eHomepages,
+		rTmdbIDs, rImdbIDs, rTvdbIDs, rPlexGUIDs,
 	)
 	return err
 }
@@ -983,41 +848,102 @@ type personCreditScope struct {
 }
 
 // maxPersonConflictResolutions bounds how many external-id collisions a single
-// Update is allowed to resolve before giving up. One per unique external-id
-// field is the natural ceiling (today only tmdb_id and imdb_id are unique).
+// refresh write is allowed to resolve before giving up. One per unique
+// external-id field is the natural ceiling (today only tmdb_id and imdb_id are
+// unique).
 const maxPersonConflictResolutions = 4
 
-// Update updates all non-key fields on a person.
-//
-// A person's resolved external ids (tmdb_id / imdb_id) can collide with another
-// row that turns out to be the same human discovered through a different id —
-// e.g. one credit ingested with only a tmdb_id and another with only an imdb_id,
-// later reconciled when a refresh fills in the missing cross-id. Rather than
-// failing that write (SQLSTATE 23505) and letting the refresh worker retry the
-// same row forever, Update detects the collision and resolves it: it merges the
-// two people when they are the same human, or drops just the conflicting id when
-// they are not, then retries the write so updated_at advances and the row leaves
-// the stale set.
-//
-// The common, no-collision path runs as a single plain transaction. Only when a
-// 23505 surfaces does Update fall back to updateResolvingConflicts, which does
-// the whole reconciliation — merge or drop, plus the field write and reindex —
-// inside one transaction so it commits atomically (or not at all). Returns
-// pgx.ErrNoRows if the row no longer exists (e.g. merged away concurrently).
-func (r *PersonRepository) Update(ctx context.Context, p models.Person) error {
-	_, err := r.update(ctx, p, nil)
-	return err
+// Update writes all non-key fields on a person for an admin's edit and returns
+// the row as stored. An edit never merges people: a TMDB or IMDb id, or a
+// changed TVDB id, that another person holds is refused with a
+// *PersonExternalIDConflictError and nothing is written. Returns pgx.ErrNoRows
+// if the row no longer exists.
+func (r *PersonRepository) Update(ctx context.Context, p models.Person) (*models.Person, error) {
+	if err := r.refuseHeldTVDBID(ctx, p); err != nil {
+		return nil, err
+	}
+	for retried := false; ; retried = true {
+		var saved *models.Person
+		err := retryOnDeadlock(ctx, func() error {
+			var err error
+			saved, err = r.applyUpdate(ctx, p, nil)
+			return err
+		})
+		if !isDuplicateKeyError(err) {
+			return saved, err
+		}
+		field, value, ok := conflictingExternalID(extractConstraint(err), p)
+		if !ok {
+			return nil, err
+		}
+		if refusal := r.refuseHeldID(ctx, field, value, p.ID); refusal != nil {
+			return nil, refusal
+		}
+		// The holder let the id go before it could be named: write once more.
+		if retried {
+			return nil, err
+		}
+	}
+}
+
+// refuseHeldTVDBID refuses a new TVDB id another person holds. No unique index
+// guards tvdb_id, so this reads before the write, and only when the id changes:
+// people already sharing one stay editable.
+func (r *PersonRepository) refuseHeldTVDBID(ctx context.Context, p models.Person) error {
+	if p.TvdbID == "" {
+		return nil
+	}
+	var current string
+	if err := r.pool.QueryRow(ctx, `SELECT tvdb_id FROM people WHERE id = $1`, p.ID).Scan(&current); err != nil {
+		return fmt.Errorf("read person %d: %w", p.ID, err)
+	}
+	if current == p.TvdbID {
+		return nil
+	}
+	return r.refuseHeldID(ctx, "tvdb_id", p.TvdbID, p.ID)
+}
+
+// refuseHeldID returns a *PersonExternalIDConflictError when a person other
+// than id holds value in column, and nil when none does.
+func (r *PersonRepository) refuseHeldID(ctx context.Context, column, value string, id int64) error {
+	refusal := &PersonExternalIDConflictError{Field: column}
+	err := r.pool.QueryRow(ctx,
+		fmt.Sprintf("SELECT id, name FROM people WHERE %s = $1 AND id <> $2 LIMIT 1", column), value, id,
+	).Scan(&refusal.HolderID, &refusal.HolderName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("lookup %s holder: %w", column, err)
+	}
+	return refusal
 }
 
 // ErrPersonIdentityChanged reports that a person's provider ids are no longer
 // the ones a metadata lookup asked about.
 var ErrPersonIdentityChanged = errors.New("person's provider ids changed")
 
-// UpdateRefreshed is Update for a metadata refresh's result: it writes p only
-// while the person still has the identity the lookup asked about, checked
-// under the write's row lock. An admin's correction made during the lookup
-// wins, and ErrPersonIdentityChanged is returned. It returns the identity it
-// stored, which resolving an id conflict can change from p's.
+// UpdateRefreshed writes a metadata refresh's result, only while the person
+// still has the identity the lookup asked about, checked under the write's row
+// lock. An admin's correction made during the lookup wins, and
+// ErrPersonIdentityChanged is returned. It returns the identity it stored,
+// which resolving an id conflict can change from p's.
+//
+// A person's resolved external ids (tmdb_id / imdb_id) can collide with another
+// row that turns out to be the same human discovered through a different id —
+// e.g. one credit ingested with only a tmdb_id and another with only an imdb_id,
+// later reconciled when a refresh fills in the missing cross-id. Rather than
+// failing that write (SQLSTATE 23505) and letting the refresh worker retry the
+// same row forever, it detects the collision and resolves it: it merges the two
+// people when they are the same human, or drops just the conflicting id when
+// they are not, then retries the write so updated_at advances and the row leaves
+// the stale set.
+//
+// The common, no-collision path runs as a single plain transaction. Only when a
+// 23505 surfaces does it fall back to updateResolvingConflicts, which does the
+// whole reconciliation — merge or drop, plus the field write and reindex —
+// inside one transaction so it commits atomically (or not at all). Returns
+// pgx.ErrNoRows if the row no longer exists (e.g. merged away concurrently).
 func (r *PersonRepository) UpdateRefreshed(ctx context.Context, p models.Person, lookedUp PersonIdentity) (PersonIdentity, error) {
 	return r.update(ctx, p, &lookedUp)
 }
@@ -1028,7 +954,7 @@ func (r *PersonRepository) UpdateRefreshed(ctx context.Context, p models.Person,
 func (r *PersonRepository) update(ctx context.Context, p models.Person, guard *PersonIdentity) (PersonIdentity, error) {
 	var stored PersonIdentity
 	err := retryOnDeadlock(ctx, func() error {
-		err := r.applyUpdate(ctx, p, guard)
+		_, err := r.applyUpdate(ctx, p, guard)
 		if err == nil {
 			stored = PersonIdentityOf(p)
 			return nil
@@ -1069,31 +995,31 @@ func missedPersonUpdate(ctx context.Context, tx pgx.Tx, id int64, guard *PersonI
 // changed, enqueues a search reindex for the items they appear in, all in one
 // transaction. Search documents carry only people's names, so a write that
 // keeps the name, such as a lookup filling in a bio or photo, leaves them be.
-func (r *PersonRepository) applyUpdate(ctx context.Context, p models.Person, guard *PersonIdentity) error {
+func (r *PersonRepository) applyUpdate(ctx context.Context, p models.Person, guard *PersonIdentity) (*models.Person, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin person update tx: %w", err)
+		return nil, fmt.Errorf("begin person update tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	affected, renamed, err := execPersonUpdate(ctx, tx, p, guard)
+	saved, renamed, err := execPersonUpdate(ctx, tx, p, guard)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if affected == 0 {
+	if saved == nil {
 		// The row was deleted out from under us (e.g. merged away
 		// concurrently), or its ids no longer match the guard.
-		return missedPersonUpdate(ctx, tx, p.ID, guard)
+		return nil, missedPersonUpdate(ctx, tx, p.ID, guard)
 	}
 	if renamed {
 		if err := reindexPersonItems(ctx, tx, p.ID); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit person update tx: %w", err)
+		return nil, fmt.Errorf("commit person update tx: %w", err)
 	}
-	return nil
+	return saved, nil
 }
 
 // updateResolvingConflicts performs the person write inside a single transaction,
@@ -1110,9 +1036,9 @@ func (r *PersonRepository) updateResolvingConflicts(ctx context.Context, p model
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var affected int64
+	var saved *models.Person
 	for attempt := 0; ; attempt++ {
-		affected, _, err = tryPersonUpdate(ctx, tx, p, guard)
+		saved, _, err = tryPersonUpdate(ctx, tx, p, guard)
 		if err == nil {
 			break
 		}
@@ -1133,7 +1059,7 @@ func (r *PersonRepository) updateResolvingConflicts(ctx context.Context, p model
 		}
 	}
 
-	if affected == 0 {
+	if saved == nil {
 		// Survivor was deleted concurrently (e.g. merged into another row), so
 		// there is nothing left to persist for this id, or its ids no longer
 		// match the guard. A merge changes only p before the retried write,
@@ -1152,8 +1078,8 @@ func (r *PersonRepository) updateResolvingConflicts(ctx context.Context, p model
 	return PersonIdentityOf(p), nil
 }
 
-// execPersonUpdate writes a person's fields and reports the rows affected and
-// whether the write changed their name. When their provider ids change, the
+// execPersonUpdate writes a person's fields and returns the row as stored, nil
+// when none matched, and whether the write changed their name. When their provider ids change, the
 // last lookup's outcome was about another identity: it is cleared and the
 // person is due now, so one the providers didn't know under the old id isn't
 // left out of the sweep for good. The attempt time stays, so the person isn't
@@ -1162,7 +1088,7 @@ func (r *PersonRepository) updateResolvingConflicts(ctx context.Context, p model
 // prior row is read under FOR NO KEY UPDATE, the lock the UPDATE takes anyway,
 // so after waiting on a concurrent writer it holds the name this write
 // replaces, not the statement snapshot's.
-func execPersonUpdate(ctx context.Context, tx pgx.Tx, p models.Person, guard *PersonIdentity) (int64, bool, error) {
+func execPersonUpdate(ctx context.Context, tx pgx.Tx, p models.Person, guard *PersonIdentity) (*models.Person, bool, error) {
 	var g PersonIdentity
 	if guard != nil {
 		g = *guard
@@ -1185,38 +1111,47 @@ func execPersonUpdate(ctx context.Context, tx pgx.Tx, p models.Person, guard *Pe
 			AND (NOT $16::boolean OR (tmdb_id IS NOT DISTINCT FROM $17
 				AND imdb_id IS NOT DISTINCT FROM $18
 				AND tvdb_id IS NOT DISTINCT FROM $19))
-		RETURNING prior_name IS DISTINCT FROM name`,
+		RETURNING id, name, sort_name, bio, birth_date, death_date, birthplace, homepage,
+			photo_path, photo_source_path, photo_thumbhash, tmdb_id, imdb_id, tvdb_id, plex_guid,
+			created_at, updated_at, metadata_refresh_attempted_at, prior_name IS DISTINCT FROM name`,
 		p.ID, p.Name, p.SortName, p.Bio, p.BirthDate, p.DeathDate,
 		p.Birthplace, p.Homepage, p.PhotoPath, p.PhotoSourcePath, p.PhotoThumbhash,
 		p.TmdbID, p.ImdbID, p.TvdbID, p.PlexGUID,
 		guard != nil, g.TmdbID, g.ImdbID, g.TvdbID,
 	)
 	if err != nil {
-		return 0, false, err
+		return nil, false, err
 	}
-	renamed, err := pgx.CollectRows(rows, pgx.RowTo[bool])
-	if err != nil {
-		return 0, false, err
+	var saved models.Person
+	var renamed bool
+	tag, err := pgx.ForEachRow(rows, []any{
+		&saved.ID, &saved.Name, &saved.SortName, &saved.Bio, &saved.BirthDate, &saved.DeathDate,
+		&saved.Birthplace, &saved.Homepage, &saved.PhotoPath, &saved.PhotoSourcePath, &saved.PhotoThumbhash,
+		&saved.TmdbID, &saved.ImdbID, &saved.TvdbID, &saved.PlexGUID,
+		&saved.CreatedAt, &saved.UpdatedAt, &saved.MetadataRefreshAttemptedAt, &renamed,
+	}, func() error { return nil })
+	if err != nil || tag.RowsAffected() == 0 {
+		return nil, false, err
 	}
-	return int64(len(renamed)), len(renamed) > 0 && renamed[0], nil
+	return &saved, renamed, nil
 }
 
 // tryPersonUpdate runs execPersonUpdate inside a savepoint so a unique violation
 // rolls back only the attempt, leaving the surrounding transaction usable.
-func tryPersonUpdate(ctx context.Context, tx pgx.Tx, p models.Person, guard *PersonIdentity) (int64, bool, error) {
+func tryPersonUpdate(ctx context.Context, tx pgx.Tx, p models.Person, guard *PersonIdentity) (*models.Person, bool, error) {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
-		return 0, false, fmt.Errorf("begin person update savepoint: %w", err)
+		return nil, false, fmt.Errorf("begin person update savepoint: %w", err)
 	}
-	affected, renamed, err := execPersonUpdate(ctx, sp, p, guard)
+	saved, renamed, err := execPersonUpdate(ctx, sp, p, guard)
 	if err != nil {
 		_ = sp.Rollback(ctx)
-		return 0, false, err
+		return nil, false, err
 	}
 	if err := sp.Commit(ctx); err != nil {
-		return 0, false, fmt.Errorf("release person update savepoint: %w", err)
+		return nil, false, fmt.Errorf("release person update savepoint: %w", err)
 	}
-	return affected, renamed, nil
+	return saved, renamed, nil
 }
 
 // reindexPersonItems enqueues a catalog-search reindex for every item the person
@@ -1298,8 +1233,7 @@ func (r *PersonRepository) resolveExternalIDConflict(
 		// retried write becomes a no-op on that column. This lets the write commit
 		// instead of looping forever, without destructively deleting a
 		// possibly-distinct person and without blanking an id the survivor already
-		// held (blanking would silently drop a previously-valid provider id, e.g.
-		// on the admin PATCH path that mutates an existing id into a colliding one).
+		// held (blanking would silently drop a previously-valid provider id).
 		// Writing the row's own current value back can never violate the unique
 		// index, so this field will not re-trigger the conflict.
 		setExternalIDField(p, field, externalIDValue(people[p.ID], field))
@@ -1422,21 +1356,6 @@ func externalIDsCompatible(a, b models.Person) bool {
 		idsCompatible(a.ImdbID, b.ImdbID) &&
 		idsCompatible(a.TvdbID, b.TvdbID) &&
 		idsCompatible(a.PlexGUID, b.PlexGUID)
-}
-
-// canResolvePersonByName permits the legacy name fallback only when it has an
-// identity signal stronger than the name itself. A shared provider id proves
-// the rows refer to the same provider entity; two entirely unidentified rows
-// may also reuse one name-only placeholder. Disjoint provider identities never
-// match merely because two people have the same name.
-func canResolvePersonByName(a, b models.Person) bool {
-	if !personNamesMatch(a.Name, b.Name) || !externalIDsCompatible(a, b) {
-		return false
-	}
-	if !hasExternalPersonID(a) && !hasExternalPersonID(b) {
-		return true
-	}
-	return sharedExternalPersonID(a, b)
 }
 
 func hasExternalPersonID(p models.Person) bool {

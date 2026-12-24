@@ -6,8 +6,6 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -195,18 +193,7 @@ func (s *MetadataService) enrichLocalPeople(ctx context.Context, contentID strin
 	if err != nil {
 		return fmt.Errorf("loading stored credits of %s: %w", contentID, err)
 	}
-	byTmdbID := indexPeopleBy(stored, func(p models.ItemPerson) string { return p.TmdbID })
-	byTvdbID := indexPeopleBy(stored, func(p models.ItemPerson) string { return p.TvdbID })
-	byImdbID := indexPeopleBy(stored, func(p models.ItemPerson) string { return p.ImdbID })
-	byPlexGUID := indexPeopleBy(stored, func(p models.ItemPerson) string { return p.PlexGUID })
-	byNameKind := indexPeopleBy(stored, func(p models.ItemPerson) string {
-		return strings.ToLower(p.Name) + "|" + strconv.Itoa(int(p.Kind))
-	})
-	for i := range people {
-		if idx, ok := findPersonMatch(people[i], byTmdbID, byTvdbID, byImdbID, byPlexGUID, byNameKind); ok {
-			mergePersonFields(&people[i], stored[idx])
-		}
-	}
+	enrichPeople(people, stored)
 	return nil
 }
 

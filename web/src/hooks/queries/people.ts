@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { t } from "@/i18n";
 
 import { adminRefreshPerson, adminUpdatePerson } from "@/api/v2/people";
+import { V2ProblemError } from "@/api/v2/request";
 import type { ItemDetail, Person, UpdatePersonRequest } from "@/api/types";
 import { getPerson, refreshPerson, type PersonRefreshResult } from "@/api/v2/people";
 import { scheduleWhenIdle } from "@/lib/routeChunkPrefetch";
@@ -292,6 +293,15 @@ export function useUpdatePersonMetadata(id: string | undefined) {
       toast.success(t("web.person.toast.saved"));
     },
     onError: (err) => {
+      // A conflict's detail names the person who holds the ID. It is shown as
+      // sent, because the translated text of a conflict would drop the name.
+      if (err instanceof V2ProblemError && err.problemType === "conflict") {
+        const detail = err.problem.detail?.trim();
+        if (detail) {
+          toast.error(detail);
+          return;
+        }
+      }
       toast.error(err instanceof Error ? err.message : t("web.item.toast.saveMetadataFailed"));
     },
   });

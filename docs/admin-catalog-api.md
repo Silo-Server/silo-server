@@ -359,9 +359,21 @@ a provider without person metadata returns a `503` dependency problem.
 `death_date`, `birthplace`, `homepage`, `tmdb_id`, `imdb_id`, and `tvdb_id`.
 Omission or null preserves the existing value. Empty strings clear values;
 nonempty dates must use `YYYY-MM-DD`. Validation precedes persistence. Success
-returns the updated `Person`, with its ID represented as an opaque string.
+returns the `Person` as stored, with its ID represented as an opaque string. A
+submitted external ID is stored without its surrounding whitespace.
 The existing update service reads and writes a whole person row; this API adds
 no optimistic concurrency or durable replay guarantee.
+
+An edit never merges people. A `tmdb_id` or `imdb_id` that another person holds,
+or a new `tvdb_id` that another person holds, returns a `409` conflict and
+nothing is written. The problem detail names the holder, for example
+`TMDB ID is already assigned to Chris Evans (ID 42).` It is English in every
+interface language, so clients show it as sent. `tvdb_id` has no unique index,
+so two edits that submit the same new one at the same instant can both succeed.
+A missing person returns `404`. A database failure that passes on its own, such
+as an unreachable database, a lost connection, a timeout, contention or a
+restart, returns a `503` dependency problem with `Retry-After`. Any other
+database failure, a full disk included, returns `500`.
 
 Both operations require acting-administrator authorization, remain registered
 when unavailable, and are non-retryable. Existing web editor actions disable

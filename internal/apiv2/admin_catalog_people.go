@@ -34,7 +34,10 @@ func registerAdminCatalogPeople(reg *Registry) {
 		return o
 	}
 	Register(reg, op(http.MethodPost, "/refresh", "refreshAdminPerson", "Wait for a provider refresh and return the updated person."), reg.refreshAdminPerson)
-	Register(reg, op(http.MethodPatch, "", "updateAdminPerson", "Apply a partial person metadata update."), reg.updateAdminPerson)
+	update := op(http.MethodPatch, "", "updateAdminPerson", "Apply a partial person metadata update.")
+	// A conflict names the person who already holds a submitted external ID.
+	update.Errors = []int{http.StatusNotFound, http.StatusConflict}
+	Register(reg, update, reg.updateAdminPerson)
 }
 func (reg *Registry) refreshAdminPerson(ctx context.Context, in *PersonInput) (*PersonOutput, error) {
 	if reg.deps.AdminPeople == nil {

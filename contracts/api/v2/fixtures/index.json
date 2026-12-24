@@ -3050,6 +3050,27 @@
       "body_file": "admin_person_refreshed.json"
     },
     {
+      "name": "admin_person_update_conflict",
+      "operation_id": "updateAdminPerson",
+      "scenario": "An external ID another person holds is refused, naming the holder.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/people/7",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"tmdb_id\":\"16828\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_person_update_conflict.json"
+    },
+    {
       "name": "admin_person_updated",
       "operation_id": "updateAdminPerson",
       "scenario": "Partial update returns after persistence; empty dates clear.",
