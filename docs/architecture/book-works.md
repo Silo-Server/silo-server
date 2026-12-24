@@ -84,7 +84,9 @@ Where the matches contradict each other, the groups therefore depend on which
 editions came first. Say A and C share an OpenLibrary ID, B gets it too, but A and
 B are different Hardcover books: C stays with the one that it was with. Without
 such a contradiction, the order in which files come, change and are processed does
-not change the groups, unless a provider drops an ID that it gave before.
+not change the groups. There are two exceptions: a provider drops an ID that it
+gave before, or two parts of a book each have an edition linked by hand before
+anything ties them.
 
 When no edition names a work's catalog ID any more, the work's editions count as
 naming it still. Otherwise a refresh that answers with another ID could empty the

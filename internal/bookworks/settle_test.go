@@ -124,7 +124,7 @@ func (w world) plain() world {
 		return slices.Index(real, b.title) + 1
 	}
 	p := world{books: slices.Clone(w.books), after: slices.Clone(w.after), refreshed: slices.Clone(w.refreshed)}
-	hasISBN, byHand := make(map[string]bool), make(map[int]bool)
+	hasISBN, byAdmin := make(map[string]bool), make(map[int]bool)
 	for i, b := range w.books {
 		n := number(b)
 		if b.index != 0 {
@@ -158,17 +158,17 @@ func (w world) plain() world {
 			p.ignored = append(p.ignored, pair)
 		}
 	}
-	for _, pair := range w.confirmed {
-		if same(pair) {
-			p.confirmed = append(p.confirmed, pair)
-		}
+	// An admin ties each book once: two works with an edition linked by hand stay
+	// apart, whatever ties them later.
+	once := func(pairs [][2]int) [][2]int {
+		return slices.DeleteFunc(slices.Clone(pairs), func(pair [2]int) bool {
+			n := number(w.books[pair[0]])
+			skip := !same(pair) || byAdmin[n]
+			byAdmin[n] = byAdmin[n] || !skip
+			return skip
+		})
 	}
-	for _, pair := range w.manual {
-		// Two works of one book with an edition linked by hand stay apart.
-		if n := number(w.books[pair[0]]); same(pair) && !byHand[n] {
-			p.manual, byHand[n] = append(p.manual, pair), true
-		}
-	}
+	p.confirmed, p.manual = once(w.confirmed), once(w.manual)
 	return p
 }
 
@@ -934,7 +934,8 @@ func (l *memoryLibrary) rules(t *testing.T) map[pair]rule {
 
 // heldTogether returns the pairs of editions that were in one book and may not
 // part when the rules that hold go from before to after: what tied them, directly
-// or through others in it, still does, and no stronger rule changed.
+// or through others in it, still does. No stronger rule changed, or ties the book
+// to an edition outside it.
 func (s snapshot) heldTogether(before, after map[pair]rule, weakest rule) (pairs []pair) {
 	for p, r := range after {
 		if old, ok := before[p]; !ok || r != old {
@@ -950,6 +951,12 @@ func (s snapshot) heldTogether(before, after map[pair]rule, weakest rule) (pairs
 		bookOf := make(map[string]string)
 		for _, e := range members {
 			bookOf[e.id] = e.id
+		}
+		weakest := weakest
+		for p, r := range after {
+			if (bookOf[p[0]] == "") != (bookOf[p[1]] == "") {
+				weakest = min(weakest, r)
+			}
 		}
 		for p, r := range after {
 			a, b := bookOf[p[0]], bookOf[p[1]]
@@ -1078,15 +1085,16 @@ func (l *memoryLibrary) snapshot() snapshot {
 
 // hadNoPlace reports whether a work had no place but the one it has, or none if
 // it is gone: its editions went to several books, and each other one keeps a
-// work that is linked there by hand or was in the same position.
-func (l *memoryLibrary) hadNoPlace(before snapshot, w *work) bool {
+// work that is linked there by hand, was in the same position, or stays before
+// it for another reason.
+func (l *memoryLibrary) hadNoPlace(before snapshot, w *work, stays func(*work) bool) bool {
 	seen := map[*work]bool{w: true}
 	var stuck func(w *work) bool
 	stuck = func(w *work) bool {
 		alone := true
 		for _, e := range before.members[w] {
 			to := l.workOf(e)
-			if alone = alone && to == l.workOf(before.members[w][0]); seen[to] || l.byHand(to) {
+			if alone = alone && to == l.workOf(before.members[w][0]); seen[to] || l.byHand(to) || stays(to) {
 				continue
 			}
 			if seen[to] = true; !stuck(to) {
@@ -1122,12 +1130,14 @@ func (l *memoryLibrary) lost(before snapshot, w *work) (lost *edition) {
 			return nil
 		}
 		older := before.ids[to] != "" && !contentid.IsProviderAnchored(before.ids[w]) && !w.createdAt.Before(to.createdAt)
-		if !l.byHand(to) && !contentid.IsProviderAnchored(before.ids[to]) && !older && !l.hadNoPlace(before, to) {
+		if !l.byHand(to) && !contentid.IsProviderAnchored(before.ids[to]) && !older && !l.hadNoPlace(before, to, never) {
 			lost = e
 		}
 	}
 	return lost
 }
+
+func never(*work) bool { return false }
 
 func (l *memoryLibrary) byHand(w *work) bool {
 	return slices.ContainsFunc(l.editions, func(e *edition) bool { return l.workOf(e) == w && e.linkSource == linkManual })
@@ -1150,7 +1160,7 @@ func (l *memoryLibrary) checkStep(before snapshot) string {
 			}
 			continue
 		}
-		if l.hadNoPlace(before, w) {
+		if l.hadNoPlace(before, w, never) {
 			continue
 		}
 		to := l.workOf(members[0])
@@ -1164,7 +1174,13 @@ func (l *memoryLibrary) checkStep(before snapshot) string {
 			in := l.editionsByID(p[:])
 			return l.workOf(in[0]) == to && l.workOf(in[1]) == to && !before.together(in[0], in[1])
 		})
-		if !l.refreshed || byAdmin || l.hadNoPlace(before, to) {
+		// Any other place may be one where it would do the same.
+		alike := func(o *work) bool {
+			ours, _, okA := contentid.ProviderAnchor(before.ids[o])
+			theirs, _, okB := contentid.ProviderAnchor(before.ids[to])
+			return okA && okB && ours == theirs
+		}
+		if !l.refreshed || byAdmin || l.hadNoPlace(before, to, alike) {
 			continue
 		}
 		names := func(w *work, id string) bool {
