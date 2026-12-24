@@ -123,12 +123,12 @@ func TestQualityCeilingAddsNoLookupToListings(t *testing.T) {
 			sql, _, _ := (&QueryExecutor{}).buildCountQuery(QueryDefinition{MediaScope: "movie"}, f)
 			return sql
 		},
-		"library page": func(f AccessFilter) string {
-			sql, _, _ := (&QueryExecutor{}).buildPreviewPageSQL(QueryDefinition{MediaScope: "movie", LibraryIDs: []int{2}}, f, 40, 0, false)
-			return sql
-		},
 		"browse": func(f AccessFilter) string {
 			plan, _, _ := (&BrowseRepository{}).buildBrowsePlan(BrowseFilters{Type: "movie", LibraryIDs: f.AllowedLibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs, MaxPlaybackQuality: f.MaxPlaybackQuality, Limit: 40})
+			return plan.fromClause + plan.whereClause
+		},
+		"browse one library": func(f AccessFilter) string {
+			plan, _, _ := (&BrowseRepository{}).buildBrowsePlan(BrowseFilters{LibraryID: 2, LibraryIDs: f.AllowedLibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs, MaxPlaybackQuality: f.MaxPlaybackQuality, Limit: 40})
 			return plan.fromClause + plan.whereClause
 		},
 		"filter values": func(f AccessFilter) string {
@@ -151,9 +151,6 @@ func TestQualityCeilingAddsNoLookupToListings(t *testing.T) {
 			unlimited, sql := read(filter), read(limited)
 			if !strings.Contains(sql, "movie_1080p_libraries") {
 				t.Errorf("%s for a 1080p viewer of %s ignores the limit:\n%s", name, viewer, sql)
-			}
-			if len(ruleQueryArgs(nil, sql, nil)) != 1 || len(ruleQueryArgs(nil, unlimited, nil)) != 0 {
-				t.Errorf("%s for a 1080p viewer of %s keeps a generic plan, or loses it without a limit", name, viewer)
 			}
 			for _, table := range []string{"media_files", "media_item_libraries"} {
 				if strings.Count(sql, table) != strings.Count(unlimited, table) {

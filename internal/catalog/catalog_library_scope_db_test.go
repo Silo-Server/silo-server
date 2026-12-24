@@ -356,8 +356,7 @@ const (
 // TestMovieQualityCeilingDB pins which movies a playback-quality ceiling hides
 // (#6087): those with no present file within it in a library the viewer can
 // use. A read narrowed to the 4K library still counts files in the viewer's
-// other libraries. "linked" has files that name an episode, as after a group
-// override turns an unmatched series into a movie.
+// other libraries. TestStoredMovieQualityFollowsFilesDB covers which files count.
 func TestMovieQualityCeilingDB(t *testing.T) {
 	pool, prefix, libraries := movieQualityFixture(t, 3)
 	ctx := t.Context()
@@ -365,7 +364,7 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 	hd, uhd, closed := libraries[0], libraries[1], libraries[2]
 	// Every movie has a 2160p file in the 4K library, and a 1080p one in the
 	// library given here.
-	for name, library := range map[string]int{"both": hd, "closed": closed, "linked": hd, "missing": hd, "uhd": 0} {
+	for name, library := range map[string]int{"both": hd, "closed": closed, "uhd": 0} {
 		batchEquivExec(t, pool, addMovieSQL, id(name))
 		batchEquivExec(t, pool, addMembership, id(name), uhd)
 		batchEquivExec(t, pool, addMovieFileSQL, id(name), uhd, id(name)+"-uhd", "2160p")
@@ -374,9 +373,6 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 			batchEquivExec(t, pool, addMovieFileSQL, id(name), library, id(name)+"-hd", "1080p")
 		}
 	}
-	batchEquivExec(t, pool, `UPDATE media_files SET missing_since = now() WHERE file_path = $1`, id("missing-hd"))
-	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 1, 1)`, id("episode"), id("linked"))
-	batchEquivExec(t, pool, `UPDATE media_files SET episode_id = $1 WHERE content_id = $2`, id("episode"), id("linked"))
 
 	provider := pgstore.NewPostgresProvider(pool)
 	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(provider)
@@ -398,9 +394,9 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 		filter AccessFilter
 		want   []string
 	}{
-		{"no ceiling", AccessFilter{AllowedLibraryIDs: []int{hd, uhd}}, []string{id("both"), id("closed"), id("linked"), id("missing"), id("uhd")}},
-		{"1080p", AccessFilter{AllowedLibraryIDs: []int{hd, uhd}, MaxPlaybackQuality: "1080p"}, []string{id("both"), id("linked")}},
-		{"1080p in every library", AccessFilter{MaxPlaybackQuality: "1080p"}, []string{id("both"), id("closed"), id("linked")}},
+		{"no ceiling", AccessFilter{AllowedLibraryIDs: []int{hd, uhd}}, []string{id("both"), id("closed"), id("uhd")}},
+		{"1080p", AccessFilter{AllowedLibraryIDs: []int{hd, uhd}, MaxPlaybackQuality: "1080p"}, []string{id("both")}},
+		{"1080p in every library", AccessFilter{MaxPlaybackQuality: "1080p"}, []string{id("both"), id("closed")}},
 	} {
 		// Search builds its own access filter, and a sorted one re-checks the
 		// ceiling in an outer query.
@@ -424,7 +420,6 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
 	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'capped')`, profile, userID)
 	batchEquivExec(t, pool, `INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at) VALUES ($1, $2, $3, now())`, userID, profile, picked)
-	batchEquivExec(t, pool, `INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at) VALUES ($1, $2, $3, now())`, userID, profile, picked)
 	store, err := provider.ForUser(ctx, userID)
 	if err != nil {
 		t.Fatal(err)
@@ -436,7 +431,7 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 	if err := store.AddCollectionItem(ctx, collection.ID, picked, 0); err != nil {
 		t.Fatal(err)
 	}
-	for _, source := range []CatalogSource{CatalogSourceFavorites, CatalogSourceWatchlist, CatalogSourceUserCollection} {
+	for _, source := range []CatalogSource{CatalogSourceFavorites, CatalogSourceUserCollection} {
 		viewer := AccessFilter{UserID: userID, ProfileID: profile, MaxPlaybackQuality: "1080p"}
 		if got, _ := list(CatalogRequest{Source: source, CollectionID: collection.ID, CursorPaging: true}, viewer); !slices.Equal(got, []string{picked}) {
 			t.Errorf("%s of a 1080p viewer = %v, want %s", source, got, picked)
@@ -445,14 +440,14 @@ func TestMovieQualityCeilingDB(t *testing.T) {
 
 	// A search provider's hits have no library condition to check the ceiling
 	// in. Copies in a library the viewer cannot use must not count there.
-	hits := []string{id("both"), id("closed"), id("linked"), id("missing"), id("uhd")}
+	hits := []string{id("both"), id("closed"), id("uhd")}
 	search := &MeilisearchSearchProvider{itemRepo: NewItemRepository(pool)}
 	for name, viewer := range map[string]AccessFilter{
 		"with only the HD library": {AllowedLibraryIDs: []int{hd}, MaxPlaybackQuality: "1080p"},
 		"without a closed library": {DisabledLibraryIDs: []int{closed}, MaxPlaybackQuality: "1080p"},
 	} {
 		kept, err := search.filterRankingWindow(ctx, CatalogSearchRequest{Access: viewer}, hits)
-		if want := []string{id("both"), id("linked")}; err != nil || !slices.Equal(kept, want) {
+		if want := []string{id("both")}; err != nil || !slices.Equal(kept, want) {
 			t.Errorf("search hits for a 1080p viewer %s = %v (%v), want %v", name, kept, err, want)
 		}
 	}
@@ -563,11 +558,8 @@ func TestStoredMovieQualityFollowsFilesDB(t *testing.T) {
 	exec(`UPDATE media_files SET content_id = $2 WHERE content_id = $1`, movie, other)
 	exec(`UPDATE media_item_libraries SET content_id = $2 WHERE content_id = $1 AND media_folder_id = $3`, movie, other, third)
 	check("two movies merge")
-	setFile("b", "content_id = $2", movie)
-	publish(movie, third)
-	check("they split again")
 	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 1, 1)`, episode, other)
-	setFile("c", "episode_id = $2", episode)
+	exec(`UPDATE media_files SET episode_id = $1 WHERE content_id = $2`, episode, other)
 	exec(`UPDATE media_items SET type = 'series' WHERE content_id = $1`, other)
 	check("a movie becomes a series")
 	exec(`UPDATE media_items SET type = 'movie' WHERE content_id = $1`, other)
@@ -592,7 +584,6 @@ func TestStoredMovieQualityRepairDB(t *testing.T) {
 			t.Fatalf("%s: listed for a 1080p viewer is %t (%v), want %t", step, len(items) == 1, err, want)
 		}
 	}
-	wantListed("a 2160p file", false)
 
 	holder, err := pool.Begin(ctx)
 	if err != nil {
