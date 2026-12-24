@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"runtime/debug"
@@ -14,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -3143,6 +3145,11 @@ func (h *ItemsHandler) otherTypesTotal(ctx context.Context, session *Session, qu
 	return counted.Total, nil
 }
 
+// wholeListSlots limits how many replies without a row limit are built at once.
+// Each holds its whole list in memory. The rest wait: a shorter list or an
+// error would read as the library to a client such as Seerr.
+var wholeListSlots = make(chan struct{}, 2)
+
 func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	query, ok, err := h.idsUnderParent(r.Context(), session, query)
 	if err != nil {
@@ -3668,8 +3675,19 @@ func (h *ItemsHandler) handlePlayedItems(w http.ResponseWriter, r *http.Request,
 		typeSet[strings.ToLower(t)] = true
 	}
 
+	release := func() {}
+	if query.limitDefaulted {
+		select {
+		case wholeListSlots <- struct{}{}:
+			release = sync.OnceFunc(func() { <-wholeListSlots })
+			defer release()
+		case <-r.Context().Done():
+			writeCompatUpstreamError(w, r.Context().Err())
+			return
+		}
+	}
 	libraryID := libraryIDPtr(query.parentLibraryID)
-	items, total, err := h.loadProgressPage(r.Context(), session, "completed", query, typeSet, libraryID)
+	items, total, err := h.loadProgressPage(r.Context(), session, progressStatusCompleted, query, typeSet, libraryID)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -3677,6 +3695,9 @@ func (h *ItemsHandler) handlePlayedItems(w http.ResponseWriter, r *http.Request,
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
 
+	// This listener has no write timeout, so a client that stops reading must
+	// not keep the slot.
+	release()
 	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
 		TotalRecordCount: total,
@@ -4018,7 +4039,10 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		// once for the request.
 		ctx = catalog.WithDroppedSeriesMemo(ctx)
 	}
-	if len(typeSet) == 0 && libraryID == nil && !query.enableTotalRecordCount && (!resumeFiltered || query.startIndex == 0) {
+	// Without Limit the played list is every title the viewer can see: Ryot
+	// imports a watch history from one such request (#6193).
+	wholeList := status == progressStatusCompleted && query.limitDefaulted
+	if !wholeList && len(typeSet) == 0 && libraryID == nil && !query.enableTotalRecordCount && (!resumeFiltered || query.startIndex == 0) {
 		batchSize := min(max(query.limit*2, 48), 200)
 		if batchSize <= 0 {
 			batchSize = 48
@@ -4073,6 +4097,11 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	if batchSize <= 0 {
 		batchSize = 48
 	}
+	if wholeList {
+		// One read fixes the order. Across several, a title played again
+		// meanwhile would move to the front and push another past an offset.
+		query.limit, batchSize = math.MaxInt32, math.MaxInt32
+	}
 
 	// Push the type/library predicate into SQL for the completed (watched-items)
 	// path: the store filters before paging, so the scan reads only matching
@@ -4110,18 +4139,20 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 			}
 		}
 
-		hydrated, err := h.hydrateProgressItems(ctx, session, progressEntries, query.requestedFields, libraryID)
-		if err != nil {
-			return nil, 0, err
-		}
-		for _, item := range hydrated {
-			if len(typeSet) > 0 && !typeSet[item.itemType] {
-				continue
+		for batch := range slices.Chunk(progressEntries, compatBrowseMaxLimit) {
+			hydrated, err := h.hydrateProgressItems(ctx, session, batch, query.requestedFields, libraryID)
+			if err != nil {
+				return nil, 0, err
 			}
-			if matchedCount >= query.startIndex && len(items) < query.limit {
-				items = append(items, item)
+			for _, item := range hydrated {
+				if len(typeSet) > 0 && !typeSet[item.itemType] {
+					continue
+				}
+				if matchedCount >= query.startIndex && len(items) < query.limit {
+					items = append(items, item)
+				}
+				matchedCount++
 			}
-			matchedCount++
 		}
 
 		offset += rawCount
@@ -4160,7 +4191,9 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 // finishProgressPage upgrades the returned page to detail-mapped DTOs when
 // the client asked for detail-level Fields, then unwraps to the DTO slice.
 func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int) []baseItemDTO {
-	h.upgradeProgressPageToDetail(ctx, session, page, query, libraryID)
+	for batch := range slices.Chunk(page, compatBrowseMaxLimit) {
+		h.upgradeProgressPageToDetail(ctx, session, batch, query, libraryID)
+	}
 	dtos := make([]baseItemDTO, 0, len(page))
 	for _, item := range page {
 		dtos = append(dtos, item.dto)
@@ -4173,8 +4206,8 @@ func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session,
 // (e.g. MediaSources). The scan loop in loadProgressPage stays on list-level
 // data so type filtering over long in-progress lists never fans out — the
 // per-ENTRY fanout was the 38s timeout in error-report-2026-05-08.md §6 —
-// but the returned page is bounded by the request limit, so this costs the
-// same as HandleLatest's existing per-item detail path. The listing's
+// but the returned page is bounded by the request limit, or batched without
+// one, so this costs the same as HandleLatest's existing detail path. The listing's
 // MediaSources ARE load-bearing for some clients: Infuse and SenPlayer build
 // their Continue Watching rows from them and discard entries served only the
 // list-level stub.

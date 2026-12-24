@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -165,5 +166,49 @@ func TestLoadProgressPage_HugeLimitDoesNotPreallocate(t *testing.T) {
 				t.Fatalf("names = %v, want [Movie One Movie Two]", got)
 			}
 		})
+	}
+}
+
+// rewatchedUserData plays its oldest title again after each read, which moves
+// that title to the front of the list.
+type rewatchedUserData struct{ resumeFilteringUserData }
+
+func (s *rewatchedUserData) ListProgress(ctx context.Context, session *Session, status string, limit, offset int) ([]upstreamProgress, error) {
+	rows, err := s.resumeFilteringUserData.ListProgress(ctx, session, status, limit, offset)
+	last := len(s.entries) - 1
+	s.entries = append([]upstreamProgress{s.entries[last]}, s.entries[:last]...)
+	return rows, err
+}
+
+// Ryot imports a watch history from one request without Limit (#6193). The
+// list spans several detail batches, holds a title the viewer cannot see, and
+// changes order while the reply is built.
+func TestPlayedItemsWithoutLimitReturnsWholeHistory(t *testing.T) {
+	const count = 2*compatBrowseMaxLimit + 1
+	var entries []upstreamProgress
+	items := make(map[string]*models.MediaItem, count)
+	var want []string
+	for i := range count {
+		id := fmt.Sprintf("movie-%d", i)
+		entries = append(entries, upstreamProgress{MediaItemID: id, Completed: true})
+		if i != 1 {
+			items[id] = &models.MediaItem{ContentID: id, Type: "movie", Title: id}
+			want = append(want, id)
+		}
+	}
+	for _, tc := range []struct {
+		params       string
+		start, total int
+	}{
+		{"", 0, count - 1},
+		{"&StartIndex=3", 3, count - 1},
+		{"&StartIndex=3&EnableTotalRecordCount=false", 3, 0},
+	} {
+		userData := &rewatchedUserData{resumeFilteringUserData{entries: entries}}
+		h := resumeTestHandler(userData, items)
+		got := performItemsRequest(t, h, "/Items?Recursive=true&IsPlayed=true"+tc.params)
+		if !slices.Equal(dtoNames(got.Items), want[tc.start:]) || got.TotalRecordCount != tc.total {
+			t.Errorf("%q: %d items, total %d; want %d in play order, total %d", tc.params, len(got.Items), got.TotalRecordCount, len(want)-tc.start, tc.total)
+		}
 	}
 }
