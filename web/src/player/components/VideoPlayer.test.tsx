@@ -684,7 +684,7 @@ describe("VideoPlayer plan failure recovery", () => {
       ...directPlan,
       source: { ...directPlan.source, bitrate_kbps: 10_000 },
       effective_recipe: { ...directPlan.effective_recipe, bitrate_kbps: 10_000 },
-      available_qualities: [{ label: "720p", bitrate_kbps: 4_000 }],
+      available_qualities: [{ label: "720p", bitrate_kbps: 4_000, preserves_source: false }],
     });
     const { container } = renderPlayer({ plan, qualityPreference: "auto", onQualitySelect });
     const video = container.querySelector("video")!;
