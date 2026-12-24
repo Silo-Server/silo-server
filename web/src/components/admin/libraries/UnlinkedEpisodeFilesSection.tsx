@@ -113,7 +113,7 @@ export function UnlinkedEpisodeFilesSection() {
               {pag.rows.map((file) => (
                 <TableRow key={file.file_id}>
                   <TableCell className="font-medium whitespace-normal">
-                    <span className="bidi-text block min-w-32 wrap-anywhere">
+                    <span dir="auto" className="bidi-text block min-w-32 wrap-anywhere">
                       {seriesLink(file)}
                     </span>
                   </TableCell>
