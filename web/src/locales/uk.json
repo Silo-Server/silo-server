@@ -36620,6 +36620,16 @@
       "value": "Не вдалося виконати завдання. Подробиці дивіться в діагностиці адміністратора."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Зупинено після досягнення максимального часу виконання: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -67226,6 +67236,12 @@
       "value": "Упевненість"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Шлях до файлу"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -68854,6 +68870,158 @@
       "value": "Не вдалося скасувати"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ці файли належать до серіалу, але не прив’язані до жодного епізоду, тому не відображаються в жодному сезоні. Перейменуйте файл, додавши номер сезону й епізоду, наприклад "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", або "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " для спецвипуску ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " не підтримується), а потім проскануйте бібліотеку. Якщо назва файлу вже правильна, натомість скористайтеся дією «Оновити метадані» на сторінці серіалу."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Немає неприв’язаних файлів епізодів."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Фільтрувати за назвою, шляхом або бібліотекою…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити неприв’язані файли епізодів."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Немає неприв’язаних файлів епізодів, що відповідають фільтру."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файл"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файли"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файлів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файлу"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Неприв’язані файли епізодів"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -68994,6 +69162,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Під час сканування пропускаються образи дисків, папки DVD і Blu-ray та файли RealMedia. Щоб додати такий вміст, збережіть його в іншому застосунку як один відеофайл, наприклад MKV або MP4, а потім проскануйте бібліотеку. Оригінал залишається в цьому списку, доки він у папці бібліотеки."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Пропущених файлів не виявлено. Проскануйте бібліотеку, щоб оновити цей список."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Фільтрувати за шляхом або бібліотекою…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Немає файлів, що відповідають фільтру."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Образ диска (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Папка Blu-ray або AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Файли DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Файли поза каталогом"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -69740,6 +69962,12 @@
     {
       "type": 0,
       "value": "Очищено"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Скинуто"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -83500,13 +83728,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Відповідні текстові запити до ШІ в Silo використовують ваш план ChatGPT. Керувати доступом Silo й лімітами використання можна в налаштуваннях ChatGPT."
+      "value": "Щоб використовувати свій план для відповідних текстових запитів до ШІ, виберіть «План ChatGPT» як постачальника в розділі «Текстова модель», укажіть модель і збережіть зміни. Керувати доступом Silo й лімітами використання можна в налаштуваннях ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Ви використовуєте свій план ChatGPT"
+      "value": "Ваш план ChatGPT під’єднано"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84477,6 +84705,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Під’єднайте свій обліковий запис ChatGPT або керуйте ним у розділі «Постачальники»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -104923,10 +105157,46 @@
       "value": "Не вдалося підготувати перенесення сховища."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Сховище S3 відмовило в доступі. Перевірте назву бакета, ключ доступу й секретний ключ. Ключі повинні мати дозвіл переглядати список файлів у бакеті, а також читати, записувати й видаляти їх."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Не вдалося знайти бакет S3. Перевірте назву бакета й кінцеву точку."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Не вдалося перевірити цільове сховище."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo не може записувати в нову папку. Надайте право на запис системному користувачу, від імені якого працює Silo. У Docker також перевірте, чи змонтовано папку в контейнер."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Нова папка доступна лише для читання. Змонтуйте її з правом на запис і спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Для нової папки недостатньо вільного місця. Звільніть місце, збільште квоту сховища або виберіть інший диск і спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Не вдалося під’єднатися до сховища S3. Перевірте кінцеву точку й те, чи може цей сервер до неї під’єднатися."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -124555,6 +124825,20 @@
       "value": "Порядок колекції"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Типово ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -137923,6 +138207,12 @@
       "value": "Не вдалося змінити порядок елементів"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перейти до типового сортування"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -140593,6 +140883,18 @@
     {
       "type": 0,
       "value": "Не вдалося скинути ваші ряди"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ручні мітки вилучено. Виявлення й постачальники міток можуть розставити їх знову."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося скинути мітки"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -161768,6 +162070,24 @@
       "value": "початок"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Використовувати автоматичні мітки"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Буде відкинуто всі зміни міток, які будь-хто зробив вручну в цій версії. Цих міток не буде, доки їх не знайде виявлення або постачальник міток, а цього може й не статися."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Використовувати автоматичні мітки?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -161808,6 +162128,16 @@
     {
       "type": 0,
       "value": "немає"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Повернуто автоматичну мітку: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

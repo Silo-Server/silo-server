@@ -3,7 +3,11 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StreamNode } from "@/api/types";
 import type { AdminDownloadPreparationList } from "@/api/v2/adminDownloadPreparations";
-import type { AdminDownloadStorage, AdminDownloadStorageFile } from "@/api/v2/adminDownloadStorage";
+import type {
+  AdminDownloadDevice,
+  AdminDownloadStorage,
+  AdminDownloadStorageFile,
+} from "@/api/v2/adminDownloadStorage";
 import { makePreparation, makePreparationList } from "@/test/downloadPreparations";
 import {
   makeDownloadDevice,
@@ -16,6 +20,9 @@ const mocks = vi.hoisted(() => ({
   storage: undefined as AdminDownloadStorage | undefined,
   files: [] as AdminDownloadStorageFile[],
   deleteFiles: vi.fn(),
+  devices: [] as AdminDownloadDevice[],
+  deviceQuery: vi.fn(),
+  revoke: vi.fn(),
   nodes: [] as StreamNode[],
   preparations: undefined as AdminDownloadPreparationList | undefined,
   preparationAction: vi.fn(),
@@ -41,7 +48,10 @@ vi.mock("@/hooks/queries/admin/downloadStorage", () => ({
   }),
   useAdminDownloadStorageFiles: () => page(mocks.files),
   useAdminDownloadStorageEvents: () => page([]),
-  useAdminDownloadDevices: () => page([makeDownloadDevice()]),
+  useAdminDownloadDevices: (query: unknown) => {
+    mocks.deviceQuery(query);
+    return page(mocks.devices);
+  },
   useAdminDownloadDeviceEntries: () => page([]),
   useDeleteAdminDownloadStorageFiles: () => ({ mutate: mocks.deleteFiles, isPending: false }),
   useCleanUpAdminDownloadStorageLocation: () => ({
@@ -53,7 +63,7 @@ vi.mock("@/hooks/queries/admin/downloadStorage", () => ({
     mutate: vi.fn(),
     isPending: false,
   }),
-  useRevokeAdminDownloads: () => ({ mutate: vi.fn(), isPending: false }),
+  useRevokeAdminDownloads: () => ({ mutate: mocks.revoke, isPending: false }),
 }));
 vi.mock("@/hooks/queries/admin/nodes", () => ({
   useAdminNodes: () => ({ data: mocks.nodes, isLoading: false }),
@@ -112,6 +122,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.storage = makeStorage({ locations: [makeStorageLocation(), scratchNode] });
   mocks.files = [];
+  mocks.devices = [makeDownloadDevice()];
   mocks.nodes = [];
   mocks.preparations = undefined;
 });
@@ -172,6 +183,40 @@ describe("AdminDownloads preparation tab", () => {
     expect(mocks.preparationAction).toHaveBeenLastCalledWith(
       { action: "pause", ids: ["art-q"] },
       expect.anything(),
+    );
+  });
+});
+
+describe("AdminDownloads device copies tab", () => {
+  it("marks a signed-out device and removes it without waiting for it", () => {
+    mocks.devices = [
+      makeDownloadDevice({ device_id: "dev-tab", device_name: "Tablet", stale: false }),
+      // Everything on it is already revoked, and it can never confirm that.
+      makeDownloadDevice({ signed_out: true, copies: 0, finished: 0, waiting: 0, revoked: 12 }),
+    ];
+    renderAt("/admin/downloads?tab=devices");
+
+    const row = (name: string) => within(screen.getByText(name).closest("tr")!);
+    expect(row("Tablet").queryByText("Signed out")).toBeNull();
+    expect(row("Pixel 8").getByText("Signed out")).toBeInTheDocument();
+
+    fireEvent.click(row("Pixel 8").getByRole("button", { name: "Remove Pixel 8 from the list" }));
+    // Nothing is newly revoked, so History would not keep a reason.
+    expect(screen.queryByRole("textbox", { name: /Reason/ })).toBeNull();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }),
+    );
+    expect(mocks.revoke).toHaveBeenLastCalledWith(
+      {
+        target: expect.objectContaining({ deviceId: "dev-pixel", remove: true }),
+        reason: "",
+      },
+      expect.anything(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Signed out", hidden: true }));
+    expect(mocks.deviceQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ signed_out: true }),
     );
   });
 });

@@ -1558,6 +1558,12 @@ func (m *ArtifactManager) sweepStale(ctx context.Context) {
 		} else if n > 0 {
 			slog.InfoContext(ctx, "pruned revoked downloads their devices never confirmed", "component", "downloads", "rows", n)
 		}
+		if removed, err := m.downloads.RemoveSignedOutDevices(ctx, now.Add(-staleDeviceAge)); err != nil {
+			slog.WarnContext(ctx, "signed-out device sweep failed", "component", "downloads", "error", err)
+		} else if len(removed) > 0 {
+			m.stopAbandonedPreparations(ctx, removed...)
+			slog.InfoContext(ctx, "removed downloads of signed-out devices", "component", "downloads", "rows", len(removed))
+		}
 	}
 }
 

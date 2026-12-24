@@ -33675,6 +33675,16 @@
       "value": "La tasca ha fallat. Consulta els diagnòstics d’administració per obtenir més detalls."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "S’ha aturat en arribar al temps màxim d’execució: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -61153,6 +61163,12 @@
       "value": "Confiança"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Camí del fitxer"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -62671,6 +62687,142 @@
       "value": "No s’ha pogut desfer"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Aquests fitxers pertanyen a una sèrie però no estan enllaçats a cap episodi, de manera que no apareixen a cap temporada. Canvia el nom d’un fitxer perquè inclogui un número de temporada i d’episodi com ara "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", o "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " per a un especial ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " no és compatible), i després escaneja la biblioteca. Si el nom del fitxer ja és correcte, utilitza Actualitza les metadades a la pàgina de la sèrie."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "No hi ha cap fitxer d’episodi no enllaçat."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtra per títol, camí o biblioteca…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar els fitxers d’episodi no enllaçats."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Cap fitxer d’episodi no enllaçat coincideix amb el filtre."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Es mostra "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fitxer"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Es mostren "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de fitxers"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Es mostren "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fitxers"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Fitxers d’episodi no enllaçats"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -62811,6 +62963,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Els escanejos ometen les imatges de disc, les carpetes de DVD i Blu-ray i els fitxers RealMedia. Per afegir un títol, utilitza una altra aplicació per desar-lo en un únic fitxer de vídeo, com ara un MKV o un MP4, i després escaneja la biblioteca. L’original continua en aquesta llista mentre sigui a la carpeta de la biblioteca."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "No s’ha registrat cap fitxer omès. Escaneja una biblioteca per actualitzar aquesta llista."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtra per camí o biblioteca…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Cap fitxer coincideix amb el filtre."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Imatge de disc (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Carpeta de Blu-ray o AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Fitxers de DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Fitxers no catalogats"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -63557,6 +63763,12 @@
     {
       "type": 0,
       "value": "Esborrat"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Restablert"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -76190,13 +76402,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Les sol·licituds d’IA de text admissibles de Silo utilitzen el teu pla de ChatGPT. Pots gestionar l’accés de Silo i els límits d’ús a la configuració de ChatGPT."
+      "value": "Per utilitzar el teu pla en les sol·licituds d’IA de text admissibles, selecciona Pla de ChatGPT com a proveïdor de Model de text, tria un model i desa. Pots gestionar l’accés de Silo i els límits d’ús a la configuració de ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Ja utilitzes el teu pla de ChatGPT"
+      "value": "El teu pla de ChatGPT està connectat"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77116,6 +77328,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Connecta o gestiona el compte de ChatGPT a Proveïdors."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -97081,10 +97299,46 @@
       "value": "No s’ha pogut preparar la migració d’emmagatzematge."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "L’emmagatzematge S3 ha denegat l’accés. Comprova el nom del bucket, la clau d’accés i la clau secreta. Les claus necessiten permís per llistar els fitxers del bucket i per llegir-los, escriure’ls i eliminar-los."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "No s’ha trobat el bucket S3. Comprova el nom del bucket i el punt de connexió."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "No s’ha pogut verificar l’emmagatzematge de destinació."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo no pot escriure a la carpeta nova. Dona accés d’escriptura a l’usuari del sistema que executa Silo. A Docker, comprova també que la carpeta estigui muntada al contenidor."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "La carpeta nova és només de lectura. Munta-la amb accés d’escriptura i torna-ho a provar."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "No hi ha prou espai lliure per a la carpeta nova. Allibera espai, augmenta la quota d’emmagatzematge si n’hi ha, o tria un altre disc, i torna-ho a provar."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut accedir a l’emmagatzematge S3. Comprova el punt de connexió i que aquest servidor s’hi pugui connectar."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -115537,6 +115791,20 @@
       "value": "Ordre de la col·lecció"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Per defecte ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127597,6 +127865,12 @@
       "value": "No s’ha pogut canviar l’ordre dels elements"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut canviar a l’ordre per defecte"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -130195,6 +130469,18 @@
     {
       "type": 0,
       "value": "No s’han pogut restablir les files"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "S’han eliminat els marcadors manuals. La detecció i els proveïdors de marcadors els poden tornar a col·locar."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut restablir els marcadors"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -149996,6 +150282,24 @@
       "value": "inici"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Utilitza els marcadors automàtics"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Això descarta tots els canvis de marcadors fets manualment en aquesta versió. Aquests marcadors no hi seran fins que la detecció o un proveïdor de marcadors els trobi, cosa que potser no passarà."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Vols utilitzar els marcadors automàtics?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -150036,6 +150340,20 @@
     {
       "type": 0,
       "value": "cap"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "S’ha restablert el marcador "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " al mode automàtic"
     }
   ],
   "web.markers.history.set": [

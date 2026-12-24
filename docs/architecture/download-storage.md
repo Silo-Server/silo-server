@@ -169,6 +169,14 @@ copy at its next registry sync and then deletes the row, which records a
 days. Registry syncs update the device's last-seen time, which the admin views use to
 flag devices not seen in 14 days.
 
+A device counts as signed out when the account has no live login session from it and no
+enrolled app key it stands for. A live session that names no device could be any of the
+account's devices, so while one exists none of them count as signed out. A signed-out
+device cannot confirm a revocation, so an administrator can remove its rows outright, and
+the stale sweep deletes them once the device is also unseen for 14 days. Its prepared
+files then become cached like any other. Files already on the device are not touched, and
+after a new sign-in the server no longer knows about them.
+
 ## Metrics
 
 - `silo_download_storage_freed_bytes_total{location,reason}`

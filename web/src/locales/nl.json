@@ -30570,6 +30570,16 @@
       "value": "Taak mislukt. Bekijk de beheerdersdiagnostiek voor details."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Gestopt na het bereiken van de maximale looptijd van "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -54635,6 +54645,12 @@
       "value": "Zekerheid"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Bestandspad"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56015,6 +56031,118 @@
       "value": "Ongedaan maken mislukt"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Deze bestanden horen bij een serie, maar zijn niet aan een aflevering gekoppeld en staan daarom in geen enkel seizoen. Geef een bestand een naam met een seizoens- en afleveringsnummer zoals "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", of "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " voor een special ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " wordt niet ondersteund), en scan daarna de bibliotheek. Is de bestandsnaam al juist, gebruik dan Metadata vernieuwen op de pagina van de serie."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Geen ongekoppelde afleveringsbestanden."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filteren op titel, pad of bibliotheek…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan ongekoppelde afleveringsbestanden niet laden."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Geen ongekoppelde afleveringsbestanden komen overeen met je filter."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bestand weergegeven"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bestanden weergegeven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Ongekoppelde afleveringsbestanden"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56155,6 +56283,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Scans slaan schijfkopieën, DVD- en Blu-raymappen en RealMedia-bestanden over. Om een titel toe te voegen, sla je die met een andere app op als één videobestand, zoals een MKV of MP4, en scan je daarna de bibliotheek. Het origineel blijft op deze lijst staan zolang het in de bibliotheekmap staat."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Geen overgeslagen bestanden geregistreerd. Scan een bibliotheek om deze lijst bij te werken."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filteren op pad of bibliotheek…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Geen bestanden komen overeen met je filter."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Schijfkopie (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- of AVCHD-map"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD-bestanden (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Niet-gecatalogiseerde bestanden"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -56901,6 +57083,12 @@
     {
       "type": 0,
       "value": "Gewist"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Teruggezet"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -68553,13 +68741,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Geschikte AI-verzoeken voor tekst in Silo gebruiken je ChatGPT-abonnement. Je kunt de toegang en gebruikslimieten van Silo beheren in de instellingen van ChatGPT."
+      "value": "Om je abonnement te gebruiken voor geschikte AI-verzoeken voor tekst, selecteer je ChatGPT-abonnement als provider voor Tekstmodel, kies je een model en sla je op. Je kunt de toegang en gebruikslimieten van Silo beheren in de instellingen van ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Je gebruikt je ChatGPT-abonnement"
+      "value": "Je ChatGPT-abonnement is verbonden"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69392,6 +69580,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Verbind of beheer je ChatGPT-account onder Providers."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -88832,10 +89026,46 @@
       "value": "Kan de opslagmigratie niet voorbereiden."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "De S3-opslag heeft de toegang geweigerd. Controleer de bucketnaam, de toegangssleutel en de geheime sleutel. De sleutels hebben toestemming nodig om de bestanden in de bucket weer te geven en om ze te lezen, te schrijven en te verwijderen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Kan de S3-bucket niet vinden. Controleer de bucketnaam en het endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Kan de doelopslag niet verifiëren."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kan niet naar de nieuwe map schrijven. Geef schrijfrechten aan de systeemgebruiker waaronder Silo draait. Controleer in Docker ook of de map in de container is gemount."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "De nieuwe map is alleen-lezen. Mount de map met schrijfrechten en probeer het opnieuw."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Er is niet genoeg vrije ruimte voor de nieuwe map. Maak ruimte vrij, verhoog een eventueel opslagquotum of kies een andere schijf, en probeer het daarna opnieuw."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Kan de S3-opslag niet bereiken. Controleer het endpoint en of deze server er verbinding mee kan maken."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -106123,6 +106353,20 @@
       "value": "Collectievolgorde"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Standaard ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -116433,6 +116677,12 @@
       "value": "Volgorde van items wijzigen mislukt"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Kan niet overschakelen naar de standaardsortering"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -118771,6 +119021,18 @@
     {
       "type": 0,
       "value": "Kan je rijen niet terugzetten"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Handmatige markeringen verwijderd. Detectie en markeringsproviders kunnen ze opnieuw plaatsen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Kan markeringen niet terugzetten"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -137159,6 +137421,24 @@
       "value": "begin"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Automatische markeringen gebruiken"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Hiermee gooi je alle handmatige wijzigingen aan markeringen op deze versie weg. Die markeringen blijven ontbreken tot detectie of een markeringsprovider ze vindt, en dat gebeurt misschien niet."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Automatische markeringen gebruiken?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137199,6 +137479,16 @@
     {
       "type": 0,
       "value": "geen"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " teruggezet naar automatisch"
     }
   ],
   "web.markers.history.set": [

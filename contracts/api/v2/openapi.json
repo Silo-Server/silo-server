@@ -11064,6 +11064,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "signed_out": {
+            "description": "No live session on the account names this device, so it cannot confirm a revoke until someone signs in on it again",
+            "type": "boolean"
+          },
           "stale": {
             "description": "Not seen within stale_device_days",
             "type": "boolean"
@@ -11095,6 +11099,7 @@
           "device_name",
           "platform",
           "stale",
+          "signed_out",
           "copies",
           "finished",
           "waiting",
@@ -11880,6 +11885,10 @@
             "maxLength": 500,
             "type": "string"
           },
+          "remove": {
+            "description": "Whole-device revoke of a signed-out device only: delete its downloads from the server at once, because the device cannot confirm. Copies on the device itself stay there.",
+            "type": "boolean"
+          },
           "user_id": {
             "maxLength": 10,
             "pattern": "^([1-9][0-9]*)?$",
@@ -11909,6 +11918,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "removed": {
+            "description": "Downloads deleted because of remove, earlier revoked ones included",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "revoked": {
             "description": "Downloads newly revoked; already revoked ones are not counted",
             "format": "int64",
@@ -11920,6 +11935,7 @@
           "revoked",
           "bytes",
           "paused_monitors",
+          "removed",
           "download_ids"
         ],
         "type": "object"
@@ -101130,6 +101146,16 @@
             "name": "stale",
             "schema": {
               "description": "Only devices not seen within stale_device_days",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are signed out",
+            "explode": false,
+            "in": "query",
+            "name": "signed_out",
+            "schema": {
+              "description": "Only devices that are signed out",
               "type": "boolean"
             }
           },

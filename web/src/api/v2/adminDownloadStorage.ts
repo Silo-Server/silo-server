@@ -127,7 +127,14 @@ export function deleteAdminDownloadStorageUntrackedFiles(
 /** What to revoke: download ids, or every download on one device. */
 export type AdminDownloadRevokeTarget =
   | { ids: string[] }
-  | { userId: string; profileId: string; deviceId: string; pauseMonitors: boolean };
+  | {
+      userId: string;
+      profileId: string;
+      deviceId: string;
+      pauseMonitors: boolean;
+      /** Delete the downloads at once; only for a signed-out device, which cannot confirm. */
+      remove: boolean;
+    };
 
 /** Revokes downloads; ids go in batches of at most 500, the request limit. */
 export async function revokeAdminDownloads(
@@ -144,6 +151,7 @@ export async function revokeAdminDownloads(
           profile_id: target.profileId,
           device_id: target.deviceId,
           pause_monitors: target.pauseMonitors,
+          remove: target.remove,
           reason,
         },
         retryAuthentication: false,

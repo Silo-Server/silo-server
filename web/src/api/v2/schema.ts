@@ -21480,6 +21480,8 @@ export interface components {
        * @description Revoked and waiting for the device to delete its copy
        */
       revoked: number;
+      /** @description No live session on the account names this device, so it cannot confirm a revoke until someone signs in on it again */
+      signed_out: boolean;
       /** @description Not seen within stale_device_days */
       stale: boolean;
       /**
@@ -21810,6 +21812,8 @@ export interface components {
       profile_id?: string;
       /** @description Kept in the clean-up history */
       reason?: string;
+      /** @description Whole-device revoke of a signed-out device only: delete its downloads from the server at once, because the device cannot confirm. Copies on the device itself stay there. */
+      remove?: boolean;
       user_id?: string;
     };
     AdminDownloadRevokeOutputBody: {
@@ -21822,6 +21826,11 @@ export interface components {
       download_ids: string[];
       /** Format: int64 */
       paused_monitors: number;
+      /**
+       * Format: int64
+       * @description Downloads deleted because of remove, earlier revoked ones included
+       */
+      removed: number;
       /**
        * Format: int64
        * @description Downloads newly revoked; already revoked ones are not counted
@@ -65745,6 +65754,8 @@ export interface operations {
         platform?: string;
         /** @description Account, profile or device name */
         q?: string;
+        /** @description Only devices that are signed out */
+        signed_out?: boolean;
         /** @description last_seen: longest unseen first. size: most bytes on the device first. */
         sort?: "last_seen" | "size";
         /** @description Only devices not seen within stale_device_days */

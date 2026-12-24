@@ -535,6 +535,9 @@
 # Request cleanup, prepared downloads and user-store transactions.
 ./internal/requests TestReplaceFailedIsScopedToRequesterDatabase
 ./internal/requests TestClaimedTargetWritesNeedTheClaimDatabase
+./internal/downloads TestSweepRemovesSignedOutDevicesDB
+./internal/downloads TestRemoveSignedOutDeviceDB
+./internal/downloads TestDeviceSignedOutStateDB
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
 ./internal/downloads TestDownloadStartsFinishOnASmallPoolDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB

@@ -30758,6 +30758,16 @@
       "value": "Tác vụ không thành công. Xem thông tin chẩn đoán dành cho quản trị viên để biết chi tiết."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Đã dừng sau khi đạt thời gian chạy tối đa "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -55035,6 +55045,12 @@
       "value": "Độ tin cậy"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Đường dẫn tệp"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56419,6 +56435,126 @@
       "value": "Không thể hoàn tác"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Các tệp này thuộc một phim bộ nhưng chưa được liên kết với tập nào, nên không xuất hiện trong mùa nào. Đổi tên tệp để có số mùa và số tập, chẳng hạn "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", hoặc "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " cho tập đặc biệt (không hỗ trợ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "), rồi quét thư viện. Nếu tên tệp đã đúng, thay vào đó dùng Làm mới siêu dữ liệu trên trang phim bộ."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Không có tệp tập chưa liên kết nào."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Lọc theo tiêu đề, đường dẫn hoặc thư viện…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải tệp tập chưa liên kết."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Không có tệp tập chưa liên kết nào khớp với bộ lọc."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Đang hiển thị "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tệp"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Đang hiển thị "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tệp"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Tệp tập chưa liên kết"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -56559,6 +56695,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Lượt quét bỏ qua ảnh đĩa, thư mục DVD và Blu-ray, và tệp RealMedia. Để thêm một tựa phim, dùng ứng dụng khác để lưu tựa phim đó thành một tệp video duy nhất, chẳng hạn MKV hoặc MP4, rồi quét thư viện. Tệp gốc vẫn có trong danh sách này khi còn nằm trong thư mục thư viện."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Chưa ghi nhận tệp nào bị bỏ qua. Quét một thư viện để cập nhật danh sách này."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Lọc theo đường dẫn hoặc thư viện…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Không có tệp nào khớp với bộ lọc."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Ảnh đĩa (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Thư mục Blu-ray hoặc AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "Tệp DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Tệp không có trong danh mục"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -57305,6 +57495,12 @@
     {
       "type": 0,
       "value": "Đã xóa"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Đã đặt lại"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -69085,13 +69281,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Các yêu cầu AI văn bản đủ điều kiện trong Silo sẽ dùng gói ChatGPT của bạn. Bạn có thể quản lý quyền truy cập và giới hạn sử dụng của Silo trong cài đặt ChatGPT."
+      "value": "Để dùng gói của bạn cho các yêu cầu AI văn bản đủ điều kiện, chọn Gói ChatGPT làm nhà cung cấp cho Mô hình văn bản, chọn một mô hình rồi lưu. Bạn có thể quản lý quyền truy cập và giới hạn sử dụng của Silo trong cài đặt ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Bạn đang dùng gói ChatGPT của mình"
+      "value": "Đã kết nối gói ChatGPT của bạn"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69944,6 +70140,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Kết nối hoặc quản lý tài khoản ChatGPT của bạn trong Nhà cung cấp."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -89492,10 +89694,46 @@
       "value": "Không thể chuẩn bị di chuyển lưu trữ."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Bộ nhớ S3 đã từ chối truy cập. Kiểm tra tên bucket, khóa truy cập và khóa bí mật. Các khóa này cần có quyền liệt kê tệp trong bucket, cũng như đọc, ghi và xóa các tệp đó."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Không thể tìm thấy bucket S3. Kiểm tra tên bucket và endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Không thể xác minh bộ nhớ lưu trữ đích."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo không thể ghi vào thư mục mới. Cấp quyền ghi cho người dùng hệ thống chạy Silo. Nếu dùng Docker, cũng kiểm tra xem thư mục đã được mount vào container chưa."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Thư mục mới chỉ cho phép đọc. Mount thư mục với quyền ghi, sau đó thử lại."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Không đủ dung lượng trống cho thư mục mới. Giải phóng dung lượng, tăng hạn mức lưu trữ hoặc chọn ổ đĩa khác, sau đó thử lại."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Không thể kết nối với bộ nhớ S3. Kiểm tra endpoint và xem máy chủ này có kết nối được với bộ nhớ đó không."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -106807,6 +107045,20 @@
       "value": "Thứ tự bộ sưu tập"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Mặc định ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117455,6 +117707,12 @@
       "value": "Không thể sắp xếp lại các mục"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Không thể chuyển sang cách sắp xếp mặc định"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -119805,6 +120063,18 @@
     {
       "type": 0,
       "value": "Không thể đặt lại các hàng của bạn"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Đã xóa điểm đánh dấu thủ công. Tính năng phát hiện và nhà cung cấp điểm đánh dấu có thể đặt chúng một lần nữa."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Không thể đặt lại điểm đánh dấu"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -138309,6 +138579,24 @@
       "value": "bắt đầu"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Dùng điểm đánh dấu tự động"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Thao tác này sẽ bỏ mọi thay đổi điểm đánh dấu được thực hiện thủ công trên phiên bản này. Các điểm đánh dấu đó sẽ vẫn bị thiếu cho đến khi tính năng phát hiện hoặc một nhà cung cấp điểm đánh dấu tìm thấy chúng, và điều này có thể không xảy ra."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Dùng điểm đánh dấu tự động?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138349,6 +138637,20 @@
     {
       "type": 0,
       "value": "không có"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Đã đặt lại "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " về tự động"
     }
   ],
   "web.markers.history.set": [

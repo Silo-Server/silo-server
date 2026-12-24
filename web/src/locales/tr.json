@@ -30466,6 +30466,20 @@
       "value": "Görev başarısız oldu. Ayrıntılar için yönetici tanılamalarını inceleyin."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Azami çalışma süresine ("
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": ") ulaşıldıktan sonra durduruldu"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -54347,6 +54361,12 @@
       "value": "Güven"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Dosya yolu"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -55719,6 +55739,118 @@
       "value": "Geri alınamadı"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Bu dosyalar bir diziye ait ancak bir bölüme bağlı değil, bu nedenle hiçbir sezonda görünmüyor. Dosyayı "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " gibi bir sezon ve bölüm numarası içerecek şekilde, özel bölümler içinse "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " biçiminde yeniden adlandırın ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " desteklenmez), ardından kitaplığı tarayın. Dosya adı zaten doğruysa bunun yerine dizi sayfasındaki Meta verileri yenile eylemini kullanın."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Bağlantısız bölüm dosyası yok."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Başlığa, yola veya kitaplığa göre filtrele…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Bağlantısız bölüm dosyaları yüklenemedi."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtrenizle eşleşen bağlantısız bölüm dosyası yok."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " dosya gösteriliyor"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " dosya gösteriliyor"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Bağlantısız bölüm dosyaları"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -55859,6 +55991,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Taramalar disk görüntülerini, DVD ve Blu-ray klasörlerini ve RealMedia dosyalarını dışarıda bırakır. Bir içeriği eklemek için başka bir uygulamayla onu MKV veya MP4 gibi tek bir video dosyası olarak kaydedin, ardından kitaplığı tarayın. Özgün dosya, kitaplık klasöründe durduğu sürece bu listede kalır."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Kaydedilmiş atlanan dosya yok. Bu listeyi güncellemek için bir kitaplığı tarayın."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Yola veya kitaplığa göre filtrele…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtrenizle eşleşen dosya yok."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Disk görüntüsü (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray veya AVCHD klasörü"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD dosyaları (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Kataloğa alınmayan dosyalar"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -56605,6 +56791,12 @@
     {
       "type": 0,
       "value": "Temizlendi"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Sıfırlandı"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -68273,13 +68465,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo’daki uygun metin yapay zekâ istekleri ChatGPT planınızı kullanır. Silo’nun erişimini ve kullanım sınırlarını ChatGPT ayarlarından yönetebilirsiniz."
+      "value": "Planınızı uygun metin yapay zekâ isteklerinde kullanmak için “Metin modeli” sağlayıcısı olarak “ChatGPT planı” seçeneğini belirleyin, bir model seçin ve kaydedin. Silo’nun erişimini ve kullanım sınırlarını ChatGPT ayarlarından yönetebilirsiniz."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "ChatGPT planınızı kullanıyorsunuz"
+      "value": "ChatGPT planınız bağlandı"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69120,6 +69312,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "ChatGPT hesabınızı Sağlayıcılar altında bağlayın veya yönetin."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -88492,10 +88690,46 @@
       "value": "Depolama geçişi hazırlanamadı."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 depolama alanı erişimi reddetti. Bucket adını, erişim anahtarını ve gizli anahtarı kontrol edin. Anahtarların bucket’taki dosyaları listeleme, okuma, yazma ve silme iznine sahip olması gerekir."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 bucket’ı bulunamadı. Bucket adını ve uç noktayı kontrol edin."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Hedef depolama doğrulanamadı."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo yeni klasöre yazamıyor. Silo’yu çalıştıran sistem kullanıcısına yazma erişimi verin. Docker kullanıyorsanız klasörün kapsayıcıya bağlandığını da kontrol edin."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Yeni klasör salt okunur. Klasörü yazma erişimiyle bağlayın, ardından tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Yeni klasör için yeterli boş alan yok. Yer açın, varsa depolama kotasını artırın veya başka bir disk seçin, ardından tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3 depolama alanına ulaşılamadı. Uç noktayı ve bu sunucunun ona bağlanabildiğini kontrol edin."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -105639,6 +105873,20 @@
       "value": "Koleksiyon sırası"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Varsayılan ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -115911,6 +116159,12 @@
       "value": "Öğeler yeniden sıralanamadı"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Varsayılan sıralamaya geçilemedi"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -118233,6 +118487,18 @@
     {
       "type": 0,
       "value": "Satırlarınız sıfırlanamadı"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Elle ayarlanan işaretçiler kaldırıldı. Algılama ve işaretçi sağlayıcıları bunları yeniden ekleyebilir."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "İşaretçiler sıfırlanamadı"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -136469,6 +136735,24 @@
       "value": "başlangıç"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Otomatik işaretçileri kullan"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Bu işlem, bu sürümde elle yapılan tüm işaretçi değişikliklerini siler. Bu işaretçiler, algılama veya bir işaretçi sağlayıcısı onları bulana kadar eksik kalır; bu hiç gerçekleşmeyebilir."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Otomatik işaretçiler kullanılsın mı?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -136509,6 +136793,16 @@
     {
       "type": 0,
       "value": "yok"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Otomatiğe sıfırlandı: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [
