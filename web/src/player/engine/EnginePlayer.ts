@@ -1267,7 +1267,8 @@ export class EnginePlayer {
       if (position > this.heldAt) this.setWaiting(false);
       this.heldAt = position;
     }
-    this.setWaiting(held);
+    // A handler of `playing` may have paused or sought, which ends the wait.
+    this.setWaiting(held && this.audioDry);
   }
 
   private setWaiting(waiting: boolean): void {
