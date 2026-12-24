@@ -1,2 +1,5 @@
 # Merging two titles brings back a rating the profile has since changed.
 ./internal/catalog/reattribute TestMergeKeepsNewestChoicesDB
+# A resume point saved while an episode's or title's state moves is replaced by
+# an older one.
+./internal/catalog/reattribute TestMoveKeepsProgressSavedDuringItDB
