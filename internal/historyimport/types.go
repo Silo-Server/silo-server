@@ -126,10 +126,6 @@ type PlexPinResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-type PlexCheckRequest struct {
-	SessionID string `json:"session_id"`
-}
-
 type PlexCheckResponse struct {
 	Authenticated bool               `json:"authenticated"`
 	Servers       []PlexServerPublic `json:"servers,omitempty"`
@@ -398,10 +394,6 @@ type UpdateMappingInput struct {
 	SiloProfileID       *string `json:"silo_profile_id,omitempty"`
 }
 
-type SetAdminTokenInput struct {
-	Token string `json:"token"`
-}
-
 // BulkRunResult is the response from a bulk admin run request.
 type BulkRunOutcome struct {
 	MappingID int    `json:"mapping_id"`
@@ -415,15 +407,6 @@ type BulkRunResult struct {
 	Runs     []*Run           `json:"runs"`
 	Skipped  int              `json:"skipped"`
 	Errors   int              `json:"errors"`
-}
-
-type PlexLoginInput struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
-type PlexLoginResult struct {
-	Token string `json:"token"`
 }
 
 // sourceRatingScore converts a source's 0-to-10 user rating to a Silo score,
