@@ -33,7 +33,8 @@ type changeRecord struct {
 	Links     []recordedLink  `json:"links"`
 	After     []recordedLink  `json:"after"`
 	Decisions json.RawMessage `json:"decisions"`
-	ChosenID  string          `json:"chosen_id"`
+	// Chosen are the chosen editions of the books that editions were in, by book.
+	Chosen map[string]string `json:"chosen"`
 	// State and AfterState are what people said about the book. Both, and Other,
 	// are set when another book was linked to it.
 	State      bookRows     `json:"state,omitempty"`
@@ -75,8 +76,8 @@ const userExists = `EXISTS (SELECT 1 FROM users u WHERE u.id = r.user_id)`
 
 // stateTables hold what people and admins say about a book, and move with it
 // when it is merged into another (reattribute.Run). The user store in files
-// (userdb.backend=sqlite) is not among them: there, what people said about two
-// linked books stays with the first of them.
+// (userdb.backend=sqlite) is not among them, so a link that joined two books
+// cannot be undone there (ErrListsInFiles).
 var stateTables = []bookTable{
 	{"user_favorites", "media_item_id", userExists, []string{"user_id", "profile_id"}},
 	{"user_watchlist", "media_item_id", userExists, []string{"user_id", "profile_id"}},
@@ -218,9 +219,13 @@ func readLinks(ctx context.Context, tx pgx.Tx, editions []string) ([]recordedLin
 // for another book that is merged into this one, all of it.
 func (e *edit) remember(ctx context.Context, other *BookEditions) (err error) {
 	r := &e.before
-	r.ChosenID = e.book.ChosenID
 	if r.Links, err = readLinks(ctx, e.tx, e.editions); err != nil {
 		return err
+	}
+	if err := e.tx.QueryRow(ctx, `
+		SELECT jsonb_object_agg(w.work_content_id, COALESCE(w.chosen_edition_id, '')) FROM book_works w
+		WHERE w.work_content_id IN (SELECT be.work_content_id FROM book_editions be WHERE be.edition_content_id = ANY($1::text[]))`, e.editions).Scan(&r.Chosen); err != nil {
+		return fmt.Errorf("reading chosen editions: %w", err)
 	}
 	if err := e.tx.QueryRow(ctx, `
 		SELECT COALESCE(jsonb_agg(to_jsonb(d)), '[]') FROM literary_work_match_decisions d
@@ -283,22 +288,26 @@ const editionsOfChangeSQL = `
 	UNION SELECT edition_content_id FROM book_editions WHERE work_content_id = ANY($2::text[])`
 
 // readUndo returns the last change of the book, or nil when the admin cannot
-// undo it: it is too old, or a book that it would write to has an edition in a
-// library that they may not edit.
-func readUndo(ctx context.Context, q querier, bookID string) (*BookChange, error) {
+// undo it: it is too old, it joined two books whose lists are in files, or a book
+// that it would write to has an edition in a library that they may not edit.
+func (s *Service) readUndo(ctx context.Context, q querier, bookID string) (*BookChange, error) {
 	var change BookChange
 	var editions, books []string
+	var joined bool
 	err := q.QueryRow(ctx, `
-		SELECT id, action, edition_content_id, created_at, editions,
+		SELECT id, action, edition_content_id, created_at, editions || edition_content_id::text, before ? 'other',
 		       ARRAY(SELECT link->>'work' FROM jsonb_array_elements((before->'links') || (before->'after')) AS link)
 		FROM book_edition_changes
 		WHERE work_content_id = $1 AND created_at > now() - `+undoWindow+`
-		ORDER BY id DESC LIMIT 1`, bookID).Scan(&change.ID, &change.Action, &change.EditionID, &change.At, &editions, &books)
+		ORDER BY id DESC LIMIT 1`, bookID).Scan(&change.ID, &change.Action, &change.EditionID, &change.At, &editions, &joined, &books)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the last change of book %s: %w", bookID, err)
+	}
+	if joined && s.listsInFiles {
+		return nil, nil
 	}
 	if !access.HasMetadataCurationAuthorizer(ctx) {
 		return &change, nil
@@ -339,6 +348,9 @@ func (e *edit) undo(ctx context.Context, changeID int64) error {
 	if err := json.Unmarshal(stored, &was); err != nil {
 		return fmt.Errorf("decoding change %d of book %s: %w", changeID, e.book.BookID, err)
 	}
+	if was.Other != nil && e.s.listsInFiles {
+		return ErrListsInFiles
+	}
 	if err := e.lockAsLeft(ctx, was); err != nil {
 		return err
 	}
@@ -377,11 +389,13 @@ func (e *edit) undo(ctx context.Context, changeID int64) error {
 			return fmt.Errorf("restoring the link of edition %s: %w", link.Edition, err)
 		}
 	}
-	if err := reattribute.MoveEditionsToBooks(ctx, e.tx, editions, books); err != nil {
+	if err := editionsMoved(ctx, e.tx, editions, books); err != nil {
 		return err
 	}
-	if err := e.choose(ctx, e.book.BookID, was.ChosenID); err != nil {
-		return err
+	for book, chosen := range was.Chosen {
+		if err := e.choose(ctx, book, chosen); err != nil {
+			return err
+		}
 	}
 	if _, err := e.tx.Exec(ctx, `
 		DELETE FROM literary_work_match_decisions WHERE source_content_id = ANY($1::text[]) AND target_content_id = ANY($1::text[])`, editions); err != nil {

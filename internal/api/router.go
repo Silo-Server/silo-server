@@ -3676,7 +3676,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if deps.DB != nil {
 		v2deps.LibraryCombine = &handlers.LibraryCombineHandler{Combines: librarycombine.NewService(deps.DB, deps.UserStoreProvider, bookworks.NewService(deps.DB)),
 			Jobs: adminjob.NewRepository(deps.DB), EventsHub: deps.EventsHub}
-		v2deps.AdminBooks = &handlers.AdminBooksHandler{Books: bookworks.NewService(deps.DB), EventBus: deps.EventBus, RealtimeHub: deps.RealtimeHub}
+		v2deps.AdminBooks = &handlers.AdminBooksHandler{Books: bookworks.NewService(deps.DB).
+			WithUserStoreOutsidePostgres(deps.Config != nil && deps.Config.UserDB.Backend == "sqlite"), EventBus: deps.EventBus, RealtimeHub: deps.RealtimeHub}
 	}
 	if calendarRepo != nil {
 		calendarPopular := recommendations.NewRepo(deps.DB)

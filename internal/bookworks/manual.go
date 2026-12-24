@@ -29,6 +29,9 @@ var (
 	ErrStale        = errors.New("the editions of the book changed")
 	// ErrChangedSince means that a change can no longer be undone exactly.
 	ErrChangedSince = errors.New("an edition changed since")
+	// ErrListsInFiles means that two books were joined, and that the server keeps
+	// what people said about each in files, where an undo cannot part it again.
+	ErrListsInFiles = errors.New("the lists of the two books cannot be parted")
 	// ErrBusy means that other writers held one of the books for several seconds.
 	ErrBusy = errors.New("the books are being changed")
 )
@@ -104,7 +107,7 @@ type Change struct {
 // Editions returns the editions of a book, or catalog.ErrItemNotFound. Like the
 // changes, it is for an admin who may edit every library that holds one.
 func (s *Service) Editions(ctx context.Context, bookID string) (*BookEditions, error) {
-	book, err := readEditions(ctx, s.pool, bookID)
+	book, err := s.readEditions(ctx, s.pool, bookID)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +127,7 @@ type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func readEditions(ctx context.Context, q querier, bookID string) (*BookEditions, error) {
+func (s *Service) readEditions(ctx context.Context, q querier, bookID string) (*BookEditions, error) {
 	book := &BookEditions{BookID: bookID}
 	err := q.QueryRow(ctx, `
 		SELECT w.title, COALESCE(bw.chosen_edition_id, ''), COALESCE(bw.source_edition_id, '')
@@ -136,7 +139,7 @@ func readEditions(ctx context.Context, q querier, bookID string) (*BookEditions,
 	if err != nil {
 		return nil, fmt.Errorf("reading book %s: %w", bookID, err)
 	}
-	if book.Undo, err = readUndo(ctx, q, bookID); err != nil {
+	if book.Undo, err = s.readUndo(ctx, q, bookID); err != nil {
 		return nil, err
 	}
 	rows, err := q.Query(ctx, `
@@ -255,11 +258,6 @@ func (s *Service) MoveEditionOut(ctx context.Context, c Change) (*BookEditions, 
 		if err := e.decide(ctx, []string{c.ContentID}, others, "ignored"); err != nil {
 			return err
 		}
-		if e.book.ChosenID == c.ContentID {
-			if err := e.choose(ctx, c.BookID, ""); err != nil {
-				return err
-			}
-		}
 		// The rules alone could leave the work, with what people said about it,
 		// with the edition that leaves.
 		if _, err := e.ownBook(ctx, c.ContentID); err != nil {
@@ -330,7 +328,7 @@ func (s *Service) change(ctx context.Context, c Change, apply func(*edit) error)
 					return err
 				}
 			}
-			if book, err = readEditions(ctx, tx, c.BookID); err != nil {
+			if book, err = s.readEditions(ctx, tx, c.BookID); err != nil {
 				return err
 			}
 			book.Libraries, err = librariesOf(ctx, tx, e.editions)
@@ -365,7 +363,7 @@ func (e *edit) lock(ctx context.Context, bookID string) (*BookEditions, error) {
 	if _, err := e.tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 AND type = 'book' FOR UPDATE`, bookID); err != nil {
 		return nil, fmt.Errorf("locking book %s: %w", bookID, err)
 	}
-	book, err := readEditions(ctx, e.tx, bookID)
+	book, err := e.s.readEditions(ctx, e.tx, bookID)
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +399,11 @@ func (e *edit) linkTarget(ctx context.Context, id string) (*BookEditions, error)
 		return e.lock(ctx, id)
 	}
 	if work != "" {
-		return e.lock(ctx, work)
+		book, err := e.lock(ctx, work)
+		if err == nil && book.edition(id) == nil {
+			return nil, errBooksChanged // it left while this waited for the lock
+		}
+		return book, err
 	}
 	// What the item is may be told only to an admin who may edit it.
 	if _, err := catalog.LockMetadataCurationItems(ctx, e.tx, id); err != nil {
@@ -493,7 +495,18 @@ func (e *edit) link(ctx context.Context, editions []string, bookID, source strin
 		editions, bookID, source); err != nil {
 		return fmt.Errorf("linking editions to book %s: %w", bookID, err)
 	}
-	return reattribute.MoveEditionsToBooks(ctx, e.tx, editions, slices.Repeat([]string{bookID}, len(editions)))
+	return editionsMoved(ctx, e.tx, editions, slices.Repeat([]string{bookID}, len(editions)))
+}
+
+// editionsMoved does what follows when editions were linked to books: what people
+// said about each moves along, and one that left a book no longer describes it.
+func editionsMoved(ctx context.Context, tx pgx.Tx, editions, books []string) error {
+	if _, err := tx.Exec(ctx, `
+		UPDATE book_works w SET chosen_edition_id = NULL, updated_at = now() WHERE w.chosen_edition_id = ANY($1::text[]) AND NOT EXISTS (
+			SELECT 1 FROM book_editions be WHERE be.edition_content_id = w.chosen_edition_id AND be.work_content_id = w.work_content_id)`, editions); err != nil {
+		return fmt.Errorf("forgetting chosen editions that left: %w", err)
+	}
+	return reattribute.MoveEditionsToBooks(ctx, tx, editions, books)
 }
 
 // ownBook moves an edition to a new work and returns that one's ID.

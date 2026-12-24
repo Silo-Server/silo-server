@@ -165,6 +165,9 @@ func adminBookProblem(err error) *Problem {
 	case errors.Is(err, bookworks.ErrChangedSince):
 		return NewProblem(TypeConflict, "An edition changed since, so this change can no longer be undone.").
 			WithErrors(ProblemError{Location: "path.change_id", Code: "changed_since", Detail: "An edition changed since, so this change can no longer be undone."})
+	case errors.Is(err, bookworks.ErrListsInFiles):
+		const detail = "This change joined two books, and this server cannot part their favorites and other lists again. Move the edition out instead."
+		return NewProblem(TypeConflict, detail).WithErrors(ProblemError{Location: "path.change_id", Code: "sqlite_user_store", Detail: detail})
 	case errors.Is(err, bookworks.ErrBusy):
 		return NewProblem(TypeConflict, "Silo is changing this book right now. Try again in a moment.")
 	}

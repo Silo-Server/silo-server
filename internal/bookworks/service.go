@@ -50,6 +50,15 @@ type Service struct {
 	items *catalog.ItemRepository
 	// batch bounds each list that RefreshPending or LinkMissing reads.
 	batch int
+	// listsInFiles says that favorites and other lists are in a file for each
+	// account (userdb.backend=sqlite), where a change of books cannot restore them.
+	listsInFiles bool
+}
+
+// WithUserStoreOutsidePostgres sets that and returns the service.
+func (s *Service) WithUserStoreOutsidePostgres(outside bool) *Service {
+	s.listsInFiles = outside
+	return s
 }
 
 func NewService(pool *pgxpool.Pool) *Service {

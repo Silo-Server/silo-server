@@ -93,7 +93,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 		if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, linked); err != nil {
 			return "", fmt.Errorf("queueing the search update of linked editions: %w", err)
 		}
-		if err := reattribute.MoveEditionsToBooks(ctx, tx, editions, works); err != nil {
+		if err := editionsMoved(ctx, tx, editions, works); err != nil {
 			return "", err
 		}
 	}

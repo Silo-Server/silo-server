@@ -37,6 +37,8 @@
 ./internal/bookworks TestItemMergeKeepsStateOfUnlinkedEditionsDB
 ./internal/bookworks TestItemMergeKeepsTheBookDB
 ./internal/bookworks TestLinkBookAndUndoDB
+# A link reaches a book the curator did not name, because its edition just moved.
+./internal/bookworks TestLinkFollowsAnEditionThatMovedDB
 ./internal/bookworks TestMoveEditionOutAndUndoDB
 ./internal/bookworks TestMoveEditionOutKeepsFileStateDB
 # A book stays in a library, or keeps a cover, that its editions left.

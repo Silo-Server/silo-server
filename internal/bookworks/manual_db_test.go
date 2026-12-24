@@ -100,6 +100,14 @@ func TestLinkBookAndUndoDB(t *testing.T) {
 	if want := fmt.Sprintf("%d 9, %d 7, %d 5, %d 6", both, onlyTale, changes, removes); ratings != want {
 		t.Fatalf("ratings of the one book = %s, want %s", ratings, want)
 	}
+	// A server with these lists in files could not part them again.
+	files := NewService(s.pool).WithUserStoreOutsidePostgres(true)
+	if _, err := files.UndoChange(t.Context(), Change{BookID: roadBook}, linked.Undo.ID); !errors.Is(err, ErrListsInFiles) {
+		t.Fatalf("undo with lists in files = %v, want ErrListsInFiles", err)
+	}
+	if shown := s.edited(files.Editions(t.Context(), roadBook)); shown.Undo != nil {
+		t.Fatalf("a server with lists in files offers %+v", shown.Undo)
+	}
 	// Two people change their mind before the undo. That stays.
 	s.rate(changes, roadBook, 8)
 	s.exec(`DELETE FROM user_ratings WHERE user_id = $1`, removes)
@@ -202,6 +210,63 @@ func TestChooseEditionAndUndoDB(t *testing.T) {
 	if got := s.books(); got != start {
 		t.Fatalf("books after the undo\n%s\nwant\n%s", got, start)
 	}
+
+	// Once it leaves, it is no longer the book's choice. The undo brings back both.
+	other := s.ensure(s.add(book{title: "Lanterns", author: "Ben Ford"}))
+	s.edited(s.service.ChooseEdition(t.Context(), Change{BookID: bookID, ContentID: second}))
+	start = s.books()
+	linked := s.edited(s.service.LinkEdition(t.Context(), Change{BookID: other, ContentID: second}))
+	if left := s.edited(s.service.Editions(t.Context(), bookID)); left.ChosenID != "" || left.ShownID != first {
+		t.Fatalf("the book that the chosen edition left = %+v, want none chosen", left)
+	}
+	s.edited(s.service.UndoChange(t.Context(), Change{BookID: other}, linked.Undo.ID))
+	if got := s.books(); got != start {
+		t.Fatalf("books after undoing the link\n%s\nwant\n%s", got, start)
+	}
+}
+
+// Another admin moves the named edition while the link waits for its book. The
+// link then concerns the book it is in now, with the rights that takes, and the
+// book it left stays whole.
+func TestLinkFollowsAnEditionThatMovedDB(t *testing.T) {
+	s := newShelf(t)
+	road := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	tale := s.add(book{title: "A Walker's Tale", author: "Ben Ford"})
+	taleTwo := s.add(book{title: "A Walker's Tale", author: "Ben Ford"})
+	secret := s.add(book{title: "Lanterns", author: "Cleo Hart"})
+	roadBook, taleBook, secretBook := s.ensure(road), s.ensure(tale), s.ensure(secret)
+	s.ensure(taleTwo)
+	s.exec(`UPDATE media_item_libraries SET media_folder_id = $2 WHERE content_id = $1`, secret, s.addLibrary())
+
+	tx, err := s.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	for _, sql := range []string{
+		`SELECT 1 FROM media_items WHERE content_id = $1 AND $2 <> '' AND $3 <> '' FOR UPDATE`,
+		`UPDATE book_editions SET work_content_id = $2, link_source = 'manual' WHERE work_content_id = $1 AND edition_content_id = $3`,
+	} {
+		if _, err := tx.Exec(t.Context(), sql, taleBook, secretBook, tale); err != nil {
+			t.Fatal(err)
+		}
+	}
+	curator := access.WithMetadataCurationAuthorizer(t.Context(), access.MetadataCurationScope{LibraryIDs: []int{s.library}}.Authorizer())
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.service.LinkEdition(curator, Change{BookID: roadBook, ContentID: tale})
+		done <- err
+	}()
+	for waiting := false; !waiting; {
+		s.scan(&waiting, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)))`, int(tx.Conn().PgConn().PID()))
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, access.ErrMetadataCurationScope) {
+		t.Errorf("linking an edition that moved beside one the curator lacks = %v, want %v", err, access.ErrMetadataCurationScope)
+	}
+	s.wantGroups([]string{road}, []string{taleTwo}, []string{tale, secret})
 }
 
 // Every refusal has its own reason, and leaves the books as they are.

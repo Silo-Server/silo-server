@@ -356,8 +356,9 @@ back exactly what the change did, the books' own fields and locks included, or
 answers `409` (`changed_since`) when an edition was deleted, got another ID, or was
 linked or moved since. What a person said that is as the change left it goes back
 to each book; what they changed or removed since stays as they left it. A server
-that keeps user data in SQLite files leaves it on the first book. A second undo of
-the same change is `404`.
+that keeps user data in SQLite files cannot part the lists of two books that a link
+joined. It offers no `undo` for such a link and answers `409` (`sqlite_user_store`).
+Moving the edition out is possible there. A second undo of the same change is `404`.
 
 | Refused | Status |
 | --- | --- |
