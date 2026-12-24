@@ -160,6 +160,9 @@ func TestMatroskaTrackBackfillRecordsHearingImpairedDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		for j, want := range tc.want {
+			if tracks[j].ContainerTrackID == "" {
+				t.Errorf("%s: track %d has no track number", tc.name, j)
+			}
 			if tracks[j].HearingImpaired != want {
 				t.Errorf("%s: track %d hearing_impaired = %t, want %t", tc.name, j, tracks[j].HearingImpaired, want)
 			}
