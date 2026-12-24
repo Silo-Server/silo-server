@@ -5,6 +5,7 @@ import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { AdminSessionActions } from "@/components/AdminSessionActions";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { useRealtimeEvents } from "@/components/realtimeEventsContext";
 import { useOperationalLogs } from "@/hooks/queries/admin/logs";
 import { usePageActivity } from "@/hooks/usePageActivity";
@@ -56,6 +57,7 @@ import {
   getSessionRouteNodes,
   getVideoConversion,
   isEpisodeSession,
+  isSiloDirectSession,
   normalizeContainerDecision,
   normalizeStreamDecision,
   showsSessionRoutes,
@@ -375,6 +377,7 @@ export function LiveActivityTab() {
   const [methodFilter, setMethodFilter] = useState<string | null>(null);
   const [nodeFilter, setNodeFilter] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
+  const [siloDirectOnly, setSiloDirectOnly] = useState(false);
   const [sortField, setSortField] = useState<SortField>("started");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [ipLookupOpen, setIPLookupOpen] = useState(false);
@@ -421,6 +424,7 @@ export function LiveActivityTab() {
   }, [sessions, t]);
 
   const totals = useMemo(() => summarizeActivity(sessions), [sessions]);
+  const siloDirectCount = useMemo(() => sessions.filter(isSiloDirectSession).length, [sessions]);
   const layout = useMemo(
     () => (showsSessionRoutes(sessions) ? TABLE_LAYOUT_WITH_ROUTE : TABLE_LAYOUT),
     [sessions],
@@ -438,9 +442,9 @@ export function LiveActivityTab() {
           s.profile_name?.toLowerCase().includes(q) ||
           s.media_title?.toLowerCase().includes(q) ||
           s.series_title?.toLowerCase().includes(q) ||
-          // Search the exact label, not the compact one: "which sessions are on
-          // build 5?" is the question this identity exists to answer, and the
-          // compact label deliberately omits the build.
+          // The label the row shows ("1.3.0 (31)") and the exact one, which
+          // adds the channel and answers "build 31".
+          getSessionClientLabel(s).toLowerCase().includes(q) ||
           getSessionClientLabelFull(s).toLowerCase().includes(q) ||
           s.client_user_agent?.toLowerCase().includes(q) ||
           s.client_ip?.toLowerCase().includes(q) ||
@@ -455,6 +459,7 @@ export function LiveActivityTab() {
         getSessionRouteNodes(s).some((node) => node.key === nodeFilter),
       );
     }
+    if (siloDirectOnly) result = result.filter(isSiloDirectSession);
     if (typeFilter) {
       // A file linked to a show with no matching episode row is reported as
       // the show itself, so the episode choice keeps both.
@@ -492,7 +497,17 @@ export function LiveActivityTab() {
     // Search also matches the shown route text, which comes from t() inside
     // getSessionRouteNodes.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-filter on a language change
-  }, [sessions, search, methodFilter, nodeFilter, typeFilter, sortField, sortDir, t]);
+  }, [
+    sessions,
+    search,
+    methodFilter,
+    nodeFilter,
+    typeFilter,
+    siloDirectOnly,
+    sortField,
+    sortDir,
+    t,
+  ]);
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
@@ -503,7 +518,9 @@ export function LiveActivityTab() {
     }
   };
 
-  const activeFilters = [methodFilter, nodeFilter, typeFilter].filter(Boolean).length;
+  const activeFilters = [methodFilter, nodeFilter, typeFilter, siloDirectOnly].filter(
+    Boolean,
+  ).length;
 
   const runIPLookup = useCallback((ip: string) => {
     const trimmed = ip.trim();
@@ -629,6 +646,24 @@ export function LiveActivityTab() {
             </button>
           ))}
         </div>
+        {/* Stays while it is on, so the last Silo Direct stream ending doesn't
+            leave a filter with no button. */}
+        {(siloDirectCount > 0 || siloDirectOnly) && (
+          <div className={SEGMENTED_GROUP_CLASS}>
+            <button
+              type="button"
+              title={t("web.player.routeBadge.siloDirectTitle")}
+              aria-pressed={siloDirectOnly}
+              onClick={() => setSiloDirectOnly((only) => !only)}
+              className={segmentClass(siloDirectOnly)}
+            >
+              {t("web.player.routeBadge.siloDirect")}
+              <span className="text-muted-foreground tabular-nums">
+                {numberText(siloDirectCount)}
+              </span>
+            </button>
+          </div>
+        )}
         {routeNodes.length > 1 && (
           <NodeFilterMenu nodes={routeNodes} selected={nodeFilter} onSelect={setNodeFilter} />
         )}
@@ -639,6 +674,7 @@ export function LiveActivityTab() {
               setMethodFilter(null);
               setNodeFilter(null);
               setTypeFilter(null);
+              setSiloDirectOnly(false);
             }}
             className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[0.75rem]"
           >
@@ -896,6 +932,11 @@ function StreamRow({
         <div className="min-w-0 space-y-0.5">
           <MethodLine
             method={activityMethod}
+            badge={
+              showRoute ? null : (
+                <SiloDirectBadge session={session} className={METHOD_LINE_BADGE_CLASS} />
+              )
+            }
             reasons={reasons}
             expanded={expandedOpen}
             panelId={panelId}
@@ -979,6 +1020,7 @@ function StreamRow({
             <div className="min-w-0 flex-1">
               <MethodLine
                 method={activityMethod}
+                badge={<SiloDirectBadge session={session} className={METHOD_LINE_BADGE_CLASS} />}
                 reasons={reasons}
                 expanded={expandedOpen}
                 panelId={panelId}
@@ -1200,6 +1242,11 @@ function StreamCard({
       <div className="border-border/60 min-w-0 space-y-1 border-t px-3 py-2.5">
         <MethodLine
           method={classifyActivityMethod(session)}
+          badge={
+            showRoute ? null : (
+              <SiloDirectBadge session={session} className={METHOD_LINE_BADGE_CLASS} />
+            )
+          }
           reasons={reasons}
           onMore={openDetails}
         />
@@ -1488,8 +1535,8 @@ function ViewerCell({
   const username =
     session.username || t("web.admin.activity.userFallback", { id: session.user_id });
   const clientLabel = getSessionClientLabel(session);
-  // The row stays compact; the exact version, build, and channel live in the
-  // tooltip and in the expanded panel.
+  // The row stays compact; the channel and user agent live in the tooltip
+  // and in the expanded panel.
   const clientLabelFull = getSessionClientLabelFull(session);
   const clientUserAgent = session.client_user_agent?.trim() || "";
   const clientTitle = clientUserAgent
@@ -1550,6 +1597,9 @@ function ViewerCell({
   );
 }
 
+/** Sizes a badge to match the method badge it follows in a MethodLine. */
+const METHOD_LINE_BADGE_CLASS = "text-[0.625rem] leading-none";
+
 /**
  * The whole-session method, the first reason it isn't direct play, and a
  * button for the rest, which the details list with explanations. A table row
@@ -1558,12 +1608,15 @@ function ViewerCell({
  */
 function MethodLine({
   method,
+  badge,
   reasons,
   expanded,
   panelId,
   onMore,
 }: {
   method: string;
+  /** Shown after the method, unless a route shown beside the line carries it. */
+  badge?: ReactNode;
   reasons: AdaptationReason[];
   expanded?: boolean;
   panelId?: string;
@@ -1574,6 +1627,7 @@ function MethodLine({
   return (
     <div className="flex min-w-0 items-center gap-2">
       <ActivityMethodBadge method={method} />
+      {badge}
       {first ? (
         <span title={first.description} className="min-w-0 truncate text-[0.75rem]">
           {first.label}

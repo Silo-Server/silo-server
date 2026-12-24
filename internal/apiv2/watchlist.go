@@ -3,7 +3,10 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"strconv"
+	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -45,6 +48,15 @@ type WatchlistEntryOutput struct {
 	Body WatchlistEntry
 }
 
+// PatchWatchlistInput adds and/or removes up to 100 items on the acting
+// profile's watchlist in one atomic request.
+type PatchWatchlistInput struct {
+	Body struct {
+		Add    []ID `json:"add,omitempty" maxItems:"100" doc:"Catalog item IDs to add to the watchlist (up to 100 combined with remove)"`
+		Remove []ID `json:"remove,omitempty" maxItems:"100" doc:"Catalog item IDs to remove from the watchlist (up to 100 combined with add)"`
+	}
+}
+
 const opListWatchlist = "listWatchlist"
 
 func registerWatchlist(reg *Registry) {
@@ -67,6 +79,9 @@ func registerWatchlist(reg *Registry) {
 	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodDelete, Prefix+"/watchlist/{item_id}", "deleteWatchlistEntry", "watchlist",
 		"Remove the item from the acting profile's watchlist. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")), grantedProfileState),
 		reg.deleteWatchlistEntry)
+	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodPatch, Prefix+"/watchlist", "patchWatchlist", "watchlist",
+		"Atomically add and/or remove up to 100 items on the acting profile's watchlist in one transaction. Adding an inaccessible or unknown item fails atomically with 404 before any write; absent removals succeed as no-ops.")), grantedProfileState),
+		reg.patchWatchlist)
 }
 
 // listWatchlist answers from the same listing v1 GET /watchlist uses, paged
@@ -164,4 +179,83 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 		return nil, serviceProblem(err)
 	}
 	return nil, nil
+}
+
+func (reg *Registry) patchWatchlist(ctx context.Context, in *PatchWatchlistInput) (*struct{}, error) {
+	if reg.deps.PersonalLists == nil {
+		return nil, unavailable("watchlist")
+	}
+	viewer, p := personalListViewer(ctx, imagesize.Request{})
+	if p != nil {
+		return nil, p
+	}
+	addIDs, removeIDs, valErr := validateWatchlistIDSetDelta(in.Body.Add, in.Body.Remove, handlers.MaxWatchlistBatchItems)
+	if valErr != nil {
+		return nil, valErr
+	}
+	if err := reg.deps.PersonalLists.PatchWatchlist(ctx, viewer, addIDs, removeIDs); err != nil {
+		return nil, serviceProblem(err)
+	}
+	return nil, nil
+}
+
+const (
+	wlBatchErrProvideOne = "Provide at least one item in add or remove."
+	wlBatchErrEmptyID    = "Item ID must not be empty."
+	wlBatchErrDupAdd     = "Duplicate item ID in add."
+	wlBatchErrDupRemove  = "Duplicate item ID in remove."
+	wlBatchErrOverlap    = "Item ID cannot appear in both add and remove."
+)
+
+func validateWatchlistIDSetDelta(add, remove []ID, maxTotal int) ([]string, []string, *Problem) {
+	total := len(add) + len(remove)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: wlBatchErrProvideOne})
+	}
+	if total > maxTotal {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined add and remove items must not exceed " + strconv.Itoa(maxTotal) + "."})
+	}
+	var errs []ProblemError
+	addSet := make(map[string]struct{}, len(add))
+	addOut := make([]string, 0, len(add))
+	for i, raw := range add {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.add[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrEmptyID})
+			continue
+		}
+		if _, dup := addSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrDupAdd})
+			continue
+		}
+		addSet[id] = struct{}{}
+		addOut = append(addOut, id)
+	}
+	removeSet := make(map[string]struct{}, len(remove))
+	removeOut := make([]string, 0, len(remove))
+	for i, raw := range remove {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.remove[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrEmptyID})
+			continue
+		}
+		if _, dup := removeSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrDupRemove})
+			continue
+		}
+		if _, overlap := addSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrOverlap})
+			continue
+		}
+		removeSet[id] = struct{}{}
+		removeOut = append(removeOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return addOut, removeOut, nil
 }

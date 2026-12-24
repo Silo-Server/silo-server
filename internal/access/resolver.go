@@ -145,9 +145,8 @@ func (r *Resolver) Resolve(ctx context.Context, input ResolveInput) (Scope, erro
 
 	if input.EffectivePolicyOut != nil {
 		*input.EffectivePolicyOut = ResolvedUserPolicy{
-			UserID:   user.ID,
-			Policy:   effective,
-			Resolved: true,
+			UserID: user.ID, Policy: effective, Resolved: true,
+			Enabled: user.Enabled, Permissions: user.Permissions,
 		}
 	}
 	scope := Scope{
@@ -328,14 +327,15 @@ func subtractInts(src, exclude []int) []int {
 }
 
 // ProfileMaturity is the profile's maturity limits under the server's
-// unrated-content decision, with its allowed titles, as Resolve applies them.
+// unrated-content decision, with its excluded tags and allowed titles, as
+// Resolve applies them.
 func ProfileMaturity(profile *userstore.Profile, allowUnrated bool) MaturityLimits {
 	return MaturityLimits{
 		MaxContentRating:    profile.MaxContentRating,
 		AllowUnratedContent: allowUnrated,
 		MaxAdvisoryAge:      profile.MaxAdvisoryAge,
 		RequireAdvisoryAge:  profile.RequireAdvisoryAge && profile.MaxAdvisoryAge > 0,
-	}.WithAllowedTitles(profile.AllowedTitleIDs)
+	}.WithExcludedTags(profile.ExcludedTags).WithAllowedTitles(profile.AllowedTitleIDs)
 }
 
 // ProfileLibraries is the libraries a profile may see under its account's

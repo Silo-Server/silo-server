@@ -1,6 +1,8 @@
 package metadata
 
-import "context"
+import (
+	"context"
+)
 
 // MatchWithProvidersForTest makes Process match against providers instead of
 // the installed plugin chain, so tests outside the package can run the real

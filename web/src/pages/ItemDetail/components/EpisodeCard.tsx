@@ -24,6 +24,7 @@ export default function EpisodeCard({
   playbackEpisode,
   current,
   preserveScroll,
+  seriesId,
   libraryId,
   episodeLabels,
   overlayPrefs,
@@ -34,6 +35,7 @@ export default function EpisodeCard({
   playbackEpisode: EpisodeListItem;
   current: boolean;
   preserveScroll: boolean;
+  seriesId: string;
   libraryId?: number;
   episodeLabels?: string;
   overlayPrefs: CardOverlayPrefs | null;
@@ -59,6 +61,11 @@ export default function EpisodeCard({
     contentId: episode.content_id,
     libraryId: episodeLibraryId,
   });
+  const episodeState = {
+    preserveScroll,
+    episodeSeriesId: seriesId,
+    episodeSeasonNumber: episode.season_number,
+  };
   const unreadable = episodeFilesUnreadable(playbackEpisode);
   const playable = (playbackEpisode.files ?? []).some((file) => !file.unreadable);
 
@@ -67,7 +74,8 @@ export default function EpisodeCard({
       <div className="group/media relative">
         <ViewTransitionLink
           to={episodeHref}
-          state={{ preserveScroll }}
+          state={episodeState}
+          viewTransition={false}
           replace
           aria-current={current ? "true" : undefined}
           prefetchOn="intent"
@@ -137,7 +145,8 @@ export default function EpisodeCard({
       </div>
       <ViewTransitionLink
         to={episodeHref}
-        state={{ preserveScroll }}
+        state={episodeState}
+        viewTransition={false}
         replace
         aria-current={current ? "true" : undefined}
         itemType="episode"

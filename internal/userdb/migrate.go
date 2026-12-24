@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 40
+const schemaVersion = 42
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -426,6 +426,29 @@ WHERE key = 'ui.card_presentation'
 			return fmt.Errorf("migration v40 failed: %w", err)
 		}
 	}
+	if version < 41 {
+		if err := addProfileExcludedTags(tx); err != nil {
+			return fmt.Errorf("migration v41 failed: %w", err)
+		}
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 41"); err != nil {
+			return err
+		}
+	}
+	if version < 42 {
+		// A fresh user_devices table already has the columns. The Postgres
+		// store adds the same columns in 20261222141011_record_client_app_build.sql.
+		for _, column := range []string{"client_version", "client_build"} {
+			if columnExists(tx, "user_devices", column) {
+				continue
+			}
+			if _, err := tx.ExecContext(context.Background(), "ALTER TABLE user_devices ADD COLUMN "+column+" TEXT NOT NULL DEFAULT ''"); err != nil {
+				return fmt.Errorf("migration v42 failed: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 42"); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(profilePINRevisionSchema); err != nil {
 		return fmt.Errorf("creating profile PIN revision trigger: %w", err)
 	}
@@ -814,5 +837,17 @@ func addProfileRequestsBlocked(tx *sql.Tx) error {
 		return nil
 	}
 	_, err := tx.ExecContext(context.Background(), `ALTER TABLE profiles ADD COLUMN requests_blocked BOOLEAN NOT NULL DEFAULT false`)
+	return err
+}
+
+// addProfileExcludedTags adds profiles.excluded_tags, a JSON array of the
+// custom tags the profile may not see. Same reasoning as v27: a fresh
+// profiles table already has the column. The Postgres store adds the same
+// column in 20261203082703_add_custom_tags.sql.
+func addProfileExcludedTags(tx *sql.Tx) error {
+	if columnExists(tx, "profiles", "excluded_tags") {
+		return nil
+	}
+	_, err := tx.ExecContext(context.Background(), `ALTER TABLE profiles ADD COLUMN excluded_tags TEXT NOT NULL DEFAULT '[]'`)
 	return err
 }
