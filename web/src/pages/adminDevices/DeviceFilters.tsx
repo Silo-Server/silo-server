@@ -1,6 +1,5 @@
 import { Children, isValidElement, useMemo, type ReactNode } from "react";
 import { Activity, AlertTriangle, Clock, Sparkles, Subtitles } from "lucide-react";
-import type { AdminDeviceSummary } from "@/api/types";
 import { platformKindLabel, type PlatformKind } from "@/components/admin/deviceOverrides";
 import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
@@ -9,6 +8,7 @@ import {
   OVERRIDE_RANGES,
   RECENCY_BUCKETS,
   RECENCY_FILTER_LABELS,
+  type FleetStats,
   type GroupBy,
   type OverrideRange,
   type RecencyBucket,
@@ -16,50 +16,35 @@ import {
 } from "./fleet";
 
 export function FleetPulse({
-  totalUsers,
-  totalDevices,
-  totalProfiles,
-  totalOverrides,
-  anomalyCount,
-  devices,
+  stats,
   groupBy,
   onGroupByChange,
 }: {
-  totalUsers: number;
-  totalDevices: number;
-  totalProfiles: number;
-  totalOverrides: number;
-  anomalyCount: number;
-  devices: AdminDeviceSummary[];
+  stats: FleetStats;
   groupBy: GroupBy;
   onGroupByChange: (v: GroupBy) => void;
 }) {
   const t = useT();
-  // sorted override counts for the histogram
-  const sortedCounts = useMemo(
-    () => [...devices].map((d) => d.override_count ?? 0).sort((a, b) => b - a),
-    [devices],
-  );
-  const maxCount = sortedCounts[0] ?? 0;
+  const anomalyCount = stats.savedViews.anomalies;
 
   return (
     <div className="surface-panel-subtle text-muted-foreground flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl px-4 py-3 text-[0.75rem]">
       <SeparatedRow wide separatorClassName="text-muted-foreground/30">
         <Stat
-          label={t("web.admin.devices.stats.users", { count: totalUsers })}
-          value={totalUsers}
+          label={t("web.admin.devices.stats.users", { count: stats.users })}
+          value={stats.users}
         />
         <Stat
-          label={t("web.admin.devices.stats.devices", { count: totalDevices })}
-          value={totalDevices}
+          label={t("web.admin.devices.stats.devices", { count: stats.devices })}
+          value={stats.devices}
         />
         <Stat
-          label={t("web.admin.devices.stats.profiles", { count: totalProfiles })}
-          value={totalProfiles}
+          label={t("web.admin.devices.stats.profiles", { count: stats.profiles })}
+          value={stats.profiles}
         />
         <Stat
-          label={t("web.admin.devices.stats.overrides", { count: totalOverrides })}
-          value={totalOverrides}
+          label={t("web.admin.devices.stats.overrides", { count: stats.overrides })}
+          value={stats.overrides}
         />
         {anomalyCount > 0 && (
           <Stat
@@ -72,7 +57,7 @@ export function FleetPulse({
 
       <div className="text-muted-foreground/80 flex items-center gap-2 font-mono text-[0.625rem] tracking-[0.06em] uppercase">
         <span>{t("web.admin.devices.stats.density")}</span>
-        <Histogram counts={sortedCounts} max={maxCount} />
+        <Histogram counts={stats.overrideCounts} max={stats.overrideCounts[0] ?? 0} />
       </div>
 
       <div className="ms-auto flex flex-wrap items-center justify-end gap-2">

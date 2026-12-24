@@ -591,22 +591,44 @@ func (r *SearchIndexEventRepository) MaxEventID(ctx context.Context, provider st
 	return maxID, err
 }
 
-func (r *SearchIndexEventRepository) MarkProcessedThrough(ctx context.Context, provider string, maxID int64) error {
-	if r == nil || r.pool == nil || maxID <= 0 {
-		return nil
+// PendingEventIDs returns the ID of every pending event of provider, backed-off
+// ones included, in ID order. A rebuild reads it before it scans the catalog:
+// each of those events committed before the scan began, so the scan reads the
+// committed state of its title, and the rebuild marks exactly these events
+// processed. The partial index idx_catalog_search_index_events_ready serves it.
+func (r *SearchIndexEventRepository) PendingEventIDs(ctx context.Context, provider string) ([]int64, error) {
+	if r == nil || r.pool == nil {
+		return nil, nil
 	}
-	_, err := r.pool.Exec(ctx, `
-		UPDATE catalog_search_index_events
-		SET processed_at = NOW(),
-		    last_error = ''
+	rows, err := r.pool.Query(ctx, `
+		SELECT id
+		FROM catalog_search_index_events
 		WHERE provider = $1
-		  AND id <= $2
 		  AND processed_at IS NULL
-	`, provider, maxID)
-	if isSearchIndexSchemaUnavailable(err) {
-		return nil
+		ORDER BY id
+	`, provider)
+	if err != nil {
+		if isSearchIndexSchemaUnavailable(err) {
+			return nil, nil
+		}
+		return nil, err
 	}
-	return err
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		if isSearchIndexSchemaUnavailable(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return ids, nil
 }
 
 func (r *SearchIndexEventRepository) MarkFailed(ctx context.Context, ids []int64, cause error) error {
@@ -716,11 +738,20 @@ func (r *SearchIndexEventRepository) GetState(ctx context.Context, provider stri
 	return state, err
 }
 
+// UpdateStateAfterRebuild publishes activeIndexUID as the active index. In the
+// same statement it deletes the unconfirmed-write rows of every other index:
+// they name writes to an index that is no longer served. A rebuild that reused
+// the active UID (two in one second) keeps its rows.
 func (r *SearchIndexEventRepository) UpdateStateAfterRebuild(ctx context.Context, provider, activeIndexUID string, schemaVersion int, settingsFingerprint string, documentCount int, lastProcessedEventID int64) error {
 	if r == nil || r.pool == nil {
 		return nil
 	}
 	_, err := r.pool.Exec(ctx, `
+		WITH retired AS (
+			DELETE FROM catalog_search_unconfirmed_writes
+			WHERE provider = $1
+			  AND index_uid <> $2
+		)
 		INSERT INTO catalog_search_index_state (
 			provider, active_index_uid, schema_version, document_count,
 			last_rebuild_at, last_sync_at, last_processed_event_id, updated_at,

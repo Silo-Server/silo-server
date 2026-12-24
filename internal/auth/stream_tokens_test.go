@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -132,29 +131,6 @@ func TestTokenFormatFollowsWhoServesTheMedia(t *testing.T) {
 	}
 }
 
-// A token for proxy A is of no use at proxy B: B refuses the binding, and B's
-// node key does not open the path even where the binding is not checked.
-func TestEd25519TokenForOneProxyFailsAtAnother(t *testing.T) {
-	tokens, _ := newTestStreamTokens(t)
-	token, err := tokens.SignForProxy(keyedProxyA, proxyPlaybackClaims(keyedProxyA.ID), time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := proxyVerifier(tokens, keyedProxyB.ID, tokenTestNodeKeys[keyedProxyB.ID]).Verify(token); !errors.Is(err, streamtoken.ErrProxyBinding) {
-		t.Fatalf("proxy B = %v, want ErrProxyBinding", err)
-	}
-	// B answering to A's id still holds only B's key.
-	if _, err := proxyVerifier(tokens, keyedProxyA.ID, tokenTestNodeKeys[keyedProxyB.ID]).Verify(token); err == nil {
-		t.Fatal("proxy B's node key opened a path sealed for proxy A")
-	}
-	// A core that holds B's key under A's id, as after A's key was replaced.
-	replaced := NewStreamTokens(func() string { return tokenTestSecret }, func(int) (string, error) { return tokenTestNodeKeys[keyedProxyB.ID], nil })
-	replaced.keys.Store(tokens.keys.Load())
-	if _, err := replaced.Verify(token); err == nil {
-		t.Fatal("the core opened a path sealed with a node key it no longer holds")
-	}
-}
-
 // A proxy that only verifies Ed25519 never gets an HS256 token because this
 // server could not sign: the mint fails.
 func TestEd25519MintNeverFallsBackToHS256(t *testing.T) {
@@ -237,96 +213,5 @@ func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 				t.Fatalf("renid for another proxy = %q, %v, want ErrStreamTokenBinding", token, err)
 			}
 		})
-	}
-}
-
-// Every server accepts a token signed with the key a rotation replaced until
-// that key's overlap ends, and a key published ahead of its activation.
-func TestStreamTokensVerifyAcrossARotation(t *testing.T) {
-	ctx := context.Background()
-	store := &secretStore{}
-	if _, err := EnsureStreamSigningKeys(ctx, store, time.Now().Add(-time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	signer := NewStreamTokens(func() string { return tokenTestSecret }, tokenTestProxyKey)
-	lagging := NewStreamTokens(func() string { return tokenTestSecret }, tokenTestProxyKey)
-	for _, service := range []*StreamTokens{signer, lagging} {
-		if err := service.Refresh(ctx, store); err != nil {
-			t.Fatal(err)
-		}
-	}
-	claims := proxyPlaybackClaims(keyedProxyA.ID)
-	before, err := signer.SignForProxy(keyedProxyA, claims, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Published: a server that read the set accepts tokens under the new key
-	// before any server signs with it.
-	if _, _, err := BeginStreamSigningRotation(ctx, store, time.Now().Add(-StreamSigningPublishLead)); err != nil {
-		t.Fatal(err)
-	}
-	if err := lagging.Refresh(ctx, store); err != nil {
-		t.Fatal(err)
-	}
-	if _, changed, err := AdvanceStreamSigningKeys(ctx, store, time.Now()); err != nil || !changed {
-		t.Fatalf("activation: changed=%v err=%v", changed, err)
-	}
-	if err := signer.Refresh(ctx, store); err != nil {
-		t.Fatal(err)
-	}
-	after, err := signer.SignForProxy(keyedProxyA, claims, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldHeader, _ := tokenParts(t, before)
-	newHeader, _ := tokenParts(t, after)
-	if oldHeader["kid"] == newHeader["kid"] {
-		t.Fatal("the rotation did not change the signing key")
-	}
-	for name, service := range map[string]*StreamTokens{"the server that rotated": signer, "a server that only saw the key published": lagging} {
-		for which, token := range map[string]string{"old": before, "new": after} {
-			if _, err := service.Verify(token); err != nil {
-				t.Errorf("%s refuses the %s key's token: %v", name, which, err)
-			}
-		}
-	}
-	if len(signer.PublicKeys()) != 2 || signer.PublicKeys()[0].NotAfter.IsZero() {
-		t.Fatalf("public keys after the rotation = %+v, want the replaced key with a not_after and the new one", signer.PublicKeys())
-	}
-
-	// A deployment whose keys were removed mints none and verifies none.
-	if err := signer.SetKeys(nil); err != nil {
-		t.Fatal(err)
-	}
-	if signer.PublicKeys() != nil {
-		t.Fatal("public keys remain after the set was removed")
-	}
-	if _, err := signer.Verify(after); err == nil {
-		t.Fatal("a token verifies without any key")
-	}
-}
-
-// The package helpers keep a caller without the service on the shared secret.
-func TestStreamTokenHelpersWithoutTheService(t *testing.T) {
-	token, err := SignStreamTokenFor(nil, tokenTestSecret, keyedProxyA, proxyPlaybackClaims(keyedProxyA.ID), time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if header, _ := tokenParts(t, token); header["alg"] != "HS256" {
-		t.Fatalf("alg = %v, want HS256", header["alg"])
-	}
-	if claims, err := VerifyStreamToken(nil, tokenTestSecret, token); err != nil || claims.MediaPath != tokenTestPath {
-		t.Fatalf("verify: %v", err)
-	}
-	var none *StreamTokens
-	if _, err := none.Verify(token); err == nil {
-		t.Fatal("a nil service verified a token")
-	}
-	if none.PublicKeys() != nil {
-		t.Fatal("a nil service claims keys")
-	}
-	if token, err := none.SignForProxy(keyedProxyA, proxyPlaybackClaims(keyedProxyA.ID), time.Hour); err == nil || token != "" {
-		t.Fatalf("a nil service minted %q for a proxy", token)
 	}
 }

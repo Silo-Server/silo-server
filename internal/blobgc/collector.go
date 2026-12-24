@@ -65,24 +65,119 @@ func collectRetryDelay(attempts int) time.Duration {
 	return min(delay, collectRetryMax)
 }
 
-// Collect deletes due prefixes until none is due, limit have been handled,
-// or ctx ends. An error from the database or a namespace's liveness check stops
-// it; a storage failure only reschedules its prefix.
+// Collect takes every due prefix that is still referenced off the queue, then
+// deletes due prefixes until none is due, limit have been handled, or ctx
+// ends. An error from the database or a namespace's liveness check stops the
+// step it happens in; a storage failure only reschedules its prefix. Deletions
+// go ahead when the first step fails, since each checks its own prefix again.
 func (c *Collector) Collect(ctx context.Context, limit int) (CollectStats, error) {
 	var stats CollectStats
+	releaseErr := c.releaseReferenced(ctx, &stats)
+	deleteErr := c.deleteDue(ctx, limit, &stats)
+	return stats, errors.Join(releaseErr, deleteErr)
+}
+
+// deleteDue handles due prefixes one at a time, at most limit of them.
+func (c *Collector) deleteDue(ctx context.Context, limit int, stats *CollectStats) error {
 	for range limit {
 		if err := ctx.Err(); err != nil {
-			return stats, err
+			return err
 		}
-		done, err := c.collectOne(ctx, &stats)
-		if err != nil {
-			return stats, err
-		}
-		if done {
-			break
+		done, err := c.collectOne(ctx, stats)
+		if err != nil || done {
+			return err
 		}
 	}
-	return stats, nil
+	return nil
+}
+
+// releaseBatchSize is how many due rows releaseReferenced checks at once.
+const releaseBatchSize = 1000
+
+// releaseReferenced dequeues the due prefixes something still references, in
+// batches and without a limit. Every chapter image URL served queues its image
+// until the URL expires, so on a busy server nearly all due rows are images
+// still in use. Taken one by one under Collect's limit, they arrive faster
+// than they leave: the queue grows without end and the deletions wait behind
+// them.
+//
+// A row is locked before its reference is checked, as in collectOne, so one
+// queued again meanwhile waits and is inserted anew.
+func (c *Collector) releaseReferenced(ctx context.Context, stats *CollectStats) error {
+	after := ""
+	for {
+		last, checked, err := c.releaseBatch(ctx, after, stats)
+		if err != nil || checked < releaseBatchSize {
+			return err
+		}
+		after = last
+	}
+}
+
+// releaseBatch releases the referenced rows among the next due ones after a
+// prefix. It returns the last prefix it checked and how many rows it did.
+//
+// It pages by prefix, along the primary key. Image URLs issued in the same
+// window expire together, so rows fall due in very large groups, and paging in
+// due order would sort the whole group again for every batch.
+func (c *Collector) releaseBatch(ctx context.Context, after string, stats *CollectStats) (string, int, error) {
+	tx, err := c.pool.Begin(ctx)
+	if err != nil {
+		return after, 0, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+
+	rows, err := tx.Query(ctx, `
+		SELECT prefix FROM public.blob_gc_queue
+		WHERE not_before <= now() AND prefix > $1
+		ORDER BY prefix
+		LIMIT $2
+		FOR UPDATE SKIP LOCKED`, after, releaseBatchSize)
+	if err != nil {
+		return after, 0, fmt.Errorf("claim queued prefixes: %w", err)
+	}
+	defer rows.Close()
+	// Prefixes by the index of the namespace that owns them. One no namespace
+	// on this server owns is left to collectOne.
+	owned := make([][]string, len(c.namespaces))
+	checked := 0
+	for rows.Next() {
+		if err := rows.Scan(&after); err != nil {
+			return after, 0, fmt.Errorf("claim queued prefixes: %w", err)
+		}
+		checked++
+		if i := namespaceIndex(c.namespaces, after); i >= 0 {
+			owned[i] = append(owned[i], after)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return after, 0, fmt.Errorf("claim queued prefixes: %w", err)
+	}
+	var referenced []string
+	for i, prefixes := range owned {
+		if len(prefixes) == 0 {
+			continue
+		}
+		live, err := c.namespaces[i].Live(ctx, tx, prefixes)
+		if err != nil {
+			return after, 0, fmt.Errorf("check which queued prefixes are referenced: %w", err)
+		}
+		for _, prefix := range prefixes {
+			if live[prefix] {
+				referenced = append(referenced, prefix)
+			}
+		}
+	}
+	if len(referenced) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM public.blob_gc_queue WHERE prefix = ANY($1::text[])`, referenced); err != nil {
+			return after, 0, fmt.Errorf("dequeue referenced prefixes: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return after, 0, fmt.Errorf("dequeue referenced prefixes: %w", err)
+	}
+	stats.Kept += len(referenced)
+	return after, checked, nil
 }
 
 // collectOne handles the next due prefix, and reports true when none is due.
