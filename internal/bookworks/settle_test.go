@@ -38,7 +38,7 @@ type world struct {
 func pick[T any](r *rand.Rand, from ...T) T { return from[r.IntN(len(from))] }
 
 func randomWorld(seed uint64) world {
-	r := rand.New(rand.NewPCG(seed, 1)) //nolint:gosec // G404: a repeatable test world
+	r := rand.New(rand.NewPCG(seed, 1))
 	ids := func(b *worldBook) {
 		b.openLibrary, b.hardcover = pick(r, 0, 0, 0, 1, 2, 3), pick(r, 0, 0, 0, 0, 1, 2)
 		b.fromFile = r.IntN(4) == 0
@@ -137,7 +137,7 @@ func settle(r *rand.Rand, count int, ensure func(int), works func() []string) (s
 // it, settles it again, and returns the groups after each.
 func settleOnShelf(t *testing.T, w world, order uint64) (first, second string) {
 	s := openShelf(t)
-	r := rand.New(rand.NewPCG(order, 2)) //nolint:gosec // G404: a repeatable order
+	r := rand.New(rand.NewPCG(order, 2))
 	ids := make([]string, len(w.books))
 	for i, b := range w.books {
 		ids[i] = s.add(s.worldBook(i, b))
@@ -429,6 +429,16 @@ func TestDecideGroups(t *testing.T) {
 			groups: "0 0", works: []string{"book-ol-2", "book-ol-2"},
 		},
 		{
+			name:   "an admin identifies two editions of one book as others",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(1, 0))},
+			after: []worldBook{
+				road("One", func(b *worldBook) { b.openLibrary, b.identified = 2, true }),
+				road("Two", func(b *worldBook) { b.openLibrary, b.identified = 3, true }),
+			},
+			manual: [][2]int{{1, 0}},
+			groups: "0 1", works: []string{"book-ol-2", "book-ol-3"},
+		},
+		{
 			name:   "an ID ties two books that an admin linked by hand",
 			before: []worldBook{road("One", work(0, 0)), road("Two", work(0, 0))},
 			after:  []worldBook{road("One", work(3, 0)), road("Two", work(3, 0))},
@@ -440,11 +450,13 @@ func TestDecideGroups(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			w := world{books: tt.before, after: tt.after, manual: tt.manual}
 			l := newMemoryLibrary(w)
-			for _, step := range []func(){func() {}, func() { l.change(w) }} {
-				step()
-				for _, e := range l.editions {
-					l.ensure(t, e.id)
-				}
+			for _, e := range l.editions {
+				l.ensure(t, e.id)
+			}
+			// The editions are related, so one of them settles them all.
+			if tt.after != nil {
+				l.change(w)
+				l.ensure(t, l.editions[0].id)
 			}
 			got := l.workIDs()
 			if groupsOf(got) != tt.groups {
@@ -469,7 +481,7 @@ func TestDecideSettles(t *testing.T) {
 		var outcomes [2]string
 		for order := range outcomes {
 			l := newMemoryLibrary(w)
-			r := rand.New(rand.NewPCG(uint64(order), 2)) //nolint:gosec // G404: a repeatable order
+			r := rand.New(rand.NewPCG(uint64(order), 2))
 			ensure := func(i int) { l.ensure(t, l.editions[i].id) }
 			for _, step := range []func(){func() {}, func() { l.change(w) }} {
 				step()

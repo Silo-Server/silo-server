@@ -619,7 +619,7 @@ func (x *txn) blocks(fn func() error) (wait func() error) {
 	x.s.t.Helper()
 	done := make(chan error, 1)
 	go func() { done <- fn() }()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) { //nolint:forbidigo // polls pg_blocking_pids, which cannot be waited on
 		var waiting bool
 		x.s.scan(&waiting, `SELECT cardinality(pg_blocking_pids($1)) > 0`, x.pid)
 		if waiting {

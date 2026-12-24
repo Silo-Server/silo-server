@@ -149,9 +149,9 @@ func (st *state) decide() []*group {
 // anchor is what the editions say about a work's catalog ID.
 type anchor struct {
 	provider string
-	// movesTo is the ID a file or an Identify names instead of the work's,
-	// which no edition names any more.
-	movesTo string
+	// movesTo lists the IDs that files name, or else Identifies, instead of the
+	// work's, which no edition names any more. The oldest edition's is first.
+	movesTo []string
 	// claims are the editions that name the work's ID.
 	claims map[*edition]bool
 }
@@ -173,7 +173,7 @@ func (st *state) anchors(editions []*edition) map[*work]*anchor {
 		a := &anchor{provider: provider, claims: make(map[*edition]bool)}
 		anchors[w] = a
 		var members []*edition
-		var file, identified string
+		var files, identified []string
 		named := false
 		for _, e := range editions {
 			c := e.claimIn(provider)
@@ -185,23 +185,29 @@ func (st *state) anchors(editions []*edition) map[*work]*anchor {
 			case c != nil && c.contentID == id:
 				named = true
 				a.claims[e] = true
-			case mine && c != nil && c.file:
-				file = cmp.Or(file, c.contentID)
-			case mine && c != nil && e.identityChosenAt != nil && e.identityChosenAt.After(w.anchoredAt):
-				identified = cmp.Or(identified, c.contentID)
+			case !mine || c == nil || c.contentID == "":
+			case c.file:
+				files = append(files, c.contentID)
+			case e.identityChosenAt != nil && e.identityChosenAt.After(w.anchoredAt):
+				identified = append(identified, c.contentID)
 			}
 		}
-		if !named {
-			a.movesTo = cmp.Or(file, identified)
+		if a.movesTo = files; len(files) == 0 {
+			a.movesTo = identified
+		}
+		if named {
+			a.movesTo = nil
 		}
 		for _, e := range members {
-			if e.linkSource == linkManual || !named && a.movesTo == "" {
+			if e.linkSource == linkManual || !named && !a.moves() {
 				a.claims[e] = true
 			}
 		}
 	}
 	return anchors
 }
+
+func (a *anchor) moves() bool { return len(a.movesTo) > 0 }
 
 func (e *edition) claimIn(provider string) *claim {
 	for i := range e.claims {
@@ -243,7 +249,7 @@ func (st *state) group(editions []*edition, anchors map[*work]*anchor) []*group 
 		ids[i] = workIDs(e, anchors)
 		works[i] = make(map[string]string)
 		for w, a := range anchors {
-			if ids[i][a.provider] == w.id && a.movesTo == "" {
+			if ids[i][a.provider] == w.id && !a.moves() {
 				works[i][a.provider] = w.id
 			}
 		}
@@ -435,7 +441,7 @@ func (st *state) assignWorks(groups []*group, anchors map[*work]*anchor) {
 			switch {
 			case g.pinnedTo(w):
 				return 0
-			case anchors[w] != nil && anchors[w].movesTo == "":
+			case anchors[w] != nil && !anchors[w].moves():
 				return 1 + anchorRank(w.id)
 			case st.holdsAll(g, w):
 				return 3
@@ -504,7 +510,7 @@ func (st *state) mayKeep(g *group, w *work, a *anchor) bool {
 		if a != nil && a.claims[e] {
 			naming = true
 		}
-		if a != nil && a.movesTo != "" && e.workID == w.id && e.names(a.movesTo) {
+		if a != nil && a.moves() && e.workID == w.id && e.names(a.movesTo[0]) {
 			moving = true
 		}
 		member = member || mine && e.workID == w.id
@@ -515,7 +521,7 @@ func (st *state) mayKeep(g *group, w *work, a *anchor) bool {
 	case naming:
 		return slices.ContainsFunc(g.editions, func(e *edition) bool { return a.claims[e] })
 	case moving:
-		return slices.ContainsFunc(g.editions, func(e *edition) bool { return e.workID == w.id && e.names(a.movesTo) })
+		return slices.ContainsFunc(g.editions, func(e *edition) bool { return e.workID == w.id && e.names(a.movesTo[0]) })
 	}
 	return member
 }
@@ -557,10 +563,12 @@ func (st *state) settleID(g *group, a *anchor) {
 // movedAnchor returns the ID that takes the place of the one g's work is
 // anchored on, or "".
 func (st *state) movedAnchor(g *group, a *anchor) string {
-	if a.movesTo != "" {
-		if slices.ContainsFunc(g.editions, func(e *edition) bool { return e.names(a.movesTo) }) {
-			return a.movesTo
+	for _, id := range a.movesTo {
+		if slices.ContainsFunc(g.editions, func(e *edition) bool { return e.names(id) }) {
+			return id
 		}
+	}
+	if a.moves() {
 		return ""
 	}
 	// A provider still names the ID, but a file of the same book names another.

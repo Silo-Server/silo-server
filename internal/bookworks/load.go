@@ -190,7 +190,9 @@ func (st *state) followWorks(ctx context.Context, r reader, editions []*edition)
 		for _, id := range localIDs(e) {
 			// A work that only has the ID this edition would derive is no
 			// relation, but its ID is taken.
-			follow[id] = follow[id]
+			if !follow[id] {
+				follow[id] = false
+			}
 		}
 	}
 	for id := range st.works {
@@ -470,13 +472,14 @@ func (r dbReader) folderBooks(ctx context.Context, folders []string) (map[string
 }
 
 func (r dbReader) works(ctx context.Context, ids []string) (works []*work, held []string, err error) {
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := r.tx.Query(ctx, `
 		SELECT mi.content_id, mi.type = 'book', mi.created_at, COALESCE(bw.anchored_at, mi.created_at),
 		       ARRAY(SELECT be.edition_content_id FROM book_editions be
 		             WHERE be.work_content_id = mi.content_id ORDER BY be.edition_content_id)
 		FROM media_items mi
 		LEFT JOIN book_works bw ON bw.work_content_id = mi.content_id
-		WHERE mi.content_id = ANY($1::text[])`, ids) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+		WHERE mi.content_id = ANY($1::text[])`, ids)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading works: %w", err)
 	}
@@ -497,12 +500,13 @@ func (r dbReader) works(ctx context.Context, ids []string) (works []*work, held 
 }
 
 func (r dbReader) decisions(ctx context.Context, ids []string) (confirmed, ignored []pair, err error) {
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := r.tx.Query(ctx, `
 		SELECT source_content_id, target_content_id, decision FROM literary_work_match_decisions
 		WHERE source_content_id = ANY($1::text[])
 		UNION ALL
 		SELECT source_content_id, target_content_id, decision FROM literary_work_match_decisions
-		WHERE target_content_id = ANY($1::text[])`, ids) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+		WHERE target_content_id = ANY($1::text[])`, ids)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading match decisions: %w", err)
 	}
