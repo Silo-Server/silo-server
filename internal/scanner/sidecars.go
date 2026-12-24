@@ -67,6 +67,17 @@ func newBoundedWalkListings(maxEntries, maxBytes int) *walkListings {
 	}
 }
 
+// release drops everything recorded once the scan is over. Pooled database
+// connections can keep the scan's context, and so this value, long after it.
+func (l *walkListings) release() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.items = make(map[string]*list.Element)
+	l.recent = list.New()
+	l.themeless = make(map[string]struct{})
+	l.totalEntries, l.totalBytes = 0, 0
+}
+
 func walkListingCost(dir, physical string, entries []os.DirEntry) (entryCount, byteSize int) {
 	// Charge empty directories one entry slot and base overhead so many empty
 	// directories are bounded by both caps.
