@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -17,6 +18,10 @@ import (
 // gets none keeps its entries, still within its budget.
 const queryCachePruneInterval = time.Minute
 
+// queryCacheRefreshRetry is how long an expired value keeps answering after
+// its replacement failed to load before the next request tries again.
+const queryCacheRefreshRetry = time.Minute
+
 // queryCache holds values derived from catalog queries in memory, keyed by a
 // hash of the exact SQL and arguments that built them (queryCacheKey), so
 // every access predicate (libraries, disabled libraries, maturity limits,
@@ -26,7 +31,14 @@ const queryCachePruneInterval = time.Minute
 // weight exceeds budget. Concurrent misses for one key run one load, and at
 // most cap(fills) loads run at once.
 type queryCache[V any] struct {
-	ttl         time.Duration
+	ttl time.Duration
+	// staleFor is how long past ttl a value that took at least slowLoad to
+	// load still answers while one load replaces it. Zero turns that off.
+	staleFor time.Duration
+	slowLoad time.Duration
+	// allowStale, when set, is asked before an expired value answers. When it
+	// says no, callers wait for the load.
+	allowStale  func(context.Context) bool
 	budget      int
 	loadTimeout time.Duration
 	weigh       func(V) int
@@ -50,9 +62,14 @@ type queryCache[V any] struct {
 type queryCacheFlight[V any] struct{ value V }
 
 type queryCacheItem[V any] struct {
-	key        string
-	value      V
-	expires    time.Time
+	key     string
+	value   V
+	expires time.Time
+	// staleUntil is when the value stops answering, expires or later.
+	staleUntil time.Time
+	// retryAt is when a request may start loading the value again after its
+	// refresh failed.
+	retryAt    time.Time
 	weight     int
 	prev, next *queryCacheItem[V]
 }
@@ -76,19 +93,35 @@ func newQueryCache[V any](ttl time.Duration, budget, fillLimit int, loadTimeout 
 // from the callers' contexts, bounded by loadTimeout, because the next
 // request usually needs the same value: a typeahead keystroke or the next
 // page of a jump. A caller whose context ends stops waiting; a failed load
-// caches nothing and every waiter gets its error. A nil cache just loads.
+// caches nothing and every waiter gets its error. An expired value that may
+// still answer (staleFor) is returned at once and the load runs behind it. A
+// nil cache just loads.
 func (c *queryCache[V]) get(ctx context.Context, key string, load func(context.Context) (V, error)) (V, error) {
 	var zero V
 	if c == nil {
 		return load(ctx)
 	}
-	if v, ok := c.lookup(key); ok {
-		return v, nil
+	stale, fresh, ok := c.lookup(key)
+	if fresh {
+		return stale, nil
+	}
+	ok = ok && (c.allowStale == nil || c.allowStale(ctx))
+	if ok && c.retryLater(key) {
+		return stale, nil
 	}
 	flight := c.flights.DoChan(key, func() (any, error) {
 		v, err := c.fill(context.WithoutCancel(ctx), key, load)
+		if err != nil {
+			c.postpone(key)
+			if ok {
+				slog.WarnContext(ctx, "refreshing a cached catalog list failed, still answering from the old one", "component", "catalog", "err", err)
+			}
+		}
 		return &queryCacheFlight[V]{value: v}, err
 	})
+	if ok {
+		return stale, nil
+	}
 	select {
 	case res := <-flight:
 		if res.Err != nil {
@@ -104,11 +137,28 @@ func (c *queryCache[V]) get(ctx context.Context, key string, load func(context.C
 	}
 }
 
-// lookup returns key's value while it is fresh, dropping it once expired.
-// Every get passes through here, so it also runs the sweep of other keys'
-// expired entries.
-func (c *queryCache[V]) lookup(key string) (V, bool) {
-	var zero V
+// postpone keeps requests that key's expired value can answer from loading it
+// again for queryCacheRefreshRetry.
+func (c *queryCache[V]) postpone(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if item, ok := c.entries[key]; ok {
+		item.retryAt = c.now().Add(queryCacheRefreshRetry)
+	}
+}
+
+// retryLater reports that key's last refresh failed too recently to try again.
+func (c *queryCache[V]) retryLater(key string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	item, ok := c.entries[key]
+	return ok && c.now().Before(item.retryAt)
+}
+
+// lookup returns key's value while it may answer, dropping it after that.
+// fresh reports a value within its ttl, which needs no load. Every get passes
+// through here, so it also runs the sweep of other keys' expired entries.
+func (c *queryCache[V]) lookup(key string) (v V, fresh, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// Read the clock once the lock is held, so a lookup that waited for it
@@ -117,15 +167,15 @@ func (c *queryCache[V]) lookup(key string) (V, bool) {
 	c.pruneExpiredLocked(now)
 	item, ok := c.entries[key]
 	if !ok {
-		return zero, false
+		return v, false, false
 	}
-	if !now.Before(item.expires) {
+	if !now.Before(item.staleUntil) {
 		c.removeLocked(item)
-		return zero, false
+		return v, false, false
 	}
 	c.unlinkLocked(item)
 	c.pushFrontLocked(item)
-	return item.value, true
+	return item.value, now.Before(item.expires), true
 }
 
 // fill builds key's value in a fill slot and caches it when the load
@@ -133,7 +183,7 @@ func (c *queryCache[V]) lookup(key string) (V, bool) {
 func (c *queryCache[V]) fill(ctx context.Context, key string, load func(context.Context) (V, error)) (v V, err error) {
 	// A flight that starts just after another one stored the value finds it
 	// here instead of building it again.
-	if v, ok := c.lookup(key); ok {
+	if v, fresh, _ := c.lookup(key); fresh {
 		return v, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.loadTimeout)
@@ -150,16 +200,17 @@ func (c *queryCache[V]) fill(ctx context.Context, key string, load func(context.
 			v, err = zero, fmt.Errorf("query cache load panicked: %v", r)
 		}
 	}()
+	started := c.now()
 	if v, err = load(ctx); err != nil {
 		return v, err
 	}
 	c.mu.Lock()
-	c.storeLocked(key, v)
+	c.storeLocked(key, v, c.now().Sub(started))
 	c.mu.Unlock()
 	return v, nil
 }
 
-func (c *queryCache[V]) storeLocked(key string, v V) {
+func (c *queryCache[V]) storeLocked(key string, v V, took time.Duration) {
 	weight := max(c.weigh(v), 1)
 	if weight > c.budget {
 		return
@@ -167,7 +218,12 @@ func (c *queryCache[V]) storeLocked(key string, v V) {
 	if old, ok := c.entries[key]; ok {
 		c.removeLocked(old)
 	}
-	item := &queryCacheItem[V]{key: key, value: v, expires: c.now().Add(c.ttl), weight: weight}
+	expires := c.now().Add(c.ttl)
+	staleUntil := expires
+	if took >= c.slowLoad {
+		staleUntil = expires.Add(c.staleFor)
+	}
+	item := &queryCacheItem[V]{key: key, value: v, expires: expires, staleUntil: staleUntil, weight: weight}
 	c.pushFrontLocked(item)
 	c.entries[key] = item
 	c.used += weight
@@ -185,7 +241,7 @@ func (c *queryCache[V]) pruneExpiredLocked(now time.Time) {
 	c.lastPrune = now
 	for item := c.lru.prev; item != &c.lru; {
 		prev := item.prev
-		if !now.Before(item.expires) {
+		if !now.Before(item.staleUntil) {
 			c.removeLocked(item)
 		}
 		item = prev
