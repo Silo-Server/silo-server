@@ -192,7 +192,7 @@ func (h *RecommendationsHandler) watchedItemIDSet(ctx context.Context, userID in
 
 // skippedItemIDSet is the titles a live recommendation list leaves out for the
 // profile: its watched set and the titles it marked Not interested. The
-// watched set may be shared (see recommendations.WithWatchedSetMemo), so a
+// watched set may be shared (see recommendations.WithSignalMemo), so a
 // profile with marks gets a copy. Marks that cannot be read are logged and
 // left out, so a failed read never also undoes the watched filter.
 func (h *RecommendationsHandler) skippedItemIDSet(ctx context.Context, userID int, profileID string) (map[string]struct{}, error) {

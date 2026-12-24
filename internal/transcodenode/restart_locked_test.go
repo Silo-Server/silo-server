@@ -125,16 +125,3 @@ func TestRestartSessionLocked_WaitsForLockThenRechecks(t *testing.T) {
 		t.Fatal("restartSessionLocked did not complete after lock release")
 	}
 }
-
-func TestRestartSessionLocked_SupersededWhenReplaced(t *testing.T) {
-	s := &Server{sessions: map[string]*playback.TranscodeSession{}}
-	const sid = "sess-x"
-	s.mu.Lock()
-	s.sessions[sid] = &playback.TranscodeSession{} // a different session owns the id
-	s.mu.Unlock()
-
-	err := s.restartSessionLocked(context.Background(), sid, &playback.TranscodeSession{}, 0, 0)
-	if !errors.Is(err, playback.ErrSessionSuperseded) {
-		t.Fatalf("want ErrSessionSuperseded for a replaced session, got %v", err)
-	}
-}

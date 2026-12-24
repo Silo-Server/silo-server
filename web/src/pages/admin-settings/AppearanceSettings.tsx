@@ -301,7 +301,7 @@ export default function AppearanceSettings() {
               type="button"
               onClick={() => setConfirmRestoreOverlaysOpen(true)}
               disabled={overlayDefaultsAreBuiltIn}
-              className="text-muted-foreground hover:text-destructive inline-flex items-center gap-1.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-40"
+              className="text-muted-foreground hover:text-destructive -mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-40"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               {t("web.admin.settings.appearance.overlays.restoreDefaults")}

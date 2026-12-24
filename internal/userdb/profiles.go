@@ -298,13 +298,6 @@ func updateProfile(exec preferenceSettingsExecutor, id string, u UpdateProfileIn
 	return nil
 }
 
-// DeleteProfile removes a profile and every row of its own: lists, watch
-// progress and history, preferences, settings and personal collections
-// (plus their items), matching the Postgres store.
-func DeleteProfile(ctx context.Context, db *sql.DB, id string) ([]string, error) {
-	return deleteProfile(ctx, db, id, false)
-}
-
 func deleteProfile(ctx context.Context, db *sql.DB, id string, queueParty bool) ([]string, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
