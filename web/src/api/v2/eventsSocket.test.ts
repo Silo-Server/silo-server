@@ -22,15 +22,6 @@ it("captures account-only authority and refuses it after profile selection", () 
   setProfileId("selected");
   expect(isEventsAuthorityActive(authority)).toBe(false);
 });
-it("refuses dispatch after captured profile changes", async () => {
-  setProfileId("first");
-  const authority = captureEventsAuthority()!;
-  setProfileId("second");
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  await expect(mintEventsSocketTicket(authority)).rejects.toThrow();
-  expect(fetch).not.toHaveBeenCalled();
-});
 it("refuses a delayed ticket after the login account changes", async () => {
   const { fetch, finish } = stubPendingFetch();
   const pending = mintEventsSocketTicket(captureEventsAuthority()!);

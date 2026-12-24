@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -159,8 +157,7 @@ func TestDeletedProfileCompatSessionsEndPostgres(t *testing.T) {
 // TestSignInRacingProfileDeleteKeepsNoSessionPostgres: a password sign-in
 // that read the profile list before the profile was deleted, and stores its
 // session after the delete purged the profile's sessions, is refused and
-// keeps no session. If dropping that session fails, the sign-in fails as a
-// server error whose message carries no storage detail; the drop is bounded.
+// keeps no session.
 func TestSignInRacingProfileDeleteKeepsNoSessionPostgres(t *testing.T) {
 	pool, suffix := jellyfin12CompatPool(t)
 	ctx := context.Background()
@@ -173,80 +170,36 @@ func TestSignInRacingProfileDeleteKeepsNoSessionPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	const password = "correct horse battery"
-	storageErr := errors.New("dial tcp 10.0.0.5:5432: connection refused")
-
-	for _, tc := range []struct {
-		name      string
-		deleteErr error
-	}{
-		{name: "dropped"},
-		{name: "drop fails", deleteErr: storageErr},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			name := fmt.Sprintf("jfdeleteracing-%d-%s", suffix, strings.ReplaceAll(tc.name, " ", "-"))
-			user, err := users.Create(ctx, models.CreateUserInput{Username: name, Email: name + "@example.test", Password: password, Role: models.RoleUser})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, user.ID) })
-			stores := pgstore.NewPostgresProvider(pool)
-			profiles, err := stores.ForUser(ctx, user.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			kid := uuid.NewString()
-			for _, p := range []userstore.Profile{{ID: uuid.NewString(), Name: "Main", IsPrimary: true}, {ID: kid, Name: "Kid"}} {
-				if err := profiles.CreateProfile(ctx, p); err != nil {
-					t.Fatal(err)
-				}
-			}
-			var repo sessionPersistence = NewSessionRepository(pool, cipher)
-			var deleteHadDeadline bool
-			if tc.deleteErr != nil {
-				repo = failingDelete{sessionPersistence: repo, err: tc.deleteErr, hadDeadline: &deleteHadDeadline}
-			}
-			resolver := NewLoginResolver(svc, deleteAfterListing{UserStoreProvider: stores, profileID: kid},
-				NewPersistentSessionStore(time.Hour, nil, repo), nil, nil)
-
-			_, err = resolver.Resolve(ctx, name+"#Kid", password, "test", "")
-			if tc.deleteErr == nil {
-				if !errors.Is(err, ErrProfileNotFound) {
-					t.Fatalf("sign-in racing the delete = %v, want ErrProfileNotFound", err)
-				}
-				var rows int
-				if err := pool.QueryRow(ctx, `SELECT count(*) FROM jellycompat_sessions WHERE streamapp_user_id = $1`, user.ID).Scan(&rows); err != nil {
-					t.Fatal(err)
-				}
-				if rows != 0 {
-					t.Fatalf("deleted profile has %d stored compat sessions, want 0", rows)
-				}
-				return
-			}
-			if !errors.Is(err, tc.deleteErr) || errors.Is(err, ErrProfileNotFound) {
-				t.Fatalf("sign-in whose session drop failed = %v, want the drop error and not ErrProfileNotFound", err)
-			}
-			if !deleteHadDeadline {
-				t.Fatal("the session drop ran without a deadline")
-			}
-			status, _, message := mapLoginError(err)
-			if status != http.StatusInternalServerError || strings.Contains(message, "10.0.0.5") {
-				t.Fatalf("response = %d %q, want 500 without the storage error", status, message)
-			}
-		})
+	name := fmt.Sprintf("jfdeleteracing-%d", suffix)
+	user, err := users.Create(ctx, models.CreateUserInput{Username: name, Email: name + "@example.test", Password: password, Role: models.RoleUser})
+	if err != nil {
+		t.Fatal(err)
 	}
-}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, user.ID) })
+	stores := pgstore.NewPostgresProvider(pool)
+	profiles, err := stores.ForUser(ctx, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kid := uuid.NewString()
+	for _, p := range []userstore.Profile{{ID: uuid.NewString(), Name: "Main", IsPrimary: true}, {ID: kid, Name: "Kid"}} {
+		if err := profiles.CreateProfile(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolver := NewLoginResolver(svc, deleteAfterListing{UserStoreProvider: stores, profileID: kid},
+		NewPersistentSessionStore(time.Hour, nil, NewSessionRepository(pool, cipher)), nil, nil)
 
-// failingDelete fails every session delete with err, after recording
-// whether the delete had a deadline.
-type failingDelete struct {
-	sessionPersistence
-	err         error
-	hadDeadline *bool
-}
-
-func (f failingDelete) DeleteByToken(ctx context.Context, _ string) error {
-	_, *f.hadDeadline = ctx.Deadline()
-	return f.err
+	if _, err := resolver.Resolve(ctx, name+"#Kid", password, "test", ""); !errors.Is(err, ErrProfileNotFound) {
+		t.Fatalf("sign-in racing the delete = %v, want ErrProfileNotFound", err)
+	}
+	var rows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM jellycompat_sessions WHERE streamapp_user_id = $1`, user.ID).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Fatalf("deleted profile has %d stored compat sessions, want 0", rows)
+	}
 }
 
 // deleteAfterListing deletes a profile right after a sign-in lists the

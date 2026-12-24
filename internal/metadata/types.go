@@ -361,8 +361,11 @@ type MetadataResult struct {
 	OriginalLanguage     string
 	TitleAliases         []TitleAlias
 	TitleAliasesComplete bool
-	TitleLanguage        string
-	TitleIsFallback      bool
+	// LocalizedTitles is the title in each language the providers have one for,
+	// whatever language was asked for, in provider order.
+	LocalizedTitles []TitleAlias
+	TitleLanguage   string
+	TitleIsFallback bool
 	// OverviewLanguage is the language of Overview and Tagline when a provider
 	// reported them in a language other than the requested one; empty means
 	// the requested language or unknown.

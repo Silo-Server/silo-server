@@ -349,10 +349,6 @@ func (s *Service) addFavorite(ctx context.Context, userID int, profileID, mediaI
 	return inserted, nil
 }
 
-func (s *Service) executeRun(run *Run, provider Provider) {
-	s.executeRunWithClaim(run, provider, RunClaim{RunID: run.ID}, false)
-}
-
 func (s *Service) executeRunWithClaim(run *Run, provider Provider, claim RunClaim, capacityHeld bool) {
 	parent := s.bgContext
 	if parent == nil {

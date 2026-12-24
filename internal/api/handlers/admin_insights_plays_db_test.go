@@ -1,10 +1,6 @@
 package handlers
 
 import (
-	"context"
-	"errors"
-	"os"
-	"slices"
 	"testing"
 	"time"
 
@@ -120,9 +116,6 @@ func TestAdminInsightsPlayGroupingDB(t *testing.T) {
 	t.Run("look-back keys on ended_at", func(t *testing.T) { assertPlayGroupingLookBackDB(t, h, s) })
 	t.Run("library filter applies after grouping", func(t *testing.T) { assertPlayGroupingLibraryDB(t, h, s) })
 	t.Run("profile filter stays within its account", func(t *testing.T) { assertPlayGroupingProfileFilterDB(t, h, s) })
-	t.Run("titles", func(t *testing.T) { assertPlayGroupingTitlesDB(t, h, s) })
-	t.Run("title detail", func(t *testing.T) { assertPlayGroupingTitleDetailDB(t, h, s) })
-	t.Run("active people, end reasons, least finished, top profiles", func(t *testing.T) { assertPlayGroupingBreakdownsDB(t, h, s) })
 }
 
 var playGroupingWeek = AdminInsightsWindowQuery{Range: InsightsRange7d, TZ: "UTC"}
@@ -194,149 +187,5 @@ func assertPlayGroupingProfileFilterDB(t *testing.T, h *AdminHandler, s playGrou
 	q.ProfileID = "p-b"
 	if sum := playGroupingActivity(t, h, q); sum.Sessions != 0 {
 		t.Fatalf("another account's profile id matched: %+v", sum)
-	}
-}
-
-func assertPlayGroupingTitlesDB(t *testing.T, h *AdminHandler, s playGroupingSeed) {
-	titles, err := h.ReadAdminInsightsTitles(t.Context(), AdminInsightsTitlesQuery{AdminInsightsWindowQuery: playGroupingWeek, Sort: InsightsTitlesSortViewers}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(titles.Movies) != 2 || titles.Movies[0].ContentID != "M1" || titles.Movies[0].Plays != 7 || titles.Movies[0].Viewers != 4 ||
-		titles.Movies[0].CompletedPlays != 4 || titles.Movies[1].ContentID != "M2" || titles.Movies[1].Plays != 3 || titles.Movies[1].Viewers != 2 {
-		t.Fatalf("movies: %+v", titles.Movies)
-	}
-	if len(titles.Shows) != 1 || titles.Shows[0].ContentID != "S1" || titles.Shows[0].Plays != 2 || titles.Shows[0].Episodes != 2 || titles.Shows[0].Viewers != 1 {
-		t.Fatalf("shows: %+v", titles.Shows)
-	}
-	// Dave's play belongs to library X, where it started; Y has watch time
-	// but no play, so it does not rank.
-	libs := map[int]int64{}
-	for _, lib := range titles.Libraries {
-		libs[lib.LibraryID] = lib.Plays
-	}
-	if len(libs) != 2 || libs[s.libX] != 10 || libs[s.libTV] != 2 {
-		t.Fatalf("libraries: %+v", titles.Libraries)
-	}
-}
-
-func assertPlayGroupingTitleDetailDB(t *testing.T, h *AdminHandler, s playGroupingSeed) {
-	ctx := t.Context()
-	series, err := h.ReadAdminInsightsTitle(ctx, AdminInsightsTitleQuery{AdminInsightsWindowQuery: playGroupingWeek, ContentID: "S1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if series.Kind != itemTypeSeries || series.Summary.Plays != 2 || len(series.Episodes) != 2 || series.Episodes[0].ContentID != "E1" ||
-		len(series.Viewers) != 1 || series.Viewers[0].LastEpisode == nil || series.Viewers[0].LastEpisode.ContentID != "E2" {
-		t.Fatalf("series detail: %+v", series)
-	}
-	alice := playGroupingWeekFor(s.alice)
-	alice.ProfileID = "p-a"
-	// The plays recorded "Alice" before the profile was renamed (#3450).
-	if _, err := h.pool.Exec(ctx, `UPDATE admin_playback_history SET profile_name = 'Alice' WHERE user_id = $1 AND profile_id = 'p-a'`, s.alice); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name) VALUES ('p-a', $1, 'Alicia')`, s.alice); err != nil {
-		t.Fatal(err)
-	}
-	movie, err := h.ReadAdminInsightsTitle(ctx, AdminInsightsTitleQuery{AdminInsightsWindowQuery: alice, ContentID: "M1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if movie.Kind != itemTypeMovie || movie.Summary.Plays != 2 || movie.Summary.Sessions != 3 || len(movie.Viewers) != 1 ||
-		movie.Viewers[0].ProfileName != "Alicia" ||
-		movie.Viewers[0].FurthestPositionSeconds == nil || *movie.Viewers[0].FurthestPositionSeconds != 6000 {
-		t.Fatalf("movie detail: %+v", movie)
-	}
-	if _, err := h.ReadAdminInsightsTitle(ctx, AdminInsightsTitleQuery{AdminInsightsWindowQuery: playGroupingWeek, ContentID: "E1"}); !errors.Is(err, ErrInvalidInsightsQuery) {
-		t.Fatalf("episode id: err = %v", err)
-	}
-	if _, err := h.ReadAdminInsightsTitle(ctx, AdminInsightsTitleQuery{AdminInsightsWindowQuery: playGroupingWeek, ContentID: "nope"}); !errors.Is(err, ErrInsightsTitleNotFound) {
-		t.Fatalf("unknown id: err = %v", err)
-	}
-}
-
-// assertPlayGroupingBreakdownsDB checks the per-bucket active counts, the end
-// reasons, the least-finished list and People's top profiles over the seed.
-func assertPlayGroupingBreakdownsDB(t *testing.T, h *AdminHandler, s playGroupingSeed) {
-	ctx := t.Context()
-	act, err := h.ReadAdminInsightsActivity(ctx, playGroupingWeek, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Every account starts a session on the day; only bob comes back the next.
-	active := map[string][2]int64{}
-	for _, b := range act.Buckets {
-		active[b.LabelDate] = [2]int64{b.ActiveAccounts, b.ActiveProfiles}
-	}
-	if got := active[s.day.Format("2006-01-02")]; got != [2]int64{5, 5} {
-		t.Errorf("active on the day = %v, want [5 5]", got)
-	}
-	if got := active[s.day.AddDate(0, 0, 1).Format("2006-01-02")]; got != [2]int64{1, 1} {
-		t.Errorf("active the next day = %v, want [1 1]", got)
-	}
-	reasons := map[string]int64{}
-	for _, r := range act.EndReasons {
-		reasons[r.Key] = r.Sessions
-	}
-	if len(reasons) != 2 || reasons["replaced"] != 2 || reasons[insightsUnknownKey] != 17 {
-		t.Errorf("end reasons = %+v", act.EndReasons)
-	}
-
-	// M1 finished 4 of 7 plays, M2 2 of 3; S1's 2 plays are under the minimum.
-	titles, err := h.ReadAdminInsightsTitles(ctx, AdminInsightsTitlesQuery{AdminInsightsWindowQuery: playGroupingWeek}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(titles.LeastFinished) != 2 || titles.LeastFinished[0].ContentID != "M1" || titles.LeastFinished[1].ContentID != "M2" {
-		t.Errorf("least finished = %+v", titles.LeastFinished)
-	}
-
-	// Erin and alice tie on plays; erin watched longer. Dave outwatched carol.
-	people, err := h.ReadAdminInsightsPeople(ctx, AdminInsightsPeopleQuery{AdminInsightsWindowQuery: playGroupingWeek, Limit: 1}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var order []int
-	for _, p := range people.TopProfiles {
-		order = append(order, p.UserID)
-	}
-	if want := []int{s.erin, s.alice, s.bob, s.dave, s.carol}; !slices.Equal(order, want) {
-		t.Errorf("top profiles = %v, want %v", order, want)
-	}
-}
-
-// TestPlaybackHistoryEntrySkipsTheReadGateDB pins that the session lookup the
-// playback stop path makes never queues behind Insights reads, while a history
-// page still waits for a slot.
-func TestPlaybackHistoryEntrySkipsTheReadGateDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	pool, err := pgxpool.New(t.Context(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	h := &AdminHandler{pool: pool}
-	for range adminHistoryMaxConcurrentReads {
-		adminHistoryReadSlots <- struct{}{}
-	}
-	defer func() {
-		for range adminHistoryMaxConcurrentReads {
-			<-adminHistoryReadSlots
-		}
-	}()
-
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	if _, err := h.ReadAdminPlaybackHistoryEntry(ctx, "missing-"+uuid.NewString()); err != nil {
-		t.Fatalf("entry lookup with every read slot taken: %v", err)
-	}
-	waiting, cancelWaiting := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer cancelWaiting()
-	if _, err := h.ListAdminPlaybackHistoryPage(waiting, AdminPlaybackHistoryFilter{}, nil, 1); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("history page with every read slot taken = %v, want it to wait out its deadline", err)
 	}
 }

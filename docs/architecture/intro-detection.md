@@ -877,8 +877,9 @@ playback priority. Admin refresh of a movie analyzes each of its files.
 Providers with contribution enabled receive this server's markers through
 `markers.ContributionService`: a manual save sends the saved kinds at once,
 and the daily "Share detected markers" task (`contribute_markers`) sends the
-scanner intros and credits of episodes and movies, not specials, at or above
-each provider's minimum confidence to providers with automatic sharing on.
+scanner intros and credits of episodes and movies to providers with automatic
+sharing on. It includes only markers at or above each provider's minimum
+confidence and skips specials and single parts of a split movie or episode.
 Automatic sharing excludes intro chapters following a leading recap,
 including silence refinements, and all version copies of intros, which
 lack the source file's chapters. The candidate query and submission check
@@ -932,9 +933,8 @@ the file before a save, a new detection, a re-probe, or a metadata change,
 never replaces a newer payload at the provider.
 
 `Claim` and both daily candidate queries use `currentAmendHashSQL`, which
-must hash exactly as `newContributionRow` does; the database contract tests
-`TestContributionStoreAmendResubmitsChangedMarkers` and
-`TestContributionStoreAmendSendsAnUnsentManualCorrection` check that. The
+must hash exactly as `newContributionRow` does; the database contract test
+`TestContributionStoreAmendResubmitsChangedMarkers` checks that. The
 queries offer a marker again when it no longer matches its active claim.
 
 A save's background contribution tries each provider once and never waits,

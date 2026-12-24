@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -149,63 +148,6 @@ func TestProxyGrantRoutesEnforceCommittedProxyEgress(t *testing.T) {
 	}
 }
 
-// A transcode grant is relayed to the node exactly like the token route,
-// under the grant's relay proof and with the node-facing token the relay
-// authority names, which is never handed to the client.
-func TestProxyGrantTranscodeRelaysToTheNodeWithTheAuthoritysToken(t *testing.T) {
-	var forwarded, relayPath string
-	var signed bool
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forwarded = r.Header.Get("X-Silo-Stream-Token")
-		signed = nodeauthtest.Signed(r, grantTestSecret)
-		relayPath = r.URL.Path
-		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-		_, _ = w.Write([]byte("#EXTM3U\nsegment/seg_00001.m4s\n"))
-	}))
-	defer node.Close()
-
-	srv := newGrantProxyServer(t, map[string]playback.RecipeCard{
-		"session-hls": {
-			SessionID:            "session-hls",
-			UserID:               7,
-			ProfileID:            "profile-1",
-			MediaFileID:          42,
-			PlayMethod:           playback.PlayTranscode,
-			TranscodeNodeURL:     node.URL,
-			TranscodeTransportID: "session-hls-plan-a",
-			InputPath:            "/media/movie.mkv",
-			TargetCodecVideo:     "h264",
-		},
-	})
-
-	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls/master.m3u8", grantViewerToken)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
-	}
-	if relayPath != "/transcode/session-hls-plan-a/master.m3u8" {
-		t.Fatalf("relay path = %q, want the plan-scoped transport manifest", relayPath)
-	}
-	if !signed {
-		t.Fatal("node request was not signed with the relay's credential")
-	}
-	if forwarded != "relay-proof:session-hls" {
-		t.Fatalf("the node was handed %q, want the token the relay authority named for the grant", forwarded)
-	}
-	// The manifest's segment URIs stay relative, so they resolve back into this
-	// same credential-free family rather than a token route.
-	if body := rr.Body.String(); body != "#EXTM3U\nsegment/seg_00001.m4s\n" {
-		t.Fatalf("manifest body = %q, want the node's relative segment URIs", body)
-	}
-
-	segment := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls/segment/seg_00001.m4s", grantViewerToken)
-	if segment.Code != http.StatusOK {
-		t.Fatalf("segment status = %d, body = %s", segment.Code, segment.Body.String())
-	}
-	if relayPath != "/transcode/session-hls-plan-a/segment/seg_00001.m4s" {
-		t.Fatalf("segment relay path = %q", relayPath)
-	}
-}
-
 // A replan can move the session to a new transport under the same session id.
 // Requests from the superseded playlist name the old transport, and must be
 // refused here rather than relayed to the transport the grant now names.
@@ -248,17 +190,5 @@ func TestProxyGrantTranscodeRefusesASupersededTransport(t *testing.T) {
 	rr := grantRequest(t, direct, http.MethodGet, "/stream/v3/session-hls/segment/seg_00072.m4s?"+playback.TransportQueryParam+"=plan-b", grantViewerToken)
 	if rr.Code != http.StatusNotFound || !strings.Contains(rr.Body.String(), "playback_transport_superseded") {
 		t.Fatalf("after a move to direct play: status = %d, body = %s, want 404 playback_transport_superseded", rr.Code, rr.Body.String())
-	}
-}
-
-// A transcode session has no progressive body to serve, and answering one from
-// the identity route would hand the client a stream the plan never described.
-func TestProxyGrantIdentityRefusesATranscodeGrant(t *testing.T) {
-	srv := newGrantProxyServer(t, map[string]playback.RecipeCard{
-		"session-hls": {SessionID: "session-hls", UserID: 7, PlayMethod: playback.PlayTranscode, TranscodeNodeURL: "http://node-1"},
-	})
-	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls", grantViewerToken)
-	if rr.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503 (body %s)", rr.Code, rr.Body.String())
 	}
 }

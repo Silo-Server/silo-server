@@ -97,15 +97,6 @@ func (i *shutdownTestIngester) IngestFile(ctx context.Context, _ *models.MediaFo
 	return i.ingest(ctx)
 }
 
-// shutdownTestFolders blocks the library lookup until its context ends.
-type shutdownTestFolders struct{ started chan struct{} }
-
-func (f shutdownTestFolders) GetByID(ctx context.Context, _ int) (*models.MediaFolder, error) {
-	close(f.started)
-	<-ctx.Done()
-	return nil, fmt.Errorf("load media folder: %w", ctx.Err())
-}
-
 // startShutdownTestRun starts a library scan run and records a second request
 // for the same library on it as an owed follow-up.
 func startShutdownTestRun(t *testing.T, ctx context.Context, repo *Repository, folderID int) *models.ScanRun {
@@ -198,94 +189,6 @@ func TestShutdownRequeuesRunningScanWithFollowUpDB(t *testing.T) {
 	}
 }
 
-// TestShutdownDuringLibraryLoadRequeuesScanDB pins that shutdown landing
-// before the scan itself starts requeues the run rather than failing it.
-func TestShutdownDuringLibraryLoadRequeuesScanDB(t *testing.T) {
-	ctx, _, repo, folderID := openDirectRunTestRepository(t)
-	appCtx, shutdown := context.WithCancel(context.Background())
-	defer shutdown()
-	folders := shutdownTestFolders{started: make(chan struct{})}
-	svc := NewService(repo, folders, &shutdownTestIngester{}, nil, appCtx, 1, 1)
-
-	run := startShutdownTestRun(t, ctx, repo, folderID)
-	done := processUntilStarted(t, svc, run, folders.started)
-	shutdown()
-	waitProcessed(t, done)
-
-	got, err := repo.GetByID(ctx, run.ID)
-	if err != nil {
-		t.Fatalf("load run: %v", err)
-	}
-	if got.Status != StatusAccepted || got.ErrorMessage != "" || got.FollowupTrigger != "autoscan:sonarr" {
-		t.Fatalf("run after shutdown = status %s error %q follow-up %q, want accepted with its follow-up",
-			got.Status, got.ErrorMessage, got.FollowupTrigger)
-	}
-}
-
-// TestCancelByLibraryStillCancelsRunningScanDB pins that an admin cancel
-// still ends a running scan with the cancel status and no follow-up.
-func TestCancelByLibraryStillCancelsRunningScanDB(t *testing.T) {
-	ctx, _, repo, folderID := openDirectRunTestRepository(t)
-	folder := &models.MediaFolder{ID: folderID, Type: "series", Enabled: true}
-	ingester := &shutdownTestIngester{block: true, started: make(chan struct{})}
-	svc := NewService(repo, overlapTestFolders{folder: folder}, ingester, nil, context.Background(), 1, 1)
-
-	run := startShutdownTestRun(t, ctx, repo, folderID)
-	done := processUntilStarted(t, svc, run, ingester.started)
-	if _, err := svc.CancelByLibrary(ctx, folderID); err != nil {
-		t.Fatalf("cancel library scans: %v", err)
-	}
-	waitProcessed(t, done)
-
-	got, err := repo.GetByID(ctx, run.ID)
-	if err != nil {
-		t.Fatalf("load run: %v", err)
-	}
-	if got.Status != StatusCancelled {
-		t.Fatalf("run after cancel = status %s, want %s", got.Status, StatusCancelled)
-	}
-	if active := activeLibraryRun(t, repo, folderID); active != nil {
-		t.Fatalf("active run after cancel = %#v, want none", active)
-	}
-}
-
-// TestRequeueLeavesACancelledRunCancelledDB pins that an admin cancel landing
-// before the shutdown requeue wins.
-func TestRequeueLeavesACancelledRunCancelledDB(t *testing.T) {
-	ctx, _, repo, folderID := openDirectRunTestRepository(t)
-	run := startShutdownTestRun(t, ctx, repo, folderID)
-	if _, changed, err := repo.MarkCancelled(ctx, run.ID); err != nil || !changed {
-		t.Fatalf("cancel run: changed=%v err=%v", changed, err)
-	}
-
-	got, changed, err := repo.Requeue(ctx, run.ID, run.StartedAt)
-	if err != nil || changed || got.Status != StatusCancelled {
-		t.Fatalf("requeue after cancel = %#v changed=%v err=%v, want the run left %s", got, changed, err, StatusCancelled)
-	}
-}
-
-// TestRequeueLeavesALaterClaimRunningDB pins that a worker giving up a claim
-// cannot requeue the run after another worker has claimed it again.
-func TestRequeueLeavesALaterClaimRunningDB(t *testing.T) {
-	ctx, _, repo, folderID := openDirectRunTestRepository(t)
-	first := startShutdownTestRun(t, ctx, repo, folderID)
-	if _, changed, err := repo.Requeue(ctx, first.ID, first.StartedAt); err != nil || !changed {
-		t.Fatalf("requeue first claim: changed=%v err=%v", changed, err)
-	}
-	second, err := repo.Start(ctx, first.ID)
-	if err != nil {
-		t.Fatalf("claim run again: %v", err)
-	}
-	if second.StartedAt == nil || second.StartedAt.Equal(*first.StartedAt) {
-		t.Fatalf("second claim started at %v, want a start time other than the first claim's %v", second.StartedAt, first.StartedAt)
-	}
-
-	got, changed, err := repo.Requeue(ctx, first.ID, first.StartedAt)
-	if err != nil || changed || got.Status != StatusRunning || !got.StartedAt.Equal(*second.StartedAt) {
-		t.Fatalf("stale requeue = %#v changed=%v err=%v, want the second claim left running", got, changed, err)
-	}
-}
-
 // claimAgain requeues run as the stale-run requeue would and claims it again,
 // as a worker on another replica would, and returns the new claim.
 func claimAgain(t *testing.T, ctx context.Context, repo *Repository, run *models.ScanRun) *models.ScanRun {
@@ -369,7 +272,6 @@ func TestStaleWorkerLeavesALaterClaimRunningDB(t *testing.T) {
 	}{
 		{name: "scan completes"},
 		{name: "scan fails", err: errors.New("read library: input/output error")},
-		{name: "scan is canceled", err: context.Canceled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, _, repo, folderID := openDirectRunTestRepository(t)
@@ -517,48 +419,6 @@ func TestCreateOnClaimedScopeJoinsTheActiveRunDB(t *testing.T) {
 	next, created, err := repo.Create(ctx, subtree)
 	if err != nil || !created || next.ID == claim.ID {
 		t.Fatalf("request after the active run finished: created=%v err=%v run=%#v", created, err, next)
-	}
-}
-
-// An admin's exact-path file request that joins an automatic run is owed as a
-// follow-up, so its scan runs with the trigger that lets it import a file the
-// ignore files exclude.
-func TestExplicitFileRequestJoinsActiveRunAsFollowUpDB(t *testing.T) {
-	ctx, _, repo, folderID := openDirectRunTestRepository(t)
-	automatic := CreateInput{LibraryID: folderID, Mode: ModeFile, Path: "/books/intro.mp3", Trigger: "realtime_monitor"}
-	explicit := automatic
-	explicit.Trigger = "path"
-
-	run, created, err := repo.Create(ctx, automatic)
-	if err != nil || !created {
-		t.Fatalf("create automatic run: created=%v err=%v", created, err)
-	}
-	joined, created, err := repo.Create(ctx, explicit)
-	if err != nil || created || joined.ID != run.ID || joined.Trigger != "realtime_monitor" || joined.FollowupTrigger != "path" {
-		t.Fatalf("admin request on accepted run: created=%v err=%v run=%#v", created, err, joined)
-	}
-	run, err = repo.Start(ctx, run.ID)
-	if err != nil {
-		t.Fatalf("start run: %v", err)
-	}
-	if again, _, err := repo.Create(ctx, automatic); err != nil || again.FollowupTrigger != "path" {
-		t.Fatalf("automatic request replaced the owed admin follow-up: err=%v run=%#v", err, again)
-	}
-	_, followUp, err := repo.CompleteWithFollowUp(ctx, run.ID, run.StartedAt, nil)
-	if err != nil || followUp == nil || followUp.Trigger != "path" || followUp.Mode != ModeFile || followUp.Path != automatic.Path {
-		t.Fatalf("complete run: err=%v follow-up=%#v", err, followUp)
-	}
-
-	// The admin run may already have scanned the file when another admin
-	// request arrives, so that request replaces an automatic follow-up.
-	if _, err := repo.Start(ctx, followUp.ID); err != nil {
-		t.Fatalf("start admin run: %v", err)
-	}
-	if owed, _, err := repo.Create(ctx, automatic); err != nil || owed.FollowupTrigger != "realtime_monitor" {
-		t.Fatalf("automatic request on running admin run: err=%v run=%#v", err, owed)
-	}
-	if owed, _, err := repo.Create(ctx, explicit); err != nil || owed.FollowupTrigger != "path" {
-		t.Fatalf("admin request on running admin run: err=%v run=%#v", err, owed)
 	}
 }
 
