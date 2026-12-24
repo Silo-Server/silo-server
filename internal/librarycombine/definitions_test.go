@@ -22,3 +22,24 @@ func TestSettingsNameTheLibraryThatStays(t *testing.T) {
 		}
 	}
 }
+
+// Someone can store any JSON as the change of a row. It must not end the server
+// that combines libraries.
+func TestDefinitionsOfAnyShapeAreMapped(t *testing.T) {
+	m := mapping{source: 7, target: 3}
+	for _, raw := range []string{
+		`{"library_ids":[{},{},[],[],7,3,"7",null,null]}`, `{"library_ids":{"7":[7]},"filter_library_ids":7}`,
+		`{"filter_library_id":{},"library_id":[7],"library_collection_id":{}}`, `{"collections":[7,{},{},[{}],{"library_collection_id":[]}]}`, `[7]`, `7`, `{`, ``,
+	} {
+		m.definition(raw)
+		for _, key := range librarySettings {
+			m.setting(key, []byte(raw))
+		}
+	}
+	for _, items := range []string{`[{"type":{},"library_id":{}},{"type":{},"library_id":{}},[],7]`, `{"7":7}`, `[{"type":"section","section_id":[]},{"type":"section","section_id":[]}]`} {
+		m.setting(settingShortcuts, []byte(`{"items":`+items+`}`))
+	}
+	if got, _, _ := m.definition(`{"library_ids":[{},{},7,3]}`); got != `{"library_ids":[{},{},3]}` {
+		t.Errorf("a list with objects became %s", got)
+	}
+}

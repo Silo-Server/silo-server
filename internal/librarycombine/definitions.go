@@ -50,9 +50,17 @@ func encode(v any) []byte {
 	return raw
 }
 
+// isSource reports whether a stored value is the ID of the library that goes.
+// People store some of this JSON, so any value can have any shape. Go panics when
+// it compares two objects or two lists as interfaces: compare numbers and text.
+func (m mapping) isSource(v any) bool {
+	n, ok := v.(json.Number)
+	return ok && n.String() == strconv.Itoa(m.source)
+}
+
 // library returns the library that takes the place of a stored ID.
 func (m mapping) library(v any) any {
-	if n, ok := v.(json.Number); ok && n.String() == strconv.Itoa(m.source) {
+	if m.isSource(v) {
 		return json.Number(strconv.Itoa(m.target))
 	}
 	return v
@@ -68,10 +76,16 @@ func replace(entry map[string]any, member string, twins map[string]string) {
 // list maps a stored list of libraries and names each one once.
 func (m mapping) list(ids []any) []any {
 	out := make([]any, 0, len(ids))
+	seen := make(map[json.Number]bool)
 	for _, id := range ids {
-		if id = m.library(id); !slices.Contains(out, id) {
-			out = append(out, id)
+		id = m.library(id)
+		if n, ok := id.(json.Number); ok {
+			if seen[n] {
+				continue
+			}
+			seen[n] = true
 		}
+		out = append(out, id)
 	}
 	return out
 }
@@ -214,8 +228,7 @@ func (m mapping) rename(entries map[string]any, both func(source, target any) an
 // menu maps the entries of a menu. An entry for a library, row or collection
 // that both libraries had is kept once, where the first of them was.
 func (m mapping) menu(items []any) []any {
-	type destination struct{ kind, library, section, collection any }
-	seen := make(map[destination]bool)
+	seen := make(map[string]bool)
 	out := make([]any, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
@@ -224,15 +237,14 @@ func (m mapping) menu(items []any) []any {
 			continue
 		}
 		if id, ok := entry["library_id"]; ok {
-			mapped := m.library(id)
-			if mapped != id && entry["type"] == "library" {
+			if m.isSource(id) && entry["type"] == "library" {
 				entry["label"] = m.targetName
 			}
-			entry["library_id"] = mapped
+			entry["library_id"] = m.library(id)
 		}
 		replace(entry, "section_id", m.sections)
 		replace(entry, "collection_id", m.collections)
-		to := destination{entry["type"], entry["library_id"], entry["section_id"], entry["collection_id"]}
+		to := string(encode([]any{entry["type"], entry["library_id"], entry["section_id"], entry["collection_id"]}))
 		if entry["type"] == "builtin" || !seen[to] {
 			out = append(out, entry)
 		}
