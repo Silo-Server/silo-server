@@ -641,13 +641,13 @@ alignment found one. While it is active it also has `phase` and `progress`
 | Phase | Meaning |
 |---|---|
 | `queued` | Waiting for a free worker. |
-| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. When the first audio track finds no match or cannot be decoded, the job reads up to three more, reporting `analyzing` from 0 for each and then `matching` if that track could be decoded. |
+| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. When the first audio track finds no match or is damaged, the job reads up to three more, reporting `analyzing` from 0 for each and then `matching` if that track could be read. |
 | `matching` | Aligning the subtitle's cues with the speech; under a second. |
 
 | Failure | Meaning |
 |---|---|
 | `subtitle_changed` | The subtitle, its file on disk, or its timing changed while the job ran. |
-| `no_audio` | The server could not decode any audio track it tried, or the file's duration is unknown. |
+| `no_audio` | The file has no audio track, every track the server tried is damaged, or the file's duration is unknown. |
 | `unavailable` | No server or node could analyze the audio now; try again later. |
 | `error` | Anything else. |
 

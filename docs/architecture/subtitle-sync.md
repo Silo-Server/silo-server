@@ -192,8 +192,8 @@ stale-job reaping. A job reaped after a crash ends `failed`; it is not resumed.
   speech already cached skips straight to matching. A job that tries another
   stream goes back to `analyzing`, then `matching` once that stream is read.
 - **Failures.** A failed job names why in `failure`: `subtitle_changed`,
-  `no_audio` (no audio track the job tried can be decoded, or the file's
-  duration is unknown), `unavailable`
+  `no_audio` (the file has no audio track, every track the job tried is
+  damaged, or the file's duration is unknown), `unavailable`
   (no node or server could decode it now, it backed off, or it was
   interrupted; a later attempt can pass), or `error`.
 - **Notification.** Each step of a job (queued, every progress update, the

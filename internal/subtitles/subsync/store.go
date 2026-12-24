@@ -39,8 +39,8 @@ const (
 	// FailureSubtitleChanged: the subtitle, its file on disk, or its timing
 	// changed while the job ran; the newer state wins.
 	FailureSubtitleChanged = "subtitle_changed"
-	// FailureNoAudio: no audio track the job tried can be decoded, or
-	// the file's duration is unknown.
+	// FailureNoAudio: the file has no audio track, every track the job tried
+	// is damaged, or the file's duration is unknown.
 	FailureNoAudio = "no_audio"
 	// FailureUnavailable: no server or node could analyze the audio now, or
 	// the job was interrupted; a later attempt can succeed.
