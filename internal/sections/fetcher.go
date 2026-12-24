@@ -2777,7 +2777,9 @@ func (f *Fetcher) fetchRecentTVItems(ctx context.Context, tvLibraryIDs []int, li
 		return nil, false, err
 	}
 	for _, item := range episodeItems {
-		catalog.UseSeriesPoster(item, *item.ParentArtwork)
+		if parent := item.ParentArtwork; parent != nil {
+			catalog.UseSeriesPoster(item, parent.SeriesPosterPath, parent.SeriesPosterThumbhash)
+		}
 	}
 	itemByKey := make(map[string]*models.MediaItem, len(seriesItems)+len(episodeItems))
 	for _, item := range append(seriesItems, episodeItems...) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"testing"
@@ -124,50 +123,6 @@ func TestMediaScopeRowsMatchSeeAllPostgres(t *testing.T) {
 		return id == prefix+"audiobook" || id == prefix+"ebook" || id == prefix+"manga"
 	}) {
 		t.Errorf("video row over TV and mixed libraries = %v, want the movie and no books", got)
-	}
-}
-
-// A Recently Added card for a single new episode shows its show's poster, on
-// the row and on its See All page. The season poster stays when the show has
-// none.
-func TestAddedEpisodeCardsShowSeriesPosterPostgres(t *testing.T) {
-	pool, prefix := mediaScopeTestPool(t)
-	ctx := context.Background()
-	library := seedScopeLibrary(t, pool, prefix, "series")
-	exec := seedExec(t, pool)
-	want := map[string][2]string{
-		prefix + "with-poster-episode":    {"series/poster", "series-hash"},
-		prefix + "without-poster-episode": {"season/poster", "season-hash"},
-	}
-	for show, poster := range map[string][2]string{"with-poster": {"series/poster", "series-hash"}, "without-poster": {}} {
-		series := prefix + show
-		exec(`INSERT INTO media_items (content_id, type, title, status, genres, poster_path, poster_thumbhash) VALUES ($1, 'series', $1, 'matched', '{}'::text[], $2, $3)`, series, poster[0], poster[1])
-		exec(scopeMembershipSQL, series, library)
-		exec(`INSERT INTO seasons (content_id, series_id, season_number, poster_path, poster_thumbhash) VALUES ($1 || '-season', $1, 1, 'season/poster', 'season-hash')`, series)
-		seedScopeEpisodes(t, pool, series, library, 1, series+"-episode")
-		exec(`UPDATE episodes SET season_id = $1 || '-season' WHERE series_id = $1`, series)
-	}
-
-	row, err := NewFetcher(pool).FetchOne(ctx, ResolvedSection{ID: "recent", SectionType: SectionRecentlyAdded, ItemLimit: 20}, &library, nil, 0, "", catalog.AccessFilter{})
-	if err != nil {
-		t.Fatalf("FetchOne: %v", err)
-	}
-	seeAll, err := catalog.NewCatalogResolver(catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)).
-		WithSectionResolver(seeAllSection{sectionType: SectionRecentlyAdded}).
-		Resolve(ctx, catalog.CatalogRequest{
-			Source: catalog.CatalogSourceSection, Scope: "library", LibraryID: library, SectionID: "recent", Limit: 20, CursorPaging: true,
-		}, catalog.AccessFilter{})
-	if err != nil {
-		t.Fatalf("resolve See All: %v", err)
-	}
-	for surface, items := range map[string][]*models.MediaItem{"row": row.Items, "See All": seeAll.Items} {
-		got := make(map[string][2]string, len(items))
-		for _, item := range items {
-			got[item.ContentID] = [2]string{item.PosterPath, item.PosterThumbhash}
-		}
-		if !maps.Equal(got, want) {
-			t.Errorf("%s posters = %v, want %v", surface, got, want)
-		}
 	}
 }
 

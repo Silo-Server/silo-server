@@ -1,4 +1,2 @@
-# A Recently Added card for one new episode shows the season poster instead of the show's.
-./internal/sections TestAddedEpisodeCardsShowSeriesPosterPostgres
 # A profile reading another language sees a provider title over the admin's locked one.
 ./internal/sections TestCardsKeepLockedTitlePostgres

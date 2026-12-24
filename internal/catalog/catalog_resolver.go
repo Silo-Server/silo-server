@@ -705,17 +705,15 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 	}
 
 	seriesIDs := make([]string, 0, len(targets))
-	episodeIDs := make([]string, 0, len(targets))
 	episodeRows := make([]episodeCatalogEntryPageRow, 0, len(targets))
 	for _, target := range targets {
+		// An episode card shows its series' poster, so its series loads too.
+		seriesIDs = append(seriesIDs, target.SeriesID)
 		if target.Type == recentTVTypeEpisode {
-			episodeIDs = append(episodeIDs, target.ContentID)
 			episodeRows = append(episodeRows, episodeCatalogEntryPageRow{
 				episodeID: target.ContentID,
 				addedAt:   target.AddedAt,
 			})
-		} else {
-			seriesIDs = append(seriesIDs, target.ContentID)
 		}
 	}
 	seriesItems, err := r.itemRepo.GetByIDsWithAccess(ctx, seriesIDs, access)
@@ -725,13 +723,6 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 	episodeItems, err := r.queryExecutorForScope(recentTVTypeEpisode, &snapshot).hydrateEpisodeCatalogEntryPage(ctx, episodeRows)
 	if err != nil {
 		return nil, true, err
-	}
-	cardContexts, err := NewEpisodeRepository(r.itemRepo.pool).ListCardContexts(ctx, episodeIDs)
-	if err != nil {
-		return nil, true, err
-	}
-	for _, item := range episodeItems {
-		UseSeriesPoster(item, cardContexts[item.ContentID].ParentArtwork)
 	}
 
 	itemByKey := make(map[string]*models.MediaItem, len(seriesItems)+len(episodeItems))
@@ -748,6 +739,12 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 		t := target.AddedAt
 		itemCopy.AddedAt = &t
 		itemCopy.PlayContentID = target.PlayContentID
+		if target.Type == recentTVTypeEpisode {
+			if series := itemByKey[recentTVTypeSeries+"\x00"+target.SeriesID]; series != nil {
+				UseSeriesPoster(&itemCopy, series.PosterPath, series.PosterThumbhash)
+				itemCopy.PosterSeries = series
+			}
+		}
 		ordered = append(ordered, &itemCopy)
 	}
 	var next *QueryCursor
