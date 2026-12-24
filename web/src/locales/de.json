@@ -30614,6 +30614,36 @@
       "value": "läuft"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Die Online-Suche nach Markern ist aus. Ändere „Marker-Quelle“, um sie einzuschalten."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Für keinen Marker-Anbieter ist das Abrufen von Markern aktiviert. Ändere das unter „Marker-Anbieter“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "„Online-Marker speichern“ ist nicht auf „In Mediathek speichern“ gesetzt. Marker werden bei Bedarf trotzdem abgerufen."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Die Online-Suche nach Markern ist pausiert, bis du die Einrichtung unter /setup abschließt."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "übersprungen"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -72906,16 +72936,64 @@
       "value": "Allgemein"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Speichert Film- und Serientitel der Anbieter in allen Sprachen, damit Profile sie in ihrer eigenen Sprache sehen und danach suchen können. Belegt etwa 4 MB Datenbankspeicher pro 1.000 Einträge. Vorhandene Einträge werden bei ihrer nächsten Aktualisierung angepasst."
+      "value": "Alle Sprachen"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Titel in allen Sprachen speichern"
+      "value": "Belegt etwa 10 MB Datenbankspeicher pro 1.000 Filme und Serien."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Speichert Titel und Beschreibungen der Anbieter in den gewählten Sprachen, damit Profile sie in ihrer eigenen Sprache sehen und Titel darin suchen können. Die KI-Übersetzung ergänzt nur fehlende Beschreibungen. Vorhandene Filme und Serien werden bei ihrer nächsten Aktualisierung angepasst."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titel und Beschreibungen in weiteren Sprachen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Jede Sprache belegt etwa 0,5 MB Datenbankspeicher pro 1.000 Filme und Serien."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Wähle mindestens eine Sprache. Bis dahin bleibt die Einstellung aus."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Zu speichernde Sprachen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Sprachen wählen"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Aus"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Ausgewählte Sprachen"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -91066,6 +91144,12 @@
     {
       "type": 0,
       "value": "Ausführungsverlauf"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Details"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -143077,6 +143161,12 @@
     {
       "type": 0,
       "value": "Richte privaten S3-Speicher für Avatare ein, um eigene Profilbilder hochladen zu können."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Initialen verwenden"
     }
   ],
   "web.profiles.excludedTags.hint": [
