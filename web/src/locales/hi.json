@@ -30610,6 +30610,36 @@
       "value": "चल रहा है"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "ऑनलाइन मार्कर लुकअप बंद है। इसे चालू करने के लिए “मार्कर सोर्स” बदलें।"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "मार्कर पाने के लिए कोई मार्कर प्रोवाइडर चालू नहीं है। इसे मार्कर प्रोवाइडर सेक्शन में बदलें।"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "“ऑनलाइन मार्कर सेव करें” को “लाइब्रेरी में सेव करें” पर सेट नहीं किया गया है। ज़रूरत पड़ने पर मार्कर अब भी लाए जाते हैं।"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "/setup पर सेटअप पूरा करने तक ऑनलाइन मार्कर लुकअप रुके हुए हैं।"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "छोड़ा गया"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -72734,16 +72764,64 @@
       "value": "सामान्य"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "प्रोवाइडरों से मिले फ़िल्मों और सीरीज़ के टाइटल हर भाषा में सेव करता है, और विवरण उन भाषाओं में जिनका इस्तेमाल आपकी प्रोफ़ाइलें करती हैं। AI अनुवाद सिर्फ़ वही भरता है जो मौजूद नहीं है। हर 1,000 आइटम पर डेटाबेस में लगभग 5 MB जगह लगती है। मौजूदा आइटम अगली बार रीफ़्रेश होने पर अपडेट होंगे।"
+      "value": "सभी भाषाएँ"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "दूसरी भाषाओं में टाइटल और विवरण सेव करना"
+      "value": "हर 1,000 आइटम पर डेटाबेस में लगभग 10 MB जगह लगती है।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "प्रोवाइडर से मिले टाइटल और विवरण आपकी चुनी गई भाषाओं में सेव करता है, ताकि प्रोफ़ाइलें उन्हें देख सकें और अपनी भाषा में टाइटल खोज सकें। AI अनुवाद से सिर्फ़ छूटे हुए विवरण भरे जाते हैं। मौजूदा आइटम अगली बार रीफ़्रेश होने पर अपडेट होंगे।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "दूसरी भाषाओं में टाइटल और विवरण"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "हर भाषा के लिए, हर 1,000 आइटम पर डेटाबेस में लगभग 0.5 MB जगह लगती है।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "कम से कम एक भाषा चुनें। तब तक यह सेटिंग बंद रहेगी।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "सेव की जाने वाली भाषाएँ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "भाषाएँ चुनें"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "बंद"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "चुनी गई भाषाएँ"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -90878,6 +90956,12 @@
     {
       "type": 0,
       "value": "रन का इतिहास"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "विवरण"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

@@ -37418,6 +37418,36 @@
       "value": "выполняется"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Онлайн-поиск меток выключен. Чтобы включить его, измените параметр «Источник меток»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ни у одного провайдера меток не включено получение меток. Измените это в разделе «Провайдеры меток»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Для параметра «Сохранять онлайн-метки» не выбрано значение «Сохранять в медиатеку». Метки по-прежнему загружаются при необходимости."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Онлайн-поиск меток приостановлен, пока вы не завершите настройку на странице /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "пропущено"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -89019,16 +89049,64 @@
       "value": "Общие"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Сохраняет названия фильмов и сериалов от провайдеров на всех языках, а описания — на языках ваших профилей. ИИ-перевод только восполняет недостающее. Занимает около 5 МБ в базе данных на каждые 1000 элементов. Уже добавленные элементы обновятся при следующем обновлении метаданных."
+      "value": "Все языки"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Сохранять названия и описания на других языках"
+      "value": "Занимает около 10 МБ в базе данных на каждые 1000 фильмов и сериалов."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Сохраняет названия и описания от провайдеров на выбранных вами языках, чтобы профили могли видеть их и искать по названиям на своём языке. ИИ-перевод только дополняет отсутствующие описания. Уже добавленные фильмы и сериалы получат их при следующем обновлении метаданных."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Названия и описания на других языках"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Каждый язык занимает около 0,5 МБ в базе данных на 1000 фильмов и сериалов."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Выберите хотя бы один язык. До этого настройка остаётся выключенной."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Языки для сохранения"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Выберите языки"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Выкл."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Выбранные языки"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -108295,6 +108373,12 @@
     {
       "type": 0,
       "value": "История запусков"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Подробности"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

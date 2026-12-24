@@ -36732,6 +36732,36 @@
       "value": "prebieha"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Online vyhľadávanie značiek je vypnuté. Ak ho chcete zapnúť, zmeňte nastavenie „Zdroj značiek“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Žiadny poskytovateľ značiek nemá zapnuté získavanie značiek. Zmeniť to môžete v časti „Poskytovatelia značiek“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Nastavenie „Ukladať online značky“ nemá zvolenú možnosť „Uložiť do knižnice“. Značky sa aj tak načítajú, keď sú potrebné."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Online vyhľadávanie značiek je pozastavené, kým nedokončíte nastavenie na adrese /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "preskočené"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -88180,16 +88210,64 @@
       "value": "Všeobecné"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Ukladá názvy filmov a seriálov od poskytovateľov vo všetkých jazykoch a popisy v jazykoch, ktoré používajú vaše profily. Preklad pomocou AI dopĺňa iba to, čo chýba. Zaberá približne 5 MB miesta v databáze na 1 000 položiek. Existujúce položky sa aktualizujú pri ďalšom obnovení."
+      "value": "Všetky jazyky"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Ukladať názvy a popisy v iných jazykoch"
+      "value": "Zaberie približne 10 MB miesta v databáze na každých 1 000 položiek."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Ukladá názvy a popisy od poskytovateľov vo vybraných jazykoch, aby ich profily videli a mohli vyhľadávať tituly vo vlastnom jazyku. Preklad pomocou AI iba dopĺňa chýbajúce popisy. Existujúce položky sa aktualizujú pri najbližšom obnovení."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Názvy a popisy v iných jazykoch"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Každý jazyk zaberie približne 0,5 MB miesta v databáze na každých 1 000 položiek."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Vyberte aspoň jeden jazyk. Dovtedy zostane toto nastavenie vypnuté."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Jazyky na uloženie"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Vybrať jazyky"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Vypnuté"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Vybrané jazyky"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -107392,6 +107470,12 @@
     {
       "type": 0,
       "value": "História spustení"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Podrobnosti"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

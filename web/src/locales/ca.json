@@ -33687,6 +33687,36 @@
       "value": "en curs"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "La cerca de marcadors en línia està desactivada. Canvia l’opció Font de marcadors per activar-la."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "No hi ha cap proveïdor de marcadors activat per obtenir marcadors. Canvia-ho a Proveïdors de marcadors."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "L’opció Desa els marcadors en línia no està definida com a Desa a la biblioteca. Els marcadors es continuen obtenint quan cal."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Les cerques de marcadors en línia estan en pausa fins que acabis la configuració a /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "omesa"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -80529,16 +80559,64 @@
       "value": "General"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Desa els títols de pel·lícules i sèries dels proveïdors en tots els idiomes, i les descripcions en els idiomes que utilitzen els perfils. La traducció amb IA només completa el que falta. Ocupa uns 5 MB d’espai de la base de dades per cada 1,000 elements. Els elements existents s’actualitzaran en la pròxima actualització."
+      "value": "Tots els idiomes"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Desa els títols i les descripcions en altres idiomes"
+      "value": "Ocupa uns 10 MB d’espai de la base de dades per cada 1.000 elements."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Desa els títols i les descripcions dels proveïdors en els idiomes que triïs, perquè els perfils els puguin veure i cercar títols en el seu idioma. La traducció amb IA només completa les descripcions que falten. Els elements existents s’actualitzaran la propera vegada que s’actualitzin."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Títols i descripcions en altres idiomes"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Cada idioma ocupa uns 0,5 MB d’espai de la base de dades per cada 1.000 elements."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Tria almenys un idioma. Fins que no ho facis, l’opció es mantindrà desactivada."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Idiomes per desar"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Tria els idiomes"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Desactivat"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Idiomes seleccionats"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -99181,6 +99259,12 @@
     {
       "type": 0,
       "value": "Historial d’execucions"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detalls"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

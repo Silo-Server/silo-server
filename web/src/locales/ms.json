@@ -27777,6 +27777,36 @@
       "value": "sedang berjalan"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Carian penanda dalam talian dimatikan. Tukar Sumber penanda untuk menghidupkannya."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Tiada pembekal penanda didayakan untuk mendapatkan penanda. Tukar pilihan ini di bawah Pembekal penanda."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Simpan penanda dalam talian tidak ditetapkan kepada Simpan ke pustaka. Penanda masih diambil apabila diperlukan."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Carian penanda dalam talian dijeda sehingga anda melengkapkan persediaan di /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "dilangkau"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -65836,16 +65866,64 @@
       "value": "Umum"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Menyimpan tajuk filem dan siri daripada pembekal dalam setiap bahasa, serta penerangan dalam bahasa yang digunakan oleh profil anda. Terjemahan AI hanya mengisi perkara yang tiada. Menggunakan kira-kira 5 MB ruang pangkalan data bagi setiap 1,000 item. Item sedia ada akan dikemas kini semasa muat semula seterusnya."
+      "value": "Semua bahasa"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Penyimpanan tajuk dan penerangan dalam bahasa lain"
+      "value": "Menggunakan kira-kira 10 MB ruang pangkalan data bagi setiap 1,000 item."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Menyimpan tajuk dan penerangan daripada pembekal dalam bahasa yang anda pilih, supaya profil boleh melihatnya dan mencari tajuk dalam bahasa mereka sendiri. Terjemahan AI hanya mengisi penerangan yang tiada. Item sedia ada dikemas kini apabila disegar semula kali berikutnya."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Tajuk dan penerangan dalam bahasa lain"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Setiap bahasa menggunakan kira-kira 0.5 MB ruang pangkalan data bagi setiap 1,000 item."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Pilih sekurang-kurangnya satu bahasa. Selagi belum dipilih, tetapan ini kekal mati."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Bahasa untuk disimpan"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Mati"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Bahasa yang dipilih"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -83444,6 +83522,12 @@
     {
       "type": 0,
       "value": "Sejarah pelaksanaan"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Butiran"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
