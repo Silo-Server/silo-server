@@ -405,23 +405,34 @@ describe("the button on a title page", () => {
     ).toBeNull();
   });
 
-  it.each(["episode", "season"] as const)(
-    "reads nothing and is left out on the %s page",
-    async (type) => {
-      serve();
-      renderBars([series(), makeItemDetail(type, { content_id: `${type}:other` })]);
-      await screen.findByRole("button", BUTTON);
+  it("reads nothing and is left out on a season's page", async () => {
+    serve();
+    renderBars([series(), makeItemDetail("season", { content_id: "season:other" })]);
+    await screen.findByRole("button", BUTTON);
 
-      expect(
-        calls(READ).filter(([, args]) => args.path?.id === `${type}:other`),
-        `reads for the ${type} page`,
-      ).toHaveLength(0);
-      expect(
-        screen.getAllByRole("button", BUTTON),
-        `the buttons on a series page beside the ${type} page`,
-      ).toHaveLength(1);
-    },
-  );
+    expect(
+      calls(READ).filter(([, args]) => args.path?.id === "season:other"),
+      "reads for the season page",
+    ).toHaveLength(0);
+    expect(screen.getAllByRole("button", BUTTON), "the buttons on both pages").toHaveLength(1);
+  });
+
+  it("offers a line on an episode's page only once the viewer has started it", async () => {
+    let resume = 0;
+    serve({
+      read: () => titleRead({ target: { ...target(resume), catch_up_suggested: true } }),
+    });
+    const episodePage = () => makeItemDetail("episode", { content_id: EPISODE });
+    const first = renderBars([episodePage()]);
+    await screen.findByRole("button", BUTTON);
+    expect(screen.queryByText(/S12E10/), "the line of an episode not started").toBeNull();
+    first.unmount();
+
+    resume = 640;
+    renderBars([episodePage()]);
+
+    expect(await screen.findByText(/S12E10/)).toBeInTheDocument();
+  });
 });
 
 describe("the dialog of a title page", () => {

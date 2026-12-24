@@ -84,7 +84,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
   const allowedNames = (allowanceProfiles ?? [])
     .filter((p) => p.state === "allowed" || p.state === "allowed_by_collection")
     .map((p) => p.name);
-  // Series and movie pages only: the hook reads nothing for any other type. It recaps the version
+  // Series, movie and episode pages: the hook reads nothing for any other type. It recaps the version
   // the page will play, which the dialog's Play starts too.
   const catchMeUp = useCatchMeUp(item, props.selectedVersion?.file_id);
   const catchUpLine = useCatchUpLine(catchMeUp);
