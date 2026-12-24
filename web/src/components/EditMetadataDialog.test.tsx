@@ -18,7 +18,8 @@ describe("EditMetadataPanel", () => {
     type: "movie",
     title: "Arrival",
     overview: "Linguist meets visitors.",
-    locked_fields: [],
+    // The list this browser read. Another editor may have changed it since.
+    locked_fields: [1, 14],
   } as unknown as ItemDetail;
 
   function showPanel() {

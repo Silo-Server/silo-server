@@ -1,6 +1,9 @@
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
+# A lock one editor sets disappears when another changes a different lock at the
+# same moment, so a refresh overwrites the field.
+./internal/catalog TestLockChangesKeepConcurrentLocksDB
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB

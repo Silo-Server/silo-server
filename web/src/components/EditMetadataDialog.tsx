@@ -177,8 +177,9 @@ function EditMetadataForm({
   const imageWritePending = useItemImageWritePending(item.content_id);
   const resetPending = useItemMetadataResetPending(item.content_id);
   const refreshMutation = useRefreshItemMetadata();
-  // A save names the locks that differ from the item shown, and a reset clears
-  // them all, so either one waits for a running write and the item it leaves.
+  // A save names the locks of the fields it edits and those that differ from the
+  // item shown, and a reset clears them all, so either one waits for a running
+  // write and the item it leaves.
   const writePending = savePending || imageWritePending || resetPending;
 
   // A season or episode has the series' content rating, which decides age limits.
@@ -288,9 +289,14 @@ function EditMetadataForm({
       data.episode_number = form.episode_number;
 
     if (fieldLockMap && lockOverrides.size > 0) {
-      // Only the locks changed here, so one another editor set stays.
+      // Only the locks changed here, so one another editor set stays. An edited
+      // field always sends its lock: another editor may have removed one this
+      // browser still shows, and the new value must not be saved unlocked.
       const stored = item.locked_fields ?? [];
-      const added = [...lockedFields].filter((field) => !stored.includes(field));
+      const edited = Object.keys(data).map((name) => fieldLockMap[name]);
+      const added = [...lockedFields].filter(
+        (field) => !stored.includes(field) || edited.includes(field),
+      );
       const removed = stored.filter((field) => !lockedFields.has(field));
       if (added.length > 0) data.lock_fields = added;
       if (removed.length > 0) data.unlock_fields = removed;

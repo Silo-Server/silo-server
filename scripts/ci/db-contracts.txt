@@ -69,7 +69,6 @@
 ./internal/catalog TestItemLockedFieldsSurviveUpsertDB
 ./internal/catalog TestSeasonEpisodeLockedFieldsSurviveUpsertsDB
 ./internal/catalog TestSeasonEpisodeEditsKeepTitleDetailsDB
-./internal/catalog TestLockChangesKeepConcurrentLocksDB
 ./internal/catalogseed TestSeedCarriesSeasonEpisodeLocksDB
 ./internal/catalogseed TestImportedEpisodesAreVisibleAndMatchedDB
 ./internal/metadata TestIdentify_SeasonEpisodeLocksFollowTheShow
