@@ -18,8 +18,8 @@ const (
 	compatJSONCacheControl = "private, no-cache"
 	// maxETagBody is the longest JSON reply writeJSONWithETag holds to hash
 	// for its ETag. A longer one, such as a thousand-item page, goes out
-	// without a validator as writeJSON sends it: holding and hashing it costs
-	// more than a revalidation saves.
+	// without a validator but with the same Cache-Control: holding and hashing
+	// it costs more than a revalidation saves.
 	maxETagBody = 256 << 10
 )
 
