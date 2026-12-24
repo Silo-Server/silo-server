@@ -70,3 +70,5 @@
 ./internal/apiv2 TestEarlierListsTheRecappedEpisodesDB
 # An episode opened from the recap is translated into the viewer's app language in one call that later reads reuse, and one the recap does not cover is refused.
 ./internal/apiv2 TestAnOpenedEpisodeIsTranslatedOnceDB
+# An episode's page offers to catch up a profile that finished the episode before or stopped in this one, not on a later episode's page, whose recap would spoil it.
+./internal/apiv2 TestAnEpisodePageOffersToCatchUpWhereTheProfileIsDB
