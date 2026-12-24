@@ -184,7 +184,7 @@ bucket names, object keys, or local paths. When the destination check fails for
 a cause Silo recognizes, `failure_reason` names it: `not_writable`,
 `read_only`, or `storage_full` for a local folder, and `unreachable`,
 `access_denied`, or `bucket_not_found` for an S3 bucket. Other causes, such as
-a full S3 quota or a bad certificate, have no `failure_reason`. Clients fall
+a server error or a bad certificate, have no `failure_reason`. Clients fall
 back to `failure_category` when it is absent or a value they don't know. The
 server log records the error that stopped a transition under the `adminjob`
 component, without the S3 provider's message text or any credential in the

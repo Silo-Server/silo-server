@@ -52,12 +52,14 @@ func TestFailedTargetCheckCarriesReason(t *testing.T) {
 			return &failingTargetStore{memoryStore: &memoryStore{identity: "local|/target", objects: map[string][]byte{}}, putErr: blobstore.ErrStorageFull}
 		}},
 		{adminjob.StorageTargetAccessDenied, func(t *testing.T) blobstore.Store { return answering(t, http.StatusForbidden) }},
-		// Ceph answers a full quota with a 403, which says nothing about the keys.
+		// Ceph answers a full quota with a 403, which says nothing about the
+		// keys, even when the cleanup is refused too.
 		{"", func(t *testing.T) blobstore.Store {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodPut {
+				code := map[string]string{http.MethodPut: "QuotaExceeded", http.MethodPost: "AccessDenied"}[r.Method]
+				if code != "" {
 					w.WriteHeader(http.StatusForbidden)
-					_, _ = w.Write([]byte(`<Error><Code>QuotaExceeded</Code></Error>`))
+					_, _ = w.Write([]byte("<Error><Code>" + code + "</Code></Error>"))
 				}
 			}))
 			t.Cleanup(server.Close)
@@ -121,9 +123,14 @@ func TestNamespaceCheckBlamesOnlyTheTargetItWritesTo(t *testing.T) {
 	if !ok || failure.reason != adminjob.StorageTargetAccessDenied {
 		t.Fatalf("refused destination write carries no reason: %v", failure)
 	}
+	// The same check between the two stores in use isn't about the destination.
+	_, err := namespacesOverlapObserved(t.Context(), source, target)
+	if _, ok := errors.AsType[*targetCheckError](err); ok || err == nil {
+		t.Fatalf("refused write between the stores in use = %v, want an error that does not blame the target", err)
+	}
 	target.putErr = nil
 	source.statErr = refused
-	err := ensureNamespacesDistinct(t.Context(), source, target, "overlap")
+	err = ensureNamespacesDistinct(t.Context(), source, target, "overlap")
 	if _, ok := errors.AsType[*targetCheckError](err); ok || err == nil {
 		t.Fatalf("source read failure = %v, want an error that does not blame the target", err)
 	}
@@ -140,9 +147,9 @@ func TestNamespaceCheckBlamesOnlyTheTargetItWritesTo(t *testing.T) {
 	}
 }
 
-// Moving only public storage must not depend on writing to the private storage
-// that stays, nor report its refusal as the new storage's.
-func TestPublicOnlyMoveLeavesPrivateStoreUnwritten(t *testing.T) {
+// Moving only public storage can still fail on the private storage that stays.
+// That refusal must not be reported as the new storage's.
+func TestPublicOnlyMoveDoesNotBlameDestinationForPrivateStorage(t *testing.T) {
 	newStore := func(identity string) *memoryStore {
 		return &memoryStore{identity: identity, objects: map[string][]byte{}}
 	}
@@ -152,7 +159,8 @@ func TestPublicOnlyMoveLeavesPrivateStoreUnwritten(t *testing.T) {
 	service := New(nil, stagedSettings(t, stage), nil, source, private)
 	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
 	service.openPrivate = func(map[string]string) blobstore.Store { return private }
-	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: stage.Policy}, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatalf("public-only move failed on the private storage that stays: %v", err)
+	_, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{TransitionID: stage.ID, Policy: stage.Policy}, func(adminjob.StorageTransitionProgress) {})
+	if _, ok := errors.AsType[*targetCheckError](err); ok || !errors.Is(err, s3client.ErrAccessDenied) {
+		t.Fatalf("refusal by the private storage that stays = %v, want it without blaming the destination", err)
 	}
 }

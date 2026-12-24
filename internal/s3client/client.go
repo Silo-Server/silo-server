@@ -1017,14 +1017,13 @@ func ErrorCode(err error) string {
 func HTTPStatus(err error) int { return httpStatusCode(err) }
 
 // AccessDenied reports whether the backend refused the credentials behind err,
-// or found them without the permission the request needs. It goes by code, not
-// by status: providers also send 403 for a rate limit, a full quota or a wrong
-// clock.
+// or found them without the permission the request needs. It goes by code
+// where there is one: providers also send 403 for a rate limit, a full quota or
+// a wrong clock.
 func AccessDenied(err error) bool {
-	if errors.Is(err, ErrAccessDenied) {
-		return true
-	}
 	switch ErrorCode(err) {
+	case "":
+		return errors.Is(err, ErrAccessDenied)
 	case accessDeniedCode, "InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken",
 		// A response without a body, such as any to a HEAD request, is named
 		// after its HTTP status.
@@ -1036,7 +1035,8 @@ func AccessDenied(err error) bool {
 
 // LogText returns err's text for a log line. The backend's own error is cut to
 // its code, because the rest may echo credentials or signed URLs, and a
-// credential in the configured endpoint is masked.
+// credential in the configured endpoint is masked. It expects at most one such
+// error in err's chain.
 func LogText(err error) string {
 	text := err.Error()
 	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {

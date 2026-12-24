@@ -901,13 +901,13 @@ func (s *Service) ExecuteStorageTransition(ctx context.Context, req adminjob.Sto
 		if req.Policy == PolicyFresh && (!publicChanged || !privateChanged) && !storageNamespacesOverlap(target.Identity(), targetPrivate.Identity()) && len(namespaceProbes(target.Identity(), targetPrivate.Identity())) != 0 {
 			return nil, errUnverifiedTargetNamespace
 		}
-		// The check writes to its second store. Keep that the one that changes: a
-		// store already in use needs no write test and isn't the destination.
-		reader, writer := target, targetPrivate
-		if !privateChanged {
-			reader, writer = targetPrivate, target
+		err := ensureNamespacesDistinct(ctx, target, targetPrivate, "target public and private storage locations overlap")
+		if failure, ok := errors.AsType[*targetCheckError](err); ok && !privateChanged {
+			// The check writes to the private store, which here is in use and
+			// not the destination.
+			return nil, failure.error
 		}
-		if err := ensureNamespacesDistinct(ctx, reader, writer, "target public and private storage locations overlap"); err != nil {
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -1261,8 +1261,8 @@ type sentinelError struct{ error }
 
 func (e *sentinelError) Unwrap() error { return e.error }
 
-// ensureNamespacesDistinct checks a transition's destination, so a sentinel
-// failure is the destination's. Only that error decides the reason.
+// ensureNamespacesDistinct writes its sentinel to target, so it reports a
+// sentinel failure as target's. Only that error decides the reason.
 func ensureNamespacesDistinct(ctx context.Context, source, target blobstore.Store, message string) error {
 	overlap, err := namespacesOverlapObserved(ctx, source, target)
 	if err != nil {
