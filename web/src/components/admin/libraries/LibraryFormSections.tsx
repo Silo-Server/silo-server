@@ -123,11 +123,8 @@ function BookFormatsField({ form }: { form: LibraryFormController }) {
   const t = useT();
   const labelId = useId();
   const helpId = useId();
-  const chosen = FORMAT_CHOICES.find(
-    ({ formats }) =>
-      formats.length === form.bookFormats.length &&
-      formats.every((format) => form.bookFormats.includes(format)),
-  );
+  // Both lists are in the server's order.
+  const chosen = FORMAT_CHOICES.find(({ formats }) => formats.join() === form.bookFormats.join());
   return (
     <div className="space-y-1.5">
       <Label id={labelId}>{t("web.admin.common.libraryEditor.formats.title")}</Label>
@@ -217,7 +214,7 @@ export function GeneralFields({
                 <Icon
                   className={cn("size-5", selected ? "text-primary" : "text-muted-foreground")}
                 />
-                <span className="text-center text-xs font-medium break-words sm:text-[0.6875rem]">
+                <span className="max-w-full text-center text-xs font-medium break-words sm:text-[0.6875rem]">
                   {label}
                 </span>
               </button>

@@ -198,6 +198,8 @@ export function useLibraryForm({
   const [bookFormats, setBookFormats] = useState<readonly BookFormat[]>(
     library?.book_formats ?? BOOK_FORMATS,
   );
+  const savedFormats = BOOK_FORMATS.filter((format) => library && holdsBookFormat(library, format));
+  const hidesBookFormat = savedFormats.some((format) => !bookFormats.includes(format));
   const [refusedType, setRefusedType] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(library?.enabled ?? true);
   const [metadataLanguage, setMetadataLanguage] = useState(library?.metadata_language ?? "en");
@@ -278,12 +280,10 @@ export function useLibraryForm({
       next.paths = t("web.admin.common.libraryEditor.errors.pathsRequired");
     return next;
   }, [name, paths, t]);
-  const errors: LibraryFormErrors = {
-    ...(submitAttempted ? allErrors : {}),
-    ...(refusedType === type
-      ? { type: t("web.admin.common.libraryEditor.errors.booksTypeNotEmpty") }
-      : {}),
-  };
+  const errors: LibraryFormErrors = submitAttempted ? { ...allErrors } : {};
+  if (refusedType === type) {
+    errors.type = t("web.admin.common.libraryEditor.errors.booksTypeNotEmpty");
+  }
 
   function updatePath(index: number, value: string) {
     const next = [...paths];
@@ -384,13 +384,8 @@ export function useLibraryForm({
     };
     // Sent only when they change: a list read before another admin's change
     // would hide or show books again.
-    if (
-      isBooks &&
-      (!library ||
-        BOOK_FORMATS.some(
-          (format) => holdsBookFormat(library, format) !== bookFormats.includes(format),
-        ))
-    ) {
+    const addsBookFormat = bookFormats.some((format) => !savedFormats.includes(format));
+    if (isBooks && (hidesBookFormat || addsBookFormat)) {
       body.book_formats = [...bookFormats];
     }
     // Sent only when it changes: servers without seek previews reject the
@@ -474,11 +469,7 @@ export function useLibraryForm({
     isBooks,
     bookFormats,
     setBookFormats,
-    hidesBookFormat:
-      !!library &&
-      BOOK_FORMATS.some(
-        (format) => holdsBookFormat(library, format) && !bookFormats.includes(format),
-      ),
+    hidesBookFormat,
     enabled,
     setEnabled,
     metadataLanguage,
