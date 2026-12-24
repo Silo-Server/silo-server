@@ -459,10 +459,8 @@ const episodeCandidateSeasonsPerPage = 500
 //
 // Pages follow ListEpisodeSeasons and the groups within them sortGroupJobs, so
 // a run that is cut short while it analyzes groups leaves the next one to start
-// with those it did not reach. One that is cut short in a page's chapter passes,
-// which can refine boundaries with ffmpeg, has recorded no attempt for the page.
-// Progress counts the seasons whose files the run has checked, a page at a time,
-// whether or not their groups are analyzed yet.
+// with those it did not reach. Progress counts the seasons of the pages reached
+// so far, whether or not their groups are analyzed yet.
 func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, report ProgressFunc) (RunSummary, error) {
 	summary := RunSummary{}
 	seasonIDs, err := a.repo.ListEpisodeSeasons(ctx)
@@ -482,7 +480,7 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 	progress := func(message string) {
 		progressMu.Lock()
 		defer progressMu.Unlock()
-		report(5+90*float64(min(checked, total))/float64(max(1, total)), message)
+		report(5+90*float64(checked)/float64(max(1, total)), message)
 	}
 	progress("Checking FFmpeg Chromaprint support")
 	supportErr := a.extractor.Preflight(ctx)

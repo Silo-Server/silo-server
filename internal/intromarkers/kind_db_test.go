@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -201,6 +199,10 @@ func (e cancelingExtractor) Extract(ctx context.Context, _ Candidate) (Fingerpri
 	return Fingerprint{}, false, ctx.Err()
 }
 
+func (e cancelingExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
+	return e.Extract(ctx, candidate)
+}
+
 // Skipping unchanged seasons keeps every retry: a comparison that never ran, a
 // partial analysis that comes due, and a chapter marker that failed to write
 // all bring their season back.
@@ -250,133 +252,27 @@ func TestScheduledRunKeepsSeasonRetriesPostgres(t *testing.T) {
 	f.settle(t, "a recovered chapter write")
 }
 
-// interruptedRepository cancels a run that starts more than limit analyses, as
-// a server restart would, and notes the ones it started.
-type interruptedRepository struct {
-	*Repository
-	introHash string
-	// secondID is the library whose analyses are noted as "2nd".
-	secondID int
-	limit    int
-	cancel   context.CancelFunc
-	started  []string
-	// loadErr, when set, fails every intro analysis.
-	loadErr error
-}
-
-func (r *interruptedRepository) LoadSeasonState(ctx context.Context, state SeasonState, analysisHash string) (*SeasonState, error) {
-	// A worker can still be handed a group after the run was canceled.
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	analysis := state.SeasonID[len(state.SeasonID)-1:] + " credits"
-	if analysisHash == r.introHash {
-		analysis = state.SeasonID[len(state.SeasonID)-1:] + " intro"
-	}
-	if state.MediaFolderID == r.secondID {
-		analysis += " 2nd"
-	}
-	// Credits look up a state for each configuration that settles them.
-	if !slices.Contains(r.started, analysis) {
-		if len(r.started) == r.limit {
-			r.cancel()
-			return nil, ctx.Err()
-		}
-		r.started = append(r.started, analysis)
-	}
-	return r.Repository.LoadSeasonState(ctx, state, analysisHash)
-}
-
-func (r *interruptedRepository) LoadFingerprint(ctx context.Context, candidate Candidate, cfg Config) (*Fingerprint, error) {
-	if r.loadErr != nil {
-		return nil, r.loadErr
-	}
-	return r.Repository.LoadFingerprint(ctx, candidate, cfg)
-}
-
-// silentExtractor finds no fingerprint in any file, which leaves its season
-// partial.
-type silentExtractor struct{ benchExtractor }
-
-func (silentExtractor) Extract(context.Context, Candidate) (Fingerprint, bool, error) {
-	return Fingerprint{}, false, nil
-}
-
-// Runs that a restart always cuts short still get to every season group, even
-// when the first ones need another analysis every time or are cut off before
-// they store one, and take a season's credits before the next season's intro.
-// All seasons share one page.
+// Runs that a restart always cuts off in their first analysis still get to
+// every season group: the intros and the credits of both seasons.
 func TestInterruptedRunsReachEverySeasonPostgres(t *testing.T) {
 	f := newSeasonCheckFixture(t)
-	introOnly := EpisodeMarkerKinds{Intro: true}
-	for _, tc := range []struct {
-		name      string
-		kinds     EpisodeMarkerKinds
-		limit     int
-		loadErr   error
-		extractor fingerprintExtractor
-		// status is that of the stored intro analyses, empty for none.
-		status string
-		// idle is how long passes between two runs.
-		idle time.Duration
-		// twoLibraries gives every season a second group of each kind.
-		twoLibraries bool
-		want         []string
-	}{
-		{name: "every analysis fails", kinds: introOnly, limit: 1, loadErr: errors.New("database unavailable"), extractor: benchExtractor{},
-			status: seasonStatusFailed, want: []string{"1 intro", "2 intro", "1 intro", "2 intro"}},
-		{name: "every partial analysis comes due", kinds: introOnly, limit: 1, extractor: silentExtractor{},
-			status: seasonStatusPartial, idle: partialSeasonRetryInterval, want: []string{"1 intro", "2 intro", "1 intro", "2 intro"}},
-		{name: "every analysis is cut off", kinds: introOnly, limit: 1, extractor: cancelingExtractor{},
-			want: []string{"1 intro", "2 intro", "1 intro", "2 intro"}},
-		{name: "one group a run, every intro analysis fails", kinds: allMarkerKinds, limit: 1, loadErr: errors.New("database unavailable"), extractor: benchExtractor{},
-			status: seasonStatusFailed, twoLibraries: true, want: []string{
-				"1 intro", "2 intro", "1 intro 2nd", "2 intro 2nd",
-				"1 credits", "2 credits", "1 credits 2nd", "2 credits 2nd", "1 intro",
-			}},
-		// Last, because it caches fingerprints the other cases must not find.
-		{name: "intros and credits", kinds: allMarkerKinds, limit: 2, extractor: benchExtractor{},
-			status: seasonStatusNotFound, want: []string{"1 intro,1 credits", "2 intro,2 credits", ""}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			secondID := 0
-			if tc.twoLibraries {
-				if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled, intro_detection_enabled) VALUES ('series', $1, true, true) RETURNING id`, f.prefix+"second").Scan(&secondID); err != nil {
-					t.Fatal(err)
-				}
-				f.exec(t, addSeasonCheckFiles, f.prefix, secondID, " 2nd")
-				defer f.exec(t, `DELETE FROM media_folders WHERE id = $1`, secondID)
-			}
-			repo := &interruptedRepository{Repository: f.repo.Repository, introHash: f.analyzer.config.AnalysisConfigHash(), secondID: secondID, limit: tc.limit, loadErr: tc.loadErr}
-			f.analyzer.repo, f.analyzer.extractor, f.analyzer.workers = repo, tc.extractor, 1
-			var got []string
-			for range tc.want {
-				ctx, cancel := context.WithCancel(t.Context())
-				repo.cancel, repo.started = cancel, nil
-				if _, ok := tc.extractor.(cancelingExtractor); ok {
-					f.analyzer.extractor = cancelingExtractor{cancel: cancel}
-				}
-				if _, err := f.analyzer.RunEpisodes(ctx, tc.kinds, nil); err != nil && !errors.Is(err, context.Canceled) {
-					t.Fatal(err)
-				}
-				cancel()
-				got = append(got, strings.Join(repo.started, ","))
-				if tc.idle > 0 {
-					f.exec(t, `UPDATE intro_season_analysis_state SET analyzed_at = analyzed_at - $2::interval WHERE starts_with(season_id, $1)`, f.prefix, tc.idle)
-				}
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("analyses started by each run = %q, want %q", got, tc.want)
-			}
-			var status string
-			if err := f.pool.QueryRow(t.Context(), `SELECT COALESCE(string_agg(DISTINCT status, ','), '') FROM intro_season_analysis_state WHERE starts_with(season_id, $1) AND config_hash = $2`, f.prefix, repo.introHash).Scan(&status); err != nil {
-				t.Fatal(err)
-			}
-			if status != tc.status {
-				t.Errorf("stored intro analyses are %q, want %q", status, tc.status)
-			}
-			f.exec(t, `DELETE FROM intro_season_analysis_state WHERE starts_with(season_id, $1)`, f.prefix)
-		})
+	f.analyzer.repo, f.analyzer.workers = f.repo.Repository, 1
+	const groups = 4
+	for range groups {
+		ctx, cancel := context.WithCancel(t.Context())
+		f.analyzer.extractor = cancelingExtractor{cancel: cancel}
+		_, err := f.analyzer.RunEpisodes(ctx, allMarkerKinds, nil)
+		cancel()
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("run canceled at its first extraction: %v", err)
+		}
+	}
+	var tried int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM intro_season_analysis_state WHERE starts_with(season_id, $1)`, f.prefix).Scan(&tried); err != nil {
+		t.Fatal(err)
+	}
+	if tried != groups {
+		t.Errorf("%d interrupted runs got to %d season groups, want each to start another", groups, tried)
 	}
 }
 

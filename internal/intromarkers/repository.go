@@ -115,9 +115,7 @@ const baseCandidateWhere = `
 // ListEpisodeSeasons lists every season in the order a scheduled run checks
 // them: those never tried first, then those tried longest ago. An attempt
 // (seasonAttemptHash) and every stored analysis count, whatever the status,
-// kind or configuration, so a season that fails, comes due again or is cut off
-// on every run goes behind the others once it has been tried and cannot keep
-// them waiting.
+// kind or configuration.
 func (r *Repository) ListEpisodeSeasons(ctx context.Context) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT seasons.content_id

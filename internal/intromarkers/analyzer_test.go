@@ -202,13 +202,9 @@ func (f *fakeIntroRepository) LoadSeasonState(_ context.Context, _ SeasonState, 
 	return &state, nil
 }
 
-// UpsertSeasonState keeps the analyses, not the attempts recorded before them.
 func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonState, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if state.Status == seasonStatusAttempted {
-		return nil
-	}
 	f.upsertedStates = append(f.upsertedStates, state)
 	return nil
 }
