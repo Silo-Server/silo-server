@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -499,21 +498,31 @@ func (r *ControlRelay) applyLaneEvent(ctx context.Context, sessionID string) {
 	}
 }
 
-// refresh re-asserts the claim of every open lane. The claims go out in
-// concurrent batches, and lane events that queued meanwhile are applied
-// between batches to reduce renewal delays and avoid holding a new lane's first
-// claim until the sweep ends. Renewal within the TTL still depends on load and
-// Redis latency. A session's refresh claim never overlaps its own lane event.
-func (r *ControlRelay) refresh(ctx context.Context) {
+// heldSessionIDs lists, once each, the sessions with an open lane here and those
+// whose lane closed but whose release failed or was never applied.
+func (r *ControlRelay) heldSessionIDs() []string {
 	sessionIDs := r.hub.LaneSessionIDs()
-	// A closed lane whose release failed or was never applied is released now.
+	open := make(map[string]struct{}, len(sessionIDs))
+	for _, sessionID := range sessionIDs {
+		open[sessionID] = struct{}{}
+	}
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	for sessionID := range r.ready {
-		if !r.hub.Ready(sessionID) && !slices.Contains(sessionIDs, sessionID) {
+		if _, ok := open[sessionID]; !ok {
 			sessionIDs = append(sessionIDs, sessionID)
 		}
 	}
-	r.mu.Unlock()
+	return sessionIDs
+}
+
+// refresh re-asserts the claim of every open lane and releases closed ones. The
+// claims go out in concurrent batches, and lane events that queued meanwhile are
+// applied between batches to reduce renewal delays and avoid holding a new lane's first
+// claim until the sweep ends. Renewal within the TTL still depends on load and
+// Redis latency. A session's refresh claim never overlaps its own lane event.
+func (r *ControlRelay) refresh(ctx context.Context) {
+	sessionIDs := r.heldSessionIDs()
 	for start := 0; start < len(sessionIDs); start += controlRelayRefreshBatch {
 		if ctx.Err() != nil {
 			return
@@ -604,7 +613,7 @@ func (r *ControlRelay) ObserveReady(observer func(sessionID string, ready bool))
 func (r *ControlRelay) releaseAll() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	for _, sessionID := range r.hub.LaneSessionIDs() {
+	for _, sessionID := range r.heldSessionIDs() {
 		if ctx.Err() != nil {
 			return
 		}
