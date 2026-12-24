@@ -66,6 +66,22 @@ func TestDeviceSignedOutStateDB(t *testing.T) {
 		t.Fatal("a device whose sessions ended is listed as signed in")
 	}
 
+	key := func(scopes string) {
+		t.Helper()
+		if _, err := f.pool.Exec(t.Context(), `INSERT INTO api_keys (user_id, label, key_hash, scopes, revision)
+			VALUES ($1, 'client', md5($2) || md5($2 || 'x'), $3::text[], 1)`, f.userID, uuid.NewString(), scopes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key("{watch:read}")
+	if !f.signedOut(t) {
+		t.Fatal("a key that cannot reach downloads makes a device count as signed in")
+	}
+	key("{}")
+	if f.signedOut(t) {
+		t.Fatal("listed as signed out although a client with an API key may be this device")
+	}
+
 	app := seedGrantDevice(t)
 	if err := app.repo.Create(t.Context(), app.fenceDownload("signed-out-app-"+app.contentID, app.fileID, app.contentID, true)); err != nil {
 		t.Fatal(err)
@@ -110,6 +126,41 @@ func TestRemoveSignedOutDeviceDB(t *testing.T) {
 	}
 	if left, err := f.repo.ListManaged(ctx, f.userID, f.profileA, f.deviceA); err != nil || len(left) != 0 {
 		t.Fatalf("removal left %d downloads (%v), want none", len(left), err)
+	}
+}
+
+// A sign-in that is still committing when an administrator removes the device
+// wins: its session is seen, and the downloads stay.
+func TestRemoveWaitsForSignInDB(t *testing.T) {
+	ctx := t.Context()
+	f := seedManagedFixture(t)
+	if err := f.repo.Create(ctx, f.fenceDownload("remove-race-"+f.contentID, f.fileID, f.contentID, true)); err != nil {
+		t.Fatal(err)
+	}
+	signIn, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = signIn.Rollback(ctx) }()
+	if _, err := signIn.Exec(ctx, `INSERT INTO auth_sessions (id, user_id, device_id, expires_at)
+		VALUES ($1, $2, $3, now() + interval '30 days')`, uuid.NewString(), f.userID, f.deviceA); err != nil {
+		t.Fatal(err)
+	}
+	removed := make(chan error, 1)
+	go func() {
+		_, err := f.repo.RevokeManaged(ctx, RevokeRequest{UserID: f.userID, ProfileID: f.profileA, DeviceID: f.deviceA, Remove: true}, newStorageBatchID())
+		removed <- err
+	}()
+	select {
+	case err := <-removed:
+		t.Fatalf("removal did not wait for the sign-in: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := signIn.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-removed; !errors.Is(err, ErrDeviceSignedIn) {
+		t.Fatalf("removal after the sign-in = %v, want ErrDeviceSignedIn", err)
 	}
 }
 

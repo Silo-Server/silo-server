@@ -21480,8 +21480,8 @@ export interface components {
        * @description Revoked and waiting for the device to delete its copy
        */
       revoked: number;
-      /** @description No live session on the account names this device, so it cannot confirm a revoke until someone signs in on it again */
-      signed_out: boolean;
+      /** @description No live session, app key or unscoped API key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again */
+      signed_out?: boolean;
       /** @description Not seen within stale_device_days */
       stale: boolean;
       /**
@@ -21830,7 +21830,7 @@ export interface components {
        * Format: int64
        * @description Downloads deleted because of remove, earlier revoked ones included
        */
-      removed: number;
+      removed?: number;
       /**
        * Format: int64
        * @description Downloads newly revoked; already revoked ones are not counted
@@ -66704,6 +66704,15 @@ export interface operations {
       };
       /** @description Request Timeout */
       408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

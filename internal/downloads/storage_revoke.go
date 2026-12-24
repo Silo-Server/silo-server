@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // maxRevokeReasonLength bounds, in characters, the note an administrator
@@ -127,6 +129,11 @@ func (r *Repository) RevokeManaged(ctx context.Context, req RevokeRequest, batch
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if req.Remove {
+		// Opening a session locks the account row, so holding it keeps the
+		// device from signing in between the check and the delete.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, req.UserID); err != nil {
+			return nil, fmt.Errorf("locking the device's account: %w", err)
+		}
 		var signedOut bool
 		if err := tx.QueryRow(ctx, `SELECT `+fmt.Sprintf(signedOutDeviceSQL, "d")+`
 			FROM (SELECT $1::int AS user_id, $2::text AS device_id) d`, req.UserID, req.DeviceID).Scan(&signedOut); err != nil {
@@ -201,18 +208,43 @@ func (r *Repository) PruneRevokedOlderThan(ctx context.Context, cutoff time.Time
 // device are untouched; the rows only held prepared files and counted against
 // the account's limits.
 func (r *Repository) RemoveSignedOutDevices(ctx context.Context, cutoff time.Time) ([]*Download, error) {
-	rows, err := r.pool.Query(ctx, `DELETE FROM downloads WHERE id IN (
-			SELECT d.id FROM downloads d
+	expired := ` FROM downloads d
 			LEFT JOIN user_devices u ON u.user_id = d.user_id AND u.profile_id = d.profile_id AND u.device_id = d.device_id
 			WHERE d.device_id IS NOT NULL AND d.updated_at < $1 AND COALESCE(u.last_seen_at, d.updated_at) < $1
-			  AND `+fmt.Sprintf(signedOutDeviceSQL, "d")+`
-		)
-		RETURNING `+downloadColumns, cutoff)
+			  AND ` + fmt.Sprintf(signedOutDeviceSQL, "d")
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("beginning signed-out device removal: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The accounts are locked before the delete checks their sessions again,
+	// as in RevokeManaged. A busy account waits for the next sweep.
+	rows, err := tx.Query(ctx, `SELECT id FROM users WHERE id IN (SELECT d.user_id`+expired+`)
+		ORDER BY id FOR UPDATE SKIP LOCKED`, cutoff)
+	if err != nil {
+		return nil, fmt.Errorf("locking accounts of signed-out devices: %w", err)
+	}
+	accounts, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("locking accounts of signed-out devices: %w", err)
+	}
+	if len(accounts) == 0 {
+		return nil, nil
+	}
+	rows, err = tx.Query(ctx, `DELETE FROM downloads WHERE id IN (SELECT d.id`+expired+` AND d.user_id = ANY($2))
+		RETURNING `+downloadColumns, cutoff, accounts)
 	if err != nil {
 		return nil, fmt.Errorf("removing downloads of signed-out devices: %w", err)
 	}
-	defer rows.Close()
-	return scanDownloads(rows)
+	removed, err := scanDownloads(rows)
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("committing signed-out device removal: %w", err)
+	}
+	return removed, nil
 }
 
 // TouchDeviceSeen records that a device synced its download registry. It

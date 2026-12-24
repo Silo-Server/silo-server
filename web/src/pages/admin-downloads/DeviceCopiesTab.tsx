@@ -2,6 +2,7 @@ import { Fragment, useId, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import type { AdminDownloadDevice, AdminDownloadEntry } from "@/api/v2/adminDownloadStorage";
+import { V2ProblemError } from "@/api/v2/request";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -484,7 +485,7 @@ function RevokeDialog({
   }
   const device = shown?.device;
   // A signed-out device cannot confirm a revoke, so its downloads are removed.
-  const removing = shown?.kind === "device" && shown.device.signed_out;
+  const removing = shown?.kind === "device" && shown.device.signed_out === true;
   const { count, bytes } = revokeScope(shown);
   const seen = device ? formatRelativeTime(device.last_seen_at) : null;
   const only =
@@ -513,7 +514,7 @@ function RevokeDialog({
             profileId: shown.device.profile_id,
             deviceId: shown.device.device_id,
             pauseMonitors,
-            remove: shown.device.signed_out,
+            remove: removing,
           }
         : { ids: shown.entries.map((e) => e.id) };
     revoke.mutate(
@@ -523,7 +524,7 @@ function RevokeDialog({
           toast.success(
             removing
               ? t("web.admin.downloads.deviceCopies.removeDialog.removed", {
-                  ...countValues(result.removed),
+                  ...countValues(result.removed ?? 0),
                   device: shown.device.device_name || shown.device.device_id,
                 })
               : result.revoked > 0
@@ -537,14 +538,21 @@ function RevokeDialog({
           );
           onClose();
         },
-        onError: () =>
+        onError: (error) => {
+          // The device signed in meanwhile. The reloaded list offers a revoke.
+          if (removing && error instanceof V2ProblemError && error.status === 409) {
+            toast.error(error.message);
+            onClose();
+            return;
+          }
           toast.error(
             t(
               removing
                 ? "web.admin.downloads.deviceCopies.removeDialog.failed"
                 : "web.admin.downloads.deviceCopies.revokeDialog.failed",
             ),
-          ),
+          );
+        },
       },
     );
   }

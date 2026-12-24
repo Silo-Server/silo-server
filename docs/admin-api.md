@@ -3508,8 +3508,8 @@ history).
 
 `GET /api/v2/admin/downloads/devices` lists every device holding managed downloads,
 across accounts: account, profile, device, `last_seen_at` (last registry sync or
-download request), `stale`, `signed_out` (no live session on the account can be this
-device), counts of copies by state, `revoked` copies waiting for
+download request), `stale`, `signed_out` (no live session, enrolled app key or
+unscoped API key on the account can be this device), counts of copies by state, `revoked` copies waiting for
 the device, `bytes_on_device` (finished copies, including revoked ones the device has
 not yet confirmed deleting), and active series `monitors`.
 Filters: `q`, `stale`, `signed_out`, `platform`; `sort` is `last_seen` (longest unseen first,

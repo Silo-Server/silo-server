@@ -537,6 +537,7 @@
 ./internal/requests TestClaimedTargetWritesNeedTheClaimDatabase
 ./internal/downloads TestSweepRemovesSignedOutDevicesDB
 ./internal/downloads TestRemoveSignedOutDeviceDB
+./internal/downloads TestRemoveWaitsForSignInDB
 ./internal/downloads TestDeviceSignedOutStateDB
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
 ./internal/downloads TestDownloadStartsFinishOnASmallPoolDB

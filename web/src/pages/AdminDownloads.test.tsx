@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StreamNode } from "@/api/types";
 import type { AdminDownloadPreparationList } from "@/api/v2/adminDownloadPreparations";
@@ -8,6 +9,7 @@ import type {
   AdminDownloadStorage,
   AdminDownloadStorageFile,
 } from "@/api/v2/adminDownloadStorage";
+import { V2ProblemError } from "@/api/v2/request";
 import { makePreparation, makePreparationList } from "@/test/downloadPreparations";
 import {
   makeDownloadDevice,
@@ -214,7 +216,24 @@ describe("AdminDownloads device copies tab", () => {
       expect.anything(),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Signed out", hidden: true }));
+    // It signed in after the dialog opened, so removing it can only fail again.
+    const [, { onError }] = mocks.revoke.mock.lastCall!;
+    const detail = "The device is signed in; revoke its downloads instead.";
+    act(() =>
+      onError(
+        new V2ProblemError("revokeAdminDownloads", {
+          type: "https://siloserver.org/docs/api/v2/problems/conflict",
+          title: "Conflict",
+          status: 409,
+          detail,
+          instance: "",
+        }),
+      ),
+    );
+    expect(toast.error).toHaveBeenLastCalledWith(detail);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Signed out" }));
     expect(mocks.deviceQuery).toHaveBeenLastCalledWith(
       expect.objectContaining({ signed_out: true }),
     );

@@ -18,7 +18,9 @@ const (
 // session opened from it, and no enrolled app key it stands for (such a device
 // is named after its key). A live session that names no device, from before
 // Silo recorded one or from a client that sends none, may be this device, so
-// the device then counts as signed in.
+// the device then counts as signed in. So may a client using an API key: a key
+// without scopes can sync downloads and names no device (a scoped key cannot
+// reach them).
 const signedOutDeviceSQL = `NOT EXISTS (
 	SELECT 1 FROM auth_sessions live
 	WHERE live.user_id = %[1]s.user_id AND live.revoked_at IS NULL AND live.expires_at > now()
@@ -26,6 +28,8 @@ const signedOutDeviceSQL = `NOT EXISTS (
 ) AND NOT EXISTS (
 	SELECT 1 FROM auth_device_keys k
 	WHERE k.user_id = %[1]s.user_id AND k.revoked_at IS NULL AND 'silo-app-' || k.id::text = %[1]s.device_id
+) AND NOT EXISTS (
+	SELECT 1 FROM api_keys a WHERE a.user_id = %[1]s.user_id AND cardinality(a.scopes) = 0
 )`
 
 // AdminDeviceFilter narrows the server-wide device listing.

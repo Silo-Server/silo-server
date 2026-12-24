@@ -228,7 +228,7 @@ type AdminDownloadDevice struct {
 	Platform      string   `json:"platform"`
 	LastSeenAt    *Instant `json:"last_seen_at,omitempty" doc:"Last registry sync or download request"`
 	Stale         bool     `json:"stale" doc:"Not seen within stale_device_days"`
-	SignedOut     bool     `json:"signed_out" doc:"No live session on the account names this device, so it cannot confirm a revoke until someone signs in on it again"`
+	SignedOut     bool     `json:"signed_out" required:"false" doc:"No live session, app key or unscoped API key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again"`
 	Copies        int      `json:"copies" minimum:"0" doc:"Downloads that are not revoked"`
 	Finished      int      `json:"finished" minimum:"0"`
 	Waiting       int      `json:"waiting" minimum:"0" doc:"Preparing, ready or downloading"`
@@ -294,7 +294,7 @@ type AdminDownloadRevokeOutput struct {
 		Revoked        int      `json:"revoked" minimum:"0" doc:"Downloads newly revoked; already revoked ones are not counted"`
 		Bytes          int64    `json:"bytes" minimum:"0" doc:"Size of the revoked copies the device had finished downloading"`
 		PausedMonitors int      `json:"paused_monitors" minimum:"0"`
-		Removed        int      `json:"removed" minimum:"0" doc:"Downloads deleted because of remove, earlier revoked ones included"`
+		Removed        int      `json:"removed" required:"false" minimum:"0" doc:"Downloads deleted because of remove, earlier revoked ones included"`
 		DownloadIDs    []string `json:"download_ids" doc:"The revoked downloads"`
 	}
 }
@@ -618,7 +618,9 @@ func registerAdminDownloadStorage(reg *Registry) {
 		return &AdminDownloadEntriesOutput{Body: Paginated(items, next)}, nil
 	})
 
-	Register(reg, post("/revoke", "revokeAdminDownloads", "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled.", RetrySafetyNaturalIdempotent), func(ctx context.Context, in *AdminDownloadRevokeInput) (*AdminDownloadRevokeOutput, error) {
+	revoke := post("/revoke", "revokeAdminDownloads", "Revoke device downloads. The Silo app deletes each copy the next time the device syncs and confirms by deleting the download. The server stops serving the file at once. A revoked episode is excluded from its series monitor; a preparation only revoked downloads waited on is canceled.", RetrySafetyNaturalIdempotent)
+	revoke.Errors = append(revoke.Errors, http.StatusConflict)
+	Register(reg, revoke, func(ctx context.Context, in *AdminDownloadRevokeInput) (*AdminDownloadRevokeOutput, error) {
 		svc, p := devices()
 		if p != nil {
 			return nil, p
