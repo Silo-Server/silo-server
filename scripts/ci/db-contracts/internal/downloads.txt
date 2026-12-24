@@ -6,3 +6,6 @@
 # Clean-up and queue recovery stop for as long as an encode runs, or take the
 # job from an encode that is still running.
 ./internal/downloads TestMaintenanceRunsBesideALongEncodeDB
+# A download shows ready while its file is prepared again, or a file just
+# prepared is thrown away and prepared once more.
+./internal/downloads TestMissingFileRecoveryDoesNotUndoANewerPreparationDB

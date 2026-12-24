@@ -653,3 +653,40 @@ func TestExpiredPathIsNotClaimedUntilItsFileIsRemovedDB(t *testing.T) {
 		t.Fatal("job not claimable after its old file was removed")
 	}
 }
+
+// The missing-file check runs beside encodes, so the file it found missing can
+// have been prepared again, or its download settled, before it acts.
+func TestMissingFileRecoveryDoesNotUndoANewerPreparationDB(t *testing.T) {
+	repo, pool, fileID := newArtifactTestRepo(t)
+	ctx := t.Context()
+	checked, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, "hash-recovery-stale"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkRecoveryDownload(t, pool, fileID, checked.ID, StatusPreparing)
+	prepare := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE download_artifacts SET status = 'ready', completed_at = clock_timestamp() WHERE id = $1`, checked.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prepare()
+	if checked, err = repo.GetByID(ctx, checked.ID); err != nil {
+		t.Fatal(err)
+	}
+	prepare()
+	if _, result, err := repo.RecoverMissing(ctx, checked, time.Minute); err != nil || result != artifactUnchanged {
+		t.Fatalf("recovery of a file prepared again since = (%v, %v), want unchanged", result, err)
+	}
+
+	if checked, err = repo.GetByID(ctx, checked.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, result, err := repo.RecoverMissing(ctx, checked, time.Minute); err != nil || result != artifactRequeued {
+		t.Fatalf("recovery of the missing file = (%v, %v), want requeued", result, err)
+	}
+	// The worker that prepared the missing file settles its downloads last.
+	if ready, err := NewRepository(pool).MarkLinkedDownloadsReady(ctx, checked.ID, 1); err != nil || len(ready) != 0 {
+		t.Fatalf("%d downloads marked ready (%v) while their file is queued again", len(ready), err)
+	}
+}

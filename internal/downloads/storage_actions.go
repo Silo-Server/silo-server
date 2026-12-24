@@ -114,7 +114,7 @@ func (m *ArtifactManager) deleteInUse(ctx context.Context, a *Artifact) (string,
 	if a.OriginArtifactID != "" {
 		linked, result, err = m.repo.RequeueRemote(ctx, a)
 	} else {
-		linked, result, err = m.repo.RecoverMissing(ctx, a.ID, 0)
+		linked, result, err = m.repo.RecoverMissing(ctx, a, 0)
 	}
 	if err != nil {
 		return "", err

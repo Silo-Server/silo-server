@@ -737,7 +737,7 @@ func (m *ArtifactManager) recoverReadyArtifacts(ctx context.Context) {
 					dirStalled = ctx.Err() != nil || errors.Is(statErr, downloadstorage.ErrDirBusy) || errors.Is(statErr, downloadstorage.ErrDirTimeout)
 					continue
 				}
-				switch linked, result, err := m.repo.RecoverMissing(ctx, a.ID, missingArtifactRetireGrace); {
+				switch linked, result, err := m.repo.RecoverMissing(ctx, a, missingArtifactRetireGrace); {
 				case err != nil:
 					slog.WarnContext(ctx, "recovering missing download artifact failed", "component", "downloads", "artifact_id", a.ID, "error", err)
 				case result == artifactRetired:

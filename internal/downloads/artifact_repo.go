@@ -547,16 +547,18 @@ const requeueArtifactAssignment = `status = CASE
 // It expires the row when no in-flight download needs it, so lost output is
 // never rebuilt for nobody. Otherwise it requeues the artifact and returns its
 // in-flight downloads to preparing in the same transaction, so the caller can
-// publish them. The result is artifactUnchanged when the row is no longer ready.
-func (r *ArtifactRepository) RecoverMissing(ctx context.Context, id string, grace time.Duration) (linked []*Download, result artifactRecovery, err error) {
+// publish them. The result is artifactUnchanged when the row is no longer ready,
+// or was prepared again since a was read.
+func (r *ArtifactRepository) RecoverMissing(ctx context.Context, a *Artifact, grace time.Duration) (linked []*Download, result artifactRecovery, err error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, artifactUnchanged, fmt.Errorf("beginning missing artifact recovery: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	tag, err := tx.Exec(ctx,
-		`UPDATE download_artifacts a SET `+expireArtifactAssignment+` WHERE a.id = $1 AND `+unusedReadyArtifactPredicate,
-		id, grace.Seconds(),
+		`UPDATE download_artifacts a SET `+expireArtifactAssignment+`
+		 WHERE a.id = $1 AND a.completed_at IS NOT DISTINCT FROM $3 AND `+unusedReadyArtifactPredicate,
+		a.ID, grace.Seconds(), a.CompletedAt,
 	)
 	if err != nil {
 		return nil, artifactUnchanged, fmt.Errorf("retiring unused artifact: %w", err)
@@ -573,8 +575,9 @@ func (r *ArtifactRepository) RecoverMissing(ctx context.Context, id string, grac
 			              END,
 			     attempts = 0, error_message = '', next_retry_at = NULL,
 			     lease_owner = NULL, lease_expires_at = NULL, completed_at = NULL
-			 WHERE id = $1 AND status IN ('ready', 'tone_map_ready', 'audio_v2_ready', 'tracks_v1_ready')`,
-			id,
+			 WHERE id = $1 AND completed_at IS NOT DISTINCT FROM $2
+			   AND status IN ('ready', 'tone_map_ready', 'audio_v2_ready', 'tracks_v1_ready')`,
+			a.ID, a.CompletedAt,
 		)
 		if err != nil {
 			return nil, artifactUnchanged, fmt.Errorf("requeuing missing artifact: %w", err)
@@ -582,7 +585,7 @@ func (r *ArtifactRepository) RecoverMissing(ctx context.Context, id string, grac
 		if tag.RowsAffected() == 0 {
 			return nil, artifactUnchanged, nil
 		}
-		if linked, err = resetLinkedDownloadsForRequeue(ctx, tx, id); err != nil {
+		if linked, err = resetLinkedDownloadsForRequeue(ctx, tx, a.ID); err != nil {
 			return nil, artifactUnchanged, err
 		}
 		result = artifactRequeued

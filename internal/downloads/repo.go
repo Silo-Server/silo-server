@@ -671,11 +671,14 @@ func (r *Repository) ClearMonitorExclusions(ctx context.Context, userID int, pro
 
 // MarkLinkedDownloadsReady flips every preparing download linked to a now-ready
 // artifact to ready (recording the real size), returning the affected rows for
-// client notification.
+// client notification. It changes nothing once recovery has queued the artifact
+// again.
 func (r *Repository) MarkLinkedDownloadsReady(ctx context.Context, artifactID string, fileSize int64) ([]*Download, error) {
 	rows, err := r.pool.Query(ctx,
 		`UPDATE downloads SET status = 'ready', file_size = $2, updated_at = now()
 		 WHERE artifact_id = $1 AND status = 'preparing'
+		   AND EXISTS (SELECT 1 FROM download_artifacts a WHERE a.id = $1
+		               AND a.status IN ('ready', 'tone_map_ready', 'audio_v2_ready', 'tracks_v1_ready'))
 		 RETURNING `+downloadColumns,
 		artifactID, fileSize,
 	)
