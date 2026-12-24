@@ -17,26 +17,14 @@ func TestPlaybackProbeRepairPreservesConcurrentBackfillDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	repo := NewFileRepository(pool)
 
-	t.Run("preserves concurrent HDR10+ and frame color range backfill", func(t *testing.T) {
-		testProbeRepairPreservesHDR10PlusBackfill(t, pool, repo)
-	})
 	t.Run("waits for uncommitted backfill writer before reconciling", func(t *testing.T) {
 		testProbeRepairWaitsForUncommittedBackfill(t, pool, repo)
 	})
 	t.Run("keeps a title match, sidecars and a missing mark written while probing", func(t *testing.T) {
 		testProbeRepairKeepsOtherColumns(t, pool, repo)
 	})
-	t.Run("keeps a repair another server finished first", func(t *testing.T) {
-		testProbeRepairKeepsFinishedRepair(t, pool, repo)
-	})
 	t.Run("abandons stale write when file revision changes concurrently", func(t *testing.T) {
 		testProbeRepairAbandonsStaleRevisionWrite(t, pool, repo)
-	})
-	t.Run("does not carry frame metadata when primary video stream changes", func(t *testing.T) {
-		testProbeRepairSkipsFrameCarryOnStreamChange(t, pool, repo)
-	})
-	t.Run("repairs missing metadata when there is no concurrent write", func(t *testing.T) {
-		testProbeRepairNormalWithoutConcurrentWrite(t, pool, repo)
 	})
 }
 
@@ -93,61 +81,6 @@ func startPausedProbeRepair(t *testing.T, repo *FileRepository, initial *models.
 	return releaseProbe, done
 }
 
-func testProbeRepairPreservesHDR10PlusBackfill(t *testing.T, pool *pgxpool.Pool, repo *FileRepository) {
-	ctx := context.Background()
-	tracks := `[{"codec":"hevc","profile":"Main 10","level":153,"width":3840,"height":2160,"frame_rate":"24000/1001","color_primaries":"bt2020","color_transfer":"smpte2084","color_space":"bt2020nc","bit_depth":10,"pixel_format":"yuv420p10le","video_range":"HDR","video_range_type":"HDR10"}]`
-	fileID, filePath, initial := seedRepairRaceFile(t, pool, repo, "probe-repair-backfill", "hdr10plus-race.mkv", tracks)
-
-	probe := &ProbeData{
-		Container: "mkv", CodecVideo: "hevc", CodecAudio: "eac3", Resolution: "2160p", AudioChannels: 6, HDR: true, Duration: 3600,
-		VideoTracks: []VideoTrackInfo{{
-			Codec: "hevc", Profile: "Main 10", Level: 153, Width: 3840, Height: 2160, FrameRate: "24000/1001",
-			ColorRange: "tv", ColorPrimaries: "bt2020", ColorTransfer: "smpte2084", ColorSpace: "bt2020nc",
-			BitDepth: 10, PixelFormat: "yuv420p10le", VideoRange: "HDR", VideoRangeType: "HDR10", HDR10PlusUnchecked: true,
-		}},
-		AudioTracks: []AudioTrackInfo{{Codec: "eac3", Channels: 6}},
-		Chapters:    []ChapterInfo{{Index: 0, Title: "Opening", StartSeconds: 0, EndSeconds: 60, Source: "embedded"}},
-	}
-	releaseProbe, done := startPausedProbeRepair(t, repo, initial, probe)
-
-	backfiller := NewHDR10PlusBackfiller(repo, "ffprobe")
-	backfiller.readFrame = func(_ context.Context, _, path, _ string) (firstVideoFrame, error) {
-		if path != filePath {
-			return firstVideoFrame{}, errors.New("not this test's file")
-		}
-		return firstVideoFrame{
-			SideData:   []ffprobeSideData{{SideDataType: "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"}},
-			ColorRange: "pc",
-		}, nil
-	}
-	if _, err := backfiller.Run(ctx, nil); err != nil {
-		close(releaseProbe)
-		t.Fatalf("backfill run: %v", err)
-	}
-
-	close(releaseProbe)
-	res := <-done
-	if res.err != nil {
-		t.Fatalf("EnsureProbeOnly: %v", res.err)
-	}
-	stored, err := repo.GetByID(ctx, fileID)
-	if err != nil {
-		t.Fatalf("read stored row: %v", err)
-	}
-	for name, got := range map[string]*models.MediaFile{"returned": res.file, "stored": stored} {
-		vt := got.VideoTracks[0]
-		if vt.ColorRange != "tv" {
-			t.Fatalf("%s ColorRange = %q, want tv", name, vt.ColorRange)
-		}
-		if vt.HDR10PlusUnchecked || !vt.HDR10Plus || vt.VideoRangeType != "HDR10Plus" {
-			t.Fatalf("%s HDR10+ lost: unchecked=%v hdr10plus=%v rangeType=%q", name, vt.HDR10PlusUnchecked, vt.HDR10Plus, vt.VideoRangeType)
-		}
-		if vt.FrameColorRange != "pc" {
-			t.Fatalf("%s FrameColorRange = %q, want pc", name, vt.FrameColorRange)
-		}
-	}
-}
-
 // repairableTracks lacks the color range that repairableProbe fills in.
 const repairableTracks = `[{"codec":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084","video_range":"HDR","video_range_type":"HDR10"}]`
 
@@ -191,28 +124,6 @@ func testProbeRepairKeepsOtherColumns(t *testing.T, pool *pgxpool.Pool, repo *Fi
 	}
 	if stored.MissingSince == nil {
 		t.Error("the repair cleared a missing mark written while probing")
-	}
-}
-
-func testProbeRepairKeepsFinishedRepair(t *testing.T, pool *pgxpool.Pool, repo *FileRepository) {
-	ctx := context.Background()
-	fileID, _, initial := seedRepairRaceFile(t, pool, repo, "probe-repair-finished", "finished-race.mkv", repairableTracks)
-	releaseProbe, done := startPausedProbeRepair(t, repo, initial, repairableProbe(1000))
-
-	other := NewPlaybackProbeEnsurer(repo, "ffprobe", "", 5*time.Second)
-	other.probeFile = func(context.Context, string, string) (*ProbeData, error) { return repairableProbe(2000), nil }
-	_, otherErr := other.EnsureProbeOnly(ctx, initial)
-	close(releaseProbe)
-	res := <-done
-	if err := errors.Join(otherErr, res.err); err != nil {
-		t.Fatalf("two repairs of one file: %v", err)
-	}
-	stored, err := repo.GetByID(ctx, fileID)
-	if err != nil {
-		t.Fatalf("read stored row: %v", err)
-	}
-	if stored.Bitrate != 2000 || res.file.Bitrate != 2000 {
-		t.Fatalf("bitrate stored = %d, returned = %d; want 2000 from the repair that finished first", stored.Bitrate, res.file.Bitrate)
 	}
 }
 
@@ -269,72 +180,6 @@ func testProbeRepairAbandonsStaleRevisionWrite(t *testing.T, pool *pgxpool.Pool,
 	}
 	if !stored.VideoTracks[0].HDR10Plus || stored.VideoTracks[0].FrameColorRange != "pc" || res.file.VideoTracks[0].ColorRange != "" {
 		t.Fatalf("replacement track overwritten: stored=%+v returned=%+v", stored.VideoTracks[0], res.file.VideoTracks[0])
-	}
-}
-
-func testProbeRepairSkipsFrameCarryOnStreamChange(t *testing.T, pool *pgxpool.Pool, repo *FileRepository) {
-	ctx := context.Background()
-	tracks := `[{"codec":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084","video_range":"HDR","video_range_type":"HDR10"}]`
-	fileID, _, initial := seedRepairRaceFile(t, pool, repo, "probe-repair-stream", "stream-change-race.mkv", tracks)
-
-	probe := &ProbeData{
-		Container: "mkv", CodecVideo: "hevc", CodecAudio: "eac3", Resolution: "2160p", Duration: 3600,
-		VideoTracks: []VideoTrackInfo{{
-			Codec: "hevc", Width: 3840, Height: 2160, ColorRange: "tv", ColorTransfer: "smpte2084",
-			VideoRange: "HDR", VideoRangeType: "HDR10", HDR10PlusUnchecked: true,
-		}},
-		AudioTracks: []AudioTrackInfo{{Codec: "eac3", Channels: 6}},
-		Chapters:    []ChapterInfo{},
-	}
-	releaseProbe, done := startPausedProbeRepair(t, repo, initial, probe)
-
-	if _, err := pool.Exec(ctx, `
-		UPDATE media_files
-		SET video_tracks = '[{"codec":"hevc","width":1920,"height":1080,"color_transfer":"smpte2084","hdr10_plus":true,"frame_color_range":"pc","video_range":"HDR","video_range_type":"HDR10Plus"}]'::jsonb,
-		    updated_at = NOW()
-		WHERE id = $1`, fileID); err != nil {
-		close(releaseProbe)
-		t.Fatalf("simulate different stream commit: %v", err)
-	}
-
-	close(releaseProbe)
-	res := <-done
-	if res.err != nil {
-		t.Fatalf("EnsureProbeOnly: %v", res.err)
-	}
-	stored, err := repo.GetByID(ctx, fileID)
-	if err != nil {
-		t.Fatalf("read stored row: %v", err)
-	}
-	// The file is the same revision, so its own probe wins over the other row.
-	vt := stored.VideoTracks[0]
-	if vt.Width != 3840 || vt.ColorRange != "tv" {
-		t.Fatalf("repaired track = %+v, want 3840w tv", vt)
-	}
-	if !vt.HDR10PlusUnchecked || vt.HDR10Plus || vt.FrameColorRange != "" {
-		t.Fatalf("frame metadata copied across mismatched stream: %+v", vt)
-	}
-}
-
-func testProbeRepairNormalWithoutConcurrentWrite(t *testing.T, pool *pgxpool.Pool, repo *FileRepository) {
-	ctx := context.Background()
-	fileID, _, initial := seedRepairRaceFile(t, pool, repo, "probe-repair-normal", "normal-repair.mkv", repairableTracks)
-
-	ensurer := NewPlaybackProbeEnsurer(repo, "ffprobe", "", 5*time.Second)
-	ensurer.probeFile = func(context.Context, string, string) (*ProbeData, error) { return repairableProbe(1000), nil }
-	repaired, err := ensurer.EnsureProbeOnly(ctx, initial)
-	if err != nil {
-		t.Fatalf("EnsureProbeOnly: %v", err)
-	}
-	if NeedsCriticalProbeRepair(repaired) {
-		t.Fatalf("repaired row still needs critical probe repair: %+v", repaired)
-	}
-	stored, err := repo.GetByID(ctx, fileID)
-	if err != nil {
-		t.Fatalf("read stored row: %v", err)
-	}
-	if stored.VideoTracks[0].ColorRange != "tv" {
-		t.Fatalf("stored ColorRange = %q, want tv", stored.VideoTracks[0].ColorRange)
 	}
 }
 

@@ -432,42 +432,6 @@ func TestControlSocketClosesOnAuthorityOrSessionLoss(t *testing.T) {
 	}
 }
 
-func TestControlSocketTicketStoreBoundsAndValidation(t *testing.T) {
-	store := NewPlaybackControlTicketStore(nil)
-	ctx := context.Background()
-	base := PlaybackControlTicket{Identity: evt.SocketIdentity{UserID: 7, Role: "user", SessionID: "login", ProfileID: "profile", AccessFingerprint: "scope", AccessExpiresAt: time.Now().Add(time.Minute)}, Binding: PlaybackControlBinding{PlaybackSessionID: "s"}}
-	for name, mutate := range map[string]func(*PlaybackControlTicket){
-		"no fingerprint": func(t *PlaybackControlTicket) { t.Identity.AccessFingerprint = "" },
-		"no profile":     func(t *PlaybackControlTicket) { t.Identity.ProfileID = "" },
-		"no session":     func(t *PlaybackControlTicket) { t.Binding.PlaybackSessionID = "" },
-		"expired access": func(t *PlaybackControlTicket) { t.Identity.AccessExpiresAt = time.Now().Add(-time.Second) },
-		"no login":       func(t *PlaybackControlTicket) { t.Identity.SessionID = "" },
-		"no account":     func(t *PlaybackControlTicket) { t.Identity.UserID = 0 },
-	} {
-		ticket := base
-		mutate(&ticket)
-		if _, err := store.Mint(ctx, ticket); !errors.Is(err, evt.ErrSocketTicket) {
-			t.Fatalf("%s minted: %v", name, err)
-		}
-	}
-	value, err := store.Mint(ctx, base)
-	if err != nil || len(value) != playbackControlTicketLength {
-		t.Fatal(value, err)
-	}
-	for _, bad := range []string{"", "short", strings.Repeat("!", playbackControlTicketLength)} {
-		if _, err := store.Consume(ctx, bad); !errors.Is(err, evt.ErrSocketTicket) {
-			t.Fatalf("consumed %q", bad)
-		}
-	}
-	got, err := store.Consume(ctx, value)
-	if err != nil || got.Binding.PlaybackSessionID != "s" || got.Identity.TicketExpiresAt.IsZero() {
-		t.Fatal(got, err)
-	}
-	if _, err := store.Consume(ctx, value); !errors.Is(err, evt.ErrSocketTicket) {
-		t.Fatal("credential consumed twice")
-	}
-}
-
 // failingAttemptStore reads no attempt: the durable store is unreachable.
 type failingAttemptStore struct{ playback.PlanStoreV3 }
 

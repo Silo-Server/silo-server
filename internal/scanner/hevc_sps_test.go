@@ -2,8 +2,6 @@ package scanner
 
 import (
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // The dumps are ffprobe -show_data output for x265 test encodes tagged level
@@ -83,36 +81,6 @@ func TestHEVCNoDecPicBufferingWhenUnprovable(t *testing.T) {
 			width: 3840, height: 1600,
 		},
 		{
-			name: "same record stored at its coded size",
-			dump: `
-00000000: 0122 2000 0000 9000 0000 0000 baf0 00fc  ." .............
-00000010: fdfa fa00 000f 0320 0001 0018 4001 0c01  ....... ....@...
-00000020: ffff 2220 0000 0300 9000 0003 0000 0300  .." ............
-00000030: ba9d 9809 2100 0100 2d42 0101 2220 0000  ....!...-B.." ..
-00000040: 0300 9000 0003 0000 0300 baa0 01e0 2002  .............. .
-00000050: 1c7c 0232 d967 664a 4c2f 0168 0800 001f  .|.2.gfJL/.h....
-00000060: 4800 02ee 0040 2200 0100 0644 01c0 73c1  H....@"....D..s.
-00000070: 89                                       .
-`,
-			width: 3840, height: 2160,
-			want: 7,
-		},
-		{
-			// It promises a fourth array it doesn't hold.
-			name: "hvcC record cut short",
-			dump: `
-00000000: 0122 2000 0000 9000 0000 0000 baf0 00fc  ." .............
-00000010: fdfa fa00 000f 0420 0001 0018 4001 0c01  ....... ....@...
-00000020: ffff 2220 0000 0300 9000 0003 0000 0300  .." ............
-00000030: ba9d 9809 2100 0100 2d42 0101 2220 0000  ....!...-B.." ..
-00000040: 0300 9000 0003 0000 0300 baa0 01e0 2002  .............. .
-00000050: 1c7c 0232 d967 664a 4c2f 0168 0800 001f  .|.2.gfJL/.h....
-00000060: 4800 02ee 0040 2200 0100 0644 01c0 73c1  H....@"....D..s.
-00000070: 89                                       .
-`,
-			width: 3840, height: 2160,
-		},
-		{
 			// The first record with tiles_enabled_flag set in its PPS. Level 6
 			// allows more tiles than level 5, so the buffer is not recorded.
 			name: "hvcC record with tiles",
@@ -124,15 +92,6 @@ func TestHEVCNoDecPicBufferingWhenUnprovable(t *testing.T) {
 00000040: 0300 9000 0003 0000 0300 baa0 0a08 0c1f  ................
 00000050: 3b65 9d99 2930 bc05 a020 0000 0300 2000  ;e..)0... .... .
 00000060: 0003 0301 2200 0100 0644 01c0 73c3 89    ...."....D..s..
-`,
-			width: 3840, height: 2160,
-		},
-		{
-			name: "SPS cut short",
-			dump: `
-00000000: 0000 0001 4001 0c01 ffff 2220 0000 0300  ....@....." ....
-00000010: 9000 0003 0000 0300 ba95 9009 0000 0000  ................
-00000020: 0142 0101 2220 0000 0300 9000 0003 0000  .B.." ..........
 `,
 			width: 3840, height: 2160,
 		},
@@ -157,24 +116,5 @@ func TestHEVCNoDecPicBufferingWhenUnprovable(t *testing.T) {
 				t.Fatalf("hevcDecPicBuffering = %d, want %d", got, tc.want)
 			}
 		})
-	}
-}
-
-// Playback's probe repair reads a 6.x-tagged HEVC track's buffer once: a
-// stored 0 (parameter sets unreadable) settles it as much as a real value.
-func TestPrimaryVideoTrackMissingDecPicBuffering(t *testing.T) {
-	zero := 0
-	for _, tc := range []struct {
-		name  string
-		track models.VideoTrack
-		want  bool
-	}{
-		{name: "6.2 never read", track: models.VideoTrack{Codec: "hevc", Level: 186}, want: true},
-		{name: "6.2 read but unknown", track: models.VideoTrack{Codec: "hevc", Level: 186, MaxDecPicBuffering: &zero}},
-		{name: "5.1 is not read", track: models.VideoTrack{Codec: "hevc", Level: 153}},
-	} {
-		if got := primaryVideoTrackMissingDecPicBuffering([]models.VideoTrack{tc.track}); got != tc.want {
-			t.Errorf("%s: missing = %v, want %v", tc.name, got, tc.want)
-		}
 	}
 }

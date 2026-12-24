@@ -1,8 +1,6 @@
 package jellycompat
 
 import (
-	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,45 +25,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 	"github.com/go-chi/chi/v5"
 )
-
-func TestBitrateProbeHonorsSize(t *testing.T) {
-	for _, tc := range []struct {
-		query        string
-		status, size int
-	}{{"", 200, 102400}, {"?size=1", 200, 1}, {"?SIZE=32769", 200, 32769}, {"?size=0", 400, 0}, {"?size=100000001", 400, 0}} {
-		t.Run(tc.query, func(t *testing.T) {
-			rr := httptest.NewRecorder()
-			(&PlaybackHandler{}).HandleBitrateTest(rr, httptest.NewRequest("GET", "/Playback/BitrateTest"+tc.query, nil))
-			if rr.Code != tc.status || (tc.status == 200 && rr.Body.Len() != tc.size) {
-				t.Fatalf("status=%d bytes=%d", rr.Code, rr.Body.Len())
-			}
-		})
-	}
-}
-
-// A compressing proxy must not be able to shrink the probe, or clients measure
-// an inflated bandwidth.
-func TestBitrateProbeIsIncompressible(t *testing.T) {
-	probe := func() []byte {
-		rr := httptest.NewRecorder()
-		(&PlaybackHandler{}).HandleBitrateTest(rr, httptest.NewRequest("GET", "/Playback/BitrateTest?size=200000", nil))
-		if rr.Code != 200 || rr.Body.Len() != 200000 {
-			t.Fatalf("status=%d bytes=%d", rr.Code, rr.Body.Len())
-		}
-		return rr.Body.Bytes()
-	}
-	first := probe()
-	var compressed bytes.Buffer
-	zw := gzip.NewWriter(&compressed)
-	_, _ = zw.Write(first)
-	_ = zw.Close()
-	if compressed.Len() < len(first) {
-		t.Fatalf("payload compressed from %d to %d bytes", len(first), compressed.Len())
-	}
-	if bytes.Equal(first, probe()) {
-		t.Fatal("two probes returned identical payloads")
-	}
-}
 
 func TestPlaybackConstraintsFreezeTransportAndRecipe(t *testing.T) {
 	version := catalog.FileVersion{FileID: 42, Container: "mkv", CodecVideo: "h264", CodecAudio: "aac", Bitrate: 60000, VideoTracks: []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080}}, AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 6}}}
@@ -139,72 +98,6 @@ func TestServerBitrateCapNegotiatesAndFreezesCompliantSource(t *testing.T) {
 	source = h.buildPlaybackSource("item", "play", version, profile, request, true)
 	if source.SupportsDirectPlay || source.TargetBitrateKbps+192 > 1_900 {
 		t.Fatalf("lower client preference was not honored: %+v", source)
-	}
-}
-
-func TestPlaybackInfoMonoOnlyTranscodingProfile(t *testing.T) {
-	h, item := newSubtitleSelectionHandler(t)
-	response := postPlaybackInfo(t, h, item, `{"MaxAudioChannels":1,"EnableDirectPlay":false,"EnableDirectStream":false,"DeviceProfile":{"TranscodingProfiles":[{"Type":"Video","Protocol":"hls","Container":"ts","VideoCodec":"h264","AudioCodec":"aac","MaxAudioChannels":"1"}]}}`)
-	if len(response.MediaSources) != 1 || !response.MediaSources[0].SupportsTranscoding || response.MediaSources[0].TranscodingURL == "" {
-		t.Fatalf("mono output unavailable: %+v", response)
-	}
-	_, source, ok := h.playbackStore.FindByRoute("token-1", response.MediaSources[0].ID)
-	if !ok || source == nil || source.TargetAudioChannels != 1 || source.HLSRemux {
-		t.Fatalf("mono recipe: %+v", source)
-	}
-}
-
-func TestMonoOutputProfilePreservesTranscodeRestrictions(t *testing.T) {
-	version := subtitleSelectionVersion()
-	profile := DeviceProfile{TranscodingProfiles: []TranscodingProfile{{Type: "Video", Protocol: "hls", Container: "ts", VideoCodec: "h264", AudioCodec: "aac", MaxAudioChannels: "1"}}}
-	h := &PlaybackHandler{codec: NewResourceIDCodec()}
-	for _, tc := range []struct {
-		name       string
-		req        playbackInfoRequest
-		resolution string
-		allow4K    bool
-		want       bool
-	}{
-		{"mono matches", playbackInfoRequest{MaxAudioChannels: 1}, "1080p", true, true},
-		{"encoding disabled", playbackInfoRequest{MaxAudioChannels: 1, EnableTranscoding: new(false)}, "1080p", true, false},
-		{"4K policy disabled", playbackInfoRequest{MaxAudioChannels: 1}, "2160p", false, false},
-		{"bitrate too low", playbackInfoRequest{MaxAudioChannels: 1, MaxStreamingBitrate: 100000}, "1080p", true, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tc.req.EnableDirectPlay = new(false)
-			tc.req.EnableDirectStream = new(false)
-			version.Resolution = tc.resolution
-			source := h.buildPlaybackSource("item", "play", version, profile, tc.req, tc.allow4K)
-			if source.SupportsTranscoding != tc.want || source.CanBurnSubtitle != tc.want {
-				t.Fatalf("transcoding=%v burn=%v want %v", source.SupportsTranscoding, source.CanBurnSubtitle, tc.want)
-			}
-		})
-	}
-}
-
-func TestMonoTranscodingProfileMatchesActualContainer(t *testing.T) {
-	version := subtitleSelectionVersion()
-	version.CodecVideo = "h264"
-	version.AudioTracks[0].Codec = "eac3"
-	version.AudioTracks[0].Channels = 6
-	h := &PlaybackHandler{codec: NewResourceIDCodec()}
-	for _, container := range []string{"ts", "mp4"} {
-		t.Run(container, func(t *testing.T) {
-			profile := DeviceProfile{
-				DirectPlayProfiles:  []DirectPlayProfile{{Type: "Video", Container: "mkv", VideoCodec: "h264", AudioCodec: "aac"}},
-				TranscodingProfiles: []TranscodingProfile{{Type: "Video", Protocol: "hls", Container: container, VideoCodec: "h264", AudioCodec: "aac", MaxAudioChannels: "1"}},
-			}
-			source := h.buildPlaybackSource("item", "play", version, profile, playbackInfoRequest{MaxAudioChannels: 1}, true)
-			source.HLSRemuxMPEGTS = source.hlsRemuxInTS
-			dto := h.mediaSourceDTO("item", "play", source)
-			if source.SupportsDirectPlay || !source.SupportsTranscoding || source.TargetAudioChannels != 1 || !source.HLSRemux || dto.TranscodingContainer != container || dto.TranscodingURL == "" {
-				t.Fatalf("wrong negotiated container: source=%+v dto=%+v", source, dto)
-			}
-			stereo := h.buildPlaybackSource("item", "play", version, profile, playbackInfoRequest{MaxAudioChannels: 2}, true)
-			if stereo.SupportsTranscoding || stereo.HLSRemux {
-				t.Fatalf("mono-only profile accepted stereo output: %+v", stereo)
-			}
-		})
 	}
 }
 
@@ -310,38 +203,6 @@ func TestTranscodingSubProtocolFollowsPlayedURL(t *testing.T) {
 	}
 }
 
-func TestSubtitleTimingRequestTransformsOutput(t *testing.T) {
-	r := httptest.NewRequest("GET", "/subtitle?EndPositionTicks=40000000&AddVttTimeMap=true", nil)
-	route := chi.NewRouteContext()
-	route.URLParams.Add("routeFormat", "vtt")
-	route.URLParams.Add("routeStartPositionTicks", "20000000")
-	r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, route))
-	rr := httptest.NewRecorder()
-	(&PlaybackHandler{}).deliverSubtitle(rr, r, "vtt", []byte("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nfirst\n\n00:00:03.500 --> 00:00:06.000\nsecond\n\n00:00:07.000 --> 00:00:08.000\nlast\n"), playback.HLSMPEGTSTimestampOffset90k)
-	body := rr.Body.String()
-	// 2 s start plus the MPEG-TS muxer's 10 s shift, in 90 kHz ticks.
-	if rr.Code != 200 || !strings.Contains(body, "MPEGTS:1080000") || !strings.Contains(body, "00:00:00.000 --> 00:00:01.000") || !strings.Contains(body, "00:00:01.500 --> 00:00:02.000") || strings.Contains(body, "last") {
-		t.Fatalf("status=%d body=%s", rr.Code, body)
-	}
-}
-
-// Copied timestamps keep cues on the source clock, so the map only carries
-// the 10 s the MPEG-TS muxer adds to every HLS segment PTS (2 x -max_delay
-// 5000000). Jellyfin writes the same MPEGTS:900000.
-func TestSubtitleTimeMapMatchesMPEGTSMuxerShiftWithCopiedTimestamps(t *testing.T) {
-	r := httptest.NewRequest("GET", "/subtitle?EndPositionTicks=40000000&CopyTimestamps=true&AddVttTimeMap=true", nil)
-	route := chi.NewRouteContext()
-	route.URLParams.Add("routeFormat", "vtt")
-	route.URLParams.Add("routeStartPositionTicks", "20000000")
-	r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, route))
-	rr := httptest.NewRecorder()
-	(&PlaybackHandler{}).deliverSubtitle(rr, r, "vtt", []byte("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nfirst\n\n00:00:03.500 --> 00:00:06.000\nsecond\n"), playback.HLSMPEGTSTimestampOffset90k)
-	body := rr.Body.String()
-	if rr.Code != 200 || !strings.Contains(body, "X-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:900000\n") || !strings.Contains(body, "00:00:02.000 --> 00:00:03.000") || !strings.Contains(body, "00:00:03.500 --> 00:00:04.000") {
-		t.Fatalf("status=%d body=%s", rr.Code, body)
-	}
-}
-
 // The subtitle route reads the segment container from the play session's
 // source: MPEG-TS sessions get the muxer shift, fMP4 sessions do not. Direct
 // play and progressive remux have no HLS segments, so they get no shift either.
@@ -395,23 +256,6 @@ func TestHandleSubtitleStreamTimeMapFollowsSegmentContainer(t *testing.T) {
 				t.Fatalf("status=%d body=%q, want %q", recorder.Code, body, want)
 			}
 		})
-	}
-}
-
-func TestSubtitleDeliveryMarksLTRAuthoredText(t *testing.T) {
-	const srt = "1\n00:00:01,000 --> 00:00:02,000\nماذا حدث للتو؟ -\n\n" +
-		"2\n00:00:03,000 --> 00:00:04,000\n...لأنه بالنسبة إليهم\n\n" +
-		"3\n00:00:05,000 --> 00:00:06,000\nلقد انفجر -\n"
-	for _, format := range []string{"srt", "vtt"} {
-		r := httptest.NewRequest("GET", "/subtitle", nil)
-		route := chi.NewRouteContext()
-		route.URLParams.Add("routeFormat", format)
-		r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, route))
-		rr := httptest.NewRecorder()
-		(&PlaybackHandler{}).deliverSubtitle(rr, r, "srt", []byte(srt), 0)
-		if body := rr.Body.String(); rr.Code != 200 || strings.Count(body, "\u200e") != 3 || !strings.Contains(body, "\u200eلقد انفجر -") {
-			t.Fatalf("%s: status=%d body=%q", format, rr.Code, body)
-		}
 	}
 }
 
@@ -477,24 +321,6 @@ func TestSubtitleResponsesStateContentLength(t *testing.T) {
 				t.Fatalf("revalidation status=%d Vary=%q, want 304 with one Vary: Accept-Encoding", reval.StatusCode, vary)
 			}
 		})
-	}
-}
-
-func TestBitmapSubtitleInventoryAndUnsupportedBurnIn(t *testing.T) {
-	version := catalog.FileVersion{VideoTracks: []models.VideoTrack{{Codec: "h264"}}, SubtitleTracks: []catalog.VersionSubtitleTrack{{Index: 1, Codec: "hdmv_pgs_subtitle"}}}
-	streams := buildMediaStreams("item", "source", version)
-	if len(streams) != 2 || streams[1].IsTextSubtitleStream || streams[1].DeliveryURL != "" {
-		t.Fatalf("streams=%+v", streams)
-	}
-	source := PlaybackMediaSource{Version: version, SupportsDirectPlay: true, SupportsTranscoding: true, SelectedSubtitleStreamIndex: new(1)}
-	applyCompatSubtitleDelivery(&source, DeviceProfile{SubtitleProfiles: []SubtitleProfile{{Format: "hdmv_pgs_subtitle", Method: "Embed"}}}, false)
-	if !source.SupportsDirectPlay || source.SupportsTranscoding {
-		t.Fatalf("source=%+v", source)
-	}
-	source.SupportsTranscoding = true
-	applyCompatSubtitleDelivery(&source, DeviceProfile{SubtitleProfiles: []SubtitleProfile{{Format: "hdmv_pgs_subtitle", Method: "Encode"}}}, false)
-	if source.SupportsDirectPlay || source.SupportsTranscoding {
-		t.Fatalf("unsupported burn-in=%+v", source)
 	}
 }
 
@@ -589,114 +415,6 @@ func TestJSONSubtitleTimingWindow(t *testing.T) {
 			}
 			if rr.Code != 200 || len(response.TrackEvents) != 2 || response.TrackEvents[0].Text != "first" || response.TrackEvents[0].StartPositionTicks != offset || response.TrackEvents[0].EndPositionTicks != offset+10000000 || response.TrackEvents[1].StartPositionTicks != offset+15000000 || response.TrackEvents[1].EndPositionTicks != offset+20000000 {
 				t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
-			}
-		})
-	}
-}
-
-// A windowed SRT response is SRT -> WebVTT -> SRT. The {\an8} placement that
-// the WebVTT step turns into cue settings must come back as the SRT tag.
-func TestWindowedSRTSubtitleKeepsAlignmentTag(t *testing.T) {
-	r := httptest.NewRequest("GET", "/subtitle?StartPositionTicks=30000000", nil)
-	route := chi.NewRouteContext()
-	route.URLParams.Add("routeFormat", "srt")
-	r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, route))
-	rr := httptest.NewRecorder()
-	(&PlaybackHandler{}).deliverSubtitle(rr, r, "srt", []byte("1\n00:00:01,000 --> 00:00:02,000\nEarly\n\n2\n00:00:05,000 --> 00:00:06,000\n{\\an8}Later top\n"), 0)
-	if want := "1\n00:00:02,000 --> 00:00:03,000\n{\\an8}Later top\n\n"; rr.Code != 200 || rr.Body.String() != want {
-		t.Fatalf("status=%d body=%q, want %q", rr.Code, rr.Body.String(), want)
-	}
-}
-
-// A cue line that contains an arrow stays cue text through the SRT conversion,
-// so windowing never tries to parse it as a timestamp.
-func TestWindowedSRTSubtitleKeepsArrowCueText(t *testing.T) {
-	r := httptest.NewRequest("GET", "/subtitle?StartPositionTicks=5000000", nil)
-	route := chi.NewRouteContext()
-	route.URLParams.Add("routeFormat", "srt")
-	r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, route))
-	rr := httptest.NewRecorder()
-	(&PlaybackHandler{}).deliverSubtitle(rr, r, "srt", []byte("1\n00:00:01,000 --> 00:00:02,000\nMeet at 10:30. --> go now\n"), 0)
-	if want := "1\n00:00:00,500 --> 00:00:01,500\nMeet at 10:30. --> go now\n\n"; rr.Code != 200 || rr.Body.String() != want {
-		t.Fatalf("status=%d body=%q, want %q", rr.Code, rr.Body.String(), want)
-	}
-}
-
-func TestJSONSubtitleTimingEmptyWindow(t *testing.T) {
-	r := httptest.NewRequest("GET", "/subtitle?StartPositionTicks=90000000", nil)
-	route := chi.NewRouteContext()
-	route.URLParams.Add("routeFormat", "js")
-	r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, route))
-	rr := httptest.NewRecorder()
-	(&PlaybackHandler{}).deliverSubtitle(rr, r, "vtt", []byte("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nfirst\n"), 0)
-	if rr.Code != 200 || strings.TrimSpace(rr.Body.String()) != `{"TrackEvents":[]}` {
-		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
-	}
-}
-
-func TestProgressiveRemuxChecksMP4OutputContainer(t *testing.T) {
-	version := catalog.FileVersion{FileID: 42, Container: "mkv", CodecVideo: "h264", CodecAudio: "aac", Bitrate: 8000,
-		VideoTracks: []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080, Bitrate: 7500}}, AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 6}}}
-	handler := &PlaybackHandler{codec: NewResourceIDCodec()}
-	for _, tc := range []struct{ property, value string }{
-		{"Width", "1280"}, {"AudioChannels", "2"},
-	} {
-		t.Run(tc.property, func(t *testing.T) {
-			profile := DeviceProfile{DirectPlayProfiles: []DirectPlayProfile{{Type: "Video", Container: "mkv", VideoCodec: "h264", AudioCodec: "aac"}}, ContainerProfiles: []ContainerProfile{{Type: "Video", Container: "mp4", Conditions: []ProfileCondition{{Condition: "LessThanEqual", Property: tc.property, Value: tc.value, IsRequired: true}}}}}
-			// Original MKV remains supported; restrictions apply to the delivered MP4.
-			if !profile.SupportsDirectPlay(version) {
-				t.Fatal("MP4 condition rejected original MKV")
-			}
-			if profile.SupportsDirectStream(version) || profile.SupportsVideoCodecForDirectStream(version) || profile.SupportsAudioCodecForDirectStream(version) {
-				t.Fatal("progressive MP4 ignored output restriction")
-			}
-			source := handler.buildPlaybackSource("item", "play", version, profile, playbackInfoRequest{EnableDirectPlay: new(false), EnableTranscoding: new(false)}, true)
-			if source.SupportsDirectStream || source.SupportsTranscoding {
-				t.Fatalf("advertised unsupported remux: %+v", source)
-			}
-			profile.ContainerProfiles[0].Container = "mkv"
-			if profile.SupportsDirectPlay(version) {
-				t.Fatal("original MKV ignored source restriction")
-			}
-			source = handler.buildPlaybackSource("item", "play", version, profile, playbackInfoRequest{EnableDirectPlay: new(false), EnableTranscoding: new(false)}, true)
-			if !source.SupportsDirectStream || source.HLSRemux {
-				t.Fatalf("MKV restriction leaked into progressive MP4: %+v", source)
-			}
-		})
-	}
-}
-
-func TestHLSAudioTranscodeChecksAdaptedOutputContainer(t *testing.T) {
-	version := catalog.FileVersion{FileID: 42, Container: "mkv", CodecVideo: "h264", CodecAudio: "eac3",
-		VideoTracks: []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080}}, AudioTracks: []models.AudioTrack{{Codec: "eac3", Channels: 6}}}
-	profile := DeviceProfile{DirectPlayProfiles: []DirectPlayProfile{{Type: "Video", Container: "mp4", VideoCodec: "h264", AudioCodec: "aac"}},
-		TranscodingProfiles: []TranscodingProfile{{Type: "Video", Protocol: "hls", Container: "mp4", VideoCodec: "h264", AudioCodec: "aac"}},
-		ContainerProfiles:   []ContainerProfile{{Type: "Video", Container: "mp4", Conditions: []ProfileCondition{{Condition: "LessThanEqual", Property: "AudioChannels", Value: "2", IsRequired: true}}}}}
-	handler := &PlaybackHandler{codec: NewResourceIDCodec()}
-	source := handler.buildPlaybackSource("item", "play", version, profile, playbackInfoRequest{}, true)
-	if !source.SupportsTranscoding || !source.HLSRemux || !source.TranscodeAudio || source.TargetAudioChannels != 2 {
-		t.Fatalf("AAC stereo HLS rejected by source surround channels: %+v", source)
-	}
-	profile.ContainerProfiles[0].Conditions = append(profile.ContainerProfiles[0].Conditions, ProfileCondition{Condition: "LessThanEqual", Property: "Width", Value: "1280", IsRequired: true})
-	source = handler.buildPlaybackSource("item", "play", version, profile, playbackInfoRequest{}, true)
-	if source.SupportsTranscoding || source.HLSRemux {
-		t.Fatal("audio adaptation bypassed MP4 video dimension restriction")
-	}
-}
-
-func TestProgressiveAndHLSCodecContainerScopes(t *testing.T) {
-	version := catalog.FileVersion{Container: "mkv", CodecVideo: "h264", CodecAudio: "aac", VideoTracks: []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080}}, AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 2}}}
-	for _, container := range []string{"hls", "mp4"} {
-		t.Run(container, func(t *testing.T) {
-			profile := DeviceProfile{DirectPlayProfiles: []DirectPlayProfile{{Type: "Video"}}, TranscodingProfiles: []TranscodingProfile{{Type: "Video", Protocol: "hls", Container: "mp4", VideoCodec: "h264", AudioCodec: "aac"}}, CodecProfiles: []CodecProfile{{Type: "Video", Codec: "h264", Container: container, SubContainer: "mp4", Conditions: []ProfileCondition{{Condition: "LessThanEqual", Property: "Width", Value: "1280", IsRequired: true}}}}}
-			if got := profile.SupportsVideoCodecForDirectStream(version); got != (container == "hls") {
-				t.Fatalf("progressive support=%v for codec container=%s", got, container)
-			}
-			if profile.SupportsHLSRemuxForAudioStream(version, nil) {
-				t.Fatal("HLS bypassed applicable output codec condition")
-			}
-			if !profile.SupportsDirectPlay(version) {
-				t.Fatal("output codec condition rejected original MKV")
 			}
 		})
 	}

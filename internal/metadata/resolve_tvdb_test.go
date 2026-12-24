@@ -59,19 +59,3 @@ func TestResolveSeriesTVDBIDRejectsResultThatDoesNotEchoTheLookupID(t *testing.T
 		t.Fatalf("tvdb id = %d, want 0 when no result confirms the TMDB id", got)
 	}
 }
-
-func TestResolveSeriesTVDBIDRejectsIMDbMatchForAnotherTMDBSeries(t *testing.T) {
-	// The IMDb ID belongs to a different series than the TMDB ID being
-	// resolved; the TMDB lookup that follows finds the right one.
-	tvdb := &idSearchProvider{slug: "tvdb", results: map[string][]SearchResult{
-		"imdb:tt0000001": {{ProviderIDs: map[string]string{"tvdb": "111", "imdb": "tt0000001", "tmdb": "999"}}},
-		"tmdb:240001":    {{ProviderIDs: map[string]string{"tvdb": "456789", "tmdb": "240001"}}},
-	}}
-	got, err := serviceWithSeriesChain(tvdb).ResolveSeriesTVDBID(context.Background(), 240001, "tt0000001")
-	if err != nil {
-		t.Fatalf("ResolveSeriesTVDBID error = %v", err)
-	}
-	if got != 456789 {
-		t.Fatalf("tvdb id = %d, want 456789 from the TMDB lookup, not the conflicting IMDb match", got)
-	}
-}

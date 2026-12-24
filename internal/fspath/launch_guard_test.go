@@ -32,6 +32,7 @@ var launchesOutsideFspath = map[string]string{
 	"cmd/silo/transcode_node_host.go:keepMacAwake":                                           "caffeinate, which keeps a Mac node awake",
 	"internal/nodeinstall/ffmpeg_darwin.go:checkSiloFFmpeg":                                  "ffmpeg -filters on the Silo FFmpeg just unpacked, to test it runs",
 	"internal/nodemetrics/nvidia.go:<package scope>":                                         "nvidia-smi",
+	"internal/nodemetrics/nvidia_loop.go:runNVIDIALoop":                                      "nvidia-smi, kept running on WSL",
 	"internal/playback/gpudetect.go:runFFmpegProbe":                                          "FFmpeg on lavfi test sources",
 	"internal/playback/gpudetect.go:runNVIDIASMIQuery":                                       "nvidia-smi",
 	"internal/playback/copy_manifest_origin.go:probeSegmentVideoPTS":                         "ffprobe of output segments on stdin (pipe:0)",

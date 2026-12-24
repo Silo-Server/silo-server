@@ -36,8 +36,8 @@ type PlaybackSession struct {
 	ClientName    string
 	ClientVersion string
 	// ClientIP is the resolved address that negotiated this play. Static
-	// streams from clients that send no credentials (Jellyfin for Android TV,
-	// Findroid) are granted only to the same address; see FindStreamGrants.
+	// and subtitle streams from clients that send no credentials (Findroid,
+	// Rivulet before 1.4.0) are granted only to the same address; see FindStreamGrants.
 	ClientIP string
 	// ClientPeer is the transport peer host of that request, before forwarding
 	// headers were applied.
@@ -302,8 +302,8 @@ type CompatPlaybackStore interface {
 	// FindStreamGrants returns the live negotiations, from any caller, for the
 	// route item and media source that clientIP negotiated through the
 	// transport peer clientPeer, and that were active within maxIdle, most
-	// recently active first. They authorize credential-less static streams;
-	// see PlaybackSessionAuth.
+	// recently active first. They authorize credential-less static streams
+	// and subtitle streams; see PlaybackSessionAuth.
 	FindStreamGrants(routeItemID, mediaSourceID, clientIP, clientPeer string, maxIdle time.Duration) []*PlaybackSession
 }
 
@@ -878,8 +878,8 @@ func sameStreamPath(session *PlaybackSession, clientIP, clientPeer string) bool 
 }
 
 // streamGrantMatches reports whether a session grants a credential-less static
-// stream: live, owned by a caller, negotiated from clientIP through clientPeer
-// for this exact route item and source, and active recently. Unlike
+// or subtitle stream: live, owned by a caller, negotiated from clientIP through
+// clientPeer for this exact route item and source, and active recently. Unlike
 // PlaySessionId and per-play tag grants, the address-only fallback requires
 // session.RouteItemID so a caller sharing an address cannot scan sequential
 // media-source file IDs alone.

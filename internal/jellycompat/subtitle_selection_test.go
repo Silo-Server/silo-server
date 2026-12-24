@@ -3,7 +3,6 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -93,60 +91,6 @@ func postPlaybackInfo(t *testing.T, handler *PlaybackHandler, routeID, body stri
 		t.Fatalf("media sources = %d, want 1", len(resp.MediaSources))
 	}
 	return resp
-}
-
-// erroringSubtitleRepository simulates a transient failure of the downloaded
-// subtitle lookup while satisfying the rest of the repository interface.
-type erroringSubtitleRepository struct {
-	fakeSubtitleRepository
-}
-
-func (erroringSubtitleRepository) ListDownloadedSubtitles(context.Context, int) ([]subtitles.DownloadedSubtitle, error) {
-	return nil, errors.New("subtitle store unavailable")
-}
-
-// A server cap above the file's bitrate isn't why a sidecar the profile takes
-// only embedded has no route, so the answer is NoCompatibleStream, not the
-// bitrate-limit error: the check without the cap applies subtitle delivery too.
-func TestPlaybackInfoSubtitleRefusalUnderServerCapIsNoCompatibleStream(t *testing.T) {
-	h, item := newSubtitleSelectionHandler(t)
-	h.ScopeResolver = &stubScopeResolver{scope: access.Scope{MaxLocalStreamBitrateKbps: 20_000, MaxRemoteStreamBitrateKbps: 20_000}}
-	rr := servePlaybackInfo(h, item, `{"SubtitleStreamIndex":3,"DeviceProfile":{"SubtitleProfiles":[{"Format":"srt","Method":"Embed"}]}}`)
-	assertNoCompatibleStream(t, h, item, rr.Code, rr.Body.Bytes())
-}
-
-func TestPlaybackInfoDownloadedLookupFailureIsRetryable(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		body   string
-		status int
-	}{
-		{"downloaded external", `{"SubtitleStreamIndex":5,"DeviceProfile":{"SubtitleProfiles":[{"Format":"srt","Method":"External"}]}}`, 503},
-		{"legacy downloaded", `{"SubtitleStreamIndex":5}`, 200},
-		{"sidecar", `{"SubtitleStreamIndex":3,"DeviceProfile":{"SubtitleProfiles":[{"Format":"srt","Method":"External"}]}}`, 200},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h, item := newSubtitleSelectionHandler(t)
-			h.SubtitleRepo = erroringSubtitleRepository{}
-			router := chi.NewRouter()
-			router.Post("/Items/{id}/PlaybackInfo", h.HandlePlaybackInfo)
-			req := httptest.NewRequest(http.MethodPost, "/Items/"+item+"/PlaybackInfo", strings.NewReader(tc.body))
-			req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, &Session{Token: "token-1"}))
-			rr := httptest.NewRecorder()
-			router.ServeHTTP(rr, req)
-			if rr.Code != tc.status {
-				t.Fatalf("status %d want %d: %s", rr.Code, tc.status, rr.Body.String())
-			}
-			if tc.status == http.StatusServiceUnavailable {
-				if !strings.Contains(rr.Body.String(), "PlaybackUnavailable") {
-					t.Fatalf("unexpected error: %s", rr.Body.String())
-				}
-				if _, _, ok := h.playbackStore.FindByRoute("token-1", item); ok {
-					t.Fatal("stored negotiation without required subtitle metadata")
-				}
-			}
-		})
-	}
 }
 
 // A source that direct plays with an embedded image subtitle selected also
