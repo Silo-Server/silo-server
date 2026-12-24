@@ -147,12 +147,12 @@ type ProfileAccess struct {
 // ProfileAccessFunc resolves a profile's ProfileAccess.
 type ProfileAccessFunc func(ctx context.Context, userID int, profileID string) (ProfileAccess, error)
 
-// WithProfileAccess installs how a watched import learns what the
-// connection's profile may open. A whole-series marker expands only to
-// episodes the profile may open, so a provider marker cannot record, or a
-// second provider's export reveal, episodes of a library it can't see or a
-// series above its maturity limits. Without it a marker expands to every
-// episode.
+// WithProfileAccess installs how an import learns what the connection's profile
+// may open. A resume point is saved only for a title it may open. A whole-series
+// marker expands only to episodes the profile may open, so a provider marker
+// cannot record, or a second provider's export reveal, episodes of a library it
+// can't see or a series above its maturity limits. Without it both imports act
+// as for a profile that may open everything.
 func (s *Service) WithProfileAccess(resolve ProfileAccessFunc) *Service {
 	if s != nil {
 		s.profileAccess = resolve
@@ -1558,17 +1558,6 @@ func fetchWatchedImportBatch(
 	return WatchedImportBatch{Rows: rows}, nil
 }
 
-func (s *Service) mediaDuration(ctx context.Context, mediaItemID string, libraryIDs []int) (float64, error) {
-	type durationResolver interface {
-		GetMediaDuration(ctx context.Context, mediaItemID string, libraryIDs []int) (float64, error)
-	}
-	resolver, ok := s.repo.(durationResolver)
-	if !ok {
-		return 0, nil
-	}
-	return resolver.GetMediaDuration(ctx, mediaItemID, libraryIDs)
-}
-
 // mediaDurations returns the items' durations, reading them together when the
 // repository can. An item with no known duration is absent or zero.
 func (s *Service) mediaDurations(ctx context.Context, mediaItemIDs []string, libraryIDs []int) (map[string]float64, error) {
@@ -1612,7 +1601,11 @@ func (s *Service) ImportProgress(
 	if err != nil {
 		return ImportProgressResult{}, err
 	}
-	var result ImportProgressResult
+	result := ImportProgressResult{Found: len(batch.Rows), Warnings: append([]string{}, batch.Warnings...)}
+	points, err := s.matchResumePoints(ctx, conn, batch.Rows, &result)
+	if err != nil {
+		return result, err
+	}
 	// An account switch waits for this lock, so the account the points were read
 	// from is checked and stays connected until they are saved.
 	_, err = s.repo.WithRatingSyncLock(ctx, conn.ID, true, func(ctx context.Context) error {
@@ -1621,32 +1614,54 @@ func (s *Service) ImportProgress(
 			return err
 		}
 		if current.ProviderAccountID != conn.ProviderAccountID {
-			result = ImportProgressResult{Found: len(batch.Rows), Skipped: len(batch.Rows), Warnings: append(slices.Clone(batch.Warnings),
-				"the connection moved to another provider account before progress synced; progress was not applied")}
+			result.Skipped += len(points)
+			result.Warnings = append(result.Warnings, "the connection moved to another provider account before progress synced; progress was not applied")
 			return nil
 		}
-		result, err = s.applyProgressBatch(ctx, conn, store, batch)
-		return err
+		for _, point := range points {
+			wrote, err := saveResumePoint(ctx, store, conn.ProfileID, point)
+			if err != nil {
+				return err
+			}
+			if wrote {
+				result.Imported++
+			} else {
+				result.Skipped++
+			}
+		}
+		now := s.now()
+		update := flowSucceeded(now)
+		update.LastProgressSyncAt = &now
+		update.SyncCursors = batch.UpdatedCursors
+		return s.repo.UpdateConnectionSyncState(ctx, conn.ID, update)
 	})
 	return result, err
 }
 
-// applyProgressBatch saves a fetched batch's resume points and then its
-// cursors. The caller holds the connection's rating sync lock.
-func (s *Service) applyProgressBatch(ctx context.Context, conn Connection, store userstore.UserStore, batch ProgressImportBatch) (ImportProgressResult, error) {
-	rows := batch.Rows
-	result := ImportProgressResult{Found: len(rows), Warnings: append([]string{}, batch.Warnings...)}
+// resumePoint is a provider's resume point in a title the profile may open.
+type resumePoint struct {
+	mediaItemID        string
+	position, duration float64
+	pausedAt           time.Time
+}
+
+// matchResumePoints places a provider's resume points in the library and counts
+// the rest in result. The matcher searches the whole catalog, so a point is kept
+// only for a title the connection's profile may open, with a known duration.
+func (s *Service) matchResumePoints(ctx context.Context, conn Connection, rows []RemoteProgress, result *ImportProgressResult) ([]resumePoint, error) {
 	var profile ProfileAccess
 	if s.profileAccess != nil {
 		var err error
 		if profile, err = s.profileAccess(ctx, conn.UserID, conn.ProfileID); err != nil {
-			return result, fmt.Errorf("resolve the profile's access: %w", err)
+			return nil, fmt.Errorf("resolve the profile's access: %w", err)
 		}
 	}
+	var matches []historyimport.Match
+	var matched []RemoteProgress
 	for _, row := range rows {
 		match, reason, err := s.matcher.Match(ctx, row.HistoryRecord())
 		if err != nil {
-			return result, err
+			return nil, err
 		}
 		if match == nil {
 			result.Unmatched++
@@ -1655,47 +1670,44 @@ func (s *Service) applyProgressBatch(ctx context.Context, conn Connection, store
 			}
 			continue
 		}
-		// The matcher searches the whole catalog; a resume point is kept
-		// only for a title the connection's profile may open.
-		if open, err := accessibleLeaves(ctx, profile, []historyimport.Match{*match}); err != nil {
-			return result, err
-		} else if len(open) == 0 {
-			result.Skipped++
-			continue
-		}
-		duration, err := s.mediaDuration(ctx, match.MediaItemID, profile.AllowedLibraryIDs)
-		if err != nil {
-			return result, err
-		}
+		matches, matched = append(matches, *match), append(matched, row)
+	}
+	open, err := accessibleLeaves(ctx, profile, matches)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(open))
+	for i, match := range open {
+		ids[i] = match.MediaItemID
+	}
+	// Only a title the profile may open has a duration here.
+	durations, err := s.mediaDurations(ctx, ids, profile.AllowedLibraryIDs)
+	if err != nil {
+		return nil, err
+	}
+	points := make([]resumePoint, 0, len(open))
+	for i, match := range matches {
+		duration := durations[match.MediaItemID]
 		if duration <= 0 {
 			result.Skipped++
 			continue
 		}
-		if newerHistory, err := hasVisibleCompletedHistoryAtOrAfter(ctx, store, conn.ProfileID, match.MediaItemID, row.PausedAt); err != nil {
-			return result, err
-		} else if newerHistory {
-			result.Skipped++
-			continue
-		}
-		position := duration * row.ProgressPercent / 100
-		wrote, err := store.SetProgressIfNewer(ctx, conn.ProfileID, match.MediaItemID, position, duration, false, row.PausedAt)
-		if err != nil {
-			return result, err
-		}
-		if wrote {
-			result.Imported++
-		} else {
-			result.Skipped++
-		}
+		points = append(points, resumePoint{
+			mediaItemID: match.MediaItemID, pausedAt: matched[i].PausedAt,
+			position: duration * matched[i].ProgressPercent / 100, duration: duration,
+		})
 	}
-	now := s.now()
-	update := flowSucceeded(now)
-	update.LastProgressSyncAt = &now
-	update.SyncCursors = batch.UpdatedCursors
-	if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
-		return result, err
+	return points, nil
+}
+
+// saveResumePoint saves point unless the profile finished the title, or saved
+// newer progress in it, since the pause.
+func saveResumePoint(ctx context.Context, store userstore.UserStore, profileID string, point resumePoint) (bool, error) {
+	finished, err := hasVisibleCompletedHistoryAtOrAfter(ctx, store, profileID, point.mediaItemID, point.pausedAt)
+	if err != nil || finished {
+		return false, err
 	}
-	return result, nil
+	return store.SetProgressIfNewer(ctx, profileID, point.mediaItemID, point.position, point.duration, false, point.pausedAt)
 }
 
 func fetchProgressImportBatch(

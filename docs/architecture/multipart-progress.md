@@ -20,8 +20,8 @@ backfill: native clients saved nothing for a part, and Jellyfin apps saved the p
 the file with the file's length.
 
 Imports and watch providers save the whole item, and their length can differ from Silo's total. A
-new importer must save the length of the whole item, so `GetMediaDuration` adds up the parts of a
-movie or episode.
+new importer must save the length of the whole item, so `GetMediaDurations` adds up the parts of
+a movie or episode.
 
 A sync upload names the item and not the file. An app that played a part offline sends the
 position inside that part with its length, which reads as a position in the part last played when

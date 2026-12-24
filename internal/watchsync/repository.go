@@ -1262,15 +1262,9 @@ func (r *PostgresRepository) ClearDroppedSyncStates(ctx context.Context, connect
 	return nil
 }
 
-// GetMediaDuration returns how long an item plays, from its present files in
-// the libraries libraryIDs names: nil for every library, empty for none.
-func (r *PostgresRepository) GetMediaDuration(ctx context.Context, mediaItemID string, libraryIDs []int) (float64, error) {
-	durations, err := r.GetMediaDurations(ctx, []string{mediaItemID}, libraryIDs)
-	return durations[mediaItemID], err
-}
-
-// GetMediaDurations returns GetMediaDuration for many items in one read. An
-// item without a present file is absent.
+// GetMediaDurations returns how long each item plays, from its present files in
+// the libraries libraryIDs names: nil for every library, empty for none. An item
+// without such a file is absent.
 func (r *PostgresRepository) GetMediaDurations(ctx context.Context, mediaItemIDs []string, libraryIDs []int) (map[string]float64, error) {
 	rows, err := r.pool.Query(ctx, mediaDurationsQuery, mediaItemIDs, libraryIDs)
 	if err != nil {

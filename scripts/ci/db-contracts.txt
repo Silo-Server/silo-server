@@ -1408,7 +1408,6 @@
 ./internal/userstore/pgstore TestPostgresPlaybackReports
 ./internal/userstore/pgstore TestPostgresFilePosition
 ./internal/watchsync TestGetMediaDurationCountsEveryPartDB
-./internal/watchsync TestGetMediaDurationReadsMovieAndEpisodeFilesDB
 ./internal/api/handlers TestMultipartResumeKeepsTheLimitLabelDB
 ./internal/playback/planstore TestStopReceiptKeepsTheLastPlayedTimeDB
 ./internal/playback/planstore TestPassingAMultipartHoldReleasesItDB
