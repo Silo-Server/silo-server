@@ -180,18 +180,6 @@ func (c *Collector) releaseBatch(ctx context.Context, after string, stats *Colle
 	return after, checked, nil
 }
 
-// claimDuePrefixSQL claims the next due prefix. It orders by not_before alone,
-// the order of blob_gc_queue_due_idx, so a claim reads that index and stops at
-// the first row it can lock, with no sort however many prefixes are due at the
-// same not_before (#5551). Nothing depends on which of those prefixes comes
-// first.
-const claimDuePrefixSQL = `
-		SELECT prefix, attempts FROM public.blob_gc_queue
-		WHERE not_before <= now()
-		ORDER BY not_before
-		LIMIT 1
-		FOR UPDATE SKIP LOCKED`
-
 // collectOne handles the next due prefix, and reports true when none is due.
 func (c *Collector) collectOne(ctx context.Context, stats *CollectStats) (bool, error) {
 	tx, err := c.pool.Begin(ctx)
@@ -200,9 +188,17 @@ func (c *Collector) collectOne(ctx context.Context, stats *CollectStats) (bool, 
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
+	// Order by not_before alone, as blob_gc_queue_due_idx does. Thousands of
+	// prefixes can share one not_before, and a tie-break would sort them all
+	// again for every claim (#5551).
 	var prefix string
 	var attempts int
-	err = tx.QueryRow(ctx, claimDuePrefixSQL).Scan(&prefix, &attempts)
+	err = tx.QueryRow(ctx, `
+		SELECT prefix, attempts FROM public.blob_gc_queue
+		WHERE not_before <= now()
+		ORDER BY not_before
+		LIMIT 1
+		FOR UPDATE SKIP LOCKED`).Scan(&prefix, &attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
 	}
