@@ -29,9 +29,17 @@ import (
 // which files apply to a book. See docs/architecture/audiobook-metadata.md,
 // "Info files".
 
-// maxBookInfoGenres bounds the genres read from one info file. Credits are
-// bounded as an audiobook tag's are.
-const maxBookInfoGenres = 50
+const (
+	// maxBookInfoGenres bounds the genres read from one info file. Credits are
+	// bounded as an audiobook tag's are.
+	maxBookInfoGenres = 50
+	// maxBookTextLen bounds, in bytes, a title, name or key: these are
+	// indexed, and a PostgreSQL B-tree entry holds about 2,700 bytes.
+	maxBookTextLen = 2000
+	// maxBookDescriptionLen keeps a description within what the full-text
+	// index takes.
+	maxBookDescriptionLen = 200_000
+)
 
 // bookInfo is a book's metadata from one source: its info files, or an
 // audiobook's tags. An empty field says nothing.
@@ -103,6 +111,51 @@ func fillWorkIDs(ids, other map[string]string) map[string]string {
 	return merged
 }
 
+// dropUnstorable empties each value PostgreSQL would refuse, so the next source
+// supplies it and the book is not lost.
+func (i *bookInfo) dropUnstorable() {
+	storable := func(value string, limit int) string {
+		value = strings.ToValidUTF8(strings.ReplaceAll(value, "\x00", ""), "")
+		if len(value) > limit {
+			return ""
+		}
+		return value
+	}
+	i.Description = storable(i.Description, maxBookDescriptionLen)
+	for _, field := range []*string{&i.Title, &i.Publisher, &i.Date, &i.Language, &i.ISBN, &i.ASIN, &i.Series, &i.SeriesIndex} {
+		*field = storable(*field, maxBookTextLen)
+	}
+	for _, list := range []*[]string{&i.Authors, &i.Narrators, &i.Genres} {
+		var kept []string
+		for _, value := range *list {
+			if value = storable(value, maxBookTextLen); value != "" {
+				kept = append(kept, value)
+			}
+		}
+		*list = kept
+	}
+}
+
+// calibreUnknown is what Calibre writes for a missing author or title: its
+// "Unknown" in the language of its interface, from its translation files.
+var calibreUnknown = strings.Split("unknown|unbekannt|inconnu(e)|desconocido|sconosciuto|desconhecido|desconegut|descoñecido|ezezaguna|"+
+	"onbekend|nieznany|неизвестный|неизвестно|невідомий|непознато|okänd|ukendt|ukjent|óþekkt|tuntematon|tundmatu|nežinoma|nezināms|"+
+	"neznámý|neznáme|nepoznat|neznano|ismeretlen|necunoscut|bilinmiyor|άγνωστο|לא ידוע|مجهول|ناشناخته|अज्ञात|không xác định|tidak diketahui|"+
+	"不明|未知|알 수 없음", "|")
+
+func isCalibreUnknown(value string) bool {
+	return slices.Contains(calibreUnknown, strings.ToLower(strings.TrimSpace(value)))
+}
+
+// dropPlaceholders empties what Calibre writes for a missing author or language.
+func (i *bookInfo) dropPlaceholders() {
+	i.Authors = slices.DeleteFunc(slices.Clone(i.Authors), isCalibreUnknown)
+	switch strings.ToLower(strings.TrimSpace(i.Language)) {
+	case "c", "und":
+		i.Language = ""
+	}
+}
+
 var bookInfoASINRE = regexp.MustCompile(`^[A-Z0-9]{10}$`)
 
 // clean makes an info file's values fit to store: no control characters or
@@ -126,6 +179,11 @@ func (i *bookInfo) clean() {
 	i.SeriesIndex = scrubEbookMetadataText(i.SeriesIndex)
 	i.Genres = uniqueTrimmedStrings(scrubEbookMetadataTexts(i.Genres))
 	i.Genres = i.Genres[:min(len(i.Genres), maxBookInfoGenres)]
+	i.dropPlaceholders()
+	if isCalibreUnknown(i.Title) {
+		i.Title = "" // a book really called that has the title in its own tags too
+	}
+	i.dropUnstorable()
 }
 
 // setDate records a published date, keeping the precision it was written in:
@@ -167,9 +225,26 @@ func readBookInfoFile(path string) (bookInfo, error) {
 }
 
 // readBookInfoBytes reads an info file of at most maxEPUBMetadataEntrySize
-// bytes. It never follows a symlink, so metadata cannot be read from outside
-// the library root.
+// bytes.
 func readBookInfoBytes(path string) ([]byte, error) {
+	file, err := openBookInfoFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, maxEPUBMetadataEntrySize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxEPUBMetadataEntrySize {
+		return nil, fmt.Errorf("%w: larger than %d bytes", errBookInfoRejected, maxEPUBMetadataEntrySize)
+	}
+	return data, nil
+}
+
+// openBookInfoFile opens an info file. It never follows a symlink, so metadata
+// cannot be read from outside the library root.
+func openBookInfoFile(path string) (*os.File, error) {
 	leafInfo, err := fspath.Lstat(path)
 	if err != nil {
 		return nil, err
@@ -181,24 +256,17 @@ func readBookInfoBytes(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	// os.Open follows symlinks, so a leaf swapped to one after the Lstat above
+	// Opening follows symlinks, so a leaf swapped to one after the Lstat above
 	// would be followed. Reject unless this is the file Lstat inspected.
-	if !fspath.SameFile(leafInfo, info) {
-		return nil, fmt.Errorf("%w: not a regular file", errBookInfoRejected)
+	info, err := file.Stat()
+	if err == nil && !fspath.SameFile(leafInfo, info) {
+		err = fmt.Errorf("%w: not a regular file", errBookInfoRejected)
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxEPUBMetadataEntrySize+1))
 	if err != nil {
+		_ = file.Close()
 		return nil, err
 	}
-	if len(data) > maxEPUBMetadataEntrySize {
-		return nil, fmt.Errorf("%w: larger than %d bytes", errBookInfoRejected, maxEPUBMetadataEntrySize)
-	}
-	return data, nil
+	return file, nil
 }
 
 // bookInfoText returns an info file's text as UTF-8 without a byte order
@@ -571,8 +639,8 @@ func jsonStrings(raw json.RawMessage) []string {
 	return out
 }
 
-// isTransientBookInfoError reports whether err says nothing about the file
-// itself: it is neither gone nor rejected, only unreadable now.
-func isTransientBookInfoError(err error) bool {
+// isBookInfoUnreadable reports whether err says nothing about what the file
+// holds: it is neither gone nor rejected, but cannot be read now.
+func isBookInfoUnreadable(err error) bool {
 	return err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errBookInfoRejected)
 }

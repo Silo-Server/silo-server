@@ -76,6 +76,11 @@ func TestParseBookInfo(t *testing.T) {
 				Genres: []string{"Romance"}, Date: "1815", Year: 1815, Description: "Handsome, clever.", ISBN: "9780306406157", ASIN: "B0036I54I6"}},
 		{"older audiobookshelf", "metadata.json", `{"tags":[],"metadata":{"title":"Emma","authors":["Jane Austen"],"series":["Austen #C# Novels"],"publishedYear":1815}}`,
 			bookInfo{Title: "Emma", Authors: []string{"Jane Austen"}, Series: "Austen #C# Novels", Date: "1815", Year: 1815}},
+		{"calibre without metadata", "metadata.opf", `<package><metadata><title>Unbekannt</title><creator role="aut">Unbekannt</creator>
+			<date>0101-01-01T00:00:00+00:00</date><language>C</language><publisher>Press</publisher></metadata></package>`,
+			bookInfo{Publisher: "Press"}},
+		{"year zero", "metadata.json", `{"title":"Emma","authors":["Unknown","Jane Austen"],"publishedYear":"0000","language":"und"}`,
+			bookInfo{Title: "Emma", Authors: []string{"Jane Austen"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), tc.file)

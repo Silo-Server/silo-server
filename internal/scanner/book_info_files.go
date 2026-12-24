@@ -260,7 +260,7 @@ func (s bookInfoSource) read(ctx context.Context, stored *storedBookInfo) bookIn
 		switch {
 		case err == nil:
 			read.info.fill(info)
-		case isTransientBookInfoError(err):
+		case isBookInfoUnreadable(err):
 			slog.WarnContext(ctx, "book scan: info file could not be read; keeping what it last said", "component", "scanner",
 				"path", path, "error", err)
 			read.fingerprint = bookInfoUnsettled

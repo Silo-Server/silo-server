@@ -120,6 +120,8 @@ func (b *parsedEbook) applyInfo(info bookInfo) {
 		Language: b.Language, ISBN: b.ISBN, Series: b.Series, SeriesIndex: b.SeriesIndex,
 		Genres: b.Genres, WorkIDs: b.WorkIDs,
 	}
+	embedded.dropPlaceholders()
+	embedded.dropUnstorable()
 	info.fill(embedded)
 	b.Title, b.Authors, b.Description, b.Publisher = info.Title, info.Authors, info.Description, info.Publisher
 	b.Language, b.ISBN, b.Series, b.SeriesIndex = info.Language, info.ISBN, info.Series, info.SeriesIndex
@@ -1286,7 +1288,8 @@ func ebookImageContentType(name string) string {
 }
 
 // parseEbookDate reads a published date: a day, month or year, or a day with
-// the time Calibre writes after it. Calibre writes 0101-01-01 for no date.
+// the time Calibre writes after it. Calibre writes 0101-01-01 for no date, and
+// PostgreSQL has no year 0.
 func parseEbookDate(value string) (time.Time, bool) {
 	value = strings.TrimSpace(value)
 	if len(value) > len("2006-01-02") && value[len("2006-01-02")] == 'T' {
@@ -1294,7 +1297,7 @@ func parseEbookDate(value string) (time.Time, bool) {
 	}
 	for _, layout := range []string{"2006-01-02", "2006-01", "2006"} {
 		if t, err := time.Parse(layout, value); err == nil {
-			return t, value != "0101-01-01"
+			return t, t.Year() > 0 && value != "0101-01-01"
 		}
 	}
 	return time.Time{}, false
