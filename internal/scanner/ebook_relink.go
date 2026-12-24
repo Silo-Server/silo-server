@@ -54,7 +54,9 @@ func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFold
 			return "", len(candidates) > maxEbookMoveCandidates, nil
 		}
 
-		candidate, ambiguous, err := probes.findSource(ctx, s, folder, group, candidates)
+		group.Unlock()
+		candidate, ambiguous, err := probes.findSource(ctx, s, folder, candidates)
+		group.Lock()
 		if err != nil {
 			return "", false, err
 		}
@@ -84,10 +86,9 @@ func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFold
 	return "", false, errEbookMoveChanged
 }
 
-func (p *ebookMoveProbes) findSource(ctx context.Context, s *Scanner, folder *models.MediaFolder, group *sync.Mutex, candidates []ebookMoveCandidate) (ebookMoveCandidate, bool, error) {
-	group.Unlock()
-	defer group.Lock()
-
+// findSource returns the one candidate whose file is gone from its path. More
+// than one is ambiguous.
+func (p *ebookMoveProbes) findSource(ctx context.Context, s *Scanner, folder *models.MediaFolder, candidates []ebookMoveCandidate) (ebookMoveCandidate, bool, error) {
 	p.loadRoots.Do(func() {
 		p.roots, p.rootsErr = s.configuredFolderPaths(ctx, folder)
 	})

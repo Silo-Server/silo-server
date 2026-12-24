@@ -48,9 +48,10 @@ func LockMetadataCurationItems(ctx context.Context, tx pgx.Tx, ids ...string) (m
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// Keep a stable authorization order too, including empty sets.
+	// Keep a stable authorization order too, including empty sets. A library
+	// that hides the item's book format still holds it.
 	rows, err = tx.Query(ctx, `SELECT mi.content_id, mil.media_folder_id
-		FROM media_items mi LEFT JOIN media_item_libraries mil USING (content_id)
+		FROM media_items mi LEFT JOIN `+LibraryMembershipsWithHidden+` mil USING (content_id)
 		WHERE mi.content_id = ANY($1::text[])
 		ORDER BY mi.content_id, mil.media_folder_id`, ids)
 	if err != nil {

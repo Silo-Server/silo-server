@@ -4,22 +4,25 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
+
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 )
 
-// ContentLevelsForLibraryType maps a media_folders.type to the metadata
-// content levels it serves. It is the server-side source of truth shared by
+// ContentLevelsForLibraryType maps a media_folders.type, and the formats of a
+// books library, to the metadata content levels it serves. It is the server-side source of truth shared by
 // chain seeding, the provider-defaults endpoint, and the startup builtin
 // chain sync.
-func ContentLevelsForLibraryType(libraryType string) []string {
+func ContentLevelsForLibraryType(libraryType string, bookFormats []string) []string {
+	if librarykind.IsBooks(libraryType) {
+		// A format's name is also the content level of its items.
+		return slices.Clone(bookFormats)
+	}
 	switch libraryType {
 	case "series":
 		return []string{"series", "season", "episode"}
 	case "movies", "movie":
 		return []string{"movie"}
-	case "audiobooks", "audiobook":
-		return []string{"audiobook"}
-	case "ebooks", "ebook":
-		return []string{"ebook"}
 	case "manga":
 		return []string{"manga"}
 	case "mixed":
@@ -116,10 +119,10 @@ func SyncBuiltinProviderChains(ctx context.Context, chainRepo *ChainRepository) 
 func materializeLegacyChains(ctx context.Context, chainRepo *ChainRepository) error {
 	pool := chainRepo.Pool()
 	rows, err := pool.Query(ctx,
-		`SELECT c.media_folder_id, f.type
+		`SELECT c.media_folder_id, f.type, f.book_formats
 		 FROM library_provider_chains c
 		 JOIN media_folders f ON f.id = c.media_folder_id
-		 GROUP BY c.media_folder_id, f.type
+		 GROUP BY c.media_folder_id, f.type, f.book_formats
 		 HAVING COUNT(*) FILTER (WHERE c.content_level <> '') = 0`)
 	if err != nil {
 		return fmt.Errorf("listing legacy-chain libraries: %w", err)
@@ -127,11 +130,12 @@ func materializeLegacyChains(ctx context.Context, chainRepo *ChainRepository) er
 	type legacyFolder struct {
 		folderID    int
 		libraryType string
+		bookFormats []string
 	}
 	var folders []legacyFolder
 	for rows.Next() {
 		var f legacyFolder
-		if err := rows.Scan(&f.folderID, &f.libraryType); err != nil {
+		if err := rows.Scan(&f.folderID, &f.libraryType, &f.bookFormats); err != nil {
 			rows.Close()
 			return fmt.Errorf("scanning legacy-chain library: %w", err)
 		}
@@ -143,7 +147,7 @@ func materializeLegacyChains(ctx context.Context, chainRepo *ChainRepository) er
 	}
 
 	for _, f := range folders {
-		for _, level := range ContentLevelsForLibraryType(f.libraryType) {
+		for _, level := range ContentLevelsForLibraryType(f.libraryType, f.bookFormats) {
 			if _, err := pool.Exec(ctx,
 				`INSERT INTO library_provider_chains
 					(media_folder_id, plugin_installation_id, capability_id, capability_type, content_level, priority, enabled)

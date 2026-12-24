@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +21,19 @@ type overlayPlanNode struct {
 	Rows       float64           `json:"Actual Rows"`
 	Loops      float64           `json:"Actual Loops"`
 	FilterRows float64           `json:"Rows Removed by Filter"`
+	Relation   string            `json:"Parent Relationship"`
 	Children   []overlayPlanNode `json:"Plans"`
+}
+
+// dropSubqueries leaves each node only the inputs it reads rows from, not the
+// subqueries in its conditions, such as the one listing one-format libraries.
+func (p *overlayPlanNode) dropSubqueries() {
+	p.Children = slices.DeleteFunc(p.Children, func(child overlayPlanNode) bool {
+		return child.Relation == "InitPlan" || child.Relation == "SubPlan"
+	})
+	for i := range p.Children {
+		p.Children[i].dropSubqueries()
+	}
 }
 
 // decodeOverlayPlan reads the plan of one EXPLAIN (FORMAT JSON) result.
@@ -35,6 +48,7 @@ func decodeOverlayPlan(t *testing.T, raw []byte) overlayPlanNode {
 	if len(documents) != 1 {
 		t.Fatalf("expected one plan, got %d", len(documents))
 	}
+	documents[0].Plan.dropSubqueries()
 	return documents[0].Plan
 }
 

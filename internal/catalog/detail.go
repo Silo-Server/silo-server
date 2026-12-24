@@ -1937,7 +1937,7 @@ func (s *DetailService) resolveDetailTarget(ctx context.Context, contentID strin
 	item, err := s.itemRepo.GetByID(ctx, contentID)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
+		if err := s.itemRepo.EnsureLoadedAccessible(ctx, item, filter); err != nil {
 			return nil, err
 		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {
@@ -3873,7 +3873,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 	item, err := s.itemRepo.GetByID(ctx, contentID)
 	switch {
 	case err == nil:
-		if err := s.itemRepo.EnsureLoadedAccessible(ctx, contentID, filter); err != nil {
+		if err := s.itemRepo.EnsureLoadedAccessible(ctx, item, filter); err != nil {
 			return nil, err
 		}
 		if err := s.validatePresentationItemAccess(ctx, filter, contentID); err != nil {

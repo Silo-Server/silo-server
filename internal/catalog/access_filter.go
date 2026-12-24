@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -86,6 +87,11 @@ func (f AccessFilter) WithoutPresentationLibrary() AccessFilter {
 	f.ScopeFilesToLibrary = false
 	f.SeriesLibraryCoversEpisodes = false
 	return f
+}
+
+// seesEveryLibrary reports whether the filter names no library restriction.
+func (f AccessFilter) seesEveryLibrary() bool {
+	return f.AllowedLibraryIDs == nil && len(f.DisabledLibraryIDs) == 0
 }
 
 // LibraryScope resolves the libraries a read may touch: the requested
@@ -330,6 +336,8 @@ func libraryAccessConditions(keyColumn string, allowedIdx, disabledIdx int) []st
 
 // appendLibraryAccessConditions binds the filter's library restrictions as args
 // and appends the matching libraryAccessConditions predicates for keyColumn.
+// Those demand a visible membership. Without restrictions, only a book its
+// libraries hide (notHiddenByBookFormatSQL) is left out.
 func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	var allowedIdx, disabledIdx int
 	if filter.AllowedLibraryIDs != nil {
@@ -341,6 +349,10 @@ func appendLibraryAccessConditions(keyColumn string, filter AccessFilter, condit
 		*args = append(*args, filter.DisabledLibraryIDs)
 		disabledIdx = *argIdx
 		*argIdx = *argIdx + 1
+	}
+	if allowedIdx == 0 && disabledIdx == 0 {
+		*conditions = append(*conditions, notHiddenByBookFormatSQL(keyColumn))
+		return
 	}
 	*conditions = append(*conditions, libraryAccessConditions(keyColumn, allowedIdx, disabledIdx)...)
 }
@@ -360,7 +372,7 @@ func InSomeLibraryWhere(contentIDExpr string) string {
 // listings such as search: with no library restriction it still applies
 // InSomeLibraryWhere. Reads by ID keep using appendLibraryAccessConditions.
 func appendListedLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
+	if filter.seesEveryLibrary() {
 		*conditions = append(*conditions, InSomeLibraryWhere(keyColumn))
 		return
 	}
@@ -404,7 +416,7 @@ func ApplySectionAccessFilter(alias string, filter AccessFilter, conditions *[]s
 // FileAllowedByAccess reports whether a media file fits within the viewer's
 // effective access policy.
 func FileAllowedByAccess(file *models.MediaFile, filter AccessFilter) bool {
-	if file == nil {
+	if file == nil || file.HiddenByFormat {
 		return false
 	}
 	if filter.AllowedLibraryIDs != nil && !intInSlice(file.MediaFolderID, filter.AllowedLibraryIDs) {
@@ -435,7 +447,8 @@ func FilterMediaFilesByAccess(files []*models.MediaFile, filter AccessFilter) []
 	unrestricted := filter.AllowedLibraryIDs == nil &&
 		!scopeLibrary &&
 		len(filter.DisabledLibraryIDs) == 0 &&
-		strings.TrimSpace(filter.MaxPlaybackQuality) == ""
+		strings.TrimSpace(filter.MaxPlaybackQuality) == "" &&
+		!slices.ContainsFunc(files, func(file *models.MediaFile) bool { return file != nil && file.HiddenByFormat })
 	if len(files) == 0 || unrestricted {
 		return files
 	}
@@ -527,7 +540,10 @@ func MediaFileAccessSQL(alias string, filter AccessFilter, args []any) ([]string
 // mediaFileAccessConditions is MediaFileAccessSQL for callers that number
 // placeholders themselves: bind records a value and returns its position.
 func mediaFileAccessConditions(alias string, filter AccessFilter, bind func(any) int) []string {
-	conditions := make([]string, 0, 3)
+	// This is NOT FileHiddenByFormatSQL. The planner takes a plain NOT here to
+	// drop half the files and then sorts files an index already holds in order;
+	// it takes IS NOT NULL to keep nearly all of them, as this does.
+	conditions := []string{"NULLIF(" + FileHiddenByFormatSQL(alias) + ", true) IS NOT NULL"}
 	if filter.AllowedLibraryIDs != nil {
 		conditions = append(conditions, fmt.Sprintf("%s.media_folder_id = ANY($%d)", alias, bind(filter.AllowedLibraryIDs)))
 	}

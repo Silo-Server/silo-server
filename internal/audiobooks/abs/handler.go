@@ -33,12 +33,12 @@ import (
 // ---------------------------------------------------------------------------
 
 // AudiobookLibrary is the narrow library view the ABS handlers expose.
-// The production adapter (Stage 7) builds these from media_folders WHERE
-// type = 'audiobooks'.
+// The production adapter (Stage 7) builds these from the books libraries that
+// hold audiobooks.
 type AudiobookLibrary struct {
 	ID   int64
 	Name string
-	Type string // always "audiobooks" for this surface
+	Type string // always "books" for this surface
 	// Folders are the library's folder paths, ABS's library folders.
 	Folders []AudiobookLibraryFolder
 	// DisplayOrder is the library's 1-based position in the caller's list.
@@ -80,7 +80,7 @@ type MediaStore interface {
 	// counts the folded entries.
 	ListAudiobooksCollapsed(ctx context.Context, libraryID int64, limit, offset int, access catalog.AccessFilter, q ItemsQuery) ([]CollapsedAudiobook, int, error)
 	GetMediaFiles(ctx context.Context, contentID string, access catalog.AccessFilter) ([]*models.MediaFile, error)
-	// ListAudiobookLibraries returns media_folder rows with type='audiobooks'.
+	// ListAudiobookLibraries returns the books libraries that hold audiobooks.
 	ListAudiobookLibraries(ctx context.Context, access catalog.AccessFilter) ([]AudiobookLibrary, error)
 	// SearchAudiobooks returns up to limit books in the library whose title
 	// contains query, for the ABS /libraries/{id}/search endpoint. Like
@@ -153,6 +153,7 @@ type MediaStore interface {
 	// GetMediaFilesForAudiobooks is GetMediaFiles for several books the
 	// caller has already authorized, keyed by content ID, in one query.
 	GetMediaFilesForAudiobooks(ctx context.Context, contentIDs []string, access catalog.AccessFilter) (map[string][]*models.MediaFile, error)
+	folderEbookStore
 	// AudiobooksInLibrary returns which of contentIDs are audiobooks in the
 	// library that the viewer may see.
 	AudiobooksInLibrary(ctx context.Context, libraryID int64, contentIDs []string, access catalog.AccessFilter) (map[string]bool, error)

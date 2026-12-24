@@ -39,7 +39,9 @@ func TestBookScanCleanupScopeDB(t *testing.T) {
 
 func checkBookScanCleanupScope(t *testing.T, libraryKind, scan string) {
 	pool := newScannerTestPool(t)
-	folder, root := newBookCleanupFolder(t, pool, libraryKind)
+	// The library holds both formats: each case scans one, and cleanup must
+	// judge the other's orphans by the same rules or leave them alone.
+	folder, root := newBookCleanupFolder(t, pool, "books")
 	probe := fakeAudiobookFFprobe(t)
 	scope := filepath.Join(root, "Scanned")
 	outside := filepath.Join(root, "Scanned-sibling")
@@ -147,7 +149,7 @@ func newBookCleanupFolder(t *testing.T, pool *pgxpool.Pool, kind string) (*model
 	t.Helper()
 	root := t.TempDir()
 	id := seedDeadRootTestFolder(t, pool, kind, fmt.Sprintf("book-cleanup-%d", time.Now().UnixNano()))
-	folder := &models.MediaFolder{ID: id, Type: kind, Enabled: true}
+	folder := bookTestFolder(models.MediaFolder{ID: id, Type: kind, Enabled: true})
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `
 			DELETE FROM media_items WHERE content_id IN (

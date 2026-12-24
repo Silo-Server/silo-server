@@ -50,7 +50,7 @@ func seedAudiobookGroups(t *testing.T) audiobookGroupsFixture {
 		name string
 		id   *int
 	}{{prefix, &f.library}, {prefix + "-other", &f.other}} {
-		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('audiobooks', $1, true) RETURNING id`, row.name).Scan(row.id); err != nil {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('books', $1, true) RETURNING id`, row.name).Scan(row.id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -178,6 +178,16 @@ func TestAudiobookGroupsDB(t *testing.T) {
 			}
 		}
 	})
+
+	// Switching audiobooks off ends the groups at once, not at the next
+	// refresh.
+	if _, err := NewFolderRepository(f.pool).Update(t.Context(), f.library, UpdateFolderInput{BookFormats: &[]string{"ebook"}}); err != nil {
+		t.Fatal(err)
+	}
+	hidden := f.list(t, AudiobookGroupsQuery{GroupBy: AudiobookGroupByAuthor, CursorPaging: true, IncludeTotal: true}, f.access())
+	if len(hidden.Groups) != 0 || hidden.Total != 0 {
+		t.Errorf("a library that hides audiobooks lists %d groups of %d", len(hidden.Groups), hidden.Total)
+	}
 }
 
 // checkAudiobookGroups runs the browse checks. precomputed says the view

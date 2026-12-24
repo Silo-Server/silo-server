@@ -1,0 +1,4 @@
+# Audiobookshelf downloads, shares and feeds leave out the files of a hidden format.
+./internal/audiobooks TestABSFilesOfHiddenBooksDB
+# Audiobookshelf clients keep their audiobook libraries and see no ebook one.
+./internal/audiobooks TestListAudiobookLibrariesByFormatDB

@@ -133,7 +133,7 @@ func (s *Service) refreshWork(ctx context.Context, tx pgx.Tx, workID string) err
 		return fmt.Errorf("refreshing work %s from edition %s: %w", workID, sourceID, err)
 	}
 	if tag.RowsAffected() > 0 {
-		if err := catalog.EnqueueSearchIndexUpsert(ctx, tx, workID); err != nil {
+		if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, []string{workID}); err != nil {
 			return fmt.Errorf("queueing the search update of work %s: %w", workID, err)
 		}
 	}

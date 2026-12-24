@@ -895,13 +895,10 @@ func audiobookDurationSeconds(item *models.MediaItem) float64 {
 // siloItemToLibraryItemDetail is ABS LibraryItem.toOldJSONExpanded for one
 // audiobook: siloItemToLibraryItem plus its audio files, tracks, chapters,
 // and library files. The library files come from a listing of the book's
-// folder, so they include its cover image and other extras; when the folder
-// cannot be read they are the audio files alone.
-func siloItemToLibraryItemDetail(item *models.MediaItem, files []*models.MediaFile, lib AudiobookLibrary, baseURL string) LibraryItem {
-	return buildLibraryItemDetail(item, files, lib, baseURL, true)
-}
-
-func buildLibraryItemDetail(item *models.MediaItem, files []*models.MediaFile, lib AudiobookLibrary, baseURL string, withListing bool) LibraryItem {
+// folder by list, so they include its cover image and other extras; when the
+// folder cannot be read they are the audio files alone. A nil list leaves the
+// library files out.
+func siloItemToLibraryItemDetail(item *models.MediaItem, files []*models.MediaFile, lib AudiobookLibrary, baseURL string, list folderLister) LibraryItem {
 	li := siloItemToLibraryItem(item, lib, baseURL)
 	root := itemRootPath(files)
 	if root == "" && item.AudiobookFiles != nil {
@@ -917,15 +914,15 @@ func buildLibraryItemDetail(item *models.MediaItem, files []*models.MediaFile, l
 	tracks := buildTracks(item.ContentID, audioFiles)
 
 	var listing []folderEntry
-	if withListing && root != "" {
+	if list != nil && root != "" {
 		var err error
-		if listing, err = listBookFolder(root, files); err != nil {
+		if listing, err = list(root, files); err != nil {
 			slog.Debug("abs item detail: book folder not readable", "component", "audiobooks", "item", item.ContentID, "err", err)
 		}
 	}
 	var libraryFiles []LibraryFile
 	var size int64
-	if withListing {
+	if list != nil {
 		libraryFiles = buildLibraryFiles(root, audioFiles, listing, li.AddedAt)
 		for _, lf := range libraryFiles {
 			size += lf.Metadata.Size
@@ -954,7 +951,7 @@ func buildLibraryItemDetail(item *models.MediaItem, files []*models.MediaFile, l
 	li.Media.NumAudioFiles = len(audioFiles)
 	li.Media.NumChapters = len(li.Media.Chapters)
 	li.Media.Duration = duration
-	if withListing {
+	if list != nil {
 		li.Media.Size = mediaSize
 		li.Media.CoverPath = itemCoverPath(item, sidecarCoverPath(root, listing))
 		li.LibraryFiles = libraryFiles

@@ -503,9 +503,9 @@ func newEbookRefreshFixture(t *testing.T, pool *pgxpool.Pool, isbn string) *eboo
 	bookPath := filepath.Join(root, "Frank Herbert", "Dune.epub")
 	writeItemRefreshTestEPUB(t, bookPath, "Dune", "Frank Herbert", isbn)
 
-	folder := &models.MediaFolder{Type: "ebooks", Name: "Ebook refresh test", Enabled: true, Paths: []string{root}}
+	folder := &models.MediaFolder{Type: "books", BookFormats: []string{"ebook"}, Name: "Ebook refresh test", Enabled: true, Paths: []string{root}}
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`, folder.Type, folder.Name,
+		`INSERT INTO media_folders (type, name, enabled, book_formats) VALUES ($1, $2, true, '{ebook}') RETURNING id`, folder.Type, folder.Name,
 	).Scan(&folder.ID); err != nil {
 		t.Fatalf("seed folder: %v", err)
 	}

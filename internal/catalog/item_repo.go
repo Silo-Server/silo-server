@@ -22,6 +22,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/lang"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
@@ -2600,8 +2601,7 @@ func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string,
 	return nil
 }
 
-// appendItemAccessConditions adds what a viewer's access demands of item mi. It
-// adds nothing for a viewer who may see every item.
+// appendItemAccessConditions adds what a viewer's access demands of item mi.
 func appendItemAccessConditions(filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	appendLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
 	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
@@ -2609,16 +2609,20 @@ func appendItemAccessConditions(filter AccessFilter, conditions *[]string, args 
 
 // EnsureLoadedAccessible is EnsureAccessible for an item the caller has just
 // read, whose existence needs no second read: a viewer who may see every item
-// costs no query.
-func (r *ItemRepository) EnsureLoadedAccessible(ctx context.Context, contentID string, filter AccessFilter) error {
-	var conditions []string
-	var args []any
-	argIdx := 1
-	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
-	if len(conditions) == 0 && filter.AllowedLibraryIDs == nil {
-		return nil
+// costs no query. A book costs one even then, since its library can hide its
+// format.
+func (r *ItemRepository) EnsureLoadedAccessible(ctx context.Context, item *models.MediaItem, filter AccessFilter) error {
+	book := item.Type == librarykind.FormatAudiobook || item.Type == librarykind.FormatEbook
+	if filter.seesEveryLibrary() && !book {
+		var conditions []string
+		var args []any
+		argIdx := 1
+		applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+		if len(conditions) == 0 {
+			return nil
+		}
 	}
-	return r.EnsureAccessible(ctx, contentID, filter)
+	return r.EnsureAccessible(ctx, item.ContentID, filter)
 }
 
 func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []any) {

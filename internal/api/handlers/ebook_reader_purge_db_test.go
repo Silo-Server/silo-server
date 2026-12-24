@@ -31,7 +31,7 @@ func TestEbookReaderPurgeProfileDB(t *testing.T) {
 	}
 	contentID := fmt.Sprintf("ebook:purge-%d", userID)
 	var folderID, fileID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('ebooks', $1) RETURNING id`, contentID).Scan(&folderID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('books', $1) RETURNING id`, contentID).Scan(&folderID); err != nil {
 		t.Fatalf("seed folder: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'ebook', 'Book')`, contentID); err != nil {

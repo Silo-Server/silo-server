@@ -81,7 +81,7 @@ func seedWatchedBatchFixture(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	}
 
 	libraries := map[string]int{}
-	for _, kind := range []string{"movies", "tv", "ebooks"} {
+	for _, kind := range []string{"movies", "tv", "books"} {
 		var id int
 		if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name) VALUES($1,$2) RETURNING id`, kind, prefix+"-"+kind).Scan(&id); err != nil {
 			t.Fatal(err)
@@ -112,7 +112,7 @@ func seedWatchedBatchFixture(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		{f.movie1, "movie", "movies"},
 		{f.movie2, "movie", "movies"},
 		{f.seriesID, "series", "tv"},
-		{f.ebookID, "ebook", "ebooks"},
+		{f.ebookID, "ebook", "books"},
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title,genres,default_metadata_language,runtime) VALUES($1,$2,'Synthetic','{}','en',100)`, item.id, item.kind); err != nil {
 			t.Fatal(err)
@@ -149,7 +149,7 @@ func seedWatchedBatchFixture(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		episodeRepo: episodes,
 		watchState:  watchstate.NewService(provider),
 	}
-	f.allFilter = catalog.AccessFilter{AllowedLibraryIDs: []int{libraries["movies"], libraries["tv"], libraries["ebooks"]}}
+	f.allFilter = catalog.AccessFilter{AllowedLibraryIDs: []int{libraries["movies"], libraries["tv"], libraries["books"]}}
 	f.moviesOnly = catalog.AccessFilter{AllowedLibraryIDs: []int{libraries["movies"]}}
 	return f
 }

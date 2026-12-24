@@ -1,2 +1,6 @@
 # An imported library shows empty books beside the real ones.
 ./internal/catalogseed TestSeedLeavesBooksToTheReceiverDB
+# A book hidden by its format stays hidden, with its added date, after moving servers.
+./internal/catalogseed TestHiddenBooksSurviveExportAndImportDB
+# An overwriting import neither shows a book its formats hide nor strands a library's files under another type.
+./internal/catalogseed TestOverwriteImportFollowsBookLibraryRulesDB

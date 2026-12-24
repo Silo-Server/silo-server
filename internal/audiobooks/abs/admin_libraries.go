@@ -808,7 +808,7 @@ func (h *Handler) handleLibraryDownload(w http.ResponseWriter, r *http.Request) 
 		writeAdminError(w, r, "library download", err)
 		return
 	}
-	entries, tooLarge := collectLibraryDownloadEntries(matchedIDs, filesByID)
+	entries, tooLarge := collectLibraryDownloadEntries(matchedIDs, filesByID, h.bookFolders(r.Context(), access))
 	if tooLarge {
 		writeABSStatus(w, http.StatusRequestEntityTooLarge)
 		return
@@ -828,7 +828,7 @@ func (h *Handler) handleLibraryDownload(w http.ResponseWriter, r *http.Request) 
 	writeLibraryDownloadZip(w, r, lib.ID, entries)
 }
 
-func collectLibraryDownloadEntries(matchedIDs []string, filesByID map[string][]*models.MediaFile) ([]libraryDownloadEntry, bool) {
+func collectLibraryDownloadEntries(matchedIDs []string, filesByID map[string][]*models.MediaFile, list folderLister) ([]libraryDownloadEntry, bool) {
 	var entries []libraryDownloadEntry
 	for _, id := range matchedIDs {
 		files := filesByID[id]
@@ -836,7 +836,7 @@ func collectLibraryDownloadEntries(matchedIDs []string, filesByID map[string][]*
 			continue
 		}
 		root := itemRootPath(files)
-		listing, err := listBookFolder(root, files)
+		listing, err := list(root, files)
 		if errors.Is(err, errItemFolderTooLarge) {
 			return nil, true
 		}

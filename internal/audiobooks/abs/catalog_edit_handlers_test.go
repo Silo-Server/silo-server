@@ -47,7 +47,7 @@ func (s *editStore) GetMediaFiles(_ context.Context, id string, _ catalog.Access
 }
 
 func (s *editStore) ListAudiobookLibraries(context.Context, catalog.AccessFilter) ([]AudiobookLibrary, error) {
-	return []AudiobookLibrary{{ID: 7, Name: "Audiobooks", Type: "audiobooks"}}, nil
+	return []AudiobookLibrary{{ID: 7, Name: "Audiobooks", Type: "books"}}, nil
 }
 
 func (s *editStore) GetAuthorByID(_ context.Context, id string, _ catalog.AccessFilter) (Author, error) {

@@ -25,6 +25,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -725,8 +726,9 @@ func (a *applier) applyLibrary(ctx context.Context, tx pgx.Tx, id string) (appli
 
 // libraryInput is the library e creates, before its id and poster.
 func libraryInput(e LibraryEntry) catalog.CreateFolderInput {
+	libraryType, bookFormats := librarykind.Imported(e.Type, e.BookFormats)
 	return catalog.CreateFolderInput{
-		Paths: e.Paths, Type: e.Type, Name: e.Name, MetadataLanguage: e.MetadataLanguage,
+		Paths: e.Paths, Type: libraryType, BookFormats: bookFormats, Name: e.Name, MetadataLanguage: e.MetadataLanguage,
 		ChapterThumbnailsEnabled: e.ChapterThumbnailsEnabled, IntroDetectionEnabled: e.IntroDetectionEnabled,
 		TrickplayEnabled: e.TrickplayEnabled, TrickplayGenerate: e.TrickplayGenerate, TrailerKinds: e.TrailerKinds, Disabled: !e.Enabled,
 		AutoTranslateMetadata: e.AutoTranslateMetadata,

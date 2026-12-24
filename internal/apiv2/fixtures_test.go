@@ -2715,6 +2715,16 @@ func profileSetFixtureCases() []fixtureCase {
 			scenario: "An account that never took a set: version 0, no items, and every profile in local_only, which is how an app tells a server to bring profiles from.",
 			method:   http.MethodGet, path: "/api/v2/profiles/set", headers: bearer(adminToken),
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/ProfileSetHeld"},
+		{name: "create_library_books_ok", operationID: "createLibrary",
+			scenario: "A books library that holds one of the two book formats.",
+			method:   http.MethodPost, path: "/api/v2/libraries", headers: bearer(adminToken),
+			body:   `{"name":"Books","type":"books","book_formats":["ebook"],"paths":["/media/books"]}`,
+			status: http.StatusCreated, assertHeaders: []string{"Content-Type", "Cache-Control", "Location"}, schema: "#/components/schemas/Library"},
+		{name: "create_library_book_formats_empty", operationID: "createLibrary",
+			scenario: "A books library must hold at least one format.",
+			method:   http.MethodPost, path: "/api/v2/libraries", headers: bearer(adminToken),
+			body:   `{"name":"Books","type":"books","book_formats":[],"paths":["/media/books"]}`,
+			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 	}
 }
 

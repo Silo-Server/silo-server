@@ -193,8 +193,8 @@ another library's item. Provider work on an audiobook goes through the
 enricher (`internal/audiobooks/enrichment_refresh.go`).
 
 - Library Refresh Metadata in `full` mode (`library_refresh`, and the manual
-  Refresh All Library Metadata task, which runs it for each library) on an
-  audiobook library runs one library scan under
+  Refresh All Library Metadata task, which runs it for each library) on a
+  library that holds audiobooks runs one library scan under
   `WithAudiobookLibraryTagReread`. The job runs it directly, as one scan run
   with the `admin_library_refresh` trigger, so the scanner's worker pool reads
   every book and the walk, grouping, held folders, and missing-file

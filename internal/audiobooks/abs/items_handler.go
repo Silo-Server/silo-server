@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -59,7 +60,7 @@ func pickLibrary(libs []AudiobookLibrary, files []*models.MediaFile) AudiobookLi
 // caller can see no audiobook library, so clients still get a well-formed
 // (empty) library.
 func virtualAudiobookLibrary() AudiobookLibrary {
-	return AudiobookLibrary{ID: 0, Name: VirtualLibraryName, Type: "audiobooks"}
+	return AudiobookLibrary{ID: 0, Name: VirtualLibraryName, Type: librarykind.TypeBooks}
 }
 
 // handleItem — GET /abs/api/items/{id} (and /api/items/{id})
@@ -99,7 +100,7 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	lib := h.libraryForFiles(r.Context(), access, files)
-	result := siloItemToLibraryItemDetail(item, files, lib, h.absBaseURL(r))
+	result := siloItemToLibraryItemDetail(item, files, lib, h.absBaseURL(r), h.bookFolders(r.Context(), access))
 	// Real ABS LibraryItemController.findOne sends LibraryItem.toOldJSON
 	// unless expanded=1, and reads include only for the expanded form.
 	q := r.URL.Query()

@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
@@ -54,7 +55,11 @@ func TestFailedTrashSweepReportsRemovalsDB(t *testing.T) {
 
 func checkFailedTrashSweep(t *testing.T, kind, mode string) {
 	ctx, pool, repo, id := openDirectRunTestRepository(t)
-	folder := &models.MediaFolder{ID: id, Type: kind, Enabled: true, Paths: []string{t.TempDir()}}
+	folder := &models.MediaFolder{ID: id, Enabled: true, Paths: []string{t.TempDir()}}
+	folder.Type, folder.BookFormats = librarykind.Current(kind, nil)
+	if _, err := pool.Exec(ctx, `UPDATE media_folders SET type = $2, book_formats = $3 WHERE id = $1`, id, folder.Type, folder.BookFormats); err != nil {
+		t.Fatal(err)
+	}
 	// A membership with no remaining files is the only change in this scan.
 	book := fmt.Sprintf("removed-book-%d", id)
 	if _, err := pool.Exec(ctx, `WITH book AS (

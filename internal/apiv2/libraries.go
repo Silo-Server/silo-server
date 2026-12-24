@@ -26,7 +26,8 @@ import (
 type Library struct {
 	ID                         ID       `json:"id" example:"1"`
 	Paths                      []string `json:"paths" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
-	Type                       string   `json:"type" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga); free-form until the vocabulary is ratified (#135)" example:"movies"`
+	Type                       string   `json:"type" doc:"Library kind (movies, series, mixed, books, podcasts, manga); free-form until the vocabulary is ratified (#135)" example:"movies"`
+	BookFormats                []string `json:"book_formats,omitempty" enum:"audiobook,ebook" doc:"The editions a books library holds, audiobook, ebook or both; absent on other library types" example:"[\"audiobook\",\"ebook\"]"`
 	Name                       string   `json:"name" example:"Movies"`
 	Enabled                    bool     `json:"enabled" example:"true"`
 	MetadataLanguage           string   `json:"metadata_language" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code metadata is fetched in; empty when an update cleared it, and fetches then use en" example:"en"`
@@ -56,7 +57,8 @@ type LibraryCreate struct {
 	Providers *LibraryProvidersSet `json:"providers,omitempty" nullable:"false" doc:"Initial metadata provider chains, saved before scanning. Omit to use the defaults for this library type."`
 
 	Paths                    []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
-	Type                     string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
+	Type                     string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, books, podcasts, manga); the audiobooks and ebooks types were replaced by books with book_formats" example:"movies"`
+	BookFormats              []string `json:"book_formats,omitempty" nullable:"false" minItems:"1" enum:"audiobook,ebook" doc:"The editions a books library holds; omitted means both. Refused on other library types" example:"[\"audiobook\",\"ebook\"]"`
 	Name                     string   `json:"name" minLength:"1" example:"Movies"`
 	MetadataLanguage         string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
 	ChapterThumbnailsEnabled bool     `json:"chapter_thumbnails_enabled,omitempty" doc:"Requires public asset storage" example:"false"`
@@ -74,7 +76,8 @@ type LibraryCreate struct {
 // and no member admits null.
 type LibraryUpdate struct {
 	Paths                    *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root; a changed set queues a rescan" example:"[\"/media/movies\"]"`
-	Type                     *string   `json:"type,omitempty" nullable:"false" minLength:"1" example:"movies"`
+	Type                     *string   `json:"type,omitempty" nullable:"false" minLength:"1" doc:"A library changes to or from the books type only while it holds no files" example:"movies"`
+	BookFormats              *[]string `json:"book_formats,omitempty" nullable:"false" minItems:"1" enum:"audiobook,ebook" doc:"Replaces the editions a books library holds. A format left out is hidden and no longer scanned; its files, progress and history stay, and adding it again shows its books. A format added also queues a scan" example:"[\"audiobook\"]"`
 	Name                     *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
 	Enabled                  *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
 	MetadataLanguage         *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
@@ -209,7 +212,8 @@ type LibraryProviderDefaults struct {
 
 // LibraryProviderDefaultsInput is the getLibraryProviderDefaults query.
 type LibraryProviderDefaultsInput struct {
-	LibraryType string `query:"library_type" required:"true" minLength:"1" doc:"Library kind to seed for" example:"movies"`
+	LibraryType string   `query:"library_type" required:"true" minLength:"1" doc:"Library kind to seed for" example:"movies"`
+	BookFormats []string `query:"book_formats,explode" enum:"audiobook,ebook" doc:"For the books type, the formats the library will hold, one parameter per format; absent means both" example:"[\"audiobook\"]"`
 }
 
 // LibraryProviderDefaultsOutput is the getLibraryProviderDefaults response.
@@ -1119,6 +1123,7 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 		Providers:                providers,
 		Paths:                    in.Body.Paths,
 		Type:                     in.Body.Type,
+		BookFormats:              in.Body.BookFormats,
 		Name:                     in.Body.Name,
 		MetadataLanguage:         in.Body.MetadataLanguage,
 		ChapterThumbnailsEnabled: in.Body.ChapterThumbnailsEnabled,
@@ -1157,6 +1162,7 @@ func (reg *Registry) updateLibrary(ctx context.Context, in *LibraryUpdateInput) 
 	view, err := svc.UpdateLibrary(ctx, id, userID, handlers.LibraryUpdateRequest{
 		Paths:                    in.Body.Paths,
 		Type:                     in.Body.Type,
+		BookFormats:              in.Body.BookFormats,
 		Name:                     in.Body.Name,
 		Enabled:                  in.Body.Enabled,
 		MetadataLanguage:         in.Body.MetadataLanguage,
@@ -1257,7 +1263,7 @@ func (reg *Registry) getLibraryProviderDefaults(ctx context.Context, in *Library
 	if p != nil {
 		return nil, p
 	}
-	byLevel, err := svc.LibraryProviderDefaults(ctx, in.LibraryType)
+	byLevel, err := svc.LibraryProviderDefaults(ctx, in.LibraryType, in.BookFormats)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
@@ -1661,6 +1667,7 @@ func libraryOf(v handlers.LibraryView) Library {
 		ID:                         IDFromInt(int64(v.ID)),
 		Paths:                      NonNil(v.Paths),
 		Type:                       v.Type,
+		BookFormats:                v.BookFormats,
 		Name:                       v.Name,
 		Enabled:                    v.Enabled,
 		MetadataLanguage:           v.MetadataLanguage,

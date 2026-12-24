@@ -571,7 +571,7 @@ func (r *Repository) ListFiles(ctx context.Context, contentID string, filter cat
 			SELECT id, media_folder_id, file_path, COALESCE(file_size, 0),
 				COALESCE(duration, 0)::double precision, COALESCE(resolution, '')
 			FROM media_files
-			WHERE content_id = $1 AND missing_since IS NULL
+			WHERE content_id = $1 AND missing_since IS NULL AND NOT `+catalog.FileHiddenByFormatSQL("media_files")+`
 			ORDER BY file_path ASC
 	`, contentID)
 	if err != nil {

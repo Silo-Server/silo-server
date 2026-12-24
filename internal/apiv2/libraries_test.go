@@ -65,6 +65,7 @@ func (f *fakeLibraryAdmin) CreateLibrary(_ context.Context, req handlers.Library
 	v := libraryFixture(3, req.Name)
 	v.Paths = req.Paths
 	v.Type = req.Type
+	v.BookFormats = req.BookFormats
 	return v, nil
 }
 
@@ -128,7 +129,7 @@ func (f *fakeLibraryAdmin) ListMetadataMatchQueues(context.Context) ([]handlers.
 	return out, nil
 }
 
-func (f *fakeLibraryAdmin) LibraryProviderDefaults(_ context.Context, libraryType string) (map[string][]handlers.ChainLevelEntryView, error) {
+func (f *fakeLibraryAdmin) LibraryProviderDefaults(_ context.Context, libraryType string, _ []string) (map[string][]handlers.ChainLevelEntryView, error) {
 	if f.err != nil {
 		return nil, f.err
 	}

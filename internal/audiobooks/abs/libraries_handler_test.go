@@ -22,7 +22,7 @@ type listingStore struct {
 }
 
 func (s *listingStore) ListAudiobookLibraries(context.Context, catalog.AccessFilter) ([]AudiobookLibrary, error) {
-	return []AudiobookLibrary{{ID: 7, Name: "Books", Type: "audiobooks"}}, nil
+	return []AudiobookLibrary{{ID: 7, Name: "Books", Type: "books"}}, nil
 }
 
 func (s *listingStore) ListAudiobooks(_ context.Context, _ int64, limit, _ int, _ catalog.AccessFilter, q ItemsQuery) ([]*models.MediaItem, int, error) {

@@ -3454,7 +3454,7 @@ func main() {
 	if deps.FolderRepo != nil {
 		for _, f := range folders {
 			id := f.ID
-			if seedErr := sectionRepo.SeedDefaults(ctx, "library", &id, sections.DefaultLibrarySectionsForType(&id, f.Type)); seedErr != nil {
+			if seedErr := sectionRepo.SeedDefaults(ctx, "library", &id, sections.DefaultLibrarySectionsForType(&id, f.Type, f.BookFormats)); seedErr != nil {
 				slog.Warn("seed library section defaults", "library_id", id, "error", seedErr)
 			}
 		}

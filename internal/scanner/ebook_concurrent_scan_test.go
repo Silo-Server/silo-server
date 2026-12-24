@@ -202,7 +202,7 @@ func newHeldEbookCaseWithData(t *testing.T, pool *pgxpool.Pool, bookRel string, 
 	root := t.TempDir()
 	c := heldEbookCase{
 		pool:    pool,
-		folder:  &models.MediaFolder{ID: folderID, Type: "ebooks", Paths: []string{root}},
+		folder:  bookTestFolder(models.MediaFolder{ID: folderID, Type: "ebooks", Paths: []string{root}}),
 		scanner: NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, time.Hour),
 		userID:  userID,
 		book:    filepath.Join(root, bookRel),

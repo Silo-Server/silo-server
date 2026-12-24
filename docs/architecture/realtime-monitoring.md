@@ -335,7 +335,8 @@ Every 2 seconds the monitor flushes reported changes:
    subtree scan of its folder, which re-applies the local metadata of the items
    there whose sidecars changed (see
    [local NFO metadata](local-nfo-metadata.md#change-detection)); one directly
-   under the library root is skipped.
+   under the library root is skipped. In a books library the sidecars are
+   `.opf` files and `metadata.json`, under the same rules.
 3. A single change that resolves to a whole-library target is dropped, and so
    is a target whose library no longer has monitoring on.
 4. Targets are deduplicated. A library with more than 1,000 targets in one

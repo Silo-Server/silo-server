@@ -1089,7 +1089,7 @@ type LibraryAdminService interface {
 	CheckLibraryMount(ctx context.Context, id int) (handlers.LibraryMountCheckView, error)
 	ConfirmEmptyRootCleanup(ctx context.Context, id int) error
 	ListMetadataMatchQueues(ctx context.Context) ([]handlers.MetadataMatchQueueStatusView, error)
-	LibraryProviderDefaults(ctx context.Context, libraryType string) (map[string][]handlers.ChainLevelEntryView, error)
+	LibraryProviderDefaults(ctx context.Context, libraryType string, bookFormats []string) (map[string][]handlers.ChainLevelEntryView, error)
 	ReorderLibraries(ctx context.Context, entries []mediacatalog.FolderReorderEntry) error
 	ListLibraryRoots(ctx context.Context, libraryID int, state, search string, limit, offset int) ([]handlers.LibraryRootView, int, error)
 	SetRootOverride(ctx context.Context, userID int, req handlers.RootOverrideUpsertRequest) error

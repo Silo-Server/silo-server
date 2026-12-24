@@ -9,6 +9,33 @@ saves the folder and its providers together before it starts monitoring or
 queues the first scan. If a provider entry fails to save, creation fails and
 the path stays available. Omitting `providers` uses the library type's defaults.
 
+## Books libraries
+
+A library of type `books` holds audiobooks, ebooks, or both. `book_formats` lists
+which, as `audiobook` and `ebook`. It appears on books libraries only, on the
+library resource and on `GET /api/v2/user/libraries`.
+
+- `createLibrary` takes an optional `book_formats`; without it the library holds
+  both. The former types `audiobooks` and `ebooks` answer `400` on `type`.
+- `updateLibrary` replaces the list. A format left out is hidden: its books leave
+  every list and cannot be opened by ID, and scans skip it. Its files, progress,
+  history and added dates stay, and adding the format again shows the books.
+  Adding a format also queues a scan. A book that another library shows stays
+  available there, without the files of the library that hides it.
+- `book_formats` needs at least one format, and answers `400` on a library of
+  another type.
+- Changing `type` to or from `books` answers `409` unless the library is empty.
+  Changing it to `books` without `book_formats` holds both.
+
+`GET /api/v2/libraries/provider-defaults` accepts repeated `book_formats` for the
+`books` type. `GET /api/v2/libraries/{id}/providers` lists the levels of the
+formats the library holds; saving it keeps the chain of a format that is off.
+`getLibraryCapabilities` reports `book_formats`, and
+`getUserLibraryCapabilities` reports `supports_book_formats`. The rules are in
+[architecture/books-library.md](architecture/books-library.md).
+
+## Listings
+
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
 `GET /api/v2/libraries/stale-ids`, and `GET /api/v2/libraries/unmatched-items` return
 `{items, page, total}` collections, where `total`

@@ -158,11 +158,12 @@ type editTarget struct {
 	item   *models.MediaItem
 	files  []*models.MediaFile
 	lib    AudiobookLibrary
+	list   folderLister
 }
 
 // detail is the book as GET /api/items/{id}?expanded=1 renders it.
 func (t *editTarget) detail(baseURL string) LibraryItem {
-	return siloItemToLibraryItemDetail(t.item, t.files, t.lib, baseURL)
+	return siloItemToLibraryItemDetail(t.item, t.files, t.lib, baseURL, t.list)
 }
 
 // loadBookForEdit loads the book an item route names and checks perm, in the
@@ -204,7 +205,8 @@ func (h *Handler) loadBook(w http.ResponseWriter, r *http.Request, a ctxAuth, ac
 		writeABSStatus(w, http.StatusInternalServerError)
 		return nil, false
 	}
-	return &editTarget{auth: a, access: access, item: item, files: files, lib: h.libraryForFiles(r.Context(), access, files)}, true
+	return &editTarget{auth: a, access: access, item: item, files: files, lib: h.libraryForFiles(r.Context(), access, files),
+		list: h.bookFolders(r.Context(), access)}, true
 }
 
 // reloadBook loads the book again after an edit, for the response.

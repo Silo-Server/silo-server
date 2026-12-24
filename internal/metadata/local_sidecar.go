@@ -1455,7 +1455,7 @@ func addDeclaredProviderIDs(declared, ids map[string]string) {
 // libraryHasLocalSidecarProviders reports whether any content level of a
 // library takes local metadata. A mixed library has every level.
 func (s *MetadataService) libraryHasLocalSidecarProviders(ctx context.Context, folderID int) (bool, error) {
-	for _, level := range ContentLevelsForLibraryType("mixed") {
+	for _, level := range ContentLevelsForLibraryType("mixed", nil) {
 		sources, err := s.localSidecarProviders(ctx, folderID, level)
 		if err != nil {
 			return false, err
