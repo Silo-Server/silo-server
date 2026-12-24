@@ -572,20 +572,27 @@ fills on that row and nothing else. `18` locks an audiobook's series and its
 position in it, which a scan otherwise reads from the tags. `10` (Images) on a movie or series still
 locks every image it shows, including its banner, thumb, clear art and disc
 art, which have no lock of their own, and on a series every season and episode
-image too. A season also accepts the name, overview and release-date
-locks, which cover its title, overview and air date; an episode also accepts
-those and the runtime lock. Any other number on those targets is dropped without an error:
-`10` locks on the parent series, and their numbers can't lock because refreshes
-find the rows by them. Each row's locks are its own, so clearing a series' locks
-leaves its seasons' and episodes' in place.
+image too. A season also accepts the name, overview and release-date locks,
+which cover its title, overview and air date; an episode also accepts those and
+the runtime lock. On seasons and episodes, `locked_fields` and `lock_fields`
+ignore any other `MetadataField` number; the request still returns `200` and
+stores nothing for it. Field `10` locks on the parent series, and season and
+episode numbers cannot be locked because refreshes use them to find the rows.
+Sending a number that is not a `MetadataField` in `lock_fields` or
+`unlock_fields` returns `422`. Each row's locks are its own, so clearing a
+series' locks leaves its seasons' and episodes' in place.
 
-Sending `locked_fields` replaces the whole list, so it drops a lock another
-editor set since the caller read the item. `lock_fields` and `unlock_fields` add
-and remove the locks they name and keep the rest, whatever the caller last read;
-a control that toggles one lock should use them. Null or an empty array changes
-nothing. A `422` answers a non-empty one sent with `locked_fields`, a lock named
-in both, and a number that is no `MetadataField`. The admin catalog capabilities
-report `lock_changes` where they are accepted.
+Sending `locked_fields` replaces the whole list, dropping locks another editor
+set since the caller read the item; `locked_fields: []` clears every lock.
+`lock_fields` and `unlock_fields` add and remove the named locks and keep the
+rest, so single-lock controls should use them. Null or an empty array in
+`lock_fields` or `unlock_fields` changes nothing. The request returns `422` if
+either is sent non-empty with `locked_fields`, both name the same lock, either
+exceeds 50 entries, or either contains a number that is not a `MetadataField`.
+Admin catalog capabilities report `lock_changes` when these fields are accepted.
+Only an acting admin can read those capabilities; a delegated metadata curator
+can still use these fields. Older servers return `422` with code `unknown_field`
+at `body.lock_fields` or `body.unlock_fields` and change nothing.
 
 A correction that replaces the show, by an Identify or a corrected NFO, clears
 the season and episode locks, resets the values they held and empties the title
@@ -595,8 +602,9 @@ the overview exists.
 
 Both operations preserve item-scoped `metadata_curation` authorization and are
 non-retryable. Web actions disable both mutation retries and authentication
-replay. The metadata edit has no `If-Match` and no request replay receipt. Existing native viewers and Jellyfin reads remain separate from
-these curation actions.
+replay. Neither the metadata refresh nor the metadata edit has an `If-Match`
+check or a request replay receipt. Existing native viewers and Jellyfin reads
+remain separate from these curation actions.
 
 ## Episode order
 

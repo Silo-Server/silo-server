@@ -24898,7 +24898,7 @@ export interface components {
       imdb_id?: string | null;
       /** @description Null clears the stored date */
       last_air_date?: string | null;
-      /** @description Locks to add; every other stored lock stays. Null or an empty array adds none. A non-empty array answers 422 with locked_fields, when unlock_fields names the same lock, or for an unknown lock number. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted */
+      /** @description Locks to add; every other stored lock stays. Null or an empty array adds none. The request returns 422 if a non-empty array is sent with locked_fields, names a lock also in unlock_fields, or contains an unknown lock number. A season or episode ignores valid lock numbers it cannot hold; the request still returns 200 and stores nothing for them. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted */
       lock_fields?: number[] | null;
       /** @description Replaces the whole lock list, including locks another editor set since it was read; lock_fields and unlock_fields change single locks */
       locked_fields?: number[] | null;
