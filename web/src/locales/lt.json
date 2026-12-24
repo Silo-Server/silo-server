@@ -2701,6 +2701,18 @@
       "value": "Tvirtinti užklausas"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Medijos tipą čia nustatykite tik tada, jei jis skiriasi nuo bendrųjų užklausų nustatymų. Tipas, turintis savo limitą, skaičiuojamas atskirai."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pateikti kūrinių užklausas"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -37052,6 +37064,20 @@
       "value": "Užduotis nepavyko. Išsamią informaciją rasite administratoriaus diagnostikoje."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Sustabdyta, nes pasiekta didžiausia vykdymo trukmė ("
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -37062,6 +37088,36 @@
     {
       "type": 0,
       "value": "vykdoma"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Internetinių žymų paieška išjungta. Norėdami ją įjungti, pakeiskite nustatymą „Žymų šaltinis“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Nė vienam žymų teikėjui neįjungtas žymų gavimas. Tai pakeisti galite skiltyje „Žymų teikėjai“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Nustatymui „Išsaugoti internetines žymas“ nepasirinkta parinktis „Išsaugoti bibliotekoje“. Žymos vis tiek gaunamos, kai jų reikia."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Internetinių žymų paieška pristabdyta, kol užbaigsite sąranką adresu /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "praleista"
     }
   ],
   "web.admin.common.title.header.accessGroups": [
@@ -44596,10 +44652,58 @@
       "value": " d."
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Paskyra"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Įrenginys"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Įrenginiai"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Paskutinė veikla"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Perrašymai"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Naudotojas"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Raskite bet kurį įrenginį, kuris naudojo šį serverį, ir pakeiskite jo atkūrimo nustatymus kiekvienam profiliui."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "anomalija"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Įrenginiai"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -44612,6 +44716,16 @@
     {
       "type": 0,
       "value": "Pasirinkite įrenginį"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Paskutinė veikla: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -44656,6 +44770,12 @@
       "value": "Atidaryti naudotoją"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Įrenginio nustatymai"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -44696,6 +44816,98 @@
       "value": "Filtrus atitinkančių įrenginių nėra"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Bet kada"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Paskutinės 24 val."
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Per paskutinę "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dieną"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Per paskutines "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Per paskutines "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Per paskutines "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Visi tipai"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -44726,6 +44938,86 @@
       "value": "Daug perrašymų"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prieš daugiau nei "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dieną"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prieš daugiau nei "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prieš daugiau nei "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prieš daugiau nei "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Įrenginio tipas"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -44742,6 +45034,22 @@
     {
       "type": 0,
       "value": "nėra"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Bet kiek"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " ar daugiau"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -44896,6 +45204,64 @@
     {
       "type": 0,
       "value": "JSON"
+    }
+  ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " paskyra"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " paskyros"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " paskyros"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " paskyrų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.list.clearAll": [
@@ -45068,6 +45434,88 @@
             {
               "type": 0,
               "value": " įrenginių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti įrenginių"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti daugiau įrenginių"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti daugiau naudotojų"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti šio naudotojo įrenginių"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naudotojas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naudotojai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naudotojo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naudotojų"
             }
           ]
         }
@@ -45270,6 +45718,78 @@
     {
       "type": 0,
       "value": "Anomalija: perrašymų šablonas skiriasi nuo tos pačios platformos įrenginių arba įrenginys neaktyvus"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + dar "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " perrašymas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " perrašymai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " perrašymo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " perrašymų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -45578,6 +46098,24 @@
     {
       "type": 0,
       "value": "Įrenginys be pavadinimo"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Visi įrenginiai"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Rodinys"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Pagal naudotoją"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -74458,6 +74996,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Pridėti"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Pridėti prie nustatymo „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -74474,6 +75032,50 @@
     {
       "type": 0,
       "value": "Palikti išsaugotą slaptą reikšmę"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Naujas įrašas"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Nieko nepridėta"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Nenustatyta"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Pašalinti"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Papildinys nebenaudos šių nustatymų, kol vėl juos įvesite."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Pašalinti ryšį „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -82749,6 +83351,12 @@
       "value": "Taisyklė ištrinta"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti taisyklės"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -83762,13 +84370,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Tinkamos teksto DI užklausos „Silo“ naudoja jūsų „ChatGPT“ planą. „Silo“ prieigą ir naudojimo limitus galite tvarkyti „ChatGPT“ nustatymuose."
+      "value": "Kad naudotumėte savo planą tinkamoms teksto DI užklausoms, kaip skilties „Teksto modelis“ teikėją pasirinkite „‚ChatGPT‘ planas“, tada pasirinkite modelį ir išsaugokite. „Silo“ prieigą ir naudojimo limitus galite tvarkyti „ChatGPT“ nustatymuose."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Naudojate savo „ChatGPT“ planą"
+      "value": "Jūsų „ChatGPT“ planas prijungtas"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84757,6 +85365,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Prijunkite arba tvarkykite „ChatGPT“ paskyrą skiltyje „Teikėjai“."
+    }
+  ],
   "web.admin.settings.ai.text.connectAccount": [
     {
       "type": 0,
@@ -85696,7 +86310,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Skirta tokioms programoms kaip „Findroid“, kurios atidaro tiesioginio atkūrimo ir atsisiuntimo nuorodas be prisijungimo. Suteikia prieigą 2 valandas po to, kai prisijungusi programa tuo pačiu IP adresu pateikia to failo atkūrimo užklausą. Jį taip pat galės leisti visi, kurie naudoja tą patį IP adresą (tame pačiame namų tinkle, to paties mobiliojo ryšio operatoriaus tinkle ar VPN) – įjunkite tik tada, jei naudojate vieną iš tokių programų."
+      "value": "Skirta tokioms programoms kaip „Findroid“, kurios atidaro tiesioginio atkūrimo ir atsisiuntimo nuorodas be prisijungimo, ir senesnėms „Rivulet“ versijoms, kurios taip pat be prisijungimo įkelia subtitrus. Suteikia prieigą 2 valandas po to, kai prisijungusi programa tuo pačiu IP adresu pateikia to failo atkūrimo užklausą. Jį taip pat galės leisti visi, kurie naudoja tą patį IP adresą (tame pačiame namų tinkle, to paties mobiliojo ryšio operatoriaus tinkle ar VPN) – įjunkite tik tada, jei naudojate vieną iš tokių programų."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -88243,6 +88857,66 @@
     {
       "type": 0,
       "value": "Bendrieji"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Visos kalbos"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Kiekvienam 1 000 elementų užima apie 10 MB duomenų bazės vietos."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Išsaugo teikėjų pateiktus pavadinimus ir aprašymus jūsų pasirinktomis kalbomis, kad profiliai galėtų juos matyti ir ieškoti kūrinių pagal pavadinimą savo kalba. DI vertimas tik užpildo trūkstamus aprašymus. Esami elementai atnaujinami per kitą jų atnaujinimą."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Pavadinimai ir aprašymai kitomis kalbomis"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Kiekviena kalba užima apie 0,5 MB duomenų bazės vietos kiekvienam 1 000 elementų."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Pasirinkite bent vieną kalbą. Kol to nepadarysite, nustatymas liks išjungtas."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Išsaugomos kalbos"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Pasirinkite kalbas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Išjungta"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Pasirinktos kalbos"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -96193,6 +96867,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Kai elementas "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -96847,6 +97531,12 @@
     {
       "type": 0,
       "value": "Administratoriai visada gali tvirtinti užklausas."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Naudoti bendruosius nustatymus"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -97813,6 +98503,174 @@
     {
       "type": 0,
       "value": "Kur jos siunčiamos"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Ką ji nustato"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Jos atitinkamoms užklausoms bus taikomos kitos jūsų taisyklės ir aukščiau esantys nustatymai."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Taisyklės taikomos iš viršaus į apačią. Parinktį nulemia pirmoji atitinkanti taisyklė, kuri ją nustato, o viskam, ko nenustato jokia taisyklė, taikomi aukščiau esantys nustatymai. Pakeitimai išsaugomi automatiškai."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Pasirinkite, kurias užklausas atitinka ši taisyklė ir ką ji nustato."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kiekvienam filmui taikomi aukščiau esantys nustatymai. Pridėkite taisyklę, jei kai kuriems filmams reikia kitų nustatymų, pavyzdžiui, anime ar vaikiškiems kūriniams."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kiekvienam serialui taikomi aukščiau esantys nustatymai. Pridėkite taisyklę, jei kai kuriems serialams reikia kitų nustatymų, pavyzdžiui, anime ar vaikiškiems kūriniams."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kiekvienai užklausai taikomi aukščiau esantys nustatymai. Pridėkite taisyklę, jei kai kurioms reikia kitų nustatymų."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Šioje taisyklėje naudojama parinktis, kurios ši „Silo“ versija dar nepalaiko, todėl jos čia išsaugoti negalima."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 0,
+      "value": "Papildinys „"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "“ neatsakė, todėl negalima parodyti, ką nustato ši taisyklė."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Taisyklės"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti taisyklių."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Papildinys „"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "“ šiuo metu neapdoroja šio tipo užklausų. Šios taisyklės nebus naudojamos, kol jis nepradės jų apdoroti."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Taisyklės tipui „"
+    },
+    {
+      "type": 1,
+      "value": "type"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 0,
+      "value": "Papildinys „"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "“ neatsakė, todėl šio elemento rezultato parodyti negalima."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". „"
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": "“ – atitinka"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Patikrinkite, kurias išsaugotas taisykles atitinka elementas ir kaip būtų apdorota jo užklausa."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 0,
+      "value": "Papildinys „"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "“ neatsakė. Rodoma tik tai, ką atitinka šios taisyklės."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -107357,6 +108215,12 @@
     {
       "type": 0,
       "value": "Vykdymo istorija"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Išsami informacija"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -124931,6 +125795,20 @@
       "value": "Kolekcijos tvarka"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Numatytoji ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -138513,6 +139391,12 @@
     {
       "type": 0,
       "value": "Nepavyko pakeisti elementų tvarkos"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko perjungti į numatytąją rikiavimo tvarką"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -167158,6 +168042,18 @@
       "value": "Nuotolinis"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Medija perduodama tiesioginiu ryšiu tarp įrenginio ir šio serverio."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -169320,6 +170216,12 @@
     {
       "type": 0,
       "value": "Sukonfigūruokite privačią S3 avatarų saugyklą, kad būtų galima įkelti profilių avatarus."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Naudoti inicialus"
     }
   ],
   "web.profiles.excludedTags.hint": [

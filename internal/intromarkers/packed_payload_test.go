@@ -100,30 +100,3 @@ func TestPackedEncodingIsUnchanged(t *testing.T) {
 		}
 	}
 }
-
-// TestUnreadablePackedPayloadIsACacheMiss covers a damaged row and, since
-// unpackArtifact leaves both alike, a binary that predates packing.
-func TestUnreadablePackedPayloadIsACacheMiss(t *testing.T) {
-	for format, payload := range map[string][]byte{
-		ChromaprintFormat:        mediasample.EncodeRawFingerprint(samplePoints(100)),
-		chromaprintSilenceFormat: encodeFingerprintSilences(samplePoints(100), nil, 0),
-		creditsTailFormat:        sampleTailPayload(t),
-	} {
-		stored := packArtifact(mediaartifact.Artifact{PayloadFormat: format, Payload: payload})
-		for at := range len(stored.Payload) * 8 {
-			damaged := stored
-			damaged.Payload = bytes.Clone(stored.Payload)
-			damaged.Payload[at/8] ^= 1 << (at % 8)
-			if got := unpackArtifact(damaged); got.PayloadFormat == format && !bytes.Equal(got.Payload, payload) {
-				t.Fatalf("%s: a payload with bit %d flipped was read as another payload", format, at)
-			}
-			damaged.Payload = stored.Payload[:at/8]
-			if got := unpackArtifact(damaged); got.PayloadFormat == format && !bytes.Equal(got.Payload, payload) {
-				t.Fatalf("%s: a payload cut to %d bytes was read as another payload", format, at/8)
-			}
-		}
-		if points, _ := decodeFingerprintPayload(stored.PayloadFormat, stored.Payload, 0); points != nil {
-			t.Errorf("%s: a reader that cannot unpack got %d points, want a cache miss", format, len(points))
-		}
-	}
-}

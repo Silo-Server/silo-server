@@ -9,21 +9,13 @@ inputs:
     description: The job that supplies the build cache for this compilation mode.
     required: true
 
-  fallback-cache-name:
-    description: Optional secondary cache-name prefix to restore when cache-name has not been saved yet.
-    default: ''
-
   read-only:
     description: Skip marking cache entries for pruning when another job saves this cache.
     default: 'false'
 
   use-tmpfs:
-    description: Mount tmpfs for the Go module and build caches to avoid disk contention during restore (auto disables tmpfs for full-tree lint/router).
-    default: 'auto'
-
-  limit-lint-memory:
-    description: Limit Go compilation parallelism and skip inlining/DWARF for internal/apiv2.
-    default: 'auto'
+    description: Keep the Go module and build caches in memory. Lint opts out because it needs that memory itself.
+    default: 'true'
 
 outputs:
   cache-key:
@@ -113,29 +105,19 @@ runs:
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "semver=${version#go}" >> "$GITHUB_OUTPUT"
 
-    # Build internal/apiv2 with and without tests one at a time when linting
-    # the whole tree on one runner so the two compilers never compete for
-    # memory. Sharded apiv2 jobs pass apiv2-gcflags to keep full parallelism
-    # while skipping inlining and DWARF generation for internal/apiv2.
-    - name: Limit memory use during Go lint
-      if: inputs.limit-lint-memory == 'true' || inputs.limit-lint-memory == 'apiv2-gcflags' || (inputs.limit-lint-memory == 'auto' && (inputs.cache-name == 'lint' || inputs.cache-name == 'router'))
+    # Jobs here spend far longer compiling this repository than running its
+    # tests, so its own packages skip optimization. Dependencies keep it: they
+    # come from the cache. Jobs share compiled packages only while they all use
+    # the same flags.
+    - name: Compile this repository without optimization
       shell: bash
-      env:
-        LIMIT_MODE: ${{ inputs.limit-lint-memory }}
       run: |
-        if [[ "$LIMIT_MODE" == apiv2-gcflags ]]; then
-          echo 'GOFLAGS="-gcflags=github.com/Silo-Server/silo-server/internal/apiv2=-l -dwarf=false"' >> "$GITHUB_ENV"
-        else
-          echo 'GOFLAGS=-p=1 "-gcflags=github.com/Silo-Server/silo-server/internal/apiv2=-l -dwarf=false"' >> "$GITHUB_ENV"
-        fi
-        echo "GOMEMLIMIT=10GiB" >> "$GITHUB_ENV"
+        echo 'GOFLAGS="-gcflags=github.com/Silo-Server/silo-server/...=-N -l -dwarf=false"' >> "$GITHUB_ENV"
 
     # Keeping the module and build caches on tmpfs avoids ext4 metadata writes
     # across tens of thousands of small cache files during restore and build.
-    # Memory-heavy lint jobs opt out via use-tmpfs: 'false' so the analyzer
-    # keeps the runner's full RAM.
     - name: Keep the Go caches in memory
-      if: inputs.use-tmpfs == 'true' || (inputs.use-tmpfs == 'auto' && inputs.cache-name != 'lint' && inputs.cache-name != 'router' && inputs.cache-name != 'vet')
+      if: inputs.use-tmpfs == 'true'
       shell: bash
       run: |
         mkdir -p ~/go/pkg/mod ~/.cache/go-build
@@ -160,7 +142,6 @@ runs:
         restore-keys: |
           go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.sum') }}-
           go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-
-          ${{ inputs.fallback-cache-name != '' && format('go-{0}-{1}-{2}-{3}-', inputs.fallback-cache-name, runner.os, steps.go.outputs.version, hashFiles('go.sum')) || '' }}
 
     - name: Mark restored Go cache entries unused
       shell: bash

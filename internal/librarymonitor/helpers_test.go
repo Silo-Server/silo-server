@@ -310,12 +310,6 @@ func (r *fakeResolver) ResolveMissingSubtree(_ context.Context, path, _ string) 
 	return r.record(changeVanishedDir, path)
 }
 
-func (r *fakeResolver) count(path string) int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.calls[path]
-}
-
 // testConfig returns a config with millisecond timings and fakes.
 func testConfig(folders *fakeFolders, queue *fakeQueue, status *fakeStatus) Config {
 	return Config{

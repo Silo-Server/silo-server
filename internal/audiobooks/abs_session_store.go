@@ -37,11 +37,13 @@ type ABSSessionStore struct {
 // IssueTokens inserts newly minted JTIs into abs_sessions in one transaction
 // that holds the account's users row FOR SHARE. Every sign-out everywhere
 // (auth.RevokeSignInsInTransaction, an admin's sign-out) locks that row
-// before it revokes the account's tokens and login sessions. So either the
-// revocation committed first and the check of from below sees it, or it
+// before it revokes the account's tokens and login sessions, and so does a
+// logout that revokes a whole profile (RevokeTokensForPrincipal). So either
+// the revocation committed first and the check of from below sees it, or it
 // waits for this commit and its revoking UPDATE sees the new rows. A
-// disabled account gets no new tokens. Duplicate tokens are silently ignored
-// (ON CONFLICT DO NOTHING).
+// password sign-in is the exception for a logout, which leaves its source,
+// the login session, live. A disabled account gets no new tokens. Duplicate
+// tokens are silently ignored (ON CONFLICT DO NOTHING).
 func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource, tokens ...abs.ABSToken) error {
 	if len(tokens) == 0 {
 		return errors.New("abs_session_store: no tokens to issue")
@@ -227,21 +229,32 @@ func (s *ABSSessionStore) RevokeTokenByJTI(ctx context.Context, jti string) erro
 	return nil
 }
 
+// RevokeTokensForPrincipal revokes every live token of a profile. It locks the
+// account's users row first, the lock IssueTokens shares: tokens being issued
+// are committed before the UPDATE looks for rows to revoke, and a refresh that
+// waits for this transaction finds its source token revoked. A sign-in that
+// waits still succeeds: its source is its own login session.
 func (s *ABSSessionStore) RevokeTokensForPrincipal(ctx context.Context, userID, profileID string) error {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
 		return fmt.Errorf("abs_session_store: invalid user id %q: %w", userID, err)
 	}
-	_, err = s.Pool.Exec(ctx, `
-		UPDATE abs_sessions
-		SET revoked_at = now()
-		WHERE user_id = $1 AND profile_id = $2 AND revoked_at IS NULL`,
-		uid, profileID,
-	)
-	if err != nil {
-		return fmt.Errorf("abs_session_store: revoke principal tokens: %w", err)
-	}
-	return nil
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		// A separate statement, so the UPDATE's snapshot is taken after the
+		// wait. NO KEY leaves inserts that reference the account unblocked.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, uid); err != nil {
+			return fmt.Errorf("abs_session_store: lock account: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE abs_sessions
+			SET revoked_at = now()
+			WHERE user_id = $1 AND profile_id = $2 AND revoked_at IS NULL`,
+			uid, profileID,
+		); err != nil {
+			return fmt.Errorf("abs_session_store: revoke principal tokens: %w", err)
+		}
+		return nil
+	})
 }
 
 // TouchToken bumps last_seen_at for active-session bookkeeping.

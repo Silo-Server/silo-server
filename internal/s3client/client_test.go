@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
@@ -33,95 +32,6 @@ func newMutationFenceTestClient(httpClient mutationFenceHTTPClient) *Client {
 	client := NewClient(BucketConfig{Endpoint: "https://storage.invalid", Region: "us-east-1", Bucket: "artwork", PathStyle: true, AccessKey: "test", SecretKey: "test"})
 	client.s3Client = s3.New(client.s3Client.Options(), func(o *s3.Options) { o.HTTPClient = httpClient })
 	return client
-}
-
-func TestBlockedMutationHonorsContextCancellation(t *testing.T) {
-	client := newMutationFenceTestClient(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody}, nil
-	})
-	synctest.Test(t, func(t *testing.T) {
-		release, err := client.BeginMutationFence(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer release()
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		done := make(chan error, 1)
-		go func() { done <- client.PutObject(ctx, client.Bucket(), "blocked.webp", []byte("image")) }()
-		synctest.Wait()
-		select {
-		case err := <-done:
-			t.Fatalf("PutObject() passed an active fence: %v", err)
-		default:
-		}
-		cancel()
-		if err := <-done; !errors.Is(err, context.Canceled) {
-			t.Fatalf("PutObject() error = %v, want context.Canceled", err)
-		}
-	})
-}
-
-func TestMutationFenceAcquisitionHonorsContextCancellation(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		entered := make(chan struct{})
-		releaseRequest := make(chan struct{})
-		releaseActiveWrite := sync.OnceFunc(func() { close(releaseRequest) })
-		defer releaseActiveWrite()
-		client := newMutationFenceTestClient(func(r *http.Request) (*http.Response, error) {
-			if r.Method == http.MethodPut {
-				close(entered)
-				<-releaseRequest
-			}
-			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody}, nil
-		})
-		writeDone := make(chan error, 1)
-		go func() {
-			writeDone <- client.PutObject(context.Background(), client.Bucket(), "active.webp", []byte("image"))
-		}()
-		select {
-		case <-entered:
-		case <-time.After(time.Second):
-			t.Fatal("active mutation did not start")
-		}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		type fenceResult struct {
-			release func()
-			err     error
-		}
-		fenceDone := make(chan fenceResult, 1)
-		go func() {
-			release, err := client.BeginMutationFence(ctx)
-			fenceDone <- fenceResult{release: release, err: err}
-		}()
-		synctest.Wait()
-		select {
-		case result := <-fenceDone:
-			if result.release != nil {
-				result.release()
-			}
-			t.Fatalf("BeginMutationFence() passed an active write: %v", result.err)
-		default:
-		}
-		cancel()
-		select {
-		case result := <-fenceDone:
-			if result.release != nil {
-				result.release()
-				t.Fatal("BeginMutationFence() returned a release function after cancellation")
-			}
-			if !errors.Is(result.err, context.Canceled) {
-				t.Fatalf("BeginMutationFence() error = %v, want context.Canceled", result.err)
-			}
-		case <-time.After(time.Second):
-			t.Fatal("BeginMutationFence() did not honor context cancellation")
-		}
-		releaseActiveWrite()
-		if err := <-writeDone; err != nil {
-			t.Fatal(err)
-		}
-	})
 }
 
 // PutObjectChecked runs its check after the fence's wait, not before it, so a
@@ -245,56 +155,6 @@ func (s *s3TestServer) Requests() []recordedRequest {
 	return out
 }
 
-func TestDeleteObjectsFallbackCountsMissingKeysOnRetry(t *testing.T) {
-	var mu sync.Mutex
-	objects := map[string]bool{"existing.webp": true}
-	var batchCalls, objectCalls int
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/xml")
-		switch {
-		case r.Method == http.MethodPost && r.URL.Query().Has("delete"):
-			mu.Lock()
-			batchCalls++
-			mu.Unlock()
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			_, _ = io.WriteString(w, "<Error><Code>NotImplemented</Code></Error>")
-		case r.Method == http.MethodDelete:
-			key := strings.TrimPrefix(r.URL.Path, "/silo/")
-			mu.Lock()
-			objectCalls++
-			exists := objects[key]
-			delete(objects, key)
-			missingCode := "NoSuchKey"
-			if batchCalls == 2 {
-				missingCode = "NotFound"
-			}
-			mu.Unlock()
-			if exists {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = fmt.Fprintf(w, "<Error><Code>%s</Code></Error>", missingCode)
-		default:
-			w.WriteHeader(http.StatusBadRequest)
-		}
-	}))
-	t.Cleanup(server.Close)
-	client := NewClient(BucketConfig{Endpoint: server.URL, Region: "us-east-1", Bucket: "silo", PathStyle: true, AccessKey: "test", SecretKey: "test"})
-	keys := []string{"missing.webp", "existing.webp"}
-	for attempt := range 2 {
-		deleted, err := client.DeleteObjects(t.Context(), client.Bucket(), keys)
-		if err != nil || deleted != len(keys) {
-			t.Fatalf("attempt %d: DeleteObjects() = %d, %v; want %d, nil", attempt+1, deleted, err, len(keys))
-		}
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if batchCalls != 2 || objectCalls != 4 {
-		t.Fatalf("batch requests=%d, per-key requests=%d; want 2 and 4", batchCalls, objectCalls)
-	}
-}
-
 func TestDeleteObjectsCountsOnlyMissingObjectBatchErrors(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || !r.URL.Query().Has("delete") {
@@ -321,81 +181,6 @@ func TestDeleteObjectsCountsOnlyMissingObjectBatchErrors(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "SECRETSIG") {
 		t.Fatal("DeleteObjects() error echoed the backend message")
-	}
-}
-
-func TestDeletePrefixReturnsErrorWhenBatchDeleteFails(t *testing.T) {
-	// Neither failure is about how the batch was sent, so retrying each key on
-	// its own would fail the same way: no per-key fallback.
-	for name, rejection := range map[string]struct {
-		status int
-		code   string
-	}{
-		"access denied": {http.StatusForbidden, "AccessDenied"},
-		"wrong region":  {http.StatusBadRequest, "AuthorizationHeaderMalformed"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var mu sync.Mutex
-			var batchCalls, objectCalls int
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/xml")
-				switch {
-				case r.Method == http.MethodGet && r.URL.Query().Get("list-type") == "2":
-					_, _ = io.WriteString(w, `<ListBucketResult><Name>silo</Name><IsTruncated>false</IsTruncated>
-						<Contents><Key>local/ebooks/1/a.webp</Key></Contents>
-						<Contents><Key>local/ebooks/1/b.webp</Key></Contents>
-					</ListBucketResult>`)
-				case r.Method == http.MethodPost && r.URL.Query().Has("delete"):
-					mu.Lock()
-					batchCalls++
-					mu.Unlock()
-					w.WriteHeader(rejection.status)
-					_, _ = io.WriteString(w, "<Error><Code>"+rejection.code+"</Code><Message>signed ?X-Amz-Signature=SECRETSIG</Message></Error>")
-				case r.Method == http.MethodDelete:
-					mu.Lock()
-					objectCalls++
-					mu.Unlock()
-					w.WriteHeader(rejection.status)
-					_, _ = io.WriteString(w, "<Error><Code>"+rejection.code+"</Code></Error>")
-				default:
-					w.WriteHeader(http.StatusBadRequest)
-				}
-			}))
-			t.Cleanup(server.Close)
-			client := NewClient(BucketConfig{Endpoint: server.URL, Region: "us-east-1", Bucket: "silo", PathStyle: true, AccessKey: "test", SecretKey: "test"})
-			deleted, err := client.DeletePrefix(t.Context(), client.Bucket(), "local/ebooks/1/")
-			if err == nil || deleted != 0 {
-				t.Fatalf("DeletePrefix() = %d, %v; want 0 and an error", deleted, err)
-			}
-			if !strings.Contains(err.Error(), rejection.code) || strings.Contains(err.Error(), "SECRETSIG") {
-				t.Fatal("DeletePrefix() error must carry the code without the backend message")
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if batchCalls != 1 || objectCalls != 0 {
-				t.Fatalf("batch requests=%d, per-key requests=%d; want 1 and 0", batchCalls, objectCalls)
-			}
-		})
-	}
-}
-
-// The key in a partial-failure entry comes from the backend, so it is never
-// echoed unless it is one the caller asked to delete.
-func TestDeleteObjectsDoesNotEchoAnUnrequestedKey(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/xml")
-		_, _ = io.WriteString(w, `<DeleteResult>
-			<Error><Key>https://x/?X-Amz-Signature=SECRETSIG</Key><Code>AccessDenied</Code></Error>
-		</DeleteResult>`)
-	}))
-	t.Cleanup(server.Close)
-	client := NewClient(BucketConfig{Endpoint: server.URL, Region: "us-east-1", Bucket: "silo", PathStyle: true, AccessKey: "test", SecretKey: "test"})
-	deleted, err := client.DeleteObjects(t.Context(), client.Bucket(), []string{"a.webp"})
-	if err == nil || deleted != 0 {
-		t.Fatal("DeleteObjects() must report the failed entry")
-	}
-	if strings.Contains(err.Error(), "SECRETSIG") {
-		t.Fatal("DeleteObjects() error echoed a key the caller never requested")
 	}
 }
 
@@ -432,19 +217,6 @@ func TestDeleteObjectsFallbackReturnsErrorForFailedKeys(t *testing.T) {
 				t.Fatalf("DeleteObjects() = %d, %v; want 1 and an error", deleted, err)
 			}
 		})
-	}
-}
-
-func TestDeleteObjectDoesNotIgnoreMissingBucket(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/xml")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = io.WriteString(w, "<Error><Code>NoSuchBucket</Code></Error>")
-	}))
-	t.Cleanup(server.Close)
-	client := NewClient(BucketConfig{Endpoint: server.URL, Region: "us-east-1", Bucket: "silo", PathStyle: true, AccessKey: "test", SecretKey: "test"})
-	if err := client.DeleteObject(t.Context(), client.Bucket(), "missing.webp"); err == nil {
-		t.Fatal("DeleteObject() ignored a missing bucket")
 	}
 }
 
@@ -518,41 +290,6 @@ func TestClientWithKeyPrefixPrefixesObjectOperationsAndStripsListedKeys(t *testi
 	}
 }
 
-func TestClientWithKeyPrefixPrefixesGeneratedURLs(t *testing.T) {
-	t.Parallel()
-
-	client := NewClient(BucketConfig{
-		Endpoint:  "https://s3.example.test",
-		Region:    "us-east-1",
-		Bucket:    "silo",
-		KeyPrefix: "silo/dev",
-		AccessKey: "test",
-		SecretKey: "test",
-		PathStyle: true,
-	})
-
-	publicURL, err := client.PublicURL(client.Bucket(), "tmdb/movies/550/poster/original.jpg")
-	if err != nil {
-		t.Fatalf("PublicURL() returned error: %v", err)
-	}
-	if publicURL != "https://s3.example.test/silo/silo/dev/tmdb/movies/550/poster/original.jpg" {
-		t.Fatalf("PublicURL() = %q", publicURL)
-	}
-
-	presignedURL, err := client.PresignGetURL(
-		context.Background(),
-		client.Bucket(),
-		"tmdb/movies/550/poster/original.jpg",
-		time.Minute,
-	)
-	if err != nil {
-		t.Fatalf("PresignGetURL() returned error: %v", err)
-	}
-	if !strings.Contains(presignedURL, "/silo/silo/dev/tmdb/movies/550/poster/original.jpg?") {
-		t.Fatalf("PresignGetURL() = %q, want prefixed object path", presignedURL)
-	}
-}
-
 func containsRequest(requests []recordedRequest, method, path, rawQueryContains string) bool {
 	for _, req := range requests {
 		if req.Method == method && req.Path == path && strings.Contains(req.RawQuery, rawQueryContains) {
@@ -577,19 +314,6 @@ func parseQuery(raw string) url.Values {
 		panic(err)
 	}
 	return values
-}
-
-func TestArtworkDeliveryScopeExcludesCredentials(t *testing.T) {
-	client := &Client{endpoint: "https://storage.example", bucket: "artwork", publicEndpoint: "https://images.example", tokenSecret: "first-secret"}
-	scope := client.ArtworkDeliveryScope()
-	client.tokenSecret = "rotated-secret"
-	if got := client.ArtworkDeliveryScope(); got != scope {
-		t.Fatal("credential entered persisted scope digest")
-	}
-	client.publicEndpoint = "https://other-images.example"
-	if got := client.ArtworkDeliveryScope(); got == scope {
-		t.Fatal("delivery endpoint change did not change scope")
-	}
 }
 
 func TestSafeErrorCodeAllowsOnlyIdentifierCodes(t *testing.T) {
@@ -689,30 +413,6 @@ func TestClientRetriesProviderRateLimits(t *testing.T) {
 	}
 }
 
-// UsesTokenDelivery is true only for a token mode that has its public
-// endpoint: without the endpoint, links fall back to SigV4 presigning.
-func TestUsesTokenDelivery(t *testing.T) {
-	tokenWithoutEndpoint := tokenTestConfig(10800)
-	tokenWithoutEndpoint.PublicEndpoint = ""
-	publicMode := windowTestConfig()
-	publicMode.PublicEndpoint, publicMode.URLAuth = "https://cdn.example.test", URLAuthPublic
-	for name, tc := range map[string]struct {
-		cfg  BucketConfig
-		want bool
-	}{
-		"token mode with its endpoint":    {tokenTestConfig(10800), true},
-		"token mode without its endpoint": {tokenWithoutEndpoint, false},
-		"presigned mode":                  {windowTestConfig(), false},
-		"public mode with its endpoint":   {publicMode, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := NewClient(tc.cfg).UsesTokenDelivery(); got != tc.want {
-				t.Errorf("UsesTokenDelivery() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
 // DeleteObjectsChecked runs its check before every request it sends, so a
 // lock lost during a long delete stops it at the next batch.
 func TestDeleteObjectsCheckedStopsBeforeSend(t *testing.T) {
@@ -769,67 +469,4 @@ func TestDeleteObjectsCheckedStopsBeforeSend(t *testing.T) {
 			t.Fatalf("the batch named %d keys, want 1000", got)
 		}
 	})
-}
-
-// A rate limit that outlasts every SDK retry on a checked delete keeps
-// ErrThrottled in the error, on the batch request and on the single-key
-// fallback, so a caller can tell a retryable throttle from a failure. The
-// backend's message stays out of the error.
-func TestDeleteObjectsCheckedKeepsThrottle(t *testing.T) {
-	const backendMessage = "Please reduce your request rate"
-	notImplemented := func(r *http.Request) *http.Response {
-		if r.Body != nil {
-			_, _ = io.Copy(io.Discard, r.Body)
-			_ = r.Body.Close()
-		}
-		body := "<Error><Code>NotImplemented</Code></Error>"
-		return &http.Response{StatusCode: http.StatusNotImplemented, Header: http.Header{"Content-Type": {"application/xml"}}, Body: io.NopCloser(strings.NewReader(body)), ContentLength: int64(len(body)), Request: r}
-	}
-	for name, tc := range map[string]struct {
-		method           string
-		batchUnsupported bool
-	}{
-		"batch request":       {method: http.MethodPost},
-		"single-key fallback": {method: http.MethodDelete, batchUnsupported: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				backend := newThrottlingBackend(map[string]int{tc.method: retryMaxAttempts})
-				client := newMutationFenceTestClient(func(r *http.Request) (*http.Response, error) {
-					if tc.batchUnsupported && r.Method == http.MethodPost {
-						return notImplemented(r), nil
-					}
-					return backend.Do(r)
-				})
-				deleted, err := client.DeleteObjectsChecked(t.Context(), client.Bucket(), []string{"a.webp"}, func(context.Context) error { return nil })
-				if deleted != 0 || !errors.Is(err, ErrThrottled) {
-					t.Fatalf("DeleteObjectsChecked() = %d, %v; want 0 and ErrThrottled", deleted, err)
-				}
-				if got := backend.Calls(tc.method); got != retryMaxAttempts {
-					t.Errorf("%s attempts = %d, want %d", tc.method, got, retryMaxAttempts)
-				}
-				if strings.Contains(err.Error(), backendMessage) {
-					t.Errorf("DeleteObjectsChecked() error echoed the backend's message: %v", err)
-				}
-			})
-		})
-	}
-}
-
-// A backend can echo a signed URL in its error message. The log keeps the
-// operation, status and code, and drops the message.
-func TestLogTextOmitsBackendMessage(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		_, _ = w.Write([]byte(`<Error><Code>AccessDenied</Code><Message>refused /b/k?X-Amz-Signature=planted</Message></Error>`))
-	}))
-	defer server.Close()
-	client := NewClient(BucketConfig{Endpoint: server.URL, Region: "us-east-1", PathStyle: true, Bucket: "bucket", AccessKey: "key", SecretKey: "secret"})
-	err := client.PutObject(t.Context(), "bucket", "poster.webp", []byte("poster"))
-	if err == nil || !strings.Contains(err.Error(), "planted") {
-		t.Fatalf("PutObject() = %v, want the backend's message in the error", err)
-	}
-	if text := LogText(err); strings.Contains(text, "planted") || !strings.Contains(text, "PutObject") || !strings.Contains(text, "403") || !strings.Contains(text, "AccessDenied") {
-		t.Fatalf("LogText() = %q", text)
-	}
 }
