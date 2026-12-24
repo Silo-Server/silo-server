@@ -43,16 +43,16 @@ var errEbookMoveChanged = errors.New("ebook move candidate changed during scan")
 // relinkMovedEbook runs for a file with fresh metadata before ordinary ebook
 // grouping. The old row may still be present in the catalog or held as missing.
 // It drops the caller's group lock for filesystem probes and retakes it before
-// rechecking the candidate rows and choosing an item.
+// rechecking the candidate rows and choosing an item. workIDs are the file's.
 // publish writes the rest of the read in the transaction that moves the file row;
 // it gets the old path.
-func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFolder, file models.MediaFile, group *sync.Mutex, probes *ebookMoveProbes, publish publishEbook) (contentID string, ambiguous bool, err error) {
+func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFolder, file models.MediaFile, workIDs map[string]string, group *sync.Mutex, probes *ebookMoveProbes, publish publishEbook) (contentID string, ambiguous bool, err error) {
 	hasISBN := strings.HasPrefix(file.ContentGroupKey, ebookISBNKeyPrefix)
 	if s.fileRepo == nil || s.itemRepo == nil || (!hasISBN && !strings.HasPrefix(file.ContentGroupKey, "ebook:title_author:")) {
 		return "", false, nil
 	}
 	for range 2 {
-		candidates, err := s.fileRepo.ebookMoveCandidates(ctx, file)
+		candidates, err := s.fileRepo.ebookMoveCandidates(ctx, file, workIDs)
 		if err != nil {
 			return "", false, err
 		}
@@ -64,7 +64,7 @@ func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFold
 		if err != nil {
 			return "", false, err
 		}
-		current, err := s.fileRepo.ebookMoveCandidates(ctx, file)
+		current, err := s.fileRepo.ebookMoveCandidates(ctx, file, workIDs)
 		if err != nil {
 			return "", false, err
 		}
@@ -131,7 +131,11 @@ func (p *ebookMoveProbes) findSource(ctx context.Context, s *Scanner, folder *mo
 	return selected, false, ctx.Err()
 }
 
-func (r *FileRepository) ebookMoveCandidates(ctx context.Context, file models.MediaFile) ([]ebookMoveCandidate, error) {
+// ebookMoveCandidates returns the rows the file at a new path may have been
+// indexed as. A row with the file's size and modification time is the same file,
+// whatever work its files name: people correct tags. Otherwise an item whose files
+// name another work is another book.
+func (r *FileRepository) ebookMoveCandidates(ctx context.Context, file models.MediaFile, workIDs map[string]string) ([]ebookMoveCandidate, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT mf.id, mf.content_id, mf.file_path, mf.created_at, mf.updated_at
 		FROM media_files mf
@@ -144,9 +148,10 @@ func (r *FileRepository) ebookMoveCandidates(ctx context.Context, file models.Me
 		  AND `+catalog.MangaChapterExclusionWhere("mi")+`
 		  AND NOT EXISTS (SELECT 1 FROM media_files dst WHERE dst.file_path = $5)
 		  AND mf.file_size = $6
+		  AND (mf.file_modified_at = $8 OR NOT `+otherWorkWhere("mf.content_id", "$9")+`)
 		ORDER BY mf.id
 		LIMIT $7`, file.MediaFolderID, file.GroupKeyVersion, file.ContentGroupKey, file.Container,
-		file.FilePath, file.FileSize, maxEbookMoveCandidates+1)
+		file.FilePath, file.FileSize, maxEbookMoveCandidates+1, file.FileModifiedAt, workIDs)
 	if err != nil {
 		return nil, fmt.Errorf("querying ebook move candidates: %w", err)
 	}

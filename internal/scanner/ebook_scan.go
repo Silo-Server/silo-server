@@ -724,7 +724,7 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	}
 
 	file := buildEbookMediaFile(folder, "", filePath, size, modifiedAt, &parsed, groupKey)
-	contentID, ambiguous, err := s.relinkMovedEbook(ctx, folder, file, group, probes, publish)
+	contentID, ambiguous, err := s.relinkMovedEbook(ctx, folder, file, parsed.WorkIDs, group, probes, publish)
 	if err != nil {
 		return fmt.Errorf("relink moved ebook: %w", err)
 	}

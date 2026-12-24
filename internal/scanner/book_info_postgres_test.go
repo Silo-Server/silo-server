@@ -443,6 +443,25 @@ func TestEbookFileLeavesWithItsInfoDB(t *testing.T) {
 	}
 	lib.want("renamed without its info file", "New/persuasion.epub", "Persuasion / Austen")
 
+	// The same file under a corrected tag is the same book. Another file with
+	// the same details that names another work is not.
+	lib.rename("New", "New {hardcover-1}")
+	lib.scan()
+	lib.rename("New {hardcover-1}", "New {hardcover-2}")
+	lib.scan()
+	if lib.id("New {hardcover-2}/persuasion.epub") != before {
+		t.Error("correcting the tag of an ebook's folder gave it a new item")
+	}
+	lib.want("corrected tag", "New {hardcover-2}/persuasion.epub", "Persuasion / Austen / 2")
+	lib.rename("New {hardcover-2}", "New {hardcover-3}")
+	if err := os.Chtimes(lib.path("New {hardcover-3}/persuasion.epub"), time.Now(), time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	lib.scan()
+	if lib.id("New {hardcover-3}/persuasion.epub") == before {
+		t.Error("another file, of another work, took over the ebook's item")
+	}
+
 	// A book two libraries share loses what only a deleted library's file named.
 	other := newBookInfoLibrary(t, "ebooks")
 	other.epub("Northanger.epub", `<title>Northanger Abbey</title><creator>Austen</creator><identifier>openlibrary:OL9W</identifier>`)
@@ -517,6 +536,33 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 	}
 	lib.want("tag removed", "Jane Austen/Emma/part1.mp3", "Tagged Emma / Tagged Author / Tagged overview")
 
+	// The same files under a corrected tag are the same book. Other files with
+	// the same details that name another work are not.
+	const persuasion = "Persuasion {openlibrary-OL7W}/a.mp3"
+	lib.audio(persuasion, `"album":"Persuasion","artist":"Tagged Author",`+narrator)
+	lib.scan()
+	before = lib.id(persuasion)
+	lib.rename("Persuasion {openlibrary-OL7W}", "Persuasion {openlibrary-OL8W}")
+	lib.scan()
+	lib.want("corrected tag", "Persuasion {openlibrary-OL8W}/a.mp3", "Persuasion / Tagged Author / OL8W")
+	if after := lib.id("Persuasion {openlibrary-OL8W}/a.mp3"); after != before {
+		t.Error("correcting the tag of an audiobook's folder gave it a new item")
+	}
+	lib.rename("Persuasion {openlibrary-OL8W}", "Persuasion {openlibrary-OL9W}")
+	lib.scan()
+	if after := lib.id("Persuasion {openlibrary-OL9W}/a.mp3"); after != before {
+		t.Error("correcting the tag a second time gave the audiobook a new item")
+	}
+	const sanditon = "Sanditon {openlibrary-OL1W}/a.mp3"
+	lib.audio(sanditon, `"album":"Sanditon","artist":"Tagged Author",`+narrator)
+	lib.scan()
+	before = lib.id(sanditon)
+	lib.rename("Sanditon {openlibrary-OL1W}", "Sanditon {openlibrary-OL2W}")
+	lib.write("Sanditon {openlibrary-OL2W}/a.mp3", "another recording")
+	lib.scan()
+	if after := lib.id("Sanditon {openlibrary-OL2W}/a.mp3"); after == before {
+		t.Error("other files, of another work, took over the audiobook's item")
+	}
 }
 
 // bookGate runs body, a PL/pgSQL statement, before each write to table by a

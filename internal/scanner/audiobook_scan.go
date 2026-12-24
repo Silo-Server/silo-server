@@ -62,10 +62,11 @@ var audiobookDuplicateCandidateSQL = `
 		FROM cand
 		JOIN media_items i ON i.content_id = cand.content_id
 	)
-	SELECT mi.content_id, mi.title
+	SELECT mi.content_id, mi.title, ` + otherWorkWhere("mi.content_id", "$7") + `
 	FROM items mi
 	JOIN LATERAL (
-		SELECT COALESCE(SUM(mf.duration), 0) AS dur
+		-- The rows of an earlier path stay for a while after a rename.
+		SELECT COALESCE(SUM(mf.duration) FILTER (WHERE mf.missing_since IS NULL), SUM(mf.duration), 0) AS dur
 		FROM media_files mf WHERE mf.content_id = mi.content_id
 	) f ON TRUE
 	JOIN LATERAL (
@@ -99,7 +100,6 @@ var audiobookDuplicateCandidateSQL = `
 	   OR t.normalized_title LIKE $6 || ' %'
 	   OR $6 LIKE t.normalized_title || ' %'
 	  )
-	  AND NOT ` + otherWorkWhere("mi.content_id", "$7") + `
 	ORDER BY ABS(f.dur - $4), LENGTH(mi.title), mi.content_id
 	LIMIT 25
 `
@@ -1572,10 +1572,11 @@ func (s *Scanner) updateAudiobookMediaItemTx(ctx context.Context, tx pgx.Tx, con
 // attribute (author, narrator, year, duration) is missing — under-tagged files
 // don't qualify for automatic dedup.
 //
-// Files that name another work than the item's do are another book. Otherwise the
-// rule, per pickAudiobookDuplicate: a moved or renamed folder keeps its item; two copies on disk are two items. A candidate is reused only when it
+// The rule, per pickAudiobookDuplicate: a moved or renamed folder keeps its
+// item; two copies on disk are two items. A candidate is reused only when it
 // carries every tagged credit and none of its indexed files in this library
-// is still on disk.
+// is still on disk. One whose files name another work is reused only when the
+// files are the same ones: people correct tags.
 func (s *Scanner) findAudiobookDuplicate(ctx context.Context, folderID int, book *parsedAudiobook, cleanTitle string) *models.MediaItem {
 	if s.fileRepo == nil {
 		return nil
@@ -1615,13 +1616,16 @@ func (s *Scanner) findAudiobookDuplicate(ctx context.Context, folderID int, book
 
 	var existingID string
 	var candidates []string
+	otherWork := make(map[string]bool)
 	for rows.Next() {
 		var candidateID, candidateTitle string
-		if err := rows.Scan(&candidateID, &candidateTitle); err != nil {
+		var other bool
+		if err := rows.Scan(&candidateID, &candidateTitle, &other); err != nil {
 			return nil
 		}
 		if audiobookDedupeTitlesMatch(candidateTitle, cleanTitle) {
 			candidates = append(candidates, candidateID)
+			otherWork[candidateID] = other
 		}
 	}
 	if rows.Err() != nil {
@@ -1636,6 +1640,7 @@ func (s *Scanner) findAudiobookDuplicate(ctx context.Context, folderID int, book
 	if err != nil {
 		return nil
 	}
+	candidates = slices.DeleteFunc(candidates, func(id string) bool { return otherWork[id] && !sameAudiobookFiles(files[id], book.Files) })
 	existingID = pickAudiobookDuplicate(candidates, credits, files, book.credits(), fspath.Stat)
 	if existingID == "" {
 		return nil
@@ -2041,7 +2046,7 @@ func (b *parsedAudiobook) credits() []audiobookCredit {
 func pickAudiobookDuplicate(
 	candidates []string,
 	credits map[string][]models.ItemPerson,
-	files map[string][]string,
+	files map[string][]*models.MediaFile,
 	desired []audiobookCredit,
 	stat func(string) (os.FileInfo, error),
 ) string {
@@ -2056,36 +2061,63 @@ func pickAudiobookDuplicate(
 	return ""
 }
 
-func anyAudiobookFilePresent(paths []string, stat func(string) (os.FileInfo, error)) bool {
-	for _, path := range paths {
-		if _, err := stat(path); err == nil || !errors.Is(err, os.ErrNotExist) {
+func anyAudiobookFilePresent(files []*models.MediaFile, stat func(string) (os.FileInfo, error)) bool {
+	for _, file := range files {
+		if file.MissingSince != nil {
+			continue
+		}
+		if _, err := stat(file.FilePath); err == nil || !errors.Is(err, os.ErrNotExist) {
 			return true
 		}
 	}
 	return false
 }
 
-// audiobookCandidateFiles loads the duplicate candidates' indexed, not
-// missing file paths in this library in one query.
-func (s *Scanner) audiobookCandidateFiles(ctx context.Context, folderID int, contentIDs []string) (map[string][]string, error) {
-	out := make(map[string][]string, len(contentIDs))
+// sameAudiobookFiles reports whether files are the rows of the very files parts
+// were read from: as many, with the same sizes and modification times. The rows
+// are the present ones, or the missing ones when the old path was scanned first.
+func sameAudiobookFiles(files []*models.MediaFile, parts []parsedAudiobookFile) bool {
+	present := slices.DeleteFunc(slices.Clone(files), func(file *models.MediaFile) bool { return file.MissingSince != nil })
+	if len(present) > 0 {
+		files = present
+	}
+	if len(files) != len(parts) {
+		return false
+	}
+	left := slices.Clone(parts)
+	for _, file := range files {
+		i := slices.IndexFunc(left, func(part parsedAudiobookFile) bool {
+			return part.Size == file.FileSize && sameFileModifiedAt(file.FileModifiedAt, part.ModifiedAt)
+		})
+		if i < 0 {
+			return false
+		}
+		left = slices.Delete(left, i, i+1)
+	}
+	return true
+}
+
+// audiobookCandidateFiles loads the duplicate candidates' indexed files in this
+// library in one query.
+func (s *Scanner) audiobookCandidateFiles(ctx context.Context, folderID int, contentIDs []string) (map[string][]*models.MediaFile, error) {
+	out := make(map[string][]*models.MediaFile, len(contentIDs))
 	if len(contentIDs) == 0 {
 		return out, nil
 	}
 	rows, err := s.fileRepo.Pool().Query(ctx, `
-		SELECT content_id, file_path FROM media_files
-		WHERE content_id = ANY($1) AND media_folder_id = $2 AND missing_since IS NULL
+		SELECT content_id, file_path, file_size, file_modified_at, missing_since FROM media_files
+		WHERE content_id = ANY($1) AND media_folder_id = $2
 	`, contentIDs, folderID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var contentID, path string
-		if err := rows.Scan(&contentID, &path); err != nil {
+		var file models.MediaFile
+		if err := rows.Scan(&file.ContentID, &file.FilePath, &file.FileSize, &file.FileModifiedAt, &file.MissingSince); err != nil {
 			return nil, err
 		}
-		out[contentID] = append(out[contentID], path)
+		out[file.ContentID] = append(out[file.ContentID], &file)
 	}
 	return out, rows.Err()
 }
