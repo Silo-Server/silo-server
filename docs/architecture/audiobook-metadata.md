@@ -100,7 +100,8 @@ belongs to and loads what its last read said (`internal/scanner/book_home.go`).
 It checks these in order and takes the first that applies:
 
 1. The item whose present files are at this path, or whose files went missing
-   from it and are exactly these files.
+   from this path (for example, after a dropped disk) and match the files here
+   now in count, size, and modification time.
 2. When a folder is renamed or moved, the item in the same library with the
    exact same files (`findMovedAudiobook`): the same file
    count as its last read wrote, matching sizes and modification times, and none
@@ -109,24 +110,26 @@ It checks these in order and takes the first that applies:
    since people often rename a folder to fix those. A copy whose original is
    still on disk becomes its own book. `idx_media_files_book_size` serves the
    lookup. Moved ebook files are recognized the same way.
-3. The item whose other files went missing from this path, if this was the last
-   path the item was at. If the item has moved on since, this path makes no claim on
-   it: what is here now is another book.
+3. The item whose files went missing from this path, when the files here now
+   differ and this was the last path the item was at. If the item has moved on
+   since, this path makes no claim on it: what is here now is another book.
 4. For an audiobook, the item with the same recording (described below); for an
    ebook, the item of [another format](#which-files-are-one-ebook).
 
 A file counts as gone from its old path only when its library root is reachable
 and not empty (`bookProbes.gone`). If a folder above it is empty, that folder
 must have changed since the file was indexed; otherwise it may be a dropped
-mount or unplugged disk rather than a move. A row marked missing proves nothing,
-since a dropped mount leaves the same rows behind. For a file whose library
-folder was removed from the settings, every folder above it is checked for being
-empty in the same way.
+mount or unplugged disk rather than a move. A file row marked missing proves
+nothing on its own, since a scan marks files missing on a dropped mount just as
+it does after a move or deletion. If the file's library root was removed from
+the library settings, there is no root to check, so the nearest folder above the
+file that still exists gets the same empty-folder check.
 
-When an admin merges two audiobooks and both folders stay, each folder keeps its
-own last read and is compared only with that one. The last read of another path
-counts, and is replaced, only when the book moved from there. The move also
-removes the item's claim on the old path (`media_item_roots`).
+When an admin merges two audiobooks into one item while both folders stay on
+disk, each folder keeps its own last read and is compared only against it. The
+scanner reuses and replaces another path's last read only when the book moved
+from that path. That move also removes the item's claim on the old path
+(`media_item_roots`).
 
 The publishing transaction resolves the item again under its locks. If the
 answer changed because another scan or an admin's merge ran in the meantime,
@@ -209,7 +212,7 @@ Three edge cases apply when an info file cannot be used:
 
 - An ebook indexed before `book_info_files` existed has no record of what its
   files said, so its item stays as it is while any of its info files is
-  unusable, even if the ebook was moved or went missing and is back.
+  unusable, even if the ebook was moved or returned after going missing.
 - Earlier builds did not read info files for audiobooks, so a changed audiobook
   is read without the unusable file.
 - An ebook whose own `<book name>.opf` has never been usable at any read
