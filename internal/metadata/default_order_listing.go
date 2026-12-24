@@ -561,35 +561,47 @@ func datedTitleOf(date, title string) datedTitle {
 	return datedTitle{date, normalizeTitleForScoring(title)}
 }
 
-// videoIDTag is the video ID that download tools put at the end of a name.
-var videoIDTag = regexp.MustCompile(`\s*\[(?:[\w-]{11}|\d{6,})\]\s*$`)
+// videoIDTag is the video ID that download tools put at the end of a name;
+// plainWordTag is a tag of that length that is a word, as in "[Documentary]".
+var (
+	videoIDTag   = regexp.MustCompile(`\s*\[([\w-]{11}|\d{6,})\]\s*$`)
+	plainWordTag = regexp.MustCompile(`^(?:[A-Z]?[a-z]+(?:-[A-Z]?[a-z]+)*|[A-Z-]+)$`)
+)
 
-// datedFileTitles returns the title in a by-date file name, whole and without
-// release details. Unlike extractAirDateMatchTitle it keeps other brackets:
-// "Talk [Part 1]" and "Talk [Part 2]" are two videos.
-func datedFileTitles(path string) (whole, short string) {
-	whole = videoIDTag.ReplaceAllString(naming.AirDateTitleSuffix(path), "")
-	// Same length, so the match's index holds in whole.
-	spaced := strings.NewReplacer("[", " ", "]", " ", "(", " ", ")", " ").Replace(whole)
-	if release := episodeReleaseSuffixPattern.FindStringIndex(spaced); release != nil {
-		return whole, strings.TrimRight(whole[:release[0]], " -._[(")
+// datedFileTitles returns the titles a by-date file name can mean, the most
+// exact first: as written, without a video ID, and without release details.
+// Unlike extractAirDateMatchTitle it keeps other brackets: "Talk [Part 1]" and
+// "Talk [Part 2]" are two videos.
+func datedFileTitles(path string) []string {
+	written := naming.AirDateTitleSuffix(path)
+	title := written
+	if tag := videoIDTag.FindStringSubmatchIndex(title); tag != nil && !plainWordTag.MatchString(title[tag[2]:tag[3]]) {
+		title = title[:tag[0]]
 	}
-	return whole, whole
+	// Same length, so the match's index holds in title.
+	spaced := strings.NewReplacer("[", " ", "]", " ", "(", " ", ")", " ").Replace(title)
+	short := title
+	if release := episodeReleaseSuffixPattern.FindStringIndex(spaced); release != nil {
+		short = strings.TrimRight(title[:release[0]], " -._[(")
+	}
+	return []string{written, title, short}
 }
 
-// moveFilesOffDisabledProviders moves by-date files from episodes whose
-// only TVDB and TMDB IDs come from switched-off providers to the same episode of the series' numbering
-// provider (own, every episode it lists), inside tx, with the state MovePairs
-// moves, the provider IDs, and the text an admin wrote or AI translated. The
-// link pass reads only unlinked files, so nothing else would move them.
+// moveFilesOffDisabledProviders moves by-date files from episodes whose only
+// TVDB and TMDB IDs come from switched-off providers to the same episode of
+// the series' numbering provider (own, every episode it lists), inside tx,
+// with the state MovePairs moves, the provider IDs, and the text an admin
+// wrote or AI translated. The link pass reads only unlinked files, so nothing
+// else would move them.
 //
 // Nothing moves a file back, so a date alone is not enough: providers can date
 // a show a day apart, or list one of two videos of a day. The new episode must
 // also have the title in the file's name or, when the name has none, the old
 // episode's. An episode moves whole or not at all: all its files must be
-// present and pick the same episode, which must have no file and be no other
-// episode's pick. The row it leaves stays stored, unlisted. It returns how
-// many episodes moved.
+// present and pick the same episode, which must have no file and no ID of a
+// switched-off provider (it was another video's) and be no other episode's
+// pick. The row it leaves stays stored, unlisted. It returns how many episodes
+// moved.
 func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx pgx.Tx, seriesID string, own []EpisodeResult) (int, error) {
 	off, err := disabledEpisodeProviders(ctx, tx, seriesID)
 	if err != nil || len(off) == 0 {
@@ -619,14 +631,15 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 			rows.Close()
 			return 0, fmt.Errorf("scanning an episode of %s: %w", seriesID, err)
 		}
-		offOnly := (ep.TvdbID == "" || off[contentid.ProviderTVDB]) && (ep.TmdbID == "" || off[contentid.ProviderTMDB])
+		tvdbOff := ep.TvdbID != "" && off[contentid.ProviderTVDB]
+		tmdbOff := ep.TmdbID != "" && off[contentid.ProviderTMDB]
 		if key, ok := numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
 			// A refresh that only fills gaps can leave another provider's
 			// episode stored at these numbers.
-			if !hasFile && key != (datedTitle{}) && listed[key] == 1 && key == datedTitleOf(airDate, ep.Title) {
+			if !hasFile && !tvdbOff && !tmdbOff && key != (datedTitle{}) && listed[key] == 1 && key == datedTitleOf(airDate, ep.Title) {
 				places[key] = ep
 			}
-		} else if hasFile && offOnly && (ep.TvdbID != "" || ep.TmdbID != "") {
+		} else if hasFile && (tvdbOff || ep.TvdbID == "") && (tmdbOff || ep.TmdbID == "") && (tvdbOff || tmdbOff) {
 			stale[ep.ContentID] = ep
 		}
 	}
@@ -643,24 +656,29 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 	}
 	target := make(map[string]*models.Episode) // nil: the episode stays
 	pickedBy := make(map[string]string)        // "": several episodes pick it
-	paths := make(map[int]string)
+	planned := make(map[int]seriesFileLink)
 	for _, file := range files {
 		old := stale[file.EpisodeID]
 		if old == nil {
 			continue
 		}
-		whole, short := datedFileTitles(file.Path)
-		if !airDateTitleIsEvidence(whole) && !airDateTitleIsEvidence(short) {
-			whole, short = old.Title, old.Title
+		titles := datedFileTitles(file.Path)
+		if !slices.ContainsFunc(titles, airDateTitleIsEvidence) {
+			titles = []string{old.Title}
 		}
-		to := places[datedTitleOf(file.AirDate, whole)]
-		if to == nil {
-			to = places[datedTitleOf(file.AirDate, short)]
+		// The first title the provider lists decides, even when nothing can
+		// move there: a shorter one would be another video.
+		var to *models.Episode
+		for _, title := range titles {
+			if key := datedTitleOf(file.AirDate, title); key != (datedTitle{}) && listed[key] > 0 {
+				to = places[key]
+				break
+			}
 		}
 		if before, seen := target[file.EpisodeID]; seen && before != to {
 			to = nil
 		}
-		target[file.EpisodeID], paths[file.ID] = to, file.Path
+		target[file.EpisodeID], planned[file.ID] = to, file
 		if to != nil {
 			if from, picked := pickedBy[to.ContentID]; picked && from != file.EpisodeID {
 				pickedBy[to.ContentID] = ""
@@ -680,7 +698,7 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 	if len(checked) == 0 {
 		return 0, nil
 	}
-	busy, err := episodesWithOtherFiles(ctx, tx, checked, paths)
+	busy, err := episodesWithOtherFiles(ctx, tx, checked, planned)
 	if err != nil {
 		return 0, fmt.Errorf("checking the files of %s: %w", seriesID, err)
 	}
@@ -739,10 +757,10 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 }
 
 // episodesWithOtherFiles locks the files of the episodes and returns which
-// episodes have one that is missing, isn't at its path in paths, or spans
-// them from an earlier episode. A scan can rename or link a file after paths
-// was read.
-func episodesWithOtherFiles(ctx context.Context, tx pgx.Tx, episodeIDs []string, paths map[int]string) (map[string]bool, error) {
+// episodes have other files than planned: one that is missing, or spans them
+// from an earlier episode, or that a scan renamed, linked or took away since
+// planned was read.
+func episodesWithOtherFiles(ctx context.Context, tx pgx.Tx, episodeIDs []string, planned map[int]seriesFileLink) (map[string]bool, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id, episode_id, file_path, missing_since IS NOT NULL
 		FROM media_files WHERE episode_id = ANY($1::text[])
@@ -759,8 +777,15 @@ func episodesWithOtherFiles(ctx context.Context, tx pgx.Tx, episodeIDs []string,
 		return nil, err
 	}
 	busy := make(map[string]bool)
+	kept := make(map[int]bool)
 	for _, file := range files {
-		if file.Missing || paths[file.ID] != file.Path {
+		if was := planned[file.ID]; file.Missing || was.Path != file.Path || was.EpisodeID != file.EpisodeID {
+			busy[file.EpisodeID] = true
+		}
+		kept[file.ID] = true
+	}
+	for id, file := range planned {
+		if !kept[id] {
 			busy[file.EpisodeID] = true
 		}
 	}

@@ -488,6 +488,14 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	stored(8, "2020-01-08", "2020-01-08 - Talk [Part 2].mkv")
 	// The plugin's episode already holds another video of that day.
 	stored(9, "2020-01-09", "2020-01-09 - Evening.mkv")
+	// The plugin's episode was another TVDB video's.
+	stored(10, "2020-01-10", "2020-01-10 - Renumbered.mkv")
+	stored(11, "2020-01-11", "2020-01-11 - Story [Documentary].mkv")
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
+		VALUES ($1, 'fr', '', 'Written by an admin', 'manual')`, first); err != nil {
+		t.Fatal(err)
+	}
 	userID := insertRenumberTestProgress(t, pool, "channel", nonce, first, 300, 1440)
 	since := insertRenumberTestAvailability(t, pool, folder, series, first, 2020, 1)
 
@@ -503,6 +511,8 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 			{SeasonNumber: 1, EpisodeNumber: 6, Title: "Half there", AirDate: "2020-01-07"},
 			{SeasonNumber: 1, EpisodeNumber: 7, Title: "Talk [Part 1]", AirDate: "2020-01-08"},
 			{SeasonNumber: 1, EpisodeNumber: 8, Title: "Evening", AirDate: "2020-01-09"},
+			{SeasonNumber: 1, EpisodeNumber: 9, Title: "Renumbered", AirDate: "2020-01-10"},
+			{SeasonNumber: 1, EpisodeNumber: 10, Title: "Story", AirDate: "2020-01-11"},
 		}},
 	}
 	nfo := sidecarProvider{&languageTextProvider{slug: "nfo", types: []string{"series"},
@@ -535,6 +545,10 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 		VALUES ($1, $2, 1, $3, $4, 1, 8)`, folder, fmt.Sprintf("/tv/Channel-%d/2020-01-09 - Morning.mkv", nonce), series, evening.ContentID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET tvdb_id = $2 WHERE series_id = $1 AND season_number = 1 AND episode_number = 9`,
+		series, "99"+tvdbID); err != nil {
+		t.Fatal(err)
+	}
 	setChain()
 	refreshSeriesWith(t, f, series, nfo, videos)
 	check("TVDB uninstalled", files)
@@ -555,6 +569,11 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	}
 	if upload.TvdbID != "1"+tvdbID {
 		t.Errorf("the plugin's episode has TVDB ID %q, so a synced play would miss it", upload.TvdbID)
+	}
+	var overview string
+	if err := pool.QueryRow(ctx, `SELECT overview FROM episode_localizations WHERE episode_content_id = $1 AND language = 'fr'`,
+		upload.ContentID).Scan(&overview); err != nil || overview != "Written by an admin" {
+		t.Errorf("French description = %q (%v), want the admin's", overview, err)
 	}
 	var available time.Time
 	if err := pool.QueryRow(ctx, `SELECT available_at FROM episode_availability WHERE episode_id = $1 AND episode_key = 1000001`,
