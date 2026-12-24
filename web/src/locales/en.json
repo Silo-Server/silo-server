@@ -73137,13 +73137,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Saves movie and series titles from providers in every language so profiles see and search for them in their own language. Uses about 4 MB of database space per 1,000 items. Existing items update on their next refresh."
+      "value": "Saves movie and series titles from providers in every language, and descriptions in the languages your profiles use. AI translation only fills in what's missing. Uses about 5 MB of database space per 1,000 items. Existing items update on their next refresh."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Save titles in all languages"
+      "value": "Save titles and descriptions in other languages"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -143647,6 +143647,12 @@
     {
       "type": 0,
       "value": "Configure private S3 avatar storage to enable uploaded profile avatars."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Use initials"
     }
   ],
   "web.profiles.excludedTags.hint": [

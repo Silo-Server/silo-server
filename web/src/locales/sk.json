@@ -88183,13 +88183,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Ukladá názvy filmov a seriálov od poskytovateľov vo všetkých jazykoch, aby ich profily videli a mohli ich vyhľadávať vo svojom jazyku. Zaberá približne 4 MB miesta v databáze na 1 000 položiek. Existujúce položky sa aktualizujú pri ďalšom obnovení."
+      "value": "Ukladá názvy filmov a seriálov od poskytovateľov vo všetkých jazykoch a popisy v jazykoch, ktoré používajú vaše profily. Preklad pomocou AI dopĺňa iba to, čo chýba. Zaberá približne 5 MB miesta v databáze na 1 000 položiek. Existujúce položky sa aktualizujú pri ďalšom obnovení."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Ukladať názvy vo všetkých jazykoch"
+      "value": "Ukladať názvy a popisy v iných jazykoch"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -168927,6 +168927,12 @@
     {
       "type": 0,
       "value": "Ak chcete povoliť nahrané avatary profilov, nakonfigurujte súkromné úložisko avatarov S3."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Použiť iniciály"
     }
   ],
   "web.profiles.excludedTags.hint": [

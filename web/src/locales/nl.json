@@ -72797,13 +72797,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Slaat film- en serietitels van providers in alle talen op, zodat profielen ze in hun eigen taal zien en erop kunnen zoeken. Gebruikt ongeveer 4 MB databaseruimte per 1.000 items. Bestaande items worden bijgewerkt bij hun volgende vernieuwing."
+      "value": "Slaat film- en serietitels van providers in alle talen op, en beschrijvingen in de talen die je profielen gebruiken. AI-vertaling vult alleen aan wat ontbreekt. Gebruikt ongeveer 5 MB databaseruimte per 1.000 items. Bestaande items worden bijgewerkt bij hun volgende vernieuwing."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Titels in alle talen opslaan"
+      "value": "Titels en beschrijvingen in andere talen opslaan"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -142843,6 +142843,12 @@
     {
       "type": 0,
       "value": "Configureer privé-S3-opslag voor avatars om geüploade profielavatars mogelijk te maken."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Initialen gebruiken"
     }
   ],
   "web.profiles.excludedTags.hint": [

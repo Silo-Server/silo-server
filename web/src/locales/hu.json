@@ -72877,13 +72877,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Minden nyelven menti a szolgáltatóktól kapott film- és sorozatcímeket, így a profilok a saját nyelvükön látják és kereshetik őket. Az adatbázisban körülbelül 4 MB helyet foglal 1000 elemenként. A meglévő elemek a következő frissítésükkor frissülnek."
+      "value": "Minden nyelven menti a szolgáltatóktól kapott film- és sorozatcímeket, a leírásokat pedig a profilok által használt nyelveken. Az AI-fordítás csak a hiányzó részeket pótolja. Az adatbázisban körülbelül 5 MB helyet foglal 1000 elemenként. A meglévő elemek a következő frissítésükkor frissülnek."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Címek mentése minden nyelven"
+      "value": "Címek és leírások mentése más nyelveken"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -143209,6 +143209,12 @@
     {
       "type": 0,
       "value": "A feltöltött profilavatarok engedélyezéséhez állítson be privát S3-tárhelyet az avatarokhoz."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Kezdőbetűk használata"
     }
   ],
   "web.profiles.excludedTags.hint": [

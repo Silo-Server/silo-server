@@ -80542,13 +80542,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Sprema naslove filmova i serija koje pružatelji navode na svim jezicima kako bi ih profili vidjeli i pretraživali na svojem jeziku. Zauzima oko 4 MB prostora u bazi podataka na 1000 stavki. Postojeće stavke ažuriraju se pri sljedećem osvježavanju."
+      "value": "Sprema naslove filmova i serija koje pružatelji navode na svim jezicima te opise na jezicima koje koriste vaši profili. AI prijevod popunjava samo ono što nedostaje. Zauzima oko 5 MB prostora u bazi podataka na 1000 stavki. Postojeće stavke ažuriraju se pri sljedećem osvježavanju."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Spremi naslove na svim jezicima"
+      "value": "Spremi naslove i opise na drugim jezicima"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -156023,6 +156023,12 @@
     {
       "type": 0,
       "value": "Konfigurirajte privatnu S3 pohranu avatara kako biste omogućili prenesene avatare profila."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Koristi inicijale"
     }
   ],
   "web.profiles.excludedTags.hint": [

@@ -87920,13 +87920,13 @@
   "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
     {
       "type": 0,
-      "value": "Shrani naslove filmov in serij, ki jih navajajo ponudniki, v vseh jezikih, da jih lahko profili vidijo in iščejo v svojem jeziku. Porabi približno 4 MB prostora v zbirki podatkov na 1000 elementov. Obstoječi elementi se posodobijo ob naslednji osvežitvi."
+      "value": "Shrani naslove filmov in serij od ponudnikov v vseh jezikih ter opise v jezikih, ki jih uporabljajo vaši profili. Prevajanje z UI dopolni samo tisto, kar manjka. Porabi približno 5 MB prostora v zbirki podatkov na 1000 elementov. Obstoječi elementi se posodobijo ob naslednji osvežitvi."
     }
   ],
   "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
     {
       "type": 0,
-      "value": "Shranjevanje naslovov v vseh jezikih"
+      "value": "Shranjevanje naslovov in opisov v drugih jezikih"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -168247,6 +168247,12 @@
     {
       "type": 0,
       "value": "Za nalaganje avatarjev profilov konfigurirajte zasebno shrambo avatarjev S3."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Uporabi začetnice"
     }
   ],
   "web.profiles.excludedTags.hint": [
