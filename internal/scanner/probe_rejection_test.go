@@ -320,6 +320,52 @@ func TestPlaybackProbeEnsurerRecordsAndClearsProbeRejection(t *testing.T) {
 	}
 }
 
+// A page does not probe a file marked damaged again while it is the file that
+// was probed (#6939). A replaced file, and any file about to be played, is.
+func TestPageProbesDamagedFileOnlyOnceReplaced(t *testing.T) {
+	scanned := time.Date(2026, time.December, 1, 12, 0, 0, 123456789, time.UTC)
+	page := (*PlaybackProbeEnsurer).EnsureProbeForPage
+	for _, tc := range []struct {
+		name    string
+		size    int
+		modtime time.Time
+		open    func(*PlaybackProbeEnsurer, context.Context, *models.MediaFile) (*models.MediaFile, error)
+		probed  bool
+	}{
+		{"unchanged file on a page", 4, scanned, page, false},
+		{"new size on a page", 5, scanned, page, true},
+		{"new modification time on a page", 4, scanned.Add(time.Second), page, true},
+		{"unchanged file about to be played", 4, scanned, (*PlaybackProbeEnsurer).EnsureCopySafetyCached, true},
+	} {
+		media := filepath.Join(t.TempDir(), "movie.mkv")
+		if err := os.WriteFile(media, make([]byte, tc.size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(media, tc.modtime, tc.modtime); err != nil {
+			t.Fatal(err)
+		}
+		stored := scanned.Truncate(time.Microsecond)
+		file := &models.MediaFile{ID: 11, FilePath: media, FileSize: 4, FileModifiedAt: &stored, ProbeFailedAt: &stored}
+		probed := false
+		ensurer := &PlaybackProbeEnsurer{
+			fileRepo:    &probeRepairTestRepository{files: map[int]*models.MediaFile{file.ID: file}},
+			ffprobePath: "ffprobe",
+			probeFile: func(context.Context, string, string) (*ProbeData, error) {
+				probed = true
+				return completeProbeRepairTestData(), nil
+			},
+		}
+
+		got, err := tc.open(ensurer, t.Context(), file)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if probed != tc.probed || got.ProbeRejected() == tc.probed {
+			t.Errorf("%s: probed = %v, damaged = %v; want probed = %v", tc.name, probed, got.ProbeRejected(), tc.probed)
+		}
+	}
+}
+
 func TestPlaybackProbeEnsurerKeepsProbedRowsOnRejection(t *testing.T) {
 	probedAt := time.Now().UTC()
 	// Probed once, but missing chapters, so it is due for a repair probe.

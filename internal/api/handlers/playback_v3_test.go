@@ -446,6 +446,10 @@ type repairingProbeEnsurer struct {
 	repaired map[int]*models.MediaFile
 }
 
+func (e repairingProbeEnsurer) EnsureProbeForPage(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	return e.EnsureCopySafetyCached(ctx, file)
+}
+
 func (e repairingProbeEnsurer) EnsureProbeOnly(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
 	return e.EnsureCopySafetyCached(ctx, file)
 }

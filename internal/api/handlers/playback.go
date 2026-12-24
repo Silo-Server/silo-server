@@ -137,10 +137,11 @@ type PlaybackFileVersionFetcher interface {
 // multi-second bitstream scan, so an unknown verdict is planned optimistically
 // and resolved behind the play (see PlaybackCopySafetyRacer).
 //
-// EnsureProbeOnly is declared because this interface is also the type the
-// router carries the shared ensurer in when handing it to the catalog and
-// chapter-thumbnail services, which repair probe metadata and nothing else.
+// EnsureProbeOnly and EnsureProbeForPage are declared because this interface is
+// also the type the router carries the shared ensurer in when handing it to the
+// chapter-thumbnail and catalog services, which repair probe metadata.
 type PlaybackProbeEnsurer interface {
+	EnsureProbeForPage(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
 	EnsureProbeOnly(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
 	EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
 }

@@ -53,11 +53,12 @@ type batchDurationFetcher interface {
 // PlaybackProbeEnsurer repairs probe metadata for catalog responses. Neither
 // half of it runs the H.264 bitstream scan: no catalog surface may block on it.
 type PlaybackProbeEnsurer interface {
-	// EnsureProbeOnly does the probe repair alone. Browse surfaces use it — see
-	// prepareBrowseFiles.
-	EnsureProbeOnly(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
+	// EnsureProbeForPage does the probe repair alone, and does not wait again
+	// for a file that could not be probed. Every surface uses it — see
+	// prepareFiles.
+	EnsureProbeForPage(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
 	// EnsureCopySafetyCached adds the copy-safety verdict when it is already
-	// known, and never execs ffmpeg. Watch surfaces use it — see
+	// known, and never execs ffmpeg. Watch surfaces add it — see
 	// preparePlaybackFiles.
 	EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
 }
@@ -5176,12 +5177,11 @@ func (s *DetailService) prepareFiles(ctx context.Context, files []*models.MediaF
 			continue
 		}
 		if s.probeEnsurer != nil {
-			var ensured *models.MediaFile
-			var err error
-			if withCopySafety {
-				ensured, err = s.probeEnsurer.EnsureCopySafetyCached(ctx, file)
-			} else {
-				ensured, err = s.probeEnsurer.EnsureProbeOnly(ctx, file)
+			ensured, err := s.probeEnsurer.EnsureProbeForPage(ctx, file)
+			// A file marked damaged has no codec to judge, and asking would
+			// probe it again.
+			if err == nil && withCopySafety && !ensured.ProbeRejected() {
+				ensured, err = s.probeEnsurer.EnsureCopySafetyCached(ctx, ensured)
 			}
 			if err == nil && ensured != nil {
 				file = ensured

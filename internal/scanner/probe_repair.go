@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -227,6 +228,9 @@ type PlaybackProbeEnsurer struct {
 	// probeRepair collapses concurrent repairs of the same source revision so a
 	// burst of playback/detail requests spawns one ffprobe, not one each.
 	probeRepair singleflight.Group
+	// failedRepairs holds the file revisions whose last repair in this process
+	// left the row incomplete. EnsureProbeForPage does not wait for them again.
+	failedRepairs sync.Map // file ID -> revision fingerprint
 	// probeSlots bounds how many distinct repairs may run ffprobe at once, so a
 	// library-wide browse cannot fork an unbounded number of processes.
 	probeSlots chan struct{}
@@ -333,13 +337,58 @@ func (e *PlaybackProbeEnsurer) Ensure(ctx context.Context, file *models.MediaFil
 	return e.ensureCopySafety(ctx, current)
 }
 
-// EnsureProbeOnly repairs playback-critical probe metadata and stops there.
+// pageStatTimeout bounds how long a page waits to learn whether a file marked
+// damaged was replaced.
+const pageStatTimeout = time.Second
+
+// EnsureProbeForPage is EnsureProbeOnly for a page someone is waiting for. It
+// repairs what one probe can repair, but never makes the same file hold up
+// every open:
 //
-// Browse surfaces (item, episode and extra detail pages) use this: they never
+//   - A file marked damaged is not probed while its size and modification time
+//     are the ones that were probed, as in a scan (probeRejectionStands).
+//     Starting native playback still probes it.
+//   - After a repair that left this revision of the file incomplete, such as a
+//     read that outlasts the probe's deadline, later repairs run behind the
+//     page. One that succeeds shows on the next open.
+//
+// Browse surfaces (item, episode and extra detail pages) stop here: they never
 // consume the copy-safety verdict — VideoTrack.MultiplePPS is json:"-" and
 // never reaches a client — so running the bitstream scan there was pure
 // warm-up, and it is exactly what made first-time browsing slow on remote
 // storage. The verdict is resolved when a play is actually being prepared.
+func (e *PlaybackProbeEnsurer) EnsureProbeForPage(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	if e == nil || file == nil || !NeedsCriticalProbeRepair(file) || rejectionStandsOnDisk(ctx, file) {
+		return file, nil
+	}
+	if failed, ok := e.failedRepairs.Load(file.ID); ok && failed == tonemap.RevisionForFile(file).Fingerprint() {
+		go func() { _, _ = e.ensureProbeRepair(context.WithoutCancel(ctx), file) }()
+		return file, errRepairBehindPage
+	}
+	return e.ensureProbeRepair(ctx, file)
+}
+
+// errRepairBehindPage reports a row returned as stored because its repair
+// already failed once and now runs without the page waiting for it.
+var errRepairBehindPage = errors.New("probe repair failed before; retrying it behind the page")
+
+// rejectionStandsOnDisk is probeRejectionStands for a stored row, checked
+// against the file itself: a file replaced since its scan still has the old
+// size and time in its row. A file that cannot be checked counts as unchanged,
+// because probing it would only wait on the same storage.
+func rejectionStandsOnDisk(ctx context.Context, file *models.MediaFile) bool {
+	if file.ProbeFailedAt == nil || file.ProbeUpdatedAt != nil {
+		return false
+	}
+	statCtx, cancel := context.WithTimeout(ctx, pageStatTimeout)
+	defer cancel()
+	info, err := fspath.StatContext(statCtx, file.FilePath)
+	return err != nil || info.Size() == file.FileSize && sameFileModifiedAt(file.FileModifiedAt, info.ModTime())
+}
+
+// EnsureProbeOnly repairs playback-critical probe metadata and stops there,
+// waiting for the probe each time. Background work uses it; a page uses
+// EnsureProbeForPage.
 func (e *PlaybackProbeEnsurer) EnsureProbeOnly(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
 	return e.ensureProbeRepair(ctx, file)
 }
@@ -477,7 +526,14 @@ func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *mode
 func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *models.MediaFile, ffprobePath string) (*models.MediaFile, error) {
 	sharedCtx := context.WithoutCancel(ctx)
 	revisionKey := tonemap.RevisionForFile(file).Fingerprint()
-	resultCh := e.probeRepair.DoChan(revisionKey, func() (any, error) {
+	resultCh := e.probeRepair.DoChan(revisionKey, func() (repaired any, err error) {
+		defer func() {
+			if row, _ := repaired.(*models.MediaFile); err == nil && !NeedsCriticalProbeRepair(row) {
+				e.failedRepairs.Delete(file.ID)
+			} else {
+				e.failedRepairs.Store(file.ID, revisionKey)
+			}
+		}()
 		lookupTimeout := e.timeout
 		if lookupTimeout <= 0 {
 			lookupTimeout = 5 * time.Second

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -175,6 +176,51 @@ func TestPlaybackProbeEnsurerCoalescesRepairWithoutLeaderCancellationPoison(t *t
 	if got := repo.upserts(); got != 1 {
 		t.Fatalf("upsert calls = %d, want 1", got)
 	}
+}
+
+// A file whose probe outlasts its deadline holds up one page, not every later
+// one, and the probe that then runs behind a page is still saved.
+func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		file := &models.MediaFile{ID: 43, FilePath: "/library/slow.mkv", FileSize: 1_000_000}
+		repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{file.ID: file}}
+		probeTook := time.Minute
+		ensurer := &PlaybackProbeEnsurer{
+			fileRepo:    repo,
+			ffprobePath: "ffprobe",
+			timeout:     10 * time.Second,
+			probeFile: func(ctx context.Context, _, _ string) (*ProbeData, error) {
+				select {
+				case <-time.After(probeTook):
+					return completeProbeRepairTestData(), nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			},
+		}
+		open := func() (*models.MediaFile, time.Duration) {
+			row, err := repo.GetByID(t.Context(), file.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			got, _ := ensurer.EnsureProbeForPage(t.Context(), row)
+			return got, time.Since(start)
+		}
+
+		if _, waited := open(); waited != ensurer.timeout {
+			t.Fatalf("first page waited %v, want the probe's %v", waited, ensurer.timeout)
+		}
+		probeTook = 5 * time.Second
+		if got, waited := open(); waited != 0 || got.ID != file.ID {
+			t.Fatalf("second page waited %v, want the stored row at once", waited)
+		}
+		time.Sleep(probeTook) //nolint:forbidigo // synctest's fake clock
+		synctest.Wait()
+		if got, waited := open(); waited != 0 || NeedsCriticalProbeRepair(got) {
+			t.Fatalf("third page waited %v, incomplete = %v; want the details the last probe saved", waited, NeedsCriticalProbeRepair(got))
+		}
+	})
 }
 
 func completeProbeRepairTestData() *ProbeData {
