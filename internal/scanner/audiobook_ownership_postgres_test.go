@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -89,7 +91,7 @@ VALUES ($1,'audiobook','Emma','',$2,'{}'::text[])`, id, itemYear); err != nil {
 	}
 	book := &parsedAudiobook{Title: "Emma", Author: "Jane Austen", Narrator: "Juliet Stevenson", Year: 2005,
 		Files: []parsedAudiobookFile{{Path: path, Duration: 36000}}}
-	got, err := s.upsertAudiobookMediaItem(ctx, folder.ID, newDir, canonicalTestPath(t, newDir), book)
+	got, _, err := s.upsertAudiobookMediaItem(ctx, folder.ID, newDir, canonicalTestPath(t, newDir), book)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +143,13 @@ func TestAudiobookRescanKeepsCrewLockedCreditsDB(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err := s.upsertAudiobookPeople(ctx, id, &parsedAudiobook{Author: "Tagged Author", Narrator: "Tagged Narrator"}); err != nil {
+			tagged, err := s.resolveBookPeople(ctx, (&parsedAudiobook{Author: "Tagged Author", Narrator: "Tagged Narrator"}).credits())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				return s.writeBookCreditsTx(ctx, tx, id, tagged, false, lockedFieldCrew)
+			}); err != nil {
 				t.Fatal(err)
 			}
 			people, err := s.itemRepo.GetPeople(ctx, id)

@@ -1,6 +1,8 @@
 package scanner
 
 import (
+	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,60 +13,179 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/bookid"
-	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// bookInfoLibrary scans a library of one kind and reads its books back.
+// bookInfoLibrary is a library of one kind on disk. It scans it and reads its
+// books back. It counts the books queued for enrichment.
 type bookInfoLibrary struct {
-	t    *testing.T
-	pool *pgxpool.Pool
-	root string
-	id   int
-	scan func()
+	t        *testing.T
+	pool     *pgxpool.Pool
+	root     string
+	folder   *models.MediaFolder
+	scanner  *Scanner
+	probes   string
+	enriched int
 }
+
+func (l *bookInfoLibrary) Enqueue(context.Context, string, int) error { l.enriched++; return nil }
+func (l *bookInfoLibrary) ReconcileMissing(context.Context, int, int, int) (reconciled, inspected int, wrapped bool, err error) {
+	return 0, 0, false, nil
+}
+
+func newBookInfoLibrary(t *testing.T, kind string) *bookInfoLibrary {
+	t.Helper()
+	pool := newBookScanTestPool(t)
+	l := &bookInfoLibrary{t: t, pool: pool, root: t.TempDir(), folder: newBookScanTestFolder(t, pool, kind), probes: filepath.Join(t.TempDir(), "probes")}
+	l.folder.Paths = []string{l.root}
+	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+for last; do :; done
+echo run >> '`+l.probes+`'
+tags=$(cat "$last.tags")
+cat <<JSON
+{"format":{"format_name":"mp3","duration":"60.0","size":"1","bit_rate":"64000","tags":{$tags}},"streams":[{"index":0,"codec_type":"audio","codec_name":"mp3","channels":2}],"chapters":[]}
+JSON
+`)
+	l.scanner = l.newScanner(pool, ffprobe)
+	return l
+}
+
+func (l *bookInfoLibrary) newScanner(pool *pgxpool.Pool, ffprobe string) *Scanner {
+	s := NewScanner(NewFileRepository(pool), ffprobe, nil, 1, false, time.Hour)
+	s.SetEbookEnrichmentQueue(l)
+	return s
+}
+
+func (l *bookInfoLibrary) path(rel string) string { return filepath.Join(l.root, rel) }
 
 func (l *bookInfoLibrary) write(rel, content string) {
 	l.t.Helper()
-	path := filepath.Join(l.root, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	_ = os.Remove(l.path(rel)) // it may be unreadable
+	if err := writeBookFile(l.path(rel), []byte(content)); err != nil {
 		l.t.Fatal(err)
 	}
-	writeTestFile(l.t, path, content)
 	// Older than every book, as a file copied with its times is. Only a
 	// changed time or size may give it away, not a newer one.
 	old := time.Now().Add(-time.Duration(len(content)) * time.Hour)
-	if err := os.Chtimes(path, old, old); err != nil {
+	if err := os.Chtimes(l.path(rel), old, old); err != nil {
 		l.t.Fatal(err)
 	}
+}
+
+func (l *bookInfoLibrary) epub(rel, metadata string) {
+	l.t.Helper()
+	data, err := os.ReadFile(writeTestEPUBWithOPFBytes(l.t, []byte(`<package><metadata>`+metadata+`</metadata></package>`)))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	if err := writeBookFile(l.path(rel), data); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func (l *bookInfoLibrary) fb2(rel, title, author string) {
+	l.t.Helper()
+	l.write(rel, `<FictionBook><description><title-info><author><last-name>`+author+`</last-name></author><book-title>`+title+`</book-title></title-info></description></FictionBook>`)
+}
+
+// audio writes an audio file whose tags are the JSON members tags.
+func (l *bookInfoLibrary) audio(rel, tags string) {
+	l.t.Helper()
+	l.write(rel+".tags", tags)
+	l.write(rel, "audio of "+rel)
 }
 
 func (l *bookInfoLibrary) remove(rel string) {
 	l.t.Helper()
-	if err := os.Remove(filepath.Join(l.root, rel)); err != nil {
+	if err := os.Remove(l.path(rel)); err != nil {
 		l.t.Fatal(err)
 	}
 }
 
+func (l *bookInfoLibrary) rename(from, to string) {
+	l.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(l.path(to)), 0o755); err != nil {
+		l.t.Fatal(err)
+	}
+	if err := os.Rename(l.path(from), l.path(to)); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func (l *bookInfoLibrary) chmod(rel string, mode os.FileMode) {
+	l.t.Helper()
+	if err := os.Chmod(l.path(rel), mode); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func (l *bookInfoLibrary) scan() {
+	l.t.Helper()
+	if err := l.scanWith(l.scanner); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func (l *bookInfoLibrary) scanWith(s *Scanner) error {
+	var err error
+	if l.folder.Type == "audiobooks" {
+		_, err = s.ScanAudiobookFolder(l.t.Context(), l.folder, true)
+	} else {
+		_, err = s.ScanEbookFolder(l.t.Context(), l.folder)
+	}
+	return err
+}
+
+func (l *bookInfoLibrary) scanFile(rel string) {
+	l.t.Helper()
+	if err := l.scanner.ScanFile(l.t.Context(), l.path(rel), l.folder); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+// value reads one text value of the book at rel; sql may use mi and mf.
+func (l *bookInfoLibrary) value(rel, sql string) string {
+	l.t.Helper()
+	var got string
+	if err := l.pool.QueryRow(l.t.Context(), `SELECT COALESCE((`+sql+`)::text, '')
+		FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+		WHERE mf.media_folder_id = $1 AND mf.file_path = $2 AND mf.missing_since IS NULL`, l.folder.ID, l.path(rel)).Scan(&got); err != nil {
+		l.t.Fatalf("read %s: %v", rel, err)
+	}
+	return got
+}
+
+func (l *bookInfoLibrary) id(rel string) string { l.t.Helper(); return l.value(rel, "mi.content_id") }
+
+const providerIDValue = `SELECT provider_id FROM media_item_provider_ids p WHERE p.content_id = mi.content_id AND p.provider = `
+
 // want checks "title / authors / overview / file work ids" of the book at rel.
 func (l *bookInfoLibrary) want(step, rel, want string) {
 	l.t.Helper()
-	var got string
-	err := l.pool.QueryRow(l.t.Context(), `
-		SELECT concat_ws(' / ', mi.title,
-			(SELECT string_agg(p.name, ', ' ORDER BY ip.sort_order) FROM item_people ip JOIN people p ON p.id = ip.person_id
-			 WHERE ip.content_id = mi.content_id AND ip.kind = 7),
-			mi.overview,
-			(SELECT string_agg(w.provider_id, ', ' ORDER BY w.provider) FROM media_item_work_ids w
-			 WHERE w.content_id = mi.content_id AND w.source = 'file' AND w.evidence = 'file'))
-		FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
-		WHERE mf.media_folder_id = $1 AND mf.file_path = $2 AND mf.missing_since IS NULL
-	`, l.id, filepath.Join(l.root, rel)).Scan(&got)
-	if err != nil {
-		l.t.Fatalf("%s: read %s: %v", step, rel, err)
-	}
-	if got != want {
+	l.wantValue(step, rel, `concat_ws(' / ', mi.title,
+		(SELECT string_agg(p.name, ', ' ORDER BY ip.sort_order) FROM item_people ip JOIN people p ON p.id = ip.person_id
+		 WHERE ip.content_id = mi.content_id AND ip.kind = 7),
+		NULLIF(mi.overview, ''),
+		(SELECT string_agg(w.provider_id, ', ' ORDER BY w.provider) FROM media_item_work_ids w
+		 WHERE w.content_id = mi.content_id AND w.source = 'file' AND w.evidence = 'file'))`, want)
+}
+
+func (l *bookInfoLibrary) wantValue(step, rel, sql, want string) {
+	l.t.Helper()
+	if got := l.value(rel, sql); got != want {
 		l.t.Errorf("%s: %s = %q, want %q", step, rel, got, want)
 	}
+}
+
+// uniqueISBN is a valid ISBN-13 no other test library uses.
+func (l *bookInfoLibrary) uniqueISBN(n int) string {
+	for digit := range 10 {
+		if isbn, ok := bookid.CanonicalISBN(fmt.Sprintf("979%d%08d%d", n, l.folder.ID, digit)); ok {
+			return isbn
+		}
+	}
+	return ""
 }
 
 func opfInfo(title, author, description, workID string) string {
@@ -72,133 +193,200 @@ func opfInfo(title, author, description, workID string) string {
 <description>%s</description><identifier opf:scheme="OPENLIBRARY">%s</identifier></metadata></package>`, title, author, description, workID)
 }
 
-func TestEbookInfoFilesDB(t *testing.T) {
-	pool := newBookScanTestPool(t)
-	folder := newBookScanTestFolder(t, pool, "ebooks")
-	lib := &bookInfoLibrary{t: t, pool: pool, root: t.TempDir(), id: folder.ID}
-	folder.Paths = []string{lib.root}
-	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	lib.scan = func() {
-		t.Helper()
-		if _, err := s.ScanEbookFolder(t.Context(), folder); err != nil {
-			t.Fatal(err)
-		}
-	}
-	epub := func(rel, title string) {
-		t.Helper()
-		src := writeTestEPUBWithOPFBytes(t, []byte(`<package><metadata><title>`+title+`</title><creator>Tagged Author</creator>
-<description>Tagged overview</description></metadata></package>`))
-		data, err := os.ReadFile(src)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(lib.root, rel)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		writeTestFile(t, filepath.Join(lib.root, rel), string(data))
-	}
+func epubInfo(title, author string) string {
+	return `<title>` + title + `</title><creator>` + author + `</creator><description>Tagged overview</description>`
+}
 
-	const book, one, two = "Author/Emma {hardcover-7}/emma.epub", "Shelf/one.epub", "Shelf/two.epub"
-	epub(book, "Tagged Emma")
-	epub(one, "Tagged One")
-	epub(two, "Tagged Two")
+func requireFileModes(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root can read files of any mode")
+	}
+}
+
+func TestEbookInfoFilesDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "ebooks")
+	const dir = "Author/Emma {hardcover-7}/"
+	const book, one, two = dir + "emma.epub", "Shelf/one.epub", "Shelf/two.epub"
+	lib.epub(book, epubInfo("Tagged Emma", "Tagged Author"))
+	lib.epub(one, epubInfo("Tagged One", "Tagged Author"))
+	lib.epub(two, epubInfo("Tagged Two", "Unknown"))
 	// A shelf of loose books: metadata.opf is about none of them, one.opf only
 	// about one.epub.
 	lib.write("Shelf/metadata.opf", opfInfo("Wrong Book", "Wrong Author", "Wrong", "OL9W"))
 	lib.write("Shelf/one.opf", opfInfo("Info One", "Info Author", "", ""))
 	// A broken file is no reason to lose the book.
-	lib.write("Author/Emma {hardcover-7}/emma.opf", "<package><metadata><title>Broken")
+	lib.write(dir+"emma.opf", "<package><metadata><title>Broken")
 	lib.scan()
 	lib.want("broken info file", book, "Tagged Emma / Tagged Author / Tagged overview / 7")
 	lib.want("own info file", one, "Info One / Info Author / Tagged overview")
-	lib.want("shelf", two, "Tagged Two / Tagged Author / Tagged overview")
+	lib.want("shelf, no author but Calibre's placeholder", two, "Tagged Two / Tagged overview")
 
-	lib.write("Author/Emma {hardcover-7}/metadata.opf", opfInfo("Info Emma", "Jane Austen", "Info overview", "OL1W"))
+	lib.write(dir+"metadata.opf", opfInfo("Info Emma", "Jane Austen", "Info overview", "OL1W"))
 	lib.scan()
 	lib.want("info file added", book, "Info Emma / Jane Austen / Info overview / 7, OL1W")
 
 	// A second book in the folder: neither its info file nor its tag can be
 	// told to be about either one.
-	epub("Author/Emma {hardcover-7}/persuasion.epub", "Tagged Persuasion")
+	lib.epub(dir+"persuasion.epub", epubInfo("Tagged Persuasion", "Tagged Author"))
 	lib.scan()
 	lib.want("no longer alone", book, "Tagged Emma / Tagged Author / Tagged overview")
-	lib.remove("Author/Emma {hardcover-7}/persuasion.epub")
+	lib.remove(dir + "persuasion.epub")
 	lib.scan()
 	lib.want("alone again", book, "Info Emma / Jane Austen / Info overview / 7, OL1W")
-
-	// Unreadable is not removed: what the file last said stands.
-	if os.Geteuid() != 0 {
-		infoFile := filepath.Join(lib.root, "Author/Emma {hardcover-7}/metadata.opf")
-		lib.write("Author/Emma {hardcover-7}/metadata.opf", opfInfo("Edited Emma", "Jane Austen", "Edited overview", "OL2W"))
-		if err := os.Chmod(infoFile, 0); err != nil {
-			t.Fatal(err)
-		}
-		lib.scan()
-		lib.want("unreadable info file", book, "Info Emma / Jane Austen / Info overview / 7, OL1W")
-		if err := os.Chmod(infoFile, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		lib.scan()
-		lib.want("readable again", book, "Edited Emma / Jane Austen / Edited overview / 7, OL2W")
-	}
-
-	lib.remove("Author/Emma {hardcover-7}/metadata.opf")
+	lib.remove(dir + "metadata.opf")
 	lib.scan()
 	lib.want("info file removed", book, "Tagged Emma / Tagged Author / Tagged overview / 7")
+
+	// Values PostgreSQL cannot store: the next source supplies the title.
+	long, creators := "", ""
+	for i := range 125 {
+		long += fmt.Sprintf("%x", sha256.Sum256([]byte{byte(i)}))
+	}
+	for i := range 20 {
+		creators += `<creator>` + long[i*190:(i+1)*190] + `</creator>`
+	}
+	lib.write(dir+"metadata.json", `{"title":"`+long+`","publishedYear":"0000","description":"JSON overview"}`)
+	// Twenty long names make a group key no index takes.
+	lib.epub("Long/long.epub", epubInfo("Long", "Tagged Author"))
+	lib.write("Long/long.opf", `<package><metadata>`+creators+`</metadata></package>`)
+	lib.scan()
+	lib.want("unstorable values", book, "Tagged Emma / Tagged Author / JSON overview / 7")
+	lib.wantValue("long group key", "Long/long.epub", `SELECT count(*) FROM item_people ip WHERE ip.content_id = mi.content_id`, "20")
+}
+
+// The ISBN of an unmatched ebook goes with the info file that gave it. A
+// matched ebook keeps its match's.
+func TestEbookInfoFileISBNDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "ebooks")
+	const book, isbn = "Emma/emma.epub", providerIDValue + `'isbn'`
+	fromFile, matched := lib.uniqueISBN(1), lib.uniqueISBN(2)
+	lib.epub(book, epubInfo("Emma", "Jane Austen"))
+	lib.write("Emma/metadata.json", `{"isbn":"`+fromFile+`"}`)
+	lib.scan()
+	lib.wantValue("info file", book, isbn, fromFile)
+	lib.remove("Emma/metadata.json")
+	lib.scan()
+	lib.wantValue("info file removed", book, isbn, "")
+
+	if _, err := lib.pool.Exec(t.Context(), `WITH matched AS (UPDATE media_items SET status = 'matched' WHERE content_id = $1)
+		INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type) VALUES ($1, 'isbn', $2, 'ebook')`, lib.id(book), matched); err != nil {
+		t.Fatal(err)
+	}
+	lib.write("Emma/metadata.json", `{"isbn":"`+fromFile+`","title":"Other"}`)
+	lib.scan()
+	lib.wantValue("matched ebook", book, isbn, matched)
+}
+
+// An info file nobody can open keeps what it last said, holds nothing else
+// back, and costs an unchanged ebook neither a parse nor an enrichment.
+func TestEbookUnreadableInfoFileDB(t *testing.T) {
+	requireFileModes(t)
+	lib := newBookInfoLibrary(t, "ebooks")
+	const book = "Emma/emma.epub"
+	lib.epub(book, epubInfo("Tagged Emma", "Tagged Author"))
+	lib.write("Emma/emma.opf", opfInfo("Info Emma", "Jane Austen", "", ""))
+	lib.write("Emma/metadata.opf", opfInfo("Calibre Emma", "", "Calibre overview", "OL1W"))
+	lib.scan()
+	lib.want("both readable", book, "Info Emma / Jane Austen / Calibre overview / OL1W")
+
+	lib.chmod("Emma/metadata.opf", 0)
+	lib.write("Emma/emma.opf", opfInfo("Edited Emma", "Jane Austen", "", ""))
+	lib.scan()
+	lib.want("other file edited", book, "Edited Emma / Jane Austen / Calibre overview / OL1W")
+	enriched := lib.enriched
+	lib.write("Emma/metadata.opf", opfInfo("Calibre Emma", "", "Edited overview", "OL2W"))
+	lib.chmod("Emma/metadata.opf", 0)
+	lib.scan()
+	lib.scan()
+	if lib.enriched != enriched {
+		t.Errorf("an unreadable info file queued %d enrichments", lib.enriched-enriched)
+	}
+	lib.chmod("Emma/metadata.opf", 0o644)
+	lib.scan()
+	lib.want("readable again", book, "Edited Emma / Jane Austen / Edited overview / OL2W")
+
+	// The first scan after an upgrade has no record of what emma.opf said.
+	if _, err := lib.pool.Exec(t.Context(), `DELETE FROM book_info_files WHERE media_folder_id = $1`, lib.folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	lib.chmod("Emma/emma.opf", 0)
+	enriched = lib.enriched
+	lib.scan()
+	lib.scan()
+	lib.want("unreadable and never recorded", book, "Edited Emma / Jane Austen / Edited overview / OL2W")
+	if lib.enriched != enriched {
+		t.Errorf("an ebook left as it was queued %d enrichments", lib.enriched-enriched)
+	}
+	lib.write("Emma/new.opf", "") // unrelated
+	lib.chmod("Emma/emma.opf", 0o644)
+	lib.scan()
+	lib.want("readable after the upgrade", book, "Edited Emma / Jane Austen / Edited overview / OL2W")
+}
+
+// What only one file of an ebook gave goes with that file.
+func TestEbookFileLeavesWithItsInfoDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "ebooks")
+	lib.epub("Emma/emma.epub", `<title>Emma</title><creator>Austen</creator>`)
+	lib.fb2("Emma {hardcover-9}/emma.fb2", "Emma", "Austen")
+	lib.epub("Old/persuasion.epub", `<title>Persuasion</title><creator>Austen</creator>`)
+	lib.write("Old/persuasion.opf", `<package><metadata><description>Info overview</description></metadata></package>`)
+	lib.scan()
+	lib.want("both formats", "Emma/emma.epub", "Emma / Austen / 9")
+	lib.want("info file", "Old/persuasion.epub", "Persuasion / Austen / Info overview")
+
+	lib.remove("Emma {hardcover-9}/emma.fb2")
+	lib.scanFile("Emma {hardcover-9}/emma.fb2")
+	lib.want("tagged format deleted", "Emma/emma.epub", "Emma / Austen")
+
+	before := lib.id("Old/persuasion.epub")
+	lib.rename("Old/persuasion.epub", "New/persuasion.epub")
+	lib.remove("Old/persuasion.opf")
+	lib.scan()
+	if lib.id("New/persuasion.epub") != before {
+		t.Fatal("the renamed ebook got a new item")
+	}
+	lib.want("renamed without its info file", "New/persuasion.epub", "Persuasion / Austen")
 }
 
 func TestAudiobookInfoFilesDB(t *testing.T) {
-	pool := newBookScanTestPool(t)
-	const part1, part2 = "Jane Austen/Emma {openlibrary-OL5W}/part1.mp3", "Jane Austen/Emma {openlibrary-OL5W}/part2.mp3"
-	const infoFile = "Jane Austen/Emma {openlibrary-OL5W}/metadata.json"
-	folder, root, _ := newAudiobookLibraryWithFiles(t, pool, part1, part2, "loose one.mp3", "loose two.mp3")
-	lib := &bookInfoLibrary{t: t, pool: pool, root: root, id: folder.ID}
-	// Its own ISBN and narrator, so another run on the same database is neither
-	// the holder of the ISBN nor taken for a moved copy of this book.
-	isbn := ""
-	for digit := range 10 {
-		if valid, ok := bookid.CanonicalISBN(fmt.Sprintf("978%09d%d", folder.ID, digit)); ok {
-			isbn = valid
-		}
-	}
-	probes := filepath.Join(t.TempDir(), "probes")
-	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
-	writeFakeTool(t, ffprobe, `#!/bin/sh
-echo run >> '`+probes+`'
-cat <<'JSON'
-{"format":{"format_name":"mp3","duration":"60.0","size":"1","bit_rate":"64000","tags":{"album":"Tagged Emma","artist":"Tagged Author","narrator":"Narrator `+fmt.Sprint(folder.ID)+`","date":"2015","isbn":"`+isbn+`","description":"Tagged overview"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"mp3","channels":2}],"chapters":[]}
-JSON
-`)
-	s := NewScanner(NewFileRepository(pool), ffprobe, nil, 1, false, 0)
-	lib.scan = func() {
-		t.Helper()
-		if _, err := s.ScanAudiobookFolder(t.Context(), folder, true); err != nil {
-			t.Fatal(err)
-		}
-	}
-	probed := func() int {
-		data, _ := os.ReadFile(probes)
-		return strings.Count(string(data), "run")
-	}
-
+	lib := newBookInfoLibrary(t, "audiobooks")
+	const dir = "Jane Austen/Emma {openlibrary-OL5W}/"
+	const part1, part2, infoFile = dir + "part1.mp3", dir + "part2.mp3", dir + "metadata.json"
+	// Its own narrator, so another run on the same database is not taken for a
+	// moved copy of this book.
+	narrator := fmt.Sprintf(`"narrator":"Narrator %d","date":"2015"`, lib.folder.ID)
+	tagISBN, infoISBN := lib.uniqueISBN(1), lib.uniqueISBN(2)
+	taken, wrong := fmt.Sprintf("T%09d", lib.folder.ID), fmt.Sprintf("W%09d", lib.folder.ID)
+	tags := `"album":"Tagged Emma","artist":"Tagged Author","isbn":"` + tagISBN + `","description":"Tagged overview",` + narrator
+	lib.audio(part1, tags)
+	lib.audio(part2, tags)
+	lib.audio("loose one.mp3", `"title":"Loose","artist":"Tagged Author","asin":"`+taken+`"`)
 	lib.write("metadata.json", `{"title":"Wrong Book","authors":["Wrong Author"]}`)
 	lib.write(infoFile, `{"title":"Info Emma",`)
+	probed := func() int {
+		data, _ := os.ReadFile(lib.probes)
+		return strings.Count(string(data), "run")
+	}
+	const isbn = `SELECT b.isbn FROM book_info_files b WHERE b.media_folder_id = mf.media_folder_id AND b.root_path = mf.observed_root_path`
+
 	lib.scan()
 	lib.want("broken info file", part1, "Tagged Emma / Tagged Author / Tagged overview / OL5W")
-	lib.want("library root", "loose one.mp3", "Tagged Emma / Tagged Author / Tagged overview")
-	var stored string
-	var matched bool
-	if err := pool.QueryRow(t.Context(), `SELECT b.isbn, `+catalog.AudiobookProviderMatchedWhere("b.content_id")+`
-		FROM book_info_files b WHERE b.media_folder_id = $1 AND b.root_path = $2`, folder.ID, filepath.Dir(filepath.Join(root, part1))).Scan(&stored, &matched); err != nil || stored != isbn || matched {
-		t.Errorf("an ISBN tag: stored %q, matched %v, error %v; want %q on an unmatched book", stored, matched, err, isbn)
-	}
+	lib.want("library root", "loose one.mp3", "Loose / Tagged Author")
+	lib.wantValue("tagged ISBN", part1, isbn, tagISBN)
+	lib.wantValue("tagged ISBN is no provider identity", part1, providerIDValue+`'isbn'`, "")
 
 	// Only the info file changes from here on, so no audio is probed again.
 	runs := probed()
-	lib.write(infoFile, `{"title":"Info Emma","authors":["Jane Austen","Ed Poe"],"description":"Info overview","publisher":""}`)
+	lib.write(infoFile, `{"title":"Info Emma","authors":["Jane Austen","Ed Poe"],"description":"Info overview","publisher":"","isbn":"`+infoISBN+`","asin":"`+wrong+`"}`)
 	lib.scan()
 	lib.want("info file", part1, "Info Emma / Jane Austen, Ed Poe / Info overview / OL5W")
 	lib.want("info file, second part", part2, "Info Emma / Jane Austen, Ed Poe / Info overview / OL5W")
+	lib.wantValue("info file ISBN", part1, isbn, infoISBN)
+	lib.wantValue("info file ASIN", part1, providerIDValue+`'asin'`, wrong)
+	lib.write(infoFile, `{"title":"Info Emma","asin":"`+taken+`"}`)
+	lib.scan()
+	lib.wantValue("ASIN corrected to another book's", part1, providerIDValue+`'asin'`, "")
 	lib.remove(infoFile)
 	lib.scan()
 	lib.want("info file removed", part1, "Tagged Emma / Tagged Author / Tagged overview / OL5W")
@@ -208,21 +396,159 @@ JSON
 
 	// Taking the tag out of the folder name keeps the book and drops the id,
 	// although the old path is still indexed when the new one is read.
-	bookID := func(rel string) (id string) {
-		t.Helper()
-		if err := pool.QueryRow(t.Context(), `SELECT content_id FROM media_files WHERE media_folder_id = $1 AND file_path = $2`,
-			folder.ID, filepath.Join(root, rel)).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	before := bookID(part1)
-	if err := os.Rename(filepath.Join(root, "Jane Austen/Emma {openlibrary-OL5W}"), filepath.Join(root, "Jane Austen/Emma")); err != nil {
-		t.Fatal(err)
-	}
+	before := lib.id(part1)
+	lib.rename(dir, "Jane Austen/Emma")
 	lib.scan()
-	if after := bookID("Jane Austen/Emma/part1.mp3"); after != before {
+	if after := lib.id("Jane Austen/Emma/part1.mp3"); after != before {
 		t.Fatalf("renamed folder became item %s, want %s", after, before)
 	}
 	lib.want("tag removed", "Jane Austen/Emma/part1.mp3", "Tagged Emma / Tagged Author / Tagged overview")
+}
+
+// bookGate runs body, a PL/pgSQL statement, before each write to table by a
+// connection named app.
+func bookGate(t *testing.T, pool *pgxpool.Pool, table, app, body string) {
+	t.Helper()
+	name := fmt.Sprintf("book_gate_%d", time.Now().UnixNano())
+	for _, sql := range []string{
+		`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+			IF current_setting('application_name') = '` + app + `' THEN ` + body + `; END IF; RETURN NULL; END $$`,
+		`CREATE TRIGGER ` + name + ` BEFORE INSERT OR UPDATE ON ` + table + ` FOR EACH STATEMENT EXECUTE FUNCTION ` + name + `()`,
+	} {
+		if _, err := pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS `+name+`() CASCADE`) })
+}
+
+func newNamedPool(t *testing.T, app string) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["application_name"] = app
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// A read whose write fails halfway publishes nothing, so the next scan does the
+// whole of it.
+func TestFailedBookWritePublishesNothingDB(t *testing.T) {
+	for _, tc := range []struct{ kind, table string }{
+		{"ebooks", "item_people"},
+		{"ebooks", "media_item_work_ids"},
+		{"audiobooks", "item_people"},
+	} {
+		t.Run(tc.kind+" "+tc.table, func(t *testing.T) {
+			lib := newBookInfoLibrary(t, tc.kind)
+			book := "Book/book.epub"
+			if tc.kind == "audiobooks" {
+				book = "Book/book.mp3"
+				lib.audio(book, `"title":"Old","artist":"Old Author"`)
+			} else {
+				lib.epub(book, `<title>Old</title><creator>Old Author</creator>`)
+			}
+			lib.scan()
+			if tc.kind == "audiobooks" {
+				lib.write("Book/book.opf", opfInfo("New", "New Author", "", "OL4W"))
+			} else {
+				// No info file: nothing but the EPUB says it needs another read.
+				lib.epub(book, `<title>New</title><creator>New Author</creator><identifier>openlibrary:OL4W</identifier>`)
+			}
+			app := fmt.Sprintf("book-fail-%d", lib.folder.ID)
+			bookGate(t, lib.pool, tc.table, app, `RAISE EXCEPTION 'write refused'`)
+			if err := lib.scanWith(lib.newScanner(newNamedPool(t, app), lib.scanner.ffprobePath)); err == nil {
+				t.Error("the scan hid a failed write")
+			}
+			lib.want("after the failed write", book, "Old / Old Author")
+			lib.scan()
+			lib.want("next scan", book, "New / New Author / OL4W")
+		})
+	}
+}
+
+// Two servers read one ebook while its info file changes. Whichever writes
+// last, the next scan ends with what the file says now.
+func TestOverlappingEbookReadsDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "ebooks")
+	const book = "Book/book.epub"
+	lib.epub(book, epubInfo("Tagged", "Author"))
+	lib.scan()
+
+	key := int64(lib.folder.ID)
+	older, newer := fmt.Sprintf("book-older-%d", key), fmt.Sprintf("book-newer-%d", key)
+	// The older read stops before it writes the item, the newer one after it
+	// wrote the item and before it records the info file.
+	bookGate(t, lib.pool, "media_items", older, fmt.Sprintf(`PERFORM pg_advisory_xact_lock_shared(7501, %d)`, key))
+	bookGate(t, lib.pool, "media_item_libraries", newer, fmt.Sprintf(`PERFORM pg_advisory_xact_lock_shared(7502, %d)`, key))
+	hold, err := lib.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Release()
+	if _, err := hold.Exec(t.Context(), `SELECT pg_advisory_lock(7501, $1), pg_advisory_lock(7502, $1)`, key); err != nil {
+		t.Fatal(err)
+	}
+	release := func(gate int) {
+		if _, err := hold.Exec(context.Background(), `SELECT pg_advisory_unlock($1, $2)`, gate, key); err != nil {
+			t.Error(err)
+		}
+	}
+	scan := func(app string) chan error {
+		s := lib.newScanner(newNamedPool(t, app), "ffprobe")
+		done := make(chan error, 1)
+		go func() { done <- lib.scanWith(s) }()
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) { //nolint:forbidigo // polls pg_locks for the scan's wait
+			var waiting bool
+			if err := lib.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+				WHERE a.application_name = $1 AND l.locktype = 'advisory' AND NOT l.granted)`, app).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+			if waiting {
+				return done
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s never waited", app)
+			}
+		}
+	}
+
+	lib.write("Book/metadata.opf", opfInfo("Older", "Author", "", ""))
+	first := scan(older)
+	lib.write("Book/metadata.opf", opfInfo("The newest", "Author", "", ""))
+	second := scan(newer)
+	release(7501)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	release(7502)
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	lib.scan()
+	lib.want("after both reads", book, "The newest / Author / Tagged overview")
+}
+
+// An unchanged audiobook costs the two queries it did before info files.
+func TestUnchangedAudiobookSkipQueriesDB(t *testing.T) {
+	const books = 40
+	pool := newBookScanTestPool(t)
+	folder := newBookScanTestFolder(t, pool, "audiobooks")
+	folder.Paths = []string{filepath.Dir(seedUnchangedBooks(t, pool, folder, books)[0])}
+	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
+	counts := &bookQueryCounts{}
+	result, err := s.ScanAudiobookFolder(context.WithValue(t.Context(), bookQueryTraceKey{}, counts), folder, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d unchanged audiobooks: %d queries", result.Unchanged, counts.total)
+	if result.Unchanged != books || counts.total > 2*books+30 {
+		t.Fatalf("%d of %d audiobooks unchanged with %d queries; want two per book and a fixed cost", result.Unchanged, books, counts.total)
+	}
 }

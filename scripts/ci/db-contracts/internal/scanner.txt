@@ -3,6 +3,20 @@
 # one does not lose the book.
 ./internal/scanner TestAudiobookInfoFilesDB
 
-# The same for an ebook's OPF files. A folder of several books gives none of them
-# its metadata.opf or tag, and an unreadable file keeps what it last said.
+# An ebook file that leaves or moves takes along what only it or its info file gave.
+./internal/scanner TestEbookFileLeavesWithItsInfoDB
+
+# A matched ebook keeps its ISBN, an unmatched one loses the one its files dropped.
+./internal/scanner TestEbookInfoFileISBNDB
+
+# Ebooks follow their info files, and one broken file or value does not lose a book.
 ./internal/scanner TestEbookInfoFilesDB
+
+# An info file nobody can open keeps what it said and does not block the others.
+./internal/scanner TestEbookUnreadableInfoFileDB
+
+# A book write that fails halfway is not taken for done.
+./internal/scanner TestFailedBookWritePublishesNothingDB
+
+# Two servers reading one ebook end with what its info file says now.
+./internal/scanner TestOverlappingEbookReadsDB

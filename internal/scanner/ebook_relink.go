@@ -19,6 +19,10 @@ import (
 
 const maxEbookMoveCandidates = 8
 
+// publishEbook writes an ebook read in tx. movedFrom is the path file was
+// indexed under before, "" when it did not move.
+type publishEbook func(tx pgx.Tx, file *models.MediaFile, movedFrom string) error
+
 type ebookMoveCandidate struct {
 	id        int
 	contentID string
@@ -39,9 +43,10 @@ var errEbookMoveChanged = errors.New("ebook move candidate changed during scan")
 // relinkMovedEbook runs for a file with fresh metadata before ordinary ebook
 // grouping. The old row may still be present in the catalog or held as missing.
 // It drops the caller's group lock for filesystem probes and retakes it before
-// rechecking the candidate rows and choosing an item.
-func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFolder, file models.MediaFile, group *sync.Mutex, probes *ebookMoveProbes) (contentID string, ambiguous bool, err error) {
-	hasISBN := strings.HasPrefix(file.ContentGroupKey, "ebook:isbn:")
+// rechecking the candidate rows and choosing an item. publish writes the rest of
+// the read in the transaction that moves the file row; it gets the old path.
+func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFolder, file models.MediaFile, group *sync.Mutex, probes *ebookMoveProbes, publish publishEbook) (contentID string, ambiguous bool, err error) {
+	hasISBN := strings.HasPrefix(file.ContentGroupKey, ebookISBNKeyPrefix)
 	if s.fileRepo == nil || s.itemRepo == nil || (!hasISBN && !strings.HasPrefix(file.ContentGroupKey, "ebook:title_author:")) {
 		return "", false, nil
 	}
@@ -73,7 +78,7 @@ func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFold
 		if candidate.id == 0 {
 			return "", ambiguous, nil
 		}
-		if err := s.fileRepo.moveEbookFile(ctx, candidate, file); err == nil {
+		if err := s.fileRepo.moveEbookFile(ctx, candidate, file, publish); err == nil {
 			return candidate.contentID, false, nil
 		} else if !errors.Is(err, errEbookMoveChanged) {
 			return "", false, err
@@ -150,7 +155,7 @@ func (r *FileRepository) ebookMoveCandidates(ctx context.Context, file models.Me
 	})
 }
 
-func (r *FileRepository) moveEbookFile(ctx context.Context, old ebookMoveCandidate, file models.MediaFile) error {
+func (r *FileRepository) moveEbookFile(ctx context.Context, old ebookMoveCandidate, file models.MediaFile, publish publishEbook) error {
 	file.ContentID = old.contentID
 	return catalog.RetryOnDeadlock(ctx, func() error {
 		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
@@ -173,7 +178,10 @@ func (r *FileRepository) moveEbookFile(ctx context.Context, old ebookMoveCandida
 			if _, err := r.UpsertTx(ctx, tx, file); err != nil {
 				return err
 			}
-			return insertEbookLibraryMembership(ctx, tx, old.contentID, file.MediaFolderID)
+			if err := insertEbookLibraryMembership(ctx, tx, old.contentID, file.MediaFolderID); err != nil {
+				return err
+			}
+			return publish(tx, &file, old.path)
 		})
 	})
 }

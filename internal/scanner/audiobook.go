@@ -104,12 +104,12 @@ type parsedAudiobook struct {
 	UnreadableParts []string
 	// WorkIDs are the work ids its info files or its folder name give.
 	WorkIDs map[string]string
-	// tags is what the audio tags alone say. info is what the info files say,
-	// already applied to the fields above, and previousInfo what they said
-	// when the book was last read.
-	tags         bookInfo
-	info         bookInfoRead
-	previousInfo bookInfo
+	// tags is what the audio tags alone say. read is the read of the info
+	// source and info what its files say, already applied to the fields above;
+	// previousInfo is what they said when the book was last read.
+	tags               bookInfo
+	read               bookInfoRead
+	info, previousInfo bookInfo
 }
 
 // parsedAudiobookFile is one audio file belonging to a parsed audiobook.
@@ -370,23 +370,25 @@ func (b *parsedAudiobook) populateFromTags(tags map[string]string) {
 
 // tagInfo is the book's description as populateFromTags left it.
 func (b *parsedAudiobook) tagInfo() bookInfo {
-	return bookInfo{
+	info := bookInfo{
 		Title: b.Title, Authors: b.Authors, Narrators: b.Narrators, Description: b.Overview,
 		Publisher: b.Publisher, Date: b.ReleaseDate, Year: b.Year, Language: b.Language,
 		ISBN: b.ISBN, ASIN: b.ASIN, Series: b.Series, SeriesIndex: b.SeriesPosition, Genres: b.Genres,
 	}
+	info.dropUnstorable()
+	return info
 }
 
 // describe sets the book's fields from its sources in order of trust: its info
 // files, its tags, then its path.
-func (b *parsedAudiobook) describe(tags bookInfo, info bookInfoRead, folderPath string, libraryRoots, audioFiles []string) {
-	b.tags, b.info = tags, info
-	merged := info.info
+func (b *parsedAudiobook) describe(tags bookInfo, read bookInfoRead, folderPath string, libraryRoots, audioFiles []string) {
+	b.tags, b.read, b.info = tags, read, read.merged()
+	merged := b.info
 	merged.fill(tags)
 	b.Title, b.Authors, b.Narrators, b.Overview = merged.Title, merged.Authors, merged.Narrators, merged.Description
 	b.Publisher, b.ReleaseDate, b.Year, b.Language = merged.Publisher, merged.Date, merged.Year, merged.Language
 	b.ISBN, b.ASIN, b.Series, b.SeriesPosition = merged.ISBN, merged.ASIN, merged.Series, merged.SeriesIndex
-	b.Genres, b.WorkIDs = merged.Genres, fillWorkIDs(merged.WorkIDs, info.tagIDs)
+	b.Genres, b.WorkIDs = merged.Genres, fillWorkIDs(merged.WorkIDs, read.TagIDs)
 	b.Author, b.Narrator = "", ""
 	if len(b.Authors) > 0 {
 		b.Author = b.Authors[0]
@@ -399,11 +401,8 @@ func (b *parsedAudiobook) describe(tags bookInfo, info bookInfoRead, folderPath 
 
 // redescribedAudiobook is a book whose info files changed and whose audio
 // files did not: its parts and tags are what the last read stored, so nothing
-// is probed. It returns nil when that read stored no tags.
-func redescribedAudiobook(ctx context.Context, folderPath string, libraryRoots []string, unchanged *unchangedAudiobook, infoFiles bookInfoListing) *parsedAudiobook {
-	if unchanged.stored == nil || unchanged.stored.tags == nil {
-		return nil
-	}
+// is probed.
+func redescribedAudiobook(folderPath string, libraryRoots []string, unchanged *unchangedAudiobook) *parsedAudiobook {
 	files := slices.Clone(unchanged.files)
 	slices.SortStableFunc(files, func(a, b *models.MediaFile) int {
 		return cmp.Compare(a.PresentationPartIndex, b.PresentationPartIndex)
@@ -423,8 +422,7 @@ func redescribedAudiobook(ctx context.Context, folderPath string, libraryRoots [
 		}
 		book.Files = append(book.Files, part)
 	}
-	info := audiobookInfoSource(folderPath, unchanged.parts, infoFiles).read(ctx, unchanged.stored)
-	book.describe(*unchanged.stored.tags, info, folderPath, libraryRoots, unchanged.parts)
+	book.describe(*unchanged.stored.tags, *unchanged.info, folderPath, libraryRoots, unchanged.parts)
 	return book
 }
 

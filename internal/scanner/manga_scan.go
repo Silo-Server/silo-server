@@ -283,7 +283,14 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 	// A chapter reads only an OPF file named after it. Its folder holds a
 	// series, which metadata.opf and metadata.json do not describe.
 	own := filepath.Join(filepath.Dir(filePath), ebookTitleFromPath(filePath)+".opf")
-	parsed.applyInfo(bookInfoSource{paths: []string{own}}.read(ctx, nil).info)
+	ownInfo, err := readBookInfoFile(own)
+	switch {
+	case isBookInfoUnreadable(err):
+		return fmt.Errorf("read info file %s: %w", own, err)
+	case errors.Is(err, errBookInfoRejected):
+		slog.WarnContext(ctx, "manga scan: info file ignored", "component", "scanner", "path", own, "error", err)
+	}
+	parsed.applyInfo(ownInfo)
 	if parsed.Title == "" {
 		parsed.Title = ebookDisplayTitleFromPath(filePath)
 	}
@@ -298,32 +305,39 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 	// 1. Keep the file as a readable type='ebook' chapter item, exactly as the
 	//    ebook pipeline does (cover + page count + media file + membership).
 	chapterGroupKey := ebookContentGroupKey(&parsed, filePath)
+	authors, err := s.resolveBookPeople(ctx, parsed.credits())
+	if err != nil {
+		return fmt.Errorf("resolve manga chapter authors: %w", err)
+	}
 	chapterID, err := func() (string, error) {
 		unlock := groupLocks.lock(chapterGroupKey)
 		defer unlock()
 
-		contentID, curated, err := s.upsertEbookMediaItem(ctx, folder.ID, filePath, &parsed, chapterGroupKey)
+		knownID, err := s.findEbookContentID(ctx, folder.ID, filePath, &parsed, chapterGroupKey)
 		if err != nil {
-			return "", fmt.Errorf("upsert manga chapter item: %w", err)
+			return "", fmt.Errorf("find manga chapter item: %w", err)
 		}
-		if err := s.upsertEbookMediaFile(ctx, folder, contentID, filePath, size, modifiedAt, &parsed, chapterGroupKey, files); err != nil {
-			return "", fmt.Errorf("upsert manga chapter file: %w", err)
+		file := buildEbookMediaFile(folder, "", filePath, size, modifiedAt, &parsed, chapterGroupKey)
+		var added bool
+		if err := catalog.RetryOnDeadlock(ctx, func() error {
+			file.ContentID = knownID
+			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) (err error) {
+				_, added, err = s.writeEbookTx(ctx, tx, &file, &parsed, authors, false)
+				return err
+			})
+		}); err != nil {
+			return "", fmt.Errorf("write manga chapter: %w", err)
 		}
-		if err := applyEbookLocalCover(ctx, s.itemRepo, s.imageCacher, contentID, filePath, &parsed); err != nil {
+		files.wrote(added)
+		if err := applyEbookLocalCover(ctx, s.itemRepo, s.imageCacher, file.ContentID, filePath, &parsed); err != nil {
 			slog.WarnContext(ctx, "manga scan: local cover upload failed", "component", "scanner",
 				"folder_id", folder.ID,
-				"content_id", contentID,
+				"content_id", file.ContentID,
 				"path", filePath,
 				"error", err,
 			)
 		}
-		if err := s.upsertEbookPeople(ctx, contentID, &parsed, curated); err != nil {
-			return "", fmt.Errorf("upsert manga chapter people: %w", err)
-		}
-		if err := insertEbookLibraryMembership(ctx, s.fileRepo.Pool(), contentID, folder.ID); err != nil {
-			return "", fmt.Errorf("upsert manga chapter library membership: %w", err)
-		}
-		return contentID, nil
+		return file.ContentID, nil
 	}()
 	if err != nil {
 		return err
