@@ -169,7 +169,8 @@ override typed as a series (or untyped). Test: `TestStaleFlatSeriesQueueDoesNotR
     leaves the files' stored group keys alone. The matcher applies its forced type, title, year,
     and provider IDs (`applyGroupOverride`, `internal/metadata/service.go`) in two places:
     - When it first links a file (`createOrFindSkeleton`), for every file in the group, whichever
-      root the file is in.
+      root the file is in. When an item already exists at the forced ID's content ID, the file
+      links to it and its row stays as it is.
     - When it matches files again that already link to a pending, unmatched, or ambiguous item
       (`MatchWorker.applyQueuedGroupOverride`, `internal/metadata/worker.go`).
 
