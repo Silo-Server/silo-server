@@ -4,6 +4,7 @@ import { useAdminTaskJobs } from "@/hooks/queries/admin/taskJobs";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   AdminJob,
+  BookFormat,
   CatalogSeedExportRequest,
   CatalogSeedImportRequest,
   CreateLibraryRequest,
@@ -431,6 +432,58 @@ export function useDeleteLibrary() {
   });
 }
 
+/** What combining two books libraries would change. Read anew each time it is shown. */
+export function useLibraryCombinePreview(pair: { targetId: number; sourceId: number } | null) {
+  return useQuery({
+    queryKey: adminKeys.libraryCombinePreview(pair?.targetId ?? 0, pair?.sourceId ?? 0),
+    queryFn: ({ signal }) =>
+      v2("GET /api/v2/libraries/{id}/combine", {
+        path: { id: String(pair!.targetId) },
+        query: { source_library_id: String(pair!.sourceId) },
+        signal,
+      }),
+    enabled: pair !== null,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    // The admin is reading it. Starting with an outdated one is refused.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** Starts combining, or goes on after an interruption. The dialog shows why it was refused. */
+export function useCombineLibraries() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: ({
+      targetId,
+      sourceId,
+      revision,
+    }: {
+      targetId: number;
+      sourceId: number;
+      revision: string;
+    }) =>
+      v2("POST /api/v2/libraries/{id}/combine", {
+        path: { id: String(targetId) },
+        body: { source_library_id: String(sourceId), revision },
+        retryAuthentication: false,
+      }).then(adminJobFromV2),
+    onSuccess: () => {
+      toast.success(t("web.admin.libraries.toast.combineStarted"));
+      queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
+      queryClient.invalidateQueries({ queryKey: adminKeys.jobs("combine_libraries") });
+    },
+  });
+}
+
+/** The jobs that combined libraries, newest first; read again every few seconds while one runs. */
+export function useLibraryCombineJobs() {
+  return useAdminTaskJobs("combine_libraries", 5, true);
+}
+
 export function useCheckLibraryMount() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -610,12 +663,17 @@ export function useRetryLibraryMetadataMatchQueue() {
   });
 }
 
-export function useLibraryProviders(libraryId: number | null) {
+/**
+ * A library's saved provider chain. With `bookFormats` it has a level for each of them, even for
+ * one the library doesn't hold: the chain it keeps while the format is off, or the default one.
+ */
+export function useLibraryProviders(libraryId: number | null, bookFormats?: readonly BookFormat[]) {
   return useQuery({
-    queryKey: adminKeys.libraryProviders(libraryId ?? 0),
+    queryKey: [...adminKeys.libraryProviders(libraryId ?? 0), bookFormats ?? null],
     queryFn: ({ signal }): Promise<LibraryProviderChainResponse> =>
       v2("GET /api/v2/libraries/{id}/providers", {
         path: { id: String(libraryId) },
+        ...(bookFormats ? { query: { book_formats: [...bookFormats] } } : {}),
         signal,
       }).then((d) => providerChainFromV2(d.levels)),
     enabled: libraryId !== null,

@@ -11,6 +11,10 @@
 ./internal/api/handlers TestCombiningLibraryRefusesChangesDB
 # A Continue card is in the wrong language, or names an edition out of reach.
 ./internal/api/handlers TestContinueCardShowsItsBookDB
+# A curator changes a book that came to a library they may not edit.
+./internal/api/handlers TestCuratorLosesABookWithItsNewEditionDB
+# An ebook dismissed from Home is missing from the list that brings it back.
+./internal/api/handlers TestDismissedEbookIsListedDB
 # An admin corrects an edition's title or authors, and the book keeps the old ones.
 ./internal/api/handlers TestEditingAnEditionUpdatesItsBookDB
 # A library that hides a book's format offers none of its files, though another library shows the book.
@@ -21,6 +25,8 @@
 ./internal/api/handlers TestHiddenBookFormatKeepsProviderChainDB
 # A curator gains no rights over a book because another library hides it.
 ./internal/api/handlers TestHiddenBookStillCountsForCurationDB
+# The history page lists every edition of a book heard, or names one out of reach.
+./internal/api/handlers TestHistoryShowsABookOnceDB
 # A library cannot be created or changed into a type or format that would
 # strand its books.
 ./internal/api/handlers TestLibraryBookFormatsDB

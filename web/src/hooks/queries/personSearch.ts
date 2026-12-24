@@ -4,6 +4,7 @@
  */
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { QueryDefinition } from "@/api/types";
 import {
   getPeopleSearchCapabilities,
   searchPeople,
@@ -41,18 +42,21 @@ export function usePersonSearch(
   query: string,
   limit = 20,
   enabled = true,
-  mediaScope?: PersonSearchMediaScope,
+  mediaScope?: QueryDefinition["media_scope"],
 ) {
   const normalizedQuery = query.trim();
   const queryClient = useQueryClient();
+  // The people search does not know the scope of books in either format.
+  const scope: PersonSearchMediaScope | undefined =
+    mediaScope === "book" ? "audiobook" : mediaScope;
 
   return useQuery({
-    queryKey: personKeys.search(normalizedQuery, limit, mediaScope),
+    queryKey: personKeys.search(normalizedQuery, limit, scope),
     queryFn: async ({ signal }) => {
       const capabilities = await fetchPeopleSearchCapabilities(queryClient);
       // This capability also guarantees viewer access filtering for All.
       if (!capabilities.people_media_scope) return [];
-      return searchPeople(normalizedQuery, limit, { signal, mediaScope });
+      return searchPeople(normalizedQuery, limit, { signal, mediaScope: scope });
     },
     enabled: enabled && normalizedQuery.length > 0,
     staleTime: 5 * 60 * 1000,

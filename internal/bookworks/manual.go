@@ -409,6 +409,13 @@ func (e *edit) linkTarget(ctx context.Context, id string) (*BookEditions, error)
 	if _, err := catalog.LockMetadataCurationItems(ctx, e.tx, id); err != nil {
 		return nil, err
 	}
+	var linked bool
+	if err := e.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM book_editions WHERE edition_content_id = $1)`, id).Scan(&linked); err != nil {
+		return nil, fmt.Errorf("reading whether %s has a book: %w", id, err)
+	}
+	if linked {
+		return nil, errBooksChanged // it got one while this waited for the lock
+	}
 	switch {
 	case chapter:
 		return nil, ErrMangaChapter

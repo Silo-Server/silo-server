@@ -20,7 +20,7 @@ import {
 } from "@/lib/upcomingEventPresentation";
 import type { SectionItem } from "@/api/types";
 import { cn } from "@/lib/utils";
-import { buildItemHref } from "@/lib/mediaNavigation";
+import { buildItemHref, cardVideoId } from "@/lib/mediaNavigation";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
@@ -68,6 +68,7 @@ export default memo(function SectionItemCard({
       : itemHref;
   const headingType = headingHref === itemHref ? item.type : "series";
   const cardRef = useRef<HTMLDivElement>(null);
+  const playId = cardVideoId(item);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
 
   return (
@@ -85,7 +86,6 @@ export default memo(function SectionItemCard({
             alt={item.title}
             mediaType={item.type}
             thumbhash={item.poster_thumbhash}
-            square={item.type === "audiobook"}
             lazy
             priority={priority}
           >
@@ -119,9 +119,9 @@ export default memo(function SectionItemCard({
             )}
           </MediaCardArtwork>
         </ViewTransitionLink>
-        {item.play_content_id ? (
+        {playId ? (
           <CardPlayOverlay
-            contentId={item.play_content_id}
+            contentId={playId}
             title={episodeLabels ? episodeLabels.seriesTitle : item.title}
             type={item.type === "movie" ? "movie" : "episode"}
             libraryId={libraryId}

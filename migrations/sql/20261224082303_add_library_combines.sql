@@ -15,6 +15,8 @@ CREATE TABLE public.library_combines (
     plan jsonb NOT NULL,
     created_by integer REFERENCES public.users(id) ON DELETE SET NULL,
     created_at timestamp with time zone NOT NULL DEFAULT now(),
+    -- Set once books may move: the job waits first (librarycombine.staleAccess).
+    moving_since timestamp with time zone,
     finished_at timestamp with time zone,
     CONSTRAINT library_combines_two_libraries CHECK (source_library_id <> target_library_id)
 );
@@ -27,9 +29,9 @@ CREATE INDEX idx_library_combines_created_by ON public.library_combines (created
 -- who may see only one of them would otherwise get the books of the other. The
 -- list may end up empty, which means none.
 --
--- The combine starts while no transaction has written to these tables without
--- committing (librarycombine.Begin), so a write either came before the start,
--- which corrects it, or sees the row here.
+-- The combine starts and ends while no transaction has written to these tables
+-- without committing (librarycombine.Begin and finishTx), so every write is
+-- judged by the start, by this trigger, or by the end.
 -- +goose StatementBegin
 CREATE FUNCTION public.keep_combining_libraries_together() RETURNS trigger
     LANGUAGE plpgsql AS $$
@@ -38,7 +40,8 @@ DECLARE
 BEGIN
     FOR pair IN SELECT c.source_library_id AS source, c.target_library_id AS target
                 FROM public.library_combines c WHERE c.finished_at IS NULL LOOP
-        IF (pair.source = ANY (NEW.library_ids)) <> (pair.target = ANY (NEW.library_ids)) THEN
+        -- Unlike = ANY, @> is never null when the list has null entries.
+        IF (NEW.library_ids @> ARRAY[pair.source]) <> (NEW.library_ids @> ARRAY[pair.target]) THEN
             NEW.library_ids := array_remove(array_remove(NEW.library_ids, pair.source), pair.target);
         END IF;
     END LOOP;
@@ -61,17 +64,16 @@ CREATE TRIGGER invitations_keep_combining_libraries_together
     EXECUTE FUNCTION public.keep_combining_libraries_together();
 
 -- A profile's list has a row for each library, written one after another, so it
--- is judged when the transaction commits.
+-- is judged when the transaction commits. A row that went to another profile
+-- changes two lists.
 -- +goose StatementBegin
 CREATE FUNCTION public.keep_combining_libraries_together_for_profile() RETURNS trigger
     LANGUAGE plpgsql AS $$
-DECLARE
-    changed public.user_profile_allowed_libraries := CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END;
 BEGIN
     DELETE FROM public.user_profile_allowed_libraries one
     USING public.library_combines c
     WHERE c.finished_at IS NULL
-      AND one.user_id = changed.user_id AND one.profile_id = changed.profile_id
+      AND (one.user_id, one.profile_id) IN ((OLD.user_id, OLD.profile_id), (NEW.user_id, NEW.profile_id))
       AND one.library_id IN (c.source_library_id, c.target_library_id)
       AND NOT EXISTS (
           SELECT 1 FROM public.user_profile_allowed_libraries other

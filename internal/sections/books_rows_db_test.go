@@ -135,6 +135,50 @@ func TestRowsShowBooksOnceDB(t *testing.T) {
 	}
 }
 
+// The newest books come first and the undated last, read in that order from an index:
+// a library's row does not sort all its books, also in a plan made for any viewer.
+func TestReleasedBooksComeInTheirIndexOrderDB(t *testing.T) {
+	shelf := shelftest.New(t)
+	ctx := t.Context()
+	want := shelf.Titles(shelf.Viewers[0].Within("a"), shelftest.Audiobook)
+	if len(want) < 3 {
+		t.Fatalf("only %d audiobooks to order", len(want))
+	}
+	for i, id := range want[:len(want)-2] {
+		shelf.Exec(t, `UPDATE media_items SET release_date = date '2020-01-01' - $2::int WHERE content_id = $1`, id, i/2)
+	}
+	row := ResolvedSection{SectionType: SectionRecentlyReleased, ItemLimit: 20, Config: json.RawMessage(`{"media_scope":"audiobook"}`)}
+	library, filter := shelf.Libraries["a"], shelf.Filter(shelf.Viewers[0])
+	items, _, err := NewFetcher(shelf.Pool).fetchSection(ctx, row, &library, nil, shelf.UserID, shelf.ProfileID, filter)
+	if err != nil || !slices.Equal(contentIDs(items), want) {
+		t.Errorf("released audiobooks = %q, %v; want %q", contentIDs(items), err, want)
+	}
+
+	query, _ := buildRecentlyReleasedQuery(row, &library, nil, catalog.AccessFilter{})
+	conn, err := shelf.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	// The tables of a test are small enough to scan and sort whole.
+	results, err := conn.Conn().PgConn().Exec(ctx, "BEGIN; SET LOCAL enable_seqscan = off; SET LOCAL enable_bitmapscan = off; SET LOCAL enable_sort = off; EXPLAIN (GENERIC_PLAN) "+query+"; ROLLBACK").ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan strings.Builder
+	sorted := false
+	for _, result := range results {
+		for _, line := range result.Rows {
+			plan.Write(line[0])
+			plan.WriteByte('\n')
+			sorted = sorted || strings.Contains(string(line[0]), "Sort Key") && strings.Contains(string(line[0]), "release_date")
+		}
+	}
+	if sorted || !strings.Contains(plan.String(), "idx_media_items_book_release_date") {
+		t.Errorf("the row is not read in the order of its index:\n%s", plan.String())
+	}
+}
+
 // wantShelfIDs compares IDs in order, and names those that differ.
 func wantShelfIDs(t *testing.T, shelf *shelftest.Shelf, read string, got, want []string) {
 	t.Helper()

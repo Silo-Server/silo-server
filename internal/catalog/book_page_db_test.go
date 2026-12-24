@@ -325,6 +325,24 @@ func TestBookShowsNothingOfAHiddenEditionDB(t *testing.T) {
 		}
 	}
 
+	// A page kept from before the book took its text from the ebook has the text of
+	// the recording.
+	kept, err := catalog.NewItemRepository(b.pool).GetByIDs(t.Context(), []string{b.id("book")})
+	if err != nil || len(kept) != 1 || !strings.Contains(kept[0].Title, "secret") {
+		t.Fatalf("the book before = %+v, %v", kept, err)
+	}
+	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id("book"), b.id("print"))
+	b.exec(`UPDATE media_items book SET (title, sort_title, original_title, overview, tagline, genres, year, release_date, poster_path, poster_thumbhash)
+		= (print.title, print.sort_title, print.original_title, print.overview, print.tagline, print.genres, print.year, print.release_date, print.poster_path, print.poster_thumbhash)
+		FROM media_items print WHERE book.content_id = $1 AND print.content_id = $2`, b.id("book"), b.id("print"))
+	for limit, filter := range b.hidingRecording() {
+		shown := b.details.ShowBooksTo(t.Context(), kept, filter)[0]
+		if dump := fmt.Sprintf("%+v", *shown); strings.Contains(dump, "secret") || !strings.Contains(shown.Title, "print") || shown.TextFrom != "" {
+			t.Errorf("limited by %s, a kept page shows %s", limit, dump)
+		}
+	}
+	b.exec(`UPDATE book_works SET source_edition_id = $2 WHERE work_content_id = $1`, b.id("book"), b.id("secret"))
+
 	// The book has no cover when that of the hidden edition is gone, and another
 	// edition's stands in.
 	b.exec(`UPDATE media_items SET poster_path = '' WHERE content_id = $1`, b.id("secret"))

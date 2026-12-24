@@ -27,6 +27,5 @@ FROM place;
 -- +goose StatementEnd
 
 -- +goose Down
-DELETE FROM page_sections
-WHERE scope = 'home' AND library_id IS NULL AND section_type = 'continue_watching'
-  AND title_key = 'home.section.continueReading' AND config->>'continue_type' = 'reading';
+-- An older server shows the row too, and by now an admin may have changed it.
+SELECT 1;

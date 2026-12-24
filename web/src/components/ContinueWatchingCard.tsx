@@ -6,6 +6,7 @@ import { useLocation } from "react-router";
 import type { ItemDetail, SectionItem } from "@/api/types";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
 import type { ProgressListEntry } from "@/hooks/queries/progress";
+import BookCoverImage from "@/components/BookCoverImage";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import CardOverlays from "@/components/overlays/CardOverlays";
 import { overlayDataFromSectionItem, type CardOverlayPrefs } from "@/lib/overlays";
@@ -16,11 +17,7 @@ import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import { buildItemHref, buildMediaPlayHref, isVideoWatchHref } from "@/lib/mediaNavigation";
 import { type EpisodeSpoilerPrefs, useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useUICustomization } from "@/hooks/useUICustomization";
-import {
-  carouselCardWidthClasses,
-  squareCarouselCardWidthClasses,
-  WIDE_CAROUSEL_CARD_WIDTH_CLASSES,
-} from "@/lib/uiCustomization";
+import { carouselCardWidthClasses, WIDE_CAROUSEL_CARD_WIDTH_CLASSES } from "@/lib/uiCustomization";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import type { CardQuickActionMode } from "@/lib/cardQuickActions";
 import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/episodeSpoilers";
@@ -87,10 +84,12 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
             type: props.sectionItem.type,
             libraryId: props.libraryId,
           }),
+          // An edition's card carries its book's title and cover, and opens the book.
           itemHref: buildItemHref({
-            contentId: props.sectionItem.content_id,
+            contentId: props.sectionItem.work_id ?? props.sectionItem.content_id,
             libraryId: props.libraryId,
           }),
+          itemType: props.sectionItem.work_id ? ("book" as const) : props.sectionItem.type,
           title: props.sectionItem.title,
           seriesId: props.sectionItem.series_id,
           seriesTitle: props.sectionItem.series_title,
@@ -119,6 +118,7 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
             contentId: props.detail.content_id,
             libraryId: props.libraryId,
           }),
+          itemType: props.detail.type,
           title: props.detail.title,
           seriesId: props.detail.series_id,
           seriesTitle: props.detail.series_title,
@@ -164,11 +164,11 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
       ? buildItemHref({ contentId: card.seriesId, libraryId: props.libraryId })
       : card.itemHref;
   const seriesType = isMangaChapter ? "manga" : "series";
-  const headingType = headingHref === card.itemHref ? card.type : seriesType;
+  const headingType = headingHref === card.itemHref ? card.itemType : seriesType;
   // Detail-page link target for the card's image and meta lines: manga
   // chapters head to the series page like the heading does.
   const detailHref = isMangaChapter ? headingHref : card.itemHref;
-  const detailType = isMangaChapter ? seriesType : card.type;
+  const detailType = isMangaChapter ? seriesType : card.itemType;
   const episodeNumbers = { season: card.seasonNumber, episode: card.episodeNumber };
   // The episode or chapter title is cut in its own box, in its own direction,
   // so an English title after Arabic words keeps its start.
@@ -256,17 +256,11 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
   const isPoster = variant === "poster";
   const playableContentId = card.contentId ?? "";
   const containerWidth = isPoster
-    ? card.type === "audiobook"
-      ? squareCarouselCardWidthClasses(cardPresentation.poster_size)
-      : carouselCardWidthClasses(cardPresentation.poster_size)
+    ? carouselCardWidthClasses(cardPresentation.poster_size)
     : WIDE_CAROUSEL_CARD_WIDTH_CLASSES;
-  // Audiobook covers are square (Audible-style); use 1:1 for the poster
-  // variant so they don't get top/bottom-cropped into a 2:3 frame.
-  const imageAspect = isPoster
-    ? card.type === "audiobook"
-      ? "aspect-square"
-      : "aspect-[2/3]"
-    : "aspect-video";
+  const imageAspect = isPoster ? "aspect-[2/3]" : "aspect-video";
+  const isBook = card.type === "audiobook" || (card.type === "ebook" && !isMangaChapter);
+  const Image = isPoster && isBook ? BookCoverImage : "img";
   const isSectionEpisode = "sectionItem" in props && props.sectionItem?.type === "episode";
   // Episode detail uses poster_url for its still; section cards prefer the backdrop.
   const preferPoster = isPoster || (!isSectionEpisode && card.type === "episode");
@@ -295,7 +289,7 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
         >
           <div className={`media-card-image relative ${imageAspect} overflow-hidden rounded-xl`}>
             {imageSrc ? (
-              <img
+              <Image
                 src={imageSrc}
                 alt={heading}
                 className={cn(

@@ -109,8 +109,19 @@ const sectionOverridesAdvisoryClass int32 = 0x5345434f // "SECO"
 // writers that interleave would lose one profile's change. The lock also
 // covers a value that does not exist yet, which a row lock cannot.
 func LockSectionOverrides(ctx context.Context, tx pgx.Tx, userID int) error {
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, $2)", sectionOverridesAdvisoryClass, int32(userID)); err != nil {
+	// The shared lock is the one that LockAllSectionOverrides takes for itself.
+	//nolint:gosec // G115: a user ID is an int4 key
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1, 0), pg_advisory_xact_lock($1, $2)", sectionOverridesAdvisoryClass, int32(userID)); err != nil {
 		return fmt.Errorf("locking section overrides: %w", err)
+	}
+	return nil
+}
+
+// LockAllSectionOverrides is LockSectionOverrides for every account, for a job
+// that rewrites the overrides of many.
+func LockAllSectionOverrides(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, 0)", sectionOverridesAdvisoryClass); err != nil {
+		return fmt.Errorf("locking all section overrides: %w", err)
 	}
 	return nil
 }

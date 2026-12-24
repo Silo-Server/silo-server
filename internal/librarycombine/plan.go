@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -44,10 +45,18 @@ type Service struct {
 	Search bookworks.SearchIndex
 	// batch is how many books move in one transaction.
 	batch int
+	// wait is staleAccess.
+	wait time.Duration
 }
 
+// staleAccess is how long a server may still act on what it read about
+// someone's access before a combine began: in a request that was under way, or
+// on a socket, which reads it again every 30 seconds at most. No book moves
+// before that is over, or someone could see it with rights they no longer have.
+const staleAccess = time.Minute
+
 func NewService(pool *pgxpool.Pool, stores userstore.UserStoreProvider, books *bookworks.Service) *Service {
-	return &Service{pool: pool, stores: stores, books: books, batch: 100}
+	return &Service{pool: pool, stores: stores, books: books, batch: 100, wait: staleAccess}
 }
 
 type querier interface {
@@ -309,7 +318,7 @@ func checkIdle(ctx context.Context, q querier, libraries ...int) error {
 
 // oneOfSQL is true for a list that has exactly one of the libraries $1 and $2.
 func oneOfSQL(list string) string {
-	return `(($1::int = ANY(` + list + `)) <> ($2::int = ANY(` + list + `)))`
+	return `((` + list + ` @> ARRAY[$1::int]) <> (` + list + ` @> ARRAY[$2::int]))`
 }
 
 // limitedToOneSQL selects the profiles whose list has exactly one of them, as a.
@@ -385,7 +394,8 @@ func (p *planner) countBooks(ctx context.Context) error {
 	source, target := &p.plan.Source, &p.plan.Target
 	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := p.Query(ctx, `
-		SELECT held.media_folder_id = $1, held.hidden, mi.type, count(*), count(*) FILTER (WHERE `+listedSQL+`)
+		SELECT held.media_folder_id = $1, held.hidden, mi.type, count(*), count(*) FILTER (WHERE `+listedSQL+`),
+		       bit_xor(hashtextextended(held.content_id, 0))
 		FROM (SELECT content_id, media_folder_id, false AS hidden FROM media_item_libraries
 		      UNION ALL SELECT content_id, media_folder_id, true FROM book_format_hidden_items) held
 		JOIN media_items mi ON mi.content_id = held.content_id
@@ -394,18 +404,27 @@ func (p *planner) countBooks(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("counting books: %w", err)
 	}
-	hidden := map[*Library]map[string]int{source: {}, target: {}}
+	// ids stands for the IDs of the counted books, whatever their order.
+	type group struct {
+		count int
+		ids   int64
+	}
+	hidden := map[*Library]map[string]group{source: {}, target: {}}
 	var ofSource, isHidden bool
 	var kind string
 	var count, listed int
-	if _, err := pgx.ForEachRow(rows, []any{&ofSource, &isHidden, &kind, &count, &listed}, func() error {
+	var ids, sourceIDs int64
+	if _, err := pgx.ForEachRow(rows, []any{&ofSource, &isHidden, &kind, &count, &listed, &ids}, func() error {
 		library := target
 		if ofSource {
 			library = source
 		}
 		if isHidden {
-			hidden[library][kind] = count
+			hidden[library][kind] = group{count, ids}
 			return nil
+		}
+		if ofSource {
+			sourceIDs ^= ids
 		}
 		library.Books += listed
 		switch kind {
@@ -434,6 +453,7 @@ func (p *planner) countBooks(ctx context.Context) error {
 		p.add(Consequence{Type: BooksBecomeHidden, Library: LibrarySource, Reason: ReasonLibraryDisabled, Count: source.Books})
 	case target.Enabled && !source.Enabled:
 		p.add(Consequence{Type: BooksBecomeVisible, Library: LibrarySource, Reason: ReasonLibraryDisabled, Count: source.Books})
+		p.seen = append(p.seen, fmt.Sprint(sourceIDs))
 	}
 	for _, format := range librarykind.AllFormats() {
 		shown := source.shows(format) || target.shows(format)
@@ -441,9 +461,10 @@ func (p *planner) countBooks(ctx context.Context) error {
 			p.plan.BookFormats = append(p.plan.BookFormats, format)
 		}
 		for _, library := range []*Library{source, target} {
-			c := Consequence{Type: BooksStayHidden, Library: side(library == source), Format: format, Count: hidden[library][format]}
+			c := Consequence{Type: BooksStayHidden, Library: side(library == source), Format: format, Count: hidden[library][format].count}
 			if shown && target.Enabled {
 				c.Type, c.Reason = BooksBecomeVisible, ReasonFormatOn
+				p.seen = append(p.seen, fmt.Sprint(hidden[library][format].ids))
 			}
 			p.add(c)
 		}
@@ -463,9 +484,13 @@ func (p *planner) pages(ctx context.Context) error {
 		return err
 	}
 	p.m.sections = rows.twins
-	personal, widened, err := p.m.personalCollections(ctx, p, false)
+	collectionsOfPeople, widened, err := p.m.personalCollections(ctx, p, p.m.concerned())
 	if err != nil {
 		return err
+	}
+	var personal []string
+	for _, c := range collectionsOfPeople {
+		personal = append(personal, fmt.Sprintf("%d/%s", c.User, c.ID))
 	}
 	moved, removed, err := p.m.countChoices(ctx, p)
 	if err != nil {

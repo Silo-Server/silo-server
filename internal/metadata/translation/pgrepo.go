@@ -40,6 +40,8 @@ func scanJob(row pgx.Row) (*Job, error) {
 	return &j, nil
 }
 
+// InsertJob stores a job. A curator's needs their rights to the item then: the job
+// writes to it later without them.
 func (r *PgRepository) InsertJob(ctx context.Context, job *Job) error {
 	if job.Engine == "" {
 		job.Engine = "openai"
@@ -47,7 +49,17 @@ func (r *PgRepository) InsertJob(ctx context.Context, job *Job) error {
 	if job.Status == "" {
 		job.Status = jobrunner.StatusPending
 	}
-	return r.pool.QueryRow(ctx,
+	tx, err := r.pool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	if err != nil {
+		return fmt.Errorf("storing a translation job: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op once committed
+	if job.TargetKind == TargetItem {
+		if err := catalog.GuardMetadataCurationItems(ctx, tx, job.ContentID); err != nil {
+			return err
+		}
+	}
+	if err := tx.QueryRow(ctx,
 		`INSERT INTO metadata_translation_jobs
 			(target_kind, content_id, include_children, source_language, target_language,
 			 engine, model, status, progress, progress_message, force, idempotency_key, requested_by)
@@ -55,7 +67,10 @@ func (r *PgRepository) InsertJob(ctx context.Context, job *Job) error {
 		RETURNING id, created_at, updated_at, heartbeat_at`,
 		job.TargetKind, job.ContentID, job.IncludeChildren, job.SourceLanguage, job.TargetLanguage,
 		job.Engine, job.Model, job.Status, job.Progress, job.ProgressMessage, job.Force, job.IdempotencyKey, job.RequestedBy,
-	).Scan(&job.ID, &job.CreatedAt, &job.UpdatedAt, &job.HeartbeatAt)
+	).Scan(&job.ID, &job.CreatedAt, &job.UpdatedAt, &job.HeartbeatAt); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *PgRepository) GetJob(ctx context.Context, id int64) (*Job, error) {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -552,6 +553,8 @@ func (h *AdminImageHandler) publishItemImage(ctx context.Context, contentID stri
 			errors.Is(err, catalog.ErrSeasonNotFound),
 			errors.Is(err, catalog.ErrEpisodeNotFound):
 			return AdminItemImageResult{}, apiError(http.StatusNotFound, "not_found", "Item not found")
+		case errors.Is(err, access.ErrMetadataCurationScope):
+			return AdminItemImageResult{}, metadataCurationForbidden()
 		default:
 			return AdminItemImageResult{}, apiError(http.StatusInternalServerError, "internal_error", "Image cached but failed to update item")
 		}

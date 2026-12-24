@@ -16,7 +16,7 @@ func TestHomeContinueReadingPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	up, _, _ := strings.Cut(string(migration), "-- +goose Down")
+	up, down, _ := strings.Cut(string(migration), "-- +goose Down")
 	const watching, listening, films = `(0, 'continue_watching', 'Watching', '{"continue_type":"watching"}')`, `(1, 'continue_watching', 'Listening', '{"continue_type":"listening"}')`, `(2, 'recently_added', 'Films', '{}')`
 	for name, tc := range map[string]struct {
 		formats string
@@ -50,7 +50,8 @@ func TestHomeContinueReadingPostgres(t *testing.T) {
 					SELECT gen_random_uuid()::text, 'home', position, section_type, title, config::jsonb, 20, true FROM (VALUES ` + row + `) v(position, section_type, title, config)`)
 			}
 			exec(up)
-			exec(up) // A second run finds the row.
+			exec(down) // The rows stay, with what an admin changed in them.
+			exec(up)   // A second run finds the row.
 			rows, err := tx.Query(t.Context(), `SELECT title FROM page_sections WHERE scope = 'home' ORDER BY position`)
 			if err != nil {
 				t.Fatal(err)

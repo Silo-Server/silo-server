@@ -70,6 +70,44 @@ func editionsForViewer(ctx context.Context, q rowQuerier, bookIDs []string, filt
 	return editions, nil
 }
 
+// playableEditionSQL holds for an edition be with a file that is there and that
+// the viewer may play, in one of libraryIDs if there are any.
+func playableEditionSQL(filter AccessFilter, libraryIDs []int, args *[]any, argIdx *int) string {
+	bind := func(value any) int {
+		*args = append(*args, value)
+		*argIdx++
+		return *argIdx - 1
+	}
+	conditions := append([]string{"mf.content_id = be.edition_content_id", playableFileExists}, mediaFileAccessConditions("mf", filter, bind)...)
+	if len(libraryIDs) > 0 {
+		conditions = append(conditions, fmt.Sprintf("mf.media_folder_id = ANY($%d)", bind(libraryIDs)))
+	}
+	return `EXISTS (SELECT 1 FROM media_files mf JOIN media_folders pf ON pf.id = mf.media_folder_id AND pf.enabled
+			WHERE ` + strings.Join(conditions, " AND ") + `)`
+}
+
+// PlayableEditions returns which editions of each of bookIDs have a file that is
+// there and that filter's viewer may play.
+func PlayableEditions(ctx context.Context, q rowQuerier, bookIDs []string, filter AccessFilter) (map[string][]string, error) {
+	args := []any{bookIDs}
+	argIdx := 2
+	rows, err := q.Query(ctx, `
+		SELECT be.work_content_id, be.edition_content_id FROM book_editions be
+		WHERE be.work_content_id = ANY($1::text[]) AND `+playableEditionSQL(filter, nil, &args, &argIdx), args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading which editions have a file: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Book, Edition string }])
+	if err != nil {
+		return nil, fmt.Errorf("reading which editions have a file: %w", err)
+	}
+	playable := make(map[string][]string, len(bookIDs))
+	for _, edition := range found {
+		playable[edition.Book] = append(playable[edition.Book], edition.Edition)
+	}
+	return playable, nil
+}
+
 // PlayEdition returns the edition that the play button of a book opens: the one
 // the profile used last, else the one the book shows its text and cover from,
 // else the first. editions are those the viewer may see, with a file they may
@@ -191,12 +229,7 @@ func (r *PlayableTargetResolver) resolveBooks(ctx context.Context, q PlayableTar
 	}
 	args := []any{ids}
 	argIdx := 2
-	editionAccess := editionConditions(q.Access, false, &args, &argIdx)
-	fileConditions, args := MediaFileAccessSQL("mf", q.Access, args)
-	if len(q.LibraryIDs) > 0 {
-		args = append(args, q.LibraryIDs)
-		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = ANY($%d)", len(args)))
-	}
+	conditions := editionConditions(q.Access, false, &args, &argIdx) + " AND " + playableEditionSQL(q.Access, q.LibraryIDs, &args, &argIdx)
 	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := r.pool.Query(ctx, `
 		SELECT be.work_content_id, be.edition_content_id, edition.type, COALESCE(bw.source_edition_id, '')
@@ -204,9 +237,7 @@ func (r *PlayableTargetResolver) resolveBooks(ctx context.Context, q PlayableTar
 		JOIN media_items edition ON edition.content_id = be.edition_content_id
 		LEFT JOIN book_works bw ON bw.work_content_id = be.work_content_id
 		WHERE be.work_content_id = ANY($1::text[])
-		  AND `+editionAccess+`
-		  AND EXISTS (SELECT 1 FROM media_files mf JOIN media_folders pf ON pf.id = mf.media_folder_id AND pf.enabled
-			WHERE mf.content_id = be.edition_content_id AND `+playableFileExists+` AND `+strings.Join(fileConditions, " AND ")+`)
+		  AND `+conditions+`
 		ORDER BY be.work_content_id, be.created_at, be.edition_content_id`, args...)
 	if err != nil {
 		return fmt.Errorf("resolving the playable editions of books: %w", err)

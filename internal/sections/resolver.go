@@ -36,6 +36,9 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 		if hasOverride && o.Hidden {
 			continue
 		}
+		if !hasOverride && ownReadingRowReplaces(s, userAdded) {
+			continue
+		}
 
 		rs := ResolvedSection{
 			ID:          s.ID,
@@ -96,6 +99,20 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 	return result
 }
 
+// ownReadingRowReplaces reports whether s is the Continue Reading row that servers with
+// ebooks got on Home, not one an admin narrowed down, and the profile had made one of
+// its own before, hidden or not. Its own then takes the place of s.
+func ownReadingRowReplaces(s *PageSection, userAdded []ProfileSectionOverride) bool {
+	isReading := func(typ SectionType, config json.RawMessage) bool {
+		return typ == SectionContinueWatching && ContinueTypeFromConfig(config) == ContinueTypeReading
+	}
+	var members map[string]json.RawMessage
+	if !isReading(s.SectionType, s.Config) || json.Unmarshal(s.Config, &members) != nil || len(members) != 1 {
+		return false
+	}
+	return slices.ContainsFunc(userAdded, func(o ProfileSectionOverride) bool { return !o.Removed && isReading(o.UserSectionType, o.UserConfig) })
+}
+
 // ResolveForSettings is like Resolve but includes hidden sections with Hidden=true
 // and keeps each admin section's own title in DefaultTitle. Used by the
 // settings UI so users can toggle visibility and undo a rename.
@@ -117,6 +134,9 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 		o, hasOverride := overrideBySection[s.ID]
 
 		if hasOverride && o.Removed {
+			continue
+		}
+		if !hasOverride && ownReadingRowReplaces(s, userAdded) {
 			continue
 		}
 		rs := ResolvedSection{

@@ -95,11 +95,12 @@ Clients word the types they know and show the count of any other.
 | `library_settings_removed` | `settings` names those of the source that differ from the target's |
 | `profile_settings_moved`, `profile_settings_removed` | What profiles chose for the source: playback languages and changes to its page. Where a profile chose something for both, its choice for the target stays |
 
-Access changes when the job is accepted, before any book moves. From then until the
-job is done, an access list that is saved with only one of the two libraries loses it,
-so read the list again after saving. Both libraries can be used, and scans of either
-wait. Editing, refreshing and deleting either returns `409`. No media file is changed or
-read again.
+Access changes when the job is accepted. The first book moves a minute later, when no
+server acts on the old access any more. Until then the job is `running` without
+`progress`. Until the job is done, an access list that is saved with only one of the two
+libraries loses it, so read the list again after saving. Both libraries can be used, and
+scans of either wait. Editing, refreshing and deleting either returns `409`. No media
+file is changed or read again.
 
 A job that fails or stops leaves books in both libraries. `listLibraries` then has
 `combining` on both, with the two IDs and `interrupted: true`. While a job works on

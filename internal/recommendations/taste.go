@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -397,7 +398,7 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 			"id_count", len(allIDs), "error", err)
 	} else {
 		itemMap := make(map[string]*models.MediaItem, len(items))
-		for _, item := range items {
+		for _, item := range e.booksAsUsed(ctx, userID, profileID, items, implicit.editions) {
 			itemMap[item.ContentID] = item
 		}
 		for id, s := range signals {
@@ -447,6 +448,42 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 	}
 
 	return true, nil
+}
+
+// booksAsUsed returns items with each book described as the profile knows it: by
+// the edition it used last, or, for a book it only rated or listed, by the edition
+// it is shown. The book's own genres can be those of an edition the profile may not
+// see, and genres name its rows. Books whose edition cannot be read have none.
+func (e *Engine) booksAsUsed(ctx context.Context, userID int, profileID string, items []*models.MediaItem, used map[string]usedEdition) []*models.MediaItem {
+	isBook := func(item *models.MediaItem) bool { return item.Type == string(canonicalKindBook) }
+	if !slices.ContainsFunc(items, isBook) {
+		return items
+	}
+	editionIDs := make([]string, 0, len(used))
+	for _, edition := range used {
+		editionIDs = append(editionIDs, edition.id)
+	}
+	filter, err := e.profileAccessFilter(ctx, userID, profileID)
+	var editions []*models.MediaItem
+	if err == nil {
+		editions, err = e.itemRepo.GetByIDs(ctx, editionIDs)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "taste: reading the editions of books failed, their genres are left out", "component", "recommendations",
+			"user_id", userID, "profile_id", profileID, "error", err)
+		return slices.DeleteFunc(slices.Clone(items), isBook)
+	}
+	byID := make(map[string]*models.MediaItem, len(editions))
+	for _, edition := range editions {
+		byID[edition.ContentID] = edition
+	}
+	described := slices.Clone(e.itemRepo.ShowBooksTo(ctx, items, filter))
+	for i, item := range items {
+		if edition := byID[used[item.ContentID].id]; edition != nil {
+			described[i] = catalog.BookAs(item, edition)
+		}
+	}
+	return described
 }
 
 // ratingSignal returns a star rating's explicit weight and its signal_counts

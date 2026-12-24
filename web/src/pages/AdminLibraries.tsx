@@ -22,6 +22,11 @@ import {
   type LibraryEditorSection,
 } from "@/components/admin/libraries/LibraryEditorDialog";
 import { findLibraryType, libraryTypeLabel } from "@/components/admin/libraries/libraryTypes";
+import {
+  LibraryCombineDialog,
+  type LibraryCombineRequest,
+} from "@/components/admin/libraries/LibraryCombineDialog";
+import { LibraryCombineStatus } from "@/components/admin/libraries/LibraryCombineStatus";
 import { LibraryRefreshDialog } from "@/components/admin/libraries/LibraryRefreshDialog";
 import { LibraryCardList } from "@/components/admin/libraries/LibraryCardList";
 import {
@@ -149,6 +154,7 @@ function LibrariesPage() {
   const [confirmDeleteLib, setConfirmDeleteLib] = useState<Library | null>(null);
   const [confirmEmptyRootLib, setConfirmEmptyRootLib] = useState<Library | null>(null);
   const [refreshLib, setRefreshLib] = useState<Library | null>(null);
+  const [combineRequest, setCombineRequest] = useState<LibraryCombineRequest | null>(null);
   const deleteMutation = useDeleteLibrary();
   const scanAllMutation = useScanAllLibraries();
   const isDesktop = useLibrariesTableLayout();
@@ -188,13 +194,22 @@ function LibrariesPage() {
     refreshMutation,
     confirmCleanupMutation,
   } = useLibraryRows({
+    libraries,
     activeScans,
     refreshJobs: libraryRefreshJobs,
     onEdit: openEditor,
     onDelete: setConfirmDeleteLib,
     onRefresh: setRefreshLib,
     onConfirmCleanup: setConfirmEmptyRootLib,
+    onCombine: libraryCapabilities?.combine_books
+      ? (library, opener) => setCombineRequest({ library, opener })
+      : undefined,
   });
+  const combinings = new Map(
+    libraries.flatMap(({ combining }) =>
+      combining ? [[combining.target_library_id, combining] as const] : [],
+    ),
+  );
 
   // DnD reorder state
   const reorderMutation = useReorderLibraries();
@@ -385,6 +400,11 @@ function LibrariesPage() {
                 editingLib?.trickplay_generate !== undefined
               }
             />
+            <LibraryCombineDialog
+              request={combineRequest}
+              libraries={libraries}
+              onClose={() => setCombineRequest(null)}
+            />
             <LibraryRefreshDialog
               libraryName={refreshLib?.name ?? null}
               onOpenChange={(open) => {
@@ -458,6 +478,14 @@ function LibrariesPage() {
         </TabsList>
 
         <TabsContent value="libraries" className="space-y-4 pt-4">
+          {[...combinings.values()].map((combining) => (
+            <LibraryCombineStatus
+              key={combining.target_library_id}
+              combining={combining}
+              libraries={libraries}
+              onResume={(resume) => setCombineRequest({ resume })}
+            />
+          ))}
           <LiveActivitySummaryStrip
             groups={activeScanGroups}
             refreshEntries={activeRefreshEntries}
@@ -619,8 +647,9 @@ function LibraryTable({
                               <span aria-hidden="true">{SEPARATOR}</span>
                               <button
                                 type="button"
-                                className="hover:text-foreground min-w-0 truncate text-start transition-colors"
-                                title={singlePath}
+                                className="enabled:hover:text-foreground min-w-0 truncate text-start transition-colors"
+                                title={row.locked ?? singlePath}
+                                disabled={row.locked !== undefined}
                                 onClick={row.editFolders}
                               >
                                 {singlePath !== undefined ? (
@@ -650,7 +679,11 @@ function LibraryTable({
                         <LibraryLastScanned row={row} />
                       </TableCell>
                       <TableCell className="w-[13.5rem] align-middle">
-                        <div className="flex flex-nowrap items-center justify-end gap-1.5">
+                        {/* A disabled button shows no tooltip of its own. */}
+                        <div
+                          className="flex flex-nowrap items-center justify-end gap-1.5"
+                          title={row.locked}
+                        >
                           <Button
                             variant="outline"
                             size="sm"
@@ -684,6 +717,7 @@ function LibraryTable({
                             size="sm"
                             className="text-muted-foreground hover:text-foreground h-7 px-2.5 text-xs"
                             aria-label={t("web.admin.libraries.list.edit", { name: lib.name })}
+                            disabled={row.locked !== undefined}
                             onClick={row.edit}
                           >
                             {t("web.admin.libraries.list.editAction")}
