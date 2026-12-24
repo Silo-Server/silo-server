@@ -71,6 +71,7 @@ func (p *stubTVDB) GetEpisodes(_ context.Context, req metadata.EpisodesRequest) 
 type recordedRefresh struct {
 	targetType, contentID string
 	live                  *metadata.MetadataService
+	check                 func(ctx context.Context, itemType string, folderID int) error
 }
 
 func (r *recordedRefresh) RefreshItem(context.Context, string) error { return nil }
@@ -93,6 +94,9 @@ func (r *recordedRefresh) RebuildItemForLibrary(ctx context.Context, contentID s
 		return r.live.RebuildItemForLibrary(ctx, contentID, folderID)
 	}
 	return nil
+}
+func (r *recordedRefresh) CheckCompleteRefresh(ctx context.Context, itemType string, folderID int) error {
+	return r.check(ctx, itemType, folderID)
 }
 
 // seriesRefreshHarness runs the production scan, series root queue, match
@@ -124,7 +128,7 @@ func newSeriesRefreshHarness(t *testing.T, dsn string, providers ...metadata.Pro
 	seasons := catalog.NewSeasonRepository(pool)
 	rootClaims := catalog.NewRootClaimRepository(pool)
 	skipped := metadata.NewSkippedRootRepository(pool)
-	service := metadata.NewMetadataService(nil, nil, nil,
+	service := metadata.NewMetadataService(metadata.NewChainRepository(pool), nil, nil,
 		items, catalog.NewProviderIDRepository(pool), episodes, seasons,
 		catalog.NewLibraryItemRepository(pool), folders,
 		nil, files, skipped, nil, rootClaims)
@@ -143,7 +147,7 @@ func newSeriesRefreshHarness(t *testing.T, dsn string, providers ...metadata.Pro
 	scan.SetSeriesQueueSyncer(seriesQueue)
 	ingest := libraryingest.NewExecutor(scan, worker, folders, skipped, nil, nil)
 
-	refreshed := &recordedRefresh{}
+	refreshed := &recordedRefresh{check: service.CheckCompleteRefresh}
 	refresh := adminjob.NewItemRefreshExecutor(folders, files, rootClaims, catalog.NewGroupClaimRepository(pool), skipped,
 		seasons, episodes, ingest, scanqueue.NewRepository(pool), refreshed, nil, nil)
 	refresh.SetItemStatusReader(items)
@@ -436,6 +440,24 @@ func TestCompleteRefreshKeepsHandMatchedFolderVisibleDB(t *testing.T) {
 
 	req, err := h.resolver.ResolveScope(ctx, seriesID, folder.ID, adminjob.ItemRefreshModeComplete)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// With the library's series providers off nothing could match the folder
+	// again, so the refresh must stop before it clears the match. Episode
+	// providers can't find a series.
+	if _, err := h.pool.Exec(ctx, `
+		INSERT INTO library_provider_chains (media_folder_id, priority, content_level, enabled, plugin_installation_id, capability_id)
+		SELECT $1, 0, level, level = 'episode', plugin_installation_id, capability_id
+		FROM plugin_capabilities, unnest(ARRAY['series', 'episode']) AS level WHERE capability_id = 'nfo'`, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.refresh.Execute(ctx, *req, nil); !errors.Is(err, metadata.ErrMetadataNotFound) {
+		t.Fatalf("complete refresh with the series providers off: %v, want %v", err, metadata.ErrMetadataNotFound)
+	}
+	if got := h.links(t, folder.ID)[file][0]; got != seriesID {
+		t.Fatalf("file linked to %q after a complete refresh with the series providers off, want %q", got, seriesID)
+	}
+	if _, err := h.pool.Exec(ctx, `DELETE FROM library_provider_chains WHERE media_folder_id = $1`, folder.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.refresh.Execute(ctx, *req, nil); err != nil {
