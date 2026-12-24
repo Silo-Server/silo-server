@@ -245,7 +245,10 @@ ownership lookup keys. A front-end that lost its in-memory session rebuilds
 ffmpeg from the token the client re-presents — no shared per-session store, zero
 external dependency for reconstruction on a single box. `HWAccel`/`HWDevice` are
 deliberately *not* carried; they are re-resolved from live config so an operator
-config change applies to reconstructed sessions too. Under `hw_accel=auto` a
+config change applies to reconstructed sessions too. The admin pages
+still name an encoder: the session takes the one on its live row, which holds
+for a transcode that kept running on a node, and a rebuild on this server
+replaces it with the encoder it chose. Under `hw_accel=auto` a
 reconstruct walks the same fallback as a fresh start (GPU decode and encode, CPU
 decode with GPU encode, then software) in the existing output directory: a
 failed attempt that has a successor stops only its process, and a slow process

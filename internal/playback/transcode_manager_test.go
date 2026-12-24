@@ -89,7 +89,9 @@ func (f *fakeSessionRegistry) ConfirmReconstructedExecution(expected *Session, r
 	current := f.sessions[expected.ID]
 	if current == expected && current.streamRevision == revision {
 		current.ToneMapMode = mode
-		current.TranscodeHWAccel = encoderHWAccel
+		if encoderHWAccel != "" {
+			current.TranscodeHWAccel = encoderHWAccel
+		}
 	}
 	return current
 }

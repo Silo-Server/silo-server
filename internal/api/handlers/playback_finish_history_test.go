@@ -514,6 +514,54 @@ func TestReconstructedSessionRestoresItsClient(t *testing.T) {
 	}
 }
 
+// A transcode a node runs keeps its encoder when this server restarts and
+// rebuilds the session from the stream token, which leaves the encoder out
+// (#6889). A rebuilt copy has no encoder to name, and another account's row
+// names none.
+func TestReconstructedNodeTranscodeKeepsItsEncoder(t *testing.T) {
+	for name, tc := range map[string]struct {
+		rowOwner    int
+		targetVideo string
+		want        string
+	}{
+		"own row":               {rowOwner: 7, targetVideo: "h264", want: "qsv"},
+		"video copy":            {rowOwner: 7, targetVideo: "copy"},
+		"another account's row": {rowOwner: 8, targetVideo: "h264"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sent := playback.NewRecipeCard(7, "profile", 9, "http://node.test", playback.TranscodeOpts{
+				SessionID: "token-session", InputPath: "/media/movie.mkv", TargetCodecVideo: tc.targetVideo, TargetCodecAudio: "aac",
+				SegmentDuration: 2, AudioTrackIndex: -1, SubtitleTrackIndex: -1, HWAccel: "qsv",
+			}).ToClaims()
+			card := playback.RecipeCardFromClaims(&sent)
+			rebuild := map[string]func(*PlaybackHandler, *playback.SessionManager) *playback.Session{
+				"session": func(h *PlaybackHandler, sessions *playback.SessionManager) *playback.Session {
+					got, _ := h.tm.LoadOrReconstructSession(t.Context(), sessions.GetSession, card.SessionID, 7, &card)
+					return got
+				},
+				"session and transcode": func(h *PlaybackHandler, sessions *playback.SessionManager) *playback.Session {
+					got, _, _ := h.tm.LoadOrReconstructTranscode(t.Context(), sessions.GetSession, card.SessionID, 7, -1, &card)
+					return got
+				},
+			}
+			for path, load := range rebuild {
+				sessions := playback.NewSessionManager(0, 0)
+				h := newKeyedPlaybackHandler(sessions)
+				h.AdminStore = &liveRowAdminStore{live: &playback.Session{
+					ID: "token-session", UserID: tc.rowOwner, ProfileID: "profile", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
+				}}
+				got := load(h, sessions)
+				if got == nil {
+					t.Fatalf("%s: the token's recipe was not reconstructed", path)
+				}
+				if got.TranscodeHWAccel != tc.want {
+					t.Errorf("%s: encoder = %q, want %q", path, got.TranscodeHWAccel, tc.want)
+				}
+			}
+		})
+	}
+}
+
 // TestEveryEndRecordsTheAdminLog covers ends that wrote no admin history: an
 // abort, a Jellyfin method switch, and a stop that reached a replica without
 // the session's copy. Each records one row with its reason; a replaced play

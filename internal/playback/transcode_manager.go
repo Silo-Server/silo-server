@@ -1020,6 +1020,27 @@ func (m *TranscodeManager) ReconstructTranscode(ctx context.Context, sessionID s
 	return session
 }
 
+// ReconstructServedTranscode is ReconstructTranscodeWithError for a session that
+// is already registered. It also records the encoder and tone mapping the rebuild
+// chose on that session, which until then names what it ran with before.
+func (m *TranscodeManager) ReconstructServedTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {
+	if m == nil {
+		return nil, nil
+	}
+	sessions, ok := m.Sessions.(atomicSessionReconstructor)
+	if !ok {
+		return m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
+	}
+	// Captured first, so a session replaced or replanned meanwhile keeps its own.
+	expected, revision := sessions.CaptureReconstructedExecution(sessionID)
+	runtime, err := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
+	if runtime != nil && expected != nil {
+		opts := runtime.Opts()
+		sessions.ConfirmReconstructedExecution(expected, revision, opts.ToneMapMode, opts.EffectiveEncoderHWAccel())
+	}
+	return runtime, err
+}
+
 // ReconstructTranscodeWithError preserves execution-time recipe failures for
 // callers that must distinguish stale source facts from transient validation.
 func (m *TranscodeManager) ReconstructTranscodeWithError(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {

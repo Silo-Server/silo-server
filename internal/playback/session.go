@@ -967,7 +967,9 @@ func (m *SessionManager) CaptureReconstructedExecution(sessionID string) (*Sessi
 // ConfirmReconstructedExecution publishes the executors selected by a successful
 // runtime reconstruction only while expected still owns the session ID. It
 // returns the current session so callers yield to a concurrent legitimate
-// successor instead of overwriting it with stale execution facts.
+// successor instead of overwriting it with stale execution facts. An empty
+// encoderHWAccel keeps the session's own: a stream token names no encoder, and
+// RestoreReconstructedClient may have found it.
 func (m *SessionManager) ConfirmReconstructedExecution(expected *Session, revision uint64, mode tonemap.Mode, encoderHWAccel string) *Session {
 	if expected == nil || expected.ID == "" {
 		return nil
@@ -976,6 +978,9 @@ func (m *SessionManager) ConfirmReconstructedExecution(expected *Session, revisi
 	defer m.mu.Unlock()
 	current := m.sessions[expected.ID]
 	if current == expected && current.streamRevision == revision {
+		if encoderHWAccel == "" {
+			encoderHWAccel = current.TranscodeHWAccel
+		}
 		if current.ToneMapMode != mode || current.TranscodeHWAccel != encoderHWAccel {
 			current.ToneMapMode = mode
 			current.TranscodeHWAccel = encoderHWAccel

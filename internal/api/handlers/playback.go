@@ -551,7 +551,7 @@ func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sess
 	if card == nil {
 		return nil, nil
 	}
-	return h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	return h.tm.ReconstructServedTranscode(ctx, sessionID, requestedSegment, *card)
 }
 
 // ensurePlaybackProbe repairs probe metadata and stamps the H.264 copy-safety
@@ -2244,8 +2244,10 @@ const reconstructedClientTimeout = 2 * time.Second
 // its start row once no live row is left, and only from a row of the card's
 // own account and profile. The subtitle comes from the session's attempt
 // instead: a restart can leave only the start row, and the attempt holds the
-// plan the last replan committed. A failed read costs the session its client
-// label, never its playback.
+// plan the last replan committed. A video encode also takes back the encoder,
+// which the token leaves out because a rebuild here chooses its own; that one
+// then replaces it (ReconstructServedTranscode). A failed read costs the
+// session its client label and encoder, never its playback.
 func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *playback.RecipeCard) {
 	if card == nil {
 		return
@@ -2294,6 +2296,9 @@ func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *
 	}
 	if !subtitleFromAttempt {
 		card.Subtitle = live.Subtitle
+	}
+	if card.EffectiveEncoderHWAccel() == "" && live.PlayMethod == playback.PlayTranscode && card.IsTranscodeRecipe() && !card.VideoStreamCopy() {
+		card.EncoderHWAccel = live.TranscodeHWAccel
 	}
 }
 
