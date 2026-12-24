@@ -1,0 +1,103 @@
+package requests
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+)
+
+type creditsTMDBClient struct {
+	certTMDBClient
+	credits []tmdb.PersonCredit
+	err     error
+}
+
+func (f *creditsTMDBClient) PersonCredits(context.Context, int) ([]tmdb.PersonCredit, error) {
+	return f.credits, f.err
+}
+
+func newPersonTitlesService(client *creditsTMDBClient, held map[int]bool, ceiling string) *Service {
+	store := newFakeStore()
+	store.settings.RequestsEnabled = true
+	service := NewService(store, client, &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: held}})
+	service.SetUserRepository(requestUserRepo{})
+	service.SetEntitlementResolver(ratedCeiling{rating: ceiling})
+	service.SetGroupPolicyProvider(requestGroupProvider{group: &access.GroupPolicy{RequestsAllowed: true}})
+	service.SetProfileStores(profileBlockStores{profiles: map[string]*userstore.Profile{
+		"parent": {ID: "parent"},
+		"kid":    {ID: "kid", RequestsBlocked: true},
+	}})
+	return service
+}
+
+// Following Next reads every title the library lacks once and in order,
+// whatever the page size and however many held titles lie between them.
+func TestPersonMissingTitlesPagesReadEveryTitleOnce(t *testing.T) {
+	client := &creditsTMDBClient{}
+	held := map[int]bool{}
+	var want []int
+	for id := 1; id <= 250; id++ {
+		// One date for all, so the order rests on the ID.
+		client.credits = append(client.credits, tmdb.PersonCredit{MediaResult: tmdb.MediaResult{ID: id, MediaType: "movie", ReleaseDate: "2001-01-01"}})
+		// More held titles in a row than one page may read.
+		if held[id] = id > 30 && id <= 180; !held[id] {
+			want = append(want, id)
+		}
+	}
+	client.credits = append(client.credits, tmdb.PersonCredit{MediaResult: tmdb.MediaResult{ID: 900, MediaType: "movie"}})
+	want = append(want, 900) // undated, so last
+	service := newPersonTitlesService(client, held, "")
+
+	for _, limit := range []int{1, 7, 200} {
+		var got []int
+		query := PersonTitlesQuery{TMDBPersonID: 5, Limit: limit}
+		for reads := 0; reads == 0 || query.Offset > 0; reads++ {
+			if reads > len(client.credits) {
+				t.Fatalf("limit %d: paging does not end", limit)
+			}
+			page, err := service.PersonMissingTitles(t.Context(), parentViewer, query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Titles) > min(limit, personTitlesPageSize) {
+				t.Fatalf("limit %d: page of %d titles", limit, len(page.Titles))
+			}
+			for _, title := range page.Titles {
+				got = append(got, title.TMDBID)
+			}
+			query.Offset = page.Next
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("limit %d: titles = %v, want %v", limit, got, want)
+		}
+	}
+}
+
+func TestPersonMissingTitlesKeepsProfileLimits(t *testing.T) {
+	movie := func(id int) tmdb.PersonCredit {
+		return tmdb.PersonCredit{MediaResult: tmdb.MediaResult{ID: id, MediaType: "movie"}}
+	}
+	client := &creditsTMDBClient{credits: []tmdb.PersonCredit{movie(1), movie(2), movie(3)}}
+	client.certs = map[int]string{1: "PG", 2: "R"} // 3 has no rating
+	service := newPersonTitlesService(client, nil, "PG-13")
+	query := PersonTitlesQuery{TMDBPersonID: 5, Limit: 20}
+
+	page, err := service.PersonMissingTitles(t.Context(), parentViewer, query)
+	if err != nil || len(page.Titles) != 1 || page.Titles[0].TMDBID != 1 {
+		t.Fatalf("PG-13 profile: titles %+v, err %v; want only title 1", page.Titles, err)
+	}
+	// Without ratings the list cannot tell what to hide: it fails as an outage
+	// rather than showing them or an empty page.
+	client.certErr = errors.New("502")
+	if page, err := service.PersonMissingTitles(t.Context(), parentViewer, query); !errors.Is(err, ErrTMDBUnavailable) || len(page.Titles) != 0 {
+		t.Fatalf("ratings down: titles %+v, err %v; want ErrTMDBUnavailable", page.Titles, err)
+	}
+	if _, err := service.PersonMissingTitles(t.Context(), kidViewer, query); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("profile blocked from requests: err %v, want ErrForbidden", err)
+	}
+}

@@ -33,6 +33,11 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"unscoped allows anything", nil, http.MethodPost, "/api/v2/admin/settings", true},
 		{"empty scopes allow anything", []string{}, http.MethodGet, "/api/v2/watch/home", true},
 
+		// A person's missing titles carry request state, which catalog:read
+		// does not admit.
+		{"catalog denies person missing titles", []string{auth.ScopeCatalogRead}, http.MethodGet, "/api/v2/catalog/people/7/missing-titles", false},
+		{"requests person missing titles", []string{auth.ScopeRequests}, http.MethodGet, "/api/v2/catalog/people/7/missing-titles", true},
+
 		{"users list", users, http.MethodGet, "/api/v2/admin/users", true},
 		{"users update", users, http.MethodPut, "/api/v2/admin/users/42", true},
 		{"summary read", []string{auth.ScopeAdminSessionsSummaryRead}, http.MethodGet, "/api/v2/admin/sessions/summary?user_id=42&limit=5", true},

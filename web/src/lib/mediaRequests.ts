@@ -209,11 +209,11 @@ export function pendingPageSize(
  * between page reads (popularity changes), so a title already shown on an
  * earlier page is dropped.
  */
-export function flattenResultPages(
-  pages: readonly { results: RequestMediaResult[] }[] | undefined,
-): RequestMediaResult[] {
+export function flattenResultPages<T extends RequestMediaResult>(
+  pages: readonly { results: T[] }[] | undefined,
+): T[] {
   const seen = new Set<string>();
-  const out: RequestMediaResult[] = [];
+  const out: T[] = [];
   for (const page of pages ?? []) {
     for (const item of page.results) {
       const key = `${item.media_type}-${item.tmdb_id}`;

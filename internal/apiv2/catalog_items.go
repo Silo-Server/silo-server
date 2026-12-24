@@ -692,6 +692,7 @@ func registerCatalogItems(reg *Registry) {
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}/episodes", "listSeasonEpisodes", "catalog",
 		"The episodes of one season of a series by number.")), grantedCatalogRead), reg.listSeasonEpisodes)
 	registerCatalogActions(reg)
+	registerPersonMissingTitles(reg)
 	registerRatingsCapability(reg)
 	registerUnavailableEpisodesCapability(reg)
 }

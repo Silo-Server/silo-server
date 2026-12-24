@@ -91,6 +91,9 @@ func (f *fakeCatalogActions) Person(_ context.Context, id int64, queueRefresh bo
 		return handlers.PersonView{}, f.err
 	}
 	f.lastFilter = filter
+	if id == 8 { // hidden from every viewer
+		return handlers.PersonView{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "person not found"}
+	}
 	return fakePerson(id), nil
 }
 

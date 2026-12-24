@@ -42,6 +42,13 @@ type DiscoverProps = {
   onToggleWatchlist?: () => void;
   /** Disables the hover watchlist action while a change is in flight. */
   isWatchlistPending?: boolean;
+  /** Requests the title from the card; shown only while it can be requested. */
+  onRequest?: () => void;
+  isRequesting?: boolean;
+  /** A line below the caption, such as a person's roles. */
+  detail?: string;
+  /** False leaves out the link to the title's request page, which refuses while requests are off. */
+  linked?: boolean;
   /** When true, fills the parent (use inside grids). Default: the viewer's carousel card width. */
   fluid?: boolean;
 };
@@ -79,6 +86,10 @@ export default function RequestPosterCard(props: RequestPosterCardProps) {
       item={props.item}
       onToggleWatchlist={props.onToggleWatchlist}
       isWatchlistPending={props.isWatchlistPending}
+      onRequest={props.onRequest}
+      isRequesting={props.isRequesting}
+      detail={props.detail}
+      linked={props.linked}
       fluid={props.fluid}
     />
   );
@@ -88,9 +99,15 @@ function DiscoverCard({
   item,
   onToggleWatchlist,
   isWatchlistPending,
+  onRequest,
+  isRequesting = false,
+  detail,
+  linked = true,
   fluid,
 }: Omit<DiscoverProps, "variant">) {
   const requestable = item.request.requestable;
+  // Requests being off holds for every title, so the page says it once.
+  const refused = !requestable && item.request.reason !== "requests_disabled";
   const availableInLibrary = item.availability === "available" && !item.request.status;
   const state: RequestDisplayState | undefined = item.request.status
     ? requestDisplayState(item.request.status, undefined, item.request.state)
@@ -104,13 +121,13 @@ function DiscoverCard({
       mediaType={item.media_type}
       year={item.year}
       posterPath={item.poster_path}
-      href={requestDetailHref(item.media_type, item.tmdb_id)}
+      href={linked ? requestDetailHref(item.media_type, item.tmdb_id) : undefined}
       fluid={fluid}
-      dim={!requestable}
+      dim={refused}
       badge={
         state ? (
           <RequestStatusBadge state={state} overlay className={BADGE_CLASS} />
-        ) : !requestable ? (
+        ) : refused ? (
           <RequestReasonBadge reason={item.request.reason} overlay className={BADGE_CLASS} />
         ) : null
       }
@@ -124,7 +141,18 @@ function DiscoverCard({
           />
         ) : null
       }
-    />
+      centerAction={
+        requestable && onRequest ? (
+          <RequestAction title={item.title} pending={isRequesting} onRequest={onRequest} />
+        ) : null
+      }
+    >
+      {detail ? (
+        <p dir="auto" className={cn("bidi-text", DETAIL_CLASS)} title={detail}>
+          {detail}
+        </p>
+      ) : null}
+    </ExternalTitleCard>
   );
 }
 
@@ -208,18 +236,22 @@ function ExternalTitleCard({
   dim,
   badge,
   cornerAction,
+  centerAction,
   children,
 }: {
   title: string;
   mediaType: RequestMediaType;
   year?: number;
   posterPath?: string;
-  href: string;
+  /** The title's page. Without one the card is not a link. */
+  href?: string;
   fluid?: boolean;
   dim?: boolean;
   badge?: ReactNode;
   /** A hover action in the poster's bottom-right corner, where library cards keep their menu. */
   cornerAction?: ReactNode;
+  /** A hover action centred on the poster. */
+  centerAction?: ReactNode;
   /** Request details below the caption; pass null for none. */
   children?: ReactNode;
 }) {
@@ -236,11 +268,7 @@ function ExternalTitleCard({
       )}
     >
       <div className="group/media relative">
-        <ViewTransitionLink
-          to={href}
-          aria-label={label}
-          className="block overflow-hidden rounded-xl"
-        >
+        <OptionalLink href={href} aria-label={label} className="block overflow-hidden rounded-xl">
           <MediaCardArtwork
             src={tmdbImageURL(posterPath)}
             alt={title}
@@ -248,12 +276,13 @@ function ExternalTitleCard({
             lazy
             dim={dim}
           />
-        </ViewTransitionLink>
+        </OptionalLink>
         {badge ? (
           <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-center">
             {badge}
           </div>
         ) : null}
+        {centerAction}
         {cornerAction ? (
           // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
           <div className="absolute right-1.5 bottom-1.5 z-20 sm:right-2.5 sm:bottom-2.5">
@@ -262,16 +291,31 @@ function ExternalTitleCard({
         ) : null}
       </div>
       <div className={MEDIA_CARD_CAPTION_CLASS}>
-        <ViewTransitionLink to={href} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
+        <OptionalLink href={href} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
           {title}
-        </ViewTransitionLink>
-        <ViewTransitionLink to={href} className={MEDIA_CARD_META_CLASS}>
+        </OptionalLink>
+        <OptionalLink href={href} className={MEDIA_CARD_META_CLASS}>
           {meta}
-        </ViewTransitionLink>
+        </OptionalLink>
         {children}
       </div>
     </div>
   );
+}
+
+/** A link, or the same block without one when there is nowhere to go. */
+function OptionalLink({
+  href,
+  "aria-label": label,
+  ...props
+}: {
+  href?: string;
+  "aria-label"?: string;
+  className?: string;
+  dir?: string;
+  children: ReactNode;
+}) {
+  return href ? <ViewTransitionLink to={href} aria-label={label} {...props} /> : <div {...props} />;
 }
 
 /** The centred hover Request action on a watchlist title's poster card. */
