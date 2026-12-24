@@ -129,8 +129,8 @@ func (s *Service) setUpCreatedLibraries(ctx context.Context, created []createdLi
 }
 
 // publishEnabledChanges announces the libraries a committed import turned on or
-// off, even if the caller has gone away. One deadline covers them all, so an
-// import waits on an unreachable Redis once rather than for every library.
+// off, even if the caller has gone away. Imports run it in the background, so a
+// slow or unreachable Redis does not hold them up.
 func (s *Service) publishEnabledChanges(ctx context.Context, enabledByID map[int]bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
@@ -434,7 +434,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 			return nil, fmt.Errorf("committing catalog seed import: %w", err)
 		}
 		s.setUpCreatedLibraries(ctx, createdLibraries)
-		s.publishEnabledChanges(ctx, enabledChanges)
+		go s.publishEnabledChanges(ctx, enabledChanges)
 
 		reportProgress("Catalog import completed", totalWork, totalWork)
 		return result, nil
@@ -655,7 +655,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		return nil, fmt.Errorf("committing catalog seed import: %w", err)
 	}
 	s.setUpCreatedLibraries(ctx, createdLibraries)
-	s.publishEnabledChanges(ctx, enabledChanges)
+	go s.publishEnabledChanges(ctx, enabledChanges)
 
 	reportProgress("Catalog import completed", totalWork, totalWork)
 	return result, nil
