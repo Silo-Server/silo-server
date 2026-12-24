@@ -87,11 +87,10 @@ work into another one.
 Favorites, ratings and collection entries sit on the work, so a work belongs to
 its editions, not to its ID:
 
-1. A work stays with the edition linked to it by hand, also while that edition is
-   in no library. Otherwise it stays with an edition that names its catalog ID, and
-   if none does, or its ID is local, with any of its editions. Of several, the one
-   linked to it first counts. So when a refresh corrects one edition, the book and
-   its favorites stay with those that still name the ID.
+1. A work stays with the edition linked to it by hand. Otherwise it prefers one in
+   a library to one in none, which may be deleted soon, then one that names its
+   catalog ID, then the one linked to it first. So when a refresh corrects one
+   edition, the book and its favorites stay with those that still name the ID.
 2. A group that holds several works keeps one: the one with a link by hand, else
    an OpenLibrary one, else a Hardcover one, else the oldest. Of two in one
    catalog, it keeps the one that has no editions in other groups.
@@ -101,31 +100,20 @@ its editions, not to its ID:
    goes with the editions that are elsewhere.
 4. A group without a work gets a new one.
 
-When each group that a work's editions went to has a work already, one that can
-be merged whole gives way, else one that has another group to go to. If all of
-them are linked by hand, none can. Then the work is merged into the group of its
+When each group that a work's editions went to has a work already, another gives
+way: one that can be merged whole, but not with one of its own catalog, else one
+that has another group to go to, else any that can be merged. If all of them are
+linked by hand, none can. Then the work is merged into the group of its
 first edition by rule 1, although its other editions are elsewhere.
 
-### Files that are away
-
-An edition in no library changes nothing between the others and follows its work.
-A work whose files are all away can still get a new file (`joinAway`): after the
-groups have their works, it goes to the first group that is surely the same book,
-because an admin confirmed the match, or an edition there names the work's ID, or
-shares another work or edition ID with it. So a file that replaces another one gets
-its book with the favorites, also when its ID comes from a match after the scan. The
-better of the two works stays, by the rules above. The book stays with the new
-edition when the old item is deleted.
-
-- The folder, series and title rules do not count for an edition in no library,
-  except that one linked by hand keeps what is in its work.
-- A catalog ID that an edition gets while it is away does not count against the ID
-  of its work until it returns.
-- An edition that an admin said is another book keeps the work away, and so does
-  another work of the same catalog.
-- A work that still has a file in a library is not reached through one that is away.
-  A new edition that matches only that one gets a book of its own until the files
-  return.
+Which files are there does not decide. An edition in no library has files that
+were removed less than the removal grace ago, or that its library hides, and once
+it has a work it counts as if they were here. So hiding a format, or a file that
+goes, returns or is replaced, changes no book. Two things look at the files: rule 1
+above, and the title folder, where a missing file does not count beside a present
+book of the same type that has replaced it. Because of rule 1, a book that parts
+while files are away can leave its catalog ID with another edition than it would
+with all of them there, and that can decide what a later refresh joins.
 
 Two orders of processing give the same groups. They may give different local IDs,
 and may leave a different one of two rival works with a catalog ID.

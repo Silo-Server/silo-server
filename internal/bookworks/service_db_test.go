@@ -474,31 +474,30 @@ func TestEnsureWorkKeepsBooksWithTheirEditionsDB(t *testing.T) {
 	if got := []string{s.workOf(first), s.workOf(second)}; !slices.Equal(got, []string{road, harbor}) {
 		t.Fatalf("books of the first editions = %q, want them to keep %q", got, []string{road, harbor})
 	}
-	// The hand-linked book is in no library, so it is not one of these.
-	s.wantGroups([]string{first}, []string{newRoad}, []string{newHarbor})
-	if s.workOf(newHarbor) == harbor {
-		t.Fatal("a title alone brought a new file to a book whose files are away")
-	}
+	s.wantGroups([]string{first}, []string{newRoad}, []string{second, newHarbor})
 }
 
-// A file is replaced: its item is in no library when the new one arrives. The
-// new one gets a book by its title first, and its catalog ID from a later match.
-// Then it is the same book, with its favorites, also when the old item goes.
-func TestEnsureWorkGivesNewFileTheBookOfTheOldDB(t *testing.T) {
+// A new recording replaces one that shares a folder with an ebook. The missing
+// file does not count there any more, so the new one is the ebook's, and the
+// book and its favorites stay when the old item is deleted.
+func TestReplacedFileKeepsTheBookDB(t *testing.T) {
 	s := newShelf(t)
-	old := s.add(book{title: "The Long Road", author: "Ada Marsh", openLibrary: 1})
+	ebook := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh", path: "Marsh/The Long Road/book.epub"})
+	old := s.add(book{title: "Long Road (Unabridged)", author: "Ada Marsh", path: "Marsh/The Long Road/old.m4b"})
 	workID := s.ensure(old)
+	s.wantGroups([]string{ebook, old})
 	s.favorite(workID)
+
+	s.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, old)
 	s.exec(`DELETE FROM media_item_libraries WHERE content_id = $1`, old)
-	replaced := s.add(book{title: "The Long Road", author: "Ada Marsh"})
-	if got := s.ensure(replaced); got == workID {
-		t.Fatal("a title alone brought a new file to a book whose files are away")
-	}
-	s.claim(replaced, 1, "7")
+	s.ensure(ebook)
+	s.wantTogether(ebook, old)
+	replaced := s.add(book{title: "Long Road (New Recording)", author: "Ada Marsh", path: "Marsh/The Long Road/new.m4b"})
 	s.ensure(replaced)
-	s.wantGroups([]string{old, replaced})
+	s.wantTogether(ebook, replaced)
 	s.exec(`DELETE FROM media_items WHERE content_id = $1`, old)
 	s.ensure(replaced)
+	s.wantGroups([]string{ebook, replaced})
 	if got := s.favorites(); s.workOf(replaced) != workID || !slices.Equal(got, []string{workID}) {
 		t.Fatalf("new file is in %s with favorites on %q, want both on %s", s.workOf(replaced), got, workID)
 	}
