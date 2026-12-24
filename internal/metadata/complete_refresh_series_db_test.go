@@ -24,6 +24,7 @@ import (
 type stubTVDB struct {
 	tvdb, title string
 	year        int
+	overview    string
 }
 
 func (p *stubTVDB) Slug() string { return "tvdb" }
@@ -36,7 +37,7 @@ func (p *stubTVDB) GetMetadata(_ context.Context, req metadata.MetadataRequest) 
 	if req.ProviderIDs["tvdb"] != p.tvdb {
 		return &metadata.MetadataResult{}, nil
 	}
-	return &metadata.MetadataResult{HasMetadata: true, Title: p.title, Year: p.year,
+	return &metadata.MetadataResult{HasMetadata: true, Title: p.title, Year: p.year, Overview: p.overview,
 		ReleaseDate: fmt.Sprintf("%d-01-01", p.year), ProviderIDs: map[string]string{"tvdb": p.tvdb}}, nil
 }
 
@@ -361,5 +362,86 @@ func (h *seriesRefreshHarness) rejectStaleRefreshAfterClear(t *testing.T, stale 
 	}
 	if _, err := h.refresh.Execute(ctx, stale, nil); err == nil || h.refreshed.contentID != "" {
 		t.Fatal("obsolete job resumed a different series' cleared scope")
+	}
+}
+
+// TestFailedSaveAfterMoveKeepsFileVisibleDB covers #6051: a first match moves
+// the scanned series to its provider ID, then the save fails. The file must
+// still get an episode on the series it moved to. A new series becomes
+// unmatched. One that was already matched stays matched and keeps its own
+// episodes; there the queue never retries the file, so without an episode it
+// stayed hidden.
+func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	nonce := time.Now().UnixNano() % 100_000_000
+	for i, tc := range []struct {
+		name, wantStatus string
+		alreadyMatched   bool
+	}{
+		{name: "new series", wantStatus: "unmatched"},
+		{name: "joins a matched series", wantStatus: "matched", alreadyMatched: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			show := &stubTVDB{tvdb: strconv.FormatInt(900_000_000+nonce+int64(i), 10), title: "Moved Show", year: 2020}
+			seriesID := "series-tvdb-" + show.tvdb
+			h := newSeriesRefreshHarness(t, dsn, show)
+			t.Cleanup(func() {
+				_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, seriesID)
+			})
+			// match scans a new library holding one episode and runs its match.
+			match := func(episode int) (folderID int, file string) {
+				t.Helper()
+				root := t.TempDir()
+				file = fmt.Sprintf("Moved Show (2020) - S01E%02d.mkv", episode)
+				writeMovieFile(t, filepath.Join(root, "Moved Show (2020)", "Season 01"), file)
+				folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{
+					Name: fmt.Sprintf("Moved %s %d", show.tvdb, episode), Type: "series", Paths: []string{root}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+				})
+				if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := h.pool.Exec(ctx, `UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
+					t.Fatal(err)
+				}
+				return folder.ID, file
+			}
+
+			if tc.alreadyMatched {
+				match(1)
+			}
+			// Postgres refuses a NUL, so the item write fails after the move.
+			show.overview = "\x00"
+			folderID, file := match(7)
+
+			want := [2]string{seriesID, fmt.Sprintf("episode-tvdb-%s-1-7", show.tvdb)}
+			if got := h.links(t, folderID)[file]; got != want {
+				t.Errorf("file linked to %v, want %v", got, want)
+			}
+			var status string
+			var providerEpisodes int
+			if err := h.pool.QueryRow(ctx, `
+				SELECT status, (SELECT COUNT(*) FROM episodes WHERE series_id = $1 AND title IN ('Episode 1', 'Episode 2') AND metadata_source = 'provider')
+				FROM media_items WHERE content_id = $1`, seriesID).Scan(&status, &providerEpisodes); err != nil {
+				t.Fatal(err)
+			}
+			if status != tc.wantStatus {
+				t.Errorf("series status = %q, want %q", status, tc.wantStatus)
+			}
+			if tc.alreadyMatched && providerEpisodes != 2 {
+				t.Errorf("series kept %d of its 2 episodes", providerEpisodes)
+			}
+		})
 	}
 }
