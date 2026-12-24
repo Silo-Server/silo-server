@@ -33536,6 +33536,36 @@
       "value": "פועלת"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "איתור הסמנים המקוונים כבוי. כדי להפעיל אותו, יש לשנות את ההגדרה ”מקור הסמנים”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "קבלת סמנים לא מופעלת באף ספק סמנים. אפשר לשנות את זה בקטע ”ספקי סמנים”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "ההגדרה ”שמירת סמנים מקוונים” לא מוגדרת לאפשרות ”שמירה בספרייה”. הסמנים עדיין נטענים כשיש בהם צורך."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "איתור הסמנים המקוונים מושהה עד להשלמת ההגדרה הראשונית בכתובת \u200E/setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "דולג"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -79662,16 +79692,64 @@
       "value": "כללי"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "שמירת השמות של סרטים וסדרות מהספקים בכל השפות, כך שכל פרופיל יראה אותם ויוכל לחפש אותם בשפה שלו. נדרשים כ-4 MB של שטח במסד הנתונים לכל 1,000 פריטים. פריטים קיימים יתעדכנו ברענון הבא שלהם."
+      "value": "כל השפות"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "שמירת שמות בכל השפות"
+      "value": "נדרשים כ-10 MB של מקום במסד הנתונים לכל 1,000 פריטים."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "שמירת כותרות ותיאורים מהספקים בשפות שנבחרו, כדי שפרופילים יוכלו לראות אותם ולחפש פריטים בשפה שלהם. תרגום AI רק משלים תיאורים חסרים. פריטים קיימים יתעדכנו ברענון הבא שלהם."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "כותרות ותיאורים בשפות אחרות"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "כל שפה דורשת כ-0.5 MB של מקום במסד הנתונים לכל 1,000 פריטים."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "יש לבחור שפה אחת לפחות. עד אז, ההגדרה תישאר כבויה."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "שפות לשמירה"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "בחירת שפות"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "כבוי"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "שפות נבחרות"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -98332,6 +98410,12 @@
     {
       "type": 0,
       "value": "היסטוריית הרצות"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "פרטים"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -154317,6 +154401,12 @@
     {
       "type": 0,
       "value": "יש להגדיר אחסון אווטרים פרטי ב-S3 כדי לאפשר העלאת אווטרים לפרופילים."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "שימוש בראשי תיבות"
     }
   ],
   "web.profiles.excludedTags.hint": [

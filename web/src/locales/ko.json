@@ -28053,6 +28053,36 @@
       "value": "실행 중"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "온라인 마커 조회가 꺼져 있어요. 켜려면 마커 소스 설정을 변경하세요."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "마커를 가져오도록 설정된 마커 제공자가 없어요. 마커 제공자에서 변경하세요."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "온라인 마커 저장 옵션이 “라이브러리에 저장”이 아니에요. 마커는 필요할 때 계속 가져와요."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "/setup에서 설정을 완료할 때까지 온라인 마커 조회가 일시 중지돼요."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "건너뜀"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -66440,16 +66470,64 @@
       "value": "일반"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "제공자의 영화 및 시리즈 제목을 모든 언어로 저장해 각 프로필에서 자기 언어로 제목을 보고 검색할 수 있게 해요. 항목 1,000개당 데이터베이스 공간을 약 4 MB 사용해요. 기존 항목은 다음 새로고침 때 업데이트돼요."
+      "value": "모든 언어"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "모든 언어로 제목 저장"
+      "value": "항목 1,000개당 데이터베이스 공간을 약 10 MB 사용해요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "제공자의 제목과 설명을 선택한 언어로 저장해서 각 프로필이 자기 언어로 제목과 설명을 보고 제목을 검색할 수 있어요. AI 번역은 없는 설명만 채워요. 기존 항목은 다음 새로고침 때 업데이트돼요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "다른 언어의 제목과 설명"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "언어마다 항목 1,000개당 데이터베이스 공간을 약 0.5 MB 사용해요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "언어를 하나 이상 선택하세요. 선택하기 전까지는 이 설정이 꺼진 상태로 유지돼요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "저장할 언어"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "언어 선택"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "끔"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "선택한 언어"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -84116,6 +84194,12 @@
     {
       "type": 0,
       "value": "실행 기록"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "세부 정보"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -132265,6 +132349,12 @@
     {
       "type": 0,
       "value": "업로드한 프로필 아바타를 사용하려면 비공개 S3 아바타 저장소를 구성하세요."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "이니셜 사용"
     }
   ],
   "web.profiles.excludedTags.hint": [

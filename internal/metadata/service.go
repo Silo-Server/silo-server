@@ -212,6 +212,7 @@ type metadataItemLocalizationRepo interface {
 	Get(ctx context.Context, contentID, language string) (*models.MediaItemLocalization, error)
 	UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity catalog.ItemIdentity) (bool, error)
 	UpsertTitlesForIdentity(ctx context.Context, contentID string, titles []catalog.LocalizedTitle, identity catalog.ItemIdentity) error
+	UpsertDescriptionsForIdentity(ctx context.Context, contentID string, descriptions []catalog.LocalizedDescription, identity catalog.ItemIdentity) error
 	ClearMatchText(ctx context.Context, contentID string, keepText bool) error
 }
 
@@ -648,9 +649,9 @@ type MetadataService struct {
 	libraryRoots       LibraryRootResolver
 	// localImageProvider overrides the built-in sidecar discovery in tests.
 	localImageProvider ImageProvider
-	autoCacheImages    atomic.Bool  // hot-reloaded from metadata.cache_images
-	fallbackLanguage   atomic.Value // string; hot-reloaded from metadata.fallback_language
-	localizedTitles    atomic.Bool  // hot-reloaded from metadata.localized_titles
+	autoCacheImages    atomic.Bool                    // hot-reloaded from metadata.cache_images
+	fallbackLanguage   atomic.Value                   // string; hot-reloaded from metadata.fallback_language
+	savedLanguages     atomic.Pointer[savedLanguages] // hot-reloaded from metadata.saved_languages
 	imageResolver      interface {
 		ResolveImageURL(ctx context.Context, path string, variant string) string
 	}
@@ -3073,6 +3074,7 @@ func mergePreferredTitleMetadata(accumulator, result *MetadataResult, language, 
 			localized.Provider = provider
 			accumulator.LocalizedTitles = append(accumulator.LocalizedTitles, localized)
 		}
+		accumulator.LocalizedDescriptions = append(accumulator.LocalizedDescriptions, result.LocalizedDescriptions...)
 		if accumulator.titleAliasProviders == nil {
 			accumulator.titleAliasProviders = make(map[string]bool)
 		}
@@ -3140,9 +3142,16 @@ func (s *MetadataService) persistItemAliases(ctx context.Context, contentID, lan
 	}
 	// A viewer searches for the title they see. Search matches the text alone,
 	// so a title that several languages share is listed once.
+	saved := s.savedLanguages.Load()
+	shown := make(map[string]struct{})
+	for tag, title := range localizedText(result.LocalizedTitles, "", saved.regions()) {
+		if saved.has(tag) {
+			shown[title] = struct{}{}
+		}
+	}
 	for _, localized := range result.LocalizedTitles {
-		if !s.localizedTitles.Load() {
-			break
+		if _, ok := shown[strings.TrimSpace(localized.Title)]; !ok {
+			continue
 		}
 		if slices.ContainsFunc(byProvider[localized.Provider], func(listed models.MediaItemAlias) bool {
 			return strings.EqualFold(listed.Title, localized.Title)
@@ -3511,8 +3520,9 @@ func (s *MetadataService) mergeAndPersist(
 	// The original title is its language's, for want of a localized one.
 	providerTitles := append(slices.Clip(accumulator.LocalizedTitles),
 		TitleAlias{Title: accumulator.OriginalTitle, Language: accumulator.OriginalLanguage})
-	if !s.localizedTitles.Load() {
-		providerTitles = nil
+	providerDescriptions := accumulator.LocalizedDescriptions
+	if s.savedLanguages.Load().none() {
+		providerTitles, providerDescriptions = nil, nil
 	}
 	// The merge below replaces accumulator with the stored item, whose text is
 	// in the canonical language; a non-canonical write keeps the text it
@@ -3520,11 +3530,13 @@ func (s *MetadataService) mergeAndPersist(
 	var fetchedText *MetadataResult
 	if !isCanonicalWrite {
 		fetchedText = &MetadataResult{
-			Title:           accumulator.Title,
-			SortTitle:       accumulator.SortTitle,
-			Overview:        accumulator.Overview,
-			Tagline:         accumulator.Tagline,
-			TitleIsFallback: accumulator.TitleIsFallback,
+			Title:            accumulator.Title,
+			SortTitle:        accumulator.SortTitle,
+			Overview:         accumulator.Overview,
+			Tagline:          accumulator.Tagline,
+			TitleIsFallback:  accumulator.TitleIsFallback,
+			OverviewLanguage: accumulator.OverviewLanguage,
+			taglineLanguage:  accumulator.taglineLanguage,
 		}
 	}
 
@@ -3752,7 +3764,8 @@ func (s *MetadataService) mergeAndPersist(
 	// A book's work ids came from the match a reset or a correction replaces.
 	// corrected compares only TMDB, TVDB and IMDb ids, which books lack, so an
 	// Identify of a book, the admin naming the book, counts as one too; the
-	// answers it fetches supply the claims again.
+	// answers it fetches supply the claims again. Ids read from the book's own
+	// files are not the match's and stay (DeleteWorkClaimsTx).
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
 	// A correction empties what it keeps outside the item row. The credits go
 	// before the new identity is stored: afterwards a retry is no correction,
@@ -3885,18 +3898,46 @@ func (s *MetadataService) mergeAndPersist(
 		copiesOf := accumulator
 		if localMetadataUnreadableLevels(ctx)&localArtworkItem != 0 {
 			copiesOf = nil
-		} else if existingLoc != nil && !req.enrichmentOnly && !fetchedText.TitleIsFallback && strings.TrimSpace(fetchedText.Title) != "" &&
-			slices.ContainsFunc(localizedTitles(providerTitles, canonicalLanguage), func(sent catalog.LocalizedTitle) bool {
-				return sent.Language == existingLoc.Language && sent.Title == existingLoc.Title
-			}) {
-			// The stored title is the one the providers send, which a refresh in
-			// another language fills in (persistLocalizedTitles). This library's
-			// own, which an NFO can supply, replaces it. Any other title came
-			// from a library in this language and follows the merge mode.
-			existingLoc.Title, existingLoc.SortTitle = "", ""
+		} else if existingLoc != nil && !req.enrichmentOnly {
+			// Stored text that is what the providers send is there because a
+			// refresh in another language filled it in (persistLocalizedTitles,
+			// persistLocalizedDescriptions). This library's own, which an NFO
+			// can supply, replaces it. Any other text came from a library in
+			// this language and follows the merge mode.
+			regions := s.savedLanguages.Load().regions()
+			filledIn := func(stored, fetched string, sent map[string]string) bool {
+				return stored != "" && strings.TrimSpace(fetched) != "" && sent[existingLoc.Language] == stored
+			}
+			if !fetchedText.TitleIsFallback && filledIn(existingLoc.Title, fetchedText.Title, localizedText(providerTitles, canonicalLanguage, regions)) {
+				existingLoc.Title, existingLoc.SortTitle = "", ""
+			}
+			if existingLoc.OverviewSource == models.LocalizationSourceProvider &&
+				filledIn(existingLoc.Overview, fetchedText.Overview, localizedOverviews(providerDescriptions, canonicalLanguage, regions)) {
+				existingLoc.Overview = ""
+			}
+			if existingLoc.TaglineSource == models.LocalizationSourceProvider &&
+				filledIn(existingLoc.Tagline, fetchedText.Tagline, localizedTaglines(providerDescriptions, canonicalLanguage, regions)) {
+				existingLoc.Tagline = ""
+			}
+		}
+		text := localizedItemText(fetchedText, accumulator, locked)
+		if existingLoc != nil {
+			// Provider text takes the place of an AI translation in either merge
+			// mode. The repository keeps the translation when the field goes out
+			// empty (dropAIText): with nothing fetched, for a locked field, whose
+			// text is the canonical one, and for text in another language.
+			dropAIText(&existingLoc.Overview, existingLoc.OverviewSource)
+			dropAIText(&existingLoc.Tagline, existingLoc.TaglineSource)
+			overviewLocked := isFieldLocked(locked, FieldOverview)
+			if overviewLocked || isForeignText(fetchedText.Overview, fetchedText.OverviewLanguage, req.Language) {
+				dropAIText(&text.Overview, existingLoc.OverviewSource)
+			}
+			if overviewLocked || isForeignText(fetchedText.Tagline, fetchedText.taglineLanguage, req.Language) {
+				dropAIText(&text.Tagline, existingLoc.TaglineSource)
+			}
 		}
 		loc := buildItemLocalizationRecord(
-			existingLoc, contentID, req.Language, contentType, localizedItemText(fetchedText, accumulator, locked), copiesOf,
+			existingLoc, contentID, req.Language, contentType, text, copiesOf,
 			images, mergeMode, req.Language, fallbackLanguage,
 			isFieldLocked(locked, FieldName),
 			keepStored, req.Mode == ModeIdentify,
@@ -3923,6 +3964,10 @@ func (s *MetadataService) mergeAndPersist(
 			// The item is stored by now, and its people and library membership
 			// come next. The next refresh tries the titles again.
 			slog.WarnContext(ctx, "metadata: storing localized titles failed", "component", "metadata",
+				"content_id", contentID, "error", err)
+		}
+		if err := s.persistLocalizedDescriptions(ctx, item, providerDescriptions, req.Language, replace); err != nil {
+			slog.WarnContext(ctx, "metadata: storing localized descriptions failed", "component", "metadata",
 				"content_id", contentID, "error", err)
 		}
 	}
@@ -6529,10 +6574,8 @@ func buildItemLocalizationRecord(
 		*loc = *existing
 		loc.ContentID = contentID
 		loc.Language = language
-		// AI text is not dropped here, unlike seasons and episodes: a locked
-		// field passes the canonical value as accumulator, so a dropped field
-		// would fill with canonical text. A nil canonical leaves stored copies
-		// alone.
+		// The caller drops AI text, as a locked field passes the canonical value
+		// as accumulator. A nil canonical leaves stored copies alone.
 		if canonical != nil {
 			clearCanonicalCopy(&loc.Title, canonical.Title)
 			clearCanonicalCopy(&loc.SortTitle, canonical.SortTitle)
@@ -10689,6 +10732,16 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 					  AND other.item_type = (SELECT type FROM media_items WHERE content_id = $2)
 				  )
 			`,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "drop provider work ids a source file names",
+			sql:  catalog.DeleteOutrankedWorkClaimsSQL,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "move book info files",
+			sql:  `UPDATE book_info_files SET content_id = $2 WHERE content_id = $1`,
 			args: []any{fromContentID, toContentID},
 		},
 		{

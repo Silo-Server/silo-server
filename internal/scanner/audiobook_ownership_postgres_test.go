@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -81,6 +83,9 @@ VALUES ($1,'audiobook','Emma','',$2,'{}'::text[])`, id, itemYear); err != nil {
 	if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE content_id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(oldDir); err != nil { // an old empty folder would be a mount that dropped
+		t.Fatal(err)
+	}
 
 	newDir := t.TempDir()
 	path := filepath.Join(newDir, "book.m4b")
@@ -89,12 +94,12 @@ VALUES ($1,'audiobook','Emma','',$2,'{}'::text[])`, id, itemYear); err != nil {
 	}
 	book := &parsedAudiobook{Title: "Emma", Author: "Jane Austen", Narrator: "Juliet Stevenson", Year: 2005,
 		Files: []parsedAudiobookFile{{Path: path, Duration: 36000}}}
-	got, err := s.upsertAudiobookMediaItem(ctx, folder.ID, newDir, canonicalTestPath(t, newDir), book)
+	home, err := s.settleAudiobook(ctx, pool, folder, new(bookProbes), newDir, canonicalTestPath(t, newDir), []audiobookDiskFile{{Path: path, Size: 4}}, book)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != id {
-		t.Fatalf("renamed folder got content ID %s, want the matched item %s", got, id)
+	if home.contentID != id {
+		t.Fatalf("renamed folder got content ID %s, want the matched item %s", home.contentID, id)
 	}
 }
 
@@ -141,7 +146,13 @@ func TestAudiobookRescanKeepsCrewLockedCreditsDB(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err := s.upsertAudiobookPeople(ctx, id, &parsedAudiobook{Author: "Tagged Author", Narrator: "Tagged Narrator"}); err != nil {
+			tagged, err := s.resolveBookPeople(ctx, (&parsedAudiobook{Author: "Tagged Author", Narrator: "Tagged Narrator"}).credits())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				return s.writeBookCreditsTx(ctx, tx, id, tagged, nil, false, lockedFieldCrew)
+			}); err != nil {
 				t.Fatal(err)
 			}
 			people, err := s.itemRepo.GetPeople(ctx, id)

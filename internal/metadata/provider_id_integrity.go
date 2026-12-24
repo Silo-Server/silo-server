@@ -438,7 +438,7 @@ func (s *MetadataService) canonicalizeProviderIDDuplicate(
 	return canonicalizeProviderIDDuplicate(ctx, s.dbPool, s.recsStaler, leftContentID, rightContentID, allowMatchedSource, merge)
 }
 
-// clearProvisionalProviderIDsLocked removes provider ID rows and work id claims
+// clearProvisionalProviderIDsLocked removes provider ID rows and their work id claims
 // for an item only after re-confirming, under a row-level lock, that the item is
 // still in a provisional ownership status. Without the lock, a parallel goroutine could
 // promote the item to matched between the caller's status check and our
@@ -477,7 +477,7 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 	if _, err := tx.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, contentID); err != nil {
 		return fmt.Errorf("clearing provisional provider IDs from %s: %w", contentID, err)
 	}
-	// A book's work id claims came with the provider IDs and go with them.
+	// The work id claims that came with a book's provider IDs go with them.
 	if err := catalog.DeleteWorkClaimsTx(ctx, tx, contentID); err != nil {
 		return err
 	}
@@ -803,7 +803,9 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			  AND provider NOT IN (SELECT provider FROM media_item_provider_ids WHERE content_id = $2)`},
 	{"drop source provider ids", `DELETE FROM media_item_provider_ids WHERE content_id = $1`},
 	// Work id claims are not unique across items; move those for works the
-	// canonical item claims nothing for, as with provider IDs.
+	// canonical item claims nothing for, as with provider IDs. A claim read
+	// from the source's files comes with those files and replaces a provider's.
+	{"drop provider work ids a source file names", catalog.DeleteOutrankedWorkClaimsSQL},
 	{"merge work ids", `
 			UPDATE media_item_work_ids
 			SET content_id = $2, updated_at = NOW()
@@ -821,6 +823,7 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			FROM media_items src
 			WHERE dest.content_id = $2 AND src.content_id = $1`},
 	{"move media files", `UPDATE media_files SET content_id = $2, updated_at = NOW() WHERE content_id = $1`},
+	{"move book info files", `UPDATE book_info_files SET content_id = $2 WHERE content_id = $1`},
 	{"move seasons", `UPDATE seasons SET series_id = $2, updated_at = NOW() WHERE series_id = $1`},
 	{"move episodes", `UPDATE episodes SET series_id = $2, updated_at = NOW() WHERE series_id = $1`},
 	{"merge library memberships", `

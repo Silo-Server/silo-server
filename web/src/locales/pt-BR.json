@@ -33951,6 +33951,36 @@
       "value": "em execução"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "A busca de marcadores online está desativada. Altere Origem dos marcadores para ativá-la."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Nenhum provedor de marcadores está ativado para obter marcadores. Altere isso em Provedores de marcadores."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Salvar marcadores online não está definido como Salvar na biblioteca. Os marcadores ainda são obtidos quando necessário."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "As buscas de marcadores online estão pausadas até você concluir a configuração em /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "ignorada"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -80505,16 +80535,64 @@
       "value": "Geral"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Salva os títulos de filmes e séries fornecidos pelos provedores em todos os idiomas, para que os perfis os vejam e pesquisem no próprio idioma. Usa cerca de 4 MB de espaço no banco de dados a cada 1.000 itens. Os itens existentes recebem os títulos na próxima atualização."
+      "value": "Todos os idiomas"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Salvar títulos em todos os idiomas"
+      "value": "Usa cerca de 10 MB de espaço no banco de dados a cada 1.000 itens."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Salva títulos e descrições dos provedores nos idiomas que você escolher, para que os perfis possam vê-los e buscar títulos no próprio idioma. A tradução por IA apenas preenche as descrições que faltam. Os itens existentes recebem as alterações na próxima atualização."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Títulos e descrições em outros idiomas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Cada idioma usa cerca de 0,5 MB de espaço no banco de dados a cada 1.000 itens."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Escolha pelo menos um idioma. Até lá, a opção continua desativada."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Idiomas a salvar"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Escolher idiomas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Desativado"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Idiomas selecionados"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -99085,6 +99163,12 @@
     {
       "type": 0,
       "value": "Histórico de execuções"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detalhes"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -155542,6 +155626,12 @@
     {
       "type": 0,
       "value": "Configure o armazenamento privado de avatares no S3 para permitir o envio de avatares de perfil."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Usar iniciais"
     }
   ],
   "web.profiles.excludedTags.hint": [

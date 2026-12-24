@@ -22,7 +22,9 @@ Each format has its own pipeline: `audiobook_scan.go` and `ebook_scan.go`.
 `internal/scanner/books_scan.go` runs the ones the library's formats call for.
 A changed file goes to the pipeline of its extension, and a file of a format
 the library does not hold is not a scan target. A changed info file (any
-`.opf`, or `metadata.json`) scans its folder for every enabled format.
+`.opf`, or `metadata.json`) scans its folder for every enabled format. When an
+audiobook and an ebook share a folder, its `metadata.opf` and `metadata.json`
+describe both.
 
 With both formats, one scan works like this:
 
@@ -45,7 +47,11 @@ With both formats, one scan works like this:
 A library's formats or type can change while a scan runs. Before a pipeline
 writes or removes a book, it asks `catalog.LockShownFormatTx`, which locks the
 library row and says whether it is still a books library that shows the format.
-If not, the scan drops that book and succeeds.
+If not, the scan drops that book and succeeds. An event for a deleted file asks
+this before it looks at the library root, so a hidden file is no reason to report
+an empty one. When audiobooks were switched on during a scan that did not look at
+them, the scan leaves out every PDF that is new to the library. The scan that the
+switch queued decides whether it is an ebook.
 
 Lookups of an item by its folder match only the format being scanned, because
 an ebook and an audiobook can share a folder.
@@ -62,18 +68,28 @@ audiobooks, a PDF belongs to the audiobook, and is not an ebook, when it is:
 Only audio the scan accepts counts. Audio that a `.siloignore` file or an
 ignore rule leaves out makes no folder an audiobook's.
 
+When the scan cannot read all of the audio in such a place, a PDF that is not
+cataloged yet stays undecided. Nothing is stored, nothing counts as failed, and
+the first scan that can read the audio decides.
+
 A PDF in any other place is an ebook. That includes one a level above the
 audiobook, in an author's or a series' folder. EPUB, MOBI, AZW, AZW3 and FB2
 files are always editions, wherever they are.
 
 A PDF that is already cataloged stays an ebook, so adding audio beside it, or
-switching audiobooks on, never takes away a book someone is reading. That also
-holds for one that moves beside an audiobook. A PDF there is the cataloged one
-when that one is gone from its old path and both have the same size and
-modification time, whatever their names say. It keeps the catalog row, and with
-it the reading progress. Of several exact copies, one outside an audiobook is
-the ebook, else the only one with the old file name, else none. A library that
-holds only ebooks imports every PDF.
+switching audiobooks on, never takes away a book someone is reading. A library
+that holds only ebooks imports every PDF.
+
+An ebook can also move beside an audiobook. The walk only marks the PDFs in an
+audiobook's place, and says which of them have the size and modification time of
+a cataloged ebook (`markCompanionPDFs`). The ebook scan settles those like
+[any moved ebook](audiobook-metadata.md#which-item-a-book-is), but never by what
+the PDF says about itself. A moved one keeps its catalog row, and with it the
+reading progress. The scan stores nothing for the others and does not count them
+as failed. In cleanup they are files on disk like any other. They are no second
+book of their folder either, so the ebook beside them keeps what the folder's
+`metadata.opf` or `metadata.json` says. An ebook that was moved there counts as
+one from the next scan on.
 
 One case waits for the next full scan. When the last audio file of a folder is
 deleted and only that path is scanned, the PDF left behind is not imported,
