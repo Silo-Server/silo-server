@@ -10716,7 +10716,7 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 	if err != nil {
 		return fmt.Errorf("reattributing user state %s -> %s: %w", fromContentID, toContentID, err)
 	}
-	if err := catalog.MoveEditionBookTx(ctx, tx, fromContentID, toContentID); err != nil {
+	if err := catalog.MoveBookLinksTx(ctx, tx, fromContentID, toContentID); err != nil {
 		return err
 	}
 

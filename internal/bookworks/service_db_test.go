@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 )
 
@@ -355,6 +356,38 @@ func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
 	if got := favorites(); s.workOf(audio) != s.openLibraryID(4) || !slices.Equal(got, []string{s.openLibraryID(4)}) {
 		t.Fatalf("merged work = %s with favorites %q, want both on %s", s.workOf(audio), got, s.openLibraryID(4))
 	}
+}
+
+// When Match merges an edition into another, the favorite of its book follows
+// to the other's book instead of staying on an ID that goes away. Merging two
+// books keeps the editions of both.
+func TestItemMergeKeepsTheBookDB(t *testing.T) {
+	s := newShelf(t)
+	from := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	to := s.add(book{title: "Harbor", author: "Ada Marsh"})
+	third := s.add(book{title: "Lanterns", author: "Ada Marsh"})
+	fromBook, toBook, thirdBook := s.ensure(from), s.ensure(to), s.ensure(third)
+	var user int
+	s.scan(&user, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $1, '', 'user') RETURNING id`, s.tag)
+	s.exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, user, s.tag, fromBook)
+	merge := func(from, to string) {
+		t.Helper()
+		if err := pgx.BeginFunc(t.Context(), s.pool, func(tx pgx.Tx) error {
+			if err := catalog.MoveBookLinksTx(t.Context(), tx, from, to); err != nil {
+				return err
+			}
+			_, err := tx.Exec(t.Context(), `DELETE FROM media_items WHERE content_id = $1`, from)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	merge(from, to)
+	if got := s.strings(`SELECT media_item_id FROM user_favorites WHERE profile_id = $1`, s.tag); !slices.Equal(got, []string{toBook}) {
+		t.Fatalf("favorite is on %q, want the surviving edition's book %s", got, toBook)
+	}
+	merge(toBook, thirdBook)
+	s.wantGroups([]string{to, third})
 }
 
 // An Identify may re-anchor a book once. Later refreshes keep what it chose.

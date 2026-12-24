@@ -13,5 +13,7 @@
 ./internal/bookworks TestEnsureWorkNeverMovesManualLinksDB
 ./internal/bookworks TestEnsureWorkPromotesAndMergesDB
 ./internal/bookworks TestEnsureWorkReevaluatesLinksDB
+# Merging two items loses a book's favorites or its editions.
+./internal/bookworks TestItemMergeKeepsTheBookDB
 # A book stays in a library, or keeps a cover, that its editions left.
 ./internal/bookworks TestWorkFollowsItsEditionsDB

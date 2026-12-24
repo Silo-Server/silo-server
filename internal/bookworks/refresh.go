@@ -1,6 +1,7 @@
 package bookworks
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -36,7 +37,8 @@ const (
 )
 
 // workColumns are the media_items columns a work takes from its source
-// edition, and the locks that keep each as an admin set it.
+// edition, the locks that keep each as an admin set it, and the value it takes
+// where that is not the edition's.
 //
 // The rating columns are left out on purpose and stay empty. Access to a book
 // is judged on its editions, one at a time; a copied rating would settle it for
@@ -44,38 +46,40 @@ const (
 var workColumns = []struct {
 	name  string
 	locks []int
+	value string
 }{
-	{"title", []int{fieldName}},
-	{"sort_title", []int{fieldName}},
-	{"original_title", []int{fieldName}},
-	{"overview", []int{fieldOverview}},
-	{"tagline", []int{fieldOverview}},
-	{"genres", []int{fieldGenres}},
-	{"year", []int{fieldReleaseDates}},
-	{"release_date", []int{fieldReleaseDates}},
-	{"poster_path", []int{fieldImages, fieldPoster}},
-	{"poster_thumbhash", []int{fieldImages, fieldPoster}},
-	{"default_metadata_language", nil},
+	{"title", []int{fieldName}, ""},
+	{"sort_title", []int{fieldName}, ""},
+	{"original_title", []int{fieldName}, ""},
+	{"overview", []int{fieldOverview}, ""},
+	{"tagline", []int{fieldOverview}, ""},
+	{"genres", []int{fieldGenres}, ""},
+	{"year", []int{fieldReleaseDates}, ""},
+	{"release_date", []int{fieldReleaseDates}, ""},
+	{"poster_path", []int{fieldImages, fieldPoster}, ""},
+	{"poster_thumbhash", []int{fieldImages, fieldPoster}, ""},
+	// With the edition's cached cover and no source, the work has no artwork of
+	// its own to download, cache or repair. trg_book_edition_cover carries later
+	// changes of the path.
+	{"poster_source_path", []int{fieldImages, fieldPoster}, "''"},
+	{"default_metadata_language", nil, ""},
 }
 
 // refreshWorkSQL copies workColumns from edition $2 to work $1, and writes
 // nothing when they already match.
-//
-// poster_source_path is not copied: with the edition's cached path and no
-// source, the work has no artwork of its own to download, cache or repair. The
-// trg_book_edition_cover trigger carries later changes of the path.
 var refreshWorkSQL = func() string {
 	names := make([]string, len(workColumns))
 	values := make([]string, len(workColumns))
 	for i, column := range workColumns {
 		names[i] = column.name
-		values[i] = "e." + column.name
+		value := cmp.Or(column.value, "e."+column.name)
+		values[i] = value + " AS " + column.name
 		if len(column.locks) > 0 {
 			locks := make([]string, len(column.locks))
 			for j, lock := range column.locks {
 				locks[j] = fmt.Sprintf("%d = ANY(w.locked_fields)", lock)
 			}
-			values[i] = fmt.Sprintf("CASE WHEN %s THEN w.%s ELSE e.%[2]s END AS %[2]s", strings.Join(locks, " OR "), column.name)
+			values[i] = fmt.Sprintf("CASE WHEN %s THEN w.%s ELSE %s END AS %[2]s", strings.Join(locks, " OR "), column.name, value)
 		}
 	}
 	list := func(alias string) string { return alias + strings.Join(names, ", "+alias) }
