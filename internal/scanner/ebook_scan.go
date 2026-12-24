@@ -186,7 +186,10 @@ func (w *ebookWalk) files() []string {
 // reconciliation is restricted to cleanly walked roots. A companion that cannot
 // be a moved book is none.
 func (w *ebookWalk) candidates() []string {
-	return possibleEbooks(w.files(), w.companions)
+	return slices.DeleteFunc(w.files(), func(path string) bool {
+		moved, companion := w.companions[path]
+		return companion && !moved
+	})
 }
 
 // walkEbooks walks roots for ebooks. audiobooks is the audiobook walk of the
@@ -250,7 +253,7 @@ func (s *Scanner) finishEbookScan(ctx context.Context, folder *models.MediaFolde
 			})
 		}
 	}
-	folders := newEbookFolders(candidates)
+	folders := newEbookFolders(walk.files(), walk.companions)
 	for _, path := range slices.Sorted(maps.Keys(requested)) {
 		// The file arrived beside another book: read that book again first, in
 		// case the folder's info files were taken to be about it.

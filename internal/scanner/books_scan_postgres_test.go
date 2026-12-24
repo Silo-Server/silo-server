@@ -171,6 +171,11 @@ func TestBooksInOneFolderShareInfoFileDB(t *testing.T) {
 	l := newBooksLibrary(t)
 	l.write(t, l.root(), "Title/part.m4b")
 	epub, booklet := l.write(t, l.root(), "Title/Title.epub"), l.write(t, l.root(), "Title/Booklet.pdf")
+	// A second copy of an ebook is a booklet there like any other.
+	second := filepath.Join(l.root(), "Title/Map.pdf")
+	if err := os.Link(l.write(t, l.root(), "Maps/Map.pdf"), second); err != nil {
+		t.Fatal(err)
+	}
 	info := filepath.Join(l.root(), "Title/metadata.opf")
 	said := 0
 	check := func(step string, scan func() error) {
@@ -200,11 +205,14 @@ func TestBooksInOneFolderShareInfoFileDB(t *testing.T) {
 		}
 		check(first.name, first.scan)
 		check("event of the booklet after the "+first.name, event(booklet))
+		check("event of the second copy after the "+first.name, event(second))
 		check("event of the ebook after the "+first.name, event(epub))
 		check("another library scan", library)
 	}
-	if row, ok := l.row(t, booklet); ok {
-		t.Errorf("the booklet was cataloged: %+v", row)
+	for _, pdf := range []string{booklet, second} {
+		if row, ok := l.row(t, pdf); ok {
+			t.Errorf("the booklet %s was cataloged: %+v", filepath.Base(pdf), row)
+		}
 	}
 }
 

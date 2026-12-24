@@ -529,12 +529,3 @@ func (s *Scanner) markCompanionPDFs(ctx context.Context, folder *models.MediaFol
 	}
 	return companions, nil
 }
-
-// possibleEbooks returns files without the companions that cannot be an ebook that
-// was moved there. companions is what markCompanionPDFs returned for them.
-func possibleEbooks(files []string, companions map[string]bool) []string {
-	return slices.DeleteFunc(slices.Clone(files), func(path string) bool {
-		moved, companion := companions[path]
-		return companion && !moved
-	})
-}

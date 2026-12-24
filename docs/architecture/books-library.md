@@ -84,7 +84,8 @@ the PDF says about itself. A moved one keeps its catalog row, and with it the
 reading progress. The scan stores nothing for the others and does not count them
 as failed. In cleanup they are files on disk like any other. They are no second
 book of their folder either, so the ebook beside them keeps what the folder's
-`metadata.opf` or `metadata.json` says.
+`metadata.opf` or `metadata.json` says. An ebook that was moved there counts as
+one from the next scan on.
 
 One case waits for the next full scan. When the last audio file of a folder is
 deleted and only that path is scanned, the PDF left behind is not imported,

@@ -147,12 +147,16 @@ func ebookInfoSource(filePath string, listing bookInfoListing, alone bool) bookI
 
 // ebookFolders maps each folder to the name of the one ebook in it, "" when it
 // holds several. The formats of one book ("Title.epub", "Title.mobi") share a
-// name, letter case included: names that differ in case are two books.
+// name, letter case included: names that differ in case are two books. A companion
+// (markCompanionPDFs) is none of them until the library has it at that path.
 type ebookFolders map[string]string
 
-func newEbookFolders(files []string) ebookFolders {
+func newEbookFolders(files []string, companions map[string]bool) ebookFolders {
 	folders := make(ebookFolders)
 	for _, file := range files {
+		if _, companion := companions[file]; companion {
+			continue
+		}
 		dir, name := filepath.Dir(file), ebookTitleFromPath(file)
 		if known, ok := folders[dir]; ok && known != name {
 			name = ""
@@ -164,7 +168,8 @@ func newEbookFolders(files []string) ebookFolders {
 
 func (f ebookFolders) alone(file string) bool {
 	name := ebookTitleFromPath(file)
-	return name != "" && f[filepath.Dir(file)] == name
+	known, ok := f[filepath.Dir(file)]
+	return name != "" && (!ok || known == name)
 }
 
 // listedEbookInfoSources is ebookInfoSource for a scan of one file, which walked
@@ -172,7 +177,7 @@ func (f ebookFolders) alone(file string) bool {
 // obeys there, so both scans find the same info files. When one other book is in
 // the folder, it returns the source of that book's files too: that book may have
 // been alone until now, with the folder's info files taken to be about it.
-// companions is markCompanionPDFs: a PDF that came with an audiobook is no book.
+// companions is markCompanionPDFs.
 func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots []string, companions func(files []string) (map[string]bool, error)) map[string]bookInfoSource {
 	dir := filepath.Dir(filePath)
 	var rules []ignoreRules
@@ -208,22 +213,23 @@ func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots [
 	}
 	listing := make(bookInfoListing)
 	listing.add(dir, names)
+	files = append(files, filePath)
 	marked, err := companions(files)
 	if err != nil {
 		slog.WarnContext(ctx, "ebook scan: could not tell the books in a folder apart", "component", "scanner", "path", filePath, "error", err)
 	}
-	files = append([]string{filePath}, possibleEbooks(files, marked)...)
+	sources := map[string]bookInfoSource{filePath: ebookInfoSource(filePath, listing, newEbookFolders(files, marked).alone(filePath))}
+	books := slices.DeleteFunc(files, func(file string) bool {
+		_, companion := marked[file]
+		return companion
+	})
 	titles := make(map[string]bool)
-	for _, file := range files {
-		titles[ebookTitleFromPath(file)] = true
+	for _, book := range books {
+		titles[ebookTitleFromPath(book)] = true
 	}
-	if len(titles) != 2 {
-		files = files[:1]
-	}
-	sources := make(map[string]bookInfoSource, len(files))
-	for _, file := range files {
-		if _, companion := marked[file]; !companion { // one may be a moved book, which a scan of it settles
-			sources[file] = ebookInfoSource(file, listing, len(titles) == 1)
+	if len(titles) == 2 && slices.Contains(books, filePath) {
+		for _, book := range books {
+			sources[book] = ebookInfoSource(book, listing, false)
 		}
 	}
 	return sources
