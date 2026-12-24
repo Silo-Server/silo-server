@@ -1,6 +1,16 @@
 package apiv2
 
-import "net/http"
+import (
+	"context"
+	"net/http"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/config"
+)
+
+type catalogSettingValues map[string]string
+
+func (v catalogSettingValues) Get(_ context.Context, key string) (string, error) { return v[key], nil }
 
 func unavailableEpisodesFixtureCases() []fixtureCase {
 	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
@@ -37,6 +47,13 @@ func unavailableEpisodesFixtureCases() []fixtureCase {
 		{name: "list_catalog_item_unavailable_seasons_invalid_today", operationID: "listCatalogItemUnavailableSeasons",
 			scenario: "A today the server cannot use as a date.",
 			method:   http.MethodGet, path: "/api/v2/catalog/items/series:signal-harbor/unavailable-seasons?today=0000-01-01", headers: viewer,
+			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		{name: "list_catalog_item_unavailable_seasons_empty_today_while_off", operationID: "listCatalogItemUnavailableSeasons",
+			scenario: "An empty today is malformed, also while an administrator has turned the feature off.",
+			deps: func(_ *testing.T, deps *Dependencies) {
+				deps.CatalogSettings = catalogSettingValues{config.CatalogShowUnavailableEpisodesSettingKey: "false"}
+			},
+			method: http.MethodGet, path: "/api/v2/catalog/items/series:signal-harbor/unavailable-seasons?today=", headers: viewer,
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 		{name: "list_catalog_item_unavailable_seasons_authentication_required", operationID: "listCatalogItemUnavailableSeasons",
 			scenario: "The list without a credential.",

@@ -855,9 +855,9 @@ server-wide, seasons included. Changes apply without a restart. When off, the ca
 `state: disabled` without `unavailable_seasons`. The episode and season lists return an empty `200`
 without looking up the item or checking its ID, even for unknown or hidden IDs. The request state
 returns `none`. It still checks visibility and returns `404` for a season the viewer cannot see. A
-client holding an earlier `available` response receives empty lists and shows no new cards. Query
-validation still runs while the setting is off: an invalid artwork parameter such as `image_size`
-or `still_width`, or a malformed `today`, returns `422`.
+client holding an earlier `available` response receives empty lists and shows no new cards. While
+the setting is off, an invalid artwork parameter such as `image_size` or `still_width`, or a
+malformed `today`, still returns `422`, but the lists don't check `library_id`.
 
 ### Missing and upcoming seasons
 
