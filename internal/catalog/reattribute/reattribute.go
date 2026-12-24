@@ -470,7 +470,8 @@ func moveProgressPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) 
 // destination, so a save to one of them is either seen by the move or waits
 // for it. A row a player first saves on the destination during the move can't
 // be locked: the move never replaces it when it is newer, and fails if it
-// can't keep both.
+// can't keep both. The keys are joined, not matched with IN: Postgres would run
+// an IN subquery again for every row saved while the lock waits.
 func lockProgress(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileIDs []int) error {
 	if _, err := tx.Exec(ctx, `
 		WITH src AS (
@@ -478,10 +479,11 @@ func lockProgress(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileI
 			FROM user_watch_progress t JOIN `+pairsCTE+` ON t.media_item_id = p.from_id
 			WHERE $3::bigint[] IS NULL OR t.last_file_id = ANY($3)
 		)
-		SELECT 1 FROM user_watch_progress t
-		WHERE (t.user_id, t.profile_id, t.media_item_id) IN (
-			SELECT user_id, profile_id, from_id FROM src UNION ALL SELECT user_id, profile_id, to_id FROM src)
-		ORDER BY t.user_id, t.profile_id, t.media_item_id FOR UPDATE`, fromIDs, toIDs, fileIDs); err != nil {
+		SELECT 1 FROM (
+			SELECT user_id, profile_id, from_id AS id FROM src UNION SELECT user_id, profile_id, to_id FROM src
+		) k JOIN user_watch_progress t
+			ON t.user_id = k.user_id AND t.profile_id = k.profile_id AND t.media_item_id = k.id
+		ORDER BY t.user_id, t.profile_id, t.media_item_id FOR UPDATE OF t`, fromIDs, toIDs, fileIDs); err != nil {
 		return fmt.Errorf("reattribute: lock progress: %w", err)
 	}
 	return nil
