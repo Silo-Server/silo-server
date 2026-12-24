@@ -231,7 +231,9 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 			args = append(args, seriesID, number)
 			season += fmt.Sprintf(" UNION ALL SELECT $%d::text, $%d::integer WHERE NOT EXISTS (SELECT 1 FROM seasons WHERE content_id = $%d)", p+1, p+2, p)
 		}
-		conditions = append(conditions, "h.media_item_id IN (SELECT content_id FROM episodes WHERE (series_id, season_number) IN ("+season+"))")
+		// ARRAY reads the episodes first, so the plays come from the
+		// (media_item_id, ended_at) index and not a scan of the whole history.
+		conditions = append(conditions, "h.media_item_id = ANY(ARRAY(SELECT content_id FROM episodes WHERE (series_id, season_number) IN ("+season+")))")
 	}
 	if filter.Completed != nil {
 		add("h.completed = ", *filter.Completed)
