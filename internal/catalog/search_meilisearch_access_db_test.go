@@ -159,8 +159,11 @@ func (i *testSearchIndex) search(t *testing.T, ids []string) *MeilisearchSearchP
 			return response
 		}
 	}
+	client := newMeilisearchTestClient(t, serveMeilisearch(answer))
+	// After one request that takes too long, the provider refuses all others.
+	client.httpClient.Timeout = 30 * time.Second
 	return &MeilisearchSearchProvider{
-		itemRepo: i.repo, sessions: &memorySearchSessionStore{}, client: newMeilisearchTestClient(t, serveMeilisearch(answer)),
+		itemRepo: i.repo, sessions: &memorySearchSessionStore{}, client: client,
 		config: MeilisearchProviderConfig{MatchingStrategy: DefaultMeilisearchMatchingStrategy, Embedder: DefaultMeilisearchEmbedder},
 		stateRepo: fakeMeilisearchIndexStateStore{state: SearchIndexState{
 			ActiveIndexUID: i.uid, SettingsFingerprint: catalogSearchMeilisearchSettingsFingerprint,
