@@ -1116,18 +1116,19 @@ libraries too, where a textless poster now beats one titled in another
 language. With it off, a poster in any language still beats a textless one.
 The setting applies without a restart.
 
-`metadata.localized_titles` (default `false`) is a server-wide setting that
-saves text from metadata providers (TMDB, TVDB) for a movie or series in other
-languages during refreshes: titles in every language, and descriptions and
-taglines in the languages the server's profiles use. With it on, profiles whose
-metadata language differs from the library's see the item in their own language,
-and search finds its title; existing items gain the text on their next scheduled
-or manual refresh. Titles use about 4 MB of database space per 1,000 movies and
-series, and descriptions about 0.5 MB more for each profile language. With it
-off, libraries save text only in their own language. Turning it off again stops
-new text from being saved, while text already saved stays visible and titles
-stay searchable. Seasons and episodes are not covered. See "Localized titles"
-and "Localized descriptions" in [catalog-api.md](catalog-api.md).
+`metadata.saved_languages` (default empty) is a server-wide setting listing the
+languages in which refreshes save movie and series titles, descriptions and
+taglines from metadata providers (TMDB, TVDB). The value is empty for none,
+`all` for every language the providers supply, or comma-separated language tags
+such as `ar,es,pt-BR`. Profiles using a saved language as their metadata
+language see items in that language, and search finds their titles. Existing
+items get text for newly listed languages on their next scheduled or manual
+refresh. Each language uses about 0.5 MB of database space per 1,000 movies and
+series, and `all` uses about 10 MB. Libraries always save text in their own
+language. Removing a language stops refreshes from saving new text in it; text
+already saved stays visible and titles stay searchable. Seasons and episodes
+are not covered. See "Localized titles and descriptions" in
+[catalog-api.md](catalog-api.md).
 
 `metadata.cache_images` defaults to `true` on fresh installations. It no longer
 requires a public S3 bucket because local artwork storage is available. With it

@@ -5,7 +5,6 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -272,9 +271,14 @@ func TestRefreshStoresTitlesInOtherLanguages(t *testing.T) {
 	}
 	refresh(ModeManualRefresh, "en", "The Show")
 	if len(locs.rows) != 0 {
-		t.Fatalf("rows with metadata.localized_titles off = %v, want none", locs.rows)
+		t.Fatalf("rows with metadata.saved_languages empty = %v, want none", locs.rows)
 	}
-	h.service.SetLocalizedTitles(true)
+	h.service.SetSavedLanguages("de,zh-Hant")
+	refresh(ModeManualRefresh, "en", "The Show")
+	if len(locs.rows) != 1 {
+		t.Fatalf("rows = %v, want only the chosen language the providers have", locs.rows)
+	}
+	h.service.SetSavedLanguages("all")
 	refresh(ModeManualRefresh, "en", "The Show")
 	check("English refresh", map[string]string{"fr": "La Série", "zh-Hans": "劇集", "zh-Hant": "劇集"})
 	refresh(ModeInitialMatch, "fr", "Titre NFO")
@@ -293,15 +297,11 @@ func TestRefreshStoresTitlesInOtherLanguages(t *testing.T) {
 	check("item now in French", map[string]string{"fr": ""})
 }
 
-// Descriptions the providers sent in other languages are kept only in the ones
-// profiles read. A library in such a language still sets its own, which an NFO
+// Descriptions the providers sent are kept in the chosen languages. A library in such a language still sets its own, which an NFO
 // can supply, and a later refresh elsewhere leaves that alone.
-func TestRefreshStoresDescriptionsInProfileLanguages(t *testing.T) {
+func TestRefreshStoresDescriptionsInSavedLanguages(t *testing.T) {
 	h, locs := sharedItemHarness(t, "en", "The Show", "English overview.", "English tagline")
 	h.libraryRepo.setMetadataLanguages("series-shared", []string{"en", "fr"}, nil)
-	h.service.SetProfileLanguages(func(context.Context) ([]string, error) {
-		return []string{"en", "fr", "pt-BR", access.OriginalMetadataLanguage}, nil
-	})
 	refresh := func(mode RefreshMode, language, overview, tagline string) {
 		t.Helper()
 		result := &MetadataResult{ProviderIDs: map[string]string{}}
@@ -328,11 +328,16 @@ func TestRefreshStoresDescriptionsInProfileLanguages(t *testing.T) {
 	}
 	refresh(ModeManualRefresh, "en", "English overview.", "English tagline")
 	check("setting off", map[string]string{})
-	h.service.SetLocalizedTitles(true)
+	h.service.SetSavedLanguages("en,fr,ja,pt-BR")
 	refresh(ModeManualRefresh, "en", "English overview.", "English tagline")
-	// Brazilian falls back to Portuguese, and the original language is Japanese.
+	// Brazilian falls back to Portuguese.
 	check("English refresh", map[string]string{"fr": "Résumé.|Accroche.", "pt-BR": "Resumo.|", "ja": "概要。|"})
 	refresh(ModeInitialMatch, "fr", "Résumé NFO.", "Accroche NFO.")
 	refresh(ModeManualRefresh, "en", "English overview.", "English tagline")
 	check("French library's NFO", map[string]string{"fr": "Résumé NFO.|Accroche NFO.", "pt-BR": "Resumo.|", "ja": "概要。|"})
+	h.service.SetSavedLanguages("all")
+	refresh(ModeManualRefresh, "en", "English overview.", "English tagline")
+	if row := locs.rows["series-shared/de"]; row == nil || row.Overview != "Zusammenfassung." {
+		t.Errorf("German row with every language saved = %+v, want the provider's overview", row)
+	}
 }

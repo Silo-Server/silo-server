@@ -253,12 +253,18 @@ func (r *MediaItemLocalizationRepository) UpsertDescriptionsForIdentity(ctx cont
 			updated_at = NOW()
 		-- Only rows that change, so an unchanged refresh writes nothing.
 		WHERE ` + takesOverview + ` OR ` + takesTagline
+	if len(descriptions) == 0 {
+		return nil
+	}
+	// One round trip, as an item can have text in dozens of languages.
+	batch := &pgx.Batch{}
 	for _, d := range descriptions {
-		if _, err := r.pool.Exec(ctx, sql, contentID, d.Language,
+		batch.Queue(sql, contentID, d.Language,
 			d.Overview.Text, d.Overview.Sent, d.Overview.Replace, d.Tagline.Text, d.Tagline.Sent, d.Tagline.Replace,
-			identity.Tmdb, identity.Tvdb, identity.Imdb); err != nil {
-			return fmt.Errorf("upserting media item localized description: %w", err)
-		}
+			identity.Tmdb, identity.Tvdb, identity.Imdb)
+	}
+	if err := r.pool.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("upserting media item localized descriptions: %w", err)
 	}
 	return nil
 }

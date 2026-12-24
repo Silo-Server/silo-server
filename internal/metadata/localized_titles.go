@@ -9,6 +9,7 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/titleutil"
@@ -31,11 +32,38 @@ var regionalTitleLanguages = map[string][]string{
 	"zh-Hant": {"zh-Hant", "zh-TW", "zh-HK"},
 }
 
-// SetLocalizedTitles turns storing the providers' titles in every language, and
-// their descriptions in the languages profiles read, on or off. Off, text
-// already stored stays.
-func (s *MetadataService) SetLocalizedTitles(on bool) {
-	s.localizedTitles.Store(on)
+// savedLanguages are the languages a refresh saves the providers' titles and
+// descriptions in. The zero value saves none.
+type savedLanguages struct {
+	all  bool
+	tags map[string]struct{}
+}
+
+// SetSavedLanguages takes the metadata.saved_languages setting. Text already
+// stored in a language that is no longer chosen stays.
+func (s *MetadataService) SetSavedLanguages(setting string) {
+	saved := &savedLanguages{all: setting == config.MetadataSavedLanguagesAll}
+	if !saved.all {
+		saved.tags = make(map[string]struct{})
+		for tag := range strings.SplitSeq(setting, ",") {
+			if tag = lang.TranslationTag(tag); tag != "" {
+				saved.tags[tag] = struct{}{}
+			}
+		}
+	}
+	s.savedLanguages.Store(saved)
+}
+
+func (l *savedLanguages) none() bool {
+	return l == nil || (!l.all && len(l.tags) == 0)
+}
+
+func (l *savedLanguages) has(tag string) bool {
+	if l == nil {
+		return false
+	}
+	_, chosen := l.tags[tag]
+	return l.all || chosen
 }
 
 // localizedTitles picks an item's title in every language the providers sent
@@ -94,7 +122,7 @@ func localizedText(sent []TitleAlias, canonical string) map[string]string {
 	pick := func(language, source string) {
 		title := titles[source]
 		base, mainRegion := titleLanguage(source)
-		if language == canonical || (canonicalIsMain && mainRegion && base == canonicalBase) {
+		if canonical != "" && (language == canonical || (canonicalIsMain && mainRegion && base == canonicalBase)) {
 			title = ""
 		}
 		out[language] = title
@@ -112,12 +140,15 @@ func localizedText(sent []TitleAlias, canonical string) map[string]string {
 	return out
 }
 
-// persistLocalizedTitles stores the titles the providers sent in other
+// persistLocalizedTitles stores the titles the providers sent in the saved
 // languages, so a profile that reads one of them sees it. replace overwrites
 // stored titles, except in a language one of the item's libraries uses: that
 // library's own refresh sets the title there, from an NFO if it has one.
 func (s *MetadataService) persistLocalizedTitles(ctx context.Context, item *models.MediaItem, sent []TitleAlias, language string, replace bool) error {
-	titles := localizedTitles(sent, item.DefaultMetadataLanguage)
+	saved := s.savedLanguages.Load()
+	titles := slices.DeleteFunc(localizedTitles(sent, item.DefaultMetadataLanguage), func(title catalog.LocalizedTitle) bool {
+		return !saved.has(title.Language)
+	})
 	if replace && len(titles) > 0 {
 		own, err := s.ownLanguages(ctx, item.ContentID, language)
 		if err != nil {

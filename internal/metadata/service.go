@@ -648,10 +648,9 @@ type MetadataService struct {
 	libraryRoots       LibraryRootResolver
 	// localImageProvider overrides the built-in sidecar discovery in tests.
 	localImageProvider ImageProvider
-	autoCacheImages    atomic.Bool  // hot-reloaded from metadata.cache_images
-	fallbackLanguage   atomic.Value // string; hot-reloaded from metadata.fallback_language
-	localizedTitles    atomic.Bool  // hot-reloaded from metadata.localized_titles
-	profileLanguages   profileLanguages
+	autoCacheImages    atomic.Bool                    // hot-reloaded from metadata.cache_images
+	fallbackLanguage   atomic.Value                   // string; hot-reloaded from metadata.fallback_language
+	savedLanguages     atomic.Pointer[savedLanguages] // hot-reloaded from metadata.saved_languages
 	imageResolver      interface {
 		ResolveImageURL(ctx context.Context, path string, variant string) string
 	}
@@ -3142,9 +3141,16 @@ func (s *MetadataService) persistItemAliases(ctx context.Context, contentID, lan
 	}
 	// A viewer searches for the title they see. Search matches the text alone,
 	// so a title that several languages share is listed once.
+	saved := s.savedLanguages.Load()
+	shown := make(map[string]struct{})
+	for tag, title := range localizedText(result.LocalizedTitles, "") {
+		if saved.has(tag) {
+			shown[title] = struct{}{}
+		}
+	}
 	for _, localized := range result.LocalizedTitles {
-		if !s.localizedTitles.Load() {
-			break
+		if _, ok := shown[strings.TrimSpace(localized.Title)]; !ok {
+			continue
 		}
 		if slices.ContainsFunc(byProvider[localized.Provider], func(listed models.MediaItemAlias) bool {
 			return strings.EqualFold(listed.Title, localized.Title)
@@ -3514,7 +3520,7 @@ func (s *MetadataService) mergeAndPersist(
 	providerTitles := append(slices.Clip(accumulator.LocalizedTitles),
 		TitleAlias{Title: accumulator.OriginalTitle, Language: accumulator.OriginalLanguage})
 	providerDescriptions := accumulator.LocalizedDescriptions
-	if !s.localizedTitles.Load() {
+	if s.savedLanguages.Load().none() {
 		providerTitles, providerDescriptions = nil, nil
 	}
 	// The merge below replaces accumulator with the stored item, whose text is
