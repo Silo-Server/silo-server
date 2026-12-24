@@ -1,2 +1,4 @@
+# Marker runs that restarts keep cutting short, even mid-analysis, still reach every season.
+./internal/intromarkers TestInterruptedRunsReachEverySeasonPostgres
 # A whole episode with a part in its file name is compared with its season; one part of a real split is not.
 ./internal/intromarkers TestPartNamedEpisodeIsComparedWithItsSeasonPostgres
