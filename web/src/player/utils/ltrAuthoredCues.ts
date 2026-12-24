@@ -14,13 +14,15 @@ const LEFT_TO_RIGHT_MARK = "\u200e";
 const MINIMUM_SIGNALS = 3;
 const DOMINANCE_RATIO = 3;
 
-// Letters, direction marks, and the Arabic semicolon, question mark and full stop.
-const FIRST_STRONG = /[\p{L}\u200e\u200f\u061b\u061c\u061f\u06d4]/u;
+// Letters, direction marks, and the Hebrew and Arabic punctuation that is
+// strongly right to left, such as the maqaf, gershayim and Arabic question mark.
+const FIRST_STRONG =
+  /[\p{L}\u200e\u200f\u05be\u05c0\u05c3\u05c6\u05f3\u05f4\u0608\u060b\u060d\u061b-\u061f\u066d\u06d4]/u;
 const RIGHT_TO_LEFT =
   /[\u0590-\u08ff\u200f\ufb1d-\ufdff\ufe70-\ufefe\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 // The Arabic question mark and full stop are strong right-to-left characters,
 // so authors never move them.
-const MOVED_PUNCTUATION = /^[.…!?,،]+\s*[^\s.…!?,،]|[^\s-][\s-]*-$/u;
+const MOVED_PUNCTUATION = /^[.…!?,،][\s.…!?,،]*[^\s.…!?,،]|[^\s-][\s-]*-$/u;
 const LOGICAL_PUNCTUATION = /^-\s*\S|[^\s.…!?,،][\s.…!?,،]*[.…!?,،]$/u;
 
 function isRightToLeft(line: string): boolean {
