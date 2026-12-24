@@ -150,18 +150,14 @@ func (m *SessionManager) adoptControlOnlyLocked(s *Session) {
 }
 
 // returnControlOnlyLocked keeps the control-only copy that s replaced or stood in
-// for when the rebuild of s failed, with the progress s has learned since. A
-// player that connected during the rebuild was admitted through s itself, so it
-// keeps a copy of s.
+// for when the rebuild of s failed, with the progress s has learned since. There
+// is none if the player first connected during the rebuild. Its socket's next check
+// then restores one from the stored recipe: s can come from a stream token, which
+// leaves out who saves the progress.
 func (m *SessionManager) returnControlOnlyLocked(s *Session) {
 	control := s.adoptedControl
 	if control == nil {
-		if !m.controlConnected[s.ID] || s.PreparingParty {
-			return
-		}
-		cp := *s
-		cp.ControlOnly, cp.remoteTransport, cp.reconstructionClaim = true, true, nil
-		control = &cp
+		return
 	}
 	m.applyConnectionLocked(control)
 	// A copy s stood in for can hold later progress than s, which never took it.

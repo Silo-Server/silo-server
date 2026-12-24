@@ -1017,3 +1017,78 @@ func TestOvertakenRegistrationLeavesTheNewestConnectionOpen(t *testing.T) {
 		t.Fatalf("the newest connection = %v, want open", err)
 	}
 }
+
+// A player's answer to a resume can arrive after another server ended the play.
+// It must not start the play again at the watch provider.
+func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	f.saveSample(t, playback.ProgressSampleV3{Position: 100, Sequence: 1, IsPaused: true})
+	here, _ := f.server(NewPlaybackControlTicketStore(nil))
+	there, _ := f.server(NewPlaybackControlTicketStore(nil))
+	h := here.Playback
+	scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
+	close(scrobbler.release)
+	h.WatchScrobbler, there.Playback.WatchScrobbler = scrobbler, scrobbler
+	if _, _, err := here.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	resume := uuid.NewString()
+	h.rememberRealtimeCommand(resume, f.sessionID, playback.CommandUnpause)
+	if err := there.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, resume, playback.RealtimeResultStatusCompleted)); err != nil {
+		t.Fatal(err)
+	}
+	waitConfirmedPauseStates(t, h, f.sessionID)
+	scrobbler.mu.Lock()
+	defer scrobbler.mu.Unlock()
+	if !reflect.DeepEqual(scrobbler.actions, []string{"stop"}) {
+		t.Fatalf("the provider was told %v, want only the stop", scrobbler.actions)
+	}
+}
+
+// An open socket survives a check that cannot read the attempt, unless the play
+// is known to have been revoked.
+func TestSocketCheckClosesARevokedPlayWithoutTheAttempt(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	restarted.checkInterval = 10 * time.Millisecond
+	h := restarted.Playback
+	h.StreamDeny = relayStreamDeny(t)
+	store := &interruptedAttemptStore{MemoryPlanStoreV3: f.attempts}
+	h.PlanStoreV3 = store
+	socket := newControlSocketFixture(t)
+	server := httptest.NewServer(restarted)
+	t.Cleanup(server.Close)
+	socket.server, socket.manager, socket.session = server, manager, &playback.Session{ID: f.sessionID}
+	ticket, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := socket.dial(t, ticket, nil); err != nil { //nolint:bodyclose // dial registers t.Cleanup to close the response body
+		t.Fatal(err)
+	}
+	store.down.Store(true)
+	waitForCondition(t, func() bool { return store.failed.Load() >= 3 }, "the socket was not checked")
+	if !h.RealtimeHub.HasLane(f.sessionID) {
+		t.Fatal("an unreadable attempt closed the connection")
+	}
+	h.StreamDeny.Deny(t.Context(), f.sessionID)
+	waitForCondition(t, func() bool { return !h.RealtimeHub.HasLane(f.sessionID) }, "a revoked play kept its connection")
+}
+
+// interruptedAttemptStore stops answering identity reads while down is set.
+type interruptedAttemptStore struct {
+	*playback.MemoryPlanStoreV3
+	down   atomic.Bool
+	failed atomic.Int64
+}
+
+func (s *interruptedAttemptStore) GetAttemptIdentity(ctx context.Context, sessionID string) (*playback.AttemptIdentityV3, error) {
+	if s.down.Load() {
+		s.failed.Add(1)
+		return nil, errors.New("attempts unavailable")
+	}
+	return s.MemoryPlanStoreV3.GetAttemptIdentity(ctx, sessionID)
+}

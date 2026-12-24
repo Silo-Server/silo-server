@@ -518,8 +518,8 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 		slog.WarnContext(ctx, "failed to read progress sequence for confirmed pause", "session", sessionID, "error", err)
 		return
 	}
-	if attempt != nil && attempt.PartyPreparationRevision != 0 {
-		return
+	if attempt != nil && (attempt.PartyPreparationRevision != 0 || attempt.StoppedAt != nil) {
+		return // A play that ended, possibly on another server, stays stopped at the provider.
 	}
 	var acceptedSequence int64
 	if attempt != nil {

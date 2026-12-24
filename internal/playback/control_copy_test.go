@@ -72,15 +72,6 @@ func TestControlConnectionOutlivesTheSessionCopies(t *testing.T) {
 			m.DropControlOnly("s")
 			m.RegisterReconstructed(&Session{ID: "s", UserID: 1})
 		},
-		"connected through a rebuild that fails": func(t *testing.T, m *SessionManager) {
-			rebuilt := &Session{ID: "s", UserID: 1}
-			m.RegisterReconstructed(rebuilt)
-			_ = m.SetRealtimeConnection("s", true)
-			m.RollbackReconstructedToneMap(rebuilt)
-			if _, err := m.GetSession("s"); err == nil {
-				t.Error("the failed rebuild is still served as a live session")
-			}
-		},
 		"restored while a rebuild fails": func(t *testing.T, m *SessionManager) {
 			rebuilt := &Session{ID: "s", UserID: 1}
 			m.RegisterReconstructed(rebuilt)

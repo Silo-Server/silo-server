@@ -505,7 +505,9 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	// A connection this one replaced was ready; this one is after its hello.
-	h.Playback.followControlConnection(sessionID)
+	if h.Playback.followControlConnection(sessionID) {
+		h.Playback.syncSessionsNow(context.Background(), "realtime_takeover")
+	}
 	lane := &playbackControlLane{registration: registration, userID: claims.UserID, profileID: ticket.Identity.ProfileID, installationID: expected.InstallationID, close: func() { _ = conn.Close() }}
 	h.laneMu.Lock()
 	if !h.Playback.RealtimeHub.Holds(registration) {
@@ -556,7 +558,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			return err
 		}
 		_, err := h.admitOrRestore(checkCtx, ticket.Identity, sessionID, expected.InstallationID, &expected)
-		if errors.Is(err, ErrPlaybackControlSocketUnavailable) {
+		if errors.Is(err, ErrPlaybackControlSocketUnavailable) && !h.Playback.StreamDeny.Denied(checkCtx, sessionID) {
 			return nil // The attempt could not be read; the next check decides.
 		}
 		return err
