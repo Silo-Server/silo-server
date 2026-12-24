@@ -314,6 +314,7 @@ function sortPreferenceWriteQueue(queryClient: object) {
 function queueSortPreferenceWrite(
   queryClient: QueryClient,
   profileAuth: ProfileRequestContextSnapshot,
+  collectionId: string | undefined,
   write: () => Promise<unknown>,
 ): Promise<boolean> {
   const queue = sortPreferenceWriteQueue(queryClient);
@@ -333,9 +334,14 @@ function queueSortPreferenceWrite(
     // it, and one that left the sort to the server may have read the old one.
     await queryClient.cancelQueries({
       queryKey: catalogKeys.all,
-      predicate: ({ queryKey, state }) =>
-        state.data === undefined &&
-        (queryKey[2] as CatalogParams | undefined)?.uses_source_order === true,
+      predicate: ({ queryKey, state }) => {
+        const params = queryKey[2] as CatalogParams | undefined;
+        return (
+          state.data === undefined &&
+          params?.uses_source_order === true &&
+          params.collection_id === collectionId
+        );
+      },
     });
     void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
     return true;
@@ -365,7 +371,7 @@ export function useSetCollectionSortPreference() {
   const queryClient = useQueryClient();
   return useCallback(
     ({ profileAuth, ...body }: SetCollectionSortPreferenceInput) =>
-      queueSortPreferenceWrite(queryClient, profileAuth, () =>
+      queueSortPreferenceWrite(queryClient, profileAuth, body.collection_id, () =>
         v2("PUT /api/v2/collections/sort-preference", { profileContext: profileAuth, body }),
       ),
     [queryClient],
@@ -383,8 +389,12 @@ export function useClearCollectionSortPreference() {
     async (query: { collection_kind: "library" | "user"; collection_id: string }) => {
       const profileAuth = captureProfileRequestContext();
       if (!profileAuth) return;
-      const cleared = await queueSortPreferenceWrite(queryClient, profileAuth, () =>
-        v2("DELETE /api/v2/collections/sort-preference", { profileContext: profileAuth, query }),
+      const cleared = await queueSortPreferenceWrite(
+        queryClient,
+        profileAuth,
+        query.collection_id,
+        () =>
+          v2("DELETE /api/v2/collections/sort-preference", { profileContext: profileAuth, query }),
       );
       if (!cleared && isCapturedProfileAuthorityActive(profileAuth)) {
         toast.error(t("web.collections.toast.resetSortFailed"));
