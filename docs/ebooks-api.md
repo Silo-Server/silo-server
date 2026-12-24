@@ -8,7 +8,9 @@
 The reader progress operations use the reader stores and the shared media
 authorization. They require account authentication and
 a verified `X-Profile-Id`. Current item access is checked on reads; writes also
-check that the accessible ebook file belongs to the requested item.
+check that the accessible ebook file belongs to the requested item. `{content_id}` is
+always the ebook itself. For a [book](catalog-api.md#books), name one of its ebook
+editions.
 
 | Operation | Method and path |
 | --- | --- |

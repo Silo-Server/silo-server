@@ -192,12 +192,14 @@ applying the limit.
 
 The optional `media_scope` parameter limits results to people credited on items
 in that scope. It accepts `video` (movies and series), `video_with_episodes` (movies,
-series, and episodes), `movie`, `series`, `episode`, `audiobook`, `ebook`, or `manga`.
-Omit it to search credits across all media scopes.
+series, and episodes), `movie`, `series`, `episode`, `book`, `audiobook`, `ebook`, or
+`manga`. `book` finds the people of audiobooks and ebooks alike; check `books` on
+`getCatalogSearchCapabilities` before sending it. Omit the parameter to search credits
+across all media scopes.
 Results require at least one credit visible to the viewer. Library restrictions, disabled libraries, rating
 limits, and excluded media types apply before the limit, including when the media
 scope is omitted. Every credit role participates, so directors match video searches
-and authors and narrators match audiobook searches. A person with several matching
+and authors and narrators match book searches. A person with several matching
 credits appears once.
 
 Episode credits inherit library visibility and rating limits from their parent
@@ -333,15 +335,15 @@ When a catalog request has no explicit sort, its saved preference is applied
 before the source default, unless the preference sorts by a rating the
 administrator hides, which is skipped (see "Ratings on title pages").
 `GET /api/v2/catalog` reports an applied saved/default
-sort as `effective_sort`; source order omits that field. `effective_sort` is
-reported the same way for `group=work` requests, and `sort_metrics` on each item
+sort as `effective_sort`; source order omits that field. `sort_metrics` on each item
 describes the effective sort rather than the (possibly empty) requested one.
 
 The catalog's `date_viewed` sort dates each title by the profile's latest finished
 play: a completed history event or a completed progress row, whichever is newer,
 ignoring plays from before the profile hid the item from its history. Plays are
 recorded against episodes, so a series takes the latest finished play of any of
-its episodes. An ebook counts once its reading progress passes the finished
+its episodes, and a book that of any of its editions. An ebook is finished once its
+reading progress passes the finished
 threshold. A title the profile never finished sorts after the watched ones in
 both directions, then by title. `sort_metrics.viewed_at` reports the same date on
 each card, and is absent for a title with none. This differs from
@@ -349,18 +351,23 @@ each card, and is absent for a title with none. This differs from
 or not it was a finished watch.
 
 The catalog's `progress` sort orders titles by how far the profile is into them,
-and `sort_metrics.progress_ratio` reports that share, 0 to 1. A movie, episode, or
-audiobook uses its resume point over its runtime, and an ebook its reading
-progress. A series uses its watched episodes over its available ones, counted as
+and `sort_metrics.progress_ratio` reports that share, 0 to 1. A movie or episode
+uses its resume point over its runtime. A book uses the edition that the profile used
+last among those it may see: an audiobook's resume point over its length, or an
+ebook's reading progress. A series uses its watched episodes over its available ones, counted as
 for `user_state.watched_count` and `user_state.unplayed_count`: specials count,
 episodes without a file do not, and an episode part way through starts the series
 without adding to the share, so a series with no episode finished yet is at 0. A
 title that is finished or never started has no progress: it sorts last in both
-directions and has no `progress_ratio`. A finished movie, episode, or audiobook
-that is being played again still sorts by its resume point, but its card has no
-`progress_ratio` while its progress is marked finished. An ebook sorts by its reading progress only when `type` is
-`ebook`; in a catalog that mixes types it sorts last, though its card still
-reports the ratio.
+directions and has no `progress_ratio`. A finished movie, episode or book that is
+being played again still sorts by its resume point, but its card has no
+`progress_ratio` while it counts as finished.
+
+A book has no length, bitrate or plays of its own either. It sorts by, and
+`sort_metrics` reports, its longest edition for `runtime`, the highest bitrate of any
+for `bitrate`, and the plays of all its editions for `plays`. Length and bitrate come
+from the editions the viewer may see. Plays and `viewed_at` count every edition the
+profile finished: that is its own history.
 
 ## Feature detection
 
@@ -638,7 +645,8 @@ or the variant holding `user_data.last_file_id`; then standard/unnamed editions 
 editions before other named cuts; then first-part default version quality (higher resolution,
 then HDR); and finally the variant's lowest file ID on ties. Watch Together room defaults reuse
 this canonical edition ordering without personal watch history, preferring an opening part over
-later-part-only variants. Audiobook and ebook versions keep their part and file order.
+later-part-only variants. Audiobook and ebook versions keep their part and file order. A
+[book](#books) has no versions; its editions have.
 
 For standalone movies and individual episodes, the server can group recognized
 spellings of a named edition. Every present file the profile may access in the
@@ -877,33 +885,92 @@ matches titles across servers can read the IDs from a page of cards instead of
 fetching each item's detail, but must fall back to the detail document for a
 card that omits them.
 
-## Book authors and positions on browse cards
+## Positions on browse cards
 
-In catalog browse and search results (`listCatalogItems`, `queryCatalogItems`),
-an audiobook or ebook card carries `authors`: up to three author names in credit
-order, the names the book's detail page lists under its authors. It is absent
-for other types, for a book with no author credit, and on every other listing.
+In catalog browse and search results (`listCatalogItems`, `queryCatalogItems`) and box
+set listings, a card carries `position_seconds` and `duration_seconds` when the profile
+has started the title and not finished it, the pair a Continue Watching card carries. A
+card draws its progress bar and time left from them. They come from the profile's visible
+progress, the same position Continue Watching resumes from. They are absent while
+`user_state.played` is true, on series, seasons and ebooks, and without a profile. A
+page makes one progress read when the profile is set.
 
-The same results, and box set listings, carry `position_seconds` and
-`duration_seconds` on a card the profile has started and not finished, the pair a
-Continue Watching card carries. A card draws its progress bar and time left from
-them. They come from the profile's visible progress, the same position Continue
-Watching resumes from, and are absent while `user_state.played` is true, on
-series, seasons, and ebooks, and without a profile. Each page adds one author
-query when it holds books and one progress read when the profile is set.
+## Books
 
-## Related books on a book page
+An item of type `book` is one title. Its audiobooks and ebooks are its editions, items of
+their own. Lists, search, collections and rows show the book once and leave its editions
+out. An audiobook or ebook that has no book yet shows as itself.
 
-The entries of an audiobook or ebook detail's `series`, `related.also_by_author`,
-and `related.similar` add `poster_thumbhash`, the profile's state, and, for
-audiobooks, `duration_seconds`: the summed duration of the book's files the
-viewer can play, as the book's own `total_duration_seconds` is summed.
-`played` (present only when true) follows a catalog card's `user_state.played`:
-an audiobook's visible completed progress or completed history row, an ebook's
-reading progress past the finished threshold. `progress_ratio` (0 to 1) is
-present only on a started book that is not played: listening position over the
-progress record's duration, or ebook reading progress. One state lookup covers
-all three lists; without a profile both stay absent.
+Which ID a client sends depends on what it is about:
+
+| Use the book's ID for | Use the edition's ID for |
+| --- | --- |
+| favorites, watchlist, ratings, Not Interested, collections, watched and unwatched marks, history removal | playback, reading, downloads, progress and bookmarks |
+
+The viewer's limits apply to each edition. Everything a book answers covers only the
+editions the viewer may see, and a book without one is hidden. When the edition that
+gives the book its title, text and cover is hidden, they come from the next one. See
+[Who may see a book](architecture/book-works.md#who-may-see-a-book).
+
+`GET /api/v2/catalog/search/capabilities` advertises `books: true`.
+
+### Cards
+
+A book's card in catalog browse and search, the batch card fetch, personal lists,
+collections, and Home and library rows has:
+
+- `play_content_id`, the edition to open: the one the profile used last, else the one the
+  book's text is from, else the first. Only editions with a file the viewer may have
+  count, and without one the member is absent.
+- `book`, with the `formats` of the book, and the `format`, `duration_seconds` or
+  `page_count`, and `progress_ratio` of that edition. A book finished in any edition has
+  no ratio.
+- `position_seconds` and `duration_seconds` while that edition is an audiobook the
+  profile is part way through. This holds in every listing above.
+
+In catalog browse and search it also has `authors`: up to three names in credit order.
+An audiobook or ebook without a book has them too. Other types and listings do not, nor
+does a book without an author credit.
+
+### The page of a book
+
+`getCatalogItem` answers a book with everything its page shows. `book` starts with the
+members of the card and adds:
+
+| Member | Content |
+| --- | --- |
+| `play_content_ids` | The edition that a button for each format opens, chosen as `play_content_id` is, among those in that format |
+| `authors`, `narrators` | The people of the book. The narrators are those of every edition |
+| `series` | The book's series, its place in it, and up to 30 books of it in order, this one among them |
+| `related` | Up to 12 books by the same authors, and up to 12 similar ones |
+| `editions` | Audiobooks first, then ebooks, each in the order the server found them |
+
+An edition has its narrators, publisher, year, language, ISBN and ASIN, its own cover,
+its length or pages, its files, and the profile's progress in it. `title` is there only
+when it differs from the book's. Name an audiobook by its narrators and an ebook by its
+publisher, else by title, else by format.
+
+`files` of an audiobook play one after the other in the order given. Its `chapters`
+count from the start of the first file across all of them, and so does
+`position_seconds`. The `files` of an ebook are formats of one text. An edition without
+a file the viewer may have stays on the page and cannot be opened.
+
+The place of a book in its series can lie between two others, such as 2.5.
+
+An edition's own detail still answers, with its tracks, versions and `work_id`, the ID of
+its book. Its `series` and `related` rows list books, as the book's do: `played`
+(present only when true) and `progress_ratio` are the profile's state of the book, and
+`duration_seconds` is the length of its longest audiobook.
+
+### Groups
+
+`GET /api/v2/catalog/book-groups` (`listBookGroups`) pages the authors, narrators or
+series of the books library in `library_id`, by `group_by`. Each group counts its books,
+adds up the length of each book's longest audiobook, and counts the books the profile
+finished or is part way through. `sort` takes `name` (the default), `count` or
+`duration`, and `q` matches the start of the name. It replaces `listAudiobookGroups`.
+
+## Badges on section cards
 
 Home and library section cards derive `overlay_summary` from the best accessible,
 non-missing media file: resolution first, then dynamic range. A series includes
@@ -1160,9 +1227,7 @@ For example, `name_prefix=#` can return the episode "Alpha" from the series
 
 With `q`, the search finds the same titles as without `name_prefix` and keeps
 only those that match the prefix. This holds whether PostgreSQL or Meilisearch
-serves the search. As in browse, `query_limit` and `group=work` apply after the
-prefix, so `group=work` can choose a different edition for a work than in the
-unprefixed search, one that matches the prefix.
+serves the search. As in browse, `query_limit` applies after the prefix.
 
 Jellyfin item and episode browses also treat `NameStartsWith=#` as the
 `#` group. An Episode browse matches the episode's own title. Genre,
@@ -1198,8 +1263,7 @@ preference. A nonexact total is an estimate or lower bound, not a verified final
 For an `episode` query sorted by `date_viewed` with only the `watched is true`
 rule, cursor pages read plays in order. Counting all matches would read the
 profile's entire history. A library filter still allows this shortcut. A
-`name_prefix`, another rule, a search or grouping by work keeps the usual
-count behavior.
+`name_prefix`, another rule or a search keeps the usual count behavior.
 
 This also applies to a personal smart collection with that query when the
 request adds no search, title prefix, rules, library, type, `query_limit` or
@@ -1239,10 +1303,8 @@ filters are unsupported during storage consolidation.
 Recent-TV continuation compares the final event timestamp, target type, target
 identity, and event identity after event grouping. Recently-added, released, and
 random sections retain their source ordering; random sections retain a seed in
-the cursor. Audiobook author/narrator/series groups compare their normalized group
-identity after any count or duration sort. Work grouping chooses the first
-accessible ebook/audiobook edition under the complete source order before applying
-the group cursor. A query cap limits source editions before grouping.
+the cursor. The author, narrator and series groups of a books library compare their
+normalized group identity after any count or duration sort.
 
 ### Rule fields and operators
 
@@ -1297,7 +1359,8 @@ rule on a large catalog. `GET /api/v2/catalog/search/capabilities` advertises
 
 `not_in_last` keeps titles whose date falls before the span; a title without the
 date matches neither `in_last` nor `not_in_last`, and a title with no runtime
-matches no `runtime` bound. An audiobook's `runtime` uses its longest active
+matches no `runtime` bound. A book matches when one of its audiobooks does. An
+audiobook's `runtime` uses its longest active
 recording copy across libraries: file durations are summed per library and
 canonical recording root, then rounded to the nearest minute (at least one).
 File changes and removals maintain this value; metadata enrichment and refresh
@@ -1339,13 +1402,19 @@ text query's ranking rather than a persistent collection order.
 ### Search media scopes
 
 The `type` parameter of `GET /api/v2/catalog` and `POST /api/v2/catalog/query`
-names one media scope: `movie`, `series`, `episode`, `audiobook`, `ebook`,
+names one media scope: `movie`, `series`, `episode`, `book`, `audiobook`, `ebook`,
 `manga`, or `video` (movies and series). `video` means the same thing in
 search, browse, filters, and smart collections.
 
+`book` covers every book. `audiobook` and `ebook` cover the books that have an edition in
+that format which the viewer may see, so a book with both is in both scopes. All three
+return [books](#books), not editions; only an audiobook or ebook that has no book yet
+comes as itself. The `type` rule and the scope of a saved collection or row mean the
+same.
+
 `video_with_episodes` is a search scope for clients that want everything
 watchable without books. With a nonempty `q` on the `query` source, it returns
-movies, series, and episodes, ranked together; audiobooks, ebooks, and manga are
+movies, series, and episodes, ranked together; books and manga are
 excluded. Without `q`, and on `getCatalogFilters` and `searchCatalogFacet`, it
 covers the same rows as `video`, because a browse lists catalog items and never
 mixes in episode rows (an unscoped browse has no episodes either). Other
@@ -1500,7 +1569,7 @@ answers the box set a movie's page shows, as `getCatalogBoxSet` would answer
 it: from `library_id`, or else the first of the movie's libraries with box sets
 on, when the viewer can see the movie and at least `box_set_min_movies` of the
 collection's movies there. `box_set` is absent when there is none, including
-for a title that is not a movie (a series or an audiobook); like the
+for a title that is not a movie (a series or a book); like the
 membership reads (see personal-lists in the API contract), that ordinary
 answer is a `200`. `404` is kept for an ID that is missing, hidden from the
 viewer, or not a catalog title (an episode or season ID). Clients show it as a
@@ -1554,8 +1623,8 @@ collections only (see the Jellyfin compatibility notes).
 
 History defaults to chronological watch-event order. Explicit `date_viewed`
 sorting uses each displayed item's latest visible history event, including
-episode events collapsed into their parent series; it does not require a
-completed watch. `order=asc` puts the oldest latest watch first, and `desc`
+episode events collapsed into their parent series and plays of an edition
+collapsed into its book; it does not require a completed watch. `order=asc` puts the oldest latest watch first, and `desc`
 puts the newest first. Library/media-scope/search overlays retain this order
 before pagination. History does not currently support saved sort preferences.
 
@@ -1669,15 +1738,15 @@ Provenance does not depend on the viewer's spoiler preferences.
 
 `POST /api/v2/catalog/items/batch` (`getCatalogItemsBatch`) fetches up to 100
 unique catalog item cards in request order, supporting movies, series, seasons,
-episodes, audiobooks, ebooks, and manga. A `library_id` selects the presentation
+episodes, books, audiobooks, ebooks, and manga. A `library_id` selects the presentation
 for titles in that library. Other accessible titles use their default presentation.
 Before reading `in_watchlist`, the server moves a pending watchlist title to
 the library watchlist if it matches exactly one visible movie or series and
 that item is in the batch. The entry keeps its original date.
 Series and season cards include `play_content_id` when the viewer can play an
-episode. The server uses the viewer's progress, library access and playback
+episode, and a book's card when the viewer has a file of one of its editions. The server uses the viewer's progress, library access and playback
 quality limit to select it. If the playback lookup fails, the server omits
-the target. A failure to read the card's watch state still fails the request.
+the target. A book's card also has `book` (see [Cards](#cards)). A failure to read the card's watch state still fails the request.
 Episode cards include stored IMDb and TMDB ratings when available.
 The episode still appears in `poster_url`, so `poster_width` sets its target
 width, just as it does for an individual episode. Cards carry viewer `user_state`
