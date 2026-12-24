@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronRight, MessageSquareText, X } from "lucide-react";
+import { ChevronRight, Sparkles, X } from "lucide-react";
 
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { codeNumber, useT } from "@/i18n";
@@ -128,7 +128,7 @@ export function PauseCard({ justSaid, soFar, onOpen, onClose }: PauseCardProps) 
         className="hud-glass-btn hud-glass-btn--text hud-companion-pill absolute start-4 top-16 z-20 sm:start-8 sm:top-20"
         onClick={() => onOpen(first.tab, first.lastSeason === true)}
       >
-        <MessageSquareText aria-hidden="true" />
+        <Sparkles aria-hidden="true" />
         {t("web.player.companion.pauseCard.title")}
       </button>
     );

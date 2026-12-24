@@ -1,4 +1,4 @@
-import { MessageSquareText } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 import { useT } from "@/i18n";
 
@@ -19,7 +19,7 @@ export function CompanionButton({ open, onClick }: { open: boolean; onClick: () 
       aria-haspopup="dialog"
       onClick={onClick}
     >
-      <MessageSquareText />
+      <Sparkles />
     </button>
   );
 }

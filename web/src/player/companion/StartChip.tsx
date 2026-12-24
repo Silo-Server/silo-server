@@ -1,5 +1,5 @@
 import { useCallback, type ReactNode } from "react";
-import { MessageSquareText } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 import { codeNumber, useT } from "@/i18n";
 
@@ -143,7 +143,7 @@ export function StartChip({
       aria-label={aria}
       onClick={() => onOpen(target)}
     >
-      <MessageSquareText aria-hidden="true" />
+      <Sparkles aria-hidden="true" />
       <span className="sm:hidden">{compact}</span>
       <span className="hidden sm:inline">{full}</span>
     </button>
