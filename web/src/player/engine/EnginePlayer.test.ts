@@ -305,6 +305,33 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
+  it("reports a wait only once the last audio has been heard", async () => {
+    audioOutput.resumes = true;
+    audioOutput.state = "suspended";
+    audioOutput.contextTime = 0.8;
+    const { player, worker } = start();
+    await open(worker, true);
+    const { generation } = worker;
+    worker.emit({ type: "frame", generation, frame: fakeFrame(0) });
+    worker.emit({ type: "frame", generation, frame: fakeFrame(0.04) });
+    worker.emit({ type: "audio-buffered", generation });
+    await settle();
+    await player.play();
+    const waits: number[] = [];
+    element.addEventListener("waiting", () => waits.push(player.currentTime));
+    const worklet = player as unknown as { onWorklet(message: unknown): void };
+    worklet.onWorklet({ type: "clock", generation, contextTime: 0, mediaTime: 0, advancing: true });
+    // 200 ms of the audio before the underrun is still on its way out.
+    worklet.onWorklet({ type: "underrun", generation, contextTime: 1, mediaTime: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(waits).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    // Moving on after `waiting` would read as playback resuming.
+    expect(waits).toEqual([1]);
+    expect(player.currentTime).toBe(1);
+    player.destroy();
+  });
+
   it("stops the clock on pause once the audio has drained, even after decoding ended", async () => {
     audioOutput.resumes = true;
     audioOutput.state = "suspended";

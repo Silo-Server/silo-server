@@ -131,6 +131,11 @@ export class EngineClock {
     return this.lastReading;
   }
 
+  /** Whether the audio has stopped and the last of it has been heard. */
+  get held(): boolean {
+    return this.audible !== null && this.stopped !== null && this.now() >= this.stopped.mediaTime;
+  }
+
   /**
    * After a stop, wall time also carries the audible time forward: a context
    * suspended meanwhile no longer advances, and the clock must still reach

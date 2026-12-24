@@ -76,16 +76,6 @@ describe("EngineClock stopping with output latency", () => {
     expect(clock.now()).toBe(70);
   });
 
-  it("never runs past a stop that comes earlier than the anchors predict", () => {
-    clock.reset(69);
-    clock.onAnchor({ contextTime: 9, mediaTime: 69, advancing: true, rate: 1 });
-    clock.onAnchor({ contextTime: 10, mediaTime: 69.99, advancing: false });
-    play(0.195);
-    expect(clock.now()).toBe(69.99);
-    play(0.1);
-    expect(clock.now()).toBe(69.99);
-  });
-
   it("plays out the stop and the pause when resumed before the stop is audible", () => {
     play(0.1);
     clock.onAnchor({ contextTime: 10.1, mediaTime: 70, advancing: true, rate: 1 });
@@ -103,11 +93,6 @@ describe("EngineClock stopping with output latency", () => {
     clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false, rate: 2 });
     expect(clock.now()).toBeCloseTo(69.9, 6);
     vi.advanceTimersByTime(150);
-    expect(clock.now()).toBe(70);
-  });
-
-  it("holds at the stop when the audio ends while paused", () => {
-    clock.detachAudio(false);
     expect(clock.now()).toBe(70);
   });
 

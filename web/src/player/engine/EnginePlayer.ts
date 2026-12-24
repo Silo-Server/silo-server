@@ -178,6 +178,8 @@ export class EnginePlayer {
   private endedValue = false;
   private seekingValue = false;
   private waitingValue = false;
+  /** The audio ran dry; `waiting` follows once the last of it has been heard. */
+  private audioDry = false;
   private ready = 0;
   private loadedData = false;
   private volumeValue: number;
@@ -389,6 +391,7 @@ export class EnginePlayer {
     this.audio?.setPlaying(false);
     this.clock?.setRunning(false);
     this.waitingValue = false;
+    this.audioDry = false;
     this.updatePresence();
     this.dispatch("pause");
   }
@@ -714,6 +717,7 @@ export class EnginePlayer {
         this.clock.onAnchor(message);
         if (message.advancing && this.audioClockAt !== null) {
           this.audioClockAt = performance.now();
+          this.audioDry = false;
           this.setWaiting(false);
         }
         return;
@@ -723,7 +727,7 @@ export class EnginePlayer {
           mediaTime: message.mediaTime ?? this.clock.now(),
           advancing: false,
         });
-        if (!this.pausedValue && !this.seekingValue && !this.audioEnded) this.setWaiting(true);
+        if (!this.pausedValue && !this.seekingValue && !this.audioEnded) this.audioDry = true;
         return;
       case "drained":
         this.audioDrained = true;
@@ -797,6 +801,7 @@ export class EnginePlayer {
     this.videoEnded = false;
     this.audioEnded = false;
     this.audioDrained = false;
+    this.audioDry = false;
     this.audioClockAt = null;
     this.audioBuffered = false;
     this.clock?.reset(position);
@@ -1004,6 +1009,12 @@ export class EnginePlayer {
     if (steppedAt - this.lastAdvance > PAGE_SUSPENDED_MS) this.restartStallTimers();
     this.lastAdvance = steppedAt;
     if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
+    // The player takes a position that moves after `waiting` as playback
+    // resuming, so the wait begins where the picture stops.
+    if (this.audioDry && clock.held) {
+      this.audioDry = false;
+      this.setWaiting(true);
+    }
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {
