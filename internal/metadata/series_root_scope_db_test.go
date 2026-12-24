@@ -1,12 +1,17 @@
 package metadata
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // seriesRootScopeFile is one eligible file: a path relative to its root.
@@ -102,6 +107,135 @@ func TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB(t *testing.T) {
 			jobs, err := queue.ClaimByFolderAndPathPrefix(t.Context(), folderID, tc.scope, len(tc.want), time.Time{})
 			if err != nil || len(jobs) != len(tc.want) {
 				t.Fatalf("claimed %d roots, want %d: %v", len(jobs), len(tc.want), err)
+			}
+		})
+	}
+}
+
+// A job gives a file its series before it links the file's episode. If it stops
+// or fails in between, the file no longer needs a match, so only the job's queue
+// row can bring the episode back. The row has to outlive the next scan, and go
+// once the file is linked.
+func TestUnfinishedSeriesRootJobLinksLaterDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	files := scanner.NewFileRepository(pool)
+	queue := NewSeriesRootMatchQueueRepository(pool)
+
+	for _, tc := range []struct {
+		name, file      string
+		season, episode any
+		linkFails       bool
+	}{
+		{name: "stopped before linking", file: "S01E02.mkv", season: 1, episode: 2},
+		// A by-date file is linked on its own, outside the bulk link.
+		{name: "one file failed to link", file: "Show 2024-05-03.mkv", linkFails: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			exec := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := pool.Exec(ctx, sql, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			series, _, _ := insertRenumberTestSeries(t, pool, 500_000_000, "Show")
+			folder := insertTestFolder(t, pool, "series")
+			root, episode := "/tv/"+series, "episode-"+series
+			exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, air_date)
+				VALUES ($1, $2, 1, 2, 'Second', 'provider', '2024-05-03')`, episode, series)
+			exec(`INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, season_number, episode_number, base_type)
+				VALUES ($1, $2, $3, 1024, $4, $5, 'series')`, folder, root+"/"+tc.file, root, tc.season, tc.episode)
+
+			service := NewMetadataService(NewChainRepository(pool), nil, nil,
+				catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
+				catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+				catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
+				nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
+			service.hooks.createOrFindSkeleton = func(context.Context, *models.MediaFile, int) (*skeletonResult, error) {
+				return &skeletonResult{ContentID: series, ItemStatus: "matched"}, nil
+			}
+			worker := NewMatchWorker(service, files, 1, 1, 0)
+			worker.SetSeriesRootClaimer(queue, true)
+
+			// scan syncs the queue as an unchanged rescan does, then claims
+			// whatever is left once every wait has passed.
+			scan := func() []models.SeriesRootMatchJob {
+				t.Helper()
+				if err := queue.SyncInScope(ctx, folder, root); err != nil {
+					t.Fatal(err)
+				}
+				exec(`UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder)
+				jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, root, 5, time.Time{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return jobs
+			}
+			linked := func() (inSeries, hasEpisode bool) {
+				t.Helper()
+				if err := pool.QueryRow(ctx, `SELECT COALESCE(mf.content_id = $2, false), el.episode_id IS NOT NULL
+					FROM media_files mf
+					LEFT JOIN episode_libraries el ON el.episode_id = mf.episode_id AND el.media_folder_id = mf.media_folder_id
+					WHERE mf.media_folder_id = $1`, folder, series).Scan(&inSeries, &hasEpisode); err != nil {
+					t.Fatal(err)
+				}
+				return inSeries, hasEpisode
+			}
+
+			if err := queue.SyncInScope(ctx, folder, root); err != nil {
+				t.Fatal(err)
+			}
+			// An earlier attempt was rejected. This one gets further, so its
+			// row must not still count as rejected.
+			exec(`UPDATE series_root_match_queue SET attempt_count = 1, deterministic_attempt_count = 1,
+				last_attempted_at = NOW(), failure_kind = 'no_candidates' WHERE media_folder_id = $1`, folder)
+			jobs := scan()
+			if tc.linkFails {
+				exec(fmt.Sprintf(`CREATE FUNCTION fail_link_%[1]d() RETURNS trigger LANGUAGE plpgsql AS
+					$$ BEGIN RAISE deadlock_detected; END $$`, folder))
+				exec(fmt.Sprintf(`CREATE TRIGGER fail_link_%[1]d BEFORE UPDATE OF episode_id ON media_files FOR EACH ROW
+					WHEN (NEW.media_folder_id = %[1]d AND NEW.episode_id IS NOT NULL) EXECUTE FUNCTION fail_link_%[1]d()`, folder))
+				dropTrigger := fmt.Sprintf(`DROP FUNCTION IF EXISTS fail_link_%d() CASCADE`, folder)
+				t.Cleanup(func() { _, _ = pool.Exec(context.Background(), dropTrigger) })
+				// One show's failure must not stop the rest of the batch.
+				if _, err := worker.processSeriesRoots(ctx, jobs); err != nil {
+					t.Fatalf("a failed link failed the batch: %v", err)
+				}
+				exec(dropTrigger)
+			} else {
+				stopped, stop := context.WithCancel(ctx)
+				service.hooks.ensureSeriesEpisodeLinks = func(ctx context.Context, _ string) error {
+					stop()
+					return ctx.Err()
+				}
+				if _, err := worker.processSeriesRoots(stopped, jobs); err == nil {
+					t.Fatal("the job did not stop")
+				}
+				service.hooks.ensureSeriesEpisodeLinks = nil
+			}
+			if inSeries, hasEpisode := linked(); !inSeries || hasEpisode {
+				t.Fatalf("unfinished job left series %v, episode %v; want a series and no episode", inSeries, hasEpisode)
+			}
+
+			jobs = scan()
+			if len(jobs) != 1 || jobs[0].RerunRequested {
+				t.Fatalf("rescan claimed %+v, want the unfinished job without a new match", jobs)
+			}
+			if _, err := worker.processSeriesRoots(ctx, jobs); err != nil {
+				t.Fatal(err)
+			}
+			if _, hasEpisode := linked(); !hasEpisode {
+				t.Fatal("the retried job did not link the episode")
+			}
+			// Only the first job records the folder's owner, so it must do so
+			// before it can fail to link.
+			var owner string
+			if err := pool.QueryRow(ctx, `SELECT content_id FROM media_item_roots
+				WHERE media_folder_id = $1 AND canonical_root_path = $2`, folder, root).Scan(&owner); err != nil || owner != series {
+				t.Fatalf("folder owner = %q, want %q: %v", owner, series, err)
+			}
+			if jobs := scan(); len(jobs) != 0 {
+				t.Fatalf("a finished job stayed queued: %+v", jobs)
 			}
 		})
 	}

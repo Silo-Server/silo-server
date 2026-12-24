@@ -8672,6 +8672,9 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		}
 	}
 
+	// One file's error does not keep the others from linking, but the caller
+	// must know the pass is unfinished.
+	var firstErr error
 	// Ambiguous dates are reported once per series on each pass: the same
 	// unlinked files come back every pass until their metadata or names change.
 	ambiguousFiles := 0
@@ -8724,6 +8727,9 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 				if suppressMissing && errors.Is(err, catalog.ErrEpisodeNotFound) {
 					continue
 				}
+				if firstErr == nil && !errors.Is(err, catalog.ErrEpisodeNotFound) {
+					firstErr = fmt.Errorf("resolving episode for file %d: %w", file.ID, err)
+				}
 				slog.WarnContext(ctx, "metadata: failed to resolve episode for file", "component", "metadata",
 					"series_id", seriesID,
 					"file_id", file.ID,
@@ -8740,6 +8746,9 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			err = s.linkMovedEpisodeFile(ctx, linker, seriesID, file, hint, episode.ContentID, seasonNum, episodeNum, rootsByFolder[file.MediaFolderID]...)
 		}
 		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("linking file %d to episode %s: %w", file.ID, episode.ContentID, err)
+			}
 			slog.WarnContext(ctx, "metadata: failed to link file to episode", "component", "metadata",
 				"series_id", seriesID,
 				"file_id", file.ID,
@@ -8756,7 +8765,7 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			"example_file_id", exampleAmbiguous.ID,
 			"example_air_date", exampleAmbiguousAirDate)
 	}
-	return nil
+	return firstErr
 }
 
 // linkMovedEpisodeFile handles an episode link refused because a scan moved

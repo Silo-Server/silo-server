@@ -1442,7 +1442,14 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 					if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
 						return 0, updateErr
 					}
-					return 0, fmt.Errorf("ensuring series episode links for %s: %w", representative.ContentID, err)
+					// The queue row records the failure. Returning it would
+					// cancel sibling jobs.
+					slog.WarnContext(ctx, "metadata: series root episode linking failed", "component", "metadata",
+						"content_id", representative.ContentID,
+						"folder_id", job.MediaFolderID,
+						"observed_root_path", job.ObservedRootPath,
+						"error", err)
+					return 0, nil
 				}
 			}
 		}
@@ -1566,6 +1573,11 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		finalContentID = skeleton.ContentID
 	}
 	if strings.TrimSpace(finalContentID) != "" {
+		// Claim first: a retry of a failed link finds the files matched and
+		// does not come back here.
+		if _, ok := w.service.confirmedOwnershipItem(ctx, finalContentID); ok {
+			w.service.claimConfirmedSeriesRootOwnership(ctx, job.MediaFolderID, job.ObservedRootPath, finalContentID, groupFiles)
+		}
 		if err := w.service.ensureSeriesEpisodeLinks(ctx, finalContentID); err != nil {
 			if errors.Is(err, catalog.ErrItemNotFound) {
 				slog.InfoContext(ctx, "metadata: series item gone during episode-link ensure (likely concurrent merge); skipping", "component", "metadata",
@@ -1576,11 +1588,15 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
 					return 0, updateErr
 				}
-				return 0, fmt.Errorf("ensuring series episode links for %s: %w", finalContentID, err)
+				// The queue row records the failure. Returning it would cancel
+				// sibling jobs.
+				slog.WarnContext(ctx, "metadata: series root episode linking failed", "component", "metadata",
+					"content_id", finalContentID,
+					"folder_id", job.MediaFolderID,
+					"observed_root_path", job.ObservedRootPath,
+					"error", err)
+				return 0, nil
 			}
-		}
-		if _, ok := w.service.confirmedOwnershipItem(ctx, finalContentID); ok {
-			w.service.claimConfirmedSeriesRootOwnership(ctx, job.MediaFolderID, job.ObservedRootPath, finalContentID, groupFiles)
 		}
 	}
 
