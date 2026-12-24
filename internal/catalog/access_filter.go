@@ -646,6 +646,12 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileAccess) + `)`
 }
 
+// The columns of media_item_libraries that movieCeilingSQL reads.
+const (
+	movie1080pLibrariesColumn = "movie_1080p_libraries"
+	movie2160pLibrariesColumn = "movie_2160p_libraries"
+)
+
 // movieCeilingSQL renders, for the media_item_libraries row membership, the
 // condition that its item is not a movie or has a present file that passes
 // FileAllowedByAccess under the viewer's own library access (viewerLibraries),
@@ -665,12 +671,12 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 // somewhere, is redundant. It is there for the planner, which estimates it from
 // the column's statistics and otherwise picks slower plans.
 func movieCeilingSQL(membership string, filter AccessFilter, bind func(any) int) string {
-	column := membership + ".movie_1080p_libraries"
+	column := membership + "." + movie1080pLibrariesColumn
 	switch access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) {
 	case "":
 		return ""
 	case access.PlaybackQuality4K:
-		column = membership + ".movie_2160p_libraries"
+		column = membership + "." + movie2160pLibrariesColumn
 	}
 	playsSomewhere := fmt.Sprintf("(%[1]s IS NULL OR %[1]s <> '{}')", column)
 	var playsInOthers string // for a row that names libraries

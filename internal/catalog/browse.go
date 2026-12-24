@@ -173,7 +173,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if err := r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+			if err := r.pool.QueryRow(ctx, countSQL, ruleQueryArgs(r.pool, countSQL, countArgs)...).Scan(&total); err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
@@ -205,7 +205,7 @@ func (r *BrowseRepository) BrowseCount(ctx context.Context, filters BrowseFilter
 	}
 	countSQL, countArgs := plan.countSQL()
 	var total int
-	if err := r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+	if err := r.pool.QueryRow(ctx, countSQL, ruleQueryArgs(r.pool, countSQL, countArgs)...).Scan(&total); err != nil {
 		return 0, fmt.Errorf("count browse: %w", err)
 	}
 	return total, nil

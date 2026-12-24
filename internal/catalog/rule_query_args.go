@@ -28,10 +28,14 @@ func CheckRuleFunctions(ctx context.Context, pool *pgxpool.Pool) error {
 // literal IS TRUE or IS FALSE, so it does not depend on a bound value, but it
 // can sit beside a parameterized rule, so a statement that carries it is
 // planned per run too. It tests the final statement text, so a predicate nested in a source
-// predicate, a display filter, or a base relation is seen too. Statements
-// without these predicates keep their cached statements and pay nothing.
+// predicate, a display filter, or a base relation is seen too. The same goes for
+// a playback-quality ceiling (movieCeilingSQL): how much of a library plays
+// depends on the library, and a generic plan for its total took twice as long.
+// Statements without these predicates keep their cached statements and pay
+// nothing.
 func ruleQueryArgs(pool *pgxpool.Pool, sql string, args []any) []any {
-	if !strings.Contains(sql, sidecarSubtitleLanguagesFunc) && !strings.Contains(sql, dolbyVisionTracksFunc) {
+	if !strings.Contains(sql, sidecarSubtitleLanguagesFunc) && !strings.Contains(sql, dolbyVisionTracksFunc) &&
+		!strings.Contains(sql, movie1080pLibrariesColumn) && !strings.Contains(sql, movie2160pLibrariesColumn) {
 		return args
 	}
 	return database.PlanPerRunArgs(pool, args)
