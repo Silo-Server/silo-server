@@ -384,11 +384,29 @@ func syncDir(root *os.Root, dir string) error {
 func fileInfo(key string, info os.FileInfo) ObjectInfo {
 	return ObjectInfo{Key: key, Size: info.Size(), ModTime: info.ModTime(), ETag: "\"" + strconv.FormatInt(info.Size(), 10) + "-" + strconv.FormatInt(info.ModTime().UnixNano(), 36) + "\""}
 }
+
+// needsComponentWalk reports whether a read that openRegular failed with err
+// is decided by walking the key instead. Everything is, a missing object
+// included: SMB remembers a missing name for a second, and the walk sees what
+// another server wrote meanwhile. Only storage that stopped answering is not,
+// because the walk would wait for it a second time. NFS reports that as EIO or
+// ETIMEDOUT, SMB as EHOSTDOWN.
+func needsComponentWalk(err error) bool {
+	return !errors.Is(err, syscall.EIO) && !errors.Is(err, syscall.ETIMEDOUT) && !errors.Is(err, syscall.EHOSTDOWN)
+}
+
 func (f *Filesystem) Get(ctx context.Context, key string) (io.ReadCloser, ObjectInfo, error) {
 	if err := ValidateKey(key); err != nil {
 		return nil, ObjectInfo{}, err
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, ObjectInfo{}, err
+	}
+	file, info, err := f.openRegular(key, openToRead)
+	if err == nil {
+		return file, fileInfo(key, info), nil
+	}
+	if !needsComponentWalk(err) {
 		return nil, ObjectInfo{}, err
 	}
 	root, err := os.OpenRoot(f.root)
@@ -409,14 +427,14 @@ func (f *Filesystem) Get(ctx context.Context, key string) (io.ReadCloser, Object
 	if !before.Mode().IsRegular() {
 		return nil, ObjectInfo{}, ErrNotFound
 	}
-	file, err := root.Open(key)
+	file, err = root.Open(key)
 	if os.IsNotExist(err) {
 		err = ErrNotFound
 	}
 	if err != nil {
 		return nil, ObjectInfo{}, err
 	}
-	info, err := file.Stat()
+	info, err = file.Stat()
 	if err == nil && !info.Mode().IsRegular() {
 		err = ErrNotFound
 	}
@@ -433,6 +451,14 @@ func (f *Filesystem) Stat(ctx context.Context, key string) (ObjectInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return ObjectInfo{}, err
 	}
+	file, info, err := f.openRegular(key, openToStat)
+	if err == nil {
+		_ = file.Close()
+		return fileInfo(key, info), nil
+	}
+	if !needsComponentWalk(err) {
+		return ObjectInfo{}, err
+	}
 	root, err := os.OpenRoot(f.root)
 	if err != nil {
 		return ObjectInfo{}, err
@@ -441,7 +467,7 @@ func (f *Filesystem) Stat(ctx context.Context, key string) (ObjectInfo, error) {
 	if err = check(root, key); err != nil {
 		return ObjectInfo{}, err
 	}
-	info, err := root.Lstat(key)
+	info, err = root.Lstat(key)
 	if os.IsNotExist(err) {
 		err = ErrNotFound
 	}

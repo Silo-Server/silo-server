@@ -271,6 +271,25 @@ extensions. The `.tmp-` and `.probe-` filename prefixes are reserved. Listings
 reclaim abandoned temporary files older than 24 hours; readiness also cleans
 temporary files in the root. Cleanup preserves files locked by active writers.
 
+On Linux, a local `Get` or `Stat` uses `openat2` (`openRegular`) to open the
+object's directory and then the object, refusing symlinks and paths outside the
+root during the open. Walking the key one directory at a time costs an NFS share
+about ten times as many round trips. Three choices are deliberate:
+
+- Opening the directory separately for reading makes NFS ask the file server
+  whether the directory changed, so one Silo server sees what another just
+  wrote. A single `openat2` of the whole key kept reporting "missing" for up to
+  30 seconds. NFS rechecks only that directory, so after a manual rename above
+  it Silo keeps reading the old directory until the client's attribute cache
+  expires (30 seconds by default); this relies on Silo never renaming
+  directories inside its storage.
+- Each read opens the root fresh so Silo picks up a remount or a replaced root.
+  A held descriptor keeps reading the old directory.
+- Except when storage stops answering, any failure falls back to the directory
+  walk, which decides the result. The walk is also the only path where `openat2`
+  is absent or blocked: other platforms, Linux before 5.6, and some container
+  syscall filters.
+
 ## Storage identity
 
 Every store reports an `Identity()`: `local|<absolute root>` or
