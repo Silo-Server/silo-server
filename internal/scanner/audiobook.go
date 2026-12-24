@@ -76,7 +76,7 @@ func audiobookDedupeTitlesMatch(a, b string) bool {
 	return strings.HasPrefix(left, right+" ")
 }
 
-// parsedAudiobook is the structured output of parseAudiobookFolder.
+// parsedAudiobook is the structured output of readAudiobook.
 // The scanner write path (Task 8) converts this into media_items +
 // media_files + item_people rows.
 type parsedAudiobook struct {
@@ -111,6 +111,9 @@ type parsedAudiobook struct {
 	read bookInfoRead
 	info bookInfo
 	last *storedBookInfo
+	// parts are the book's audio files as listed, source where its info files are.
+	parts  []string
+	source bookInfoSource
 	// pathASIN is the ASIN the folder name gives.
 	pathASIN string
 }
@@ -133,34 +136,6 @@ type parsedAudiobookFile struct {
 	// must not store old probe facts under the new file's identity.
 	Size       int64
 	ModifiedAt time.Time
-}
-
-// parseAudiobookFolder reads the book rooted at folderPath (a book folder, or
-// the file of a loose single-file book; audiobookBookParts lists its parts in
-// disc-folder then filename order) and returns its structured representation:
-//   - one audio file, optionally with embedded chapters
-//   - multiple audio files, including those in disc subfolders; each becomes its own
-//     parsedAudiobookFile, ordered and read as parseAudiobookParts describes
-//
-// Returns an error wrapping errFolderHasNoMedia when the book has no audio
-// files, so the caller can skip it. Every other error (including an
-// ffprobe binary that cannot be executed) is a real failure and must be
-// reported by the caller.
-// libraryRoots are the library's configured roots, which place the book's
-// path for the fallbacks applyFilesystemFallbacks reads from it.
-// allowedPaths is the inventory accepted by discovery, including ignore rules.
-// A nil inventory allows every audio file in the folder. walked, when set, is
-// what the walk read of the folder (audiobookWalkedBook.partsOrRelist).
-// infoFiles are the info files the walk saw, and stored what the last read of
-// this book's stored, nil for none.
-func parseAudiobookFolder(ctx context.Context, ffprobePath string, folderPath string, libraryRoots []string, allowedPaths map[string]bool, walked *audiobookWalkedBook, infoFiles bookInfoListing, stored *storedBookInfo) (*parsedAudiobook, error) {
-	var book *parsedAudiobook
-	err := walked.partsOrRelist(folderPath, allowedPaths, func(parts []string) (err error) {
-		info := audiobookInfoSource(folderPath, parts, infoFiles).read(ctx, stored)
-		book, err = parseAudiobookParts(ctx, ffprobePath, folderPath, libraryRoots, parts, info)
-		return err
-	})
-	return book, err
 }
 
 // probedAudiobookPart is one readable part of a book with the format tags
@@ -227,12 +202,14 @@ func probeAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 //     otherwise the disc-folder then filename order they arrive in.
 //   - Book tags come from the first part. In a multi-file book whose title
 //     tags name the parts ("Chapter 01"), the album tag is the book title.
-//     The info files (info) win over the tags, and the book's path fills what
-//     both leave empty (describe).
+//     The caller adds what the info files and the book's path say (readInfo).
 //   - A part keeps its embedded chapters; a part of a multi-file book without
 //     them gets one chapter named after its file, even when it is the only
 //     readable part.
-func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, libraryRoots, audioFiles []string, info bookInfoRead) (*parsedAudiobook, error) {
+//
+// Every error but noReadableAudiobookPartError (an ffprobe binary that cannot be
+// executed, say) is a real failure and must be reported by the caller.
+func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, audioFiles []string) (*parsedAudiobook, error) {
 	book := &parsedAudiobook{}
 	parts, err := probeAudiobookParts(ctx, ffprobePath, folderPath, audioFiles, book)
 	if err != nil {
@@ -285,7 +262,7 @@ func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, li
 			book.Title = strings.TrimSpace(bookTags["album"])
 		}
 	}
-	book.describe(book.tagInfo(), info, folderPath, libraryRoots, audioFiles)
+	book.tags = book.tagInfo()
 
 	book.Files = make([]parsedAudiobookFile, len(parts))
 	for i, p := range parts {
@@ -382,7 +359,7 @@ func (b *parsedAudiobook) tagInfo() bookInfo {
 	return info
 }
 
-// said is what all the book's files say, once describe ran, with the title as
+// said is what all the book's files say, once readInfo ran, with the title as
 // the item shows it.
 func (b *parsedAudiobook) said() bookInfo {
 	info := b.tagInfo()
@@ -397,16 +374,19 @@ func (b *parsedAudiobook) cleanTitle() string {
 	return cmp.Or(stripNarratorSuffix(raw), raw)
 }
 
-// describe sets the book's fields from its sources in order of trust: its info
-// files, its tags, then its path.
-func (b *parsedAudiobook) describe(tags bookInfo, read bookInfoRead, folderPath string, libraryRoots, audioFiles []string) {
-	b.tags, b.read, b.info = tags, read, read.merged()
+// readInfo reads the book's info files, given the last read of the book, and sets
+// the book's fields from its sources in order of trust: its info files, its tags,
+// then its path. libraryRoots are the library's configured roots, which place the
+// path.
+func (b *parsedAudiobook) readInfo(ctx context.Context, last *storedBookInfo, folderPath string, libraryRoots []string) {
+	b.last, b.read = last, b.source.read(ctx, last)
+	b.info = b.read.merged()
 	merged := b.info
-	merged.fill(tags)
+	merged.fill(b.tags)
 	b.Title, b.Authors, b.Narrators, b.Overview = merged.Title, merged.Authors, merged.Narrators, merged.Description
 	b.Publisher, b.ReleaseDate, b.Year, b.Language = merged.Publisher, merged.Date, merged.Year, merged.Language
 	b.ISBN, b.ASIN, b.Series, b.SeriesPosition = merged.ISBN, merged.ASIN, merged.Series, merged.SeriesIndex
-	b.Genres, b.WorkIDs = merged.Genres, fillWorkIDs(merged.WorkIDs, read.TagIDs)
+	b.Genres, b.WorkIDs = merged.Genres, fillWorkIDs(merged.WorkIDs, b.read.TagIDs)
 	b.Author, b.Narrator = "", ""
 	if len(b.Authors) > 0 {
 		b.Author = b.Authors[0]
@@ -414,18 +394,17 @@ func (b *parsedAudiobook) describe(tags bookInfo, read bookInfoRead, folderPath 
 	if len(b.Narrators) > 0 {
 		b.Narrator = b.Narrators[0]
 	}
-	b.applyFilesystemFallbacks(folderPath, libraryRoots, audioFiles)
+	b.applyFilesystemFallbacks(folderPath, libraryRoots, b.parts)
 }
 
-// redescribedAudiobook is a book whose info files changed and whose audio
-// files did not: its parts and tags are what the last read stored, so nothing
-// is probed.
-func redescribedAudiobook(folderPath string, libraryRoots []string, unchanged *unchangedAudiobook) *parsedAudiobook {
-	files := slices.Clone(unchanged.files)
+// audiobook is a book whose info files changed and whose audio files did not: its
+// parts and tags are what the last read stored, so nothing is probed.
+func (u *unchangedAudiobook) audiobook(tags bookInfo) *parsedAudiobook {
+	files := slices.Clone(u.files)
 	slices.SortStableFunc(files, func(a, b *models.MediaFile) int {
 		return cmp.Compare(a.PresentationPartIndex, b.PresentationPartIndex)
 	})
-	book := &parsedAudiobook{UnreadableParts: unchanged.rejected}
+	book := &parsedAudiobook{UnreadableParts: u.rejected, tags: tags}
 	for _, file := range files {
 		part := parsedAudiobookFile{
 			Path: file.FilePath, Duration: file.Duration, PreciseDuration: file.PreciseDuration,
@@ -440,7 +419,6 @@ func redescribedAudiobook(folderPath string, libraryRoots []string, unchanged *u
 		}
 		book.Files = append(book.Files, part)
 	}
-	book.describe(*unchanged.stored.tags, *unchanged.info, folderPath, libraryRoots, unchanged.parts)
 	return book
 }
 

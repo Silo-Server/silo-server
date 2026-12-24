@@ -61,8 +61,10 @@ type parsedEbook struct {
 	Cover       *parsedEbookCover
 	// WorkIDs are the work ids the file, its info files or its name give.
 	WorkIDs map[string]string
-	// info is what the book's info files say, already applied to the fields
-	// above, and last the read applied before this one, if any.
+	// read is the read of the info source and info what its files say, already
+	// applied to the fields above; last is the read applied before this one, if
+	// any.
+	read bookInfoRead
 	info bookInfo
 	last *storedBookInfo
 }

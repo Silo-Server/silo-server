@@ -91,12 +91,12 @@ VALUES ($1,'audiobook','Emma','',$2,'{}'::text[])`, id, itemYear); err != nil {
 	}
 	book := &parsedAudiobook{Title: "Emma", Author: "Jane Austen", Narrator: "Juliet Stevenson", Year: 2005,
 		Files: []parsedAudiobookFile{{Path: path, Duration: 36000}}}
-	got, _, err := s.findAudiobookContentID(ctx, folder.ID, newDir, canonicalTestPath(t, newDir), book)
+	home, err := s.settleAudiobook(ctx, pool, folder, new(bookProbes), newDir, canonicalTestPath(t, newDir), []audiobookDiskFile{{Path: path, Size: 4}}, book)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != id {
-		t.Fatalf("renamed folder got content ID %s, want the matched item %s", got, id)
+	if home.contentID != id {
+		t.Fatalf("renamed folder got content ID %s, want the matched item %s", home.contentID, id)
 	}
 }
 

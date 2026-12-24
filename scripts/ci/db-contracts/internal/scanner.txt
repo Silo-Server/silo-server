@@ -21,6 +21,9 @@
 # An info file nobody can open keeps what it said and does not block the others.
 ./internal/scanner TestEbookUnreadableInfoFileDB
 
+# A copy of an audiobook whose library root is offline does not take its item.
+./internal/scanner TestAudiobookUnderOfflineRootKeepsItsItemDB
+
 # A renamed audiobook keeps its item and progress; a copy of it is another book.
 ./internal/scanner TestMovedAudiobookKeepsItsItemDB
 

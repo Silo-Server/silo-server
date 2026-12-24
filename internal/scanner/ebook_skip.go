@@ -76,19 +76,19 @@ func (r *FileRepository) loadEbookSkipState(ctx context.Context, folderID int, p
 	return state, nil
 }
 
-func unchangedEbookFile(files []ebookSkipFile, path string, size int64, modifiedAt time.Time) (string, bool) {
+func unchangedEbookFile(files []ebookSkipFile, path string, size int64, modifiedAt time.Time) bool {
 	if len(files) != 1 {
-		return "", false
+		return false
 	}
 	file := files[0]
 	if file.path != path || file.size != size || file.modifiedAt == nil || !sameFileModifiedAt(file.modifiedAt, modifiedAt) {
-		return "", false
+		return false
 	}
 	if file.contentID == "" || !file.linked || file.groupKeyVersion != ebookGroupKeyVersion {
-		return "", false
+		return false
 	}
 	if strings.EqualFold(strings.TrimSpace(file.status), "unmatched") {
-		return "", false
+		return false
 	}
-	return file.contentID, true
+	return true
 }

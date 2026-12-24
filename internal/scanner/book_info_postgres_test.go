@@ -376,6 +376,8 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.epub("One/One.epub", epubInfo("Shared", "Writer"))
 	unread("One")
 	lib.scan()
+	lib.write("One/One.opf", `<package><metadata><ti`) // not usable in another way
+	lib.scan()
 	lib.fb2("Two/Two.fb2", "Shared", "Writer")
 	unread("Two")
 	lib.scan()
@@ -385,7 +387,7 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	if one == two || one == three || two == three {
 		t.Errorf("ebooks whose info files cannot be read share items: %s, %s, %s", one, two, three)
 	}
-	lib.chmod("One/One.opf", 0o644)
+	lib.write("One/One.opf", opfInfo("One", "Writer", "", ""))
 	lib.chmod("Two/Two.opf", 0o644)
 	lib.scan()
 	lib.want("named again", "One/One.epub", "One / Writer / Tagged overview")
@@ -451,6 +453,7 @@ func TestEbookFolderInfoStaysWithItsBookDB(t *testing.T) {
 
 // What only one file of an ebook gave goes with that file.
 func TestEbookFileLeavesWithItsInfoDB(t *testing.T) {
+	requireFileModes(t)
 	lib := newBookInfoLibrary(t, "ebooks")
 	lib.epub("Emma/emma.epub", `<title>Emma</title><creator>Austen</creator>`)
 	lib.fb2("Emma {hardcover-9}/emma.fb2", "Emma", "Austen")
@@ -490,6 +493,27 @@ func TestEbookFileLeavesWithItsInfoDB(t *testing.T) {
 	lib.scan()
 	if lib.id("New {hardcover-3}/persuasion.epub") == before {
 		t.Error("another file, of another work, took over the ebook's item")
+	}
+
+	// The old path of one format is scanned before the new one. An edit made in
+	// between still stands, since the file says what it said.
+	lib.epub("Both/both.epub", `<title>Both</title><creator>Austen</creator>`)
+	lib.fb2("Both/both.fb2", "Both", "Austen")
+	lib.write("Both/both.opf", `<package><metadata><description>Info overview</description></metadata></package>`)
+	lib.scan()
+	lib.rename("Both", "Later")
+	lib.scanFile("Both/both.epub")
+	lib.exec(`UPDATE media_items SET overview = 'My overview' WHERE content_id = (SELECT content_id FROM media_files WHERE file_path = $1)`, lib.path("Both/both.fb2"))
+	lib.scan()
+	lib.want("edited between two scans", "Later/both.epub", "Both / Austen / My overview")
+	lib.rename("Later/both.epub", "both.epub")
+	lib.scanFile("Later/both.epub")
+	lib.rename("both.epub", "Later/both.epub")
+	lib.chmod("Later/both.opf", 0)
+	lib.scan()
+	lib.want("back at its path", "Later/both.epub", "Both / Austen / My overview")
+	if lib.id("Later/both.epub") != lib.id("Later/both.fb2") {
+		t.Error("a format that came back to its path left its ebook")
 	}
 
 	// Without an author, only the file itself says that it is the same book.
@@ -601,9 +625,14 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 	lib.write(to+"/metadata.json", `{"asin":"`+wrong+`"}`)
 	lib.scan()
 	lib.wantValue("the same after an upgrade", to+"/a.mp3", providerIDValue+`'asin'`, wrong)
-	lib.rename(to, "Persuasion {openlibrary-OL9W}")
+	lib.remove(to + "/metadata.json")
 	lib.scan()
-	if after := lib.id("Persuasion {openlibrary-OL9W}/a.mp3"); after != before {
+	lib.forget()
+	last := "Persuasion {openlibrary-OL9W} [" + asin1 + "]"
+	lib.rename(to, last)
+	lib.scan()
+	lib.wantValue("ASIN corrected right after an upgrade", last+"/a.mp3", providerIDValue+`'asin'`, asin1)
+	if after := lib.id(last + "/a.mp3"); after != before {
 		t.Error("correcting the tag a second time gave the audiobook a new item")
 	}
 	const sanditon = "Sanditon {openlibrary-OL1W}/a.mp3"
@@ -665,11 +694,19 @@ func TestMovedAudiobookKeepsItsItemDB(t *testing.T) {
 			}
 		}
 	}
-	copied("Bare {openlibrary-OL2W}", "Copy")
+	// Where the book was before is no claim on its item, not even while the book
+	// moves on.
+	copied("Bare {openlibrary-OL2W}", "Bare")
 	lib.scan()
-	wantID("copied", "Bare {openlibrary-OL2W}/one.mp3", bare)
-	if lib.id("Copy/one.mp3") == bare {
-		t.Error("a copy of a book took its item")
+	wantID("copied to its first place", "Bare {openlibrary-OL2W}/one.mp3", bare)
+	copied("Bare", "Bare {openlibrary-OL1W}")
+	lib.rename("Bare {openlibrary-OL2W}", "Bare {openlibrary-OL3W}")
+	lib.write("Bare {openlibrary-OL1W}/one.mp3", "another recording")
+	lib.scanFile("Bare {openlibrary-OL1W}/one.mp3")
+	lib.scan()
+	wantID("moved on", "Bare {openlibrary-OL3W}/one.mp3", bare)
+	if first, second := lib.id("Bare/one.mp3"), lib.id("Bare {openlibrary-OL1W}/one.mp3"); first == bare || second == bare || first == second {
+		t.Errorf("books at the places a book left have items %s and %s; its own is %s", first, second, bare)
 	}
 
 	// A folder renamed and copied before the next scan: whichever is indexed
@@ -707,6 +744,54 @@ func TestMovedAudiobookKeepsItsItemDB(t *testing.T) {
 	wantID("indexed first", "First/one.mp3", late)
 	if lib.id("Second/one.mp3") == late {
 		t.Error("two copies of a renamed book share its item")
+	}
+}
+
+// A book under an offline library root has not left it: a copy elsewhere is another
+// book, whether it is recognized by its files or by its credits.
+func TestAudiobookUnderOfflineRootKeepsItsItemDB(t *testing.T) {
+	for _, emptied := range []bool{false, true} {
+		t.Run(fmt.Sprintf("empty folder %t", emptied), func(t *testing.T) {
+			lib := newBookInfoLibrary(t, "audiobooks")
+			away := t.TempDir()
+			lib.folder.Paths = append(lib.folder.Paths, away)
+			book := "../" + filepath.Base(away) + "/Book"
+			lib.audio(book+"/a.mp3", fmt.Sprintf(`"album":"Book","artist":"Author","narrator":"Narrator %d","date":"2015"`, lib.folder.ID))
+			lib.write("other.txt", "keeps this root from looking empty")
+			lib.scan()
+			id := lib.id(book + "/a.mp3")
+			if err := os.CopyFS(lib.path("Copy"), os.DirFS(lib.path(book))); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(lib.path(book + "/a.mp3"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(lib.path("Copy/a.mp3"), info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(away, away+".offline"); err != nil {
+				t.Fatal(err)
+			}
+			if emptied {
+				if err := os.Mkdir(away, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lib.scanFile("Copy/a.mp3")
+			if emptied {
+				if err := os.Remove(away); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Rename(away+".offline", away); err != nil {
+				t.Fatal(err)
+			}
+			lib.scan()
+			if got := lib.id(book + "/a.mp3"); got != id || lib.id("Copy/a.mp3") == id {
+				t.Errorf("after the root was back, the book is item %s, want %s, and its copy %s", got, id, lib.id("Copy/a.mp3"))
+			}
+		})
 	}
 }
 
@@ -782,6 +867,15 @@ func TestBookFilesChangeOnlyWhatTheySayDB(t *testing.T) {
 			lib.write("Book/metadata.json", `{"title": "The Fi`)
 			lib.scan()
 			check("half written")
+			lib.rename("Book", "Moved")
+			here := book
+			book = strings.Replace(book, "Book", "Moved", 1)
+			lib.scan()
+			check("moved while half written")
+			lib.rename("Moved", "Book")
+			book = here
+			lib.scan()
+			check("moved back")
 
 			for _, change := range []struct {
 				field string

@@ -313,14 +313,28 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 		unlock := groupLocks.lock(chapterGroupKey)
 		defer unlock()
 
-		file := buildEbookMediaFile(folder, "", filePath, size, modifiedAt, &parsed, chapterGroupKey)
+		file := buildEbookMediaFile(folder, filePath, size, modifiedAt, &parsed, chapterGroupKey)
 		var added bool
 		if err := catalog.RetryOnDeadlock(ctx, func() error {
 			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) (err error) {
 				if err := lockBookInfoTx(ctx, tx, folder.ID, filePath); err != nil {
 					return err
 				}
-				_, added, err = s.writeEbookTx(ctx, tx, &file, &parsed, chapterGroupKey, authors, false)
+				if err := tx.QueryRow(ctx, `
+					SELECT mf.content_id FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+					WHERE mf.file_path = $1 AND mi.type = 'ebook'
+				`, filePath).Scan(&file.ContentID); errors.Is(err, pgx.ErrNoRows) {
+					file.ContentID, err = findEbookByContentGroupKey(ctx, tx, &file, &parsed)
+					if err != nil {
+						return err
+					}
+				} else if err != nil {
+					return fmt.Errorf("find manga chapter: %w", err)
+				}
+				if err := lockBookFilesTx(ctx, tx, file.ContentID, filePath); err != nil {
+					return err
+				}
+				_, added, err = s.writeEbookTx(ctx, tx, &file, &parsed, authors)
 				return err
 			})
 		}); err != nil {
@@ -494,7 +508,7 @@ func (s *Scanner) mangaFileShouldSkip(ctx context.Context, folder *models.MediaF
 		return false, err
 	}
 	files := state[filePath]
-	if _, unchanged := unchangedEbookFile(files, filePath, size, modifiedAt); !unchanged {
+	if !unchangedEbookFile(files, filePath, size, modifiedAt) {
 		return false, nil
 	}
 	// unchangedEbookFile only reports unchanged for exactly one file row.
