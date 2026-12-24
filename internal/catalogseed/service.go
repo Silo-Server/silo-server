@@ -129,8 +129,8 @@ func (s *Service) setUpCreatedLibraries(ctx context.Context, created []createdLi
 }
 
 // publishEnabledChanges announces the libraries a committed import turned on or
-// off, even if the caller has gone away. Imports run it in the background, so a
-// slow or unreachable Redis does not hold them up.
+// off, even if the caller has gone away. Imports run it in the background, so
+// it adds no wait of its own when Redis is slow or unreachable.
 func (s *Service) publishEnabledChanges(ctx context.Context, enabledByID map[int]bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()

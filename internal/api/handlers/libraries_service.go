@@ -526,8 +526,8 @@ func (h *LibraryHandler) DeleteLibrary(ctx context.Context, id, userID int) (*mo
 			slog.InfoContext(ctx, "library delete: canceled queued scans", "component", "api", "library_id", folder.ID, "canceled", queuedCancelled)
 		}
 	}
-	// In the background, so a slow or unreachable Redis does not hold up the
-	// answer to a deletion that is already queued.
+	// In the background, so it adds no wait of its own when Redis is slow or
+	// unreachable.
 	go h.publishLibraryEnabledChanged(ctx, folder.ID, false)
 	publishEventJob(ctx, h.EventsHub, "job.created", job)
 	return job, nil
