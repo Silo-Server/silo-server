@@ -89,3 +89,6 @@ in `internal/playback/plan_refusal_v3.go`, not from reason strings:
 `AnotherVersionMayPlay()`, `SubtitleRefusal()`, `ToneMapDependentRefusal()`,
 and the `SettingsDependentRefusal` field. A new refusal, or a change to which
 reason a cause reports, must keep those answers right.
+`AudioConversionUnavailable()` lets a start, but not a replan, try another
+version whose original file plays as it is after a retryable
+`audio_conversion_unsupported` refusal.

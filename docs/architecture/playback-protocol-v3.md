@@ -2614,6 +2614,13 @@ the replacement must match the selected track's primary language when
 known. An untagged track cannot establish a match. This also applies
 when Auto searches for a smaller copy.
 
+The account rule above also covers a start refused with the retryable
+`audio_conversion_unsupported`, except that the replacement must play as the
+original file. Replans keep the refusal, because a brief FFmpeg check failure
+or unreachable worker node should not replace a stream that is already playing.
+If no other version plays, the start returns the original refusal, reason and
+retry flag.
+
 | label | display_name | height | kbps |
 | --- | --- | --- | --- |
 | `2160p-high` | 4K High | 2160 | 40000 |
