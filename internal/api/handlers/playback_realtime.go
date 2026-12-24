@@ -496,9 +496,8 @@ func (h *PlaybackHandler) runRealtimeResult(sessionID string, background bool, a
 }
 
 // setConfirmedPauseState applies a pause or resume the player confirmed over
-// its control lane. When the state changed it syncs the admin session views
-// and sends the watch-provider pause or resume scrobble, which the next
-// progress report would otherwise skip because it sees no transition.
+// its control lane. When the state changed it syncs the admin session views. The
+// watch provider learns of it from the player's own report (scrobblePauseChange).
 func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, receivedSequence int64) {
 	type pauseSetter interface {
 		SetPaused(sessionID string, paused bool, acceptedSequence int64, latest *playback.ProgressSampleV3) (bool, error)
@@ -508,7 +507,7 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 		return
 	}
 	// Progress side effects hold this lock while they compare the old and new
-	// pause state, so a report racing this change scrobbles it at most once.
+	// pause state, so a report racing this change syncs it at most once.
 	unlock := h.progressSideEffectLock(sessionID)
 	defer unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -519,7 +518,7 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 		return
 	}
 	if attempt != nil && (attempt.PartyPreparationRevision != 0 || attempt.StoppedAt != nil) {
-		return // A play that ended, possibly on another server, stays stopped at the provider.
+		return // A play that ended, possibly on another server, stays ended.
 	}
 	var acceptedSequence int64
 	if attempt != nil {
@@ -527,8 +526,7 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 	}
 	// Another replica may have accepted progress without holding this live
 	// session, so offer the latest accepted sample even at the receipt
-	// sequence; otherwise the snapshot and scrobble below use a stale
-	// position. Progress accepted after receipt is a newer player
+	// sequence; otherwise the snapshot below uses a stale position. Progress accepted after receipt is a newer player
 	// observation, so its pause state also supersedes the command's.
 	var latest *playback.ProgressSampleV3
 	if attempt != nil {
@@ -554,29 +552,12 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 	// row is synced too: SetPaused adopted that sample's position above, and
 	// the sync announces sessions.replaced when the snapshot it writes changed.
 	rowChanged := h.sessionPauseConfirmed(context.Background(), sessionID, paused, receivedSequence)
-	if changed || rowChanged {
-		syncCtx, cancelSync := context.WithTimeout(context.Background(), 10*time.Second)
-		h.syncSessionsNow(syncCtx, "realtime_pause")
-		cancelSync()
+	if !changed && !rowChanged {
+		return
 	}
-	if !changed {
-		// This copy already had the state. The report that changed a session this
-		// server plays scrobbled it. One that changed a control-only copy did not
-		// (writeProgressSideEffectsV2), and players report before they answer.
-		held, err := playback.ControllableSession(h.sessionMgr, sessionID)
-		if err != nil || held == nil || !held.ControlOnly {
-			return
-		}
-	}
-	// A start scrobble still queued behind busy start workers must reach the
-	// provider first, or it would land after this pause and leave the
-	// provider playing. The admin views above are already up to date.
-	h.waitForPlaybackStartSideEffectsV3(context.Background(), sessionID)
-	if current, err := playback.ControllableSession(h.sessionMgr, sessionID); err == nil && current != nil {
-		providerCtx, cancelProvider := context.WithTimeout(context.Background(), 10*time.Second)
-		h.scrobblePauseTransitionV2(providerCtx, current, !paused)
-		cancelProvider()
-	}
+	syncCtx, cancelSync := context.WithTimeout(context.Background(), 10*time.Second)
+	h.syncSessionsNow(syncCtx, "realtime_pause")
+	cancelSync()
 }
 
 func (h *PlaybackHandler) realtimeProgressAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {

@@ -1065,145 +1065,132 @@ func TestOvertakenRegistrationLeavesTheNewestConnectionOpen(t *testing.T) {
 	}
 }
 
-// Another server can end the play before a player's answer to a resume arrives, or
-// at any point while this one applies it. The play must not start again at the
-// watch provider, also when either server cannot read the attempt. An unreadable
-// attempt alone does not lose the resume of a play that goes on.
-func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
-	type play struct {
-		here  *PlaybackHandler
-		store *interruptedAttemptStore
-		// end stops the play on another server; revoke is what is left of a stop
-		// that could not reach the attempt.
-		end, revoke func()
+// The watch provider hears of each pause and resume once, from the server that
+// accepts the report of it, whatever that server knows of the session: it can play
+// it, hold a control-only copy, rebuild it in between or hold nothing. An
+// administrator's command adds nothing, before or after the report.
+func TestWatchProviderHearsEachReportedPauseChangeOnce(t *testing.T) {
+	const heldNothing, controlOnly, rebuilt = "held nothing", "control-only", "rebuilt after the report"
+	for _, held := range []string{heldNothing, controlOnly, rebuilt} {
+		for _, answerFirst := range []bool{false, true} {
+			if held == heldNothing && answerFirst {
+				continue // a server without the session gets no answer
+			}
+			t.Run(fmt.Sprintf("%s, answered first %v", held, answerFirst), func(t *testing.T) {
+				f := newControlRestartFixture(t, false, playback.FeatureHeaderAuthenticatedMediaV3)
+				server, manager := f.server(NewPlaybackControlTicketStore(nil))
+				h := server.Playback
+				provider := &actionScrobbler{}
+				h.WatchScrobbler = provider
+				f.report(t, h, 1, true)
+				if held != heldNothing {
+					if _, _, err := server.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+						t.Fatal(err)
+					}
+				}
+				answer := func() {
+					if held == heldNothing {
+						return
+					}
+					command := uuid.NewString()
+					h.rememberRealtimeCommand(command, f.sessionID, playback.CommandUnpause)
+					if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, command, playback.RealtimeResultStatusCompleted)); err != nil {
+						t.Fatal(err)
+					}
+					waitConfirmedPauseStates(t, h, f.sessionID)
+				}
+				if answerFirst {
+					answer()
+				}
+				f.report(t, h, 2, false)
+				if held == rebuilt {
+					card := f.recipes.cards[f.sessionID]
+					if _, status := h.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, &card); status != playback.SessionLoaded {
+						t.Fatalf("rebuild = %v", status)
+					}
+				}
+				if !answerFirst {
+					answer()
+				}
+				f.report(t, h, 3, false)
+				f.report(t, h, 3, false) // the player retries a report whose reply was lost
+				if told := provider.told(); !reflect.DeepEqual(told, []string{"pause", "start"}) {
+					t.Fatalf("the provider was told %v, want the pause and the resume once each", told)
+				}
+			})
+		}
 	}
-	stopped := []string{"stop"}
+}
+
+// Any server can end the play, or accept a newer report, while another prepares
+// the event of a resume. The resume must not reach the watch provider after either,
+// also when a server cannot read the attempt. An unreadable attempt alone does not
+// lose the resume of a play that goes on.
+func TestOvertakenResumeIsNotToldToTheWatchProvider(t *testing.T) {
+	type play struct {
+		*controlRestartFixture
+		there *PlaybackHandler
+		store *interruptedAttemptStore
+	}
+	end := func(t *testing.T, p play) {
+		if err := p.there.endSessionAsAdmin(t.Context(), p.sessionID); err != nil {
+			t.Error(err)
+		}
+	}
 	for name, tc := range map[string]struct {
-		arrange func(play)
-		want    []string
+		overtake func(*testing.T, play)
+		noRedis  bool
+		want     []string
 	}{
-		"ended before the answer":     {func(p play) { p.end() }, stopped},
-		"ended during the admin sync": {func(p play) { p.here.SessionSyncer = syncerFunc(p.end) }, stopped},
-		"ended while the provider event is prepared": {func(p play) {
-			p.here.fileResolver = endingFileResolver{FilePathResolver: p.here.fileResolver, end: p.end}
-		}, stopped},
-		"ended, then unreadable": {func(p play) {
-			p.here.SessionSyncer = syncerFunc(func() { p.end(); p.store.down.Store(true) })
-		}, stopped},
-		"revoked without stopping the attempt": {func(p play) { p.here.SessionSyncer = syncerFunc(p.revoke) }, nil},
-		"live, but unreadable": {func(p play) {
-			p.here.SessionSyncer = syncerFunc(func() { p.store.down.Store(true) })
-		}, []string{"start"}},
+		"nothing happens": {overtake: func(*testing.T, play) {}, want: []string{"start"}},
+		"ended":           {overtake: end, want: []string{"stop"}},
+		"ended, then unreadable": {overtake: func(t *testing.T, p play) {
+			end(t, p)
+			p.store.down.Store(true)
+		}, want: []string{"stop"}},
+		"ended, then unreadable, without Redis": {overtake: func(t *testing.T, p play) {
+			end(t, p)
+			p.store.down.Store(true)
+		}, noRedis: true, want: []string{"stop"}},
+		"revoked without stopping the attempt": {overtake: func(t *testing.T, p play) {
+			p.there.StreamDeny.Deny(t.Context(), p.sessionID)
+		}},
+		"paused again": {overtake: func(t *testing.T, p play) { p.report(t, p.there, 3, true) }, want: []string{"pause"}},
+		"unreadable":   {overtake: func(_ *testing.T, p play) { p.store.down.Store(true) }, want: []string{"start"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newControlRestartFixture(t, true)
 			f.saveSample(t, playback.ProgressSampleV3{Position: 100, Sequence: 1, IsPaused: true})
-			here, _ := f.server(NewPlaybackControlTicketStore(nil))
-			there, _ := f.server(NewPlaybackControlTicketStore(nil))
-			h := here.Playback
-			client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-			t.Cleanup(func() { _ = client.Close() })
-			h.StreamDeny, there.Playback.StreamDeny = playback.NewStreamDeny(client), playback.NewStreamDeny(client)
+			hereSocket, _ := f.server(NewPlaybackControlTicketStore(nil))
+			thereSocket, _ := f.server(NewPlaybackControlTicketStore(nil))
+			here, there := hereSocket.Playback, thereSocket.Playback
+			if !tc.noRedis {
+				client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+				t.Cleanup(func() { _ = client.Close() })
+				here.StreamDeny, there.StreamDeny = playback.NewStreamDeny(client), playback.NewStreamDeny(client)
+			}
 			store := &interruptedAttemptStore{MemoryPlanStoreV3: f.attempts}
-			h.PlanStoreV3 = store
-			scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
-			close(scrobbler.release)
-			h.WatchScrobbler, there.Playback.WatchScrobbler = scrobbler, scrobbler
-			if _, _, err := here.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
-				t.Fatal(err)
-			}
-			resume := uuid.NewString()
-			h.rememberRealtimeCommand(resume, f.sessionID, playback.CommandUnpause)
-			tc.arrange(play{here: h, store: store,
-				end: sync.OnceFunc(func() {
-					if err := there.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
-						t.Error(err)
-					}
-				}),
-				revoke: func() { there.Playback.StreamDeny.Deny(t.Context(), f.sessionID) },
-			})
-			if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, resume, playback.RealtimeResultStatusCompleted)); err != nil {
-				t.Fatal(err)
-			}
-			waitConfirmedPauseStates(t, h, f.sessionID)
-			scrobbler.mu.Lock()
-			defer scrobbler.mu.Unlock()
-			if !reflect.DeepEqual(scrobbler.actions, tc.want) {
-				t.Fatalf("the provider was told %v, want %v", scrobbler.actions, tc.want)
+			here.PlanStoreV3 = store
+			provider := &actionScrobbler{}
+			here.WatchScrobbler, there.WatchScrobbler = provider, provider
+			here.fileResolver = endingFileResolver{FilePathResolver: here.fileResolver, end: sync.OnceFunc(func() {
+				tc.overtake(t, play{f, there, store})
+			})}
+			f.report(t, here, 2, false)
+			if told := provider.told(); !reflect.DeepEqual(told, tc.want) {
+				t.Fatalf("the provider was told %v, want %v", told, tc.want)
 			}
 		})
 	}
 }
 
-// A player reports its new state as it resumes, often before it answers the
-// command. A control-only copy takes that report without telling the watch
-// provider, so the answer must still tell it.
-func TestResumeReportedBeforeItsAnswerReachesTheProvider(t *testing.T) {
-	f := newControlRestartFixture(t, true)
-	f.saveSample(t, playback.ProgressSampleV3{Position: 100, Sequence: 1, IsPaused: true})
-	restarted, _ := f.server(NewPlaybackControlTicketStore(nil))
-	h := restarted.Playback
-	scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
-	close(scrobbler.release)
-	h.WatchScrobbler = scrobbler
-	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
-		t.Fatal(err)
+// report sends a player's progress report to h.
+func (f *controlRestartFixture) report(t *testing.T, h *PlaybackHandler, sequence int64, paused bool) {
+	t.Helper()
+	caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: controlInstallation}
+	if _, err := h.ApplyProgressV2(newAuthorizedPlaybackContext(), caller, f.sessionID, PlaybackProgressCommand{Sequence: sequence, Position: 100 + float64(sequence), IsPaused: paused}); err != nil {
+		t.Errorf("report %d: %v", sequence, err)
 	}
-	resume := uuid.NewString()
-	h.rememberRealtimeCommand(resume, f.sessionID, playback.CommandUnpause)
-	reported := playback.ProgressSampleV3{Position: 100, Sequence: 2}
-	f.saveSample(t, reported)
-	h.updateControlOnly(f.sessionID, reported)
-	if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, resume, playback.RealtimeResultStatusCompleted)); err != nil {
-		t.Fatal(err)
-	}
-	waitConfirmedPauseStates(t, h, f.sessionID)
-	scrobbler.mu.Lock()
-	defer scrobbler.mu.Unlock()
-	if !reflect.DeepEqual(scrobbler.actions, []string{"start"}) {
-		t.Fatalf("the provider was told %v, want the resume once", scrobbler.actions)
-	}
-}
-
-// Without Redis nothing marks a play as revoked. A server that ended the play
-// itself no longer holds it, which is enough to keep it stopped at the provider.
-func TestResumeAfterALocalStopWithoutRedisStaysStopped(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	h := f.handler
-	files := testPlaybackFileResolver{file: &models.MediaFile{ID: f.session.MediaFileID, ContentID: "movie-1", Duration: 3600}}
-	if err := f.manager.UpdateProgress(f.session.ID, 100, true); err != nil {
-		t.Fatal(err)
-	}
-	memory, ok := h.PlanStoreV3.(*playback.MemoryPlanStoreV3)
-	if !ok {
-		t.Fatalf("plan store is %T", h.PlanStoreV3)
-	}
-	store := &interruptedAttemptStore{MemoryPlanStoreV3: memory}
-	h.PlanStoreV3 = store
-	scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
-	close(scrobbler.release)
-	h.WatchScrobbler = scrobbler
-	h.fileResolver = endingFileResolver{FilePathResolver: files, end: func() {
-		h.fileResolver = files // the stop looks the file up too
-		if err := h.endSessionAsAdmin(t.Context(), f.session.ID); err != nil {
-			t.Error(err)
-		}
-		store.down.Store(true)
-	}}
-	h.setConfirmedPauseState(f.session.ID, false, 0)
-	scrobbler.mu.Lock()
-	defer scrobbler.mu.Unlock()
-	if !reflect.DeepEqual(scrobbler.actions, []string{"stop"}) {
-		t.Fatalf("the provider was told %v, want only the stop", scrobbler.actions)
-	}
-}
-
-// syncerFunc is a session sync that runs the function.
-type syncerFunc func()
-
-func (f syncerFunc) SyncNow(context.Context) error {
-	f()
-	return nil
 }
 
 // endingFileResolver runs end when a file is looked up.

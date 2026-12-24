@@ -3,7 +3,9 @@ package handlers
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,41 +33,53 @@ func waitConfirmedPauseStates(t *testing.T, h *PlaybackHandler, sessionID string
 	}
 }
 
-// blockingPauseScrobbler holds every pause scrobble until released, like a
-// provider whose token refresh is slow.
-type blockingPauseScrobbler struct {
-	release chan struct{}
-	entered chan struct{}
+// actionScrobbler records what the watch provider is told, in order.
+type actionScrobbler struct {
 	mu      sync.Mutex
 	actions []string
 }
 
-func (s *blockingPauseScrobbler) record(action string) {
+func (s *actionScrobbler) record(action string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.actions = append(s.actions, action)
-}
-
-func (s *blockingPauseScrobbler) ScrobbleStart(context.Context, watchsync.ScrobbleEvent) error {
-	s.record("start")
 	return nil
 }
 
-func (s *blockingPauseScrobbler) ScrobblePause(context.Context, watchsync.ScrobbleEvent) error {
-	if s.entered != nil {
+func (s *actionScrobbler) told() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.actions)
+}
+
+func (s *actionScrobbler) ScrobbleStart(context.Context, watchsync.ScrobbleEvent) error {
+	return s.record("start")
+}
+
+func (s *actionScrobbler) ScrobblePause(context.Context, watchsync.ScrobbleEvent) error {
+	return s.record("pause")
+}
+
+func (s *actionScrobbler) ScrobbleStop(context.Context, watchsync.ScrobbleEvent) error {
+	return s.record("stop")
+}
+
+// stalledSyncer holds the first session sync until released, like a database
+// that does not answer.
+type stalledSyncer struct {
+	calls            atomic.Int32
+	entered, release chan struct{}
+}
+
+func (s *stalledSyncer) SyncNow(context.Context) error {
+	if s.calls.Add(1) == 1 {
 		close(s.entered)
+		<-s.release
 	}
-	<-s.release
-	s.record("pause")
 	return nil
 }
 
-func (s *blockingPauseScrobbler) ScrobbleStop(context.Context, watchsync.ScrobbleEvent) error {
-	s.record("stop")
-	return nil
-}
-
-// A stop ends session authority even while a provider call is blocked.
+// A stop ends session authority even while applying a pause is blocked.
 // Pending resume state is discarded; provider finalization still runs last.
 func TestRealtimeConfirmedStopRevokesAuthorityBeforeProviderFinalization(t *testing.T) {
 	file := &models.MediaFile{ID: 42, ContentID: "movie-1", Duration: 3600}
@@ -73,23 +87,25 @@ func TestRealtimeConfirmedStopRevokesAuthorityBeforeProviderFinalization(t *test
 	handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 	handler.CommandTracker = playback.NewCommandTracker()
 	defer handler.CommandTracker.Close()
-	scrobbler := &blockingPauseScrobbler{release: make(chan struct{}), entered: make(chan struct{})}
+	scrobbler := &actionScrobbler{}
 	handler.WatchScrobbler = scrobbler
+	syncer := &stalledSyncer{release: make(chan struct{}), entered: make(chan struct{})}
+	handler.SessionSyncer = syncer
 
 	session, err := sessionMgr.StartSession(1, "profile-1", file.ID, playback.PlayDirect, false)
 	if err != nil {
 		t.Fatalf("StartSession: %v", err)
 	}
-	release := sync.OnceFunc(func() { close(scrobbler.release) })
+	release := sync.OnceFunc(func() { close(syncer.release) })
 	defer func() { release(); waitConfirmedPauseStates(t, handler, session.ID) }()
 	handler.rememberRealtimeCommand("cmd-pause", session.ID, playback.CommandPause)
 	if err := handler.handleRealtimeClientMessage(nil, session.ID, realtimeResultMessage(t, session.ID, "cmd-pause", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case <-scrobbler.entered:
+	case <-syncer.entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("pause scrobble did not start")
+		t.Fatal("the pause was not applied")
 	}
 	reader := make(chan error, 1)
 	go func() {
@@ -111,24 +127,19 @@ func TestRealtimeConfirmedStopRevokesAuthorityBeforeProviderFinalization(t *test
 			t.Fatalf("handleRealtimeClientMessage: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("the socket reader waited on the watch-provider scrobble")
+		t.Fatal("the socket reader waited on the pause")
 	}
 	if _, err := sessionMgr.GetSession(session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("confirmed stop left the session live while provider was blocked: %v", err)
+		t.Fatalf("confirmed stop left the session live while the pause was blocked: %v", err)
 	}
 
-	scrobbler.mu.Lock()
-	if len(scrobbler.actions) != 0 {
-		t.Errorf("provider finalization ran before pause release: %v", scrobbler.actions)
+	if told := scrobbler.told(); len(told) != 0 {
+		t.Errorf("provider finalization ran before the pause was applied: %v", told)
 	}
-	scrobbler.mu.Unlock()
 	release()
 	waitConfirmedPauseStates(t, handler, session.ID)
-	scrobbler.mu.Lock()
-	actions := append([]string(nil), scrobbler.actions...)
-	scrobbler.mu.Unlock()
-	if len(actions) != 2 || actions[0] != "pause" || actions[1] != "stop" {
-		t.Fatalf("scrobbles = %v, want [pause stop]", actions)
+	if told := scrobbler.told(); !slices.Equal(told, []string{"stop"}) {
+		t.Fatalf("the provider was told %v, want only the stop", told)
 	}
 	if _, err := sessionMgr.GetSession(session.ID); err == nil {
 		t.Fatal("session still live after a confirmed stop")
@@ -143,18 +154,18 @@ func TestRealtimeAndClientStopShareHistoryReceipt(t *testing.T) {
 	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 1800}); err != nil {
 		t.Fatal(err)
 	}
-	scrobbler := &blockingPauseScrobbler{release: make(chan struct{}), entered: make(chan struct{})}
-	f.handler.WatchScrobbler = scrobbler
-	released := sync.OnceFunc(func() { close(scrobbler.release) })
+	syncer := &stalledSyncer{release: make(chan struct{}), entered: make(chan struct{})}
+	f.handler.SessionSyncer = syncer
+	released := sync.OnceFunc(func() { close(syncer.release) })
 	defer func() { released(); waitConfirmedPauseStates(t, f.handler, f.session.ID) }()
 	f.handler.rememberRealtimeCommand("cmd-history-pause", f.session.ID, playback.CommandPause)
 	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-history-pause", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case <-scrobbler.entered:
+	case <-syncer.entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("pause scrobble did not start")
+		t.Fatal("the pause was not applied")
 	}
 	f.handler.rememberRealtimeCommand("cmd-history-stop", f.session.ID, playback.CommandStop)
 	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-history-stop", playback.RealtimeResultStatusCompleted)); err != nil {

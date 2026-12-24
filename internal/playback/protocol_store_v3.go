@@ -64,6 +64,10 @@ type ProgressReceiptV3 struct {
 	// caller's sample when applied or replayed, the newer stored sample when
 	// stale, nil when nothing has been applied yet.
 	Accepted *ProgressSampleV3
+	// PauseChanged is whether an applied sample's pause state differs from the
+	// accepted sample before it, or from playing when it is the first. The store
+	// orders the samples of every server, so each change is reported once.
+	PauseChanged bool
 	// Lifecycle is the pause or resume the applied sample made to the
 	// session's announced lifecycle state, committed with the sample; nil
 	// when the state did not change or the store keeps no lifecycle.
@@ -806,6 +810,7 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 	}
 	now := time.Now()
 	applied := sample
+	wasPaused := record.LastSample != nil && record.LastSample.IsPaused
 	// A paused client that only repeats its position has not played since.
 	if last := record.LastSample; last == nil || !last.IsPaused || !sample.IsPaused || last.Position != sample.Position || record.acceptedSampleAt.IsZero() {
 		record.acceptedSampleAt = now
@@ -823,7 +828,7 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 		delete(s.pausedAt, sessionID)
 	}
 	s.attempts[attemptID] = *record
-	return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: record.acceptedSampleAt}, nil
+	return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: record.acceptedSampleAt, PauseChanged: sample.IsPaused != wasPaused}, nil
 }
 
 // ResolveUnappliedProgressV3 classifies a sample the compare-and-set rejected

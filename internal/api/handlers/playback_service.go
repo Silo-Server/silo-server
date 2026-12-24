@@ -400,6 +400,9 @@ func (h *PlaybackHandler) ApplyProgressV2(ctx context.Context, caller PlaybackCa
 		return view, nil
 	}
 	h.persistProgressV2(ctx, store, record, sessionID, sample, receipt.AcceptedAt)
+	if receipt.PauseChanged {
+		h.scrobblePauseChange(ctx, record, sample)
+	}
 	return view, nil
 }
 
@@ -477,9 +480,7 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 		}
 		if current, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil && current != nil {
 			h.syncSessionsOnPauseChange(ctx, wasPaused, current.IsPaused)
-			latest := h.persistProgress(ctx, current, sample, acceptedAt, holdUntilV3(record))
-			h.scrobblePauseTransitionV2(ctx, current, wasPaused)
-			return latest
+			return h.persistProgress(ctx, current, sample, acceptedAt, holdUntilV3(record))
 		}
 	}
 	h.updateControlOnly(sessionID, sample)
@@ -533,37 +534,33 @@ func (h *PlaybackHandler) forgetProgressSideEffectLock(sessionID string) {
 	// second mutex for the same session and run side effects concurrently.
 }
 
-// playEnded reports whether any server ended a play this one holds a copy of. The
-// end of a native play stops the attempt and writes the deny marker, in either
-// order, before it tells the watch provider. Either can fail to be written or
-// read, so one of them is enough. A play nothing can be read about counts as
-// ended. So does one whose copy is gone, which needs neither store: this server
-// removes its copy before it tells the provider of its own end.
-func (h *PlaybackHandler) playEnded(ctx context.Context, sessionID string) bool {
-	attempt, attemptErr := h.realtimeProgressAttempt(ctx, sessionID)
-	if attempt != nil && attempt.StoppedAt != nil {
-		return true
-	}
-	denied, denyErr := h.StreamDeny.Lookup(ctx, sessionID)
-	if attemptErr != nil && denyErr != nil {
-		slog.WarnContext(ctx, "could not read whether a play ended", "component", "api",
-			"session", sessionID, "playback_session_id", sessionID, "error", errors.Join(attemptErr, denyErr))
-		return true
-	}
-	if denied {
-		return true
-	}
-	_, err := playback.ControllableSession(h.sessionMgr, sessionID)
-	return errors.Is(err, playback.ErrSessionNotFound)
-}
-
-// scrobblePauseTransitionV2 tells the watch provider about a pause or resume.
-func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *playback.Session, wasPaused bool) {
-	if sess.DisableProgressPersistence || h.WatchScrobbler == nil || wasPaused == sess.IsPaused {
+// scrobblePauseChange tells the watch provider about the pause or resume an
+// accepted sample made. The attempt row decides that it is one, not a copy of the
+// session: any server can receive the report, whether it plays the session, holds
+// a control-only copy or holds nothing. A pause or resume an administrator asked
+// for is told the same way, by the report the player makes of it.
+func (h *PlaybackHandler) scrobblePauseChange(ctx context.Context, record *playback.AttemptRecordV3, sample playback.ProgressSampleV3) {
+	if h.WatchScrobbler == nil {
 		return
 	}
-	file, loadErr := h.loadFileByPreferredID(ctx, requestedMediaFileID(sess), sess.MediaFileID)
-	if loadErr != nil || file == nil {
+	// The change is reported once, so a client that hangs up must not lose it.
+	ctx = context.WithoutCancel(ctx)
+	// A start still queued behind busy start workers must reach the provider
+	// first, or it would land after this pause and leave the provider playing.
+	h.waitForPlaybackStartSideEffectsV3(ctx, record.SessionID)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	sess, err := h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused)
+	if err != nil || sess.DisableProgressPersistence {
+		return
+	}
+	if live, err := playback.ControllableSession(h.sessionMgr, record.SessionID); err == nil && live != nil {
+		// The live copy knows a file the latest replan moved to.
+		live.Position, live.IsPaused = sample.Position, sample.IsPaused
+		sess = live
+	}
+	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(sess), sess.MediaFileID)
+	if err != nil || file == nil {
 		return
 	}
 	event, ok := h.sessionScrobbleEvent(ctx, sess, file)
@@ -577,18 +574,40 @@ func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *p
 	if owner.ViewingID != "" {
 		event.PlaybackSessionID = owner.ViewingID
 	}
-	// Last, because another server can end the play during any wait or read before
-	// it, and a pause or resume after its stop would open the play again.
-	if h.playEnded(ctx, sess.ID) {
+	// Last, because any server can end the play or accept a newer report during
+	// the waits and reads above.
+	if !h.pauseStateStands(ctx, sess.ID, sample.IsPaused) {
 		return
 	}
-	if sess.IsPaused {
-		if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
-			slog.WarnContext(ctx, "failed to queue watch provider pause scrobble", "component", "api", "session", sess.ID, "error", err)
-		}
-	} else if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
-		slog.WarnContext(ctx, "failed to queue watch provider resume scrobble", "component", "api", "session", sess.ID, "error", err)
+	if sample.IsPaused {
+		err = h.WatchScrobbler.ScrobblePause(ctx, event)
+	} else {
+		err = h.WatchScrobbler.ScrobbleStart(ctx, event)
 	}
+	if err != nil {
+		slog.WarnContext(ctx, "failed to queue watch provider pause or resume scrobble", "component", "api",
+			"session", sess.ID, "playback_session_id", sess.ID, "paused", sample.IsPaused, "error", err)
+	}
+}
+
+// pauseStateStands reports whether a native play goes on and its latest accepted
+// report still has the pause state. A newer report that changed it has its own
+// event. The end of a play stops the attempt and writes the deny marker, in either
+// order, before it tells the watch provider, and either can fail to be written or
+// read. The marker alone therefore answers for an attempt that cannot be read;
+// without one nothing does, and the state does not stand.
+func (h *PlaybackHandler) pauseStateStands(ctx context.Context, sessionID string, paused bool) bool {
+	attempt, attemptErr := h.realtimeProgressAttempt(ctx, sessionID)
+	if attemptErr == nil && (attempt == nil || attempt.StoppedAt != nil || attempt.LastSample != nil && attempt.LastSample.IsPaused != paused) {
+		return false
+	}
+	denied, denyErr := h.StreamDeny.Lookup(ctx, sessionID)
+	if attemptErr != nil && (h.StreamDeny == nil || denyErr != nil) {
+		slog.WarnContext(ctx, "skipped a watch provider pause or resume: could not read whether the play ended", "component", "api",
+			"session", sessionID, "playback_session_id", sessionID, "error", errors.Join(attemptErr, denyErr))
+		return false
+	}
+	return !denied
 }
 
 // StopPlaybackV2 is DELETE /api/v2/playback/{session_id}. The first stop wins

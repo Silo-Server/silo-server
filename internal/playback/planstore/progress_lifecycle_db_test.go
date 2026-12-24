@@ -35,11 +35,15 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 		}
 		return s, seq
 	}
+	var pauseChanges []int64
 	apply := func(sequence int64, paused bool) *playback.LifecycleChangeV3 {
 		t.Helper()
 		receipt, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: sequence, Position: float64(sequence * 10), IsPaused: paused})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if receipt.PauseChanged {
+			pauseChanges = append(pauseChanges, sequence)
 		}
 		return receipt.Lifecycle
 	}
@@ -67,6 +71,11 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 	}
 	if after := apply(5, true); after != nil {
 		t.Fatalf("a stopped lifecycle moved: %+v", after)
+	}
+	// The attempt's own samples decide the pause changes a watch provider hears
+	// of, whatever the lifecycle says.
+	if want := []int64{1, 3, 5}; !slices.Equal(pauseChanges, want) {
+		t.Fatalf("samples %v changed the pause state, want %v", pauseChanges, want)
 	}
 
 	stopID := uuid.NewString()

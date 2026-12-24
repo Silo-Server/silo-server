@@ -587,7 +587,7 @@ const progressAppliesSQL = `session_id = $1::uuid AND expires_at > NOW() AND sto
 		      AND party_preparation_revision IS NULL AND last_sequence < $2`
 
 const lockProgressAttemptSQL = `
-		SELECT 1 FROM playback_v3_attempts
+		SELECT COALESCE((last_sample->>'is_paused')::boolean, FALSE) FROM playback_v3_attempts
 		WHERE ` + progressAppliesSQL + `
 		FOR NO KEY UPDATE`
 
@@ -646,8 +646,18 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	// follow that writer's commit. A sample that does not apply matches no row
 	// in either statement, so it takes no lock and changes nothing.
 	batch := &pgx.Batch{}
-	batch.Queue(lockProgressAttemptSQL, sessionID, sample.Sequence)
 	receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
+	batch.Queue(lockProgressAttemptSQL, sessionID, sample.Sequence).QueryRow(func(row pgx.Row) error {
+		var wasPaused bool
+		if err := row.Scan(&wasPaused); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		receipt.PauseChanged = sample.IsPaused != wasPaused
+		return nil
+	})
 	applied := false
 	batch.Queue(applyProgressSQL, sessionID, sample.Sequence, sampleJSON, state).QueryRow(func(row pgx.Row) error {
 		var changedSeq *int64
