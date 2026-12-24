@@ -905,9 +905,6 @@ export function useCatalogExportJobs(kind = "catalog_export") {
 export function useCatalogImportJobs(kind = "catalog_import") {
   return useAdminTaskJobs(kind, 10);
 }
-export function useLibraryDeleteJobs(kind = "delete_library") {
-  return useAdminTaskJobs(kind, 20);
-}
 export function useLibraryRefreshJobs(kind = "library_refresh") {
   return useAdminTaskJobs(kind, 50);
 }

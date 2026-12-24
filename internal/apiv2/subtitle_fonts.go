@@ -84,7 +84,7 @@ func registerSubtitleFonts(reg *Registry) {
 		"416": {Description: "Requested range not satisfiable", Headers: map[string]*huma.Param{directContentRange: text()}},
 	}
 	RegisterRaw(reg, withRawOrigins(RawOperation{
-		Operation: Operation{Operation: op, Class: ClassAuthenticated},
+		Operation: Operation{Operation: op, Class: ClassAuthenticated, Untimed: true},
 		Protocol:  "subtitle-font",
 		Reason:    "A font file is streamed bytes with range and conditional semantics.",
 	}, grantedPlayback), http.HandlerFunc(reg.serveCJKSubtitleFont))

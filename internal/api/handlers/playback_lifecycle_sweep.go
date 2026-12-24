@@ -233,7 +233,7 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 		// (its writer failed, or ended before the upgrade): record it now.
 		// The start offset alone cannot establish completion on a retry.
 		if c.noSample {
-			ctx = withNativeStop(ctx, c.sessionID, playback.StopReceiptV3{StopID: c.stopID})
+			ctx = h.withNativeStop(ctx, nil, c.sessionID, playback.StopReceiptV3{StopID: c.stopID})
 		}
 		h.endLifecycleFromFacts(ctx, pool, c.sessionID, endReasonForStop(c.sessionID, c.stopID), now)
 	case c.frontend == LifecycleFrontendJellyfin:
