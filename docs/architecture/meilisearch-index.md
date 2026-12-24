@@ -49,6 +49,9 @@ A run of the sync task reads the outbox this way:
   PostgreSQL. It upserts the titles it finds and deletes the rest. The action
   of an event does not decide which; PostgreSQL does. It sends only what the
   index does not already hold (see "Document fingerprints" below).
+- With an audiobook or ebook that belongs to a book, it loads the book too. The
+  book's document holds the titles of its editions, which have no documents of
+  their own (see [book-works.md](book-works.md#lists)).
 - It marks exactly the events its two reads returned (the oldest ready events
   and the other events of their titles) as processed, in one statement, so a
   run marks at most the oldest ready events plus 25 times `sync_batch_size`.

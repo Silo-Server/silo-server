@@ -191,8 +191,15 @@ editions, and leave both out. History shows a play of an edition as its book, as
 shows an episode as its series.
 
 A book holds its own people, genres and dates, so facets and counts read them from
-its row and count books. The search index has a document for the book and none for
-its editions.
+its row and count books.
+
+A search returns the book, and finds it by the title of any edition as well as its
+own. PostgreSQL searches the titles of the editions beside the aliases. The
+Meilisearch index has a document for the book and none for its editions; it holds
+their titles among `title_variants` and the book's own people, who include every
+narrator. An edition that gets a book loses its document, and a change of an edition
+reindexes its book. As for other items, PostgreSQL search finds people in their own
+results only.
 
 ### Scopes, rules and sorts
 

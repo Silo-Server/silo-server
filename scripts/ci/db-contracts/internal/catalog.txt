@@ -10,6 +10,9 @@
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
+# A search for a narrator, or for the title an audiobook is sold under, no longer
+# finds the book.
+./internal/catalog TestSearchFindsABookByItsEditionsDB
 # A Home row, recommendation or Jellyfin list shows a book the viewer's limits
 # hide.
 ./internal/catalog TestSectionAccessNeverShowsAHiddenBookDB

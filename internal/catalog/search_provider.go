@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -374,8 +375,15 @@ func NormalizeCatalogSearchIndexTypesValue(value string) ([]string, error) {
 	return out, nil
 }
 
+// FormatCatalogSearchIndexTypesValue writes the types so that
+// NormalizeCatalogSearchIndexTypesValue reads the same ones back. A scope of
+// books stands for the book type beside it, which would read as every format.
 func FormatCatalogSearchIndexTypesValue(itemTypes []string) string {
-	return strings.Join(normalizeCatalogSearchItemTypes(itemTypes), ",")
+	itemTypes = normalizeCatalogSearchItemTypes(itemTypes)
+	if slices.ContainsFunc(itemTypes, func(itemType string) bool { return slices.Contains(editionItemTypes, itemType) }) {
+		itemTypes = slices.DeleteFunc(itemTypes, func(itemType string) bool { return itemType == bookItemType })
+	}
+	return strings.Join(itemTypes, ",")
 }
 
 func normalizeCatalogSearchProvider(value string) string {

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // A viewer cannot tell a title they may not see from one that does not exist.
@@ -23,7 +25,7 @@ import (
 // that holds Silo's own documents takes its place.
 func TestMeilisearchNeverTellsOfAHiddenTitleDB(t *testing.T) {
 	shelf := newBookshelf(t)
-	index := newShelfIndex(t, shelf)
+	index := newSearchIndexOf(t, shelf.pool, shelf.prefix, shelf.visible(shelfViewer{}, true, false))
 	whole := index.search(t, index.ids)
 	queries := []string{
 		shelf.prefix,
@@ -93,20 +95,17 @@ func searchShelfIndex(t *testing.T, provider *MeilisearchSearchProvider, account
 	return told
 }
 
-// shelfIndex is a search index of the titles ids, what an unlimited viewer
-// lists. Without a url it is a stand-in.
-type shelfIndex struct {
+// testSearchIndex is a search index of the titles ids. Without a url it is a
+// stand-in.
+type testSearchIndex struct {
 	repo     *ItemRepository
 	ids      []string
 	url, uid string
 }
 
-func newShelfIndex(t *testing.T, shelf *bookshelf) *shelfIndex {
+func newSearchIndexOf(t *testing.T, pool *pgxpool.Pool, uid string, ids []string) *testSearchIndex {
 	t.Helper()
-	index := &shelfIndex{
-		repo: NewItemRepository(shelf.pool), ids: shelf.visible(shelfViewer{}, true, false),
-		url: os.Getenv("SILO_TEST_MEILISEARCH_URL"), uid: shelf.prefix,
-	}
+	index := &testSearchIndex{repo: NewItemRepository(pool), ids: ids, url: os.Getenv("SILO_TEST_MEILISEARCH_URL"), uid: uid}
 	if index.url == "" {
 		return index
 	}
@@ -129,7 +128,7 @@ func newShelfIndex(t *testing.T, shelf *bookshelf) *shelfIndex {
 	settings := maps.Clone(catalogSearchMeilisearchSettings(DefaultMeilisearchEmbedder, false, false))
 	settings["filterableAttributes"] = append(slices.Clone(settings["filterableAttributes"].([]string)), "content_id") // for search
 	wait(client.UpdateSettings(ctx, index.uid, settings))
-	docs, err := (&CatalogSearchIndexer{pool: shelf.pool}).LoadDocumentsByIDs(ctx, index.ids, nil, DefaultMeilisearchEmbedder, false, false)
+	docs, err := (&CatalogSearchIndexer{pool: pool}).LoadDocumentsByIDs(ctx, index.ids, nil, DefaultMeilisearchEmbedder, false, false)
 	if err != nil || len(docs) != len(index.ids) {
 		t.Fatalf("loaded %d documents of %d: %v", len(docs), len(index.ids), err)
 	}
@@ -143,7 +142,7 @@ func newShelfIndex(t *testing.T, shelf *bookshelf) *shelfIndex {
 }
 
 // search returns Silo's search over the index as if it held only the titles ids.
-func (i *shelfIndex) search(t *testing.T, ids []string) *MeilisearchSearchProvider {
+func (i *testSearchIndex) search(t *testing.T, ids []string) *MeilisearchSearchProvider {
 	t.Helper()
 	answer := standInMeilisearch(ids)
 	if i.url != "" {

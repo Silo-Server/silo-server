@@ -1694,13 +1694,20 @@ func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText str
 					PARTITION BY mia.content_id
 					ORDER BY coverage.score DESC, mia.normalized_title ASC
 				) AS coverage_rank
-			FROM media_item_aliases mia
+			FROM (
+				SELECT content_id, normalized_title FROM media_item_aliases WHERE content_id = ANY($1)
+				UNION
+				-- A book is found by the titles of its editions too.
+				SELECT be.work_content_id, edition.title_normalized
+				FROM book_editions be
+				JOIN media_items edition ON edition.content_id = be.edition_content_id
+				WHERE be.work_content_id = ANY($1)
+			) mia
 			CROSS JOIN LATERAL (
 				SELECT sum(strict_word_similarity(word, mia.normalized_title)) AS score
 				FROM unnest(string_to_array($2, ' ')) AS word
 			) coverage
-			WHERE mia.content_id = ANY($1)
-			  AND $2 <<% mia.normalized_title
+			WHERE $2 <<% mia.normalized_title
 		)
 		SELECT content_id, normalized_title
 		FROM matched
@@ -2448,6 +2455,21 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 	// prefers a Harry Potter title over "Miss Potter"). The whole-title score
 	// remains the deterministic first tie-break. Both signals are computed only
 	// over the indexed candidate set, never the full catalog.
+	//
+	// The title of an edition is one more candidate for its book.
+	editionCandidates := ""
+	if searchesEditionTitles(compactNonEmptyStrings(itemTypes), filter) {
+		editionCandidates = `
+			UNION ALL
+			SELECT
+				be.work_content_id,
+				0.65 * similarity($2, edition.title_normalized)
+					+ 0.35 * strict_word_similarity($2, edition.title_normalized),
+				similarity(public.normalize_search_text($1), edition.title_normalized)
+			FROM media_items edition
+			JOIN book_editions be ON be.edition_content_id = edition.content_id
+			WHERE $2 <<% edition.title_normalized`
+	}
 	scoredCTE := fmt.Sprintf(`
 		WITH alias_candidates AS MATERIALIZED (
 			SELECT
@@ -2470,7 +2492,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			WHERE $2 <<%% mi.title_normalized
 			UNION ALL
 			SELECT content_id, fuzzy_rank, fuzzy_full_rank
-			FROM alias_candidates
+			FROM alias_candidates%s
 		), candidate_scores AS (
 			SELECT content_id, MAX(fuzzy_rank) AS fuzzy_rank, MAX(fuzzy_full_rank) AS fuzzy_full_rank
 			FROM candidates
@@ -2484,7 +2506,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			JOIN candidate_scores cs ON cs.content_id = mi.content_id
 			%s
 		)
-	`, qualifiedCols, fromClause, whereClause)
+	`, editionCandidates, qualifiedCols, fromClause, whereClause)
 
 	totalColumn := ""
 	if includeTotal {
