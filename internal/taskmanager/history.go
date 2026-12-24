@@ -37,8 +37,8 @@ type ExecutionRepository interface {
 // ExecutionStatusFailed is the status of a run that failed.
 const ExecutionStatusFailed = "failed"
 
-// ExecutionStatusCancelled is the status of a run stopped before it finished,
-// by an administrator or at its max runtime.
+// ExecutionStatusCancelled is the status of a run stopped before it finished:
+// by an administrator, at its max runtime, or because its task was removed.
 const ExecutionStatusCancelled = "cancelled" //nolint:misspell // Existing task state vocabulary.
 
 // InterruptedExecutionMessage is the error message of a run the server

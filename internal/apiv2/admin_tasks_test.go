@@ -163,13 +163,16 @@ func TestJobPollsFollowActingProfile(t *testing.T) {
 // Saved history rows keep only the sentence, so rewording it would leave every
 // run already recorded without a stop_reason.
 func TestTaskExecutionReadsMaxRuntimeFromSavedMessage(t *testing.T) {
-	for message, want := range map[string]AdminTaskExecutionSummary{
-		"Stopped after reaching the max runtime of 1h30m0.5s":  {StopReason: "max_runtime", MaxRuntimeMs: 5_400_500},
-		"Stopped after reaching the max runtime of an unknown": {},
+	for message, want := range map[string]string{
+		"Stopped after reaching the max runtime of 1h30m0.5s":  `,"stop_reason":"max_runtime","max_runtime_ms":5400500`,
+		"Stopped after reaching the max runtime of an unknown": "",
 	} {
-		got := taskExecutionOf(taskmanager.ExecutionResult{Status: adminjob.StatusCancelled, ErrorMessage: message})
-		if got.StopReason != want.StopReason || got.MaxRuntimeMs != want.MaxRuntimeMs || got.ErrorMessage != message {
-			t.Errorf("%q: got reason %q, limit %d, message %q", message, got.StopReason, got.MaxRuntimeMs, got.ErrorMessage)
+		body, err := json.Marshal(taskExecutionOf(taskmanager.ExecutionResult{StartedAt: fixedTime(), CompletedAt: fixedTime(), Status: adminjob.StatusCancelled, ErrorMessage: message}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(body), `"error_message":"`+message+`"`+want+`,"id"`) {
+			t.Errorf("want %q after the message: %s", want, body)
 		}
 	}
 }
