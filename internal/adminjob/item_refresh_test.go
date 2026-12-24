@@ -245,10 +245,19 @@ func TestItemRefreshClearsCachedRailsWhenMetadataFails(t *testing.T) {
 		t.Errorf("evicted on this node = %v, want %v", evicted, want)
 	}
 	var published []string
+	rotated := false
 	for _, event := range bus.events {
-		if event.Type == cache.EventCatalogItemChanged {
+		switch event.Type {
+		case cache.EventCatalogItemChanged:
 			published = append(published, event.Payload)
+		case cache.EventScanComplete:
+			rotated = true
 		}
+	}
+	// Recently Added shows a season's poster on its episode cards, which
+	// evicting the season's own ID does not reach.
+	if !rotated {
+		t.Error("Recently Added was not refreshed")
 	}
 	if !slices.Equal(published, want) {
 		t.Errorf("evicted on other nodes = %v, want %v", published, want)

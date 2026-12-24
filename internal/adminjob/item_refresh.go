@@ -727,12 +727,8 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 
 	// Publish only after the metadata refresh: scan_complete advances the resolved
 	// list-cache generation, so emitting it earlier lets a rail rebuild from
-	// pre-refresh titles/posters and serve them for the whole cache TTL. After a
-	// failed one the eviction below is enough: the ingest already published
-	// scan_complete if the scan changed files.
-	if refreshErr == nil {
-		e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
-	}
+	// pre-refresh titles/posters and serve them for the whole cache TTL.
+	e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
 	e.publish(cache.EventMetadataUpdated, refreshContentID)
 	// scan_complete only rotates Recently Added. Every other cached home rail
 	// that lists the item would keep its pre-refresh values, for example the
