@@ -4160,8 +4160,9 @@ type itemWriteSteps struct {
 	clearCredits       bool
 	clearWorkClaims    bool
 	workClaims         []bookid.WorkClaims
-	// preserveArtwork leaves stored artwork columns untouched on conflict when
-	// the write skipped the artwork pass, including on conflict-recovery retry.
+	// preserveArtwork leaves an existing row's artwork as stored, for a write
+	// that skipped the artwork pass. A retry on another row keeps it too: that
+	// row's artwork is its own.
 	preserveArtwork bool
 	// rebound, when set, runs after conflict recovery moved the write to
 	// another row and before it is retried there, so the artwork the retry

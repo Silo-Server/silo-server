@@ -537,7 +537,7 @@ func scanItemsWithTotal(rows pgx.Rows) ([]*models.MediaItem, int, error) {
 // created_at timestamp is preserved on update.
 func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) error {
 	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
-		return r.upsert(ctx, r.pool, item, false)
+		return r.upsert(ctx, r.pool, item)
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -545,7 +545,7 @@ func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err := r.upsert(ctx, tx, item, false); err != nil {
+	if err := r.upsert(ctx, tx, item); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -556,15 +556,15 @@ func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) err
 
 // UpsertTx inserts or updates a media item using the caller's transaction.
 func (r *ItemRepository) UpsertTx(ctx context.Context, tx pgx.Tx, item *models.MediaItem) error {
-	return r.upsert(ctx, tx, item, false)
+	return r.upsert(ctx, tx, item)
 }
 
-// UpsertPreservingArtworkTx inserts or updates a media item using the caller's
-// transaction while leaving every stored artwork column untouched on conflict.
-// Metadata writes that skip the artwork pass use this so a concurrent artwork
-// update between read and upsert is not overwritten with stale values.
+// UpsertPreservingArtworkTx is UpsertTx for a write that chose no artwork: an
+// existing row keeps every artwork column it holds by then, so artwork another
+// writer stored since this one read the item survives.
 func (r *ItemRepository) UpsertPreservingArtworkTx(ctx context.Context, tx pgx.Tx, item *models.MediaItem) error {
-	return r.upsert(ctx, tx, item, true)
+	_, err := r.writeItem(ctx, tx, item, true, true)
+	return err
 }
 
 // InsertIfAbsent inserts a new media item and leaves an existing row with the
@@ -636,8 +636,8 @@ func (r *ItemRepository) SetStatusUnlessMatched(ctx context.Context, contentID, 
 	return changed, nil
 }
 
-func (r *ItemRepository) upsert(ctx context.Context, execer itemExecer, item *models.MediaItem, preserveArtwork bool) error {
-	_, err := r.writeItem(ctx, execer, item, true, preserveArtwork)
+func (r *ItemRepository) upsert(ctx context.Context, execer itemExecer, item *models.MediaItem) error {
+	_, err := r.writeItem(ctx, execer, item, true, false)
 	return err
 }
 
@@ -665,42 +665,20 @@ var itemArtworkAssignments = func() string {
 	return strings.Join(assignments, ",\n\t\t\t")
 }()
 
-// itemWriteConflictClause returns the ON CONFLICT clause for writeItem.
-func itemWriteConflictClause(update, preserveArtwork bool) string {
-	if !update {
-		return `
-		ON CONFLICT (content_id) DO NOTHING`
+// writeItem inserts item and, when update is set, overwrites every mutable
+// field an existing row doesn't lock, except its artwork when preserveArtwork
+// is set. It reports whether a row was written. An update that leaves the item
+// matched also clears match_ignored_at, since an admin's ignore only means
+// something while the item is unmatched.
+func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update, preserveArtwork bool) (bool, error) {
+	if item.ContentID == "" {
+		return false, fmt.Errorf("refusing to write media item with empty content_id")
 	}
-	artworkClause := "\n\t\t\t" + itemArtworkAssignments + ","
-	if preserveArtwork {
-		artworkClause = ""
-	}
-	return `
-		ON CONFLICT (content_id) DO UPDATE SET
-			type = EXCLUDED.type,
-			` + itemLockableAssignments + `,
-			imdb_id = EXCLUDED.imdb_id,
-			tmdb_id = EXCLUDED.tmdb_id,
-			tvdb_id = EXCLUDED.tvdb_id,` + artworkClause + `
-			metadata_s3_path = EXCLUDED.metadata_s3_path,
-			metadata_etag = EXCLUDED.metadata_etag,
-			season_count = EXCLUDED.season_count,
-			original_language = EXCLUDED.original_language,
-			show_status = EXCLUDED.show_status,
-			episode_labels = EXCLUDED.episode_labels,
-			matched_at = EXCLUDED.matched_at,
-			last_refreshed = EXCLUDED.last_refreshed,
-			refresh_failures = EXCLUDED.refresh_failures,
-			episode_metadata_incomplete = EXCLUDED.episode_metadata_incomplete,
-			episode_metadata_last_checked_at = EXCLUDED.episode_metadata_last_checked_at,
-			status = EXCLUDED.status,
-			match_ignored_at = CASE WHEN lower(trim(EXCLUDED.status)) = 'matched' THEN NULL ELSE media_items.match_ignored_at END,
-			advisory_age = EXCLUDED.advisory_age,
-			advisory_source = EXCLUDED.advisory_source,
-			updated_at = NOW()`
-}
-
-const itemInsertSQL = `
+	studios := nonNilStringSlice(item.Studios)
+	networks := nonNilStringSlice(item.Networks)
+	countries := nonNilStringSlice(item.Countries)
+	keywords := nonNilStringSlice(item.Keywords)
+	query := `
 		INSERT INTO media_items (
 			content_id, type, title, sort_title, default_metadata_language, original_title, year, genres,
 			content_rating, runtime, overview, tagline,
@@ -736,22 +714,38 @@ const itemInsertSQL = `
 			$61, $62,
 			$63
 		)`
-
-// writeItem inserts item and, when update is set, overwrites every mutable
-// field an existing row doesn't lock (leaving every stored artwork column
-// untouched when preserveArtwork is set). It reports whether a row was written.
-// An update that leaves the item matched also clears match_ignored_at, since an
-// admin's ignore only means something while the item is unmatched.
-func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update, preserveArtwork bool) (bool, error) {
-	if item.ContentID == "" {
-		return false, errors.New("refusing to write media item with empty content_id")
+	conflict := `
+		ON CONFLICT (content_id) DO NOTHING`
+	if update {
+		artwork := itemArtworkAssignments + ","
+		if preserveArtwork {
+			artwork = ""
+		}
+		conflict = `
+		ON CONFLICT (content_id) DO UPDATE SET
+			type = EXCLUDED.type,
+			` + itemLockableAssignments + `,
+			imdb_id = EXCLUDED.imdb_id,
+			tmdb_id = EXCLUDED.tmdb_id,
+			tvdb_id = EXCLUDED.tvdb_id,
+			` + artwork + `
+			metadata_s3_path = EXCLUDED.metadata_s3_path,
+			metadata_etag = EXCLUDED.metadata_etag,
+			season_count = EXCLUDED.season_count,
+			original_language = EXCLUDED.original_language,
+			show_status = EXCLUDED.show_status,
+			episode_labels = EXCLUDED.episode_labels,
+			matched_at = EXCLUDED.matched_at,
+			last_refreshed = EXCLUDED.last_refreshed,
+			refresh_failures = EXCLUDED.refresh_failures,
+			episode_metadata_incomplete = EXCLUDED.episode_metadata_incomplete,
+			episode_metadata_last_checked_at = EXCLUDED.episode_metadata_last_checked_at,
+			status = EXCLUDED.status,
+			match_ignored_at = CASE WHEN lower(trim(EXCLUDED.status)) = 'matched' THEN NULL ELSE media_items.match_ignored_at END,
+			advisory_age = EXCLUDED.advisory_age,
+			advisory_source = EXCLUDED.advisory_source,
+			updated_at = NOW()`
 	}
-	studios := nonNilStringSlice(item.Studios)
-	networks := nonNilStringSlice(item.Networks)
-	countries := nonNilStringSlice(item.Countries)
-	keywords := nonNilStringSlice(item.Keywords)
-	query := itemInsertSQL
-	conflict := itemWriteConflictClause(update, preserveArtwork)
 
 	// The stored age is derived here, never in SQL: access.Normalize is the one
 	// ladder, and content_rating stays the verbatim provider string.

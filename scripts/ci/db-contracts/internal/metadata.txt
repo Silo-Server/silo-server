@@ -10,6 +10,6 @@
 # A merge that loses a deadlock to an episode write is dropped, which leaves
 # the show in the library twice for good.
 ./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
-# Metadata writes that skip the artwork pass leave stored artwork columns
-# untouched on conflict so concurrent artwork replacements are preserved.
-./internal/metadata TestMergeAndPersistSkippingArtworkPreservesConcurrentArtworkPostgres
+# A refresh in another language puts back a poster that was just replaced, or
+# puts one title's artwork on another.
+./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
