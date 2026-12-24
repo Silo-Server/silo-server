@@ -57331,12 +57331,6 @@
       "value": "Poistettu"
     }
   ],
-  "web.admin.markers.history.actionReset": [
-    {
-      "type": 0,
-      "value": "Palautettu"
-    }
-  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -89423,7 +89417,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "S3-tallennustila eväsi pääsyn. Tarkista säilön nimi, käyttöavain ja salainen avain. Avaimilla on oltava oikeus listata säilön sisältö sekä lukea, kirjoittaa ja poistaa sen tiedostoja."
+      "value": "S3-tallennustila esti pääsyn. Tarkista säilön nimi, käyttöavain ja salainen avain. Avaimilla on oltava oikeus listata säilön tiedostot sekä lukea, kirjoittaa ja poistaa niitä."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [
@@ -119869,18 +119863,6 @@
       "value": "Rivien palauttaminen epäonnistui"
     }
   ],
-  "web.common.toast.markers.reset": [
-    {
-      "type": 0,
-      "value": "Manuaaliset merkit poistettu. Tunnistus ja merkkipalvelut voivat asettaa ne uudelleen."
-    }
-  ],
-  "web.common.toast.markers.resetFailed": [
-    {
-      "type": 0,
-      "value": "Merkkien palauttaminen epäonnistui"
-    }
-  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -138397,24 +138379,6 @@
       "value": "alku"
     }
   ],
-  "web.markers.dialog.useAutomatic": [
-    {
-      "type": 0,
-      "value": "Käytä automaattisia merkkejä"
-    }
-  ],
-  "web.markers.dialog.useAutomaticDescription": [
-    {
-      "type": 0,
-      "value": "Tämä hylkää kaikki tähän versioon käsin tehdyt merkkimuutokset. Merkit puuttuvat, kunnes tunnistus tai merkkipalvelu löytää ne, eikä niin välttämättä käy."
-    }
-  ],
-  "web.markers.dialog.useAutomaticTitle": [
-    {
-      "type": 0,
-      "value": "Käytetäänkö automaattisia merkkejä?"
-    }
-  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138455,20 +138419,6 @@
     {
       "type": 0,
       "value": "ei mitään"
-    }
-  ],
-  "web.markers.history.reset": [
-    {
-      "type": 0,
-      "value": "Palautettu merkki "
-    },
-    {
-      "type": 1,
-      "value": "kind"
-    },
-    {
-      "type": 0,
-      "value": " automaattiseksi"
     }
   ],
   "web.markers.history.set": [

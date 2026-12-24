@@ -57119,12 +57119,6 @@
       "value": "Entfernt"
     }
   ],
-  "web.admin.markers.history.actionReset": [
-    {
-      "type": 0,
-      "value": "Zurückgesetzt"
-    }
-  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -89167,7 +89161,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Der S3-Speicher hat den Zugriff verweigert. Prüfe den Bucket-Namen, den Zugriffsschlüssel und den geheimen Schlüssel. Die Schlüssel benötigen die Berechtigung, den Bucket aufzulisten und seine Dateien zu lesen, zu schreiben und zu löschen."
+      "value": "Der S3-Speicher hat den Zugriff verweigert. Prüfe den Bucket-Namen, den Zugriffsschlüssel und den geheimen Schlüssel. Die Schlüssel benötigen die Berechtigung, die Dateien im Bucket aufzulisten sowie sie zu lesen, zu schreiben und zu löschen."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [
@@ -119153,18 +119147,6 @@
       "value": "Deine Reihen konnten nicht zurückgesetzt werden"
     }
   ],
-  "web.common.toast.markers.reset": [
-    {
-      "type": 0,
-      "value": "Manuelle Markierungen entfernt. Die Erkennung und Marker-Anbieter können sie erneut setzen."
-    }
-  ],
-  "web.common.toast.markers.resetFailed": [
-    {
-      "type": 0,
-      "value": "Markierungen konnten nicht zurückgesetzt werden"
-    }
-  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -137577,24 +137559,6 @@
       "value": "Beginn"
     }
   ],
-  "web.markers.dialog.useAutomatic": [
-    {
-      "type": 0,
-      "value": "Automatische Marker verwenden"
-    }
-  ],
-  "web.markers.dialog.useAutomaticDescription": [
-    {
-      "type": 0,
-      "value": "Dadurch werden alle Marker-Änderungen verworfen, die in dieser Version von Hand vorgenommen wurden. Diese Marker fehlen dann, bis die Erkennung oder ein Marker-Anbieter sie findet – das passiert möglicherweise nie."
-    }
-  ],
-  "web.markers.dialog.useAutomaticTitle": [
-    {
-      "type": 0,
-      "value": "Automatische Marker verwenden?"
-    }
-  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137635,16 +137599,6 @@
     {
       "type": 0,
       "value": "keine"
-    }
-  ],
-  "web.markers.history.reset": [
-    {
-      "type": 1,
-      "value": "kind"
-    },
-    {
-      "type": 0,
-      "value": " auf automatisch zurückgesetzt"
     }
   ],
   "web.markers.history.set": [

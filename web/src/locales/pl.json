@@ -70625,12 +70625,6 @@
       "value": "Wyczyszczono"
     }
   ],
-  "web.admin.markers.history.actionReset": [
-    {
-      "type": 0,
-      "value": "Zresetowano"
-    }
-  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -105915,7 +105909,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Magazyn S3 odmówił dostępu. Sprawdź nazwę zasobnika, klucz dostępu i klucz tajny. Klucze muszą mieć uprawnienia do wyświetlania zawartości zasobnika oraz do odczytu, zapisu i usuwania jego plików."
+      "value": "Magazyn S3 odmówił dostępu. Sprawdź nazwę zasobnika, klucz dostępu i klucz tajny. Klucze muszą mieć uprawnienia do wyświetlania listy plików w zasobniku oraz do ich odczytu, zapisu i usuwania."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [
@@ -141623,18 +141617,6 @@
       "value": "Nie udało się zresetować twoich rzędów"
     }
   ],
-  "web.common.toast.markers.reset": [
-    {
-      "type": 0,
-      "value": "Usunięto ręczne znaczniki. Wykrywanie i dostawcy znaczników mogą je ponownie umieścić."
-    }
-  ],
-  "web.common.toast.markers.resetFailed": [
-    {
-      "type": 0,
-      "value": "Nie udało się zresetować znaczników"
-    }
-  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -162739,24 +162721,6 @@
       "value": "początek"
     }
   ],
-  "web.markers.dialog.useAutomatic": [
-    {
-      "type": 0,
-      "value": "Użyj automatycznych znaczników"
-    }
-  ],
-  "web.markers.dialog.useAutomaticDescription": [
-    {
-      "type": 0,
-      "value": "Spowoduje to odrzucenie wszystkich ręcznych zmian znaczników w tej wersji. Tych znaczników nie będzie, dopóki nie znajdzie ich wykrywanie lub dostawca znaczników – a to może nie nastąpić."
-    }
-  ],
-  "web.markers.dialog.useAutomaticTitle": [
-    {
-      "type": 0,
-      "value": "Użyć automatycznych znaczników?"
-    }
-  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -162797,16 +162761,6 @@
     {
       "type": 0,
       "value": "brak"
-    }
-  ],
-  "web.markers.history.reset": [
-    {
-      "type": 0,
-      "value": "Przełączono na automatyczne: "
-    },
-    {
-      "type": 1,
-      "value": "kind"
     }
   ],
   "web.markers.history.set": [

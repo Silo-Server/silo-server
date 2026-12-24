@@ -63435,12 +63435,6 @@
       "value": "Rimosso"
     }
   ],
-  "web.admin.markers.history.actionReset": [
-    {
-      "type": 0,
-      "value": "Ripristinato"
-    }
-  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -96976,7 +96970,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "L’archiviazione S3 ha rifiutato l’accesso. Controlla il nome del bucket, la chiave di accesso e la chiave segreta. Le chiavi devono avere l’autorizzazione per elencare il bucket e per leggere, scrivere ed eliminare i suoi file."
+      "value": "L’archiviazione S3 ha rifiutato l’accesso. Controlla il nome del bucket, la chiave di accesso e la chiave segreta. Le chiavi devono avere l’autorizzazione per elencare i file nel bucket e per leggerli, scriverli ed eliminarli."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [
@@ -129949,18 +129943,6 @@
       "value": "Impossibile ripristinare le tue righe"
     }
   ],
-  "web.common.toast.markers.reset": [
-    {
-      "type": 0,
-      "value": "Marcatori manuali rimossi. Il rilevamento e i provider di marcatori possono inserirli di nuovo."
-    }
-  ],
-  "web.common.toast.markers.resetFailed": [
-    {
-      "type": 0,
-      "value": "Impossibile ripristinare i marcatori"
-    }
-  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -149684,24 +149666,6 @@
       "value": "inizio"
     }
   ],
-  "web.markers.dialog.useAutomatic": [
-    {
-      "type": 0,
-      "value": "Usa i marcatori automatici"
-    }
-  ],
-  "web.markers.dialog.useAutomaticDescription": [
-    {
-      "type": 0,
-      "value": "Questa operazione annulla tutte le modifiche manuali ai marcatori di questa versione. Quei marcatori resteranno mancanti finché il rilevamento o un provider di marcatori non li troverà, cosa che potrebbe non accadere."
-    }
-  ],
-  "web.markers.dialog.useAutomaticTitle": [
-    {
-      "type": 0,
-      "value": "Usare i marcatori automatici?"
-    }
-  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -149746,20 +149710,6 @@
     {
       "type": 0,
       "value": "nessuno"
-    }
-  ],
-  "web.markers.history.reset": [
-    {
-      "type": 0,
-      "value": "Marcatore "
-    },
-    {
-      "type": 1,
-      "value": "kind"
-    },
-    {
-      "type": 0,
-      "value": " ripristinato su automatico"
     }
   ],
   "web.markers.history.set": [

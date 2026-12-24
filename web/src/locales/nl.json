@@ -57031,12 +57031,6 @@
       "value": "Gewist"
     }
   ],
-  "web.admin.markers.history.actionReset": [
-    {
-      "type": 0,
-      "value": "Teruggezet"
-    }
-  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -88975,7 +88969,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "De S3-opslag heeft de toegang geweigerd. Controleer de bucketnaam, de toegangssleutel en de geheime sleutel. De sleutels hebben toestemming nodig om de inhoud van de bucket op te vragen en de bestanden erin te lezen, te schrijven en te verwijderen."
+      "value": "De S3-opslag heeft de toegang geweigerd. Controleer de bucketnaam, de toegangssleutel en de geheime sleutel. De sleutels hebben toestemming nodig om de bestanden in de bucket weer te geven en om ze te lezen, te schrijven en te verwijderen."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [
@@ -118969,18 +118963,6 @@
       "value": "Kan je rijen niet terugzetten"
     }
   ],
-  "web.common.toast.markers.reset": [
-    {
-      "type": 0,
-      "value": "Handmatige markeringen verwijderd. Detectie en markeringsproviders kunnen ze opnieuw plaatsen."
-    }
-  ],
-  "web.common.toast.markers.resetFailed": [
-    {
-      "type": 0,
-      "value": "Kan markeringen niet terugzetten"
-    }
-  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -137367,24 +137349,6 @@
       "value": "begin"
     }
   ],
-  "web.markers.dialog.useAutomatic": [
-    {
-      "type": 0,
-      "value": "Automatische markeringen gebruiken"
-    }
-  ],
-  "web.markers.dialog.useAutomaticDescription": [
-    {
-      "type": 0,
-      "value": "Hiermee gooi je alle handmatige wijzigingen aan markeringen op deze versie weg. Die markeringen blijven ontbreken tot detectie of een markeringsprovider ze vindt, en dat gebeurt misschien niet."
-    }
-  ],
-  "web.markers.dialog.useAutomaticTitle": [
-    {
-      "type": 0,
-      "value": "Automatische markeringen gebruiken?"
-    }
-  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137425,16 +137389,6 @@
     {
       "type": 0,
       "value": "geen"
-    }
-  ],
-  "web.markers.history.reset": [
-    {
-      "type": 1,
-      "value": "kind"
-    },
-    {
-      "type": 0,
-      "value": " teruggezet naar automatisch"
     }
   ],
   "web.markers.history.set": [

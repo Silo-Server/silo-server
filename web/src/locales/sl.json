@@ -69918,12 +69918,6 @@
       "value": "Počiščeno"
     }
   ],
-  "web.admin.markers.history.actionReset": [
-    {
-      "type": 0,
-      "value": "Ponastavljeno"
-    }
-  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -105145,7 +105139,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Shramba S3 je zavrnila dostop. Preverite ime vedra, ključ za dostop in skrivni ključ. Ključa potrebujeta dovoljenje za izpis vsebine vedra ter za branje, pisanje in brisanje datotek v njem."
+      "value": "Shramba S3 je zavrnila dostop. Preverite ime vedra, ključ za dostop in skrivni ključ. Ključa potrebujeta dovoljenje za izpis datotek v vedru ter za njihovo branje, pisanje in brisanje."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [
@@ -140932,18 +140926,6 @@
       "value": "Ni bilo mogoče ponastaviti vaših vrstic"
     }
   ],
-  "web.common.toast.markers.reset": [
-    {
-      "type": 0,
-      "value": "Ročne oznake so bile odstranjene. Zaznavanje in ponudniki oznak jih lahko znova postavijo."
-    }
-  ],
-  "web.common.toast.markers.resetFailed": [
-    {
-      "type": 0,
-      "value": "Ni bilo mogoče ponastaviti oznak"
-    }
-  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -162007,24 +161989,6 @@
       "value": "začetek"
     }
   ],
-  "web.markers.dialog.useAutomatic": [
-    {
-      "type": 0,
-      "value": "Uporabi samodejne oznake"
-    }
-  ],
-  "web.markers.dialog.useAutomaticDescription": [
-    {
-      "type": 0,
-      "value": "S tem zavržete vse ročne spremembe oznak v tej različici. Te oznake bodo manjkale, dokler jih ne najde zaznavanje ali ponudnik oznak, do česar morda ne bo prišlo."
-    }
-  ],
-  "web.markers.dialog.useAutomaticTitle": [
-    {
-      "type": 0,
-      "value": "Želite uporabiti samodejne oznake?"
-    }
-  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -162065,16 +162029,6 @@
     {
       "type": 0,
       "value": "brez"
-    }
-  ],
-  "web.markers.history.reset": [
-    {
-      "type": 0,
-      "value": "Ponastavljeno na samodejno: "
-    },
-    {
-      "type": 1,
-      "value": "kind"
     }
   ],
   "web.markers.history.set": [

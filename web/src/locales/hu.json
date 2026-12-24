@@ -57099,12 +57099,6 @@
       "value": "Törölve"
     }
   ],
-  "web.admin.markers.history.actionReset": [
-    {
-      "type": 0,
-      "value": "Visszaállítva"
-    }
-  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -89139,7 +89133,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "Az S3-tárhely megtagadta a hozzáférést. Ellenőrizze a bucket nevét, a hozzáférési kulcsot és a titkos kulcsot. A kulcsoknak jogosultsággal kell rendelkezniük a bucket listázásához, valamint a benne lévő fájlok olvasásához, írásához és törléséhez."
+      "value": "Az S3-tárhely megtagadta a hozzáférést. Ellenőrizze a bucket nevét, a hozzáférési kulcsot és a titkos kulcsot. A kulcsoknak jogosultsággal kell rendelkezniük a bucketben lévő fájlok listázásához, olvasásához, írásához és törléséhez."
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [
@@ -119281,18 +119275,6 @@
       "value": "Nem sikerült visszaállítani a sorokat"
     }
   ],
-  "web.common.toast.markers.reset": [
-    {
-      "type": 0,
-      "value": "Kézi jelölők eltávolítva. Az észlelés és a jelölőszolgáltatók újra elhelyezhetik őket."
-    }
-  ],
-  "web.common.toast.markers.resetFailed": [
-    {
-      "type": 0,
-      "value": "Nem sikerült visszaállítani a jelölőket"
-    }
-  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -137729,24 +137711,6 @@
       "value": "kezdet"
     }
   ],
-  "web.markers.dialog.useAutomatic": [
-    {
-      "type": 0,
-      "value": "Automatikus jelölők használata"
-    }
-  ],
-  "web.markers.dialog.useAutomaticDescription": [
-    {
-      "type": 0,
-      "value": "Ez elveti az összes jelölőmódosítást, amelyet ezen a verzión kézzel végzett. Ezek a jelölők addig hiányoznak, amíg az észlelés vagy egy jelölőszolgáltató meg nem találja őket, és előfordulhat, hogy ez nem történik meg."
-    }
-  ],
-  "web.markers.dialog.useAutomaticTitle": [
-    {
-      "type": 0,
-      "value": "Automatikus jelölőket használ?"
-    }
-  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -137787,16 +137751,6 @@
     {
       "type": 0,
       "value": "nincs"
-    }
-  ],
-  "web.markers.history.reset": [
-    {
-      "type": 0,
-      "value": "Visszaállítva automatikusra: "
-    },
-    {
-      "type": 1,
-      "value": "kind"
     }
   ],
   "web.markers.history.set": [
