@@ -1,0 +1,3 @@
+# A movie opened from another library loses its box set, or the answer shows what
+# a library the viewer can't open holds.
+./internal/api/handlers TestBoxSetReadsIgnoreLibraryWithoutTheMovieDB

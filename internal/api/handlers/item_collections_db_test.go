@@ -239,6 +239,50 @@ func TestItemCollectionsDB(t *testing.T) {
 	}
 }
 
+// TestBoxSetReadsIgnoreLibraryWithoutTheMovieDB: a movie page's box set, and
+// the synced copy "Also in" leaves out for it, read as if no library_id were
+// sent when that library does not hold the movie or the viewer cannot open it.
+// The second must match the first, or the answer would tell the viewer what a
+// closed library holds. A library that holds the movie still decides.
+func TestBoxSetReadsIgnoreLibraryWithoutTheMovieDB(t *testing.T) {
+	f := seedItemCollections(t)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := f.pool.Exec(t.Context(), query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saga := f.server(t, "Saga copy", "manual", "visible", f.shown, fmt.Sprintf(`{"mode":"tmdb_collection","collection_id":%d}`, f.franchise), f.title, f.sequel)
+	exec(`UPDATE media_folders SET box_sets_enabled = false WHERE id = $1`, f.other)
+	svc := f.service()
+	page := svc.Browser.(*CatalogHandler)
+	page.SetBoxSetRepository(catalog.NewBoxSetRepository(f.pool))
+	ctx, v := f.viewerScope(t)
+	v.Access.PresentationLibraryID = &f.other
+	check := func(library string, allowed []int, shown bool) {
+		t.Helper()
+		v.Access.AllowedLibraryIDs = allowed
+		boxSet, err := page.ItemBoxSet(ctx, v, f.title)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shown != (boxSet != nil && boxSet.LibraryID == f.shown && len(boxSet.Items) == 2) || !shown && boxSet != nil {
+			t.Errorf("box set under %s = %+v, want shown %v", library, boxSet, shown)
+		}
+		alsoIn, err := svc.ItemCollections(ctx, v, f.account, f.title)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if listed := slices.Contains(cardIDs(alsoIn), saga); listed == shown {
+			t.Errorf("synced copy listed under %s = %v, want %v", library, listed, !shown)
+		}
+	}
+	check("an open library without the movie", []int{f.shown, f.other}, true)
+	exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, f.title, f.other)
+	check("a closed library with the movie", []int{f.shown}, true)
+	check("an open library with the movie and box sets off", []int{f.shown, f.other}, false)
+}
+
 func cardIDs(v ItemCollectionsView) []string {
 	var ids []string
 	for _, card := range v.Cards {
