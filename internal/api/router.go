@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +43,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalogseed"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/directconn"
@@ -81,6 +83,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
@@ -140,6 +143,9 @@ type ArtworkDelivery struct {
 }
 
 type Dependencies struct {
+	// WorkQueues tells this process's background workers when their durable
+	// queues hold work; nil leaves each to poll its own.
+	WorkQueues        *workpoll.Poller
 	DirectConnections apiv2.DirectConnectionsService
 	// DirectCoordination enrolls devices for direct connections and describes
 	// them to clients; DirectRevoker withdraws their enrollments on sign-out and
@@ -181,6 +187,8 @@ type Dependencies struct {
 	ArtworkBackend  string           // resolved blob storage backend name
 	ArtworkDelivery ArtworkDelivery
 	ArtworkSigner   *artworkurl.Signer
+	// presetAvatars is built from FrontendFS by newChiRouter.
+	presetAvatars   *profileavatar.PresetImages
 	ArtworkResolver artworkurl.Resolver
 	ArtworkRepair   interface {
 		EnqueueArtworkRepair(context.Context, []string, int) (int, error)
@@ -585,6 +593,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 		deps.TMDB = tmdb.NewClient(tmdbAPIKey, tmdb.RequestsPerSecond)
 	}
 
+	if deps.Config != nil {
+		cfg := deps.CurrentConfig()
+		deps.presetAvatars = profileavatar.NewPresetImages(deps.FrontendFS,
+			artworkurl.NewPresetAvatarSigner(cfg.Auth.JWTSecret, cfg.S3.MetadataPresignExpiry))
+	}
+
 	useBaseMiddleware(r, deps)
 
 	// Build the readiness handler with optional S3 check.
@@ -950,7 +964,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if accessGroupStore != nil {
 			libraryHandler.AccessGroups = accessGroupStore
 		}
-		libraryHandler.EventBus = deps.EventBus
 		libraryHandler.EventsHub = deps.EventsHub
 		libraryHandler.RealtimeHub = deps.RealtimeHub
 		libraryHandler.ScanRegistry = deps.ScanRegistry
@@ -1448,6 +1461,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			DB:        deps.DB,
 			Users:     deps.UserStoreProvider,
 			Resolver:  avatarResolver,
+			Presets:   deps.presetAvatars,
 			LegacyTTL: 15 * time.Minute,
 		})
 		profileHandler.ArtworkStore = deps.Blobs.Assets
@@ -1628,6 +1642,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	// Build playback handler if session manager is available.
 	var playbackHandler *handlers.PlaybackHandler
+	var remotePlayback apiv2.RemotePlaybackService
 	var adminPlaybackControlHandler *handlers.AdminPlaybackControlHandler
 	var playbackCommandDispatcher *playback.CommandDispatcher
 	var streamHandler *handlers.StreamHandler
@@ -1677,6 +1692,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// replica. Nil-safe: without Redis a stopped session serves from a valid
 		// token until the token expires, as before.
 		playbackHandler.StreamDeny = deps.streamDeny()
+		if deps.DB != nil && playbackHandler.InstallationID != "" && playbackHandler.StreamDeny != nil && os.Getenv("SILO_REMOTE_PLAYBACK") == "1" {
+			playbackHandler.RemoteHistoryEnabled = true
+			devices := remote.New(deps.DB, deps.SessionMgr)
+			if deps.EventBus != nil {
+				busCtx := deps.AppContext
+				if busCtx == nil {
+					busCtx = context.Background()
+				}
+				if err := devices.UseEventBus(busCtx, deps.EventBus); err != nil {
+					slog.Warn("remote playback devices on other nodes will notice changes more slowly", "component", "api", "error", err)
+				}
+			}
+			remotePlayback = devices
+		}
 		// Maintenance also bounds the in-memory fallback store: without it a
 		// DB-less deployment accumulates attempts and replans forever.
 		playbackHandler.StartV3Maintenance(deps.AppContext)
@@ -1931,6 +1960,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if err := watchTogetherService.SetClusterEventBus(deps.EventBus); err != nil {
 				slog.Warn("watch together cluster synchronization unavailable", "error", err)
 			}
+			watchTogetherService.StartHostExpirySweep(deps.WorkQueues)
 			watchTogetherHandler = handlers.NewWatchTogetherHandler(
 				watchTogetherService,
 				viewerResolver,
@@ -1939,7 +1969,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			watchTogetherHandler.Playback = playbackHandler
 			playbackHandler.WatchPartyRooms = watchTogetherService
 			watchTogetherService.SetCancelPreparation(playbackHandler.CancelWatchPartyPreparations)
-			playbackHandler.StartPartyPreparationSweep(deps.AppContext)
+			playbackHandler.StartPartyPreparationSweep(deps.AppContext, deps.WorkQueues)
 			if deps.UserStoreProvider != nil {
 				watchTogetherHandler.MemberState = watchtogether.NewMemberStateReader(
 					deps.UserStoreProvider,
@@ -2359,7 +2389,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if streamHandler != nil && streamHandler.SubtitleCache != nil {
 			aiService.SetSubtitleCache(streamHandler.SubtitleCache)
 		}
-		aiService.Recover()
+		aiService.Recover(deps.WorkQueues)
 		if deps.OnConfigChange != nil {
 			deps.OnConfigChange(func(_, updated *config.Config) {
 				newCfg := effectiveSubtitleAIConfig(updated)
@@ -2409,7 +2439,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			aiSem,
 			slog.Default(),
 		)
-		mtService.Recover()
+		mtService.Recover(deps.WorkQueues)
 		if deps.OnConfigChange != nil {
 			deps.OnConfigChange(func(_, updated *config.Config) {
 				mtService.UpdateConfig(mtConfig(updated))
@@ -2832,7 +2862,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.RecWorker != nil {
 			historyImportSvc.SetSignalsChangedNotifier(deps.RecWorker)
 		}
-		historyImportSvc.StartBackgroundWork()
+		historyImportSvc.StartBackgroundWork(deps.WorkQueues)
 		historyImportHandler = handlers.NewHistoryImportHandler(historyImportSvc)
 		if deps.UserStoreProvider != nil {
 			webhookSyncSvc := webhooksync.NewService(webhooksync.NewRepository(deps.DB, deps.SecretCipher), historyRepo, deps.UserStoreProvider)
@@ -3133,6 +3163,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if playbackHandler != nil {
 		v2deps.Playback = playbackHandler
+		v2deps.PlaybackRemote = remotePlayback
 		if sessionRepo != nil && userRepo != nil {
 			v2deps.PlaybackControlSocket = handlers.NewPlaybackControlSocketV2(playbackHandler, deps.RedisClient, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		}
@@ -3168,7 +3199,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		bootstrap := progresssync.NewService(deps.DB, deps.UserStoreProvider, settingsRepo, snapshotResolver)
 		v2deps.ProgressBootstrap = bootstrap
 		if deps.AppContext != nil {
-			go bootstrap.RunCleanup(deps.AppContext, func(error) { slog.Warn("progress bootstrap cleanup unavailable", "component", "progresssync") })
+			go bootstrap.RunCleanup(deps.AppContext, deps.WorkQueues, func(error) { slog.Warn("progress bootstrap cleanup unavailable", "component", "progresssync") })
 		}
 	}
 
@@ -3232,6 +3263,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.AdminNodeSessions = &handlers.AdminNodeSessionsService{Redis: deps.RedisClient, Nodes: deps.NodeRepo}
 		}
 		v2deps.AdminSettingRead = adminHandler
+		if deps.DB != nil {
+			v2deps.ProfileMetadataLanguages = func(ctx context.Context) ([]string, error) {
+				return pgstore.ListMetadataLanguages(ctx, deps.DB)
+			}
+		}
 
 		v2deps.AdminJellyfinCompatStatus = adminHandler
 		v2deps.AdminJellyfinCompatSettings = adminHandler
@@ -3304,6 +3340,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.NotificationDestinationCreate = inbox
 		v2deps.OrderedAndroidPush = inbox
 		v2deps.AndroidPushRetirement = deps.Notifications.PushDevices
+		v2deps.AndroidPushReset = deps.Notifications.PushDevices
 		v2deps.OrderedApplePush = handlers.NewOrderedApplePushV2(deps.Notifications.PushDevices, jwtService, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		v2deps.ApplePushRetirement = deps.Notifications.PushDevices
 		v2deps.ApplePushReset = deps.Notifications.PushDevices
@@ -3456,7 +3493,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		})
 		v2deps.NodePairings = nodePairings
 		if deps.AppContext != nil {
-			nodePairings.StartSweep(deps.AppContext)
+			nodePairings.StartSweep(deps.AppContext, deps.WorkQueues)
 		}
 	}
 	var rateLimitHandler *handlers.RateLimitHandler
@@ -3925,11 +3962,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 
 	if nodeHandler != nil {
-		nodeHandler.StartConfigurationReconciliation(deps.AppContext)
+		nodeHandler.StartConfigurationReconciliation(deps.AppContext, deps.WorkQueues)
 	}
 	// The sweep ends sessions through the handler's fields, so it starts
 	// once every route above has finished wiring them.
-	playbackHandler.StartLifecycleSweep(deps.AppContext, deps.DB)
+	playbackHandler.StartLifecycleSweep(deps.AppContext, deps.DB, deps.WorkQueues)
 	return r
 }
 
@@ -4458,6 +4495,7 @@ func v2Dependencies(
 		ArtworkBackend:         deps.ArtworkBackend,
 		ArtworkSigner:          deps.ArtworkSigner,
 		ArtworkRepair:          deps.ArtworkRepair,
+		PresetAvatars:          deps.presetAvatars,
 	}
 	if viewer != nil && deps.UserStoreProvider != nil {
 		// The same household rule v1 mounts on its profile-optional viewer

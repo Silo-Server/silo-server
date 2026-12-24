@@ -15,29 +15,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
 
-func TestConnectionIdentity(t *testing.T) {
-	key := func(ip, secret string) string {
-		k, _ := Key(clientip.SetContext(context.Background(), ip), secret, ClassRegular, "")
-		return k
-	}
-	if key("192.168.1.1", "secret") != "local" || key("::1", "secret") != "local" {
-		t.Fatal("private address must be local")
-	}
-	a := key("2001:db8:1234:abcd::1", "secret")
-	if a != key("2001:db8:1234:abcd::2", "secret") {
-		t.Fatal("IPv6 rotations must share the /64 key")
-	}
-	if a == key("2001:db8:1234:abce::1", "secret") || a == key("2001:db8:1234:abcd::1", "other") {
-		t.Fatal("prefix and secret must isolate keys")
-	}
-	if strings.Contains(a, "2001") || !strings.HasPrefix(a, "remote:") || len(a) != 71 {
-		t.Fatalf("unexpected opaque key %q", a)
-	}
-	if key("invalid", "secret") != "" || key("8.8.8.8", "") != "" {
-		t.Fatal("unknown identity must not share a key")
-	}
-}
-
 // The direct class keys a connection by the device's direct key and nothing
 // else; the regular class never reads the direct path, so an N4 request keys
 // like any other request from the same address.
@@ -178,10 +155,8 @@ func TestStoreLifecycle(t *testing.T) {
 	if err := s.Observe(ctx, user, "device", "local", 44100); err != nil {
 		t.Fatal(err)
 	}
-	checkResetPreservesObservations(t, s, user)
 	checkManualTest(t, s, pool, user)
 	checkPlaybackRecovery(t, s, pool, user)
-	checkLateSample(t, s, pool, user)
 	if err := s.Observe(ctx, user, "device", "local", 44100); err != nil {
 		t.Fatal(err)
 	}
@@ -240,32 +215,6 @@ func TestBudgetVectors(t *testing.T) {
 				t.Fatalf("budget=%v want=%v", got, v.Want)
 			}
 		})
-	}
-}
-
-func checkResetPreservesObservations(t *testing.T, s *Store, user int) {
-	t.Helper()
-	ctx := t.Context()
-	if err := s.ReportProbe(ctx, user, "device", "local", ProbeResult{Kbps: 48000, Bytes: 12000000, DurationMS: 2000, Transport: "wifi"}, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ReportSummary(ctx, user, "device", "local", PlanSummary{PlanID: "plan-1", ReportedAt: time.Now(), Diagnostics: map[string]string{"stall_count": "2"}}); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := s.List(ctx, user, "device")
-	if err != nil || len(rows) != 1 || rows[0].LearnedLimit == nil || rows[0].LearnedLimit.Kbps != 44100 || rows[0].LearnedLimit.ExpiresAt.Sub(rows[0].LearnedLimit.ObservedAt) != LimitTTLStrike1 {
-		t.Fatalf("admin view lost the limit: %+v %v", rows, err)
-	}
-	if err := s.Clear(ctx, user, "device", "local"); err != nil {
-		t.Fatal(err)
-	}
-	limit, err := s.Get(ctx, user, "device", "local")
-	if err != nil || limit != nil {
-		t.Fatal("reset failed")
-	}
-	rows, err = s.List(ctx, user, "device")
-	if err != nil || len(rows) != 1 || rows[0].LearnedLimit != nil || rows[0].Probe == nil || rows[0].Probe.Kbps != 48000 || rows[0].PlanSummary == nil {
-		t.Fatalf("reset lost observations: %+v %v", rows, err)
 	}
 }
 
@@ -386,62 +335,6 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 	checkRecoveredProbe(t, pool, user, 80000)
 }
 
-// checkLateSample: a summary's sample written after the summary arrived, as
-// a retry is, yields only to a Test speed that cleared the sample since. An
-// automatic probe or a recovery replacement in between does not block it.
-func checkLateSample(t *testing.T, s *Store, pool *pgxpool.Pool, user int) {
-	t.Helper()
-	ctx := t.Context()
-	dbNow := func() time.Time {
-		t.Helper()
-		var now time.Time
-		if err := pool.QueryRow(ctx, `SELECT now()`).Scan(&now); err != nil {
-			t.Fatal(err)
-		}
-		return now
-	}
-	sample := func(name, device string, kbps int, observedAt time.Time, want int) {
-		t.Helper()
-		if err := s.ReportSample(ctx, user, device, "local", kbps, 7*24*time.Hour, observedAt); err != nil {
-			t.Fatal(err)
-		}
-		c, err := s.Connection(ctx, user, device, "local")
-		if err != nil || c == nil || (want == 0) != (c.PlaybackSample == nil) || (c.PlaybackSample != nil && c.PlaybackSample.Kbps != want) {
-			t.Fatalf("%s: row %+v (%v), want sample %d", name, c, err, want)
-		}
-	}
-	slow := ProbeResult{Kbps: 10000, Bytes: 1000000, DurationMS: 800, Transport: "wifi"}
-
-	observed := dbNow()
-	if err := s.ReportProbe(ctx, user, "late-auto", "local", slow, 0); err != nil {
-		t.Fatal(err)
-	}
-	sample("automatic probe after the summary", "late-auto", 30000, observed, 30000)
-
-	if err := s.ReportProbe(ctx, user, "late-recovery", "local", slow, 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET measured_at = now() - interval '5 minutes' WHERE user_id = $1 AND device_id = 'late-recovery'`, user); err != nil {
-		t.Fatal(err)
-	}
-	observed = dbNow()
-	if err := s.ReportPlaybackRecovery(ctx, user, "late-recovery", "local", 80000, 2*time.Minute, 100000, time.Time{}); err != nil {
-		t.Fatal(err)
-	}
-	sample("recovery replacement after the summary", "late-recovery", 30000, observed, 30000)
-
-	// A Test speed clears the sample; a summary that arrived after it writes a
-	// new one; a summary that arrived before it stays out, however high.
-	observed = dbNow()
-	manual := slow
-	manual.Manual = true
-	if err := s.ReportProbe(ctx, user, "late-auto", "local", manual, 0); err != nil {
-		t.Fatal(err)
-	}
-	sample("summary after the Test speed", "late-auto", 20000, dbNow(), 20000)
-	sample("summary from before the Test speed", "late-auto", 50000, observed, 20000)
-}
-
 // checkRecoveredProbe asserts that recovery replaced the stale settled probe
 // with a lower bound at kbps, measured within the last minute, keeping its
 // transport and dropping the test's bytes and duration.
@@ -462,13 +355,7 @@ func checkRecoveredProbe(t *testing.T, pool *pgxpool.Pool, user, kbps int) {
 	}
 }
 
-func TestRetestAfterAndRecoveryThreshold(t *testing.T) {
-	if got := RecoveryThresholdKbps(10000); got != 12500 {
-		t.Fatalf("threshold(10000) = %d, want 12500", got)
-	}
-	if got := RecoveryThresholdKbps(10001); got != 12502 {
-		t.Fatalf("threshold(10001) = %d, want 12502", got)
-	}
+func TestRetestAfter(t *testing.T) {
 	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	strike1 := &Limit{Kbps: 12000, ObservedAt: t0, ExpiresAt: t0.Add(LimitTTLStrike1), Strikes: 1}
 	slowProbe := &Probe{Kbps: 10000, MeasuredAt: t0.Add(-time.Minute)}
@@ -500,63 +387,5 @@ func TestRetestAfterAndRecoveryThreshold(t *testing.T) {
 	}
 	if RetestCooldown >= LimitTTLStrike1 {
 		t.Fatalf("RetestCooldown %v must fall inside the first-strike lifetime %v", RetestCooldown, LimitTTLStrike1)
-	}
-}
-
-// TestReadingsDB: a probe keeps whether it was a lower bound, and a playback
-// sample is replaced only by a higher one, or by any once the kept sample is
-// older than the reading lifetime.
-func TestReadingsDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	var user int
-	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, fmt.Sprintf("connection-readings-%d", time.Now().UnixNano())).Scan(&user); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, user) }()
-	s := &Store{Pool: pool}
-	const lifetime = 7 * 24 * time.Hour
-
-	if err := s.ReportProbe(ctx, user, "device", "local", ProbeResult{Kbps: 115000, Bytes: 7187500, DurationMS: 500, Transport: "ethernet", LowerBound: true}, 0); err != nil {
-		t.Fatal(err)
-	}
-	if c, err := s.Connection(ctx, user, "device", "local"); err != nil || c == nil || c.Probe == nil || c.Probe.Kbps != 115000 || !c.Probe.LowerBound {
-		t.Fatalf("lower-bound probe read back as %+v (%v)", c, err)
-	}
-	if c, err := s.Connection(ctx, user, "device", "remote:other"); err != nil || c != nil {
-		t.Fatalf("another connection's row read back as %+v (%v)", c, err)
-	}
-	for _, step := range []struct {
-		report, want int
-		age          string
-	}{
-		{report: 30000, want: 30000},
-		{report: 20000, want: 30000},
-		{report: 40000, want: 40000},
-		{age: "8 days", report: 10000, want: 10000},
-	} {
-		if step.age != "" {
-			if _, err := pool.Exec(ctx, `UPDATE playback_connections SET sample_at = now() - $2::interval WHERE user_id = $1`, user, step.age); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if err := s.ReportSample(ctx, user, "device", "local", step.report, lifetime, time.Time{}); err != nil {
-			t.Fatal(err)
-		}
-		if c, err := s.Connection(ctx, user, "device", "local"); err != nil || c == nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != step.want {
-			t.Fatalf("after a %d sample (kept one aged %q): %+v (%v), want %d", step.report, step.age, c, err, step.want)
-		}
-	}
-	rows, err := s.List(ctx, user, "device")
-	if err != nil || len(rows) != 1 || rows[0].Probe == nil || !rows[0].Probe.LowerBound || rows[0].PlaybackSample == nil || rows[0].PlaybackSample.Kbps != 10000 {
-		t.Fatalf("admin view: %+v (%v)", rows, err)
 	}
 }

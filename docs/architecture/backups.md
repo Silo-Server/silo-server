@@ -208,7 +208,8 @@ path (every Silo that writes manifests signs them):
    watch-provider, and history-import sign-in flows, Watch Together rooms),
    `backup_status` (its row describes the backup being taken),
    `backup_uploads`, `backup_upload_parts`, and `backup_upload_attempts`
-   (their parts are not in the backup), and, unless
+   (their parts are not in the backup), `marker_season_checks` (its rows name
+   row versions of this database), and, unless
    `backup.include_intro_fingerprints`, `media_intro_fingerprints`. The schema
    is always dumped. Leaving sign-in state out means a restore never brings
    back a session or token revoked after the backup: after a full restore
@@ -486,14 +487,19 @@ directly, never by acquiring the lock again.
 
 The `backup` task runs daily at `backup.time` (server local time) and on
 "Back up now". `ShouldRun` reads `backup.enabled`, so turning backups off stops
-only scheduled runs. The setting owns the time: each server points the task's
-trigger at it at startup and on every settings change, so an edit to the task
-schedule itself does not stick. Task history records each run with its id,
-status, size, duration, missing blobs, and what rotation removed.
+only scheduled runs. The setting owns the time: each server syncs the task's
+trigger with `backup.time` at startup, when it receives a settings event, and
+ten minutes after its last successful sync. The ten-minute sync covers missed
+events; without Redis there are no events at all, so that sync is what applies
+a new time, even on the server that saved it. An edit to the task's own
+schedule does not stick, because the next sync replaces it. Task history
+records each run with its id, status, size, duration, missing blobs, and what
+rotation removed.
 
 | Key | Default | Rule |
 |---|---|---|
 | `backup.enabled` | `true` | boolean |
+| `backup.before_upgrade` | `true` | boolean; read before migrations ([Before upgrades](#before-upgrades)) |
 | `backup.time` | `04:00` | 24-hour `HH:MM` |
 | `backup.keep` | `7` | 1–60 |
 | `backup.include_intro_fingerprints` | `false` | boolean |
@@ -622,9 +628,11 @@ previous release left:
   that is gone.
 - It reads the `server_settings` rows, with defaults for keys the old
   release never wrote: the first upgrade to a release with backups finds no
-  `backup.*` rows and backs up to the default destination. The one
-  setting it takes from the environment is `SILO_BACKUP_ENABLED`, over
-  `backup.enabled`. Blob storage comes
+  `backup.*` rows and backs up to the default destination, and the first
+  upgrade to a release with `backup.before_upgrade` finds no row for it and
+  takes the backup. The settings it takes from the environment are
+  `SILO_BACKUP_ENABLED` over `backup.enabled` and
+  `SILO_BACKUP_BEFORE_UPGRADE` over `backup.before_upgrade`. Blob storage comes
   from the stored settings, as at startup, opened without recording anything.
 - The core inventory checks each table with `to_regclass`, so tables the old
   schema lacks are recorded as absent. `pg_dump` excludes the same table data
@@ -647,8 +655,15 @@ lock still held through `Up`, when:
 - the effective `backup.enabled` is `false`: `SILO_BACKUP_ENABLED` when it is
   set, as it will be once startup stores it, otherwise the stored value. Every
   server that migrates reads that variable, `--migrate-only` included; the
-  other `SILO_BACKUP_*` variables wait for startup, so a lower
-  `SILO_BACKUP_KEEP` rotates nothing away before the migrations succeed;
+  other `SILO_BACKUP_*` variables except `SILO_BACKUP_BEFORE_UPGRADE` wait for
+  startup, so a lower `SILO_BACKUP_KEEP` rotates nothing away before the
+  migrations succeed;
+- the effective `backup.before_upgrade` is `false`, read the same way with
+  `SILO_BACKUP_BEFORE_UPGRADE`. It turns off only this backup, on every
+  upgrade until it is turned back on; nightly and manual backups still run.
+  It suits an install whose database is protected another way (filesystem
+  snapshots, managed point-in-time recovery). Without it, a failed migration
+  goes back to the last nightly or manual backup;
 - the user store is SQLite (backups refuse there, and the upgrade that imports
   it must not be blocked; the warning tells the admin to back up the database
   and the SQLite file themselves);
@@ -998,8 +1013,7 @@ grouped by the admin page that edits each key: a key or prefix with its class.
   the stricter current value was kept. The write compares again under the
   settings lock (`accessUnchanged`, the admin settings write path's guard),
   so a stricter value an admin saves after the plan is kept: the item starts
-  again from its read. `TestAccessSettingsAreComparedOnRestore` requires
-  every access setting to be offered, so none is compared in vain. Mail's
+  again from its read. Mail's
   transport security (`email.smtp_security`) is compared the same way: a
   restore never weakens it to `none`.
 - A service's address and its secrets restore together (`settingRoutes`:
@@ -1313,8 +1327,7 @@ the same order, so the two wait for each other instead of deadlocking:
   on. Restoring onto an existing collection (admin, template, or a page
   section's managed one) takes its parent first in the item's transaction
   (`catalog.LockLibraryCollectionInTx`), before it creates a group, adds
-  items, or regroups a membership, any of which takes the order revision
-  (`TestGroupingWaitsForTheEditorDB`). The catalog functions take the parent
+  items, or regroups a membership, any of which takes the order revision. The catalog functions take the parent
   again themselves, which is free in the same transaction, so no caller can
   skip it.
 - Page sections and featured sections: the section editor's order (see
@@ -1656,9 +1669,8 @@ and raw JSON 64 KiB and valid, unless a field's `bound` tag sets its
 editor's limit (a collection's description 8 KiB, source URL 2 KiB, and
 rules 1 MiB; a subtitle path 4 KiB; a section override's configuration
 64 KiB). Track signatures are decoded into their types and stored as the
-playback writer encodes them. `TestEveryImportedFieldIsBounded` makes
-each field of every importer's document, and of an account document,
-too large in turn and requires the check to refuse it. A carried
+playback writer encodes them. A new field in an importer's document or an
+account document needs a bound too. A carried
 collection reference maps to the importing profile's own copy (the one
 its import created or merged into), and on the same server to an
 uncarried collection only one that profile can see.
@@ -1693,9 +1705,6 @@ verify, personal collections get no sync schedule either
 profile's notification interest is rebuilt once
 (`InterestUpdater.QueueProfileRebuild`, coalesced, at most 1,000 queued)
 rather than recomputed per item, and its recommendations refreshed once.
-`TestImportsReadInBatchesDB` bounds the statement count for each import
-list, with fixtures that cross the watch history write and item resolver
-lookup batch boundaries.
 
 An import writes only the profile of the session, never one the document
 names, in one transaction, with the merge rules above. It refuses a document
@@ -1992,8 +2001,6 @@ server, as a selective restore never writes them
 their new values. The one exception is the server identity on a server
 with no accounts ([Server identity on a full
 restore](#server-identity-on-a-full-restore)).
-`TestServerSpecificSettingsComeFromTheLiveServerDB` checks every classified
-one.
 
 ### Server identity on a full restore
 

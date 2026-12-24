@@ -354,25 +354,6 @@ func (r *SessionRepository) revokeChecked(ctx context.Context, id string, check 
 	return nil
 }
 
-// RevokeAllByUser sets revoked_at to NOW() for all active sessions owned by a user.
-func (r *SessionRepository) RevokeAllByUser(ctx context.Context, userID int) error {
-	query := `UPDATE auth_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`
-	if _, err := r.pool.Exec(ctx, query, userID); err != nil {
-		return fmt.Errorf("revoking sessions for user %d: %w", userID, err)
-	}
-	return nil
-}
-
-// RevokeAllByImpersonator sets revoked_at to NOW() for all active impersonation
-// sessions started by the given impersonator.
-func (r *SessionRepository) RevokeAllByImpersonator(ctx context.Context, userID int) error {
-	query := `UPDATE auth_sessions SET revoked_at = NOW() WHERE impersonator_user_id = $1 AND revoked_at IS NULL`
-	if _, err := r.pool.Exec(ctx, query, userID); err != nil {
-		return fmt.Errorf("revoking impersonation sessions for user %d: %w", userID, err)
-	}
-	return nil
-}
-
 // IsValid checks whether a session is active: it must exist, not be revoked
 // (revoked_at IS NULL), and not be expired (expires_at > NOW()).
 func (r *SessionRepository) IsValid(ctx context.Context, id string) (bool, error) {

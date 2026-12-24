@@ -17,6 +17,7 @@ package blobgc
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -67,12 +68,19 @@ type Store interface {
 
 // namespaceFor returns the namespace that owns prefix.
 func namespaceFor(namespaces []Namespace, prefix string) (Namespace, bool) {
-	for _, ns := range namespaces {
-		if strings.HasPrefix(prefix, ns.Root) {
-			if group, ok := ns.Group(prefix); ok && group == prefix {
-				return ns, true
-			}
-		}
+	if i := namespaceIndex(namespaces, prefix); i >= 0 {
+		return namespaces[i], true
 	}
 	return Namespace{}, false
+}
+
+// namespaceIndex returns the index of the namespace that owns prefix, or -1.
+func namespaceIndex(namespaces []Namespace, prefix string) int {
+	return slices.IndexFunc(namespaces, func(ns Namespace) bool {
+		if !strings.HasPrefix(prefix, ns.Root) {
+			return false
+		}
+		group, ok := ns.Group(prefix)
+		return ok && group == prefix
+	})
 }
