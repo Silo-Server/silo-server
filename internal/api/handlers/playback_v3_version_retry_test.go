@@ -83,6 +83,9 @@ func TestStartPlaybackV2KeepsThePickedMix(t *testing.T) {
 		{name: "only mix of each file, one untitled", source: []string{theatrical}, sibling: []string{""}, fileID: 84},
 		{name: "one of two mixes, sibling untitled", source: []string{theatrical, home}, sibling: []string{""}, fileID: 42},
 		{name: "codec names are no titles", source: []string{"ATSC A/52A (AC-3)"}, sibling: []string{"AAC (Advanced Audio Coding)"}, fileID: 84},
+		{name: "one of two mixes with the same title", source: []string{"English", "English"}, sibling: []string{"English"}, picked: 1, fileID: 42},
+		{name: "two mixes with the same title on the sibling", source: []string{"English"}, sibling: []string{"English", "English"}, fileID: 42},
+		{name: "one of two commentaries with the same title", source: []string{"Commentary", "Commentary"}, sibling: []string{"Commentary"}, picked: 1, fileID: 42},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source, sibling := videoConversionVersionsV3(t)
@@ -118,23 +121,34 @@ func TestStartPlaybackV2KeepsThePickedMix(t *testing.T) {
 // The bandwidth search of a retried start follows the direct version's rules
 // on the start position and on the request's shared file-check deadline.
 func TestLowerBufferedVersionChecksRetriedStart(t *testing.T) {
+	sidecar := func(file *models.MediaFile) { fullDialogSidecarV3(t, file, true) }
+	embedded := func(file *models.MediaFile) { embeddedTitlesV3(file, "Full Dialog") }
 	for _, tc := range []struct {
-		name     string
+		name string
+		// subtitle adds the selected subtitle; nil leaves subtitles off.
+		subtitle func(*models.MediaFile)
 		position float64
 		expired  bool
 		fileID   int
 	}{
-		{name: "readable sidecar", position: 5, fileID: 84},
-		{name: "file checks out of time", position: 5, expired: true, fileID: 42},
-		{name: "start past the lower version's end", position: 598, fileID: 42},
+		{name: "readable sidecar", subtitle: sidecar, position: 5, fileID: 84},
+		{name: "file checks out of time", subtitle: sidecar, position: 5, expired: true, fileID: 42},
+		{name: "embedded subtitle", subtitle: embedded, position: 5, fileID: 84},
+		{name: "embedded subtitle and file checks out of time", subtitle: embedded, position: 5, expired: true, fileID: 42},
+		{name: "subtitles off", position: 5, fileID: 84},
+		{name: "subtitles off and file checks out of time", position: 5, expired: true, fileID: 42},
+		{name: "start past the lower version's end", subtitle: sidecar, position: 598, fileID: 42},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source, lower := videoConversionVersionsV3(t)
 			source.Duration, lower.Duration = 600, 597
-			fullDialogSidecarV3(t, source, true)
-			fullDialogSidecarV3(t, lower, true)
 			handler, req := videoConversionStartV3(t, source, lower)
-			req.SubtitleTrackIndex, req.StartPosition = new(0), &tc.position
+			req.StartPosition = &tc.position
+			if tc.subtitle != nil {
+				tc.subtitle(source)
+				tc.subtitle(lower)
+				req.SubtitleTrackIndex = new(0)
+			}
 			req.AllowAlternateVersions, req.BandwidthCapKbps = new(false), new(9_500)
 			ctx := withSourceReachV3(t.Context())
 			conversion := planVideoConversionStartV3(t, ctx, handler, req, source)
@@ -172,6 +186,16 @@ func (s *failingGrantStoreV3) Put(ctx context.Context, id string, card playback.
 // audio language comes last, for a track the server chose.
 func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 	french := func(file *models.MediaFile) { file.AudioTracks[0].Language = "fr" }
+	// behindTrueHD puts an English TrueHD track, the closest match of the
+	// selected one, before the AAC track of file. The client plays file's HEVC
+	// only from the original, so TrueHD would need the video converted too.
+	behindTrueHD := func(source, file *models.MediaFile) {
+		source.AudioTracks[0].Title = "Original mix"
+		trueHD := file.AudioTracks[0]
+		trueHD.Codec, trueHD.Title, trueHD.Language, trueHD.Default = "truehd", "Original mix", "en", false
+		file.AudioTracks = append([]models.AudioTrack{trueHD}, file.AudioTracks...)
+		file.CodecVideo, file.VideoTracks[0].Codec, file.VideoTracks[0].Profile = "hevc", "hevc", "main"
+	}
 	for _, tc := range []struct {
 		name string
 		// change edits files 42, 85 and 86.
@@ -181,6 +205,7 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 		workerFails  bool
 		pickedAudio  bool
 		fileID       int // 0 when the start is refused
+		audio        int
 		refusal      string
 		workerStarts int32
 	}{
@@ -214,6 +239,22 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 		{name: "selected language that cannot start before another one", failGrants: []int{86}, atLimit: true, change: func(_, high, _ *models.MediaFile) {
 			french(high)
 		}, fileID: 85},
+		{name: "another track in the selected language before another language", atLimit: true, change: func(source, high, low *models.MediaFile) {
+			french(high)
+			behindTrueHD(source, low)
+		}, fileID: 86, audio: 1},
+		{name: "another language beside a track that cannot play", atLimit: true, change: func(source, high, low *models.MediaFile) {
+			french(high)
+			french(low)
+			behindTrueHD(source, high)
+			behindTrueHD(source, low)
+		}, fileID: 85, audio: 1},
+		{name: "another language beside a picked track that cannot play", atLimit: true, pickedAudio: true, change: func(source, high, low *models.MediaFile) {
+			french(high)
+			french(low)
+			behindTrueHD(source, high)
+			behindTrueHD(source, low)
+		}, refusal: transcodeLimitReachedReasonV3},
 		{name: "another language with the wrong subtitle", atLimit: true, change: func(_, high, low *models.MediaFile) {
 			for _, file := range []*models.MediaFile{high, low} {
 				french(file)
@@ -267,6 +308,11 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 			useProxyConversionV3(handler, node.URL)
 
 			_, req := videoConversionStartV3(t, source)
+			hevc := req.Capabilities.VideoDecode[0]
+			hevc.Codec, hevc.Profiles, hevc.Levels = "hevc", []string{"main"}, []int{123}
+			req.Capabilities.VideoDecode = append(req.Capabilities.VideoDecode, hevc)
+			req.Capabilities.CodecsVideo = append(req.Capabilities.CodecsVideo, "hevc")
+			req.Capabilities.CodecsVideoHardware = append(req.Capabilities.CodecsVideoHardware, "hevc")
 			req.SubtitleTrackIndex = new(0)
 			if tc.pickedAudio {
 				req.AudioTrackID = playback.TrackIDV3(source.ID, "audio", 0)
@@ -310,6 +356,9 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 			plan := started.PlaybackPlan
 			if plan.EffectiveMediaFileID != tc.fileID || plan.Delivery != delivery {
 				t.Fatalf("played file %d by %s, want file %d by %s", plan.EffectiveMediaFileID, plan.Delivery, tc.fileID, delivery)
+			}
+			if track := plan.SelectedTracks.Audio; track == nil || track.ID != playback.TrackIDV3(tc.fileID, "audio", tc.audio) {
+				t.Fatalf("selected audio %+v, want track %d of file %d", track, tc.audio, tc.fileID)
 			}
 			if track := plan.SelectedTracks.Subtitle; track == nil || track.ID != playback.TrackIDV3(tc.fileID, "subtitle", 0) {
 				t.Fatalf("selected subtitle %+v, want Full Dialog on file %d", track, tc.fileID)

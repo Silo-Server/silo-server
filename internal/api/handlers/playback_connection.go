@@ -385,10 +385,15 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 				continue
 			}
 		}
-		if err := preflightPlaybackFile(r.Context(), candidate, h.MissingMarker, h.EventsHub); err != nil {
+		if err := h.preflightLowerVersionV3(r.Context(), candidate, p.sameTracksAs != nil); err != nil {
 			continue
 		}
-		if p.preferredAudio != nil {
+		switch {
+		case p.sameTracksAs != nil && p.serverAudio:
+			if nextAudio = h.retriedStartAudioV3(r.Context(), p, next, base, candidate, audio, nextAudio); nextAudio < 0 {
+				continue
+			}
+		case p.preferredAudio != nil:
 			nextAudio = h.alternateStartAudioV3(r.Context(), *p, next, candidate)
 		}
 		if p.audioLanguage != "" && fallbackAudioLanguageV3(candidate, nextAudio) != p.audioLanguage {
@@ -422,6 +427,88 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		return held.file, held.request, held.audioIndex
 	}
 	return base, req, audio
+}
+
+// preflightLowerVersionV3 looks for a lower original on disk. In a retried
+// start the look ends with the request's other missing-file checks.
+func (h *PlaybackHandler) preflightLowerVersionV3(ctx context.Context, file *models.MediaFile, retried bool) error {
+	if retried {
+		checkCtx, cancel := missingFileCheckContext(ctx)
+		defer cancel()
+		if err := checkCtx.Err(); err != nil {
+			return err
+		}
+		ctx = checkCtx
+	}
+	return preflightPlaybackFile(ctx, file, h.MissingMarker, h.EventsHub)
+}
+
+// retriedStartAudioV3 picks the track of candidate, a lower original, that may
+// play instead of the conversion p.sameTracksAs when the server chose the
+// audio, or returns -1. A track plays only if the video isn't converted for it.
+// The selected language comes first, whichever of its tracks plays. Another
+// language follows where p allows it, unless the selected one is only refused
+// because the viewer may not have audio converted. mapped is the track closest
+// to audio, base's own.
+func (h *PlaybackHandler) retriedStartAudioV3(ctx context.Context, p *planningV3, req playback.StartRequestV3, base, candidate *models.MediaFile, audio, mapped int) int {
+	if p.preferredAudio != nil {
+		mapped = remapAudioIndexV3(p.plannerRequestedFile, candidate, *p.preferredAudio)
+	}
+	input := h.plannerInputV3(ctx, planningV3{plannerRequestedFile: base, settings: p.settings}, req, candidate, mapped)
+	conversionRefused := false
+	outcome := func(index int) playback.StartAudioOutcomeV3 {
+		result := h.planStartAudioV3(ctx, input, index)
+		if result.Terminal != nil && result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
+			conversionRefused = true
+		}
+		if result.Plan != nil && result.Plan.Delivery == playback.DeliveryTranscodeHLSV3 {
+			return playback.StartAudioOutcomeV3{}
+		}
+		return playback.StartAudioOutcomeFromResultV3(result)
+	}
+	index := startAudioAmongV3(candidate, mapped, outcome, func(index int) bool {
+		return keepsSelectedAudioV3(*p.sameTracksAs, alternateCandidateV3{file: candidate, audioIndex: index}, false)
+	})
+	if index >= 0 {
+		return index
+	}
+	if conversionRefused {
+		p.audioLanguage = p.selectedAudioLanguage(base, audio)
+	}
+	if !p.otherAudioLanguage || p.audioLanguage != "" {
+		return -1
+	}
+	return startAudioAmongV3(candidate, mapped, outcome, func(index int) bool {
+		return playsMainAudioV3(alternateCandidateV3{file: candidate, audioIndex: index})
+	})
+}
+
+// startAudioAmongV3 picks the track a start plays among those of file that are
+// eligible, or -1 when none of them plays. chosen and the tracks that can
+// replace it (playback.PreferUnconvertedAudioTrackV3) come before the others,
+// which follow in file order.
+func startAudioAmongV3(file *models.MediaFile, chosen int, outcome func(int) playback.StartAudioOutcomeV3, eligible func(int) bool) int {
+	outcomes := map[int]playback.StartAudioOutcomeV3{}
+	among := func(index int) playback.StartAudioOutcomeV3 {
+		known, ok := outcomes[index]
+		if !ok {
+			if eligible(index) {
+				known = outcome(index)
+			}
+			outcomes[index] = known
+		}
+		return known
+	}
+	for i := -1; i < len(file.AudioTracks); i++ {
+		start := i
+		if i < 0 {
+			start = chosen
+		}
+		if index := playback.PreferUnconvertedAudioTrackV3(file, start, among); among(index).Playable {
+			return index
+		}
+	}
+	return -1
 }
 
 // bufferedCandidateTracksV3 moves req's audio and subtitle to candidate, from

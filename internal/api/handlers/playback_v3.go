@@ -2135,7 +2135,8 @@ type planningV3 struct {
 	// Only a start with no explicit or saved track can refine this preference on a sibling.
 	preferredAudio *int
 	// serverAudio marks every such start. The search for a version to play
-	// directly refines the track itself, before it rules a version out.
+	// directly, and that of a retried start, refine the track themselves,
+	// before they rule a version out.
 	serverAudio bool
 	// desired is the attempt's track intent; nil remaps from the effective
 	// file's selection instead. A start whose multipart resume moved to
@@ -2241,13 +2242,15 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	pass.learnedLimit = learnedLimit
 	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, desired: resumeTracks, serverAudio: refineAudio}
 	keyRetryFromContext(r.Context()).planLowerVersions(&pass.planning)
-	if refineAudio && (settings.ViewerAudioTranscodeDisabled || sourceOutOfReachV3(r.Context(), effectiveFile)) {
+	// The search of a retried start settles the audio of each version it tries.
+	refinedBySearch := settings.ViewerAudioTranscodeDisabled || pass.planning.sameTracksAs != nil
+	if refineAudio && (refinedBySearch || sourceOutOfReachV3(r.Context(), effectiveFile)) {
 		pass.planning.preferredAudio = &preferredAudio
 	}
 	if replacedConversion == nil {
 		bufferedBase := effectiveFile
 		effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, effectiveFile, audioIndex, &pass.planning)
-		if refineAudio && !settings.ViewerAudioTranscodeDisabled && effectiveFile != bufferedBase {
+		if refineAudio && !refinedBySearch && effectiveFile != bufferedBase {
 			audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
 		}
 	}
@@ -2396,9 +2399,14 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 			return playback.PlanPlaybackV3(input)
 		}
 		if p.serverAudio {
-			candidate.audioIndex = playback.PreferUnconvertedAudioTrackV3(file, candidate.audioIndex, func(index int) playback.StartAudioOutcomeV3 {
+			candidate.audioIndex = startAudioAmongV3(file, candidate.audioIndex, func(index int) playback.StartAudioOutcomeV3 {
 				return playback.StartAudioOutcomeFromResultV3(plan(index))
+			}, func(index int) bool {
+				return keepsSelectedAudioV3(planned, alternateCandidateV3{file: file, audioIndex: index}, false)
 			})
+			if candidate.audioIndex < 0 {
+				continue
+			}
 		}
 		candidate.result = plan(candidate.audioIndex)
 		if candidate.result.PlayMethod == playback.PlayDirect &&
@@ -2566,36 +2574,40 @@ func keepsTracksV3(planned, candidate alternateCandidateV3, viewerAudio bool) bo
 // selected. Tracks without a language prove nothing, and a commentary or
 // description track must carry the same title. So must a main track the viewer
 // picked (viewerAudio), since a file can hold several mixes in one language.
+// The title of a picked track, or its language when either has no title, must
+// also name a single such track in each file.
 func keepsSelectedAudioV3(planned, candidate alternateCandidateV3, viewerAudio bool) bool {
 	from, to := planned.file.AudioTracks, candidate.file.AudioTracks
 	if planned.audioIndex < 0 || planned.audioIndex >= len(from) || candidate.audioIndex < 0 || candidate.audioIndex >= len(to) {
 		return false
 	}
 	want, got := from[planned.audioIndex], to[candidate.audioIndex]
-	main := mediatrack.IsMainAudioTrack(want)
-	if !languageTagsAgreeV3(want.Language, got.Language) || main != mediatrack.IsMainAudioTrack(got) ||
-		mediatrack.IsCommentaryTrack(want) != mediatrack.IsCommentaryTrack(got) {
+	main, commentary := mediatrack.IsMainAudioTrack(want), mediatrack.IsCommentaryTrack(want)
+	sameRole := func(track models.AudioTrack) bool {
+		return mediatrack.IsMainAudioTrack(track) == main && mediatrack.IsCommentaryTrack(track) == commentary
+	}
+	if !languageTagsAgreeV3(want.Language, got.Language) || !sameRole(got) {
 		return false
 	}
-	if !main {
-		return strings.EqualFold(displayedSubtitleTitleV3(want.Title, want.EmbeddedTitle), displayedSubtitleTitleV3(got.Title, got.EmbeddedTitle))
+	title, gotTitle := audioMixTitleV3(want), audioMixTitleV3(got)
+	titled := title != "" && gotTitle != ""
+	if titled && (viewerAudio || !main) && !strings.EqualFold(title, gotTitle) {
+		return false
 	}
 	if !viewerAudio {
 		return true
 	}
-	if a, b := audioMixTitleV3(want), audioMixTitleV3(got); a != "" && b != "" {
-		return strings.EqualFold(a, b)
-	}
-	// An untitled mix is only known when each file has no other.
-	mixes := func(tracks []models.AudioTrack) (count int) {
+	alike := func(tracks []models.AudioTrack) (count int) {
 		for _, track := range tracks {
-			if mediatrack.IsMainAudioTrack(track) && languageTagsAgreeV3(want.Language, track.Language) {
+			// A bare tag agrees with several regions, so ask both tracks.
+			if sameRole(track) && (languageTagsAgreeV3(want.Language, track.Language) || languageTagsAgreeV3(got.Language, track.Language)) &&
+				(!titled || strings.EqualFold(title, audioMixTitleV3(track))) {
 				count++
 			}
 		}
 		return count
 	}
-	return mixes(from) == 1 && mixes(to) == 1
+	return alike(from) == 1 && alike(to) == 1
 }
 
 // playsMainAudioV3 reports whether candidate plays a main track, in whatever
@@ -5080,19 +5092,24 @@ func (h *PlaybackHandler) playableStartAudioV3(ctx context.Context, req playback
 	// one Dolby Vision probe serve them all.
 	base := h.plannerInputV3(ctx, planningV3{plannerRequestedFile: requestedFile, settings: settings}, req, file, chosen)
 	return playback.PreferUnconvertedAudioTrackV3(file, chosen, func(index int) playback.StartAudioOutcomeV3 {
-		input := base
-		input.AudioTrackIndex = index
-		input.Now = time.Now()
-		result, capabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
-		if capabilityErr != nil {
-			return playback.StartAudioOutcomeV3{}
-		}
-		result, escalateErr := h.escalateRefusedProgressiveRemuxV3(ctx, headerAuthenticatedMediaV3(req.ClientFeatures), func() playback.PlannerInputV3 { return input }, result)
-		if escalateErr != nil {
-			return playback.StartAudioOutcomeV3{}
-		}
-		return playback.StartAudioOutcomeFromResultV3(result)
+		return playback.StartAudioOutcomeFromResultV3(h.planStartAudioV3(ctx, base, index))
 	})
+}
+
+// planStartAudioV3 plans input with the audio track at index, on the route the
+// start would take. The result is empty when no route could be settled.
+func (h *PlaybackHandler) planStartAudioV3(ctx context.Context, input playback.PlannerInputV3, index int) playback.PlannerResultV3 {
+	input.AudioTrackIndex = index
+	input.Now = time.Now()
+	result, capabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
+	if capabilityErr != nil {
+		return playback.PlannerResultV3{}
+	}
+	result, escalateErr := h.escalateRefusedProgressiveRemuxV3(ctx, headerAuthenticatedMediaV3(input.Request.ClientFeatures), func() playback.PlannerInputV3 { return input }, result)
+	if escalateErr != nil {
+		return playback.PlannerResultV3{}
+	}
+	return result
 }
 
 // savedProgressV3 reads the profile's saved row for file's item, or nil when

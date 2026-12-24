@@ -2599,7 +2599,8 @@ sibling must:
 - keep the selected audio track's language and role. A commentary or audio
   description track must have the same title. So must a main track that the
   viewer picked for this start or saved for the series, because two mixes can
-  share a language. If either has no title, each file must have a single main
+  share a language. The title of a picked or saved track must name only one such
+  track in each file. If either has no title, each file must have a single main
   track in that language. A codec name that the scanner used as a title counts
   as none;
 - offer every audio language the requested file offers;
@@ -2629,6 +2630,12 @@ those that failed. It takes the first of these that is left:
 3. if the server chose the audio track, a version that keeps the selected
    subtitle and plays a main track in another language.
 
+When the server chose the audio track, the search tries every main track of a
+version that fits the step, starting with the closest match. A track counts only
+if it plays without converting the video, so an English AAC track beside an
+unplayable English TrueHD one comes before any French version. A track that the
+viewer picked or saved is the only one tried.
+
 If none is left, the start returns the conversion's refusal. A stop that lands
 while any transport is prepared ends the start with `session_expired`, even when
 the route itself was refused.
@@ -2644,7 +2651,9 @@ whose metadata needs repair is left out. Siblings that pass the part, runtime,
 quality and bandwidth checks are looked for on disk. Their file checks share a
 two-second deadline with the selected sidecar checks, including when a proxy
 budget triggers another search. The sidecar is checked after the server cap,
-direct-play support, audio channels, tracks and route have passed.
+direct-play support, audio channels, tracks and route have passed. The searches
+for a lower original above end with the same deadline, whether the selected
+subtitle is a sidecar, embedded or off.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before

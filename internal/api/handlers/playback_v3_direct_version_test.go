@@ -89,6 +89,11 @@ func TestPlanStartV3PrefersDirectVersionKeepingTracks(t *testing.T) {
 		{name: "regional language beside a bare one", change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Language = "en-US"
 		}},
+		{name: "one of two regional languages beside a bare one", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			british := v.source.AudioTracks[0]
+			v.source.AudioTracks[0].Language, british.Language = "en-US", "en-GB"
+			v.source.AudioTracks = append(v.source.AudioTracks, british)
+		}},
 		{name: "audio languages unknown", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Language, v.sibling.AudioTracks[0].Language = "", ""
 		}},
@@ -866,14 +871,27 @@ func TestStartPlaybackV2RefinesAudioOnDirectVersion(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		estimateKbps *int
+		language     string
+		// otherRegion puts an AAC track in another region's language first.
+		otherRegion string
+		audio       int
 	}{
-		{name: "no estimate"},
-		{name: "bandwidth estimate", estimateKbps: new(12_000)},
+		{name: "no estimate", language: "en"},
+		{name: "bandwidth estimate", language: "en", estimateKbps: new(12_000)},
+		{name: "beside another region", language: "es-419", otherRegion: "es-ES", audio: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source, sibling := languageVersionV3(t, 42, 32_000, "en", "ac3"), languageVersionV3(t, 84, 8_000, "en", "aac")
-			sibling.AudioTracks = append(sibling.AudioTracks, models.AudioTrack{Language: "en", Codec: "ac3", Channels: 2, Layout: "stereo"})
+			source, sibling := languageVersionV3(t, 42, 32_000, tc.language, "ac3"), languageVersionV3(t, 84, 8_000, tc.language, "aac")
+			sibling.AudioTracks = append(sibling.AudioTracks, models.AudioTrack{Language: tc.language, Codec: "ac3", Channels: 2, Layout: "stereo"})
+			if tc.otherRegion != "" {
+				other := sibling.AudioTracks[0]
+				other.Language = tc.otherRegion
+				sibling.AudioTracks = append([]models.AudioTrack{other}, sibling.AudioTracks...)
+			}
 			_, request := videoConversionStartV3(t, source)
+			original := request.ClientPlaybackContext.Deliveries[playback.DeliveryClassOriginalHTTPV3]
+			original.ValidatedClaims = []string{playback.ClaimClientSelectedAudioTrackV3}
+			request.ClientPlaybackContext.Deliveries[playback.DeliveryClassOriginalHTTPV3] = original
 			request.BandwidthEstimateKbps = tc.estimateKbps
 			handler := audioLimitsHandlerV3(playback.SessionLimits{}, source, source, sibling)
 			presetLocalRegistryV3(handler, videoConversionRegistryV3())
@@ -886,15 +904,15 @@ func TestStartPlaybackV2RefinesAudioOnDirectVersion(t *testing.T) {
 				t.Fatalf("expected a playable plan, got terminal %+v", played.Terminal)
 			}
 			if plan.EffectiveMediaFileID != sibling.ID || plan.SelectedTracks.Audio == nil ||
-				plan.SelectedTracks.Audio.ID != playback.TrackIDV3(sibling.ID, "audio", 0) {
-				t.Fatalf("played file %d with audio %+v, want the AAC track of file %d", plan.EffectiveMediaFileID, plan.SelectedTracks.Audio, sibling.ID)
+				plan.SelectedTracks.Audio.ID != playback.TrackIDV3(sibling.ID, "audio", tc.audio) {
+				t.Fatalf("played file %d with audio %+v, want AAC track %d of file %d", plan.EffectiveMediaFileID, plan.SelectedTracks.Audio, tc.audio, sibling.ID)
 			}
 			record, err := handler.PlanStoreV3.GetAttemptByPlaybackAttemptID(t.Context(), request.PlaybackAttemptID)
 			if err != nil || record.DesiredTracks == nil {
 				t.Fatalf("attempt = %+v, err = %v, want its desired tracks", record, err)
 			}
-			if got := record.DesiredTracks.AlternateAudio; got == nil || got.FileID != sibling.ID || got.Index != 0 {
-				t.Fatalf("remembered audio = %+v, want track 0 of file %d", got, sibling.ID)
+			if got := record.DesiredTracks.AlternateAudio; got == nil || got.FileID != sibling.ID || got.Index != tc.audio {
+				t.Fatalf("remembered audio = %+v, want track %d of file %d", got, tc.audio, sibling.ID)
 			}
 		})
 	}
