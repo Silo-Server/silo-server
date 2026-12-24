@@ -183,15 +183,16 @@ func cursorSeekSQL(terms []queryCursorTerm, after *QueryCursor, start int) (stri
 // cursorPageMax is the most items PreviewCursorPage answers at once.
 const cursorPageMax = 200
 
-// Only the cursor page reader can skip the count and run the stream with JIT
-// off. Opt in on a copy so seeks, membership queries and previews sharing the
-// executor keep the general plan.
+// Only the cursor page reader can skip the count, run the stream with JIT off
+// and give a date-added episode page its own form. Opt in on a copy so counts,
+// seeks, membership queries and previews sharing the executor keep the general
+// plan.
 func (e *QueryExecutor) forCursorPage() *QueryExecutor {
 	if e == nil {
 		return nil
 	}
 	page := *e
-	page.allowDateViewedStream = true
+	page.cursorPage = true
 	return &page
 }
 
@@ -405,6 +406,9 @@ func (p previewPagePlan) cursorSQLWithColumns(after *QueryCursor, baseColumns st
 		queryLimit = min(queryLimit, p.maxResults)
 	}
 	args = append(args, queryLimit)
+	if p.shows != nil {
+		return p.shows.sql(p, columns, seek, len(args)), args, nil
+	}
 	from, where := p.fromClausePaged, andWhere(p.whereClause, seek)
 	if len(p.typeWheres) > 0 {
 		// The types are disjoint and each arm keeps its type's first rows in

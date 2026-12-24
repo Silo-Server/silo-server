@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,6 +106,132 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 				checkEpisodeCountPaths(t, &QueryExecutor{Pool: pool, Scope: "episode"}, def, access, tc.want)
 			}
 		})
+	}
+	// Last, as it adds shows to the library the cases above count.
+	t.Run("date-added page forms", func(t *testing.T) { checkDateAddedPageForms(t, pool, f, viewer) })
+}
+
+// seedDateAddedShows adds to f's library a show with NULL genres, also filed in
+// the second library, and more shows than a shows-first page reads show by
+// show. Each new show has one episode in f's library.
+func seedDateAddedShows(t *testing.T, pool *pgxpool.Pool, f episodeCountLibrary, fillers int) {
+	t.Helper()
+	ctx := t.Context()
+	id, delta, filler := f.id, f.id("delta"), f.id("filler-")
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'series',$1,'released',NULL)`, []any{delta}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2),($1,$3)`, []any{delta, f.library, f.disabled}},
+		{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'mango')`, []any{id("mango"), delta}},
+		{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,'2026-01-01 00:00:00+00')`, []any{id("mango"), f.library}},
+		{`INSERT INTO media_items(content_id,type,title,status,genres,content_rating,content_rating_age) SELECT $1::text || n, 'series', $1::text || n, 'released', ARRAY['Filler'], 'TV-PG', 10 FROM generate_series(1,$2::int) n`, []any{filler, fillers}},
+		{`INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT $1::text || n, $3::int FROM generate_series(1,$2::int) n`, []any{filler, fillers, f.library}},
+		{`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) SELECT $1::text || n || '-e', $1::text || n, 1, 1, 'filler' FROM generate_series(1,$2::int) n`, []any{filler, fillers}},
+		// One title and two timestamps, so pages break inside ties.
+		{`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) SELECT $1::text || n || '-e', $3::int, TIMESTAMPTZ '2026-01-01 00:00:00+00' + (n % 2) * INTERVAL '1 day' FROM generate_series(1,$2::int) n`, []any{filler, fillers, f.library}},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// checkDateAddedPageForms requires the date-added cursor pages, which take the
+// shows-first or the single form, to give the rows and cursors of the general
+// statement.
+func checkDateAddedPageForms(t *testing.T, pool *pgxpool.Pool, f episodeCountLibrary, viewer AccessFilter) {
+	t.Helper()
+	id, fillers := f.id, episodeFewShows+1
+	seedDateAddedShows(t, pool, f, fillers)
+	// Eight episodes of alpha and bravo, delta's one and one per filler.
+	all := 9 + fillers
+
+	rule := func(field, op string, value any) QueryRule { return QueryRule{Field: field, Op: op, Value: value} }
+	group := func(rules ...QueryRule) []QueryGroup { return []QueryGroup{{Match: "all", Rules: rules}} }
+	hidden := func(a AccessFilter) AccessFilter { a.DisabledLibraryIDs = []int{f.disabled}; return a }
+	rated := func(a AccessFilter) AccessFilter {
+		a.MaturityLimits = access.MaturityLimits{MaxContentRating: "TV-14", ExcludedTags: []string{"gore"}}
+		return a
+	}
+	executor := &QueryExecutor{Pool: pool, Scope: "episode"}
+	for _, tc := range []struct {
+		name   string
+		match  string
+		groups []QueryGroup
+		access func(AccessFilter) AccessFilter
+		want   int
+	}{
+		// Shows-first: more shows pass than episodeFewShows, or fewer.
+		{name: "many shows", want: all},
+		{name: "few shows", groups: group(rule("genre", "is", "Comedy")), want: 5},
+		{name: "many shows, genre is not", groups: group(rule("genre", "is_not", "Comedy")), want: all - 5},
+		{name: "few shows, genre is not", groups: group(rule("genre", "is_not", "Filler")), want: 9},
+		{name: "many shows, disabled library", access: hidden, want: all - 2},
+		{name: "few shows, disabled library", groups: group(rule("genre", "is", "Drama")), access: hidden, want: 2},
+		{name: "many shows, maturity limits", access: rated, want: all - 4},
+		{name: "few shows, maturity limits", groups: group(rule("genre", "is_not", "Filler")), access: rated, want: 5},
+		{name: "every show field", groups: group(
+			rule("studio", "is_not", "x"), rule("network", "is_not", "x"), rule("country", "is_not", "x"),
+			rule("keyword", "is_not", "x"), rule("original_language", "is_not", "x"), rule("status", "is", "released"),
+			rule("content_rating", "is_not", "TV-MA"), rule("show_title", "is_not", "x"),
+		), want: all - 3},
+		// Single: a test reads the episode.
+		{name: "episode rule", groups: group(rule("title", "is_not", "apple")), want: all - 1},
+		{name: "show or episode rules", match: "any", groups: []QueryGroup{
+			{Match: "all", Rules: []QueryRule{rule("genre", "is", "Comedy")}},
+			{Match: "all", Rules: []QueryRule{rule("title", "is", "fig")}},
+		}, want: 6},
+		{name: "allow-list, disabled library", access: func(a AccessFilter) AccessFilter {
+			a = hidden(a)
+			a.AllowedContentIDs = []string{id("apple"), id("apricot"), id("fig"), id("mango")}
+			return a
+		}, want: 2},
+	} {
+		for _, order := range []string{"desc", "asc"} {
+			t.Run(tc.name+" "+order, func(t *testing.T) {
+				def := QueryDefinition{
+					MediaScope: "episode", LibraryIDs: []int{f.library}, Match: tc.match, Groups: tc.groups,
+					Sort: QuerySort{Field: "added_at", Order: order},
+				}
+				access := viewer
+				if tc.access != nil {
+					access = tc.access(access)
+				}
+				if listed := comparePagesWithGeneral(t, executor, def, access); listed != tc.want {
+					t.Fatalf("date-added pages listed %d episodes, want %d", listed, tc.want)
+				}
+			})
+		}
+	}
+}
+
+// comparePagesWithGeneral reads def's cursor pages to the end, requires each to
+// hold the rows and next cursor of the general statement, which
+// PreviewCursorIDs runs, and returns how many rows they listed.
+func comparePagesWithGeneral(t *testing.T, executor *QueryExecutor, def QueryDefinition, access AccessFilter) int {
+	t.Helper()
+	ctx := t.Context()
+	listed := 0
+	var cursor *QueryCursor
+	for {
+		page, err := executor.PreviewCursorPage(ctx, def, access, 7, cursor, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		general, err := executor.PreviewCursorIDs(ctx, def, access, 7, cursor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := contentIDs(page.Items); !slices.Equal(got, general.IDs) || !reflect.DeepEqual(page.Next, general.Next) {
+			t.Fatalf("date-added page differs from the general query after %d rows: %v, want %v", listed, got, general.IDs)
+		}
+		listed += len(page.Items)
+		if !page.HasMore {
+			return listed
+		}
+		cursor = page.Next
 	}
 }
 

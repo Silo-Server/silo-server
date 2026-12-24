@@ -60,8 +60,9 @@ type QueryExecutor struct {
 	// without the SQL functions of the index migration, for a schema older than
 	// it. Only a restore reading an old backup sets it; it runs those rules
 	// unindexed.
-	InlineRulePredicates  bool
-	allowDateViewedStream bool
+	InlineRulePredicates bool
+	// cursorPage is set on forCursorPage's copy.
+	cursorPage bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -311,6 +312,9 @@ type previewPagePlan struct {
 	// titleOrder is true when the plan sorts by the scope's title key with no
 	// source ordering. Seek anchors apply only to it.
 	titleOrder bool
+	// shows, when set, pages a date-added episode page shows first (see
+	// episode_date_added_page.go).
+	shows *episodeShowsPage
 	// countAlternatives, when set, are plans that match between them what this
 	// plan matches; countSQL counts their union (see countAlternatives).
 	countAlternatives []previewPagePlan
@@ -474,6 +478,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 			libraryIDs,
 			access.DisabledLibraryIDs,
 			1,
+			e.pagesByDateAdded(def, libraryIDs),
 		)
 		libraryScopeHandledInBaseRelation = handled
 	}
@@ -495,7 +500,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	if e.InlineRulePredicates {
 		builder.WithInlineRulePredicates()
 	}
-	if e.allowDateViewedStream && e.streamsDateViewed(def, effectiveScope, access) {
+	if e.cursorPage && e.streamsDateViewed(def, effectiveScope, access) {
 		builder.WithDateViewedStream()
 		// The stream already selects visible completed plays. Its gate
 		// guarantees the watched rule is the entire filter.
@@ -579,11 +584,13 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		}
 	}
 
+	accessStart := len(conditions)
 	if isEpisodeCatalogScope(effectiveScope) {
 		applyEpisodeRelationAccessFilter("mi", access, &conditions, &args, &argIdx)
 	} else {
 		applyAccessFilter("mi", access, &conditions, &args, &argIdx)
 	}
+	accessEnd := len(conditions)
 
 	if e.SnapshotAt != nil {
 		conditions = append(conditions, fmt.Sprintf("mi.created_at <= $%d", argIdx))
@@ -594,6 +601,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone catalog items.
 	conditions = append(conditions, MangaChapterExclusionWhere("mi"))
+	mangaEnd := len(conditions)
 
 	if prefix := strings.TrimSpace(access.NamePrefix); prefix != "" {
 		// Match only the scope-specific sort key that title sorting orders by,
@@ -703,6 +711,11 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// by deferred hydration.
 		deferEpisodeHydration: isEpisodeCatalogScope(effectiveScope) && offset > 0 &&
 			titleOrder && len(sortPlan.Joins) == 0 && len(ctes) == 0 && e.SourceJoin == "",
+	}
+	// See episode_date_added_page.go for the pages that take their own form.
+	if isEpisodeCatalogScope(effectiveScope) && e.pagesByDateAdded(def, libraryIDs) {
+		plan.shows = episodeShowsPageFor(def, libraryIDs, access, sortPlan, conditions, filterWhere,
+			conditions[accessStart:accessEnd], conditions[accessEnd:mangaEnd])
 	}
 	if e.GroupByWork {
 		return plan.groupedByWork(), nil
