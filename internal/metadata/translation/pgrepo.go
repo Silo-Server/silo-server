@@ -131,6 +131,27 @@ func (r *PgRepository) CompleteJob(ctx context.Context, id int64, message string
 	return nil
 }
 
+// CancelPendingJob and ClaimPendingJob move a job out of pending and report
+// whether they did, so only one of a request and the job's worker gets it.
+func (r *PgRepository) CancelPendingJob(ctx context.Context, id int64, message string) (bool, error) {
+	return r.leavePending(ctx, id, jobrunner.StatusCancelled, message)
+}
+
+func (r *PgRepository) ClaimPendingJob(ctx context.Context, id int64) (bool, error) {
+	return r.leavePending(ctx, id, jobrunner.StatusRunning, "")
+}
+
+func (r *PgRepository) leavePending(ctx context.Context, id int64, status JobStatus, message string) (bool, error) {
+	tag, err := r.pool.Exec(ctx,
+		`UPDATE metadata_translation_jobs
+		SET status = $2, error_message = $3, updated_at = now(), heartbeat_at = now()
+		WHERE id = $1 AND status = 'pending'`, id, status, message)
+	if err != nil {
+		return false, fmt.Errorf("move metadata translation job out of pending: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func (r *PgRepository) FailJob(ctx context.Context, id int64, status JobStatus, message string) error {
 	_, err := r.pool.Exec(ctx,
 		`UPDATE metadata_translation_jobs

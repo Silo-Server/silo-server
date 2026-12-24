@@ -98,6 +98,21 @@ func (r *fakeRepo) CompleteJob(_ context.Context, id int64, message string, done
 	return nil
 }
 
+func (r *fakeRepo) CancelPendingJob(ctx context.Context, id int64, message string) (bool, error) {
+	if job, _ := r.GetJob(ctx, id); job.Status != jobrunner.StatusPending {
+		return false, nil
+	}
+	return true, r.FailJob(ctx, id, jobrunner.StatusCancelled, message)
+}
+func (r *fakeRepo) ClaimPendingJob(_ context.Context, id int64) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.jobs[id].Status != jobrunner.StatusPending {
+		return false, nil
+	}
+	r.jobs[id].Status = jobrunner.StatusRunning
+	return true, nil
+}
 func (r *fakeRepo) FailJob(_ context.Context, id int64, status JobStatus, message string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -436,18 +451,18 @@ func (c anyItem) ItemText(_ context.Context, contentID string) (*ItemText, error
 func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 	// run queues five automatic jobs behind a busy AI slot, calls ask, frees
 	// the slot and returns the finished jobs in order.
-	run := func(t *testing.T, chat aitranslate.ChatFn, ask func(svc, otherNode *Service)) (finished []*Job) {
+	run := func(t *testing.T, chat aitranslate.ChatFn, locs *fakeLocs, ask func(svc, otherNode *Service)) (finished []*Job) {
 		synctest.Test(t, func(t *testing.T) {
 			repo, content := newFakeRepo(), anyItem{seriesContent()}
 			content.missing = 1
 			sem := jobrunner.NewSemaphore(1)
 			sem <- struct{}{}
-			svc := newService(t, repo, content, &fakeLocs{}, chat, sem)
+			svc := newService(t, repo, content, locs, chat, sem)
 			for _, id := range []string{"auto1", "auto2", "auto3", "auto4", "auto5"} {
 				svc.AutoEnqueue(t.Context(), id, "fr")
 				synctest.Wait()
 			}
-			ask(svc, newService(t, repo, content, &fakeLocs{}, chat, sem))
+			ask(svc, newService(t, repo, content, locs, chat, sem))
 			synctest.Wait()
 			<-sem
 			time.Sleep(time.Hour) //nolint:forbidigo // synctest fake time, past the provider retries
@@ -460,7 +475,7 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 
 	t.Run("viewers first", func(t *testing.T) {
 		chat := &upperChat{}
-		finished := run(t, chat.fn, func(_, otherNode *Service) {
+		finished := run(t, chat.fn, &fakeLocs{}, func(_, otherNode *Service) {
 			for _, req := range []JobRequest{
 				{ContentID: "auto4", TargetLanguage: "fr", IncludeChildren: true, RequestedBy: new(1)},
 				{ContentID: "viewer", TargetLanguage: "fr", RequestedBy: new(1)},
@@ -487,22 +502,31 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 
 	t.Run("turned off", func(t *testing.T) {
 		chat := &upperChat{}
-		run(t, chat.fn, func(svc, _ *Service) { svc.UpdateConfig(Config{}) })
+		run(t, chat.fn, &fakeLocs{}, func(svc, _ *Service) { svc.UpdateConfig(Config{}) })
 		if chat.calls != 0 {
 			t.Errorf("the queued jobs called the provider %d times", chat.calls)
 		}
 	})
 
-	t.Run("failing provider", func(t *testing.T) {
-		finished := run(t, func(context.Context, string, string) (string, error) {
+	for _, tc := range []struct {
+		name              string
+		chat              aitranslate.ChatFn
+		locs              *fakeLocs
+		failed, cancelled int
+	}{
+		{"failing provider", func(context.Context, string, string) (string, error) {
 			return "", errors.New("provider down")
-		}, func(_, _ *Service) {})
-		statuses := map[JobStatus]int{}
-		for _, job := range finished {
-			statuses[job.Status]++
-		}
-		if statuses[jobrunner.StatusFailed] != 3 || statuses[jobrunner.StatusCancelled] != 2 {
-			t.Errorf("job statuses = %v, want three failures, then the rest cancelled", statuses)
-		}
-	})
+		}, &fakeLocs{}, 3, 2},
+		{"failing database", (&upperChat{}).fn, &fakeLocs{failOnUpsert: true}, 5, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			statuses := map[JobStatus]int{}
+			for _, job := range run(t, tc.chat, tc.locs, func(_, _ *Service) {}) {
+				statuses[job.Status]++
+			}
+			if statuses[jobrunner.StatusFailed] != tc.failed || statuses[jobrunner.StatusCancelled] != tc.cancelled {
+				t.Errorf("job statuses = %v, want %d failed and %d cancelled", statuses, tc.failed, tc.cancelled)
+			}
+		})
+	}
 }

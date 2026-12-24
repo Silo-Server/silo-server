@@ -205,11 +205,12 @@ func (s *Service) dropQueuedAutomatic(ctx context.Context, key string) error {
 	if err != nil || existing == nil || !queuedAutomatic(existing) {
 		return err
 	}
-	if err := s.repo.FailJob(ctx, existing.ID, jobrunner.StatusCancelled, "replaced by a request"); err != nil {
-		return err
+	// A job that has started since stays, and the request joins it.
+	cancelled, err := s.repo.CancelPendingJob(ctx, existing.ID, "replaced by a request")
+	if cancelled {
+		s.runner.Cancel(existing.ID)
 	}
-	s.runner.Cancel(existing.ID)
-	return nil
+	return err
 }
 
 // AutoEnqueue is the metadata-refresh fallback hook: when the library opted
@@ -450,9 +451,16 @@ func (s *Service) dispatch(job Job, automatic bool, textConfig *llm.Config) {
 	}
 	s.runner.DispatchBackground(job.ID, func(ctx context.Context) {
 		cfg, textConfig := s.translationConfig(ctx)
-		if reason := s.automaticStopped(ctx, job.ID, cfg); reason != "" {
-			// A job another node already cancelled keeps its message.
+		if reason := s.automaticStopped(cfg); reason != "" {
 			_ = s.repo.FailJob(ctx, job.ID, jobrunner.StatusCancelled, reason)
+			workmetrics.FinishContext(ctx, string(jobrunner.StatusCancelled))
+			return
+		}
+		// A request on any node may have replaced the job.
+		if claimed, err := s.repo.ClaimPendingJob(ctx, job.ID); err != nil || !claimed {
+			if err != nil {
+				s.logger.WarnContext(ctx, "failed to start metadata translation job", "job", job.ID, "error", err)
+			}
 			workmetrics.FinishContext(ctx, string(jobrunner.StatusCancelled))
 			return
 		}
@@ -460,14 +468,11 @@ func (s *Service) dispatch(job Job, automatic bool, textConfig *llm.Config) {
 	}, onAbort)
 }
 
-// automaticStopped is why a queued automatic job must not start, or empty: a
-// request replaced it, an admin turned translation off, or the provider keeps
-// failing. The text of a stopped job is translated on view, by the library's
-// own job or after a refresh.
-func (s *Service) automaticStopped(ctx context.Context, jobID int64, cfg Config) string {
-	if job, err := s.repo.GetJob(ctx, jobID); err == nil && (job == nil || job.Status.Terminal()) {
-		return "cancelled before start"
-	}
+// automaticStopped is why queued automatic jobs must not start, or empty: an
+// admin turned translation off, or the provider keeps failing. The text of a
+// stopped job is translated on view, by the library's own job or after a
+// refresh.
+func (s *Service) automaticStopped(cfg Config) string {
 	if !cfg.Ready() {
 		return "AI translation was turned off"
 	}
@@ -536,15 +541,9 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		_ = s.repo.UpdateProgress(context.WithoutCancel(ctx), job.ID, jobrunner.StatusRunning, progress, "Translating", done, total)
 	})
 	if err != nil {
-		if ctx.Err() == nil {
-			s.failedAt.Store(time.Now().UnixNano())
-			s.failures.Add(1)
-		}
 		s.finishWithError(ctx, job, err)
 		return
 	}
-
-	s.failures.Store(0)
 
 	if err := s.repo.CompleteJob(context.WithoutCancel(ctx), job.ID, "", done, total); err != nil {
 		s.logger.WarnContext(ctx, "failed to complete metadata translation job", "job", job.ID, "error", err)
@@ -623,6 +622,14 @@ func (s *Service) translateFields(ctx context.Context, job *Job, fields []field,
 	persistMu.Lock()
 	failure := persistErr
 	persistMu.Unlock()
+	switch {
+	case translateErr == nil:
+		s.failures.Store(0)
+	case failure == nil && ctx.Err() == nil:
+		// Text that could not be stored says nothing about the provider.
+		s.failedAt.Store(time.Now().UnixNano())
+		s.failures.Add(1)
+	}
 	if failure == nil {
 		failure = translateErr
 	}

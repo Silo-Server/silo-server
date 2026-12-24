@@ -4,9 +4,6 @@
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
-# A library in a language the provider has no description in shows English ones
-# that AI translation never picks up.
-./internal/metadata TestFallbackDescriptionIsTranslatedDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
@@ -16,3 +13,6 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# A library in a language the provider has no description in shows English ones
+# that AI translation never picks up.
+./internal/metadata TestFallbackDescriptionIsTranslatedDB

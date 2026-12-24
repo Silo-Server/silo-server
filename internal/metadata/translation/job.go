@@ -122,6 +122,10 @@ type JobRepository interface {
 	UpdateProgress(ctx context.Context, id int64, status JobStatus, progress float64, message string, fieldsDone, fieldsTotal int) error
 	CompleteJob(ctx context.Context, id int64, message string, fieldsDone, fieldsTotal int) error
 	FailJob(ctx context.Context, id int64, status JobStatus, message string) error
+	// CancelPendingJob and ClaimPendingJob report whether the job was still
+	// pending and is now cancelled or running.
+	CancelPendingJob(ctx context.Context, id int64, message string) (bool, error)
+	ClaimPendingJob(ctx context.Context, id int64) (bool, error)
 	Heartbeat(ctx context.Context, id int64) error
 	ResetStaleJobs(ctx context.Context, before time.Time, message string) (int64, error)
 }
