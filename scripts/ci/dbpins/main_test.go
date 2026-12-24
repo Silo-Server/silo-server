@@ -122,7 +122,7 @@ func TestEveryPackageRunsOnOneShard(t *testing.T) {
 			}
 			for _, p := range unlisted {
 				listed[p.dir] = true
-				if len(shards) > 2 && isAPIV2Group(p.dir) != (i < apiv2Shards(len(shards))) {
+				if len(shards) > 2 && isAPIV2Group(p.dir) != (i < apiv2Shards(pins, len(shards))) {
 					t.Errorf("shard %s runs %s, which belongs with the internal/apiv2 group", shard, p.dir)
 				}
 			}
@@ -138,19 +138,19 @@ func TestEveryPackageRunsOnOneShard(t *testing.T) {
 	}
 }
 
+// A list given by hand can name only one part of the internal/apiv2 group. That
+// must not leave a shard without tests, which fails the run.
+func TestShardsWithPartOfTheAPIV2Group(t *testing.T) {
+	others := []pin{{"./internal/a", "TestA"}, {"./internal/b", "TestB"}, {"./internal/c", "TestC"},
+		{"./internal/d", "TestD"}, {"./internal/e", "TestE"}}
+	for _, part := range []pin{{apiv2Package, "TestOne"}, {"./cmd/silo", "TestTwo"}} {
+		checkShards(t, append([]pin{part}, others...), []string{"1/6", "2/6", "3/6", "4/6", "5/6", "6/6"})
+	}
+}
+
 func checkShards(t *testing.T, pins []pin, shards []string) {
 	t.Helper()
-	hasAPIV2 := false
-	for _, p := range pins {
-		if isAPIV2Group(p.dir) {
-			hasAPIV2 = true
-			break
-		}
-	}
-	dedicated := 0
-	if hasAPIV2 {
-		dedicated = apiv2Shards(len(shards))
-	}
+	dedicated := apiv2Shards(pins, len(shards))
 	seen := make(map[pin]bool)
 	for i, shard := range shards {
 		group, err := selectShard(pins, shard)

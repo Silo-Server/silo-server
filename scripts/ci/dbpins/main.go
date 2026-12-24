@@ -83,14 +83,27 @@ func isAPIV2Group(dir string) bool {
 // group. Compiling internal/apiv2 takes most of a shard's time, and its own
 // tests need a second build of it. With six or more shards each build gets a
 // runner: shard 1 tests its importers and shard 2 tests internal/apiv2 itself.
-func apiv2Shards(count int) int {
+// Every shard needs a listed test, so a part of the group without one gets no
+// shard of its own.
+func apiv2Shards(pins []pin, count int) int {
+	var own, importers, others bool
+	for _, p := range pins {
+		switch {
+		case p.dir == apiv2Package:
+			own = true
+		case isAPIV2Group(p.dir):
+			importers = true
+		default:
+			others = true
+		}
+	}
 	switch {
-	case count >= 6:
-		return 2
-	case count >= 3:
-		return 1
-	default:
+	case count < 3 || !others || (!own && !importers):
 		return 0
+	case count >= 6 && own && importers:
+		return 2
+	default:
+		return 1
 	}
 }
 
@@ -453,10 +466,7 @@ func selectShard(pins []pin, shard string) ([]pin, error) {
 			otherPins = append(otherPins, p)
 		}
 	}
-	dedicated := apiv2Shards(count)
-	if len(apiv2Pins) == 0 || len(otherPins) == 0 {
-		dedicated = 0
-	}
+	dedicated := apiv2Shards(pins, count)
 	var group []pin
 	switch {
 	case number <= dedicated:

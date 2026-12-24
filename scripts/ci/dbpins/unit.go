@@ -71,7 +71,7 @@ func shardPackages(packages []testPackage, pins []pin, shard string) ([]testPack
 	}
 	rest := slices.DeleteFunc(slices.Clone(packages), func(p testPackage) bool { return listed[p.dir] })
 	slices.SortStableFunc(rest, func(a, b testPackage) int { return cmp.Compare(b.files, a.files) })
-	first := apiv2Shards(count)
+	first := apiv2Shards(pins, count)
 	loads := make([]int, count)
 	var mine []testPackage
 	for _, p := range rest {
