@@ -2169,14 +2169,15 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// A start that replaces a session this node runs (an audio switch, a
 	// Jellyfin retry), or a new transport for a playback session it serves
 	// (a quality switch or replan), continues a job the node holds, so the
-	// cap never refuses it. Admitted before the source opens, so a refusal
-	// costs the core nothing.
-	slot, releaseAdmission, admitted := s.admitStart(req, time.Now())
+	// cap does not refuse it while that job runs. Admitted before the source
+	// opens, so a refusal costs the core nothing, and checked again below once
+	// the slow work is done.
+	admission, admitted := s.admitStart(req, time.Now())
 	if !admitted {
 		writeAtCapacity(w)
 		return
 	}
-	defer releaseAdmission()
+	defer func() { admission.release() }()
 	// The session owns the source once it registers, across FFmpeg restarts
 	// and seeks; until then every return closes it.
 	source, err := s.openStartSource(r.Context(), req)
@@ -2318,10 +2319,20 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// session's output dir while we replace it.
 	unlock := s.lockSessionLifecycle(req.SessionID)
 
-	// Start the replacement before touching an existing session. A transient
+	// Verify that any same-ID or continuation exemption is still backed by a
+	// held job before spawning FFmpeg when no existing session is present.
 	s.mu.Lock()
 	_, hasExisting := s.sessions[req.SessionID]
 	s.mu.Unlock()
+	if !hasExisting {
+		reAdmitted, ok := s.recheckStartAdmission(admission, req, time.Now())
+		if !ok {
+			unlock()
+			writeAtCapacity(w)
+			return
+		}
+		admission = reAdmitted
+	}
 	replacementDir := ""
 	published := false
 	defer func() {
@@ -2339,7 +2350,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// spawn or validation failure must leave a healthy live session intact.
+	// Start the replacement before touching an existing session so a transient
+	// spawn or validation failure leaves a healthy live session intact.
 	var session *playback.TranscodeSession
 	pipeline := s.autoTranscodePipeline(r.Context(), opts)
 	if req.RequireReady || req.AutoFallbackReady && pipeline.Enabled() {
@@ -2397,11 +2409,24 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The replacement has successfully spawned, so retire the old session and
+	// The replacement has successfully spawned, so retire any old session and
 	// publish the new one under the same ID.
+	effectiveHWAccel := session.Opts().HWAccel
+	encoderHWAccel := session.Opts().EffectiveEncoderHWAccel()
 	s.mu.Lock()
 	if old, ok := s.sessions[req.SessionID]; ok {
+		// Count the replacement before retiring the old session so activeJobs
+		// never momentarily dips below the cap while the old session closes.
+		// Keep the replacement's playback identity visible across old teardown
+		// so concurrent continuations and same-ID starts for this playback
+		// session still see the held job while old shuts down. There is no
+		// early return before registerSessionLocked below.
+		s.countJob(admission.slot, sessionJobKind(session))
 		s.forgetSessionLocked(req.SessionID)
+		if s.identities == nil {
+			s.identities = make(map[string]sessionIdentity)
+		}
+		s.identities[req.SessionID] = identityOfStart(req)
 		s.mu.Unlock()
 		_ = s.closeSessionOffGPU(old)
 		staleDir := outputDir + ".stale-" + strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -2410,20 +2435,36 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		} else {
 			_ = os.RemoveAll(outputDir)
 		}
+		s.mu.Lock()
+		s.admission.Lock()
+		s.registerSessionLocked(req.SessionID, session, identityOfStart(req), source)
+		admission.overlap.releaseLocked()
+		sourceOwned = true
+		// A start is the API choosing this transport again (a Jellyfin retry or
+		// audio switch reuses the id after stopping it), so it lifts the stop fence.
+		delete(s.stoppedTranscodes, req.SessionID)
+		published = true
+		s.admission.Unlock()
+		s.mu.Unlock()
 	} else {
+		s.admission.Lock()
+		if !s.commitRegistrationLocked(admission.slot, admission.overlap, req.PlaybackSessionID, sessionJobKind(session), time.Now()) {
+			s.admission.Unlock()
+			s.mu.Unlock()
+			_ = session.Close()
+			unlock()
+			writeAtCapacity(w)
+			return
+		}
+		s.registerSessionLocked(req.SessionID, session, identityOfStart(req), source)
+		sourceOwned = true
+		// A start is the API choosing this transport again (a Jellyfin retry or
+		// audio switch reuses the id after stopping it), so it lifts the stop fence.
+		delete(s.stoppedTranscodes, req.SessionID)
+		published = true
+		s.admission.Unlock()
 		s.mu.Unlock()
 	}
-
-	effectiveHWAccel := session.Opts().HWAccel
-	encoderHWAccel := session.Opts().EffectiveEncoderHWAccel()
-	s.mu.Lock()
-	s.registerSessionLocked(req.SessionID, session, identityOfStart(req), source)
-	sourceOwned = true
-	// A start is the API choosing this transport again (a Jellyfin retry or
-	// audio switch reuses the id after stopping it), so it lifts the stop fence.
-	delete(s.stoppedTranscodes, req.SessionID)
-	published = true
-	s.mu.Unlock()
 	// Recorded under the lifecycle lock, so a stop that follows at once
 	// cannot remove the record before it is written.
 	if s.tracker != nil {
@@ -2444,7 +2485,6 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	unlock()
-	s.countJob(slot, sessionJobKind(session))
 	s.armSessionThrottler(session, req.ThrottleSeconds)
 
 	w.WriteHeader(http.StatusAccepted)
@@ -2970,9 +3010,21 @@ func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session already active", http.StatusConflict)
 		return
 	}
+	remuxKind := nodepool.StreamJobKind(false, claims.TranscodeAudio)
+	s.admission.Lock()
+	if !s.commitRegistrationLocked(slot, overlap, playbackSessionID, remuxKind, now) {
+		s.admission.Unlock()
+		s.mu.Unlock()
+		unlock()
+		s.reloadMu.RUnlock()
+		cancel()
+		writeAtCapacity(w)
+		return
+	}
 	s.progressiveRemuxes[transportID] = progressiveRemuxRequest{
 		id: requestID, playbackSessionID: playbackSessionID, cancel: stop, done: done,
 	}
+	s.admission.Unlock()
 	s.mu.Unlock()
 	unlock()
 	s.reloadMu.RUnlock()
@@ -2985,13 +3037,8 @@ func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		close(done)
 	}()
-
-	// The remux is registered above, so it counts as running from here: its
-	// slot when it was new work, the overlap allowance when it continued.
-	remuxKind := nodepool.StreamJobKind(false, claims.TranscodeAudio)
-	s.countJob(slot, remuxKind)
-	overlap.release()
 	defer s.endJob(remuxKind)
+
 	s.noteRemux(playbackSessionID, time.Now())
 	defer func() { s.noteRemux(playbackSessionID, time.Now()) }()
 	if s.tracker != nil {

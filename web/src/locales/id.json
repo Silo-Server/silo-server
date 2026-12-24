@@ -2652,6 +2652,18 @@
       "value": "Setujui permintaan"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Atur jenis media di sini hanya jika berbeda dari pengaturan permintaan umum. Jenis dengan batasnya sendiri dihitung terpisah."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Minta judul"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -27769,6 +27781,36 @@
       "value": "berjalan"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Pencarian penanda online nonaktif. Ubah Sumber penanda untuk mengaktifkannya."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Tidak ada penyedia penanda yang diaktifkan untuk mengambil penanda. Ubah ini di Penyedia penanda."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Simpan penanda online tidak diatur ke Simpan ke perpustakaan. Penanda tetap diambil saat diperlukan."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Pencarian penanda online dijeda sampai Anda menyelesaikan penyiapan di /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "dilewati"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -32926,10 +32968,58 @@
       "value": " hari"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Akun"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Perangkat"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Perangkat"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Terakhir aktif"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Override"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Pengguna"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Temukan perangkat apa pun yang pernah menggunakan server ini dan ubah pengaturan pemutarannya untuk setiap profil."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "anomali"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Perangkat"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -32942,6 +33032,16 @@
     {
       "type": 0,
       "value": "Pilih perangkat"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Terakhir aktif "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -32986,6 +33086,12 @@
       "value": "Buka pengguna"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Pengaturan perangkat"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -33026,6 +33132,46 @@
       "value": "Tidak ada perangkat yang cocok dengan filter Anda"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Kapan saja"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "24 jam terakhir"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " hari terakhir"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Semua jenis"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -33056,6 +33202,38 @@
       "value": "Banyak kustomisasi"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Lebih dari "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " hari lalu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Jenis perangkat"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -33072,6 +33250,22 @@
     {
       "type": 0,
       "value": "tidak ada"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Berapa pun"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " atau lebih"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -33228,6 +33422,28 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " akun"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -33284,6 +33500,52 @@
             {
               "type": 0,
               "value": " perangkat"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat perangkat"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat perangkat lainnya"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat pengguna lainnya"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat perangkat pengguna ini"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pengguna"
             }
           ]
         }
@@ -33442,6 +33704,46 @@
     {
       "type": 0,
       "value": "Anomali: pola override berbeda dari perangkat lain di platform yang sama, atau perangkat tidak aktif"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " lainnya"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " override"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -33630,6 +33932,24 @@
     {
       "type": 0,
       "value": "Perangkat tanpa nama"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Semua perangkat"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Tampilan"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Per pengguna"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -54396,6 +54716,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Tambahkan"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Tambahkan ke "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -54412,6 +54748,50 @@
     {
       "type": 0,
       "value": "Pertahankan rahasia tersimpan"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Baru"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Belum ada yang ditambahkan"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Belum disiapkan"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Hapus"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Plugin berhenti menggunakan pengaturan ini hingga Anda memasukkannya lagi."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Hapus "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -60350,6 +60730,12 @@
       "value": "Aturan dihapus"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menyimpan aturan"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -62991,7 +63377,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Untuk aplikasi seperti Findroid yang membuka tautan putar langsung dan unduhan tanpa masuk. Mengizinkan akses selama 2 jam setelah aplikasi yang sudah masuk di alamat IP yang sama meminta pemutaran file tersebut. Siapa pun yang berbagi IP tersebut (jaringan rumah, operator seluler, atau VPN yang sama) juga dapat memutarnya — aktifkan opsi ini hanya jika Anda menggunakan salah satu aplikasi tersebut."
+      "value": "Untuk aplikasi seperti Findroid yang membuka tautan putar langsung dan unduhan tanpa masuk, serta versi Rivulet lama yang memuat subtitel dengan cara yang sama. Mengizinkan akses selama 2 jam setelah aplikasi yang sudah masuk di alamat IP yang sama meminta pemutaran file tersebut. Siapa pun yang berbagi IP tersebut (jaringan rumah, operator seluler, atau VPN yang sama) juga dapat memutarnya — aktifkan opsi ini hanya jika Anda menggunakan salah satu aplikasi tersebut."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -65490,6 +65876,66 @@
     {
       "type": 0,
       "value": "Umum"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Semua bahasa"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Menggunakan sekitar 10 MB ruang database per 1,000 item."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Menyimpan judul dan deskripsi dari penyedia dalam bahasa yang Anda pilih, sehingga profil dapat melihatnya dan mencari judul dalam bahasa mereka sendiri. Terjemahan AI hanya mengisi deskripsi yang belum ada. Item yang sudah ada diperbarui pada penyegaran berikutnya."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Judul dan deskripsi dalam bahasa lain"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Setiap bahasa menggunakan sekitar 0.5 MB ruang database per 1,000 item."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Pilih setidaknya satu bahasa. Sebelum Anda memilih, pengaturan ini tetap nonaktif."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Bahasa yang disimpan"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Nonaktif"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Bahasa yang dipilih"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -72859,6 +73305,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Jika judul "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -73465,6 +73921,12 @@
     {
       "type": 0,
       "value": "Administrator selalu dapat menyetujui permintaan."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Gunakan pengaturan umum"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -74391,6 +74853,158 @@
     {
       "type": 0,
       "value": "Tujuan"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Yang diatur"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Permintaan yang cocok dengan aturan ini akan mengikuti aturan Anda yang lain dan pengaturan di atas."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Aturan dijalankan dari atas ke bawah. Aturan pertama yang cocok dan mengatur suatu opsi akan menentukan opsi tersebut, dan apa pun yang tidak diatur oleh aturan mana pun mengikuti pengaturan di atas. Perubahan disimpan otomatis."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Pilih permintaan yang cocok dengan aturan ini dan apa yang diatur oleh aturan ini."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Setiap film mengikuti pengaturan di atas. Tambahkan aturan jika beberapa film memerlukan pengaturan berbeda, seperti anime atau judul anak-anak."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Setiap serial mengikuti pengaturan di atas. Tambahkan aturan jika beberapa serial memerlukan pengaturan berbeda, seperti anime atau judul anak-anak."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Setiap permintaan mengikuti pengaturan di atas. Tambahkan aturan jika beberapa permintaan memerlukan pengaturan berbeda."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Aturan ini menggunakan opsi yang belum didukung oleh versi Silo ini, sehingga tidak dapat disimpan di sini."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " tidak merespons, sehingga apa yang diatur oleh aturan ini tidak dapat ditampilkan."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Aturan"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Aturan tidak dapat dimuat."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Plugin "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " saat ini tidak menangani permintaan jenis ini. Aturan ini tidak akan digunakan sampai plugin itu menanganinya."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Aturan untuk "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " tidak merespons, sehingga hasil untuk judul ini tidak dapat ditampilkan."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — cocok"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Uji aturan tersimpan mana yang cocok dengan suatu judul dan bagaimana permintaan untuk judul itu akan ditangani."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " tidak merespons. Hanya hal yang dicocokkan oleh aturan ini yang ditampilkan."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -82932,6 +83546,12 @@
     {
       "type": 0,
       "value": "Riwayat eksekusi"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detail"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -129347,6 +129967,18 @@
       "value": "Jarak jauh"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media dikirim melalui koneksi langsung antara perangkat dan server ini."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -130997,6 +131629,12 @@
     {
       "type": 0,
       "value": "Konfigurasikan penyimpanan avatar S3 privat untuk mengaktifkan avatar profil yang diunggah."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Gunakan inisial"
     }
   ],
   "web.profiles.excludedTags.hint": [

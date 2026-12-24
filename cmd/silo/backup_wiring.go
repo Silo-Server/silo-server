@@ -61,7 +61,8 @@ func newBackupService(pool *pgxpool.Pool, bc *config.BootstrapConfig, settings *
 // migrations are pending: the before-upgrade backup, holding the backup lock
 // through the migrations. It runs before this release's schema exists, so
 // it reads the server_settings rows the previous release left, with
-// defaults for the rest and SILO_BACKUP_ENABLED over backup.enabled
+// defaults for the rest and SILO_BACKUP_ENABLED and
+// SILO_BACKUP_BEFORE_UPGRADE over their stored settings
 // (withEnvBackupSettings), and publishes no status.
 func beforeMigrateBackup(bc *config.BootstrapConfig, pool *pgxpool.Pool, cipher *secret.Cipher, wait time.Duration, env config.EnvSettings) func(context.Context) (database.Guard, error) {
 	return func(ctx context.Context) (database.Guard, error) {
@@ -95,30 +96,55 @@ func beforeMigrateBackup(bc *config.BootstrapConfig, pool *pgxpool.Pool, cipher 
 	}
 }
 
-// envBackupEnabled lays SILO_BACKUP_ENABLED over the stored backup.enabled
-// for the backup before migrations, which runs before startup stores the
-// environment's values. Without it, SILO_BACKUP_ENABLED=false set in the same
-// deploy as an upgrade would not skip that backup, nor =true take one. The
-// other SILO_BACKUP_* values wait for startup to store them: that backup holds
+// envBackupSettings lays SILO_BACKUP_ENABLED and SILO_BACKUP_BEFORE_UPGRADE
+// over the stored backup.enabled and backup.before_upgrade for the backup
+// before migrations, which runs before startup stores the environment's
+// values. Without it, either variable set to false in the same deploy as an
+// upgrade would not skip that backup, nor =true take one. The other
+// SILO_BACKUP_* values wait for startup to store them: that backup holds
 // only the database at no scheduled time, and its rotation keeps by the
 // stored count, so a lower SILO_BACKUP_KEEP removes nothing before the
 // migrations succeed.
-type envBackupEnabled struct {
+type envBackupSettings struct {
 	backup.SettingsReader
-	value string
+	values map[string]string
 }
 
-func withEnvBackupSettings(stored backup.SettingsReader, env config.EnvSettings) backup.SettingsReader {
-	value, ok := env.Values(config.EnvScopeStored)[config.BackupEnabledSettingKey]
-	if !ok {
-		return stored
+// beforeMigrateEnvVars are the variables the backup before migrations takes
+// from the environment.
+var beforeMigrateEnvVars = []string{config.BackupEnabledEnvVar, config.BackupBeforeUpgradeEnvVar}
+
+// readBeforeMigrateEnv reads the variables the backup before migrations takes
+// from the environment, and only those, so a migration job's other variables
+// can't stop it or drop them. Each is checked on its own: an invalid value is
+// logged and leaves its stored setting in force without dropping the other.
+func readBeforeMigrateEnv(getenv func(string) string) config.EnvSettings {
+	var env config.EnvSettings
+	for _, name := range beforeMigrateEnvVars {
+		one, err := config.ReadEnvSettings(func(n string) string {
+			if n == name {
+				return getenv(n)
+			}
+			return ""
+		}, nil)
+		if err != nil {
+			slog.Warn("the backup before migrations ignores an invalid variable and uses the stored setting", "env", name, "error", err)
+			continue
+		}
+		env = append(env, one...)
 	}
-	return envBackupEnabled{SettingsReader: stored, value: value}
+	return env
 }
 
-func (s envBackupEnabled) Get(ctx context.Context, key string) (string, error) {
-	if key == config.BackupEnabledSettingKey {
-		return s.value, nil
+// withEnvBackupSettings lays env, as readBeforeMigrateEnv returns it, over
+// the stored settings.
+func withEnvBackupSettings(stored backup.SettingsReader, env config.EnvSettings) backup.SettingsReader {
+	return envBackupSettings{SettingsReader: stored, values: env.Values(config.EnvScopeStored)}
+}
+
+func (s envBackupSettings) Get(ctx context.Context, key string) (string, error) {
+	if value, ok := s.values[key]; ok {
+		return value, nil
 	}
 	return s.SettingsReader.Get(ctx, key)
 }
@@ -198,20 +224,27 @@ var (
 	backupScheduleRetryLimit = 10 * time.Minute
 )
 
+const (
+	backupScheduleSyncInterval = 10 * time.Minute
+	backupScheduleReadTimeout  = 30 * time.Second
+)
+
 // syncBackupSchedule keeps the backup task's daily trigger on backup.time:
 // now, on another server's settings write (the admin event), and on this
-// server's config reloads. A failed sync, such as one that could not read
-// backup.time, is retried until one succeeds, so a database error at startup
-// cannot leave the task without its trigger, or on a stale one, until the
-// next settings change.
+// server's config reloads. Periodic syncs catch missed events. Failed syncs
+// retry with backoff so a temporary read error cannot leave the trigger stale.
 func syncBackupSchedule(ctx context.Context, svc *backup.Service, mgr backup.ScheduleManager, bus cache.EventBus, watcher *nodeconfig.Watcher) {
 	request := keepSynced(ctx, func() error {
-		err := svc.SyncSchedule(context.WithoutCancel(ctx), mgr)
-		if err != nil {
+		// A settings read the database never answers must not hold up later
+		// syncs or shutdown.
+		readCtx, cancel := context.WithTimeout(ctx, backupScheduleReadTimeout)
+		defer cancel()
+		err := svc.SyncSchedule(readCtx, mgr)
+		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "updating the backup schedule failed; will retry", "component", "backup", "error", err)
 		}
 		return err
-	}, backupScheduleRetry, backupScheduleRetryLimit)
+	}, backupScheduleRetry, backupScheduleRetryLimit, backupScheduleSyncInterval)
 	if bus != nil {
 		_ = bus.Subscribe(ctx, cache.ChannelAdmin, func(event cache.Event) {
 			if event.Type == cache.EventSettingsChanged {
@@ -226,26 +259,29 @@ func syncBackupSchedule(ctx context.Context, svc *backup.Service, mgr backup.Sch
 
 // keepSynced runs sync now, then in a goroutine on each call of the returned
 // request, one sync at a time; requests made during a sync coalesce into one
-// more. After a failure it runs sync again once the delay has passed, which
+// more. After a success it waits up to interval. After a failure the wait
 // starts at first and doubles up to limit, until a sync succeeds or ctx ends.
-func keepSynced(ctx context.Context, sync func() error, first, limit time.Duration) (request func()) {
+func keepSynced(ctx context.Context, sync func() error, first, limit, interval time.Duration) (request func()) {
 	requests := make(chan struct{}, 1)
 	failed := sync() != nil
 	go func() {
-		var delay time.Duration
+		var backoff time.Duration
 		for {
-			var retry <-chan time.Time
+			wait := interval
 			if failed {
-				delay = min(max(2*delay, first), limit)
-				retry = time.After(delay)
+				backoff = min(max(2*backoff, first), limit)
+				wait = backoff
 			} else {
-				delay = 0
+				backoff = 0
 			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-requests:
-			case <-retry:
+			case <-time.After(wait):
+			}
+			if ctx.Err() != nil {
+				return
 			}
 			failed = sync() != nil
 		}
