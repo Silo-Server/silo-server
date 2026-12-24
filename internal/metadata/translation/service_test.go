@@ -436,7 +436,7 @@ func (c anyItem) ItemText(_ context.Context, contentID string) (*ItemText, error
 func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 	// run queues five automatic jobs behind a busy AI slot, calls ask, frees
 	// the slot and returns the finished jobs in order.
-	run := func(t *testing.T, chat aitranslate.ChatFn, ask func(svc *Service)) (finished []*Job) {
+	run := func(t *testing.T, chat aitranslate.ChatFn, ask func(svc, otherNode *Service)) (finished []*Job) {
 		synctest.Test(t, func(t *testing.T) {
 			repo, content := newFakeRepo(), anyItem{seriesContent()}
 			content.missing = 1
@@ -447,10 +447,10 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 				svc.AutoEnqueue(t.Context(), id, "fr")
 				synctest.Wait()
 			}
-			ask(svc)
+			ask(svc, newService(t, repo, content, &fakeLocs{}, chat, sem))
 			synctest.Wait()
 			<-sem
-			time.Sleep(time.Hour)
+			time.Sleep(time.Hour) //nolint:forbidigo // synctest fake time, past the provider retries
 			for len(repo.completed) > 0 {
 				finished = append(finished, repo.jobs[<-repo.completed])
 			}
@@ -459,12 +459,13 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 	}
 
 	t.Run("viewers first", func(t *testing.T) {
-		finished := run(t, (&upperChat{}).fn, func(svc *Service) {
+		chat := &upperChat{}
+		finished := run(t, chat.fn, func(_, otherNode *Service) {
 			for _, req := range []JobRequest{
 				{ContentID: "auto4", TargetLanguage: "fr", IncludeChildren: true, RequestedBy: new(1)},
 				{ContentID: "viewer", TargetLanguage: "fr", RequestedBy: new(1)},
 			} {
-				if _, err := svc.Enqueue(t.Context(), req); err != nil {
+				if _, err := otherNode.Enqueue(t.Context(), req); err != nil {
 					t.Error(err)
 				}
 				synctest.Wait()
@@ -479,11 +480,14 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 		if want := []string{"auto1", "auto4", "viewer", "auto2", "auto3", "auto5"}; !slices.Equal(order, want) {
 			t.Errorf("jobs ran in order %v, want %v", order, want)
 		}
+		if chat.calls != len(order) {
+			t.Errorf("%d provider calls for %d jobs: a replaced job ran too", chat.calls, len(order))
+		}
 	})
 
 	t.Run("turned off", func(t *testing.T) {
 		chat := &upperChat{}
-		run(t, chat.fn, func(svc *Service) { svc.UpdateConfig(Config{}) })
+		run(t, chat.fn, func(svc, _ *Service) { svc.UpdateConfig(Config{}) })
 		if chat.calls != 0 {
 			t.Errorf("the queued jobs called the provider %d times", chat.calls)
 		}
@@ -492,7 +496,7 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 	t.Run("failing provider", func(t *testing.T) {
 		finished := run(t, func(context.Context, string, string) (string, error) {
 			return "", errors.New("provider down")
-		}, func(*Service) {})
+		}, func(_, _ *Service) {})
 		statuses := map[JobStatus]int{}
 		for _, job := range finished {
 			statuses[job.Status]++
