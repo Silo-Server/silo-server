@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,55 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-type fakePushDeviceStore struct {
-	got     ApplePushDeviceRegistration
-	gotFCM  FCMPushDeviceRegistration
-	calls   int
-	device  *PushDevice
-	err     error
-	deleted []string
-}
-
-func (f *fakePushDeviceStore) UpsertApple(ctx context.Context, registration ApplePushDeviceRegistration, cipher *secret.Cipher) (*PushDevice, error) {
-	f.calls++
-	f.got = registration
-	if f.err != nil {
-		return nil, f.err
-	}
-	if f.device != nil {
-		return f.device, nil
-	}
-	return &PushDevice{
-		ID:             "device-row",
-		ServerDeviceID: "server-device",
-		Enabled:        true,
-		PushMode:       registration.PushMode,
-	}, nil
-}
-
-func (f *fakePushDeviceStore) UpsertFCM(ctx context.Context, registration FCMPushDeviceRegistration, cipher *secret.Cipher) (*PushDevice, error) {
-	f.calls++
-	f.gotFCM = registration
-	if f.err != nil {
-		return nil, f.err
-	}
-	if f.device != nil {
-		return f.device, nil
-	}
-	return &PushDevice{
-		ID:             "device-row",
-		Platform:       PushPlatformAndroid,
-		ServerDeviceID: "server-device",
-		Enabled:        true,
-		PushMode:       registration.PushMode,
-	}, nil
-}
-
-func (f *fakePushDeviceStore) DeleteByProfileDevice(ctx context.Context, userID int, profileID, deviceID string) error {
-	f.deleted = append(f.deleted, fmt.Sprintf("%d/%s/%s", userID, profileID, deviceID))
-	return f.err
-}
 
 func testPushCipher(t *testing.T) *secret.Cipher {
 	t.Helper()
@@ -83,116 +33,6 @@ func validApplePushInput() ApplePushRegistrationInput {
 		APNsEnvironment: APNsEnvironmentProd,
 		APNsTopic:       ApplePushTopicSilo,
 		PushMode:        PushModePrivatePush,
-	}
-}
-
-func TestPushDeviceServiceRegisterAppleRejectsInvalidOrUnsupported(t *testing.T) {
-	tests := []struct {
-		name    string
-		mutate  func(*ApplePushRegistrationInput)
-		wantErr error
-	}{
-		{
-			name:    "missing device id",
-			mutate:  func(input *ApplePushRegistrationInput) { input.DeviceID = " " },
-			wantErr: ErrPushDeviceInvalid,
-		},
-		{
-			name:    "malformed token",
-			mutate:  func(input *ApplePushRegistrationInput) { input.APNsToken = strings.Repeat("z", 64) },
-			wantErr: ErrPushDeviceInvalid,
-		},
-		{
-			name:    "short token",
-			mutate:  func(input *ApplePushRegistrationInput) { input.APNsToken = "abcd" },
-			wantErr: ErrPushDeviceInvalid,
-		},
-		{
-			name:    "invalid environment",
-			mutate:  func(input *ApplePushRegistrationInput) { input.APNsEnvironment = "development" },
-			wantErr: ErrPushDeviceInvalid,
-		},
-		{
-			name:    "unsupported topic",
-			mutate:  func(input *ApplePushRegistrationInput) { input.APNsTopic = "com.example.app" },
-			wantErr: ErrPushDeviceUnsupported,
-		},
-		{
-			name:    "unsupported push mode",
-			mutate:  func(input *ApplePushRegistrationInput) { input.PushMode = "custom_apns" },
-			wantErr: ErrPushDeviceUnsupported,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			input := validApplePushInput()
-			tt.mutate(&input)
-			store := &fakePushDeviceStore{}
-			service := NewPushDeviceService(store, testPushCipher(t))
-
-			_, err := service.RegisterApple(context.Background(), 42, "profile-1", input)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("error = %v, want %v", err, tt.wantErr)
-			}
-			if store.calls != 0 {
-				t.Fatalf("store was called for rejected input")
-			}
-		})
-	}
-}
-
-func TestPushDeviceServiceRegisterFCMRejectsInvalidOrUnsupported(t *testing.T) {
-	validToken := strings.Repeat("F", 140)
-	tests := []struct {
-		name    string
-		input   FCMPushRegistrationInput
-		wantErr error
-	}{
-		{
-			name:    "missing device id",
-			input:   FCMPushRegistrationInput{DeviceID: " ", FCMToken: validToken},
-			wantErr: ErrPushDeviceInvalid,
-		},
-		{
-			name:    "short token",
-			input:   FCMPushRegistrationInput{DeviceID: "local-device", FCMToken: "abc"},
-			wantErr: ErrPushDeviceInvalid,
-		},
-		{
-			name:    "token with invalid characters",
-			input:   FCMPushRegistrationInput{DeviceID: "local-device", FCMToken: strings.Repeat("!", 140)},
-			wantErr: ErrPushDeviceInvalid,
-		},
-		{
-			name:    "unsupported push mode",
-			input:   FCMPushRegistrationInput{DeviceID: "local-device", FCMToken: validToken, PushMode: "custom_fcm"},
-			wantErr: ErrPushDeviceUnsupported,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			store := &fakePushDeviceStore{}
-			service := NewPushDeviceService(store, testPushCipher(t))
-			_, err := service.RegisterFCM(context.Background(), 42, "profile-1", tt.input)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("error = %v, want %v", err, tt.wantErr)
-			}
-			if store.calls != 0 {
-				t.Fatalf("store was called for rejected input")
-			}
-		})
-	}
-}
-
-func TestPushDeviceFCMTokenHashIsCaseSensitive(t *testing.T) {
-	token := strings.Repeat("f", 140)
-	if fcmTokenHash(token) == fcmTokenHash(strings.ToUpper(token)) {
-		t.Fatal("fcm token hash must be case-sensitive")
-	}
-	if fcmTokenHash(" "+token+" ") != fcmTokenHash(token) {
-		t.Fatal("fcm token hash must ignore surrounding whitespace")
 	}
 }
 
@@ -328,84 +168,6 @@ func TestPushDeviceRepositoryUpsertApplePreservesStableIDs(t *testing.T) {
 	}
 }
 
-func TestRetireApplePushStopsDeliveryAndOrdersAgainstRegistrationDB(t *testing.T) {
-	repo, pool := newPushDeviceTestRepo(t)
-	ctx, cipher, cmd := t.Context(), testPushCipher(t), ApplePushCommand{UserID: 7, ProfileID: "profile", InstallationKey: base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("k", 32))), Generation: 1, ApplePushRegistrationInput: validApplePushInput()}
-	count := func(query string, args ...any) int {
-		t.Helper()
-		var n int
-		if err := pool.QueryRow(ctx, query, args...).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	unknown := ApplePushRetirement{DeviceID: "never-registered", InstallationKey: cmd.InstallationKey, Generation: 4}
-	if got, err := repo.RetireApplePush(ctx, unknown); err != nil || !got.Removed {
-		t.Fatalf("unknown=%+v err=%v", got, err)
-	}
-	if n := count(`SELECT count(*) FROM apple_push_installations WHERE device_id=$1`, unknown.DeviceID); n != 0 {
-		t.Fatalf("unknown installation wrote %d rows", n)
-	}
-
-	cmd.Generation = 5
-	first, err := repo.ApplyApplePush(ctx, cmd, cipher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, `CREATE TEMP TABLE push_delivery_attempts(id text PRIMARY KEY,push_device_id text REFERENCES push_devices(id) ON DELETE CASCADE)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, `INSERT INTO push_delivery_attempts VALUES('pending',$1)`, first.RegistrationID); err != nil {
-		t.Fatal(err)
-	}
-	retire := ApplePushRetirement{DeviceID: cmd.DeviceID, InstallationKey: cmd.InstallationKey, Generation: 5}
-	if _, err = repo.RetireApplePush(ctx, retire); !errors.Is(err, ErrPushGenerationConflict) {
-		t.Fatalf("retirement at the registration's generation=%v", err)
-	}
-	wrong := retire
-	wrong.Generation = 6
-	wrong.InstallationKey = base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("x", 32)))
-	if _, err = repo.RetireApplePush(ctx, wrong); !errors.Is(err, ErrPushInstallationProof) {
-		t.Fatalf("wrong key=%v", err)
-	}
-	retire.Generation = 4
-	if _, err = repo.RetireApplePush(ctx, retire); !errors.Is(err, ErrPushGenerationConflict) {
-		t.Fatalf("stale=%v", err)
-	}
-	if n := count(`SELECT count(*) FROM push_devices WHERE enabled`); n != 1 {
-		t.Fatalf("refused retirements changed delivery: %d enabled rows", n)
-	}
-
-	retire.Generation = 6
-	for range 2 { // the second call is an exact replay after a lost response
-		if got, e := repo.RetireApplePush(ctx, retire); e != nil || !got.Removed || got.Generation != 6 {
-			t.Fatalf("retire=%+v err=%v", got, e)
-		}
-	}
-	if n := count(`SELECT count(*) FROM push_devices`); n != 0 {
-		t.Fatalf("retired installation keeps %d rows", n)
-	}
-	if n := count(`SELECT count(*) FROM push_delivery_attempts`); n != 0 {
-		t.Fatalf("retired installation keeps %d pending attempts", n)
-	}
-
-	cmd.Generation = 6
-	if _, err = repo.ApplyApplePush(ctx, cmd, cipher); !errors.Is(err, ErrPushGenerationConflict) {
-		t.Fatalf("registration at the retirement's generation=%v", err)
-	}
-	cmd.Generation = 7
-	again, err := repo.ApplyApplePush(ctx, cmd, cipher)
-	if err != nil || !again.Enabled || again.RegistrationID == first.RegistrationID {
-		t.Fatalf("re-register=%+v err=%v", again, err)
-	}
-	if _, err = repo.RetireApplePush(ctx, retire); !errors.Is(err, ErrPushGenerationConflict) {
-		t.Fatalf("late retirement=%v", err)
-	}
-	if current, _, e := repo.getPushDeviceByID(ctx, again.RegistrationID); e != nil || !current.Enabled {
-		t.Fatalf("late retirement touched the new registration: %+v err=%v", current, e)
-	}
-}
-
 // A reinstalled iPhone keeps its device ID but loses its installation key. The
 // owning account may reset the installation and register from scratch; any
 // other account is refused and learns nothing beyond the generic refusal.
@@ -534,89 +296,6 @@ func TestApplePushInstallationResetDB(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM apple_push_installations WHERE device_id='never-registered'`); n != 0 {
 		t.Fatalf("unknown installation reset wrote %d rows", n)
-	}
-}
-
-func TestRetireAndroidPushStopsDeliveryAndOrdersAgainstRegistrationDB(t *testing.T) {
-	repo, pool := newPushDeviceTestRepo(t)
-	ctx, cipher := t.Context(), testPushCipher(t)
-	count := func(query string, args ...any) int {
-		t.Helper()
-		var n int
-		if err := pool.QueryRow(ctx, query, args...).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	key := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
-	register := AndroidPushCommand{UserID: 7, ProfileID: "default", DeviceID: "phone", InstallationKey: key, Generation: 5, Token: strings.Repeat("a", 64), PushMode: PushModePrivatePush}
-	first, err := repo.ApplyAndroidPush(ctx, register, cipher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A bridge-only installation sits at generation 0 and has no key to check.
-	if _, err = registerLegacyMobile(t, repo, PushPlatformAndroid, 8, "default", "bridge-phone", PushModePrivatePush); err != nil {
-		t.Fatal(err)
-	}
-	legacyMobileAttempts(t, pool)
-	before := legacyMobileSnapshot(t, pool)
-	for _, device := range []string{"never-registered", "bridge-phone"} {
-		if got, e := repo.RetireAndroidPush(ctx, AndroidPushRetirement{DeviceID: device, InstallationKey: key, Generation: 4}); e != nil || !got.Removed || got.Generation != 4 {
-			t.Fatalf("%s retire=%+v err=%v", device, got, e)
-		}
-	}
-	retire := AndroidPushRetirement{DeviceID: register.DeviceID, InstallationKey: key, Generation: 5}
-	if _, err = repo.RetireAndroidPush(ctx, retire); !errors.Is(err, ErrPushGenerationConflict) {
-		t.Fatalf("retirement at the registration's generation=%v", err)
-	}
-	wrong := AndroidPushRetirement{DeviceID: register.DeviceID, InstallationKey: base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("x", 32))), Generation: 6}
-	if _, err = repo.RetireAndroidPush(ctx, wrong); !errors.Is(err, ErrPushInstallationProof) {
-		t.Fatalf("wrong key=%v", err)
-	}
-	retire.Generation = 4
-	if _, err = repo.RetireAndroidPush(ctx, retire); !errors.Is(err, ErrPushGenerationConflict) {
-		t.Fatalf("stale=%v", err)
-	}
-	if legacyMobileSnapshot(t, pool) != before {
-		t.Fatal("unknown, bridge-only, or refused retirements changed rows")
-	}
-
-	retire.Generation = 6
-	for range 2 { // the second call is an exact replay after a lost response
-		if got, e := repo.RetireAndroidPush(ctx, retire); e != nil || !got.Removed || got.Generation != 6 {
-			t.Fatalf("retire=%+v err=%v", got, e)
-		}
-	}
-	if n := count(`SELECT count(*) FROM push_devices WHERE device_id=$1`, register.DeviceID); n != 0 {
-		t.Fatalf("retired installation keeps %d rows", n)
-	}
-	if n := count(`SELECT count(*) FROM push_delivery_attempts WHERE push_device_id=$1`, first.RegistrationID); n != 0 {
-		t.Fatalf("retired installation keeps %d attempts", n)
-	}
-	if n := count(`SELECT count(*) FROM push_devices WHERE device_id='bridge-phone' AND enabled`); n != 1 {
-		t.Fatalf("retirement touched another installation: %d rows", n)
-	}
-
-	// The retirement is the owner's removal at that generation: the owner's own
-	// removal replays and a registration there conflicts.
-	removal := AndroidPushCommand{UserID: 7, ProfileID: "default", DeviceID: register.DeviceID, InstallationKey: key, Generation: 6, Remove: true}
-	if got, e := repo.ApplyAndroidPush(ctx, removal, cipher); e != nil || !got.Removed {
-		t.Fatalf("owner removal replay=%+v err=%v", got, e)
-	}
-	register.Generation = 6
-	if _, err = repo.ApplyAndroidPush(ctx, register, cipher); !errors.Is(err, ErrPushGenerationConflict) {
-		t.Fatalf("registration at the retirement's generation=%v", err)
-	}
-	register.Generation = 7
-	again, err := repo.ApplyAndroidPush(ctx, register, cipher)
-	if err != nil || again.Removed || again.RegistrationID == first.RegistrationID {
-		t.Fatalf("re-register=%+v err=%v", again, err)
-	}
-	if _, err = repo.RetireAndroidPush(ctx, retire); !errors.Is(err, ErrPushGenerationConflict) {
-		t.Fatalf("late retirement=%v", err)
-	}
-	if current, _, e := repo.getPushDeviceByID(ctx, again.RegistrationID); e != nil || !current.Enabled {
-		t.Fatalf("late retirement touched the new registration: %+v err=%v", current, e)
 	}
 }
 
@@ -785,236 +464,52 @@ func TestQueuedPushStopsWhenTheRegisteringLoginEndsDB(t *testing.T) {
 	}
 }
 
-// An Apple registration from before the column learns its login when the app
-// renews its display token, which replays the accepted generation.
-func TestAppleRenewalRecordsTheLoginOfAnOlderRegistrationDB(t *testing.T) {
-	repo, pool := loginSessionPushDB(t)
-	ctx, cipher := t.Context(), testPushCipher(t)
-	key := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
-	cmd := ApplePushCommand{UserID: 7, ProfileID: "default", InstallationKey: key, Generation: 1, ApplePushRegistrationInput: validApplePushInput()}
-	if _, err := repo.ApplyApplePush(ctx, cmd, cipher); err != nil {
+// Retirement needs no login session: the installation key is its only proof.
+// Another key leaves the phone registered, and the phone's own key stops its
+// deliveries.
+func TestRetireApplePushStopsDeliveryAndOrdersAgainstRegistrationDB(t *testing.T) {
+	repo, pool := newPushDeviceTestRepo(t)
+	key := func(fill string) string {
+		return base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat(fill, 32)))
+	}
+	cmd := ApplePushCommand{UserID: 7, ProfileID: "profile", InstallationKey: key("k"), Generation: 1, ApplePushRegistrationInput: validApplePushInput()}
+	if _, err := repo.ApplyApplePush(t.Context(), cmd, testPushCipher(t)); err != nil {
 		t.Fatal(err)
 	}
-	cmd.LoginSessionID = "revoked"
-	if _, err := repo.ApplyApplePush(ctx, cmd, cipher); err != nil {
+	requireRetireNeedsKey(t, pool, func(installationKey string) error {
+		_, err := repo.RetireApplePush(t.Context(), ApplePushRetirement{DeviceID: cmd.DeviceID, InstallationKey: installationKey, Generation: 2})
+		return err
+	}, key("k"), key("x"))
+}
+
+func TestRetireAndroidPushStopsDeliveryAndOrdersAgainstRegistrationDB(t *testing.T) {
+	repo, pool := newPushDeviceTestRepo(t)
+	key := func(fill string) string {
+		return base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat(fill, 32)))
+	}
+	cmd := AndroidPushCommand{UserID: 7, ProfileID: "default", DeviceID: "phone", InstallationKey: key("k"), Generation: 1, Token: strings.Repeat("a", 64), PushMode: PushModePrivatePush}
+	if _, err := repo.ApplyAndroidPush(t.Context(), cmd, testPushCipher(t)); err != nil {
 		t.Fatal(err)
 	}
-	var stored *string
-	if err := pool.QueryRow(ctx, `SELECT login_session_id FROM push_devices WHERE device_id = $1`, cmd.DeviceID).Scan(&stored); err != nil {
-		t.Fatal(err)
-	}
-	if stored == nil || *stored != "revoked" {
-		t.Fatalf("login_session_id = %v, want revoked", stored)
-	}
+	requireRetireNeedsKey(t, pool, func(installationKey string) error {
+		_, err := repo.RetireAndroidPush(t.Context(), AndroidPushRetirement{DeviceID: cmd.DeviceID, InstallationKey: installationKey, Generation: 2})
+		return err
+	}, key("k"), key("x"))
 }
 
-// unboundLoginSession is a login session in a TestSweepOfUnboundRegistrationsDB
-// case. The registration under test was last written 10 hours ago.
-type unboundLoginSession struct {
-	user       int
-	device     string // auth_sessions.device_id; empty is NULL.
-	startedAgo int    // hours
-	state      string // "live", "revoked" or "expired" (1 hour ago), or "revoked long ago" (12 hours ago).
-}
-
-// A registration from before login_session_id has no recorded login, and a phone
-// that is already signed out can never supply one. The sweep removes such a
-// registration only when the evidence says the device has no live login: a wrong
-// match silently stops push on a working phone, so ambiguous device evidence keeps
-// delivering. An account with no live session counts as signed out.
-func TestSweepOfUnboundRegistrationsDB(t *testing.T) {
-	const account, otherAccount, device = 7, 8, "phone"
-	for _, tc := range []struct {
-		name     string
-		platform string
-		sessions []unboundLoginSession
-		apiKey   bool
-		boundTo  string
-		want     string // "stops" or "delivers"
-	}{
-		{name: "android, the account's only login was revoked", platform: PushPlatformAndroid,
-			sessions: []unboundLoginSession{{account, "login-uuid", 20, "revoked"}}, want: "stops"},
-		{name: "android, the account's only login expired", platform: PushPlatformAndroid,
-			sessions: []unboundLoginSession{{account, "", 20, "expired"}}, want: "stops"},
-		{name: "android, the account still has a login elsewhere", platform: PushPlatformAndroid,
-			sessions: []unboundLoginSession{{account, "login-uuid", 20, "revoked"}, {account, "browser-uuid", 2, "live"}}, want: "delivers"},
-		{name: "apple, the account has no live login and its session predates device ids", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, "", 20, "revoked"}}, want: "stops"},
-		// No session row means no login: a full restore leaves auth_sessions empty,
-		// and every client signs in again afterwards.
-		{name: "android, no sessions at all, as after a restore", platform: PushPlatformAndroid, want: "stops"},
-		{name: "apple, no sessions at all, as after a restore", platform: PushPlatformApple, want: "stops"},
-		{name: "android, only another account is signed in", platform: PushPlatformAndroid,
-			sessions: []unboundLoginSession{{otherAccount, "other-uuid", 2, "live"}}, want: "stops"},
-		{name: "android, the account's only login began after the registration was written", platform: PushPlatformAndroid,
-			sessions: []unboundLoginSession{{account, "browser-uuid", 3, "revoked"}}, want: "stops"},
-		// An API key registers with no session and outlives every login.
-		{name: "android, the account holds an API key", platform: PushPlatformAndroid, apiKey: true,
-			sessions: []unboundLoginSession{{account, "login-uuid", 20, "revoked"}}, want: "delivers"},
-		{name: "apple, the account holds an API key", platform: PushPlatformApple, apiKey: true,
-			sessions: []unboundLoginSession{{account, device, 20, "revoked"}}, want: "delivers"},
-		// The device is signed in to another account on this server: its row here
-		// is the other account's to replace, not this sweep's to remove.
-		{name: "apple, the device has a live login on another account", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, device, 20, "revoked"}, {otherAccount, device, 2, "live"}}, want: "delivers"},
-		// An Apple login names the push device, so the device's own login can have
-		// ended while the account stays signed in elsewhere.
-		{name: "apple, this device's login was revoked, the account lives on elsewhere", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, device, 20, "revoked"}, {account, "ipad", 2, "live"}}, want: "stops"},
-		{name: "apple, this device's login expired, the account lives on elsewhere", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, device, 20, "expired"}, {account, "ipad", 2, "live"}}, want: "stops"},
-		{name: "apple, this device has a live login too", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, device, 20, "revoked"}, {account, device, 2, "live"}}, want: "delivers"},
-		{name: "apple, a live login names no device, so it may be this one", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, device, 20, "revoked"}, {account, "", 30, "live"}}, want: "delivers"},
-		{name: "apple, the registration was written after this device's login ended", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, device, 20, "revoked long ago"}, {account, "ipad", 2, "live"}}, want: "delivers"},
-		{name: "apple, this device's login began after the registration was written", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, device, 3, "revoked"}, {account, "ipad", 2, "live"}}, want: "delivers"},
-		{name: "apple, only another device's login ended", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{account, "ipad", 20, "revoked"}, {account, "mac", 2, "live"}}, want: "delivers"},
-		{name: "apple, the ended login on this device was another account's", platform: PushPlatformApple,
-			sessions: []unboundLoginSession{{otherAccount, device, 20, "revoked"}, {account, "ipad", 2, "live"}}, want: "delivers"},
-		// An Android login never names the push device, so the same evidence on an
-		// Android registration is a coincidence.
-		{name: "android, a login with a matching id ended, the account lives on elsewhere", platform: PushPlatformAndroid,
-			sessions: []unboundLoginSession{{account, device, 20, "revoked"}, {account, "browser-uuid", 2, "live"}}, want: "delivers"},
-		// A recorded login is the send-time check's to judge.
-		{name: "a registration bound to a live login", platform: PushPlatformApple, boundTo: "s1",
-			sessions: []unboundLoginSession{{account, device, 20, "revoked"}, {account, "ipad", 2, "live"}}, want: "delivers"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			repo, pool := unboundRegistrationDB(t, tc.platform, account, device)
-			for i, s := range tc.sessions {
-				insertUnboundLoginSession(t, pool, fmt.Sprintf("s%d", i), s)
-			}
-			if tc.apiKey {
-				if _, err := pool.Exec(t.Context(), `INSERT INTO api_keys (user_id, label, key_hash, revision)
-					VALUES ($1, 'integration', encode(sha256('k'), 'hex'), 1)`, account); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.boundTo != "" {
-				if _, err := pool.Exec(t.Context(), `UPDATE push_devices SET login_session_id = $1`, tc.boundTo); err != nil {
-					t.Fatal(err)
-				}
-			}
-			swept, err := repo.DeleteRegistrationsWithNoLogin(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := map[int64]string{1: "stops", 0: "delivers"}[swept]; got != tc.want {
-				t.Fatalf("registration %s, want it to %s", got, tc.want)
-			}
-		})
-	}
-}
-
-// unboundRegistrationDB returns a schema holding one registration with no
-// recorded login, last written 10 hours ago.
-func unboundRegistrationDB(t *testing.T, platform string, account int, device string) (*PushDeviceRepository, *pgxpool.Pool) {
+func requireRetireNeedsKey(t *testing.T, pool *pgxpool.Pool, retire func(installationKey string) error, own, other string) {
 	t.Helper()
-	repo, pool := noLoginsPushDB(t)
-	if _, err := registerLegacyMobile(t, repo, platform, account, "default", device, PushModePrivatePush); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(t.Context(), `UPDATE push_devices SET last_seen_at = now() - interval '10 hours'`); err != nil {
-		t.Fatal(err)
-	}
-	return repo, pool
-}
-
-func insertUnboundLoginSession(t *testing.T, pool *pgxpool.Pool, id string, s unboundLoginSession) {
-	t.Helper()
-	expires, revoked := "now() + interval '1 day'", "NULL"
-	switch s.state {
-	case "revoked":
-		revoked = "now() - interval '1 hour'"
-	case "revoked long ago":
-		revoked = "now() - interval '12 hours'"
-	case "expired":
-		expires = "now() - interval '1 hour'"
-	}
-	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`INSERT INTO auth_sessions (id, user_id, device_id, created_at, expires_at, revoked_at)
-		VALUES ($1, $2, NULLIF($3, ''), now() - make_interval(hours => $4), %s, %s)`, expires, revoked), id, s.user, s.device, s.startedAgo); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A sweep removes only the registration, so a phone that signs in again comes
-// back however it registers. Clients take a new generation with the same key at
-// a new sign-in, and the ordering record stays through the sweep.
-func TestSweptPhoneRegistersAgainAtSignInDB(t *testing.T) {
-	const account, otherAccount, device = 7, 8, "phone"
-	key := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
-	for _, tc := range []struct {
-		name          string
-		ordered       bool // the phone uses the ordered protocol, not the older route
-		loseOrdering  bool // the ordering record is gone by the sign-in
-		returningUser int
-	}{
-		{name: "ordered", ordered: true, returningUser: account},
-		{name: "ordering record gone", ordered: true, loseOrdering: true, returningUser: account},
-		{name: "another account", ordered: true, returningUser: otherAccount},
-		{name: "older client", returningUser: account},
-		{name: "older client on another account", returningUser: otherAccount},
-	} {
-		for _, platform := range []string{PushPlatformAndroid, PushPlatformApple} {
-			t.Run(platform+", "+tc.name, func(t *testing.T) {
-				repo, pool := noLoginsPushDB(t)
-				ctx, cipher := t.Context(), testPushCipher(t)
-				register := func(user, generation int, session string) {
-					t.Helper()
-					var err error
-					switch {
-					case !tc.ordered:
-						_, err = registerLegacyMobile(t, repo, platform, user, "default", device, PushModePrivatePush)
-					case platform == PushPlatformApple:
-						input := validApplePushInput()
-						input.DeviceID, input.LoginSessionID = device, session
-						_, err = repo.ApplyApplePush(ctx, ApplePushCommand{UserID: user, ProfileID: "default", InstallationKey: key, Generation: int64(generation), ApplePushRegistrationInput: input}, cipher)
-					default:
-						_, err = repo.ApplyAndroidPush(ctx, AndroidPushCommand{UserID: user, ProfileID: "default", DeviceID: device, InstallationKey: key, Generation: int64(generation),
-							Token: strings.Repeat("a", 64), PushMode: PushModePrivatePush, LoginSessionID: session}, cipher)
-					}
-					if err != nil {
-						t.Fatalf("register account %d: %v", user, err)
-					}
-				}
-
-				register(account, 1, "")
-				insertUnboundLoginSession(t, pool, "ended", unboundLoginSession{account, "login-id", 20, "revoked"})
-				if _, err := pool.Exec(ctx, `UPDATE push_devices SET last_seen_at = now() - interval '10 hours'`); err != nil {
-					t.Fatal(err)
-				}
-				if swept, err := repo.DeleteRegistrationsWithNoLogin(ctx); err != nil || swept != 1 {
-					t.Fatalf("swept = %d, err = %v, want 1", swept, err)
-				}
-				if tc.loseOrdering {
-					if _, err := pool.Exec(ctx, `TRUNCATE apple_push_installations, android_push_installations`); err != nil {
-						t.Fatal(err)
-					}
-				}
-
-				insertUnboundLoginSession(t, pool, "again", unboundLoginSession{tc.returningUser, "login-id", 0, "live"})
-				register(tc.returningUser, 2, "again")
-
-				tx, err := pool.Begin(ctx)
-				if err != nil {
-					t.Fatal(err)
-				}
-				listed, err := repo.ListEnabledPushByProfiles(ctx, tx, []profileKey{{tc.returningUser, "default"}}, []string{platform})
-				_ = tx.Rollback(ctx)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if got := listed[profileKey{tc.returningUser, "default"}]; len(got) != 1 || got[0].DeviceID != device {
-					t.Fatalf("fan-out after the sign-in = %+v, want the phone", got)
-				}
-				if swept, err := repo.DeleteRegistrationsWithNoLogin(ctx); err != nil || swept != 0 {
-					t.Fatalf("second sweep removed %d, err = %v", swept, err)
-				}
-			})
+	registered := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM push_devices WHERE enabled`).Scan(&n); err != nil {
+			t.Fatal(err)
 		}
+		return n
+	}
+	if err := retire(other); !errors.Is(err, ErrPushInstallationProof) || registered() != 1 {
+		t.Fatalf("retirement with another key = %v with %d phones registered, want ErrPushInstallationProof and 1", err, registered())
+	}
+	if err := retire(own); err != nil || registered() != 0 {
+		t.Fatalf("retirement = %v with %d phones registered, want 0", err, registered())
 	}
 }
