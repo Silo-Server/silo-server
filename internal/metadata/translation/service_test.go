@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -516,6 +517,10 @@ func TestAutomaticJobsYieldToViewersAndStopOnFailures(t *testing.T) {
 	}{
 		{"failing provider", func(context.Context, string, string) (string, error) {
 			return "", errors.New("provider down")
+		}, &fakeLocs{}, 3, 2},
+		{"empty answers", func(ctx context.Context, system, user string) (string, error) {
+			answer, err := (&upperChat{}).fn(ctx, system, user)
+			return regexp.MustCompile(`:"[^"]*"`).ReplaceAllString(answer, `:" "`), err
 		}, &fakeLocs{}, 3, 2},
 		{"failing database", (&upperChat{}).fn, &fakeLocs{failOnUpsert: true}, 5, 0},
 	} {

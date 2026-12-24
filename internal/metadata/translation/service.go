@@ -64,8 +64,9 @@ type Service struct {
 	chat    aitranslate.ChatFn
 	runner  *jobrunner.Runner
 	logger  *slog.Logger
-	// failures counts the jobs in a row whose text the provider failed to
-	// translate, and failedAt is when the last one did, in Unix nanoseconds.
+	// failures counts the translations in a row that the provider failed, one
+	// per job or item of a library job, and failedAt is when the last one did,
+	// in Unix nanoseconds.
 	failures atomic.Int32
 	failedAt atomic.Int64
 }
@@ -460,6 +461,9 @@ func (s *Service) dispatch(job Job, automatic bool, textConfig *llm.Config) {
 		if claimed, err := s.repo.ClaimPendingJob(ctx, job.ID); err != nil || !claimed {
 			if err != nil {
 				s.logger.WarnContext(ctx, "failed to start metadata translation job", "job", job.ID, "error", err)
+				// Leave no active row that requests would join. A request that
+				// replaced the job keeps its own.
+				_ = s.repo.FailJob(context.WithoutCancel(ctx), job.ID, jobrunner.StatusCancelled, "could not be started")
 			}
 			workmetrics.FinishContext(ctx, string(jobrunner.StatusCancelled))
 			return
@@ -623,13 +627,15 @@ func (s *Service) translateFields(ctx context.Context, job *Job, fields []field,
 	failure := persistErr
 	persistMu.Unlock()
 	switch {
-	case translateErr == nil:
-		s.failures.Store(0)
-	case failure == nil && ctx.Err() == nil:
-		// Text that could not be stored says nothing about the provider.
+	case ctx.Err() != nil:
+	case errors.Is(failure, errEmptyTranslation), failure == nil && translateErr != nil:
 		s.failedAt.Store(time.Now().UnixNano())
 		s.failures.Add(1)
+	case failure == nil:
+		s.failures.Store(0)
 	}
+	// Any other failure is text that could not be stored, which says nothing
+	// about the provider.
 	if failure == nil {
 		failure = translateErr
 	}
@@ -770,10 +776,13 @@ func (s *Service) runLibrary(ctx context.Context, job *Job) {
 	}
 }
 
+// errEmptyTranslation is the provider's failure, found when storing its answer.
+var errEmptyTranslation = errors.New("model returned an empty translation")
+
 func (s *Service) persistField(ctx context.Context, job *Job, f field, text string) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return fmt.Errorf("model returned an empty translation for %s", f.segmentID())
+		return fmt.Errorf("%w for %s", errEmptyTranslation, f.segmentID())
 	}
 	switch f.kind {
 	case TargetItem:
