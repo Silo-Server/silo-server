@@ -50,13 +50,14 @@ describe("EditMetadataPanel", () => {
     });
   });
 
-  it("keeps a lock another editor sets after the same lock was toggled and put back", async () => {
+  it("saves only its own lock changes after toggles are put back and another editor changes both", async () => {
     const update = showPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Lock Title" }));
-    fireEvent.click(screen.getByRole("button", { name: "Lock Title" }));
-    update({ ...movie, locked_fields: [0, 1, 14] });
-
     fireEvent.change(screen.getByLabelText("Overview"), { target: { value: "New overview" } });
+    for (const name of ["Lock Overview", "Lock Overview", "Lock Title", "Lock Title"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
+    update({ ...movie, locked_fields: [0, 14] });
+
     fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));
 
     await vi.waitFor(() =>

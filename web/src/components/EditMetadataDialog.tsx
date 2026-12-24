@@ -233,19 +233,18 @@ function EditMetadataForm({
   const toggleLock = useCallback(
     (metadataField: number) => {
       const locked = !lockedFields.has(metadataField);
+      const stored = (item.locked_fields ?? []).includes(metadataField);
+      const edited = Object.keys(edits).some((name) => fieldLockMap?.[name] === metadataField);
       setLockOverrides((prev) => {
         const next = new Map(prev);
         // A toggle put back is no change, or a save would undo the same lock
-        // when another editor sets it meanwhile.
-        if (locked === (item.locked_fields ?? []).includes(metadataField)) {
-          next.delete(metadataField);
-        } else {
-          next.set(metadataField, locked);
-        }
+        // when another editor sets it meanwhile. An edited field keeps its lock.
+        if (locked === stored && !(locked && edited)) next.delete(metadataField);
+        else next.set(metadataField, locked);
         return next;
       });
     },
-    [lockedFields, item.locked_fields],
+    [lockedFields, item.locked_fields, edits, fieldLockMap],
   );
 
   const lockedCount = lockedFields.size;
@@ -297,7 +296,7 @@ function EditMetadataForm({
     if (form.episode_number !== originalForm.episode_number)
       data.episode_number = form.episode_number;
 
-    if (fieldLockMap && lockOverrides.size > 0) {
+    if (fieldLockMap) {
       // Only the locks changed here, so one another editor set stays. An edited
       // field shown locked always sends its lock: another editor may have removed
       // it since, and the new value must not be saved unlocked.
