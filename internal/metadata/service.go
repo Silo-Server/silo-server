@@ -5741,7 +5741,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// A Reset to Provider empties its target row once, after the providers
 	// answered, and in the series' own language when the refresh fetches it.
 	seriesLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
-	resetLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
+	seriesLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
 	if reset != nil {
 		// Its lookups come first, so one that fails leaves the row as it was.
 		slices.SortStableFunc(languages, func(a, b string) int {
@@ -5775,8 +5775,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	var ownAnswer *targetAnswer
 	resetApplied := false
 	seasonQueued := false
-	// listUnread reports that the provider that numbers the series didn't answer
-	// in the series' own language.
+	// listUnread reports that the provider that numbers the series failed or
+	// isn't in this library's chain. Its answer in the series' own language
+	// counts, when the refresh asks for that.
 	listUnread := false
 	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
@@ -5794,7 +5795,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		// empty, so a lookup that fails there can't empty anything and fails as
 		// softly, even after the reset committed.
 		ownText := reset != nil && ownsBaseText(reset.language, language)
-		resets := reset != nil && !resetApplied && (canonical || ownText || !resetLanguageListed)
+		resets := reset != nil && !resetApplied && (canonical || ownText || !seriesLanguageListed)
 
 		answer := ownAnswer
 		if answer == nil || !ownText {
@@ -5803,7 +5804,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			}
 		}
 		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
-		if i, ok := answer.structures.index[scoped.preferred]; canonical && ok && answer.structures.list[i].failed {
+		if scoped.preferred != "" && (canonical || !seriesLanguageListed) && !numberingProviderAnswered(answer.structures, scoped.preferred) {
 			listUnread = true
 		}
 		if episodeNumber > 0 && reset == nil && !seasonQueued {

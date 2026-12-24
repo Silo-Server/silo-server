@@ -507,11 +507,21 @@ func TestEpisodeRefreshQueuesSeasonForNewEpisodesDB(t *testing.T) {
 	if !queued() {
 		t.Fatal("season not queued for S1E5")
 	}
-	// An outage must not use up the only refresh that reads the list.
-	tvdb.failIn = "en"
-	if err := f.service.RefreshTargetForLibrary(ctx, RefreshTargetSeason, season.ContentID, 0); err != nil || !queued() {
+	// An outage must not use up the only refresh that reads the list, not even
+	// when an admin refreshes through a library in another language.
+	var library int
+	if err := pool.QueryRow(ctx, `UPDATE media_folders SET metadata_language = 'fr'
+		WHERE id IN (SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1) RETURNING id`, fx.series).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET default_metadata_language = 'en' WHERE content_id = $1`, fx.series); err != nil {
+		t.Fatal(err)
+	}
+	tmdb.episodes["fr"], tvdb.failIn = tmdb.episodes["en"], "fr"
+	if err := f.service.RefreshTargetForLibrary(ctx, RefreshTargetSeason, season.ContentID, library); err != nil || !queued() {
 		t.Fatalf("manual season refresh during an outage = %v, want no error and the season still queued", err)
 	}
+	tvdb.failIn = "en"
 	if err := f.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetSeason, season.ContentID, 0, ""); err == nil || !queued() {
 		t.Fatalf("season refresh during an outage = %v, want an error and the season still queued", err)
 	}
