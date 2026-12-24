@@ -78,7 +78,11 @@ func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredi
 	if err != nil {
 		return nil, err
 	}
-	return value.([]PersonCredit), nil
+	credits, ok := value.([]PersonCredit)
+	if !ok {
+		return nil, fmt.Errorf("tmdb: person credits fetch returned %T", value)
+	}
+	return credits, nil
 }
 
 func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
