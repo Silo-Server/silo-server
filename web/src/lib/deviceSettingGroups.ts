@@ -256,16 +256,3 @@ export function groupDeviceSettings(
     keys: byGroup.get(id) ?? [],
   }));
 }
-
-/**
- * Every device-scoped key this screen deliberately does not show against a
- * server supporting [supportedKeys]. A deprecated key is only among them while
- * its replacement is available, which is the same rule the grouping applies.
- */
-export function hiddenDeviceSettingKeys(
-  supportedKeys: readonly SettingKey[] = ALL_DEVICE_SETTING_KEYS,
-): SettingKey[] {
-  return ALL_DEVICE_SETTING_KEYS.filter(
-    (key) => HIDDEN_KEYS.has(key) || isSupersededOnServer(key, supportedKeys),
-  );
-}

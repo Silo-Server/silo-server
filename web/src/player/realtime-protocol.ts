@@ -1,8 +1,6 @@
 import type { SubtitleInventoryItemV3 } from "./protocol-v3";
 import type { PlayerMarkerSegment } from "./types";
 
-export type PlaybackRealtimeMessageType = "command" | "event" | "hello" | "ack" | "result";
-
 export type PlaybackCommandName =
   | "pause"
   | "unpause"
@@ -21,18 +19,6 @@ export type PlaybackCommandName =
 
 export type PlaybackRealtimeAckStatus = "accepted";
 export type PlaybackRealtimeResultStatus = "completed" | "rejected";
-export type PlaybackRealtimeEventName =
-  | "chapter_thumbnail_ready"
-  | "marker_thumbnail_ready"
-  | "markers_updated"
-  | "subtitle_ready"
-  | "subtitle_timing_changed"
-  | "subtitle_sync_updated"
-  | "subtitle_translation_started"
-  | "subtitle_translation_cues"
-  | "subtitle_translation_completed"
-  | "subtitle_translation_failed";
-
 export interface PlaybackRealtimeCommandEnvelope {
   type: "command";
   command_id: string;

@@ -32,14 +32,6 @@ func WriteWrapper(t testing.TB, name string) Wrapper {
 	return writeWrapper(t, name, true)
 }
 
-// WriteExitingWrapper writes a Wrapper named name that exits right after it
-// starts its child, leaving the child running and holding the wrapper's
-// stdout and stderr, the way npm can exit while webpack still runs.
-func WriteExitingWrapper(t testing.TB, name string) Wrapper {
-	t.Helper()
-	return writeWrapper(t, name, false)
-}
-
 func writeWrapper(t testing.TB, name string, wait bool) Wrapper {
 	t.Helper()
 	dir := t.TempDir()
@@ -72,12 +64,6 @@ func (w Wrapper) ChildPID(t testing.TB) int {
 	pid := readPID(t, w.pidFile, "child")
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 	return pid
-}
-
-// LeaderPID waits for the wrapper to start and returns its own pid.
-func (w Wrapper) LeaderPID(t testing.TB) int {
-	t.Helper()
-	return readPID(t, w.leaderFile, "own")
 }
 
 func readPID(t testing.TB, path, which string) int {

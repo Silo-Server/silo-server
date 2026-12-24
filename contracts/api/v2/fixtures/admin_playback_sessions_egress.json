@@ -25,6 +25,7 @@
       "target_bitrate_kbps": null,
       "source_bitrate_kbps": null,
       "source_audio_channels": null,
+      "media_transport": "direct",
       "subtitle": {
         "track_id": "file:44:subtitle:2",
         "language": "en",
