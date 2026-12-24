@@ -51027,6 +51027,13 @@
               true
             ],
             "type": "boolean"
+          },
+          "unsupported_files": {
+            "description": "This build supports listSkippedRoots' unsupported_files filter",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
           }
         },
         "required": [
@@ -68419,6 +68426,7 @@
         "additionalProperties": false,
         "properties": {
           "file_count": {
+            "description": "With unsupported_files, how many files the entry stands for",
             "examples": [
               3
             ],
@@ -68460,12 +68468,14 @@
             "type": "string"
           },
           "reason": {
+            "description": "Why the root was skipped. With unsupported_files: dvd_vob, disc_image, realmedia or disc_stream (a Blu-ray or AVCHD disc folder). More reasons may be added",
             "examples": [
               "no_media_files"
             ],
             "type": "string"
           },
           "root_path": {
+            "description": "With unsupported_files, the folder holding the files",
             "examples": [
               "/media/movies/Extras"
             ],
@@ -241752,13 +241762,24 @@
             }
           },
           {
-            "description": "Substring over root path, library name or reason",
+            "description": "Substring over root path (with unsupported_files, the sample file path), library name or reason",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Substring over root path, library name or reason",
+              "description": "Substring over root path (with unsupported_files, the sample file path), library name or reason",
               "type": "string"
+            }
+          },
+          {
+            "description": "List the video files scans leave out because of their type instead of the skipped roots. Each is an entry of its own, except that DVD VOB files and Blu-ray or AVCHD streams share one entry per folder",
+            "explode": false,
+            "in": "query",
+            "name": "unsupported_files",
+            "schema": {
+              "default": false,
+              "description": "List the video files scans leave out because of their type instead of the skipped roots. Each is an entry of its own, except that DVD VOB files and Blu-ray or AVCHD streams share one entry per folder",
+              "type": "boolean"
             }
           },
           {
@@ -241879,7 +241900,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Page roots the scanner skipped, across libraries.",
+        "summary": "Page roots the scanner skipped, or the files it left out because of their type, across libraries.",
         "tags": [
           "libraries"
         ],

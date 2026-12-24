@@ -19,6 +19,9 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# An admin can't see why a DVD folder or disc image never became a title, or
+# finds those files mixed into the skipped roots.
+./internal/metadata TestScanListsFilesSkippedForTheirTypeDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

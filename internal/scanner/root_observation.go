@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -32,6 +33,30 @@ type RootObservation struct {
 }
 
 type fileRootAssignment = naming.RootAssignment
+
+// skippedFileObservations turns the files a walk left out because of their type
+// into observations. A disc's parts share one per folder. Any other file can be
+// a title of its own, so it gets its own.
+func skippedFileObservations(paths []string) []RootObservation {
+	slices.Sort(paths)
+	var observations []RootObservation
+	index := make(map[[2]string]int)
+	for _, path := range paths {
+		reason := unsupportedVideoFileReason(path)
+		key := [2]string{path, reason}
+		if reason == models.SkippedFileDVDVOB || reason == models.SkippedFileDiscStream {
+			key[0] = filepath.Dir(path)
+		}
+		i, ok := index[key]
+		if !ok {
+			i = len(observations)
+			index[key] = i
+			observations = append(observations, RootObservation{RootPath: path, SampleFilePath: path, Reason: reason})
+		}
+		observations[i].FileCount++
+	}
+	return observations
+}
 
 // ObserveRoot derives the logical content root for a media file path.
 func ObserveRoot(filePath string, libraryType string, libraryRoots ...string) (RootObservation, bool) {

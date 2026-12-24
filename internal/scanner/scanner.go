@@ -497,8 +497,9 @@ func (m walkMode) acceptsPath(path string) bool {
 
 // collectWalkFile appends path to filePaths when the walk mode accepts it.
 // Video walks log, at debug level, a video file they deliberately skip, so a
-// title missing from the catalog can be traced to the file.
-func (m walkMode) collectWalkFile(ctx context.Context, path string, filePaths *[]string) {
+// title missing from the catalog can be traced to the file, and add it to
+// skipped when its type is the reason.
+func (m walkMode) collectWalkFile(ctx context.Context, path string, filePaths, skipped *[]string) {
 	if m.acceptsPath(path) {
 		*filePaths = append(*filePaths, path)
 		return
@@ -507,7 +508,10 @@ func (m walkMode) collectWalkFile(ctx context.Context, path string, filePaths *[
 		return
 	}
 	if reason := unsupportedVideoFileReason(path); reason != "" {
-		slog.DebugContext(ctx, "scanner: skipped unsupported video file", "component", "scanner", "path", path, "reason", reason)
+		slog.DebugContext(ctx, "scanner: skipped unsupported video file", "component", "scanner", "path", path, "reason", unsupportedVideoMessages[reason])
+		if reason != hiddenFileSkipReason {
+			*skipped = append(*skipped, path)
+		}
 	}
 }
 
@@ -660,12 +664,13 @@ func walkLogicalTree(
 		*walkFailures = append(*walkFailures, walk.failures...)
 	}
 	if sidecars != nil {
-		// Only publish the final walk, so every map uses the winning alias.
+		// Only publish the final walk, so every listing uses the winning alias.
 		if mode == walkModeEbook {
 			maps.Copy(sidecars.bookInfo, walk.sidecars.bookInfo)
 		} else {
 			sidecars.metadata.merge(walk.sidecars.metadata)
 			maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+			sidecars.skippedFiles = append(sidecars.skippedFiles, walk.skippedFiles...)
 		}
 	}
 	return nil
@@ -687,6 +692,7 @@ type logicalTreeWalk struct {
 	claims         map[string]string // physical directory -> logical path that claimed it
 	orderDependent bool              // a later logical path won a claim race
 	files          []string
+	skippedFiles   []string
 	failures       []string
 	sidecars       *walkSidecars
 
@@ -961,7 +967,7 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 	// allocate their own backing array instead of racing on childRules.
 	childRules = childRules[:len(childRules):len(childRules)]
 
-	var localFiles, bookInfoNames []string
+	var localFiles, localSkipped, bookInfoNames []string
 	recordsBookInfo := w.sidecars != nil && w.mode == walkModeEbook
 	for _, entry := range entries {
 		if ctx != nil && ctx.Err() != nil {
@@ -1006,12 +1012,13 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 			continue
 		}
 		if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(childLogical) {
-			w.mode.collectWalkFile(ctx, childLogical, &localFiles)
+			w.mode.collectWalkFile(ctx, childLogical, &localFiles, &localSkipped)
 		}
 	}
-	if len(localFiles) > 0 || len(bookInfoNames) > 0 {
+	if len(localFiles) > 0 || len(localSkipped) > 0 || len(bookInfoNames) > 0 {
 		w.mu.Lock()
 		w.files = append(w.files, localFiles...)
+		w.skippedFiles = append(w.skippedFiles, localSkipped...)
 		if recordsBookInfo {
 			w.sidecars.bookInfo.add(logicalPath, bookInfoNames)
 		}
@@ -1058,7 +1065,7 @@ func (w *walkWorker) followLink(ctx context.Context, logicalPath, physicalPath s
 func (w *logicalTreeWalk) collectFile(ctx context.Context, path string) {
 	if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(path) {
 		w.mu.Lock()
-		w.mode.collectWalkFile(ctx, path, &w.files)
+		w.mode.collectWalkFile(ctx, path, &w.files, &w.skippedFiles)
 		w.mu.Unlock()
 	}
 }
@@ -1229,7 +1236,7 @@ func (s *Scanner) scanPaths(
 		return nil, fmt.Errorf("loading group overrides: %w", err)
 	}
 	applyGroupOverrides(&groupInference, groupOverrides)
-	result.RootObservations = rootInference.observations()
+	result.RootObservations = append(result.RootObservations, rootInference.observations()...)
 
 	// Probe before any reconciliation, not just before missing-marking.
 	// Pruning deletes snapshots and observed/group locations the walk did not
@@ -3229,7 +3236,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	}
 	if !SupportsVideoFile(cleanFile) {
 		if reason := unsupportedVideoFileReason(cleanFile); reason != "" {
-			return fmt.Errorf("unsupported video file %s: %s", cleanFile, reason)
+			return fmt.Errorf("unsupported video file %s: %s", cleanFile, unsupportedVideoMessages[reason])
 		}
 		return fmt.Errorf("unrecognized video extension: %s", strings.ToLower(filepath.Ext(cleanFile)))
 	}

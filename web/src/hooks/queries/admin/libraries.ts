@@ -161,17 +161,20 @@ export function useReorderLibraries() {
   });
 }
 
+/** Pages skipped roots, or with unsupportedFiles the files scans skip because of their type. */
 export function useSkippedLibraryRoots({
   enabled = true,
   search = "",
-}: { enabled?: boolean; search?: string } = {}) {
+  unsupportedFiles = false,
+}: { enabled?: boolean; search?: string; unsupportedFiles?: boolean } = {}) {
   const query = search.trim();
   return useInfiniteQuery({
-    queryKey: [...adminKeys.librarySkippedRoots(), query],
+    queryKey: [...adminKeys.librarySkippedRoots(), unsupportedFiles, query],
     queryFn: async ({ pageParam, signal }) => {
       const page = await v2("GET /api/v2/libraries/skipped-roots", {
         query: {
           limit: 50,
+          ...(unsupportedFiles ? { unsupported_files: true } : {}),
           ...(query ? { q: query } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
         },

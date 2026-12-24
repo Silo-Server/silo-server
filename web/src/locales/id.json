@@ -27769,6 +27769,16 @@
       "value": "Tugas gagal. Periksa diagnostik administrator untuk melihat detailnya."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Dihentikan setelah mencapai waktu jalan maksimum "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -48852,6 +48862,12 @@
       "value": "Tingkat keyakinan"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Jalur file"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50106,6 +50122,110 @@
       "value": "Tidak dapat mengurungkan"
     }
   ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "File ini termasuk dalam serial, tetapi tidak ditautkan ke episode, sehingga tidak muncul di musim mana pun. Ganti nama file agar menyertakan nomor musim dan episode seperti "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", atau "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " untuk episode spesial ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " tidak didukung), lalu pindai perpustakaan. Jika nama file sudah benar, gunakan Perbarui metadata di halaman serial sebagai gantinya."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Tidak ada file episode yang tidak tertaut."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filter menurut judul, jalur, atau perpustakaan…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat file episode yang tidak tertaut."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Tidak ada file episode tidak tertaut yang cocok dengan filter Anda."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menampilkan "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "File episode tidak tertaut"
+    }
+  ],
   "web.admin.libraries.unmatched.description": [
     {
       "type": 0,
@@ -50246,6 +50366,60 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Pemindaian tidak menyertakan image disk, folder DVD dan Blu-ray, serta file RealMedia. Untuk menambahkan judul, gunakan aplikasi lain untuk menyimpannya sebagai satu file video, seperti MKV atau MP4, lalu pindai perpustakaan. File asli tetap ada di daftar ini selama masih berada di folder perpustakaan."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Tidak ada file yang dilewati tercatat. Pindai perpustakaan untuk memperbarui daftar ini."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filter menurut jalur atau perpustakaan…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Tidak ada file yang cocok dengan filter Anda."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Image disk (ISO)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Folder Blu-ray atau AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "File DVD (VOB)"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "File tidak dikatalogkan"
     }
   ],
   "web.admin.libraries.warning.checkMount": [
@@ -50992,6 +51166,12 @@
     {
       "type": 0,
       "value": "Dihapus"
+    }
+  ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Direset"
     }
   ],
   "web.admin.markers.history.actionSet": [
@@ -61713,13 +61893,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Permintaan AI teks yang memenuhi syarat di Silo menggunakan paket ChatGPT Anda. Anda dapat mengelola akses dan batas penggunaan Silo di pengaturan ChatGPT."
+      "value": "Untuk menggunakan paket Anda bagi permintaan AI teks yang memenuhi syarat, pilih Paket ChatGPT sebagai penyedia Model teks, pilih model, lalu simpan. Anda dapat mengelola akses dan batas penggunaan Silo di pengaturan ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Anda kini menggunakan paket ChatGPT"
+      "value": "Paket ChatGPT Anda terhubung"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62489,6 +62669,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Hubungkan atau kelola akun ChatGPT Anda di bagian Penyedia."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -81496,10 +81682,46 @@
       "value": "Tidak dapat menyiapkan migrasi penyimpanan."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Penyimpanan S3 menolak akses. Periksa nama bucket, kunci akses, dan kunci rahasia. Kunci ini memerlukan izin untuk melihat daftar file di bucket, serta untuk membaca, menulis, dan menghapus file tersebut."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menemukan bucket S3. Periksa nama bucket dan endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Tidak dapat memverifikasi penyimpanan tujuan."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menulis ke folder baru. Berikan akses tulis kepada pengguna sistem yang menjalankan Silo. Di Docker, periksa juga apakah folder itu sudah di-mount ke dalam container."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Folder baru bersifat hanya-baca. Mount folder itu dengan akses tulis, lalu coba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Ruang kosong tidak cukup untuk folder baru. Kosongkan ruang, naikkan kuota penyimpanan yang berlaku, atau pilih disk lain, lalu coba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menjangkau penyimpanan S3. Periksa endpoint dan pastikan server ini dapat terhubung ke sana."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
@@ -97747,6 +97969,20 @@
       "value": "Urutan koleksi"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Default ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106919,6 +107155,12 @@
       "value": "Gagal mengubah urutan item"
     }
   ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat beralih ke urutan default"
+    }
+  ],
   "web.collections.toast.sharedWithProfiles": [
     {
       "type": 0,
@@ -109093,6 +109335,18 @@
     {
       "type": 0,
       "value": "Tidak dapat mereset baris Anda"
+    }
+  ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Penanda manual dihapus. Deteksi dan penyedia penanda dapat menempatkannya lagi."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Gagal mereset penanda"
     }
   ],
   "web.common.toast.markers.saveFailed": [
@@ -126231,6 +126485,24 @@
       "value": "awal"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda otomatis"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tindakan ini membuang semua perubahan penanda yang dibuat secara manual pada versi ini. Penanda tersebut tetap tidak ada sampai deteksi atau penyedia penanda menemukannya, dan itu mungkin tidak terjadi."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda otomatis?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -126271,6 +126543,16 @@
     {
       "type": 0,
       "value": "tidak ada"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " dikembalikan ke otomatis"
     }
   ],
   "web.markers.history.set": [

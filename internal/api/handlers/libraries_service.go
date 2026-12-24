@@ -812,9 +812,10 @@ func (h *LibraryHandler) DeleteRootOverride(ctx context.Context, req RootOverrid
 }
 
 // ListSkippedRoots pages skipped roots with their library names and searches
-// before pagination, plus the total matching the search across every page. A
-// zero limit preserves the unpaginated v1 listing, whose total is its length.
-func (h *LibraryHandler) ListSkippedRoots(ctx context.Context, search string, limit, offset int) ([]SkippedRootView, int, error) {
+// before pagination, plus the total matching the search across every page.
+// unsupportedFiles lists the files scans skip because of their type instead,
+// each entry under the folder that holds them.
+func (h *LibraryHandler) ListSkippedRoots(ctx context.Context, search string, unsupportedFiles bool, limit, offset int) ([]SkippedRootView, int, error) {
 	if h.SkippedRootRepo == nil {
 		return []SkippedRootView{}, 0, nil
 	}
@@ -827,29 +828,26 @@ func (h *LibraryHandler) ListSkippedRoots(ctx context.Context, search string, li
 	for _, folder := range folders {
 		folderNames[folder.ID] = folder.Name
 	}
-	var roots []*models.SkippedMediaRoot
-	if limit > 0 {
-		roots, err = h.SkippedRootRepo.ListPage(ctx, search, limit, offset)
-	} else {
-		roots, err = h.SkippedRootRepo.ListAll(ctx)
-	}
+	roots, err := h.SkippedRootRepo.ListPage(ctx, search, unsupportedFiles, limit, offset)
 	if err != nil {
 		slog.ErrorContext(ctx, "listing skipped roots", "component", "api", "error", err)
 		return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to list skipped roots")
 	}
-	total := len(roots)
-	if limit > 0 {
-		if total, err = h.SkippedRootRepo.Count(ctx, search); err != nil {
-			slog.ErrorContext(ctx, "counting skipped roots", "component", "api", "error", err)
-			return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to count skipped roots")
-		}
+	total, err := h.SkippedRootRepo.Count(ctx, search, unsupportedFiles)
+	if err != nil {
+		slog.ErrorContext(ctx, "counting skipped roots", "component", "api", "error", err)
+		return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to count skipped roots")
 	}
 	resp := make([]SkippedRootView, 0, len(roots))
 	for _, root := range roots {
+		rootPath := root.RootPath
+		if unsupportedFiles {
+			rootPath = filepath.Dir(rootPath)
+		}
 		resp = append(resp, SkippedRootView{
 			LibraryID:      root.MediaFolderID,
 			LibraryName:    folderNames[root.MediaFolderID],
-			RootPath:       root.RootPath,
+			RootPath:       rootPath,
 			Reason:         root.Reason,
 			SampleFilePath: root.SampleFilePath,
 			FileCount:      root.FileCount,

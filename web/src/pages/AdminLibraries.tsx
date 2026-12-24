@@ -521,6 +521,7 @@ function LibrariesPage() {
             unmatchedError={unmatchedQuery.isError && unmatchedQuery.data === undefined}
             matcherCount={matcherTotal}
             matcherError={matcherQueuesQuery.isError && matcherQueuesQuery.data === undefined}
+            supportsUnsupportedFiles={libraryCapabilities?.unsupported_files === true}
           />
         </TabsContent>
       </Tabs>
