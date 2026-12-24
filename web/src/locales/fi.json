@@ -54921,6 +54921,12 @@
       "value": "Varmuus"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Tiedostopolku"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56315,6 +56321,126 @@
     {
       "type": 0,
       "value": "Kumoaminen epäonnistui"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Nämä tiedostot kuuluvat sarjaan, mutta niitä ei ole linkitetty jaksoon, joten ne eivät näy missään kaudessa. Nimeä tiedosto uudelleen niin, että nimessä on kauden ja jakson numero, kuten "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", tai erikoisjaksolle "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " (muotoa "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ei tueta), ja skannaa sitten kirjasto. Jos tiedostonimi on jo oikein, käytä sen sijaan sarjan sivulla toimintoa Päivitä metatiedot."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ei jaksoon linkittämättömiä tiedostoja."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Suodata nimen, polun tai kirjaston mukaan…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Jaksoon linkittämättömien tiedostojen lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Yksikään jaksoon linkittämätön tiedosto ei vastaa suodatinta."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tiedosto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tiedostoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Jaksoon linkittämättömät tiedostot"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -89288,10 +89414,46 @@
       "value": "Tallennustilan siirron valmistelu epäonnistui."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-tallennustila eväsi pääsyn. Tarkista säilön nimi, käyttöavain ja salainen avain. Avaimilla on oltava oikeus listata säilön sisältö sekä lukea, kirjoittaa ja poistaa sen tiedostoja."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3-säiliötä ei löytynyt. Tarkista säiliön nimi ja päätepiste."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Kohdetallennustilan tarkistaminen epäonnistui."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo ei voi kirjoittaa uuteen kansioon. Anna kirjoitusoikeus järjestelmäkäyttäjälle, jonka oikeuksilla Silo toimii. Tarkista Dockerissa myös, että kansio on liitetty säilöön."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Uusi kansio on vain luku -tilassa. Liitä se kirjoitusoikeuksin ja yritä sitten uudelleen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Uudelle kansiolle ei ole tarpeeksi vapaata tilaa. Vapauta tilaa, kasvata tallennuskiintiötä tai valitse toinen levy ja yritä sitten uudelleen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3-tallennustilaan ei saatu yhteyttä. Tarkista päätepiste ja se, että tämä palvelin voi muodostaa siihen yhteyden."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

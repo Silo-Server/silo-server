@@ -68154,6 +68154,12 @@
       "value": "Уверенность"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Путь к файлу"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69800,6 +69806,158 @@
     {
       "type": 0,
       "value": "Не удалось отменить"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Эти файлы относятся к сериалу, но не связаны ни с одной серией, поэтому не отображаются ни в одном сезоне. Переименуйте файл, указав в имени номер сезона и серии, например "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", или "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " для спецвыпуска ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " не поддерживается), а затем выполните сканирование медиатеки. Если имя файла уже правильное, воспользуйтесь действием «Обновить метаданные» на странице сериала."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Нет несвязанных файлов серий."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Фильтр по названию, пути или медиатеке…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить несвязанные файлы серий."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Нет несвязанных файлов серий, соответствующих фильтру."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показан "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файл"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показаны "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файла"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файлов"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файла"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Несвязанные файлы серий"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -106129,10 +106287,46 @@
       "value": "Не удалось подготовить перенос хранилища."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Хранилище S3 отказало в доступе. Проверьте имя бакета, ключ доступа и секретный ключ. У ключей должны быть права на получение списка файлов бакета, а также на чтение, запись и удаление его файлов."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Не удалось найти бакет S3. Проверьте имя бакета и конечную точку."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Не удалось проверить целевое хранилище."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo не может записывать файлы в новую папку. Предоставьте права на запись системному пользователю, от имени которого запущен Silo. В Docker также проверьте, что папка подключена к контейнеру."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Новая папка доступна только для чтения. Подключите её с правами на запись и повторите попытку."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Для новой папки недостаточно свободного места. Освободите место, увеличьте квоту хранилища или выберите другой диск, затем повторите попытку."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Не удалось подключиться к хранилищу S3. Проверьте конечную точку и убедитесь, что этот сервер может к ней подключиться."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

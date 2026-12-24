@@ -49758,6 +49758,12 @@
       "value": "ความมั่นใจ"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "พาธไฟล์"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -51030,6 +51036,110 @@
     {
       "type": 0,
       "value": "เลิกทำไม่ได้"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "ไฟล์เหล่านี้อยู่ในซีรีส์แต่ไม่ได้เชื่อมโยงกับตอนใด จึงไม่แสดงในซีซั่นใด เปลี่ยนชื่อไฟล์ให้มีหมายเลขซีซั่นและตอน เช่น "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " หรือ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " สำหรับตอนพิเศษ (ไม่รองรับ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ") แล้วสแกนคลัง หากชื่อไฟล์ถูกต้องอยู่แล้ว ให้ใช้ “รีเฟรชข้อมูลเมตา” ในหน้าซีรีส์แทน"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีไฟล์ที่ไม่ได้เชื่อมโยงกับตอน"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "กรองตามชื่อเรื่อง พาธ หรือคลัง…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดไฟล์ที่ไม่ได้เชื่อมโยงกับตอนไม่ได้"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "ไม่มีไฟล์ที่ไม่ได้เชื่อมโยงกับตอนซึ่งตรงกับตัวกรอง"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดง "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ไฟล์"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "ไฟล์ที่ไม่ได้เชื่อมโยงกับตอน"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -82692,10 +82802,46 @@
       "value": "เตรียมการย้ายพื้นที่จัดเก็บไม่ได้"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "พื้นที่เก็บข้อมูล S3 ปฏิเสธการเข้าถึง ตรวจสอบชื่อบักเก็ต คีย์การเข้าถึง และคีย์ลับ คีย์ทั้งสองต้องมีสิทธิ์แสดงรายการในบักเก็ต รวมถึงอ่าน เขียน และลบไฟล์ในบักเก็ตนั้น"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "ไม่พบบักเก็ต S3 ตรวจสอบชื่อบักเก็ตและเอนด์พอยต์"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "ตรวจสอบพื้นที่จัดเก็บปลายทางไม่ได้"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo เขียนลงในโฟลเดอร์ใหม่ไม่ได้ ให้สิทธิ์เขียนแก่ผู้ใช้ของระบบปฏิบัติการที่เรียกใช้ Silo ใน Docker ให้ตรวจสอบด้วยว่าได้เมานต์โฟลเดอร์เข้าไปในคอนเทนเนอร์แล้ว"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ใหม่เป็นแบบอ่านอย่างเดียว เมานต์โฟลเดอร์พร้อมสิทธิ์เขียน แล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "พื้นที่ว่างไม่เพียงพอสำหรับโฟลเดอร์ใหม่ เพิ่มพื้นที่ว่าง ขยายโควตาพื้นที่เก็บข้อมูล (หากมี) หรือเลือกดิสก์อื่น แล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อกับพื้นที่เก็บข้อมูล S3 ไม่ได้ ตรวจสอบเอนด์พอยต์และตรวจสอบว่าเซิร์ฟเวอร์นี้เชื่อมต่อกับเอนด์พอยต์นั้นได้"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

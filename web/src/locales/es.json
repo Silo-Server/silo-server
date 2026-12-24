@@ -61131,6 +61131,12 @@
       "value": "Confianza"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Ruta del archivo"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -62643,6 +62649,142 @@
     {
       "type": 0,
       "value": "No se pudo deshacer"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Estos archivos pertenecen a una serie, pero no están vinculados a ningún episodio, por lo que no aparecen en ninguna temporada. Cambia el nombre del archivo para que incluya un número de temporada y de episodio, como "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", o "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " para un especial ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " no es compatible), y luego analiza la biblioteca. Si el nombre del archivo ya es correcto, usa Actualizar metadatos en la página de la serie."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "No hay archivos de episodio sin vincular."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrar por título, ruta o biblioteca..."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar los archivos de episodio sin vincular."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Ningún archivo de episodio sin vincular coincide con tu filtro."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mostrando "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " archivo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mostrando "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de archivos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mostrando "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " archivos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Archivos de episodio sin vincular"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -96961,10 +97103,46 @@
       "value": "No se pudo preparar la migración de almacenamiento."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "El almacenamiento S3 denegó el acceso. Revisa el nombre del bucket, la clave de acceso y la clave secreta. Las claves necesitan permiso para listar el bucket y para leer, escribir y eliminar sus archivos."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "No se pudo encontrar el bucket de S3. Revisa el nombre del bucket y el endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "No se pudo verificar el almacenamiento de destino."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo no puede escribir en la carpeta nueva. Da acceso de escritura al usuario del sistema que ejecuta Silo. En Docker, comprueba también que la carpeta esté montada en el contenedor."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "La carpeta nueva es de solo lectura. Móntala con acceso de escritura y vuelve a intentarlo."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "No hay suficiente espacio libre para la carpeta nueva. Libera espacio, aumenta la cuota de almacenamiento o elige otro disco y vuelve a intentarlo."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "No se pudo conectar con el almacenamiento S3. Revisa el endpoint y que este servidor pueda conectarse a él."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

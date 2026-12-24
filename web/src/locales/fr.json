@@ -60875,6 +60875,12 @@
       "value": "Confiance"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Chemin du fichier"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -62375,6 +62381,130 @@
     {
       "type": 0,
       "value": "Impossible d’annuler"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ces fichiers appartiennent à une série, mais ne sont liés à aucun épisode : ils n’apparaissent donc dans aucune saison. Renommez le fichier pour y inclure un numéro de saison et d’épisode, comme "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ou "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pour un épisode spécial ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " n’est pas pris en charge), puis analysez la bibliothèque. Si le nom du fichier est déjà correct, utilisez plutôt Actualiser les métadonnées sur la page de la série."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Aucun fichier d’épisode non lié."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrer par titre, chemin ou bibliothèque…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les fichiers d’épisodes non liés."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Aucun fichier d’épisode non lié ne correspond à votre filtre."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fichier affiché"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de fichiers affichés"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fichiers affichés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Fichiers d’épisodes non liés"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -96657,10 +96787,46 @@
       "value": "Impossible de préparer la migration de stockage."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Le stockage S3 a refusé l’accès. Vérifiez le nom du bucket, la clé d’accès et la clé secrète. Les clés doivent avoir l’autorisation de lister le bucket et d’en lire, écrire et supprimer les fichiers."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Impossible de trouver le bucket S3. Vérifiez le nom du bucket et le point de terminaison."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Impossible de vérifier le stockage de destination."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo ne peut pas écrire dans le nouveau dossier. Accordez l’accès en écriture à l’utilisateur système qui exécute Silo. Dans Docker, vérifiez aussi que le dossier est monté dans le conteneur."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Le nouveau dossier est en lecture seule. Montez-le avec l’accès en écriture, puis réessayez."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "L’espace libre est insuffisant pour le nouveau dossier. Libérez de l’espace, augmentez le quota de stockage le cas échéant ou choisissez un autre disque, puis réessayez."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Impossible de joindre le stockage S3. Vérifiez le point de terminaison et assurez-vous que ce serveur peut s’y connecter."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

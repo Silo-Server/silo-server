@@ -54997,6 +54997,12 @@
       "value": "Увереност"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Път до файла"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56371,6 +56377,126 @@
     {
       "type": 0,
       "value": "Неуспешна отмяна"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Тези файлове принадлежат към сериал, но не са свързани с епизод, затова не се показват в нито един сезон. Преименувайте файла така, че името му да съдържа номер на сезон и епизод, например "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", или "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " за специален епизод ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " не се поддържа), след което сканирайте библиотеката. Ако името на файла вече е правилно, използвайте вместо това действието „Опресняване на метаданните“ в страницата на сериала."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Няма несвързани файлове на епизоди."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Филтриране по заглавие, път или библиотека…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят несвързаните файлове на епизоди."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Няма несвързани файлове на епизоди, отговарящи на филтъра."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показва се "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файл"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показват се "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файла"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Несвързани файлове на епизоди"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -89488,10 +89614,46 @@
       "value": "Не можа да се подготви миграцията на хранилището."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Хранилището S3 отказа достъп. Проверете името на кофата, ключа за достъп и секретния ключ. Ключовете трябва да имат разрешение да изброяват съдържанието на кофата и да четат, записват и изтриват файловете в нея."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Не можа да се намери кофата в S3. Проверете името на кофата и крайната точка."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Не можа да се провери целевото хранилище."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo не може да записва в новата папка. Дайте права за запис на системния потребител, под който работи Silo. В Docker проверете също дали папката е монтирана в контейнера."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Новата папка е само за четене. Монтирайте я с права за запис и опитайте отново."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Няма достатъчно свободно място за новата папка. Освободете място, увеличете квотата за хранилището, ако има такава, или изберете друг диск, след което опитайте отново."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Не можа да се осъществи връзка с хранилището S3. Проверете крайната точка и дали този сървър може да се свърже с нея."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

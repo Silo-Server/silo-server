@@ -67936,6 +67936,12 @@
       "value": "Patikimumas"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Failo kelias"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69582,6 +69588,158 @@
     {
       "type": 0,
       "value": "Nepavyko anuliuoti"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Šie failai priklauso serialui, bet nėra susieti su epizodu, todėl nerodomi jokiame sezone. Pervadinkite failą, kad jo pavadinime būtų sezono ir epizodo numeris, pvz., "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", arba "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", jei tai specialusis epizodas ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nepalaikomas), tada nuskaitykite biblioteką. Jei failo pavadinimas jau teisingas, serialo puslapyje naudokite veiksmą „Atnaujinti metaduomenis“."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nesusietų epizodų failų nėra."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtruoti pagal pavadinimą, kelią arba biblioteką…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti nesusietų epizodų failų."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nė vienas nesusietas epizodo failas neatitinka filtro."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodomas "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodomi "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nesusieti epizodų failai"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -105935,10 +106093,46 @@
       "value": "Nepavyko paruošti saugyklos perkėlimo."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "„S3“ saugykla atsisakė suteikti prieigą. Patikrinkite segmento pavadinimą, prieigos raktą ir slaptąjį raktą. Raktams reikia leidimo išvardyti segmento turinį ir skaityti, rašyti bei ištrinti jo failus."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nepavyko rasti „S3“ segmento. Patikrinkite segmento pavadinimą ir galinį tašką."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nepavyko patikrinti paskirties saugyklos."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "„Silo“ negali rašyti į naują aplanką. Suteikite rašymo teisę sistemos naudotojui, kurio vardu veikia „Silo“. „Docker“ aplinkoje taip pat patikrinkite, ar aplankas prijungtas prie konteinerio."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Naujas aplankas skirtas tik skaityti. Prijunkite jį su rašymo teise ir bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Naujam aplankui nepakanka laisvos vietos. Atlaisvinkite vietos, padidinkite saugyklos kvotą arba pasirinkite kitą diską ir bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nepavyko pasiekti „S3“ saugyklos. Patikrinkite galinį tašką ir ar šis serveris gali prie jos prisijungti."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

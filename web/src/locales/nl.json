@@ -54645,6 +54645,12 @@
       "value": "Zekerheid"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Bestandspad"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56023,6 +56029,118 @@
     {
       "type": 0,
       "value": "Ongedaan maken mislukt"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Deze bestanden horen bij een serie, maar zijn niet aan een aflevering gekoppeld en staan daarom in geen enkel seizoen. Geef een bestand een naam met een seizoens- en afleveringsnummer zoals "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", of "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " voor een special ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " wordt niet ondersteund), en scan daarna de bibliotheek. Is de bestandsnaam al juist, gebruik dan Metadata vernieuwen op de pagina van de serie."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Geen ongekoppelde afleveringsbestanden."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filteren op titel, pad of bibliotheek…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan ongekoppelde afleveringsbestanden niet laden."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Geen ongekoppelde afleveringsbestanden komen overeen met je filter."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bestand weergegeven"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bestanden weergegeven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Ongekoppelde afleveringsbestanden"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -88848,10 +88966,46 @@
       "value": "Kan de opslagmigratie niet voorbereiden."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "De S3-opslag heeft de toegang geweigerd. Controleer de bucketnaam, de toegangssleutel en de geheime sleutel. De sleutels hebben toestemming nodig om de inhoud van de bucket op te vragen en de bestanden erin te lezen, te schrijven en te verwijderen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Kan de S3-bucket niet vinden. Controleer de bucketnaam en het endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Kan de doelopslag niet verifiëren."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kan niet naar de nieuwe map schrijven. Geef schrijfrechten aan de systeemgebruiker waaronder Silo draait. Controleer in Docker ook of de map in de container is gemount."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "De nieuwe map is alleen-lezen. Mount de map met schrijfrechten en probeer het opnieuw."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Er is niet genoeg vrije ruimte voor de nieuwe map. Maak ruimte vrij, verhoog een eventueel opslagquotum of kies een andere schijf, en probeer het daarna opnieuw."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Kan de S3-opslag niet bereiken. Controleer het endpoint en of deze server er verbinding mee kan maken."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

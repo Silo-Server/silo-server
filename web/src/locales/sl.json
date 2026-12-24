@@ -67244,6 +67244,12 @@
       "value": "Zanesljivost"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Pot do datoteke"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -68870,6 +68876,158 @@
     {
       "type": 0,
       "value": "Razveljavitev ni uspela"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Te datoteke spadajo k seriji, vendar niso povezane z epizodo, zato niso prikazane v nobeni sezoni. Preimenujte datoteko, da bo vsebovala številko sezone in epizode, na primer "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ali "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " za posebno epizodo ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ni podprto), nato preglejte knjižnico. Če je ime datoteke že pravilno, raje uporabite dejanje Osveži metapodatke na strani serije."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ni nepovezanih datotek epizod."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtriraj po naslovu, poti ali knjižnici …"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepovezanih datotek epizod ni bilo mogoče naložiti."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nobena nepovezana datoteka epizode se ne ujema s filtrom."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazana je "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteka"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazani sta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteki"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazane so "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteke"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazanih je "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datotek"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nepovezane datoteke epizod"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -104978,10 +105136,46 @@
       "value": "Selitve shrambe ni bilo mogoče pripraviti."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Shramba S3 je zavrnila dostop. Preverite ime vedra, ključ za dostop in skrivni ključ. Ključa potrebujeta dovoljenje za izpis vsebine vedra ter za branje, pisanje in brisanje datotek v njem."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Vedra S3 ni bilo mogoče najti. Preverite ime vedra in končno točko."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Ciljne shrambe ni bilo mogoče preveriti."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Strežnik Silo ne more pisati v novo mapo. Sistemskemu uporabniku, pod katerim se izvaja Silo, dodelite dostop za pisanje. V okolju Docker preverite tudi, ali je mapa priklopljena v vsebnik."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nova mapa je samo za branje. Priklopite jo z dostopom za pisanje in poskusite znova."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Za novo mapo ni dovolj prostega prostora. Sprostite prostor, povečajte morebitno omejitev shrambe ali izberite drug disk in poskusite znova."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Shrambe S3 ni bilo mogoče doseči. Preverite končno točko in ali se ta strežnik lahko poveže z njo."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

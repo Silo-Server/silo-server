@@ -54717,6 +54717,12 @@
       "value": "Megbízhatóság"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Fájlútvonal"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56091,6 +56097,118 @@
     {
       "type": 0,
       "value": "Nem sikerült visszavonni"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ezek a fájlok egy sorozathoz tartoznak, de nincsenek epizódhoz kapcsolva, ezért egyik évadban sem jelennek meg. Nevezze át a fájlt úgy, hogy tartalmazza az évad és az epizód számát, például "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", különleges epizód esetén pedig "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " (az "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nem támogatott), majd vizsgálja meg a könyvtárat. Ha a fájlnév már helyes, használja inkább a sorozat oldalán a Metaadatok frissítése műveletet."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nincs nem kapcsolt epizódfájl."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Szűrés cím, útvonal vagy könyvtár szerint…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a nem kapcsolt epizódfájlokat."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Egy nem kapcsolt epizódfájl sem felel meg a szűrőnek."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fájl megjelenítve"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fájl megjelenítve"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nem kapcsolt epizódfájlok"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -89012,10 +89130,46 @@
       "value": "Nem sikerült előkészíteni a tárhely-áttelepítést."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Az S3-tárhely megtagadta a hozzáférést. Ellenőrizze a bucket nevét, a hozzáférési kulcsot és a titkos kulcsot. A kulcsoknak jogosultsággal kell rendelkezniük a bucket listázásához, valamint a benne lévő fájlok olvasásához, írásához és törléséhez."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megtalálni az S3-bucketet. Ellenőrizze a bucket nevét és a végpontot."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nem sikerült ellenőrizni a céltárhelyet."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "A Silo nem tud írni az új mappába. Adjon írási jogosultságot annak a rendszerfelhasználónak, amely a Silót futtatja. Dockerben azt is ellenőrizze, hogy a mappa csatlakoztatva van-e a konténerbe."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Az új mappa csak olvasható. Csatlakoztassa írási hozzáféréssel, majd próbálja újra."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Nincs elég szabad hely az új mappához. Szabadítson fel helyet, növelje az esetleges tárhelykvótát, vagy válasszon másik lemezt, majd próbálja újra."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nem sikerült elérni az S3-tárhelyet. Ellenőrizze a végpontot, és azt, hogy ez a szerver tud-e csatlakozni hozzá."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

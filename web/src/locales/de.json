@@ -54733,6 +54733,12 @@
       "value": "Konfidenz"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Dateipfad"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56111,6 +56117,118 @@
     {
       "type": 0,
       "value": "Konnte nicht rückgängig gemacht werden"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Diese Dateien gehören zu einer Serie, sind aber nicht mit einer Folge verknüpft und erscheinen deshalb in keiner Staffel. Benenne eine Datei so um, dass sie eine Staffel- und Folgennummer wie "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " enthält, oder "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " für eine Spezialfolge ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " wird nicht unterstützt), und scanne dann die Mediathek. Wenn der Dateiname bereits stimmt, verwende stattdessen „Metadaten aktualisieren“ auf der Seite der Serie."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Keine nicht verknüpften Folgendateien."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Nach Titel, Pfad oder Mediathek filtern…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nicht verknüpfte Folgendateien konnten nicht geladen werden."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Keine nicht verknüpften Folgendateien entsprechen deinem Filter."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Datei angezeigt"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Dateien angezeigt"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nicht verknüpfte Folgendateien"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -89040,10 +89158,46 @@
       "value": "Die Speichermigration konnte nicht vorbereitet werden."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Der S3-Speicher hat den Zugriff verweigert. Prüfe den Bucket-Namen, den Zugriffsschlüssel und den geheimen Schlüssel. Die Schlüssel benötigen die Berechtigung, den Bucket aufzulisten und seine Dateien zu lesen, zu schreiben und zu löschen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Der S3-Bucket konnte nicht gefunden werden. Prüfe den Bucket-Namen und den Endpunkt."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Der Zielspeicher konnte nicht geprüft werden."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kann nicht in den neuen Ordner schreiben. Erteile dem Systembenutzer, unter dem Silo läuft, Schreibzugriff. Prüfe in Docker außerdem, ob der Ordner in den Container eingebunden ist."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Der neue Ordner ist schreibgeschützt. Binde ihn mit Schreibzugriff ein und versuche es dann erneut."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Für den neuen Ordner ist nicht genügend freier Speicherplatz vorhanden. Gib Speicherplatz frei, erhöhe ein eventuelles Speicherkontingent oder wähle eine andere Festplatte und versuche es dann erneut."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Der S3-Speicher konnte nicht erreicht werden. Prüfe den Endpunkt und ob dieser Server eine Verbindung dazu herstellen kann."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

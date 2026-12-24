@@ -60291,6 +60291,12 @@
       "value": "ודאות"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "נתיב הקובץ"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -61776,6 +61782,134 @@
     {
       "type": 0,
       "value": "ביטול הפעולה נכשל"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "הקבצים האלה שייכים לסדרה אבל לא מקושרים לפרק, ולכן הם לא מופיעים באף עונה. יש לשנות את שם הקובץ כך שיכלול מספר עונה ופרק, כמו "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", או "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " לפרק מיוחד (אין תמיכה ב-"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "), ואז לסרוק את הספרייה. אם שם הקובץ כבר נכון, אפשר במקום זאת להשתמש באפשרות ”רענון מטא-נתונים” בדף הסדרה."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "אין קובצי פרקים לא מקושרים."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "סינון לפי כותרת, נתיב או ספרייה…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את קובצי הפרקים הלא מקושרים."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "אין קובצי פרקים לא מקושרים שתואמים לסינון."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "מוצג קובץ אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "מוצגים "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " קבצים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "מוצגים "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " קבצים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "קובצי פרקים לא מקושרים"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -96239,10 +96373,46 @@
       "value": "לא ניתן היה להכין את העברת האחסון."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "שירות האחסון S3 דחה את הגישה. יש לבדוק את שם ה-bucket, את מפתח הגישה ואת המפתח הסודי. המפתחות צריכים הרשאה להציג את רשימת הקבצים ב-bucket, וגם לקרוא, לכתוב ולמחוק את הקבצים שבו."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה למצוא את ה-bucket ב-S3. יש לבדוק את שם ה-bucket ואת נקודת הקצה."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "לא ניתן היה לאמת את אחסון היעד."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "אין ל-Silo אפשרות לכתוב לתיקייה החדשה. יש לתת הרשאת כתיבה למשתמש המערכת שמריץ את Silo. ב-Docker, יש לבדוק גם שהתיקייה מחוברת לקונטיינר."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "התיקייה החדשה מוגדרת לקריאה בלבד. יש לחבר אותה עם הרשאת כתיבה, ואז לנסות שוב."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "אין מספיק מקום פנוי עבור התיקייה החדשה. יש לפנות מקום, להגדיל כל מכסת אחסון רלוונטית או לבחור דיסק אחר, ואז לנסות שוב."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להתחבר לשירות האחסון S3. יש לבדוק את נקודת הקצה ולוודא שהשרת הזה יכול להתחבר אליה."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

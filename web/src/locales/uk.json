@@ -67236,6 +67236,12 @@
       "value": "Упевненість"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Шлях до файлу"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -68862,6 +68868,158 @@
     {
       "type": 0,
       "value": "Не вдалося скасувати"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ці файли належать до серіалу, але не прив’язані до жодного епізоду, тому не відображаються в жодному сезоні. Перейменуйте файл, додавши номер сезону й епізоду, наприклад "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", або "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " для спецвипуску ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " не підтримується), а потім проскануйте бібліотеку. Якщо назва файлу вже правильна, натомість скористайтеся дією «Оновити метадані» на сторінці серіалу."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Немає неприв’язаних файлів епізодів."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Фільтрувати за назвою, шляхом або бібліотекою…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити неприв’язані файли епізодів."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Немає неприв’язаних файлів епізодів, що відповідають фільтру."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файл"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файли"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файлів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " файлу"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Неприв’язані файли епізодів"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -104939,10 +105097,46 @@
       "value": "Не вдалося підготувати перенесення сховища."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Сховище S3 відмовило в доступі. Перевірте назву бакета, ключ доступу й секретний ключ. Ключі повинні мати дозвіл переглядати вміст бакета, а також читати, записувати й видаляти його файли."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Не вдалося знайти бакет S3. Перевірте назву бакета й кінцеву точку."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Не вдалося перевірити цільове сховище."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo не може записувати в нову папку. Надайте право на запис системному користувачу, від імені якого працює Silo. У Docker також перевірте, чи змонтовано папку в контейнер."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Нова папка доступна лише для читання. Змонтуйте її з правом на запис і спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Для нової папки недостатньо вільного місця. Звільніть місце, збільште квоту сховища або виберіть інший диск і спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Не вдалося під’єднатися до сховища S3. Перевірте кінцеву точку й те, чи може цей сервер до неї під’єднатися."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

@@ -78062,6 +78062,12 @@
       "value": "الثقة"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "مسار الملف"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -79886,6 +79892,166 @@
     {
       "type": 0,
       "value": "تعذّر التراجع"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "تنتمي هذه الملفات إلى مسلسل لكنها غير مرتبطة بحلقة، لذا لا تظهر في أي موسم. أعد تسمية الملف ليتضمن رقم الموسم والحلقة مثل "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "، أو "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " للحلقة الخاصة ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " غير مدعوم)، ثم افحص المكتبة. إذا كان اسم الملف صحيحًا بالفعل، فاستخدم «تحديث البيانات الوصفية» في صفحة المسلسل بدلًا من ذلك."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "لا توجد ملفات حلقات غير مرتبطة."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "التصفية حسب العنوان أو المسار أو المكتبة..."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل ملفات الحلقات غير المرتبطة."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "لا توجد ملفات حلقات غير مرتبطة تطابق عامل التصفية."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا تُعرض أي ملفات"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض ملف واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض ملفان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملفات"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملفًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملف"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "ملفات حلقات غير مرتبطة"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -118190,10 +118356,46 @@
       "value": "تعذّر تجهيز نقل التخزين."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "رفض تخزين S3 الوصول. تحقق من اسم الحاوية ومفتاح الوصول والمفتاح السري. يجب أن تملك المفاتيح صلاحية سرد محتويات الحاوية وقراءة ملفاتها والكتابة فيها وحذفها."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "تعذّر العثور على حاوية S3. تحقق من اسم الحاوية ونقطة النهاية."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "تعذّر التحقق من تخزين الوجهة."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "لا يستطيع Silo الكتابة في المجلد الجديد. امنح صلاحية الكتابة لمستخدم النظام الذي يشغّل Silo. في Docker، تحقق أيضًا من أن المجلد مركّب داخل الحاوية."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "المجلد الجديد للقراءة فقط. ركّبه مع صلاحية الكتابة، ثم حاول مرة أخرى."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "لا تتوفر مساحة خالية كافية للمجلد الجديد. حرّر بعض المساحة، أو ارفع أي حصة تخزين، أو اختر قرصًا آخر، ثم حاول مرة أخرى."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "تعذّر الوصول إلى تخزين S3. تحقق من نقطة النهاية ومن أن هذا الخادم يستطيع الاتصال بها."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

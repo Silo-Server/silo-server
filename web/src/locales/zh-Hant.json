@@ -49376,6 +49376,12 @@
       "value": "信心度"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "檔案路徑"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50640,6 +50646,110 @@
     {
       "type": 0,
       "value": "無法復原"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "這些檔案屬於某部影集，但未連結到任何一集，因此不會出現在任何一季中。請將檔案重新命名，加入季數與集數，例如 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "；特別篇則使用 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "（不支援 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "），然後掃描媒體庫。如果檔案名稱已經正確，請改在影集頁面使用「重新整理中繼資料」。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "沒有未連結的單集檔案。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "依標題、路徑或媒體庫篩選……"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入未連結的單集檔案。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "沒有符合篩選條件的未連結單集檔案。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "正在顯示 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 個檔案"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "未連結的單集檔案"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -82354,10 +82464,46 @@
       "value": "無法準備儲存空間遷移。"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 儲存空間拒絕存取。請檢查儲存貯體名稱、存取金鑰和秘密金鑰。這些金鑰需要列出儲存貯體，以及讀取、寫入和刪除其中檔案的權限。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "找不到 S3 儲存貯體。請檢查儲存貯體名稱和端點。"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "無法驗證目標儲存空間。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo 無法寫入新資料夾。請將寫入權限授予執行 Silo 的系統使用者。如果使用 Docker，也請檢查該資料夾是否已掛載到容器中。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "新資料夾為唯讀。請以可寫入的方式掛載，然後再試一次。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "可用空間不足以存放新資料夾。請釋出空間、提高儲存配額，或選擇其他磁碟，然後再試一次。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "無法連線至 S3 儲存空間。請檢查端點，並確認此伺服器能夠連線至該端點。"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

@@ -61143,6 +61143,12 @@
       "value": "Pouzdanost"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Putanja datoteke"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -62643,6 +62649,142 @@
     {
       "type": 0,
       "value": "Poništavanje nije uspjelo"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Ove datoteke pripadaju seriji, ali nisu povezane s epizodom, pa se ne prikazuju ni u jednoj sezoni. Preimenujte datoteku tako da sadrži broj sezone i epizode, npr. "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ili "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " za specijal ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nije podržano), a zatim skenirajte medijateku. Ako je naziv datoteke već ispravan, umjesto toga upotrijebite „Osvježi metapodatke“ na stranici serije."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nema nepovezanih datoteka epizoda."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtriraj po naslovu, putanji ili medijateci…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati nepovezane datoteke epizoda."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Nijedna nepovezana datoteka epizode ne odgovara filtru."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazana je "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteka"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazane su "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteke"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano je "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteka"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nepovezane datoteke epizoda"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -97122,10 +97264,46 @@
       "value": "Nije moguće pripremiti migraciju pohrane."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Pohrana S3 odbila je pristup. Provjerite naziv bucketa, pristupni ključ i tajni ključ. Ključevi moraju imati dopuštenje za ispis sadržaja bucketa te za čitanje, pisanje i brisanje njegovih datoteka."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nije moguće pronaći S3 bucket. Provjerite naziv bucketa i krajnju točku."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nije moguće provjeriti odredišnu pohranu."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo ne može pisati u novu mapu. Dajte pravo pisanja korisniku sustava pod kojim se pokreće Silo. U Dockeru provjerite i je li mapa montirana u spremnik."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nova mapa dostupna je samo za čitanje. Montirajte je s pravom pisanja, a zatim pokušajte ponovno."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Nema dovoljno slobodnog prostora za novu mapu. Oslobodite prostor, povećajte kvotu pohrane ili odaberite drugi disk, a zatim pokušajte ponovno."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nije moguće pristupiti pohrani S3. Provjerite krajnju točku i može li se ovaj poslužitelj povezati s njom."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
