@@ -98,8 +98,8 @@ func (o *relayTestOwners) Ready(_ context.Context, sessionIDs []string) (map[str
 	defer o.mu.Unlock()
 	ready := map[string]bool{}
 	for _, id := range sessionIDs {
-		if o.owners[id].ready {
-			ready[id] = true
+		if claim, ok := o.owners[id]; ok {
+			ready[id] = claim.ready
 		}
 	}
 	return ready, nil
@@ -334,11 +334,14 @@ func TestControlRelayReportsEveryReadinessChange(t *testing.T) {
 	unready := b.hub.Register("s", registrationTestConn{})
 	b.applyLaneEvent(t.Context(), "s")
 	b.refresh(t.Context())
-	if a.ConnectedPlayers(t.Context(), []string{"s"})["s"] {
-		t.Fatal("still shown as ready")
+	if ready, recorded := a.ConnectedPlayers(t.Context(), []string{"s"})["s"]; ready || !recorded {
+		t.Fatalf("ready %v, recorded %v, want a record of a connection that is not ready", ready, recorded)
 	}
 	b.hub.Unregister(unready)
 	b.applyLaneEvent(t.Context(), "s")
+	if _, recorded := a.ConnectedPlayers(t.Context(), []string{"s"})["s"]; recorded {
+		t.Fatal("a closed connection is still recorded")
+	}
 	a.refresh(t.Context())
 	a.refresh(t.Context())
 	if !a.ConnectedPlayers(t.Context(), []string{"s"})["s"] {

@@ -298,9 +298,11 @@ reports. The server keeps it apart from the sessions it plays
   ticket and handshake admitted through a control-only copy checks the durable
   attempt last, and the sweep drops the copy once the attempt has stopped.
 - The administrator session lists look up its control connection in Redis, where the
-  server holding that connection records that the player has said hello. Pause,
+  server holding that connection records whether the player has said hello. Pause,
   resume and message stay available, and an open administrator page is told to
-  refresh after the record changes.
+  refresh after the record changes. The record also decides for a session that has a
+  live row, because a newer connection on another server can have replaced the one
+  the row knows. Without a record, the row decides.
 - A play that ends on a server holding only a copy is recorded in play history from
   its durable attempt, never from the copy, which may have missed a replan or
   progress handled by another server.

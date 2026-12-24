@@ -60,8 +60,9 @@ import (
 
 const (
 	controlRelayLaneKeyPrefix = "silo:playback:lane:"
-	// controlRelayReadyKeyPrefix keys the replica whose connection for the
-	// session said hello, written and dropped with its lane claim.
+	// controlRelayReadyKeyPrefix keys the replica whose connection holds the
+	// lane, written and dropped with its claim. The value is the replica's id once
+	// that connection said hello, and "-" before the id until then.
 	controlRelayReadyKeyPrefix = "silo:playback:lane-ready:"
 
 	// controlRelayLaneTTL bounds how long a dead replica's claim survives.
@@ -120,13 +121,14 @@ type ControlRelayOwners interface {
 	// newer connection (equal times go to the greater owner id). The newest
 	// connection wins whatever order the claims arrive in. ready says whether
 	// that connection's player said hello, so it takes commands. changed reports
-	// that Ready now answers differently for the session.
+	// that the session's player started or stopped taking commands.
 	Claim(ctx context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (changed bool, err error)
 	// Release deletes the key, and the readiness, if it still names owner.
 	Release(ctx context.Context, sessionID, owner string) error
 	// Owner returns the replica holding the lane, or "" when none does.
 	Owner(ctx context.Context, sessionID string) (string, error)
-	// Ready returns which of sessionIDs have a ready connection on any replica.
+	// Ready says, for each of sessionIDs with a recorded connection on any
+	// replica, whether that connection is ready.
 	Ready(ctx context.Context, sessionIDs []string) (map[string]bool, error)
 }
 
@@ -271,9 +273,12 @@ func (r *ControlRelay) startSubscribed(ctx context.Context, publish func(context
 	go r.run(ctx)
 }
 
-// ConnectedPlayers returns which of sessionIDs have a player that takes commands,
-// on this replica or another. Only while the ownership store does not answer does
-// this replica's own state count: another can hold a newer connection.
+// ConnectedPlayers says, for each of sessionIDs whose newest connection is
+// recorded, whether its player takes commands, on this replica or another. A
+// session it leaves out has no record: no connection, one on a server too old to
+// record it, or a relay that has not started. Only while the ownership store does
+// not answer does this replica's own state count, and then only a ready player:
+// another replica can hold a newer connection.
 func (r *ControlRelay) ConnectedPlayers(ctx context.Context, sessionIDs []string) map[string]bool {
 	if r == nil || len(sessionIDs) == 0 {
 		return nil
@@ -285,7 +290,9 @@ func (r *ControlRelay) ConnectedPlayers(ctx context.Context, sessionIDs []string
 		slog.WarnContext(ctx, "playback control relay: connection lookup failed", "component", "playback", "error", err)
 		connected = make(map[string]bool)
 		for _, id := range sessionIDs {
-			connected[id] = r.hub.Ready(id)
+			if r.hub.Ready(id) {
+				connected[id] = true
+			}
 		}
 	}
 	return connected
@@ -615,7 +622,7 @@ var (
 	// controlRelayClaimScript writes the caller's claim unless the key names
 	// another replica whose connection is newer (equal times go to the greater
 	// owner id). The claim also records whether its connection is ready, and
-	// returns 1 when that differs from what was recorded before.
+	// returns 1 when that differs from before; no record counts as not ready.
 	// ARGV: owner, connected-at microseconds, TTL milliseconds, ready ('1').
 	controlRelayClaimScript = redis.NewScript(`
 local current = redis.call('GET', KEYS[1])
@@ -631,16 +638,16 @@ if current then
   end
 end
 redis.call('SET', KEYS[1], ARGV[2] .. ' ' .. ARGV[1], 'PX', ARGV[3])
-if ARGV[4] == '1' then
-  local known = redis.call('EXISTS', KEYS[2])
-  redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[3])
-  return 1 - known
-end
-return redis.call('DEL', KEYS[2])`)
+local before = redis.call('GET', KEYS[2])
+local wasReady = before and string.sub(before, 1, 1) ~= '-'
+local ready = ARGV[4] == '1'
+redis.call('SET', KEYS[2], (ready and '' or '-') .. ARGV[1], 'PX', ARGV[3])
+return ready ~= wasReady and 1 or 0`)
 	// controlRelayReleaseScript deletes each key only if it names the caller.
 	controlRelayReleaseScript = redis.NewScript(`
 local current = redis.call('GET', KEYS[1])
-if redis.call('GET', KEYS[2]) == ARGV[1] then
+local ready = redis.call('GET', KEYS[2])
+if ready == ARGV[1] or ready == '-' .. ARGV[1] then
   redis.call('DEL', KEYS[2])
 end
 if current then
@@ -690,9 +697,9 @@ func (o *redisControlRelayOwners) Ready(ctx context.Context, sessionIDs []string
 		return nil, err
 	}
 	ready := make(map[string]bool, len(owners))
-	for i, owner := range owners {
-		if owner != nil {
-			ready[sessionIDs[i]] = true
+	for i, value := range owners {
+		if owner, ok := value.(string); ok {
+			ready[sessionIDs[i]] = !strings.HasPrefix(owner, "-")
 		}
 	}
 	return ready, nil

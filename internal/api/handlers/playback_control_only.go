@@ -93,12 +93,11 @@ func (h *PlaybackHandler) followControlConnection(sessionID string) bool {
 }
 
 // controlConnectionRecorded tells open administrator views to read the session
-// list again once Redis shows a changed control connection. A session this server
-// plays needs it only when the connection is gone: its live row shows an open one,
-// and the sync that wrote the row announced it.
-func (h *PlaybackHandler) controlConnectionRecorded(sessionID string, connected bool) {
-	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
-	if h.EventsHub == nil || connected && err == nil && session != nil && !session.ControlOnly {
+// list again once Redis shows a changed control connection. The sync of a live row
+// announced itself too, but can precede the record the list goes by
+// (fillPlaybackControl).
+func (h *PlaybackHandler) controlConnectionRecorded(sessionID string, _ bool) {
+	if h.EventsHub == nil {
 		return
 	}
 	go func() {
@@ -138,21 +137,22 @@ func (h *PlaybackHandler) endUnplayedHereAsAdmin(ctx context.Context, sessionID 
 	})
 }
 
-// fillPlaybackControl marks the sessions whose control connection the live rows
-// do not show: a row knows only the connection of the server that plays its
-// session, and a play no server holds has no live row.
+// fillPlaybackControl makes each session's control state that of its newest
+// connection. A live row knows only the connection of the server that plays its
+// session, which a newer one elsewhere can have replaced, and a play no server
+// holds has no live row. A session without a recorded connection keeps its row's.
 func (l *PlaybackSessionsLoader) fillPlaybackControl(ctx context.Context, sessions []playbackSessionRow) {
-	var ids []string
-	for i := range sessions {
-		if !sessions[i].HasPlaybackControl {
-			ids = append(ids, sessions[i].SessionID)
-		}
-	}
-	if l.ConnectedPlayers == nil || len(ids) == 0 {
+	if l.ConnectedPlayers == nil || len(sessions) == 0 {
 		return
+	}
+	ids := make([]string, len(sessions))
+	for i := range sessions {
+		ids[i] = sessions[i].SessionID
 	}
 	connected := l.ConnectedPlayers(ctx, ids)
 	for i := range sessions {
-		sessions[i].HasPlaybackControl = sessions[i].HasPlaybackControl || connected[sessions[i].SessionID]
+		if ready, recorded := connected[sessions[i].SessionID]; recorded {
+			sessions[i].HasPlaybackControl = ready
+		}
 	}
 }

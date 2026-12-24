@@ -79,8 +79,8 @@ func (o *relayTestOwners) Ready(_ context.Context, sessionIDs []string) (map[str
 	defer o.mu.Unlock()
 	ready := map[string]bool{}
 	for _, id := range sessionIDs {
-		if o.ready[id] {
-			ready[id] = true
+		if recorded, ok := o.ready[id]; ok {
+			ready[id] = recorded
 		}
 	}
 	return ready, nil

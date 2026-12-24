@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -651,6 +652,51 @@ func TestAdminViewsShowARestoredControlConnection(t *testing.T) {
 	told(false)
 }
 
+// The live row can say a player takes commands after a newer connection on another
+// server replaced the one it knew. The newest connection decides; a session with
+// none recorded, as on a server too old to record it, keeps its row's state. The
+// page is told once the record changes, also for a session this server plays: its
+// row's own sync can come first.
+func TestAdminViewsFollowTheNewestControlConnection(t *testing.T) {
+	socket := newControlSocketFixture(t)
+	h, sessionID := socket.pb, socket.session.ID
+	h.EventsHub = evt.NewHub("test", nil)
+	events, cancel := h.EventsHub.Subscribe()
+	defer cancel()
+	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	bus := &relayTestBus{}
+	hubElsewhere := playback.NewRealtimeHub()
+	here, elsewhere := playback.NewControlRelay(h.RealtimeHub, client), playback.NewControlRelay(hubElsewhere, client)
+	NewAdminPlaybackControlHandler(h).UseControlRelay(here)
+	for _, relay := range []*playback.ControlRelay{here, elsewhere} {
+		if err := relay.Start(t.Context(), bus.publish, bus.subscribe); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shown := func() bool {
+		rows := []playbackSessionRow{{SessionID: sessionID, HasPlaybackControl: true}, {SessionID: "unrecorded", HasPlaybackControl: true}}
+		(&PlaybackSessionsLoader{ConnectedPlayers: here.ConnectedPlayers}).fillPlaybackControl(t.Context(), rows)
+		if !rows[1].HasPlaybackControl {
+			t.Fatal("a session without a recorded connection lost its row's state")
+		}
+		return rows[0].HasPlaybackControl
+	}
+	h.RealtimeHub.MarkReady(h.RealtimeHub.Register(sessionID, &relayTestConn{}))
+	select {
+	case event := <-events:
+		if event.Event != "sessions.replaced" || !shown() {
+			t.Fatalf("told %q, shown %v", event.Event, shown())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("open administrator views were not told of a player this server plays")
+	}
+	replacement := hubElsewhere.Register(sessionID, &relayTestConn{})
+	waitForCondition(t, func() bool { return !shown() }, "a replaced connection still offers commands")
+	hubElsewhere.MarkReady(replacement)
+	waitForCondition(t, shown, "the newest connection is ready but offers no commands")
+}
+
 // A connection takes commands once its own player said hello. One that replaces
 // it starts over, and the old one closing late does not disconnect the new one.
 func TestControlConnectionStateFollowsTheNewestConnection(t *testing.T) {
@@ -1018,9 +1064,24 @@ func TestOvertakenRegistrationLeavesTheNewestConnectionOpen(t *testing.T) {
 	}
 }
 
-// A player's answer to a resume can arrive after another server ended the play.
-// It must not start the play again at the watch provider.
+// Another server can end the play before a player's answer to a resume arrives, or
+// while this one is still applying it. Neither may start the play again at the
+// watch provider.
 func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
+	t.Run("ended before the answer", func(t *testing.T) { testResumeAnswerOfAnEndedPlay(t, false) })
+	t.Run("ended while the answer is applied", func(t *testing.T) { testResumeAnswerOfAnEndedPlay(t, true) })
+}
+
+// syncerFunc is a session sync that runs the function.
+type syncerFunc func()
+
+func (f syncerFunc) SyncNow(context.Context) error {
+	f()
+	return nil
+}
+
+func testResumeAnswerOfAnEndedPlay(t *testing.T, whileApplied bool) {
+	t.Helper()
 	f := newControlRestartFixture(t, true)
 	f.saveSample(t, playback.ProgressSampleV3{Position: 100, Sequence: 1, IsPaused: true})
 	here, _ := f.server(NewPlaybackControlTicketStore(nil))
@@ -1034,8 +1095,15 @@ func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
 	}
 	resume := uuid.NewString()
 	h.rememberRealtimeCommand(resume, f.sessionID, playback.CommandUnpause)
-	if err := there.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
-		t.Fatal(err)
+	end := sync.OnceFunc(func() {
+		if err := there.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
+			t.Error(err)
+		}
+	})
+	if whileApplied {
+		h.SessionSyncer = syncerFunc(end)
+	} else {
+		end()
 	}
 	if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, resume, playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)

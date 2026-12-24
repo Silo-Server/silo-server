@@ -228,7 +228,8 @@ type PlaybackSessionsLoader struct {
 	// Posters mints poster_url under the admin poster rule: always a URL
 	// this server issued, empty only when the title has no poster.
 	Posters *artworkurl.ItemPosters
-	// ConnectedPlayers, if set, returns the sessions whose player takes commands.
+	// ConnectedPlayers, if set, says whether the player of each session with a
+	// recorded control connection takes commands.
 	ConnectedPlayers func(ctx context.Context, sessionIDs []string) map[string]bool
 }
 
