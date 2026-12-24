@@ -560,6 +560,15 @@ func (r *fakeRefreshDebtRepo) RestartTerminalEpisodeDebt(_ context.Context, targ
 	return nil
 }
 
+func (r *fakeRefreshDebtRepo) ResetItemAttempts(_ context.Context, contentID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if debt, ok := r.debts[contentID]; ok {
+		debt.AttemptCount = 0
+	}
+	return nil
+}
+
 // fakeFileRepo implements FileContentUpdater with an in-memory store.
 type fakeFileRepo struct {
 	mu                  sync.Mutex

@@ -135,6 +135,7 @@ type metadataRefreshDebtRepo interface {
 	DeleteDebt(ctx context.Context, contentID string) error
 	DeleteTargetDebt(ctx context.Context, targetType, contentID string) error
 	RestartTerminalEpisodeDebt(ctx context.Context, targetType, contentID string, attemptedBefore, nextRefreshAt time.Time) error
+	ResetItemAttempts(ctx context.Context, contentID string) error
 	SnapshotEpisodeDebts(ctx context.Context, seriesID string) (map[string]string, error)
 	DeleteEpisodeDebts(ctx context.Context, contentIDs []string, versions map[string]string) error
 }
@@ -2910,11 +2911,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	if result != nil && strings.TrimSpace(result.ContentID) != "" {
 		syncCtx := ctx
 		// A claimed item merged into another one hands its counted attempt to
-		// the item it became. The merge keeps the higher attempt count of the
-		// two rows, so a merge into a row already at or past the terminal count
-		// can repeat the notice or miss it; it changes no scheduling.
+		// the item it became, whose own count starts over below.
 		if result.ContentID != req.ContentID && refreshAttemptCounted(ctx, RefreshTargetItem, req.ContentID) {
 			syncCtx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
+		}
+		// Tries spent on the title this item was matched to before say nothing
+		// about the one it is now, so they must not park it.
+		if s.refreshDebtRepo != nil && (req.identityCorrection || (req.ContentID != "" && result.ContentID != req.ContentID)) {
+			if resetErr := s.refreshDebtRepo.ResetItemAttempts(ctx, result.ContentID); resetErr != nil {
+				slog.WarnContext(ctx, "metadata: failed to restart refresh attempts after a new match", "component", "metadata",
+					"content_id", result.ContentID, "error", resetErr)
+			}
 		}
 		if syncErr := s.syncRefreshDebtForItem(syncCtx, result.ContentID); syncErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
@@ -4640,10 +4647,10 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 //
 // Detail views call this for incomplete items. A target whose debt is parked
 // after its terminal attempts stays parked: a view adds no evidence that
-// another provider fetch would help. Its stored priority shows that a refresh
-// parked it; a row past those attempts but not parked yet is still queued. A view no
-// longer lifts it to the top priority band or refreshes it; its terminal
-// re-check, an operator refresh, a rescan, or a trailer request still does.
+// another provider fetch would help. Its terminal re-check, an operator
+// refresh, a rescan, or a trailer request still refreshes it. The stored
+// priority shows whether a refresh has parked the row, so one that is past
+// those attempts but not parked yet is still queued.
 func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targetType, contentID string) error {
 	if s == nil || s.refreshDebtRepo == nil {
 		return nil
@@ -5495,7 +5502,7 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 	}
 
 	reasonMask := RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonRefreshFailure
-	attemptCount, err := s.currentRefreshDebtTargetAttemptCount(ctx, targetType, contentID)
+	existingReasonMask, attemptCount, err := s.currentRefreshDebtTargetState(ctx, targetType, contentID)
 	if err != nil {
 		return err
 	}
@@ -5505,13 +5512,14 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 	now := time.Now().UTC()
 	logRefreshDebtTerminal(targetType, contentID, reasonMask, attemptCount,
 		incrementAttempt || refreshAttemptCounted(ctx, targetType, contentID))
+	scheduleAttempts := refreshDebtScheduleAttempts(existingReasonMask, reasonMask, attemptCount)
 	return s.refreshDebtRepo.MarkTargetFailure(
 		ctx,
 		targetType,
 		contentID,
-		effectiveRefreshDebtPriority(reasonMask, attemptCount),
+		effectiveRefreshDebtPriority(reasonMask, scheduleAttempts),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtForDebt(reasonMask, scheduleAttempts, now),
 		attemptCount,
 		refreshErr.Error(),
 	)

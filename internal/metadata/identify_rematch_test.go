@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -86,6 +87,12 @@ func TestProcess_IdentifyReplacesWrongMatchIDs(t *testing.T) {
 	const contentID = "146000000000000100"
 	h := newTestHarness()
 	providerRepo := seedWrongMatch(t, h, contentID)
+	debts := newFakeRefreshDebtRepo()
+	h.service.refreshDebtRepo = debts
+	debts.debts[contentID] = &models.MetadataRefreshDebt{
+		TargetType: RefreshTargetItem, ContentID: contentID, Priority: refreshDebtTerminalPriority,
+		ReasonMask: RefreshDebtReasonCoreMetadataIncomplete, AttemptCount: refreshDebtFruitlessAttempts,
+	}
 	provider := &capturingMetadataProvider{response: &MetadataResult{
 		HasMetadata: true, Title: "Right Film", Year: 2015,
 		ProviderIDs: map[string]string{"tmdb": "200"},
@@ -108,6 +115,10 @@ func TestProcess_IdentifyReplacesWrongMatchIDs(t *testing.T) {
 	}
 	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
 	assertHomeReleaseDatesKept(t, h, contentID, false)
+	// The wrong film's refresh attempts don't park the right one.
+	if delay := time.Until(debts.debts[contentID].NextRefreshAt).Round(time.Hour); delay != 24*time.Hour {
+		t.Errorf("next refresh in %s after the new match, want a day", delay)
+	}
 }
 
 // runNFOCorrection runs a manual refresh whose NFO names TMDB 200 and whose

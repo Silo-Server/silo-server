@@ -448,6 +448,21 @@ func (r *RefreshDebtRepository) RestartTerminalEpisodeDebt(
 	return nil
 }
 
+// ResetItemAttempts starts an item's attempt count over. The caller syncs the
+// row next, which sets its schedule from the new count.
+func (r *RefreshDebtRepository) ResetItemAttempts(ctx context.Context, contentID string) error {
+	if err := r.requireConfigured(); err != nil {
+		return err
+	}
+	if _, err := r.pool.Exec(ctx, `
+		UPDATE metadata_refresh_debt SET attempt_count = 0, updated_at = NOW()
+		WHERE target_type = 'item' AND content_id = $1 AND attempt_count > 0
+	`, contentID); err != nil {
+		return fmt.Errorf("resetting metadata refresh attempts: %w", err)
+	}
+	return nil
+}
+
 // SnapshotEpisodeDebts captures short-lived PostgreSQL row-version tokens before
 // the caller reads episode completeness. xmin changes across transactions; ctid
 // also changes when a row is rewritten within the same transaction. These tokens

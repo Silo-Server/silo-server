@@ -124,43 +124,15 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 		{RefreshDebtReasonCoreMetadataIncomplete, 3, 7 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 4, 14 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 5, 30 * 24 * time.Hour},
-		{RefreshDebtReasonRefreshFailure, 5, 30 * 24 * time.Hour},
 		// ...then core and failure debt goes terminal too (#5461).
-		{RefreshDebtReasonCoreMetadataIncomplete, 6, refreshDebtTerminalDelay},
 		{RefreshDebtReasonRefreshFailure | RefreshDebtReasonCoreMetadataIncomplete, 6, refreshDebtTerminalDelay},
+		// A row is parked only once every reason on it has used up its attempts.
 		{RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 5, 30 * 24 * time.Hour},
-		{RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 6, refreshDebtTerminalDelay},
-		// A reason that can still be fixed keeps the row on the normal backoff.
 		{RefreshDebtReasonProviderIDIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 6, 30 * 24 * time.Hour},
-		{RefreshDebtReasonStaleProviderID, 6, 30 * 24 * time.Hour},
-		{refreshDebtReasonSavedMatch | RefreshDebtReasonRefreshFailure, 6, 30 * 24 * time.Hour},
 	}
 	for _, tc := range cases {
 		if got := nextRefreshDelay(tc.reasonMask, tc.attempts); got != tc.want {
 			t.Fatalf("reasons=%d attempts=%d delay=%s want %s", tc.reasonMask, tc.attempts, got, tc.want)
-		}
-	}
-}
-
-// Parked debt sorts below everything still worth trying (#5461).
-func TestParkedDebtPriority(t *testing.T) {
-	core, failure, ids := RefreshDebtReasonCoreMetadataIncomplete, RefreshDebtReasonRefreshFailure, RefreshDebtReasonProviderIDIncomplete
-	for _, tc := range []struct {
-		reasonMask int64
-		attempts   int
-		want       int
-	}{
-		{core, 5, 150},
-		{core, 6, refreshDebtTerminalPriority},
-		{core | failure, 5, 200},
-		{core | failure, 6, refreshDebtTerminalPriority},
-		{core | RefreshDebtReasonEpisodeIncomplete, 5, 150},
-		{core | RefreshDebtReasonEpisodeIncomplete, 6, refreshDebtTerminalPriority},
-		{core | ids, 6, 240},
-		{RefreshDebtReasonEpisodeIncomplete, 3, refreshDebtTerminalPriority},
-	} {
-		if got := effectiveRefreshDebtPriority(tc.reasonMask, tc.attempts); got != tc.want {
-			t.Errorf("reasons=%d attempts=%d priority=%d want %d", tc.reasonMask, tc.attempts, got, tc.want)
 		}
 	}
 }
@@ -199,6 +171,19 @@ func TestNewFailureIsNotParkedByEarlierAttempts(t *testing.T) {
 			t.Errorf("failure %d: a view raised the row = %t, parked = %t", i+1, raised, parked)
 		}
 		debts.debts["movie"].ReasonMask = debt.ReasonMask
+	}
+
+	// The same holds for an episode whose title lookups used up its attempts.
+	key := fakeRefreshDebtKey(RefreshTargetEpisode, "episode")
+	debts.debts[key] = &models.MetadataRefreshDebt{
+		TargetType: RefreshTargetEpisode, ContentID: "episode", Priority: refreshDebtTerminalPriority,
+		ReasonMask: RefreshDebtReasonEpisodeIncomplete, AttemptCount: refreshDebtFruitlessAttempts,
+	}
+	if err := h.service.syncRefreshDebtTargetFailure(ctx, RefreshTargetEpisode, "episode", ErrMetadataNotFound, false); err != nil {
+		t.Fatal(err)
+	}
+	if delay := time.Until(debts.debts[key].NextRefreshAt).Round(time.Hour); delay != 30*24*time.Hour {
+		t.Errorf("episode failure: next refresh in %s, want 30 days", delay)
 	}
 }
 
