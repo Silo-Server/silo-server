@@ -662,11 +662,14 @@ func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) 
 // position.
 //
 // listed are the libraries whose rows the read looks up, nil for every one.
-// When it lists a single library, the condition includes that of the 1080p
-// column's partial index: where little plays, as in a library of 4K releases,
-// the listing then starts from the titles that do. Across several libraries the
-// planner would give up a better plan for that index, so a viewer's own
-// libraries are checked in a form it does not match.
+//
+// A viewer's own libraries alone would decide it. The part before them, that it
+// plays somewhere, is for the planner: PostgreSQL estimates it from the column's
+// statistics. Written with ">" it is also the condition of the 1080p column's
+// partial index, and where little plays, as in a library of 4K releases, a
+// listing then starts from the titles that do. Across several of the viewer's
+// libraries the planner would give up a faster parallel plan for that index, so
+// there it is written with "<>", which the index does not match.
 func movieCeilingSQL(membership string, listed []int, filter AccessFilter, bind func(any) int) string {
 	column := membership + ".movie_1080p_libraries"
 	switch access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) {
@@ -675,8 +678,7 @@ func movieCeilingSQL(membership string, listed []int, filter AccessFilter, bind 
 	case access.PlaybackQuality4K:
 		column = membership + ".movie_2160p_libraries"
 	}
-	playsSomewhere := fmt.Sprintf("(%[1]s IS NULL OR %[1]s > '{}')", column)
-	var playsForViewer string
+	var playsInOthers string // for a row that names libraries
 	libraries := filter.viewerLibraries()
 	switch {
 	case libraries.allowed != nil:
@@ -690,16 +692,17 @@ func movieCeilingSQL(membership string, listed []int, filter AccessFilter, bind 
 			// The row is of that library, so only its own files count.
 			return column + " IS NULL"
 		}
-		playsForViewer = fmt.Sprintf("COALESCE(%s && $%d::int[], TRUE)", column, bind(usable))
+		playsInOthers = fmt.Sprintf("%s && $%d::int[]", column, bind(usable))
 	case len(libraries.disabled) > 0:
-		playsForViewer = fmt.Sprintf("COALESCE(NOT (%s <@ $%d::int[]), TRUE)", column, bind(libraries.disabled))
+		playsInOthers = fmt.Sprintf("NOT (%s <@ $%d::int[])", column, bind(libraries.disabled))
 	default:
-		return playsSomewhere
+		return fmt.Sprintf("(%[1]s IS NULL OR %[1]s > '{}')", column)
 	}
+	notEmpty := "<>"
 	if len(listed) == 1 {
-		return "(" + playsSomewhere + " AND " + playsForViewer + ")"
+		notEmpty = ">"
 	}
-	return playsForViewer
+	return fmt.Sprintf("((%[1]s IS NULL OR %[1]s %[2]s '{}') AND (%[1]s IS NULL OR %[3]s))", column, notEmpty, playsInOthers)
 }
 
 // MembershipCeilingSQL renders filter's playback-quality ceiling as a further
