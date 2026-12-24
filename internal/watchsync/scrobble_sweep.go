@@ -46,8 +46,8 @@ type scrobbleSweepStore interface {
 	// lifecycle row that holds the end is pruned after a day.
 	listEndedScrobbles(ctx context.Context, keepers, mirrors []string) ([]ScrobbleSession, error)
 	// canSweepScrobble reports whether session, listed earlier, may still be
-	// sent to conn. A play of the title that began or resumed since the
-	// listing rules it out: the event would report the wrong position.
+	// sent to conn. A play of the title that reported since the listing rules
+	// it out: the event would report the wrong position.
 	canSweepScrobble(ctx context.Context, session ScrobbleSession, conn Connection) (bool, error)
 	// recordSweptScrobble stores the outcome of sending session as action. It
 	// leaves updated_at, the play's end, alone, so a later attempt still dates
@@ -144,7 +144,7 @@ func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mi
 		), due AS (
 			-- Apart from the scan above, so it looks up newer plays only for
 			-- the few sessions that ended.
-			SELECT s.playback_session_id, s.connection_id, s.ended_at, EXISTS (`+newerPlaySQL+`) AS superseded
+			SELECT s.playback_session_id, s.connection_id, s.ended_at
 			FROM ended s
 			WHERE NOT EXISTS (`+unsettledPlaySQL+`)
 				AND (s.after_newer OR (s.ended_at >= now() - $5::interval AND NOT EXISTS (`+newerPlaySQL+`)))
@@ -153,13 +153,13 @@ func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mi
 			SET updated_at = e.ended_at
 			FROM due e
 			WHERE s.playback_session_id = e.playback_session_id AND s.connection_id = e.connection_id
-			RETURNING s.*, e.superseded
+			RETURNING s.*
 		)
 		SELECT playback_session_id, connection_id::text, media_item_id, provider_item_key, kind,
 			imdb_id, tmdb_id, tvdb_id, series_imdb_id, series_tmdb_id, series_tvdb_id,
 			season_number, episode_number, history_id, started_at, last_progress,
 			duration_seconds, completed, last_action, stop_sent_at, last_error, party_provider_account_id,
-			updated_at, superseded
+			updated_at, now()
 		FROM dated
 		ORDER BY started_at ASC
 	`, confirmedStopLease, endedLifecycleRetention, keepers, mirrors, endedScrobbleWindow)
@@ -194,7 +194,7 @@ func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mi
 			&session.LastError,
 			&session.PartyProviderAccountID,
 			&session.EndedAt,
-			&session.Superseded,
+			&session.ListedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan ended scrobble session: %w", err)
 		}
@@ -213,8 +213,8 @@ func (r *PostgresRepository) canSweepScrobble(ctx context.Context, session Scrob
 		WHERE s.playback_session_id = $3 AND s.connection_id = $4::uuid AND s.stop_sent_at IS NULL
 			AND s.playback_session_id NOT IN (`+unsettledViewingsSQL+`)
 			AND NOT EXISTS (`+unsettledPlaySQL+`)
-			AND ($5 OR NOT EXISTS (`+newerPlaySQL+`))
-	)`, confirmedStopLease, endedLifecycleRetention, session.PlaybackSessionID, session.ConnectionID, session.Superseded).Scan(&open); err != nil {
+			AND NOT EXISTS (`+otherPlaySQL+` AND n.updated_at > $5)
+	)`, confirmedStopLease, endedLifecycleRetention, session.PlaybackSessionID, session.ConnectionID, session.ListedAt).Scan(&open); err != nil {
 		return false, fmt.Errorf("check ended scrobble session: %w", err)
 	}
 	if !open {
@@ -428,16 +428,12 @@ func (s *Service) tooLate(session ScrobbleSession, conn Connection) bool {
 // stillWatched reports whether the viewer's history still holds the finished
 // play of session: they may have marked the title unwatched since.
 func (s *Service) stillWatched(ctx context.Context, conn Connection, session ScrobbleSession) (bool, error) {
-	if s.storeProvider == nil || session.HistoryID == "" {
+	if session.HistoryID == "" {
 		return true, nil
 	}
-	store, err := s.storeProvider.ForUser(ctx, conn.UserID)
-	if err != nil {
-		return false, fmt.Errorf("open user store: %w", err)
-	}
-	watched, err := hasVisibleCompletedHistoryAtOrAfter(ctx, store, conn.ProfileID, session.MediaItemID, session.StartedAt)
+	plays, err := s.playsStillWatched(ctx, conn.UserID, conn.ProfileID, []LocalPlay{{MediaItemID: session.MediaItemID, HistoryID: session.HistoryID}})
 	if err != nil {
 		return false, fmt.Errorf("read history of a finished play: %w", err)
 	}
-	return watched, nil
+	return len(plays) > 0, nil
 }

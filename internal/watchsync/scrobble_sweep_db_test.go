@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/userdb"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // sweepDBFixture is a connection to a provider no other test uses: the sweep
@@ -154,9 +155,6 @@ func TestListEndedScrobblesDB(t *testing.T) {
 		var ids []string
 		for _, session := range sessions {
 			ids = append(ids, session.PlaybackSessionID)
-			if want := session.PlaybackSessionID == firstWatch || session.PlaybackSessionID == leftFirst; session.Superseded != want {
-				t.Errorf("%s: superseded = %v, want %v", session.MediaItemID, session.Superseded, want)
-			}
 			// The lifecycle row holds the end, not the last scrobble event.
 			if ago := time.Since(session.EndedAt); session.PlaybackSessionID == secondWatch && (ago < recent-2*time.Minute || ago > recent+2*time.Minute) {
 				t.Errorf("%s ended %s ago, want about %s", session.MediaItemID, ago, recent)
@@ -173,6 +171,24 @@ func TestListEndedScrobblesDB(t *testing.T) {
 	}
 	if got := list(none, none); len(got) != 0 {
 		t.Errorf("unregistered provider: listed %v", got)
+	}
+	// Watched export has told the provider of one finished play and holds
+	// another, which it will not send while it is off.
+	exported := f.addPlay(t, "exported", "stop", "stopped", recent)
+	pending := f.addPlay(t, "export-pending", "stop", "stopped", recent)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET completed=true,history_id=playback_session_id WHERE playback_session_id IN ($1,$2)`, exported, pending)
+	for id, status := range map[string]string{exported: historyExportStatusSent, pending: historyExportStatusPending} {
+		if err := f.repo.UpsertHistoryExports(ctx, []HistoryExport{{ConnectionID: f.conn.ID, HistoryID: id, MediaItemID: "exported", WatchedAt: time.Now(), ProviderItemKey: id, Status: historyExportStatusPending}}); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(t, `UPDATE watch_provider_history_exports SET status=$2 WHERE history_id=$1`, id, status)
+	}
+	for _, export := range []bool{false, true} {
+		f.exec(t, `UPDATE watch_provider_connections SET export_watched_enabled=$2 WHERE id=$1`, f.conn.ID, export)
+		got := list(own, none)
+		if slices.Contains(got, exported) || slices.Contains(got, pending) == export {
+			t.Errorf("watched export on = %v: listed %v, want %s only while it is off and never %s", export, got, pending, exported)
+		}
 	}
 	for _, off := range []string{"scrobble_enabled=false", "scrobble_enabled=true,rate_limited_until=now()+interval '1 hour'"} {
 		f.exec(t, `UPDATE watch_provider_connections SET `+off+` WHERE id=$1`, f.conn.ID)
@@ -297,7 +313,15 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 			}
 			service := NewService(f.repo, registryWith(t, provider))
 			if tt.unwatched {
-				service = service.WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(openUserDB(t))}) // no history
+				// Only a later play of the title still counts as watched.
+				db := openUserDB(t)
+				if err := userdb.AddHistory(db, userstore.WatchHistoryEntry{
+					ID: "history-2", ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID, WatchedAt: time.Now().UTC().Format(time.RFC3339),
+					DurationSeconds: 7200, Completed: true, Source: userstore.WatchHistorySourcePlayback,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				service = service.WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(db)})
 			}
 			finished := f.addPlay(t, testMovieMediaID, "start", "stopped", 5*time.Hour)
 			if err := service.ScrobbleStop(ctx, ScrobbleEvent{
@@ -346,7 +370,7 @@ func TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB(t *testing.T) {
 			onStop := func(event ScrobbleEvent) error {
 				sent = append(sent, event.MediaItemID)
 				again := f.addPlay(t, "movie-second", "stop", "stopped", 5*time.Minute)
-				f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=updated_at,started_at=now()-interval '10 minutes' WHERE playback_session_id=$1`, again)
+				f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=now(),updated_at=now(),started_at=now()-interval '10 minutes' WHERE playback_session_id=$1`, again)
 				return nil
 			}
 			var provider Provider = f.keeper(onStop)
@@ -360,6 +384,26 @@ func TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB(t *testing.T) {
 				t.Fatalf("sent %v, want only movie-first", sent)
 			}
 		})
+	}
+}
+
+// The sweep rewrites the time of each play it takes. That must not look like a
+// new report and hold back another missed play of the title.
+func TestScrobbleSweepSendsTwoMissedPlaysOfATitleDB(t *testing.T) {
+	f := newSweepDBFixture(t)
+	endedLast := f.addPlay(t, testMovieMediaID, "pause", "stopped", 20*time.Minute)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=updated_at-interval '5 minutes' WHERE playback_session_id=$1`, endedLast)
+	reportedLast := f.addPlay(t, testMovieMediaID, "stop", "stopped", 22*time.Minute)
+	var sent []string
+	service := NewService(f.repo, registryWith(t, f.mirror(func(event ScrobbleEvent) error {
+		sent = append(sent, event.PlaybackSessionID)
+		return nil
+	})))
+	if err := service.SweepOpenScrobbles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sent, []string{reportedLast, endedLast}) {
+		t.Fatalf("sent stops of %v, want %s and %s", sent, reportedLast, endedLast)
 	}
 }
 

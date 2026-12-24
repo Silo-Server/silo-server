@@ -7,5 +7,6 @@
 ./internal/watchsync TestScrobbleSweepKeepsAPartyPlaysDateDB
 ./internal/watchsync TestScrobbleSweepKeepsThePlaysDateDB
 ./internal/watchsync TestScrobbleSweepRunsOnOneServerDB
+./internal/watchsync TestScrobbleSweepSendsTwoMissedPlaysOfATitleDB
 ./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
 ./internal/watchsync TestScrobbleSweepWaitsForAnotherPlayDB
