@@ -1849,7 +1849,7 @@ func (f *Fetcher) fetchPersonalListSection(ctx context.Context, s ResolvedSectio
 	qs, hasSort := catalog.NormalizePersonalListSort(parsePersonalListSort(s.Config))
 	contentIDs := catalog.OrderPersonalListIDs(listed, qs)
 	cfgFilters := ParseConfigFilters(s.Config)
-	inListOrder := !hasSort || qs.Field == personalListAddedSort
+	inListOrder := !hasSort || qs.Field == "added_at"
 
 	if inListOrder && cfgFilters.MediaScope != mediaScopeEpisode && muchLongerThanRow(contentIDs, s.ItemLimit) {
 		return f.fetchFirstListedItems(ctx, contentIDs, s.ItemLimit, libraryID, libraryIDs, cfgFilters, filter)
@@ -1878,9 +1878,6 @@ func (f *Fetcher) fetchPersonalListSection(ctx context.Context, s ResolvedSectio
 	ordered, total := limitUserCollectionSectionItems(ordered, s.ItemLimit)
 	return ordered, total, nil
 }
-
-// personalListAddedSort orders a list by when each title was added to it.
-const personalListAddedSort = "added_at"
 
 // parsePersonalListSort extracts the optional flat sort/order keys from a
 // watchlist/favorites section config.
@@ -3212,10 +3209,11 @@ func (f *Fetcher) fetchPersonalListItems(ctx context.Context, contentIDs []strin
 }
 
 // muchLongerThanRow reports whether a list is long enough for
-// fetchFirstListedItems to pay for its extra query. Up to twice the row,
-// reading every title at once is as fast or faster.
+// fetchFirstListedItems to pay for its extra query. Up to about eight times the
+// row, a profile with a rating limit gets its row as fast or faster from
+// reading every title at once.
 func muchLongerThanRow(contentIDs []string, limit int) bool {
-	return limit > 0 && len(contentIDs) > 2*limit
+	return limit > 0 && len(contentIDs) > 8*limit
 }
 
 // fetchFirstListedItems returns the first limit items of contentIDs, in list
@@ -3243,7 +3241,10 @@ func (f *Fetcher) fetchFirstListedItems(ctx context.Context, contentIDs []string
 			first = append(first, id)
 		}
 	}
-	items, err := f.fetchItemsByContentIDsFiltered(ctx, first, libraryID, libraryIDs, cfgFilters, filter)
+	// The query above already applied the row's scope and the viewer's access to
+	// these IDs. A second access check would cost a profile with excluded tags
+	// more than the shorter read saves.
+	items, err := f.fetchItemsByContentIDs(ctx, first, nil, nil, catalog.AccessFilter{})
 	if err != nil {
 		return nil, 0, err
 	}
