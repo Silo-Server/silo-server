@@ -499,7 +499,9 @@ func TestDatedNameEpisodeCode(t *testing.T) {
 		{"/tv/Sample Channel/Season 2024/2024-03-15 - Sample Series S2 - E1.mkv", 2024, 0},
 		{"/tv/Sample Series/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
 		{"/tv/Sample Show/Season 02/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
-		{"/tv/Sample Show/2024-03-15 - NBC - S02E01.mkv", 2, 1},
+		{"/tv/Sample Show/Season 02/Disc 1/2024-03-15 - Sample Series S2 - E1.mkv", 2, 1},
+		{"/tv/Sample Show/2024-03-15 - Pilot S02E01.mkv", 2, 1},
+		{"/tv/Sample Show/2024-03-15 - NBC - S02 - E01.mkv", 2, 1},
 	} {
 		got := ParseFilename(tt.path, "series", "/tv")
 		if got.SeasonNum != tt.season || got.EpisodeNum != tt.episode || got.AirDate != "2024-03-15" {

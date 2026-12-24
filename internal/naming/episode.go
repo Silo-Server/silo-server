@@ -370,12 +370,14 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 	if strings.ContainsAny(title[len(title)-1:], " ._-)]") || findEpisodeTechnical(title) != nil {
 		return false
 	}
-	title = strings.TrimLeft(title, " ._-)]")
 	if slices.ContainsFunc(directories, func(directory string) bool { return completesShowTitle(title, directory) }) {
 		return false
 	}
-	folder, inSeasonFolder, showDirectory := folderSeason(name, directories, rootRelative, allowNumericSeason)
-	return showDirectory != "" && (!inSeasonFolder || folder != season) &&
+	if folder, ok := firstSeasonNumber(directories, name, allowNumericSeason, rootRelative); ok && folder == season {
+		return false
+	}
+	_, _, showDirectory := folderSeason(name, directories, rootRelative, allowNumericSeason)
+	return showDirectory != "" &&
 		hasSeriesContext(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...)
 }
 
