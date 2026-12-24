@@ -1868,6 +1868,9 @@ type ItemVersionsOptions struct {
 	// HideFileIdentity strips file identity for a viewer who may not see it
 	// (see HideFileIdentity).
 	HideFileIdentity bool
+	// RefuseType, when set, answers ErrItemNotFound for an item whose stored
+	// type it accepts.
+	RefuseType func(itemType string) bool
 }
 
 // GetItemVersionsWithOptions is GetItemVersions shaped by opts.
@@ -1875,6 +1878,9 @@ func (s *DetailService) GetItemVersionsWithOptions(ctx context.Context, contentI
 	target, err := s.resolveDetailTarget(ctx, contentID, filter)
 	if err != nil {
 		return nil, err
+	}
+	if target.item != nil && opts.RefuseType != nil && opts.RefuseType(target.item.Type) {
+		return nil, ErrItemNotFound
 	}
 	var files []*models.MediaFile
 	audioPreferenceContentID := contentID
