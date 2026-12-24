@@ -361,7 +361,7 @@ func (w *taskWorker) executeReserved(execCtx context.Context, cancel context.Can
 	w.progressMessage = ""
 	w.rearmTriggersLocked(result)
 	w.mu.Unlock()
-	if !limitReached && err != nil && !abandoned && w.manager.failureLogs.Allow(taskFailure{w.task.Key(), err.Error()}) {
+	if !limitReached && err != nil && !abandoned && w.manager.failureLogs.Allow(taskFailure{w.task.Key(), result.Status, err.Error()}) {
 		// The admin API withholds a failed run's error and points to the logs.
 		// Only the stored log masks credentials inside an error, so mask here.
 		w.manager.logger.WarnContext(execCtx, "task returned an error", "component", "taskmanager",

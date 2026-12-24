@@ -29,8 +29,9 @@ const (
 // the same error. Some tasks run every few seconds.
 const failureLogInterval = 15 * time.Minute
 
-// taskFailure is one task failing with one error text.
-type taskFailure struct{ key, message string }
+// taskFailure is one task ending in one status with one error text. The status
+// keeps a canceled run from silencing a later failure with the same text.
+type taskFailure struct{ key, status, message string }
 
 // TriggerFactory is a function that creates a live Trigger from a TriggerConfig.
 type TriggerFactory func(TriggerConfig) Trigger
