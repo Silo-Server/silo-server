@@ -402,6 +402,8 @@ type sectionItemResponse struct {
 	EpisodeRatingTMDB *float64                 `json:"-"`
 	// WorkID is the book of an audiobook or ebook in a Continue row; v2 only.
 	WorkID string `json:"-"`
+	// Book is what a book's card says about its editions; v2 only.
+	Book *BookCardView `json:"-"`
 }
 
 // applyEpisodeCardMeta adds what the episode query loaded for the v2 card:
@@ -1206,6 +1208,7 @@ const (
 	sectionLookupImageURLs
 	sectionLookupEpisodeMeta
 	sectionLookupMangaChapterMeta
+	sectionLookupBookCards
 	sectionLookupAvailability
 	sectionLookupCount
 )
@@ -1218,6 +1221,7 @@ var sectionLookupTimingKeys = [sectionLookupCount]string{
 	sectionLookupImageURLs:        "image_urls_ms",
 	sectionLookupEpisodeMeta:      "episode_meta_ms",
 	sectionLookupMangaChapterMeta: "manga_chapter_meta_ms",
+	sectionLookupBookCards:        "book_cards_ms",
 	sectionLookupAvailability:     "availability_ms",
 }
 
@@ -1238,14 +1242,17 @@ func (t *sectionBuildTimings) appendLogAttrs(attrs []slog.Attr) []slog.Attr {
 // duration.
 func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewerAccess catalog.AccessFilter, art imagesize.Request, knownUserStates map[string]*itemUserStateResponse, includeAvailability bool, timings *sectionBuildTimings) homeSectionsResponse {
 	deduplicateSectionItems(ctx, withItems)
-	// TODO(books): replace the title, cover and text of the books that show an
-	// edition viewerAccess may not see, with the catalog's step for finished pages.
-	// Every row passes here, cached ones too, before images and translations.
 	contentIDs := uniqueSectionContentIDs(withItems)
 
 	allItems := make([]*models.MediaItem, 0)
 	for _, s := range withItems {
 		allItems = append(allItems, s.Items...)
+	}
+	allItems = h.Books.shownTo(ctx, allItems, viewerAccess)
+	rest := allItems
+	for i := range withItems {
+		n := len(withItems[i].Items)
+		withItems[i].Items, rest = rest[:n:n], rest[n:]
 	}
 
 	// These lookups read shared inputs and own separate results. Wait before
@@ -1289,6 +1296,11 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	goSectionLookup(ctx, &wg, sectionLookupImageURLs, timings, func() { imageURLs = h.resolveSectionItemImageURLs(ctx, withItems, art) })
 	goSectionLookup(ctx, &wg, sectionLookupEpisodeMeta, timings, func() { episodeMeta = h.listSectionEpisodeItemMeta(ctx, withItems, viewerAccess) })
 	goSectionLookup(ctx, &wg, sectionLookupMangaChapterMeta, timings, func() { mangaChapterMeta = h.listSectionMangaChapterItemMeta(ctx, allItems) })
+	var books map[string]*BookCardView
+	goSectionLookup(ctx, &wg, sectionLookupBookCards, timings, func() {
+		progress := editionProgressStore{userID: apimw.GetUserID(ctx), profileID: apimw.GetProfileID(ctx), audiobooks: h.sectionProgressStore(ctx), ebooks: h.EbookProgress}
+		books = h.Books.bookCards(ctx, allItems, sectionLibraryIDs(libraryID), viewerAccess, progress)
+	})
 	availability := h.startSectionAvailability(ctx, &wg, timings, includeAvailability, viewerAccess, allItems)
 
 	wg.Wait()
@@ -1310,6 +1322,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 			imageKey := sectionItemImageKey{sectionID: s.ID, contentID: item.ContentID}
 			response := h.toSectionItemResponse(s.SectionType, card, meta, overlaySummaries[item.ContentID], userStates[item.ContentID], imageURLs[imageKey], playTargets[playableTargetKeyForItem(item)])
 			response.PendingTranslationLanguage = pendingTranslations[item.ContentID]
+			response.applyBookCard(books[item.ContentID])
 			items = append(items, response)
 		}
 		resp.Sections = append(resp.Sections, resolvedSectionResponse{
@@ -1375,6 +1388,14 @@ func goSectionLookup(ctx context.Context, wg *sync.WaitGroup, lookup sectionLook
 	})
 }
 
+// sectionLibraryIDs is the library of a library page's rows, nil on Home.
+func sectionLibraryIDs(libraryID *int) []int {
+	if libraryID == nil || *libraryID <= 0 {
+		return nil
+	}
+	return []int{*libraryID}
+}
+
 // resolveSectionPlayableTargets resolves the play target of every section
 // card, or nil when there is no resolver or resolution fails.
 func (h *SectionHandler) resolveSectionPlayableTargets(ctx context.Context, allItems []*models.MediaItem, libraryID *int, viewerAccess catalog.AccessFilter) map[string]string {
@@ -1391,14 +1412,10 @@ func (h *SectionHandler) resolveSectionPlayableTargets(ctx context.Context, allI
 		// validates it instead of the response emitting it directly.
 		inputs = append(inputs, playableTargetInputForItem(item))
 	}
-	var libraryIDs []int
-	if libraryID != nil && *libraryID > 0 {
-		libraryIDs = []int{*libraryID}
-	}
 	resolvedTargets, err := h.playableTargets.ResolvePlayableTargets(ctx, catalog.PlayableTargetQuery{
 		UserID:        apimw.GetUserID(ctx),
 		ProfileID:     apimw.GetProfileID(ctx),
-		LibraryIDs:    libraryIDs,
+		LibraryIDs:    sectionLibraryIDs(libraryID),
 		Access:        viewerAccess,
 		Items:         inputs,
 		ProgressStore: h.sectionProgressStore(ctx),

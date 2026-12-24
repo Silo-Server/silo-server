@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/bookworks"
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -56,14 +55,6 @@ func (h *AdminHandler) ReplaceItemCredits(ctx context.Context, contentID string,
 	if _, err := bookworks.NewService(h.pool).EnsureWork(ctx, contentID); err != nil {
 		slog.WarnContext(ctx, "admin: failed to update the book of an edited item", "component", "api", "content_id", contentID, "error", err)
 	}
-	if h.EventBus != nil {
-		if err := h.EventBus.Publish(ctx, cache.ChannelAdmin, cache.Event{Type: cache.EventItemUpdated, Payload: contentID}); err != nil {
-			slog.WarnContext(ctx, "admin: failed to publish item update", "component", "api", "content_id", contentID, "error", err)
-		}
-	}
-	publishCatalogItemChanged(ctx, h.EventBus, contentID)
-	if h.RealtimeHub != nil {
-		publishEventMetadataUpdate(ctx, h.RealtimeHub.EventsHub(), 0, contentID)
-	}
+	h.publishItemEdit(ctx, contentID)
 	return nil
 }

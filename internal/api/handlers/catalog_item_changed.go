@@ -41,3 +41,26 @@ func publishCatalogItemChanged(ctx context.Context, bus cache.EventBus, contentI
 		}
 	}
 }
+
+// bookLookup finds the books of editions (catalog.ItemRepository).
+type bookLookup interface {
+	BooksOfEditions(ctx context.Context, ids []string) (map[string]string, error)
+}
+
+// withBooks returns ids, each followed by its book when it is an edition of
+// one. A book shows the text and the cover of its editions, so a change of an
+// edition is one of the book too.
+func withBooks(ctx context.Context, lookup bookLookup, ids ...string) []string {
+	books, err := lookup.BooksOfEditions(ctx, ids)
+	if err != nil {
+		slog.WarnContext(ctx, "admin: reading the books of changed editions failed", "component", "api", "content_ids", ids, "error", err)
+	}
+	changed := make([]string, 0, len(ids)+len(books))
+	for _, id := range ids {
+		changed = append(changed, id)
+		if book := books[id]; book != "" {
+			changed = append(changed, book)
+		}
+	}
+	return changed
+}

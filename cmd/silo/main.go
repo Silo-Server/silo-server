@@ -2732,6 +2732,7 @@ func main() {
 			}
 			if itemRepo != nil {
 				itemRefreshExecutor.SetItemStatusReader(itemRepo)
+				itemRefreshExecutor.SetBooks(itemRepo, bookWorkService)
 			}
 			if audiobookEnricher != nil {
 				itemRefreshExecutor.SetAudiobookEnricher(audiobookEnricher)

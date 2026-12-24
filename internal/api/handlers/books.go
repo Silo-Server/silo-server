@@ -37,6 +37,18 @@ func NewBookEditions(pool *pgxpool.Pool) *BookEditions {
 	return &BookEditions{pool: pool, works: bookworks.NewService(pool)}
 }
 
+// shownTo returns a finished page of items as the viewer may read it, before it
+// becomes cards. A book's row has the title, cover and text of one edition, and
+// the viewer may be unable to see that one.
+//
+// TODO(books): this is where the catalog's step for such a page goes, once it is
+// merged. Every list of cards passes here: rows of Home and of a library, cached
+// ones too, recommendations, personal lists, history and collections. Browse
+// pages and detail pages have it in the catalog.
+func (b *BookEditions) shownTo(_ context.Context, items []*models.MediaItem, _ catalog.AccessFilter) []*models.MediaItem {
+	return items
+}
+
 func (b *BookEditions) editionsOf(ctx context.Context, bookIDs []string) (map[string][]catalog.BookEdition, error) {
 	if b == nil || len(bookIDs) == 0 {
 		return nil, nil
@@ -200,9 +212,27 @@ type editionProgress struct {
 	usedAt   time.Time
 }
 
-// readEditionProgress reads the profile's progress on audiobooks and ebooks.
-// Editions it never opened are left out.
+// editionProgressStore is where a profile's progress on editions is. Without
+// audiobooks there is no profile.
+type editionProgressStore struct {
+	userID     int
+	profileID  string
+	audiobooks userstore.UserStore
+	ebooks     EbookReaderProgressLister
+}
+
+func (h *ItemsHandler) editionProgressStore(ctx context.Context, userID int, profileID string) editionProgressStore {
+	store, _ := h.userStoreFor(ctx, userID, profileID)
+	return editionProgressStore{userID: userID, profileID: profileID, audiobooks: store, ebooks: h.ebookProgressStore}
+}
+
 func (h *ItemsHandler) readEditionProgress(ctx context.Context, userID int, profileID string, editions []catalog.BookEdition) (map[string]editionProgress, error) {
+	return h.editionProgressStore(ctx, userID, profileID).read(ctx, editions)
+}
+
+// read returns the profile's progress on audiobooks and ebooks. Editions it
+// never opened are left out.
+func (s editionProgressStore) read(ctx context.Context, editions []catalog.BookEdition) (map[string]editionProgress, error) {
 	var audiobooks, ebooks []string
 	for _, edition := range editions {
 		if edition.Type == itemTypeEbook {
@@ -213,11 +243,10 @@ func (h *ItemsHandler) readEditionProgress(ctx context.Context, userID int, prof
 	}
 	progress := make(map[string]editionProgress, len(editions))
 	if len(audiobooks) > 0 {
-		store, ok := h.userStoreFor(ctx, userID, profileID)
-		if !ok {
+		if s.audiobooks == nil {
 			return nil, errors.New("user store not found")
 		}
-		listened, err := userstore.ListProgressWithCompletedHistory(ctx, store, profileID, audiobooks)
+		listened, err := userstore.ListProgressWithCompletedHistory(ctx, s.audiobooks, s.profileID, audiobooks)
 		if err != nil {
 			return nil, err
 		}
@@ -226,8 +255,8 @@ func (h *ItemsHandler) readEditionProgress(ctx context.Context, userID int, prof
 			progress[id] = editionProgress{userData: leafUserDataFromProgress(&p), usedAt: usedAt}
 		}
 	}
-	if len(ebooks) > 0 && h.ebookProgressStore != nil {
-		read, err := h.ebookProgressStore.ListByContentIDs(ctx, userID, profileID, ebooks)
+	if len(ebooks) > 0 && s.ebooks != nil {
+		read, err := s.ebooks.ListByContentIDs(ctx, s.userID, s.profileID, ebooks)
 		if err != nil {
 			return nil, err
 		}

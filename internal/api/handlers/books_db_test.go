@@ -14,11 +14,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -578,3 +582,167 @@ func TestContinueCardShowsItsBookDB(t *testing.T) {
 		}
 	}
 }
+
+// A book is matched through its editions. Its own type is one no provider
+// knows, so a search would find nothing and a match would write to the wrong
+// item.
+func TestMatchRefusesBooksDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	provider := &fakeMatchMetadataService{processResult: &metadata.ProcessResult{ContentID: f.ebook, Updated: true}}
+	h := NewAdminMatchHandler(catalog.NewItemRepository(f.pool), &PoolFolderLookup{Pool: f.pool}, provider)
+	actions := map[string]func(id string) error{
+		"hints": func(id string) error { _, err := h.AdminItemMatchHints(ctx, id, nil); return err },
+		"search": func(id string) error {
+			_, err := h.SearchAdminItemMatches(ctx, id, AdminMatchSearchRequest{})
+			return err
+		},
+		"apply": func(id string) error {
+			_, err := h.ApplyAdminItemMatch(ctx, id, AdminMatchApplyRequest{ProviderIDs: map[string]string{"isbn": "9780441172719"}})
+			return err
+		},
+	}
+	for action, run := range actions {
+		var refused *APIError
+		if err := run(f.book); !errors.As(err, &refused) || refused.Status != http.StatusBadRequest || !strings.Contains(refused.Message, "ebook") {
+			t.Errorf("%s of a book answered %v, want a refusal that names its editions", action, err)
+		}
+		if err := run(f.ebook); err != nil {
+			t.Errorf("%s of an edition: %v", action, err)
+		}
+	}
+	if provider.lastProcess.ContentID != f.ebook {
+		t.Errorf("the match went to %q, want the edition", provider.lastProcess.ContentID)
+	}
+}
+
+// Editing an edition's credits or text changes its book, which shows them. Both
+// are announced, so that cached rows drop the book's card.
+func TestEditingAnEditionUpdatesItsBookDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	f.exec(`UPDATE book_works SET chosen_edition_id = $2 WHERE work_content_id = $1`, f.book, f.audiobook)
+	bus := &changedItemsBus{}
+	h := &AdminHandler{pool: f.pool, EventBus: bus}
+	h.DetailSvc = catalog.NewDetailService(catalog.NewItemRepository(f.pool), nil, nil, nil, bookFiles{f.pool})
+	h.DetailSvc.SetLiteraryWorkLinker(bookworks.NewService(f.pool))
+	want := []string{f.audiobook, f.book}
+
+	narrator := f.profile + " Narrator"
+	f.t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM people WHERE name = $1`, narrator) })
+	if err := h.ReplaceItemCredits(ctx, f.audiobook, models.PersonKindNarrator, []string{narrator}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var credited int
+	f.scan(&credited, `SELECT COUNT(*) FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.content_id = $1 AND p.name = $2`, f.book, narrator)
+	if credited != 1 || !slices.Equal(bus.changed, want) {
+		t.Fatalf("after its edition's narrator was replaced, the book credits them %d times and %q changed; want once and %q", credited, bus.changed, want)
+	}
+
+	bus.changed = nil
+	title := "The Longer Road"
+	if _, err := h.UpdateCatalogItemMetadata(ctx, f.audiobook, UpdateItemMetadataRequest{Title: &title}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var shown string
+	f.scan(&shown, `SELECT title FROM media_items WHERE content_id = $1`, f.book)
+	if shown != title || !slices.Equal(bus.changed, want) {
+		t.Fatalf("after its edition's title was edited, the book is %q and %q changed; want %q and %q", shown, bus.changed, title, want)
+	}
+}
+
+// The card of a book says which formats the viewer can open and describes the
+// edition the profile used last, the same on a browse page, in a row and in a
+// personal list. It says nothing of an edition the viewer may not see.
+func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	f.personal.SetEbookReaderProgressStore(f.items.ebookProgressStore)
+	f.exec(`UPDATE media_files SET duration = 474 WHERE content_id = $1`, f.ebook)
+	f.exec(`UPDATE media_items SET runtime = 612 WHERE content_id = $1`, f.audiobook)
+	used := time.Now().Add(-time.Hour)
+	listen := func(id string, position float64) {
+		t.Helper()
+		used = used.Add(time.Minute)
+		if err := f.store.SetProgressAt(ctx, f.profile, id, position, 36720, false, used); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(progress float64) {
+		t.Helper()
+		used = used.Add(time.Minute)
+		f.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
+			SELECT $1, $2, content_id, id, 'here', $4, $5 FROM media_files WHERE content_id = $3
+			ON CONFLICT (user_id, profile_id, content_id) DO UPDATE SET progress = EXCLUDED.progress, updated_at = EXCLUDED.updated_at`,
+			f.user, f.profile, f.ebook, progress, used)
+	}
+
+	rows := NewSectionHandler(nil, sections.NewFetcher(f.pool))
+	rows.StoreProvider, rows.EbookProgress, rows.Books = pgstore.NewPostgresProvider(f.pool), f.items.ebookProgressStore, f.items.books
+	browse := &CatalogHandler{itemsH: f.items}
+	asProfile := apimw.SetProfileID(apimw.SetClaims(ctx, &auth.Claims{UserID: f.user}), f.profile)
+	check := func(when, want string) {
+		t.Helper()
+		describe := func(card *BookCardView, position, duration *float64) string {
+			if card == nil {
+				return "nothing"
+			}
+			out := fmt.Sprintf("%v %s %ds %dp", card.Formats, card.Format, card.DurationSeconds, card.PageCount)
+			if card.ProgressRatio != nil {
+				out += fmt.Sprintf(" at %.0f%%", *card.ProgressRatio*100)
+			}
+			if position != nil {
+				out += fmt.Sprintf(" %.0f of %.0f", *position, *duration)
+			}
+			return out
+		}
+		got := map[string]string{}
+		for _, card := range browse.catalogItemResponses(ctx, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []*models.MediaItem{{ContentID: f.book, Type: itemTypeBook}}, "", nil, f.viewer) {
+			got["browse"] = describe(card.Book, card.PositionSeconds, card.DurationSeconds)
+		}
+		row := sections.SectionWithItems{Items: []*models.MediaItem{{ContentID: f.movie, Type: itemTypeMovie}, {ContentID: f.book, Type: itemTypeBook}}}
+		for _, card := range rows.buildSections(asProfile, []sections.SectionWithItems{row}, nil, f.viewer, imagesize.Request{}, false).Sections[0].Items {
+			if card.ContentID == f.book {
+				got["row"] = describe(card.Book, card.PositionSeconds, card.DurationSeconds)
+			} else if card.Book != nil {
+				t.Errorf("%s, the card of a movie has editions: %+v", when, card.Book)
+			}
+		}
+		list, err := resolveItemsByIDs(f.personal, ctx, PersonalListViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []string{f.book})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%s, the list = %+v, %v", when, list, err)
+		}
+		got["list"] = describe(list[0].Book, list[0].PositionSeconds, list[0].DurationSeconds)
+		for _, where := range []string{"browse", "row", "list"} {
+			if got[where] != want {
+				t.Errorf("%s, the %s card says %q, want %q", when, where, got[where], want)
+			}
+		}
+	}
+
+	check("before it is opened", "[audiobook ebook] audiobook 36720s 0p")
+	read(0.71)
+	check("after reading", "[audiobook ebook] ebook 0s 474p at 71%")
+	listen(f.audiobook, 14688)
+	check("after listening", "[audiobook ebook] audiobook 36720s 0p at 40% 14688 of 36720")
+	listen(f.away, 30000)
+	check("after listening to a hidden recording", "[audiobook ebook] audiobook 36720s 0p at 40% 14688 of 36720")
+	read(1)
+	check("after finishing the ebook", "[audiobook ebook] ebook 0s 474p")
+	listen(f.audiobook, 20000)
+	check("after listening to a finished book", "[audiobook ebook] audiobook 36720s 0p")
+}
+
+// changedItemsBus records the items announced as changed.
+type changedItemsBus struct{ changed []string }
+
+func (b *changedItemsBus) Publish(_ context.Context, _ string, event cache.Event) error {
+	if event.Type == cache.EventCatalogItemChanged {
+		b.changed = append(b.changed, event.Payload)
+	}
+	return nil
+}
+
+func (*changedItemsBus) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
+
+func (*changedItemsBus) Close() error { return nil }

@@ -382,6 +382,8 @@ type itemListResponse struct {
 	Authors         []string `json:"-"`
 	PositionSeconds *float64 `json:"-"`
 	DurationSeconds *float64 `json:"-"`
+	// Book is what a book's card says about its editions; v2 only.
+	Book *BookCardView `json:"-"`
 }
 
 type sortMetricsResponse struct {
@@ -956,8 +958,8 @@ func (h *ItemsHandler) listBookAuthors(ctx context.Context, items []*models.Medi
 
 // listInProgressPositions returns the profile's visible progress on the items
 // it has started and not finished, with one progress read for the page.
-// Series, seasons, and ebooks have no playback position of their own and are
-// not looked up. The caller still drops items user_state reports played.
+// Series, seasons, books and ebooks have no playback position of their own and
+// are not looked up. The caller still drops items user_state reports played.
 func (h *ItemsHandler) listInProgressPositions(ctx context.Context, v ItemViewer, items []*models.MediaItem) map[string]userstore.WatchProgress {
 	store, profileID, ok := h.viewerUserStore(ctx, v)
 	if !ok {
@@ -969,7 +971,7 @@ func (h *ItemsHandler) listInProgressPositions(ctx context.Context, v ItemViewer
 			continue
 		}
 		switch item.Type {
-		case "series", "season", itemTypeEbook:
+		case "series", "season", itemTypeEbook, itemTypeBook:
 			continue
 		}
 		ids = append(ids, item.ContentID)

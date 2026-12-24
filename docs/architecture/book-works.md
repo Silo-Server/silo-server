@@ -252,6 +252,15 @@ A new books library gets a Continue row for each format it holds and one row of 
 other kind, since a book in both formats would be in both. Rows stored with the scope
 `audiobook` or `ebook` stay as they are.
 
+### Cards
+
+A book's card describes one edition: the one the profile used last, else the one the book
+shows, else its first (`internal/api/handlers/book_cards.go`). It names the formats of
+the book and that edition's format, length or page count, and progress. Only editions the
+viewer may see count, and on a library page only those in that library. A finished book has
+no progress. A page of cards reads its editions with one query and their progress with
+another.
+
 ## What a person keeps
 
 Favorites, the watchlist, ratings, Not Interested and membership of Silo's
@@ -357,6 +366,22 @@ When Match or Identify merges an edition into another item, the book's favorites
 and ratings go along (`catalog.MoveBookLinksTx`). An admin cannot merge books,
 audiobooks or ebooks as items: two recordings of one book are its editions, each
 with its own chapters and bookmarks.
+
+## Admin actions on a book
+
+A book has no file and no match of its own, so actions that need one go to its
+editions:
+
+- **Refresh** runs on each edition that has a file, one after another, and counts as one
+  job. A failed edition does not stop the others, but the job fails. A complete refresh
+  resets each edition. When all of them succeeded, it also drops the book's own locks.
+- **Match** is refused. An admin matches the audiobook or the ebook.
+- **Edit** works on both. An edit of the book locks the field on the book. An edit of an
+  edition's text or credits ends in `EnsureWork` and shows on the book unless the book has
+  that field locked.
+
+Each of these on an edition also clears cached copies of its book and tells clients that
+the book changed.
 
 ## Concurrency
 

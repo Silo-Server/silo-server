@@ -266,7 +266,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		if revision != witness {
 			return out, collectionPageError(userstore.ErrCollectionChanged)
 		}
-		out.Items = append(out.Items, h.itemListResponsesOf(ctx, page.Items)...)
+		out.Items = append(out.Items, h.itemListResponsesOf(ctx, page.Items, access)...)
 		h.setListingLogos(ctx, out.Items, page.Items, access)
 		out.Revision = witness
 		out.HasMore = page.HasMore
@@ -293,7 +293,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		return out, collectionPageError(err)
 	}
 	byID := make(map[string]CollectionItemView, len(items))
-	for _, card := range h.itemListResponsesOf(ctx, items) {
+	for _, card := range h.itemListResponsesOf(ctx, items, access) {
 		byID[card.ContentID] = card
 	}
 	for _, i := range page.Items {

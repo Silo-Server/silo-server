@@ -113,6 +113,11 @@ func BooksOfEditions(ctx context.Context, q rowQuerier, ids []string) (map[strin
 	return books, nil
 }
 
+// EditionsOfBooks is the package's EditionsOfBooks on the repository's pool.
+func (r *ItemRepository) EditionsOfBooks(ctx context.Context, ids []string) (map[string][]BookEdition, error) {
+	return EditionsOfBooks(ctx, r.pool, ids)
+}
+
 // EditionsOfBooks returns the editions of each book in ids, in the order they
 // came to it. IDs that are not books are left out.
 func EditionsOfBooks(ctx context.Context, q rowQuerier, ids []string) (map[string][]BookEdition, error) {
