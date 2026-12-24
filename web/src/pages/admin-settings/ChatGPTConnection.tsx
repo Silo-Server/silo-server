@@ -38,7 +38,7 @@ const DEFAULT_CALLBACK_URI = "http://127.0.0.1:51121/auth/callback";
  */
 const WRAPPING_BUTTON = "h-auto min-h-8 max-w-full py-1 wrap-anywhere whitespace-normal";
 
-/** The account can serve text: signed in, or paused at its usage limit. */
+/** The account is signed in and eligible, including one paused at its usage limit. */
 function isAuthenticated(account: {
   plan_ineligible?: boolean;
   needs_login?: boolean;
@@ -323,7 +323,7 @@ function ChatGPTConnectionPanel({
           {t("web.admin.settings.ai.chatgptConnection.usingPlan", { email: active.email })}
         </SettingFieldStatus>
       ) : null}
-      {!inUse && active && isAuthenticated(active) ? (
+      {!inUse && savedAccounts.some(isAuthenticated) ? (
         <SettingFieldStatus tone="muted">
           {t("web.admin.settings.ai.providers.unusedUntilSelected")}
         </SettingFieldStatus>
@@ -516,6 +516,9 @@ export function ChatGPTModelField({
   const authenticated = !!active && isAuthenticated(active);
   const models = useChatGPTModels(active?.client_id ?? "", authenticated);
   if (status.isPending) return null;
+  const loadError = status.isError ? (
+    <ConnectionLoadError onRetry={() => void status.refetch()} />
+  ) : null;
   const accountNote = (
     <p className="text-muted-foreground text-xs">
       {t("web.admin.settings.ai.text.chatgptAccount")}
@@ -524,11 +527,11 @@ export function ChatGPTModelField({
   if (!authenticated) {
     return (
       <div className="space-y-3 py-3">
-        {status.isError ? (
-          <ConnectionLoadError onRetry={() => void status.refetch()} />
-        ) : (
+        {loadError ?? (
           <SettingFieldStatus tone="warn">
-            {t("web.admin.settings.ai.text.connectAccount")}
+            {active?.plan_ineligible
+              ? t("web.admin.settings.ai.chatgptConnection.planIneligible")
+              : t("web.admin.settings.ai.text.connectAccount")}
           </SettingFieldStatus>
         )}
         {accountNote}
@@ -540,6 +543,7 @@ export function ChatGPTModelField({
 
   return (
     <div className="space-y-3 py-3">
+      {loadError}
       <SettingField
         label={t("web.admin.settings.ai.model.label")}
         type="select"

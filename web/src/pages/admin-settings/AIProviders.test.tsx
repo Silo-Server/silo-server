@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { expect, it, vi } from "vitest";
 
 import type { AIProvider } from "@/hooks/queries/admin/aiProviders";
@@ -34,19 +33,6 @@ const types = [
   },
 ];
 
-/** The settings page holds which row is open. */
-function ProvidersList() {
-  const [expanded, setExpanded] = useState<string | null>(null);
-  return (
-    <AIProvidersList
-      providers={[provider]}
-      types={types}
-      expanded={expanded}
-      onExpandedChange={setExpanded}
-    />
-  );
-}
-
 // Omitting the key keeps the stored one; an empty string erases it. An edit
 // that never touched the key must not send one.
 it.each([
@@ -57,7 +43,7 @@ it.each([
   const user = userEvent.setup();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ProvidersList />
+      <AIProvidersList providers={[provider]} types={types} />
     </QueryClientProvider>,
   );
   await user.click(screen.getByRole("button", { name: "Manage" }));

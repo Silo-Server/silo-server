@@ -43,12 +43,6 @@ vi.mock("@/hooks/queries/admin/chatgpt", () => ({
   }),
   useSelectChatGPTAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDisconnectChatGPTAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useChatGPTModels: () => ({
-    data: { models: [{ id: "gpt-6.1-sol", name: "GPT-6.1 Sol" }] },
-    isLoading: false,
-    isError: false,
-    refetch: vi.fn(),
-  }),
 }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }));
 

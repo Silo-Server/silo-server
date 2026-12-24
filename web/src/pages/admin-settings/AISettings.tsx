@@ -670,7 +670,9 @@ export default function AISettings() {
   const [textResult, setTextResult] = useState<AITestState | undefined>(undefined);
   const [speechResult, setSpeechResult] = useState<AITestState | undefined>(undefined);
   const [expandedTile, setExpandedTile] = useState<string | null>(null);
-  const [expandedProvider, setExpandedProvider] = useState<string | null>(null);
+  // Apart from the other rows, so opening one never drops a sign-in under way
+  // or an unsaved provider edit.
+  const [planExpanded, setPlanExpanded] = useState(false);
 
   const authMode = form.getValue("ai.auth_mode") || "api_key";
   const chatModelEdited = form.isDirty("ai.chat_model");
@@ -763,7 +765,7 @@ export default function AISettings() {
   const showChatGPTRow =
     planServesText ||
     authMode === "chatgpt" ||
-    expandedTile === "chatgpt" ||
+    planExpanded ||
     (chatGPTSupported && !!listedAccount);
   const chatModel = currentModel;
   const textProviderID = value("ai.text_provider_id");
@@ -823,18 +825,6 @@ export default function AISettings() {
     }
     setValue("ai.auth_mode", "api_key");
     setValue("ai.text_provider_id", next === NO_PROVIDER ? "" : next);
-  }
-
-  // The plan's sign-in lives in its own provider row. It and the API
-  // providers' rows share one open panel.
-  function openChatGPTSetup() {
-    setExpandedTile("chatgpt");
-    setExpandedProvider(null);
-  }
-
-  function expandProvider(id: string | null) {
-    setExpandedProvider(id);
-    if (id) setExpandedTile((current) => (current === "chatgpt" ? null : current));
   }
 
   async function checkTextConnection() {
@@ -973,17 +963,15 @@ export default function AISettings() {
             <AIProvidersList
               providers={providers}
               types={providerTypes}
-              expanded={expandedProvider}
-              onExpandedChange={expandProvider}
-              onChooseChatGPT={chatGPTSupported ? openChatGPTSetup : undefined}
+              onChooseChatGPT={chatGPTSupported ? () => setPlanExpanded(true) : undefined}
               leading={
                 showChatGPTRow ? (
                   <ChatGPTProviderRow
                     email={listedAccount?.email}
                     inUse={planServesText}
-                    expanded={expandedTile === "chatgpt"}
-                    onExpand={openChatGPTSetup}
-                    onCollapse={() => setExpandedTile(null)}
+                    expanded={planExpanded}
+                    onExpand={() => setPlanExpanded(true)}
+                    onCollapse={() => setPlanExpanded(false)}
                     onConnectionConfirmed={() => void form.retryLoad()}
                     onSettingsTransitionStarted={form.beginSettingsTransition}
                   />
