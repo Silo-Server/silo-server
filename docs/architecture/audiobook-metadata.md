@@ -59,15 +59,17 @@ again. `book_info_files.info` keeps what the info files last gave for this.
 Credits are the exception: they stay until a source names someone else.
 
 The scanner stores the files' ASIN as an `asin` row in `media_item_provider_ids`.
-On an unmatched book a corrected ASIN replaces the stored one, and an ASIN another
-audiobook holds leaves this book without one rather than with the superseded one.
-On a matched book the files only fill a missing ASIN.
+On an unmatched book a corrected ASIN replaces the one the files gave before, and an
+ASIN another audiobook holds leaves this book without one rather than with the
+superseded one. An ASIN the files never gave stays. On a matched book the files only
+fill a missing ASIN.
 
-An audiobook's ISBN is kept in `book_info_files.isbn` (ISBN-13), not among the
-provider IDs: it is often the print edition's, so it is no match, steers none and
-contradicts none. An ebook's ISBN stays in `media_item_provider_ids`. On an
-unmatched ebook it follows the files and goes when no file of the ebook gives it
-any more; on a matched one the files only fill a missing one.
+The ISBN each book path gives is kept in `book_info_files.isbn` (ISBN-13). An
+audiobook's goes no further: it is often the print edition's, so it is no match,
+steers none and contradicts none. An unmatched ebook's `isbn` row in
+`media_item_provider_ids` is set from its present files, the one read last when they
+differ, and goes when none gives it any more. On a matched ebook the files only fill a
+missing one.
 
 When a folder is renamed or moved, the scanner looks for the same recording
 under another path. It reuses an item only when the item's credits contain
@@ -75,7 +77,10 @@ every tagged credit and the item's indexed files are gone from disk. The year
 it compares is the tag year stored on the files (`media_files.base_year`), not
 `media_items.year`, which a match owns.
 Files indexed before `base_year` existed hold 0 until their folder is
-rewritten; for those the check falls back to `media_items.year`.
+rewritten; for those the check falls back to `media_items.year`. When the files at the
+new path name another work than the item's files did, they must be the same files,
+with the same sizes and modification times: someone corrected a tag. Otherwise it is
+another book. Moved ebooks follow the same rule.
 Rename detection still depends on the stored author and narrator matching
 the tags, so a matched book whose provider spells them differently gets a new
 item when its folder is renamed.
@@ -125,33 +130,38 @@ hide media.
 A value counts as missing, so the next source supplies the field, when it is:
 
 - Calibre's placeholder: the author or title "Unknown" (in any of the interface
-  languages listed in `calibreUnknown`), the language `C` or `und`, or the date
-  `0101-01-01`. An author or language like that inside an ebook counts as missing
-  too. A title does not, so a book really called "Unknown" keeps its name;
+  languages listed in `calibreUnknown`) or the date `0101-01-01`. An author like that
+  inside an ebook counts as missing too. A title does not, so a book really called
+  "Unknown" keeps its name;
+- a language `internal/lang` does not know. Known ones, tags inside the book included,
+  are stored as their two-letter code: `eng`, `English` and `en-US` are all `en`;
 - something PostgreSQL cannot store: a year 0, or a title, name or other indexed
   text over 2,000 bytes. A group key made from many long names is hashed.
 
 A file that exists but cannot be read keeps what it last said, since that is no
 sign that its values are gone, and holds back neither the other files nor edits to
-them. Each scan tries to open it again, which is all it costs, and only the first
-failure is logged. When Silo has no record of an ebook's own OPF file, as on the
-first scan after an upgrade, and cannot read it, the ebook stays as it is until it
-can.
+them. Each later scan only tries to open it. An ebook indexed before
+`book_info_files` existed has no record of what its files said; while one of them
+cannot be read, the ebook stays as it is. An audiobook's info files were not read
+before, so a changed audiobook is read without the file.
 
 ### Noticing a change
 
-`book_info_files` holds a fingerprint of each book's info files (name, size and
-modification time) and work id tags. The walk records the info files in each folder
-it lists, and the skip check reads the fingerprint in a query it runs anyway, so a
-rescan costs one `lstat` per info file and nothing for a book without any. When the
-fingerprint differs, the info files are read. Only if they say something else than
-last time (`book_info_files.info` keeps what each one said) is the book itself read
-again and an ebook queued for enrichment.
+`book_info_files` holds the last read of each book that was applied to its item: what
+each info file said, the work id tags, and a fingerprint of both (name, size and
+modification time of the files). The walk records the info files in each folder it
+lists, and the skip check reads the fingerprint in a query it runs anyway, so a rescan
+costs one `lstat` per info file and nothing for a book without any. Any difference
+means the book is read and written again as a whole. Values the last read gave and
+this one does not are taken back; a value the files never gave, such as an admin's
+edit, stays.
 
 A read of an audiobook also stores what its tags said. When only an info file
 changed, the book is written from that and its stored file rows, without probing the
 audio. An audiobook indexed before this table existed has no stored tags, so its
-first info file change probes it once.
+first info file change probes it once. An EPUB from before then whose package document
+names a work is not read for it until the file or one of its info files changes:
+reading every ebook again would cost too much on network storage.
 
 ### Publishing a read
 
@@ -159,9 +169,15 @@ Everything a read found is written in one transaction: the item, its credits and
 series, its IDs, the file rows, and last the `book_info_files` row with the
 fingerprint. A write that fails leaves nothing behind, so the next scan does all of
 it again. `lockBookInfoTx` makes reads of one path, on any server, publish one after
-another, and each takes what the last one stored as the values to take back. When an
-older read publishes last, its fingerprint does not match the disk and the next scan
-corrects it. Artwork and work linking follow after the commit.
+another. Each looks up the item under that lock, so two servers that import one new
+file make one item, and takes what the last one stored as the values to take back.
+When an older read publishes last, its fingerprint does not match the disk and the
+next scan corrects it. Artwork and work linking follow after the commit.
+
+The transaction takes its locks in one order: an audiobook's root lock, the path
+lock, the file rows of the item and of the paths by id (`lockBookFilesTx`), the item.
+An admin's edit or merge takes file rows and then items too, so the two wait for each
+other instead of deadlocking.
 
 ### Which files are one ebook
 
@@ -171,8 +187,7 @@ what is embedded in it, the OPF file named after it, and its path. A folder's
 `metadata.json` or `metadata.opf` never enters it, because the file it was about may
 stop being alone there, and its item must not draw the next file that arrives. A
 scan of one new file beside one other book reads that book again first. Files that
-name different works are never one ebook, and an audiobook folder that names another
-work than the item it would otherwise replace is another audiobook.
+name different works are never one ebook.
 
 A manga chapter reads only an OPF file named after it.
 
@@ -459,7 +474,8 @@ An item can have several files, such as an EPUB and a MOBI.
 name, the last one read winning. A file without an id therefore does not remove
 another's. A claim goes at the next read of a file that no longer names it, or
 when the scan marks the file missing, which is how a tag taken out of a renamed
-folder goes. A provider's claim that the file's replaced comes back with the next
+folder goes. A full scan also removes the claims of its books that no file backs, as
+after another library that held a shared book was deleted. A provider's claim that the file's replaced comes back with the next
 metadata answer.
 
 Because work keys never reach a plugin, an admin can no longer search for or
