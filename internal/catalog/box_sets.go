@@ -603,11 +603,22 @@ func (e *QueryExecutor) searchBoxSetCollections(ctx context.Context, query strin
 	allIdx, nameIdx, suffixIdx := bind(patterns), bind(namePatterns), bind(suffixPatterns)
 	leadIdx, wordStartIdx := bind(leadPatterns), bind(wordStartPatterns)
 	limitIdx, offsetIdx := bind(limit), bind(offset)
-	// A name matches when one query word is in its stem, the other words
-	// are too, and the suffix words are either there or answered by its
-	// suffix.
-	nameMatch := fmt.Sprintf(`(%[1]s LIKE ANY($%[3]d::text[]) AND %[1]s LIKE ALL($%[4]d::text[]) AND (%[2]s OR %[1]s LIKE ALL($%[5]d::text[])))`,
-		boxSetStemSQL, boxSetSuffixedSQL, allIdx, nameIdx, suffixIdx)
+	matches, narrow, err := e.boxSetSearchMatches(ctx, words, patterns, namePatterns, suffixPatterns)
+	if err != nil {
+		return nil, err
+	}
+	if narrow {
+		if len(matches) == 0 {
+			return nil, nil
+		}
+		// Named by movie, not by collection: with excluded tags, PostgreSQL
+		// prices each lookup by movie as if it built the tagged list again,
+		// and reads every movie the viewer may see instead.
+		from += fmt.Sprintf(` AND mi.content_id = ANY(ARRAY(
+			SELECT m.content_id FROM media_item_tmdb_collections m WHERE m.tmdb_collection_id = ANY($%d::bigint[])))`, bind(matches))
+		args = searchPlanArgs(args)
+	}
+	nameMatch := boxSetNameMatchSQL(allIdx, nameIdx, suffixIdx)
 	// Name matches come first: those whose stem opens with a query word,
 	// then those with a word that does, then the rest; within each, shorter
 	// names, then box sets with more movies the viewer sees.
@@ -636,6 +647,73 @@ func (e *QueryExecutor) searchBoxSetCollections(ctx context.Context, query strin
 		return nil, fmt.Errorf("reading box set search: %w", err)
 	}
 	return ids, nil
+}
+
+// boxSetNameMatchSQL reports whether c's name matches a search: one query word
+// is in its stem, the other words are too, and the suffix words are either
+// there or answered by its suffix. The arguments are the placeholders of the
+// patterns of all words, of the words outside boxSetSuffixWords, and of those
+// in it.
+func boxSetNameMatchSQL(allIdx, nameIdx, suffixIdx int) string {
+	return fmt.Sprintf(`(%[1]s LIKE ANY($%[3]d::text[]) AND %[1]s LIKE ALL($%[4]d::text[]) AND (%[2]s OR %[1]s LIKE ALL($%[5]d::text[])))`,
+		boxSetStemSQL, boxSetSuffixedSQL, allIdx, nameIdx, suffixIdx)
+}
+
+// boxSetSearchIndexed matches a query word idx_media_items_movie_title_trgm
+// can look up. It holds three-character sequences, so a shorter word reads all
+// of it, and in some database locales it holds none of other scripts.
+var boxSetSearchIndexed = regexp.MustCompile(`[a-z0-9]{3}`)
+
+// boxSetSearchMatches returns every stored collection a box set search could
+// list, so the search can skip the movies of all others: those whose name
+// matches, and those with two matching titles. It applies no access rules and
+// may name a collection the viewer sees nothing of, so callers must still
+// check each one. narrow is false when the search should read every movie: no
+// word can use the title index, or over a tenth of the collections match, as
+// for "the", and narrowing would cost more than it saves.
+func (e *QueryExecutor) boxSetSearchMatches(ctx context.Context, words, patterns, namePatterns, suffixPatterns []string) (ids []int64, narrow bool, err error) {
+	args := []any{patterns, namePatterns, suffixPatterns}
+	titleMatch := ""
+	for i, word := range words {
+		if boxSetSearchIndexed.MatchString(word) {
+			args = append(args, patterns[i])
+			// LIKE ALL cannot use the index; one LIKE a word can.
+			titleMatch += fmt.Sprintf(" AND lower(t.title) LIKE $%d", len(args))
+		}
+	}
+	if titleMatch == "" {
+		return nil, false, nil
+	}
+	// Names come first, so a common word stops at the limit before any title
+	// is read. The plain LIKE on the name spares most names the slower
+	// expressions in the match.
+	rows, err := e.Pool.Query(ctx, fmt.Sprintf(`
+		SELECT found.id, most.sets
+		FROM (SELECT count(*) / 10 AS sets FROM tmdb_movie_collections) most
+		CROSS JOIN LATERAL (
+			SELECT c.tmdb_collection_id AS id FROM tmdb_movie_collections c
+			WHERE lower(c.name) LIKE ALL($2::text[]) AND %s
+			UNION ALL
+			(SELECT m.tmdb_collection_id FROM media_items t
+			JOIN media_item_tmdb_collections m ON m.content_id = t.content_id AND m.tmdb_collection_id IS NOT NULL
+			WHERE t.type = 'movie'%s AND lower(t.title) LIKE ALL($1::text[])
+			GROUP BY m.tmdb_collection_id HAVING count(*) >= 2)
+			LIMIT most.sets + 1
+		) found`, boxSetNameMatchSQL(1, 2, 3), titleMatch), searchPlanArgs(args)...)
+	if err != nil {
+		return nil, false, fmt.Errorf("matching box sets: %w", err)
+	}
+	var id, most int64
+	if _, err := pgx.ForEachRow(rows, []any{&id, &most}, func() error {
+		ids = append(ids, id)
+		return nil
+	}); err != nil {
+		return nil, false, fmt.Errorf("reading box set matches: %w", err)
+	}
+	if int64(len(ids)) > most {
+		return nil, false, nil
+	}
+	return ids, true, nil
 }
 
 // visibleCollectionMovies renders the movies of def that access lets the

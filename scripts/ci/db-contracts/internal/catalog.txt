@@ -1,3 +1,6 @@
+# Searching for a box set misses one that matches, or lists one because of a
+# movie the viewer may not see.
+./internal/catalog TestBoxSetSearchDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB
