@@ -10,19 +10,20 @@ import (
 	"net/netip"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/reasoning"
+	"github.com/Silo-Server/silo-server/internal/cronspec"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	redisv9 "github.com/redis/go-redis/v9"
-	"github.com/robfig/cron/v3"
 )
 
 // Direct connection settings control the readiness self-check and the API host's
@@ -176,11 +177,11 @@ func PlaybackTranscodePreset(raw string) string {
 }
 
 // JellyfinCompatAddressStreamGrantSettingKey turns on the Jellyfin API's
-// address-only stream grant: a static video stream that carries no credential
+// address-only stream grant: a static video or subtitle stream without a credential
 // is served as the owner of a live PlaybackInfo negotiation made from the same
 // client address. Anyone sharing that address (household or carrier NAT, a VPN
 // exit, a proxy that collapses clients to one address) who knows the item and
-// source IDs can then stream the file. The Jellyfin API reads it live on each
+// source IDs can then stream the file or read its subtitles. The Jellyfin API reads it live on each
 // request that reaches that grant.
 const JellyfinCompatAddressStreamGrantSettingKey = "jellyfin_compat.address_stream_grant_enabled"
 
@@ -238,6 +239,15 @@ const (
 	MetadataFallbackOriginal           = "original"
 )
 
+// MetadataSavedLanguagesSettingKey is the languages a refresh saves the
+// providers' titles and descriptions in, beyond those of the item's libraries,
+// for profiles that read another language: empty for none, MetadataSavedLanguagesAll,
+// or language tags separated by commas.
+const (
+	MetadataSavedLanguagesSettingKey = "metadata.saved_languages"
+	MetadataSavedLanguagesAll        = "all"
+)
+
 // PreviewImageWidthSettingKey is the width of the preview images the server
 // makes from video: chapter thumbnails and the thumbnails of seek-preview
 // sheets. Changing it makes both again.
@@ -280,6 +290,10 @@ const (
 	// BackupEnabledSettingKey turns the nightly backup on. "Back up now" works
 	// either way.
 	BackupEnabledSettingKey = "backup.enabled"
+	// BackupBeforeUpgradeSettingKey takes a database backup before startup
+	// migrations. It is read before the new release's settings exist, from
+	// the rows the previous release left.
+	BackupBeforeUpgradeSettingKey = "backup.before_upgrade"
 	// BackupTimeSettingKey is the server-local HH:MM the nightly backup starts.
 	BackupTimeSettingKey = "backup.time"
 	// BackupKeepSettingKey is how many nightly and manual backups rotation
@@ -532,6 +546,7 @@ var adminSettingDefaults = map[string]string{
 	// Background person metadata lookups per API node per minute.
 	MetadataPersonRefreshPerMinuteSettingKey: "120",
 	MetadataFallbackLanguageSettingKey:       "en",
+	MetadataSavedLanguagesSettingKey:         "",
 
 	"playback.ffmpeg_path":                           "",
 	playbackTranscodeDirSettingKey:                   DefaultTranscodeDir,
@@ -696,6 +711,7 @@ var adminSettingDefaults = map[string]string{
 	PlaybackBandwidthProbeMaxAgeDaysSettingKey: strconv.Itoa(DefaultBandwidthProbeMaxAgeDays),
 
 	BackupEnabledSettingKey:                  "true",
+	BackupBeforeUpgradeSettingKey:            "true",
 	BackupTimeSettingKey:                     DefaultBackupTime,
 	BackupKeepSettingKey:                     strconv.Itoa(DefaultBackupKeep),
 	BackupIncludeIntroFingerprintsSettingKey: "false",
@@ -796,6 +812,26 @@ func AdminSettingEnabled(key, stored string) bool {
 	return strings.EqualFold(value, "true")
 }
 
+// normalizeSavedLanguages sorts the languages and drops repeats.
+func normalizeSavedLanguages(key, value string) (string, error) {
+	if strings.EqualFold(value, MetadataSavedLanguagesAll) {
+		return MetadataSavedLanguagesAll, nil
+	}
+	var languages []string
+	for part := range strings.SplitSeq(value, ",") {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		tag, ok := settingscontract.NormalizeLanguageTag(part)
+		if !ok || strings.HasPrefix(tag, "x-") {
+			return "", fmt.Errorf("%s must be empty, %q, or language tags such as es,ar,pt-BR", key, MetadataSavedLanguagesAll)
+		}
+		languages = append(languages, tag)
+	}
+	slices.Sort(languages)
+	return strings.Join(slices.Compact(languages), ","), nil
+}
+
 func applyLegacyAdminSettingFallback(effective, stored map[string]string, canonical, legacy string) {
 	if stored[canonical] != "" {
 		return
@@ -864,10 +900,12 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
 		AuthLocalPasswordLoginSettingKey, AuthAppKeySignInSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
 		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
-		BackupEnabledSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
+		BackupEnabledSettingKey, BackupBeforeUpgradeSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
 		BackupS3PathStyleSettingKey:
 		return normalizeAdminBool(key, value)
 
+	case MetadataSavedLanguagesSettingKey:
+		return normalizeSavedLanguages(key, value)
 	case BackupTimeSettingKey:
 		hour, minute, ok := ParseBackupTime(value)
 		if !ok {
@@ -1109,7 +1147,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	case "recommendations.embeddings_cron", "recommendations.taste_profiles_cron",
 		"recommendations.cowatch_cron", "recommendations.recommendations_cron":
-		if _, err := cron.ParseStandard(value); err != nil {
+		if _, err := cronspec.Standard.Parse(value); err != nil {
 			return "", fmt.Errorf("%s must be a valid five-field cron expression: %w", key, err)
 		}
 		return value, nil

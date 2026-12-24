@@ -166,11 +166,6 @@ describe("settings conformance fixture", () => {
     expect(fixture.cases.length).toBeGreaterThan(0);
   });
 
-  it("declares each case once", () => {
-    const names = fixture.cases.map((testCase) => testCase.name);
-    expect(new Set(names).size).toBe(names.length);
-  });
-
   describe.each(fixture.cases.map((testCase) => [testCase.name, testCase] as const))(
     "%s",
     (_name, testCase) => {

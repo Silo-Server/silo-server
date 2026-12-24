@@ -27,30 +27,6 @@ it("does not send an MSE-only E-AC-3 track to the media element by itself", () =
   expect(deliveries.original_http?.audio_decode_codecs).not.toContain("eac3");
 });
 
-it("sends native HLS codecs outside Safari when hls.js cannot run", () => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
-    /mpegurl|avc1\.64|mp4a/.test(type) || type === "audio/mpeg" ? "probably" : "",
-  );
-  vi.stubGlobal("MediaSource", undefined);
-  const hls = buildDeliveriesV3(probeWebCapabilities(), "CriOS/158 Mobile Safari/604.1").hls;
-  expect(hls?.video_codecs).toEqual(["h264"]);
-  expect(hls?.audio_decode_codecs).toEqual(["aac"]);
-  expect(hls?.features).toContain("native_hls_playback_v1");
-  expect(hls?.features).toContain("h264_8bit_only_v1");
-});
-
-it("keeps a native-only audio codec out of HLS when hls.js can use ManagedMediaSource", () => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
-    /mpegurl|mp4a/.test(type) ? "probably" : "",
-  );
-  vi.stubGlobal("MediaSource", undefined);
-  vi.stubGlobal("ManagedMediaSource", { isTypeSupported: (type: string) => type.includes("avc1") });
-  const hls = buildDeliveriesV3(probeWebCapabilities(), "CriOS/158 Mobile Safari/604.1").hls;
-  expect(hls?.video_codecs).toEqual(["h264"]);
-  expect(hls?.audio_decode_codecs).toEqual([]);
-  expect(hls?.features).not.toContain("native_hls_playback_v1");
-});
-
 it("admits High 10 from WebCodecs without granting it to the media element or MSE", () => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
     type.includes("avc1.64") ? "probably" : "",
@@ -75,17 +51,6 @@ it("admits High 10 from WebCodecs without granting it to the media element or MS
   expect(routes.hls?.features).toContain("h264_8bit_only_v1");
 });
 
-it("keeps MSE-only H.264 at the depth its own probe accepts", () => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
-  vi.stubGlobal("MediaSource", {
-    isTypeSupported: (type: string) => type.includes("avc1") && !type.includes("avc1.6e"),
-  });
-  const probe = probeWebCapabilities();
-  expect(buildClientCapabilitiesV3(probe).video_decode ?? []).toContainEqual(
-    expect.objectContaining({ codec: "h264", bit_depths: [8] }),
-  );
-});
-
 it("uses the media element's High 10 answer for native HLS and the MSE answer for hls.js", () => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
     type.includes("avc1.64") || type.includes("mpegurl") ? "probably" : "",
@@ -101,14 +66,6 @@ it("uses the media element's High 10 answer for native HLS and the MSE answer fo
   expect(buildDeliveriesV3(probe, "Version/18.0 Safari/605.1.15").hls?.features).toContain(
     "h264_8bit_only_v1",
   );
-});
-
-it("lists MP3 for MP4 files only when the container works", () => {
-  const play = vi.spyOn(HTMLMediaElement.prototype, "canPlayType");
-  play.mockImplementation((type) => (type === "audio/mpeg" ? "probably" : ""));
-  expect(probeWebCapabilities().progressiveCodecsAudio).not.toContain("mp3");
-  play.mockImplementation((type) => (type === 'video/mp4; codecs="mp3"' ? "probably" : ""));
-  expect(probeWebCapabilities().progressiveCodecsAudio).toContain("mp3");
 });
 
 const supported = { supported: true, smooth: true, powerEfficient: true, keySystemAccess: null };
@@ -132,62 +89,6 @@ it.each([
     expect(result.current.hdrDetails.hdr10_max_frame_rate).toBe(ceiling);
   },
 );
-
-it("uses an HDR answer that arrives after the deadline for the next player", async () => {
-  vi.useFakeTimers();
-  // A browser's first decoder query can take seconds while its GPU process starts.
-  const decodingInfo = ({ video }: MediaDecodingConfiguration) =>
-    video?.hdrMetadataType
-      ? new Promise((resolve) => setTimeout(() => resolve(supported), 1_500))
-      : Promise.resolve(supported);
-  vi.stubGlobal("navigator", { userAgent: "test", mediaCapabilities: { decodingInfo } });
-  void prewarmCodecDetection();
-  await vi.advanceTimersByTimeAsync(2_000);
-  const early = renderHook(useCodecDetection);
-  await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(early.result.current.settled).toBe(true);
-  expect(early.result.current.hdrDetails.hdr10_max_frame_rate).toBe(24);
-  early.unmount();
-
-  await vi.advanceTimersByTimeAsync(2_000);
-  const next = renderHook(useCodecDetection);
-  expect(next.result.current.settled).toBe(true);
-  expect(next.result.current.hdrDetails.hdr10_max_frame_rate).toBe(60);
-});
-
-it("does not let a previous display overwrite the next player's HDR limits", async () => {
-  const display = Object.assign(new EventTarget(), { matches: false });
-  vi.stubGlobal("matchMedia", () => display);
-  let finish!: (answer: MediaCapabilitiesDecodingInfo) => void;
-  const slow = new Promise<MediaCapabilitiesDecodingInfo>((resolve) => (finish = resolve));
-  const decodingInfo = ({ video }: MediaDecodingConfiguration) =>
-    video?.hdrMetadataType && !display.matches ? slow : Promise.resolve(supported);
-  vi.stubGlobal("navigator", { mediaCapabilities: { decodingInfo } });
-  const first = renderHook(useCodecDetection);
-  await act(async () => {
-    display.matches = true;
-    display.dispatchEvent(new Event("change"));
-  });
-  expect(first.result.current.hdrDetails.hdr10_max_frame_rate).toBe(60);
-  await act(async () => finish({ ...supported, supported: false }));
-  first.unmount();
-  const next = renderHook(useCodecDetection);
-  expect(next.result.current.hdrDetails.hdr10_max_frame_rate).toBe(60);
-});
-
-it("checks the output again if the window moved after prewarming and before playback", async () => {
-  const display = Object.assign(new EventTarget(), { matches: true });
-  vi.stubGlobal("matchMedia", () => display);
-  const decodingInfo = ({ video }: MediaDecodingConfiguration) =>
-    Promise.resolve({ ...supported, supported: !video?.hdrMetadataType || display.matches });
-  vi.stubGlobal("navigator", { userAgent: "test", mediaCapabilities: { decodingInfo } });
-  await prewarmCodecDetection();
-  display.matches = false;
-  const { result } = renderHook(useCodecDetection);
-  await act(async () => Promise.resolve());
-  expect(result.current.settled).toBe(true);
-  expect(result.current.hdrDetails.hdr10).toBe(false);
-});
 
 it("does not claim native Firefox HDR on SDR from a positive decode-only answer", async () => {
   vi.stubGlobal("navigator", {

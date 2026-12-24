@@ -1,0 +1,5 @@
+# The Jellyfin API serves an audiobook's files.
+./internal/jellycompat TestItemVersionsRefuseExcludedTypesDB
+# A failed library read shows as a missing poster, or tells a caller without
+# access which libraries exist.
+./internal/jellycompat TestLibraryImageReadFailuresDB

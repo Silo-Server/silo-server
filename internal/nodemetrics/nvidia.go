@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -15,15 +16,8 @@ import (
 // indefinitely, and a metrics sample must never inherit that.
 const nvidiaSMITimeout = 3 * time.Second
 
-// sourceFailureLimit is how many consecutive failures retire an enrichment
-// source for the life of the process.
-//
-// A source that has failed five times running is not having a bad moment: the
-// binary is missing its driver, the container lacks the device, or the query
-// syntax is not supported by the installed version. Retrying it forever would
-// spawn a doomed subprocess every 5 seconds on every node, which costs more
-// than the signal is worth. Recovery is a node restart, which is also what
-// installing or fixing the toolkit requires.
+// sourceFailureLimit bounds consecutive failures before the source backs
+// off to one attempt per sourceRetryInterval.
 const sourceFailureLimit = 5
 
 // nvidiaSMIFields is the query column order. utilization.gpu is whole-GPU
@@ -60,6 +54,11 @@ type nvidiaGPU struct {
 	DecoderUtil *int
 	MemUsedMB   *int64
 	MemTotalMB  *int64
+}
+
+// blank reports whether the driver listed the card but measured nothing on it.
+func (g nvidiaGPU) blank() bool {
+	return g.GPUUtil == nil && g.EncoderUtil == nil && g.DecoderUtil == nil && g.MemUsedMB == nil && g.MemTotalMB == nil
 }
 
 // videoUtil is the higher of the two fixed-function video engines, or nil when
@@ -168,8 +167,12 @@ func (b *sourceBreaker) reset() {
 	b.retryAt = time.Time{}
 }
 
-// queryNVIDIA runs one bounded nvidia-smi query, honoring the breaker.
+// queryNVIDIA runs one bounded nvidia-smi query, honoring the breaker. On WSL it
+// reads a running nvidia-smi instead; see runNVIDIALoop.
 func (s *Sampler) queryNVIDIA(ctx context.Context) []nvidiaGPU {
+	if _, err := os.Stat(s.dxgPath); err == nil || s.nvidiaLoop != nil {
+		return s.queryNVIDIALoop(ctx)
+	}
 	now := s.now()
 	if !s.nvidiaBreaker.allow(now) {
 		return nil
@@ -203,6 +206,7 @@ func (s *Sampler) RetrySources() {
 	if s == nil {
 		return
 	}
+	s.restartNVIDIA.Store(true)
 	s.nvidiaBreaker.reset()
 }
 

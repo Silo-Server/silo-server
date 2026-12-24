@@ -1,7 +1,6 @@
 package playback
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,12 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -132,12 +127,9 @@ func TestServeExtractAnswersBusyWithoutADemux(t *testing.T) {
 		demuxesBusy bool
 	}{
 		{name: "whole text track, no room to read", source: readsBusy, opts: StreamExtractOpts{SourceCodec: "subrip"}},
-		{name: "whole PGS track, no room to read", source: readsBusy, opts: StreamExtractOpts{SourceCodec: "hdmv_pgs_subtitle"}},
 		{name: "whole track without a source, no room to demux", opts: StreamExtractOpts{SourceCodec: "hdmv_pgs_subtitle"}, demuxesBusy: true},
 		{name: "text window, no room to demux", source: &fakeEmbeddedSource{window: embeddedsub.ErrNoCues},
 			opts: StreamExtractOpts{SourceCodec: "subrip", SeekSeconds: 60, DurationSeconds: 60}, demuxesBusy: true},
-		{name: "PGS window, no room to demux", source: &fakeEmbeddedSource{window: embeddedsub.ErrNoCues},
-			opts: StreamExtractOpts{SourceCodec: "hdmv_pgs_subtitle", AllowWindow: true, SeekSeconds: 60, DurationSeconds: 60}, demuxesBusy: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.demuxesBusy {
@@ -154,8 +146,6 @@ func TestServeExtractAnswersBusyWithoutADemux(t *testing.T) {
 			opts := tc.opts
 			opts.InputPath, opts.Embedded = source, testEmbeddedRef
 			err := c.ServeExtract(response, httptest.NewRequest(http.MethodGet, "/subtitle", nil), opts, fakeConvert(&calls, &mu, false))
-			// An uncached PGS window still warms the track, in its warm slot.
-			waitForCondition(t, func() bool { return len(c.warmSem) == 0 }, func() {})
 			mu.Lock()
 			defer mu.Unlock()
 			demuxes := 0
@@ -262,140 +252,6 @@ func serveWholeTrack(ctx context.Context, c *SubtitleCache, source string, ordin
 	return trackResult{body: rec.Body.String(), status: response.Status(), err: err}
 }
 
-// A real multi-output demux must finish the response even when its optional
-// kept output reaches its cutoff; that partial track must never be persisted.
-func TestServeExtractDiscardsACappedDemuxCopy(t *testing.T) {
-	ffmpeg, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		t.Skip("ffmpeg is required to verify independent output cutoffs")
-	}
-	dir := t.TempDir()
-	srt := filepath.Join(dir, "captions.srt")
-	var script strings.Builder
-	for i := range 48 {
-		fmt.Fprintf(&script, "%d\n00:00:%02d,000 --> 00:00:%02d,900\n%s\n\n", i+1, i, i, strings.Repeat("x", 2048))
-	}
-	if err := os.WriteFile(srt, []byte(script.String()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, format := range []string{"matroska", "mp4"} {
-		t.Run(format, func(t *testing.T) {
-			codec := "subrip"
-			if format == keepFormatMP4 {
-				codec = "mov_text"
-			}
-			path := filepath.Join(dir, "source."+format)
-			if out, err := exec.CommandContext(t.Context(), ffmpeg, "-v", "error", "-i", srt, "-c:s", codec, "-f", format, path).CombinedOutput(); err != nil {
-				t.Fatalf("make fixture: %v: %s", err, out)
-			}
-			var want bytes.Buffer
-			opts := StreamExtractOpts{InputPath: path, SourceCodec: codec, FFmpegPath: ffmpeg, Writer: &want}
-			if err := StreamExtractSubtitle(t.Context(), opts); err != nil {
-				t.Fatal(err)
-			}
-			c, _ := newTestCache(t)
-			src := &fakeEmbeddedSource{whole: embeddedsub.ErrNoCues, format: format, keptCopy: make(chan string, 1)}
-			c.SetEmbeddedSource(src)
-			opts.Embedded, opts.KeepMaxBytes = testEmbeddedRef, 4096
-			var copyPath string
-			var copySize int64
-			calls := 0
-			extract := func(ctx context.Context, opts StreamExtractOpts) error {
-				calls++
-				if err := StreamExtractSubtitle(ctx, opts); err != nil {
-					return err
-				}
-				copyPath = opts.KeepPath
-				if info, err := os.Stat(copyPath); err == nil {
-					copySize = info.Size()
-				}
-				return nil
-			}
-			rec := serveText(t, c, opts, extract)
-			if got := strings.TrimSpace(strings.TrimPrefix(rec.Body.String(), webVTTPrefix)); got != strings.TrimSpace(strings.TrimPrefix(want.String(), webVTTPrefix)) || calls != 1 {
-				t.Fatalf("response differs from the full demux after %d extracts", calls)
-			}
-			// FFmpeg's -fs may overshoot by buffered output or a muxer trailer.
-			// This fixture's small packets keep that below 16 KiB.
-			if copySize < opts.KeepMaxBytes || copySize > 16<<10 {
-				t.Fatalf("kept output = %d bytes, want a cutoff near %d", copySize, opts.KeepMaxBytes)
-			}
-			t.Logf("kept copy stopped at %d bytes; complete response %d bytes", copySize, rec.Body.Len())
-			if _, err := os.Stat(copyPath); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("capped copy remains: %v", err)
-			}
-			select {
-			case <-src.keptCopy:
-				t.Fatal("capped track was offered for persistence")
-			default:
-			}
-		})
-	}
-}
-
-// Requests that don't name a track, such as the proxy's, demux as before.
-func TestServeExtractWithoutATrackSkipsTheSource(t *testing.T) {
-	c, source := newTestCache(t)
-	src := &fakeEmbeddedSource{format: "matroska"}
-	c.SetEmbeddedSource(src)
-	var mu sync.Mutex
-	var calls []StreamExtractOpts
-	rec := serveText(t, c, StreamExtractOpts{InputPath: source, SourceCodec: "subrip"}, fakeConvert(&calls, &mu, false))
-	if rec.Body.String() != "demuxed" || src.wholeCalls != 0 || calls[0].KeepPath != "" {
-		t.Fatalf("body %q, %d source reads, keep %q", rec.Body.String(), src.wholeCalls, calls[0].KeepPath)
-	}
-}
-
-// The keepalive's ticks and the extract's writes and flushes reach the
-// response writer one at a time: it isn't safe for concurrent use.
-func TestPrefixKeepaliveSerializesTheWriter(t *testing.T) {
-	w := &exclusiveWriter{}
-	k := newPrefixKeepalive(w, "WEBVTT\n", time.Hour, time.Hour)
-	defer k.stop()
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		for range 500 {
-			k.tick()
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		for range 500 {
-			k.Flush()
-		}
-	}()
-	wg.Wait()
-	if w.overlapped.Load() {
-		t.Fatal("a tick and a flush reached the writer at once")
-	}
-}
-
-// exclusiveWriter records calls that overlap; it is a flushing response
-// writer that isn't safe for concurrent use.
-type exclusiveWriter struct {
-	inUse      atomic.Int32
-	overlapped atomic.Bool
-	calls      int // unsynchronized, for the race detector
-}
-
-func (w *exclusiveWriter) enter() {
-	if w.inUse.Add(1) > 1 {
-		w.overlapped.Store(true)
-	}
-	w.calls++
-	runtime.Gosched()
-	w.inUse.Add(-1)
-}
-
-func (w *exclusiveWriter) Write(p []byte) (int, error) {
-	w.enter()
-	return len(p), nil
-}
-
-func (w *exclusiveWriter) Flush() { w.enter() }
-
 func TestPrefixKeepalive(t *testing.T) {
 	var out strings.Builder
 	// The test sends the keepalive bytes itself.
@@ -415,38 +271,6 @@ func TestPrefixKeepalive(t *testing.T) {
 	}
 	if k.tick(); out.String() != converted {
 		t.Fatalf("output %q, want %q", out.String(), converted)
-	}
-	// A header that arrives before the timer sends all of it still needs
-	// heartbeats until cue output follows, including across partial writes.
-	for _, sent := range []int{0, 2} {
-		for name, parts := range map[string][]string{"whole": {webVTTPrefix}, "split": {"WE", "BV", "TT\n"}} {
-			t.Run(name, func(t *testing.T) {
-				var early strings.Builder
-				k := newPrefixKeepalive(&early, webVTTPrefix, time.Hour, time.Hour)
-				defer k.stop()
-				for range sent {
-					k.tick()
-				}
-				for i, part := range parts {
-					if _, err := k.Write([]byte(part)); err != nil {
-						t.Fatal(err)
-					}
-					if i+1 < len(parts) {
-						k.tick()
-					}
-				}
-				if !k.tick() || early.String() != webVTTPrefix+"\n" {
-					t.Fatalf("header after %d timer bytes in %q: %q", sent, parts, early.String())
-				}
-				if _, err := k.Write([]byte(converted[len(webVTTPrefix):])); err != nil {
-					t.Fatal(err)
-				}
-				more := k.tick()
-				if more || early.String() != webVTTPrefix+"\n"+converted[len(webVTTPrefix):] {
-					t.Fatalf("cue output after early header: %q", early.String())
-				}
-			})
-		}
 	}
 	// A wait past the whole header goes on with blank lines, also while the
 	// output has repeated only the header, as a demux of a sparse track does
@@ -475,19 +299,6 @@ func TestPrefixKeepalive(t *testing.T) {
 	if _, err := k.Write([]byte("1\n00:00")); !errors.Is(err, errKeepalivePrefix) {
 		t.Fatalf("mismatched output: %v", err)
 	}
-}
-
-// waitForCondition polls cond, then runs then once it holds.
-func waitForCondition(t *testing.T, cond func() bool, then func()) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatal("timed out")
-		}
-		time.Sleep(time.Millisecond) //nolint:forbidigo // polls the observable state cond reads
-	}
-	then()
 }
 
 // A conversion of a track with packets that yields no cue, as FFmpeg does

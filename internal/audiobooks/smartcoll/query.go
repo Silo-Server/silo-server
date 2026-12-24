@@ -238,60 +238,6 @@ func (q QueryDefinition) MarshalJSON() ([]byte, error) {
 	return json.Marshal(alias(q.Normalize()))
 }
 
-// FieldDefs returns the field catalog so other packages (the evaluator,
-// the validator, eventually a wizard UI surface) can introspect
-// supported fields + ops + whether they're personalized.
-func FieldDefs() map[string]struct {
-	ValidOps     []string
-	IsArray      bool
-	Personalized bool
-} {
-	out := make(map[string]struct {
-		ValidOps     []string
-		IsArray      bool
-		Personalized bool
-	}, len(queryFieldDefs))
-	for field, def := range queryFieldDefs {
-		ops := make([]string, 0, len(def.validOps))
-		for op := range def.validOps {
-			ops = append(ops, op)
-		}
-		sort.Strings(ops)
-		out[field] = struct {
-			ValidOps     []string
-			IsArray      bool
-			Personalized bool
-		}{
-			ValidOps:     ops,
-			IsArray:      def.isArray,
-			Personalized: def.personalized,
-		}
-	}
-	return out
-}
-
-// SortFields returns the sort catalog as a name → {defaultOrder,
-// personalized} map.
-func SortFields() map[string]struct {
-	DefaultOrder string
-	Personalized bool
-} {
-	out := make(map[string]struct {
-		DefaultOrder string
-		Personalized bool
-	}, len(querySortDefs))
-	for field, def := range querySortDefs {
-		out[field] = struct {
-			DefaultOrder string
-			Personalized bool
-		}{
-			DefaultOrder: def.defaultOrder,
-			Personalized: def.personalized,
-		}
-	}
-	return out
-}
-
 func normalizeMatch(m string) string {
 	n := strings.ToLower(strings.TrimSpace(m))
 	if n == "" {
