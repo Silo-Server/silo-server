@@ -79,6 +79,12 @@ TV independently. Remote is always on with no off switch; a server without
 Redis does not advertise these features. With Redis, the server counts
 account stream and transcode limits in the database across API nodes.
 
+During a rolling update from a build where Remote was off, simultaneous
+starts can exceed an account's stream limit until every API node is
+updated. Until then, an older node that handles a stop during a move or for
+a follower can also record a separate watch history entry or report a stop
+to a watch provider while the viewing continues.
+
 The directory belongs to one signed in account and one verified profile.
 Each device uses its own ordinary login, bearer credential and profile
 headers. API keys, impersonation, temporary playback sessions, sessions
