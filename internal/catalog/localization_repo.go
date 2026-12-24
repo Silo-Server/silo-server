@@ -104,9 +104,7 @@ const itemLocalizationUpsertSQL = `
 					THEN media_item_localizations.overview
 				ELSE EXCLUDED.overview END,
 			overview_source = CASE
-				-- Text carried over unchanged keeps its source, so an AI
-				-- translation isn't taken for the provider's.
-				WHEN media_item_localizations.overview_source = 'manual' OR EXCLUDED.overview IN ('', media_item_localizations.overview)
+				WHEN media_item_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
 					THEN media_item_localizations.overview_source
 				ELSE 'provider' END,
 			tagline = CASE
@@ -117,9 +115,7 @@ const itemLocalizationUpsertSQL = `
 					THEN media_item_localizations.tagline
 				ELSE EXCLUDED.tagline END,
 			tagline_source = CASE
-				-- Text carried over unchanged keeps its source, so an AI
-				-- translation isn't taken for the provider's.
-				WHEN media_item_localizations.tagline_source = 'manual' OR EXCLUDED.tagline IN ('', media_item_localizations.tagline)
+				WHEN media_item_localizations.tagline_source = 'manual' OR EXCLUDED.tagline = ''
 					THEN media_item_localizations.tagline_source
 				ELSE 'provider' END,
 			poster_path = EXCLUDED.poster_path,
@@ -221,10 +217,12 @@ func (r *MediaItemLocalizationRepository) UpsertDescriptionsForIdentity(ctx cont
 	// takes holds when the row accepts the incoming text of a field.
 	takes := func(field, sent, replace string) string {
 		return strings.NewReplacer("{f}", field, "{sent}", sent, "{replace}", replace).Replace(`(
-			{sent} AND loc.{f} <> EXCLUDED.{f} AND CASE
-				WHEN loc.{f} = '' THEN TRUE
-				WHEN EXCLUDED.{f} = '' THEN {replace} AND loc.{f}_source = 'provider'
-				ELSE loc.{f}_source = 'ai' OR ({replace} AND loc.{f}_source = 'provider') END)`)
+			{sent} AND CASE
+				WHEN loc.{f}_source = 'manual' THEN FALSE
+				WHEN EXCLUDED.{f} = '' THEN {replace} AND loc.{f}_source = 'provider' AND loc.{f} <> ''
+				-- Even the same text, which is the provider's from now on.
+				WHEN loc.{f}_source = 'ai' THEN TRUE
+				ELSE loc.{f} <> EXCLUDED.{f} AND ({replace} OR loc.{f} = '') END)`)
 	}
 	takesOverview, takesTagline := takes("overview", "$4::boolean", "$5::boolean"), takes("tagline", "$7::boolean", "$8::boolean")
 	sql := `

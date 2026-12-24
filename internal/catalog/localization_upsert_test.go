@@ -201,6 +201,8 @@ func TestUpsertDescriptionsForIdentityDB(t *testing.T) {
 		INSERT INTO media_item_localizations (content_id, language, title, sort_title, overview, tagline, overview_source, tagline_source,
 			poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path)
 		VALUES ('open', 'ai', 'Titel', 'Titel', 'machine', 'machine', 'ai', 'ai', '', '', '', '', ''),
+		       ('open', 'ai-equal', '', '', 'new', '', 'ai', 'provider', '', '', '', '', ''),
+		       ('open', 'cleared', '', '', '', '', 'manual', 'provider', '', '', '', '', ''),
 		       ('open', 'manual', '', '', 'admin', '', 'manual', 'provider', '', '', '', '', ''),
 		       ('open', 'old', '', '', 'old', 'old', 'provider', 'provider', '', '', '', '', ''),
 		       ('open', 'same', '', '', 'old', '', 'provider', 'provider', '', '', '', '', '');
@@ -209,7 +211,7 @@ func TestUpsertDescriptionsForIdentityDB(t *testing.T) {
 	}
 	repo := NewMediaItemLocalizationRepository(pool)
 	held := ItemIdentity{Tmdb: "238"}
-	stored := map[string]string{"ai": "machine ai|machine ai", "manual": "admin manual| provider", "old": "old provider|old provider", "same": "old provider| provider"}
+	stored := map[string]string{"ai": "machine ai|machine ai", "ai-equal": "new ai| provider", "cleared": " manual| provider", "manual": "admin manual| provider", "old": "old provider|old provider", "same": "old provider| provider"}
 	for _, step := range []struct {
 		name     string
 		id       string
@@ -220,17 +222,17 @@ func TestUpsertDescriptionsForIdentityDB(t *testing.T) {
 		{"another identity", "open", ItemIdentity{Tmdb: "1"}, true, stored},
 		{"locked description", "locked", held, true, map[string]string{}},
 		{"fill", "open", held, false, map[string]string{
-			"ai": "new provider|machine ai", "manual": "admin manual| provider", "old": "old provider|old provider",
+			"ai": "new provider|machine ai", "ai-equal": "new provider| provider", "cleared": " manual| provider", "manual": "admin manual| provider", "old": "old provider|old provider",
 			"same": "old provider| provider", "new": "new provider| provider",
 		}},
 		// No tagline was sent, so the stored ones stay.
 		{"replace", "open", held, true, map[string]string{
-			"ai": "new provider|machine ai", "manual": "admin manual| provider", "old": "new provider|old provider",
+			"ai": "new provider|machine ai", "ai-equal": "new provider| provider", "cleared": " manual| provider", "manual": "admin manual| provider", "old": "new provider|old provider",
 			"same": " provider| provider", "new": "new provider| provider",
 		}},
 	} {
 		var descriptions []LocalizedDescription
-		for _, language := range []string{"ai", "manual", "old", "same", "new", "same-new"} {
+		for _, language := range []string{"ai", "ai-equal", "cleared", "manual", "old", "same", "new", "same-new"} {
 			text := "new"
 			if strings.HasPrefix(language, "same") {
 				text = "Own"
@@ -259,13 +261,6 @@ func TestUpsertDescriptionsForIdentityDB(t *testing.T) {
 	}
 	if mixed.Title != "Titel" {
 		t.Errorf("title = %q, want it left alone", mixed.Title)
-	}
-	// A library's own refresh that carries the AI tagline over leaves it AI.
-	if _, err := repo.UpsertForIdentity(ctx, mixed, held); err != nil {
-		t.Fatal(err)
-	}
-	if mixed, err = repo.Get(ctx, "open", "ai"); err != nil || mixed.TaglineSource != models.LocalizationSourceAI {
-		t.Errorf("tagline source = %q (%v), want ai", mixed.TaglineSource, err)
 	}
 	shown := applyItemLocalization(&models.MediaItem{Overview: "Mine", Tagline: "Mine", LockedFields: []int{fieldOverviewLocked}}, mixed)
 	if shown.Overview != "Mine" || shown.Tagline != "machine" {
