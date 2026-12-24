@@ -8793,7 +8793,8 @@ func sessionStartErrorV3(err error) *transportErrorV3 {
 	case errors.Is(err, playback.ErrPlaybackNotAllowed):
 		return &transportErrorV3{reason: "policy_denied", message: "Playback is denied by server policy."}
 	default:
-		return &transportErrorV3{reason: "internal_error", message: "Failed to start the playback session.", cause: err}
+		transient := pgfault.Transient(err)
+		return &transportErrorV3{reason: "internal_error", message: "Failed to start the playback session.", retryable: transient, dependencyUnavailable: transient, cause: err}
 	}
 }
 

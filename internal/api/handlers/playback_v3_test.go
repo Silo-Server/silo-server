@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -345,6 +347,8 @@ func TestSessionStartErrorV3SeparatesAccountLimitsFromServerCapacity(t *testing.
 		{err: playback.ErrTooManyTranscodes, reason: "transcode_limit_reached", retryable: true},
 		{err: playback.ErrTranscodingDisabled, reason: "transcoding_disabled"},
 		{err: playback.ErrPlaybackNotAllowed, reason: "policy_denied"},
+		// The database went away while the stream was being reserved.
+		{err: &pgconn.PgError{Code: "57P01"}, reason: "internal_error", retryable: true},
 	} {
 		got := sessionStartErrorV3(fmt.Errorf("wrapped: %w", tc.err))
 		if got == nil || got.reason != tc.reason || got.retryable != tc.retryable {
