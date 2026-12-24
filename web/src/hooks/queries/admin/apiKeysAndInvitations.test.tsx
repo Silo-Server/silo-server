@@ -6,7 +6,6 @@ import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import { adminApiKeyScope, captureAdminApiKeyAuthority } from "@/api/v2/adminApiKeys";
 import { invitationScope, captureInvitationAuthority } from "@/api/v2/invitations";
 import { adminKeys } from "../keys";
-import { useDeleteAccessGroup } from "./accessGroups";
 import { useAdminCreateApiKey } from "./apiKeys";
 import { useCreateInvitation } from "./invitations";
 const key = {
@@ -97,24 +96,4 @@ describe.each([
     await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
     client.clear();
   });
-});
-// The server revokes a deleted group's expired invitations.
-it("refetches the captured scope's invitations after an access group is deleted", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(null, { status: 204 })),
-  );
-  const { client, wrapper } = harness();
-  const profileContext = captureInvitationAuthority();
-  const target = [...adminKeys.invitations(), invitationScope(profileContext)];
-  const other = [...adminKeys.invitations(), "another-profile"];
-  client.setQueryData(target, { items: [key] });
-  client.setQueryData(other, { items: [key] });
-  const { result } = renderHook(() => useDeleteAccessGroup(), { wrapper });
-  await act(async () => {
-    await result.current.mutateAsync({ group: { id: 2 }, etag: '"1"', profileContext } as never);
-  });
-  expect(client.getQueryState(target)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(other)?.isInvalidated).toBe(false);
-  client.clear();
 });

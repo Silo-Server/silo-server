@@ -95,7 +95,7 @@ func (r *Repository) Create(ctx context.Context, input models.CreateInvitationIn
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // rollback after commit is a no-op
 
-	if err := lockAccessGroup(ctx, tx, input.AccessGroupID); err != nil {
+	if err := lockAccessChoices(ctx, tx, input.LibraryIDs, input.AccessGroupID); err != nil {
 		return nil, err
 	}
 	inv, err := createInvitation(ctx, tx, input, tokenHash)
@@ -116,13 +116,14 @@ func (r *Repository) Resend(ctx context.Context, id int64, input models.CreateIn
 		return nil, err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
-	// Read the group unlocked to lock it before the invitation row. Only the
-	// group's delete changes it, and that revokes the invitation too.
+	// Read the access choices unlocked to lock them before the invitation row.
+	// Only a group's delete changes the group, and that revokes the invitation
+	// too. A library's delete only removes that library.
 	current, err := scanInvitation(tx.QueryRow(ctx, `SELECT `+invitationColumns+invitationFrom+`WHERE i.id=$1`, id))
 	if err != nil {
 		return nil, err
 	}
-	if err := lockAccessGroup(ctx, tx, current.AccessGroupID); err != nil {
+	if err := lockAccessChoices(ctx, tx, current.LibraryIDs, current.AccessGroupID); err != nil {
 		if errors.Is(err, access.ErrGroupNotFound) {
 			return nil, ErrNotClaimable
 		}
@@ -156,15 +157,21 @@ func (r *Repository) Resend(ctx context.Context, id int64, input models.CreateIn
 	return inv, nil
 }
 
-// lockAccessGroup keeps the group from being deleted until tx ends. Take it
-// before any invitation row lock: a group delete locks the group, then its
-// invitations.
-func lockAccessGroup(ctx context.Context, tx pgx.Tx, id *int64) error {
-	if id == nil {
+// lockAccessChoices keeps the libraries and the group from being deleted until
+// tx ends. Take it before any invitation row lock: a group delete locks the
+// group, then its invitations. Libraries come first because a library delete
+// locks its own row, then writes access_groups, which a group write blocks.
+func lockAccessChoices(ctx context.Context, tx pgx.Tx, libraryIDs []int, groupID *int64) error {
+	if len(libraryIDs) > 0 {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM media_folders WHERE id = ANY($1) FOR KEY SHARE`, libraryIDs); err != nil {
+			return fmt.Errorf("locking invitation libraries: %w", err)
+		}
+	}
+	if groupID == nil {
 		return nil
 	}
 	var locked int64
-	err := tx.QueryRow(ctx, `SELECT id FROM access_groups WHERE id=$1 FOR KEY SHARE`, *id).Scan(&locked)
+	err := tx.QueryRow(ctx, `SELECT id FROM access_groups WHERE id=$1 FOR KEY SHARE`, *groupID).Scan(&locked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return access.ErrGroupNotFound
 	}

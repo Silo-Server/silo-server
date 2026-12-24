@@ -641,10 +641,11 @@ func (e *GroupUsedByInvitationsError) Error() string {
 func (e *GroupUsedByInvitationsError) Unwrap() error { return ErrGroupUsedByInvitations }
 
 // releaseGroupInvitations refuses deleting group id while a live invitation
-// uses it, and revokes the expired ones, returning how many. The foreign key would clear their
-// group, so accepting or resending one would place the account in the default
-// group. The caller holds the group's row lock, which invitation create and
-// resend take before any invitation row, so none can start using the group.
+// uses it, and revokes the expired ones, returning how many. The foreign key
+// would clear their group, so accepting or resending one would place the
+// account in the default group. The caller holds the group's row lock, which
+// invitation create and resend take before any invitation row, so none can
+// start using the group.
 func releaseGroupInvitations(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
 	var live int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM invitations
