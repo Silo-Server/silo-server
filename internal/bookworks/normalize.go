@@ -29,15 +29,6 @@ func personKey(name string) string {
 	return letters(name)
 }
 
-// differentParts reports whether two normalized titles differ only in their
-// numbers: "Part 1" and "Part 2" of one recording carry the same series
-// position but are not two editions of the book.
-func differentParts(a, b string) bool {
-	aWords, aNumbers := splitNumbers(a)
-	bWords, bNumbers := splitNumbers(b)
-	return slices.Equal(aWords, bWords) && !slices.Equal(aNumbers, bNumbers)
-}
-
 func splitNumbers(title string) (words, numbers []string) {
 	for _, word := range strings.Fields(title) {
 		if strings.Trim(word, "0123456789") == "" {

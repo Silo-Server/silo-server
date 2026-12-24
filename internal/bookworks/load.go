@@ -1,6 +1,7 @@
 package bookworks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -270,10 +271,27 @@ func titleFolder(filePath, observedRoot string) string {
 type dbReader struct{ tx pgx.Tx }
 
 // editionIDsSQL lists the IDs that name editions, one row for each. It is the
-// only place they are read from. An ID another item of the type holds is not
-// stored here, so an edition may lack an ID its files carry.
-const editionIDsSQL = `(SELECT content_id, provider, provider_id FROM media_item_provider_ids
-	WHERE item_type IN ('audiobook', 'ebook'))`
+// only place they are read from. where names the content_id, or the provider and
+// provider_id, of the rows wanted, so that an index serves each part.
+//
+// The ISBN of an edition that has none of its own is the one its files gave
+// last. An ID another item of the type holds is not stored as its own, and an
+// audiobook's files often give that of the printed book.
+func editionIDsSQL(where string) string {
+	return `(SELECT content_id, provider, provider_id FROM media_item_provider_ids
+		WHERE item_type IN ('audiobook', 'ebook') AND ` + where + `
+		UNION ALL
+		SELECT content_id, provider, provider_id FROM (
+			SELECT content_id, '` + bookid.ISBNProvider + `'::text AS provider, isbn AS provider_id, (updated_at, media_folder_id, root_path) AS read
+			FROM book_info_files WHERE isbn IS NOT NULL
+		) given
+		WHERE ` + where + `
+		  AND NOT EXISTS (SELECT 1 FROM media_item_provider_ids own
+			WHERE own.content_id = given.content_id AND own.provider = '` + bookid.ISBNProvider + `')
+		  AND NOT EXISTS (SELECT 1 FROM book_info_files later
+			WHERE later.content_id = given.content_id AND later.isbn IS NOT NULL
+			  AND (later.updated_at, later.media_folder_id, later.root_path) > given.read))`
+}
 
 // firstAuthorSQL is the name of the first credited author of the item idExpr
 // gives (kind 7 is models.PersonKindAuthor).
@@ -297,7 +315,7 @@ var editionsSQL = `
 	       COALESCE((SELECT jsonb_agg(jsonb_build_object('key', w.provider, 'id', w.provider_id, 'source', w.source, 'at', w.updated_at) ORDER BY w.provider)
 	                 FROM media_item_work_ids w WHERE w.content_id = mi.content_id), '[]'::jsonb),
 	       COALESCE((SELECT jsonb_object_agg(p.provider, p.provider_id)
-	                 FROM ` + editionIDsSQL + ` p WHERE p.content_id = mi.content_id), '{}'::jsonb),
+	                 FROM ` + editionIDsSQL("content_id = mi.content_id") + ` p), '{}'::jsonb),
 	       COALESCE(file.file_path, ''), COALESCE(NULLIF(file.canonical_root_path, ''), file.file_path, ''), COALESCE(file.observed_root_path, ''),
 	       ` + inBookLibrarySQL("mi.content_id") + `, COALESCE(file.missing, true),
 	       COALESCE(be.work_content_id, ''), COALESCE(be.link_source, ''), COALESCE(be.created_at, now())
@@ -358,20 +376,29 @@ func (r dbReader) editions(ctx context.Context, ids []string) ([]*edition, error
 	})
 }
 
+// positionSQL is the series position of the item idExpr gives.
+func positionSQL(idExpr string) string {
+	return `COALESCE((SELECT series_index FROM audiobook_series WHERE content_id = ` + idExpr + `),
+		(SELECT series_index FROM ebook_series WHERE content_id = ` + idExpr + `))::float8`
+}
+
 // relatedSQL has one branch per link rule, each on its own index, so that the
-// plan stays the same once PostgreSQL caches it for any parameters. The series
-// and title branches also return the author and which of them was asked for,
-// counting the series positions first. A title also comes with its position.
+// plan stays the same once PostgreSQL caches it for any parameters. All but the
+// first return which question found the item, counting edition IDs, then series
+// positions, then titles, and what tells the item from others of that answer.
 var relatedSQL = `
-	SELECT w.content_id, 0, '', NULL::float8
+	SELECT w.content_id, 0, '', '', NULL::float8
 	FROM unnest($1::text[], $2::text[]) AS k(provider, id)
 	JOIN media_item_work_ids w ON w.provider = k.provider AND w.provider_id = k.id
 	UNION ALL
-	SELECT p.content_id, 0, '', NULL
-	FROM unnest($3::text[], $4::text[]) AS k(provider, id)
-	JOIN ` + editionIDsSQL + ` p ON p.provider = k.provider AND p.provider_id = k.id
+	SELECT e.content_id, k.n, COALESCE(mi.title_normalized, ''), ` + firstAuthorSQL("e.content_id") + `, ` + positionSQL("e.content_id") + `
+	FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS k(key, id, n)
+	CROSS JOIN LATERAL (
+		SELECT content_id FROM ` + editionIDsSQL("provider = k.key AND provider_id = k.id") + ` p LIMIT ` + fmt.Sprint(maxTitleMatches) + `
+	) e
+	JOIN media_items mi ON mi.content_id = e.content_id
 	UNION ALL
-	SELECT s.content_id, b.n, ` + firstAuthorSQL("s.content_id") + `, NULL
+	SELECT s.content_id, b.n + COALESCE(cardinality($3::text[]), 0), '', ` + firstAuthorSQL("s.content_id") + `, NULL
 	FROM unnest($5::text[], $6::float8[]) WITH ORDINALITY AS b(series, position, n)
 	CROSS JOIN LATERAL (
 		(SELECT content_id FROM audiobook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
@@ -379,16 +406,24 @@ var relatedSQL = `
 		(SELECT content_id FROM ebook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
 	) s
 	UNION ALL
-	SELECT t.content_id, b.n + COALESCE(cardinality($5::text[]), 0), ` + firstAuthorSQL("t.content_id") + `,
-	       COALESCE((SELECT series_index FROM audiobook_series WHERE content_id = t.content_id),
-	                (SELECT series_index FROM ebook_series WHERE content_id = t.content_id))::float8
+	SELECT t.content_id, b.n + COALESCE(cardinality($3::text[]), 0) + COALESCE(cardinality($5::text[]), 0), '', ` + firstAuthorSQL("t.content_id") + `, ` + positionSQL("t.content_id") + `
 	FROM unnest($7::text[]) WITH ORDINALITY AS b(title, n)
 	CROSS JOIN LATERAL (
 		SELECT content_id FROM media_items WHERE title_normalized = b.title AND type IN ('audiobook', 'ebook') LIMIT ` + fmt.Sprint(maxTitleMatches) + `
 	) t`
 
+// canMatch reports whether r can hold between an edition and one that has the
+// same ID, series position or title. Many books can: those of a series whose
+// books are all named after it, or whose files all carry one ISBN.
+func canMatch(r rule, e, found *edition) bool {
+	if r == ruleEditionID {
+		return !tellsApart(r, e, found)
+	}
+	return e.author == found.author && !differentPositions(e.seriesIndex, found.seriesIndex)
+}
+
 func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []string) ([]string, error) {
-	var workKeys, workValues, editionKeys, editionValues []string
+	var workKeys, workValues []string
 	for key, provider := range workCatalogs {
 		named := slices.Clone(workIDs)
 		for _, e := range editions {
@@ -409,53 +444,54 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 		}
 	}
 	// Editions of one book ask the same, so each question is asked once.
-	type place struct {
-		series, author string
-		position       float64
+	type question struct {
+		rule       rule
+		key, value string
+		position   float64
 	}
-	type name struct{ title, author string }
-	places := make(map[place]bool)
-	names := make(map[name][]*float64) // the positions of the editions with that title
+	askers := make(map[question][]*edition)
+	ask := func(e *edition, q question) { askers[q] = append(askers[q], e) }
 	for _, e := range editions {
 		for provider, value := range e.editionIDs {
-			editionKeys, editionValues = append(editionKeys, provider), append(editionValues, value)
+			ask(e, question{rule: ruleEditionID, key: provider, value: value})
 		}
 		// Without an author the metadata rules cannot hold.
 		if e.author == "" {
 			continue
 		}
 		if e.series != "" && e.seriesIndex != nil {
-			places[place{e.series, e.author, *e.seriesIndex}] = true
+			ask(e, question{rule: ruleSeries, value: e.series, position: *e.seriesIndex})
 		}
 		if e.title != "" {
-			n := name{e.title, e.author}
-			names[n] = append(names[n], e.seriesIndex)
+			ask(e, question{rule: ruleTitleAuthor, value: e.title})
 		}
 	}
-	var series, titles, authors []string
+	// relatedSQL counts them in this order.
+	questions := slices.SortedFunc(maps.Keys(askers), func(a, b question) int { return cmp.Compare(a.rule, b.rule) })
+	var editionKeys, editionValues, series, titles []string
 	var positions []float64
-	var askedBy [][]*float64 // the positions of the editions that ask, for each of authors
-	for p := range places {
-		series, positions = append(series, p.series), append(positions, p.position)
-		authors, askedBy = append(authors, p.author), append(askedBy, []*float64{&p.position})
-	}
-	for n, positions := range names {
-		titles, authors, askedBy = append(titles, n.title), append(authors, n.author), append(askedBy, positions)
+	for _, q := range questions {
+		switch q.rule {
+		case ruleEditionID:
+			editionKeys, editionValues = append(editionKeys, q.key), append(editionValues, q.value)
+		case ruleSeries:
+			series, positions = append(series, q.value), append(positions, q.position)
+		case ruleTitleAuthor:
+			titles = append(titles, q.value)
+		}
 	}
 	rows, err := r.tx.Query(ctx, relatedSQL, workKeys, workValues, editionKeys, editionValues, series, positions, titles) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
 		return nil, fmt.Errorf("finding related editions: %w", err)
 	}
 	var ids []string
-	var id, author string
+	var found edition
+	var author string
 	var n int
-	var position *float64
-	_, err = pgx.ForEachRow(rows, []any{&id, &n, &author, &position}, func() error {
-		// Another position is another book, and an author can have many of one
-		// title: a series whose books are all named after it.
-		if n == 0 || personKey(author) == authors[n-1] &&
-			slices.ContainsFunc(askedBy[n-1], func(asked *float64) bool { return !differentPositions(asked, position) }) {
-			ids = append(ids, id)
+	_, err = pgx.ForEachRow(rows, []any{&found.id, &n, &found.title, &author, &found.seriesIndex}, func() error {
+		found.author = personKey(author)
+		if n == 0 || slices.ContainsFunc(askers[questions[n-1]], func(e *edition) bool { return canMatch(questions[n-1].rule, e, &found) }) {
+			ids = append(ids, found.id)
 		}
 		return nil
 	})

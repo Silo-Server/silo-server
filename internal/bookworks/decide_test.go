@@ -18,6 +18,10 @@ func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 	book := func(title, author, series string, index *float64) *edition {
 		return &edition{title: title, author: personKey(author), series: series, seriesIndex: index, inLibrary: true}
 	}
+	isbn := func(e *edition) *edition {
+		e.editionIDs = map[string]string{"isbn": "1"}
+		return e
+	}
 	one, two := seriesPosition(1), seriesPosition(2)
 	tests := []struct {
 		name string
@@ -34,6 +38,12 @@ func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 		{"box set at its first book's position", book("the long road", "Ada Marsh", "Roads", one), book("roads trilogy", "Ada Marsh", "Roads", one), 0},
 		{"numbered box set", book("the long road", "Ada Marsh", "Roads", one), book("roads books 1 3", "Ada Marsh", "Roads", one), 0},
 		{"parts of one recording", book("the long road part 1", "Ada Marsh", "Roads", one), book("the long road part 2", "Ada Marsh", "Roads", one), 0},
+		{"one ISBN, a translated title", isbn(book("the long road", "Ada Marsh", "", nil)), isbn(book("la longue route", "Ada Marsh", "", nil)), ruleEditionID},
+		{"one ISBN, no author", isbn(book("the long road", "Ada Marsh", "", nil)), isbn(book("harbor", "", "", nil)), ruleEditionID},
+		{"one ISBN, another author", isbn(book("the long road", "Ada Marsh", "", nil)), isbn(book("the long road", "Ben Ford", "", nil)), 0},
+		{"one ISBN on neighbors in a series", isbn(book("the long road", "Ada Marsh", "Roads", one)), isbn(book("the short road", "Ada Marsh", "Roads", two)), 0},
+		{"one ISBN on a box set and its first book", isbn(book("the long road", "Ada Marsh", "", nil)), isbn(book("roads trilogy", "Ada Marsh", "", nil)), 0},
+		{"one ISBN on numbered volumes", isbn(book("roads 1", "Ada Marsh", "", nil)), isbn(book("roads 2", "Ada Marsh", "", nil)), 0},
 	}
 	match := func(a, b *edition) rule {
 		if edges := new(state).edges([]*edition{a, b}, make([]workNames, 2)); len(edges) > 0 {

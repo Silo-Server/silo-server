@@ -66,3 +66,5 @@
 ./internal/scanner TestOverlappingEbookReadsDB
 # A manga chapter keeps ignoring its info file after the file was repaired.
 ./internal/scanner TestMangaChapterReadsRepairedInfoFileDB
+# A series whose files repeat one ISBN collapses into one book, or an ebook misses its audiobook.
+./internal/scanner TestScannedISBNTiesEditionsOfOneBookDB

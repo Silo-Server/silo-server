@@ -64,6 +64,7 @@ type edition struct {
 	id    string
 	kind  string
 	title string // normalized by the database, which writes "one" as "1"
+	parts titleParts
 	// author is the personKey of the first author, series the lower-case name.
 	author      string
 	series      string
@@ -72,8 +73,8 @@ type edition struct {
 	// identifiedAt is when an admin last chose its identity, or the zero time.
 	identifiedAt time.Time
 	claims       []claim
-	// editionIDs holds the IDs that name this edition and no other of its type,
-	// without the ASIN.
+	// editionIDs holds the IDs that name this edition, without the ASIN. Its files
+	// may give an ISBN that others give too.
 	editionIDs map[string]string
 	asin       string
 	rootPath   string
@@ -392,7 +393,7 @@ func (st *state) edges(editions []*edition, names []workNames) []edge {
 	for k, near := range sharing {
 		for n, b := range near {
 			for _, a := range near[:n] {
-				if k.rule < ruleSeries || !differentBooks(editions[a], editions[b]) {
+				if !tellsApart(k.rule, editions[a], editions[b]) {
 					add(k.rule, a, b)
 				}
 			}
@@ -435,15 +436,51 @@ func (st *state) sharesTitleFolder(a, b *edition) bool {
 
 // apart reports whether two editions may not share a book that r would make.
 func (st *state) apart(a, b *edition, r rule) bool {
-	return st.ignored[pairOf(a.id, b.id)] || (r == ruleSeries || r == ruleTitleAuthor) && differentBooks(a, b)
+	return st.ignored[pairOf(a.id, b.id)] || tellsApart(r, a, b)
+}
+
+// tellsApart reports whether the metadata of two editions outweighs r.
+func tellsApart(r rule, a, b *edition) bool {
+	switch r {
+	case ruleEditionID:
+		// Files often repeat the ISBN of a box set, or of its first book, on every
+		// volume.
+		return differentBooks(a, b) || a.author != "" && b.author != "" && a.author != b.author
+	case ruleSeries, ruleTitleAuthor:
+		return differentBooks(a, b)
+	}
+	return false
 }
 
 // differentBooks reports whether the metadata of two editions says that they
 // are not the same book: another position, a box set and one of its books, or
-// two parts of one recording.
+// two titles that differ only in their numbers. "Part 1" and "Part 2" of one
+// recording carry the same series position but are not two editions of the book.
 func differentBooks(a, b *edition) bool {
-	return differentPositions(a.seriesIndex, b.seriesIndex) ||
-		a.title != b.title && (isBoxSet(a.title) != isBoxSet(b.title) || differentParts(a.title, b.title))
+	if differentPositions(a.seriesIndex, b.seriesIndex) {
+		return true
+	}
+	if a.title == b.title {
+		return false
+	}
+	x, y := a.titleParts(), b.titleParts()
+	return x.boxSet != y.boxSet || x.words == y.words && x.numbers != y.numbers
+}
+
+// titleParts is what differentBooks compares of a title. An edition keeps it,
+// since thousands can share an ID and each pair of them is compared.
+type titleParts struct {
+	of             string
+	boxSet         bool
+	words, numbers string
+}
+
+func (e *edition) titleParts() *titleParts {
+	if e.parts.of != e.title {
+		words, numbers := splitNumbers(e.title)
+		e.parts = titleParts{of: e.title, boxSet: isBoxSet(e.title), words: strings.Join(words, " "), numbers: strings.Join(numbers, " ")}
+	}
+	return &e.parts
 }
 
 func differentPositions(a, b *float64) bool { return a != nil && b != nil && *a != *b }
