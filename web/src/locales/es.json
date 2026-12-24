@@ -131692,12 +131692,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "En esta serie"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -132005,12 +131999,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "No se encontraron archivos de libro electrónico."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -134450,12 +134438,6 @@
     {
       "type": 0,
       "value": "Reparto y equipo"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Archivos"
     }
   ],
   "web.detail.sections.mediaLocations": [

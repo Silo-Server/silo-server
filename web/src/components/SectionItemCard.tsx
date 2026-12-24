@@ -20,7 +20,8 @@ import {
 } from "@/lib/upcomingEventPresentation";
 import type { SectionItem } from "@/api/types";
 import { cn } from "@/lib/utils";
-import { buildItemHref, cardVideoId } from "@/lib/mediaNavigation";
+import { buildItemHref, cardPlay } from "@/lib/mediaNavigation";
+import { BookFormatIcons, BOOK_CARD_META_CLASS, bookCardStatus } from "@/components/BookCardLine";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
@@ -68,7 +69,7 @@ export default memo(function SectionItemCard({
       : itemHref;
   const headingType = headingHref === itemHref ? item.type : "series";
   const cardRef = useRef<HTMLDivElement>(null);
-  const playId = cardVideoId(item);
+  const play = cardPlay(item);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
 
   return (
@@ -119,11 +120,10 @@ export default memo(function SectionItemCard({
             )}
           </MediaCardArtwork>
         </ViewTransitionLink>
-        {playId ? (
+        {play ? (
           <CardPlayOverlay
-            contentId={playId}
+            {...play}
             title={episodeLabels ? episodeLabels.seriesTitle : item.title}
-            type={item.type === "movie" ? "movie" : "episode"}
             libraryId={libraryId}
           />
         ) : null}
@@ -188,6 +188,11 @@ export default memo(function SectionItemCard({
                 <LineTitle key="series">{item.series_title}</LineTitle>,
               ]}
             </TitleLineParts>
+          </ViewTransitionLink>
+        ) : item.book ? (
+          <ViewTransitionLink to={itemHref} itemType={item.type} className={BOOK_CARD_META_CLASS}>
+            <BookFormatIcons formats={item.book.formats} />
+            <span className="truncate">{bookCardStatus(t, item.book)}</span>
           </ViewTransitionLink>
         ) : (
           <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>

@@ -30,7 +30,7 @@ import { createCatalogSearchState, fetchCatalogPage } from "@/hooks/queries/cata
 import { artworkQuery } from "@/lib/artworkWidths";
 import { usePersonSearch } from "@/hooks/queries/personSearch";
 import { useBoxSetSearch } from "@/hooks/queries/boxSets";
-import { buildBoxSetHref, cardVideoId } from "@/lib/mediaNavigation";
+import { buildBoxSetHref, cardPlay } from "@/lib/mediaNavigation";
 import { GlobalSearchBoxSetRow } from "@/components/boxsets/GlobalSearchBoxSetRow";
 import { useSearchMediaScope } from "@/hooks/useSearchMediaScope";
 import { useRequestSearch } from "@/hooks/queries/useRequests";
@@ -114,7 +114,7 @@ function GlobalSearchResultRow({
   const { loaded, onLoad, onError } = useImageLoaded(item.poster_url);
   const thumbhashUrl = item.poster_thumbhash ? decodeThumbhash(item.poster_thumbhash) : "";
   const typeLabel = itemTypeLabel(t, item.type);
-  const playId = cardVideoId(item);
+  const play = cardPlay(item);
 
   // Virtual focus: keyboard focus stays in the search input and the option is
   // pointed at by aria-activedescendant, so the row is not a tab stop.
@@ -182,16 +182,10 @@ function GlobalSearchResultRow({
         </div>
         {isSelected && <EnterKeyHint />}
       </div>
-      {playId ? (
+      {play ? (
         <div className={`pointer-events-none absolute inset-0 ${ROW_LAYOUT_CLASSES}`}>
           <div className={ROW_POSTER_CLASSES}>
-            <CardPlayOverlay
-              contentId={playId}
-              title={item.title}
-              type={item.type === "movie" ? "movie" : "episode"}
-              size="compact"
-              onPlaybackStart={onPlay}
-            />
+            <CardPlayOverlay {...play} title={item.title} size="compact" onPlaybackStart={onPlay} />
           </div>
         </div>
       ) : null}

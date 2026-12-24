@@ -121469,12 +121469,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Cùng bộ sách"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -121771,12 +121765,6 @@
     {
       "type": 0,
       "value": " phút"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Không tìm thấy tệp sách điện tử nào."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -124035,12 +124023,6 @@
     {
       "type": 0,
       "value": "Diễn viên và đoàn phim"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Tệp"
     }
   ],
   "web.detail.sections.mediaLocations": [

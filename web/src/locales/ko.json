@@ -111032,12 +111032,6 @@
       "value": " 시리즈"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "이 시리즈의 다른 책"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -111331,12 +111325,6 @@
     {
       "type": 0,
       "value": "분"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "전자책 파일이 없어요."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -113442,12 +113430,6 @@
     {
       "type": 0,
       "value": "출연진 및 제작진"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "파일"
     }
   ],
   "web.detail.sections.mediaLocations": [

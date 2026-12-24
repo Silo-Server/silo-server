@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Play } from "lucide-react";
+import { BookOpen, Play } from "lucide-react";
 import { useLocation } from "react-router";
 
 import { MEDIA_CARD_CENTER_ACTION_CLASS } from "@/components/MediaCardArtwork";
@@ -13,7 +13,9 @@ import { useT } from "@/i18n";
 interface CardPlayOverlayProps {
   contentId: string;
   title: string;
-  type?: "movie" | "episode";
+  type?: "movie" | "episode" | "audiobook" | "ebook";
+  /** The book that an audiobook or ebook is an edition of. */
+  workId?: string;
   libraryId?: number;
   size?: "standard" | "compact";
   onPlaybackStart?: () => void;
@@ -23,6 +25,7 @@ export default function CardPlayOverlay({
   contentId,
   title,
   type: mediaType = "episode",
+  workId,
   libraryId,
   size = "standard",
   onPlaybackStart,
@@ -30,7 +33,8 @@ export default function CardPlayOverlay({
   const t = useT();
   const location = useLocation();
   const playbackController = useWatchPlaybackController();
-  const watchHref = buildMediaPlayHref({ contentId, type: mediaType, libraryId });
+  const reads = mediaType === "ebook";
+  const watchHref = buildMediaPlayHref({ contentId, type: mediaType, libraryId, workId });
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -70,14 +74,20 @@ export default function CardPlayOverlay({
     <ViewTransitionLink
       to={watchHref}
       onClick={handleClick}
-      aria-label={t("web.item.card.play", { title })}
+      aria-label={t(reads ? "web.home.continueWatching.readTitle" : "web.item.card.play", {
+        title,
+      })}
       className={cn(MEDIA_CARD_CENTER_ACTION_CLASS, size === "compact" ? "h-6 w-6" : "h-9 w-9")}
     >
-      <Play
-        // eslint-disable-next-line silo/no-physical-direction -- centres the play triangle, which doesn't mirror
-        className={cn("ml-px", size === "compact" ? "h-2.5 w-2.5" : "h-[15px] w-[15px]")}
-        fill="currentColor"
-      />
+      {reads ? (
+        <BookOpen className={size === "compact" ? "h-2.5 w-2.5" : "h-[15px] w-[15px]"} />
+      ) : (
+        <Play
+          // eslint-disable-next-line silo/no-physical-direction -- centres the play triangle, which doesn't mirror
+          className={cn("ml-px", size === "compact" ? "h-2.5 w-2.5" : "h-[15px] w-[15px]")}
+          fill="currentColor"
+        />
+      )}
     </ViewTransitionLink>
   );
 }

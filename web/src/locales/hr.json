@@ -132031,12 +132031,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "U ovom serijalu"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -132344,12 +132338,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Nisu pronađene datoteke e-knjige."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -134793,12 +134781,6 @@
     {
       "type": 0,
       "value": "Glumci i ekipa"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Datoteke"
     }
   ],
   "web.detail.sections.mediaLocations": [

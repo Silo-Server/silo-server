@@ -121319,12 +121319,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Tässä sarjassa"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -121621,12 +121615,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "E-kirjatiedostoja ei löytynyt."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -123861,12 +123849,6 @@
     {
       "type": 0,
       "value": "Näyttelijät ja tekijät"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Tiedostot"
     }
   ],
   "web.detail.sections.mediaLocations": [

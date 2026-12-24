@@ -133556,12 +133556,6 @@
       "value": "”"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Šajā sērijā"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -133881,12 +133875,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Nav atrasts neviens e-grāmatas fails."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -136358,12 +136346,6 @@
     {
       "type": 0,
       "value": "Aktieri un veidotāji"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Faili"
     }
   ],
   "web.detail.sections.mediaLocations": [

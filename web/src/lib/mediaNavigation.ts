@@ -18,6 +18,8 @@ interface MediaHrefInput {
   // page to break the chapter→reader→chapter loop). Routed through the query
   // helper so it is always a proper query param, even when libraryId is absent.
   backTo?: string;
+  /** The book that an audiobook or ebook is an edition of. */
+  workId?: string;
 }
 
 function appendQuery(base: string, params: Record<string, string | number | boolean | undefined>) {
@@ -62,13 +64,16 @@ export function buildMediaPlayHref({
   libraryId,
   restart,
   backTo,
+  workId,
 }: MediaHrefInput) {
   if (type === "movie" || type === "episode") {
     return appendQuery(`/watch/${encodeURIComponent(contentId)}`, { libraryId, restart });
   }
   if (type === "audiobook") {
-    return appendQuery(`/item/${encodeURIComponent(contentId)}`, {
+    // The page of its book plays it. Without the book's ID, the page finds the book first.
+    return appendQuery(`/item/${encodeURIComponent(workId ?? contentId)}`, {
       libraryId,
+      edition: workId && contentId,
       play: true,
       restart,
     });
@@ -93,12 +98,25 @@ export function cardTarget<Type extends string>(item: {
     : { contentId: item.content_id, type: item.type };
 }
 
-/**
- * The movie or episode a card's play button starts. A book names the edition its page would open,
- * which the video player can't play.
- */
-export function cardVideoId(item: { type: string; play_content_id?: string }): string | undefined {
-  return item.type === "book" ? undefined : item.play_content_id;
+interface PlayableCard {
+  type: string;
+  content_id: string;
+  play_content_id?: string;
+  book?: { format: "audiobook" | "ebook" };
+}
+
+/** What a card's play button starts: a movie, an episode, or the edition of a book used last. */
+export function cardPlay(
+  item: PlayableCard,
+):
+  | { contentId: string; type: "movie" | "episode" | "audiobook" | "ebook"; workId?: string }
+  | undefined {
+  const contentId = item.play_content_id;
+  if (!contentId) return undefined;
+  if (item.type === "book") {
+    return item.book && { contentId, type: item.book.format, workId: item.content_id };
+  }
+  return { contentId, type: item.type === "movie" ? "movie" : "episode" };
 }
 
 export function isVideoWatchHref(href: string) {

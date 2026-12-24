@@ -121017,12 +121017,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "I denne serie"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -121319,12 +121313,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Ingen e-bogsfiler fundet."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -123571,12 +123559,6 @@
     {
       "type": 0,
       "value": "Medvirkende og crew"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Filer"
     }
   ],
   "web.detail.sections.mediaLocations": [

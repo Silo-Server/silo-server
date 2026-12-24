@@ -143103,12 +143103,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "V tejto sérii"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -143427,12 +143421,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Nenašli sa žiadne súbory e-kníh."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -146121,12 +146109,6 @@
     {
       "type": 0,
       "value": "Obsadenie a štáb"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Súbory"
     }
   ],
   "web.detail.sections.mediaLocations": [

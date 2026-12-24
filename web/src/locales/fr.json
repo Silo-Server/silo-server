@@ -131340,12 +131340,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Dans cette série"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -131653,12 +131647,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Aucun fichier de livre numérique trouvé."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -134106,12 +134094,6 @@
     {
       "type": 0,
       "value": "Distribution et équipe"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Fichiers"
     }
   ],
   "web.detail.sections.mediaLocations": [

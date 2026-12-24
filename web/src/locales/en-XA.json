@@ -131605,12 +131605,6 @@
       "value": "~~⟧"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "⟦Îñ ţĥîš šéŕîéš~~~~~~⟧"
-    }
-  ],
   "web.detail.books.link.allEditions": [
     {
       "type": 6,
@@ -132325,12 +132319,6 @@
     {
       "type": 0,
       "value": "ɱ~~⟧"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "⟦Ñö éƀööķ ƒîļéš ƒöûñđ.~~~~~~~~~⟧"
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -134857,12 +134845,6 @@
     {
       "type": 0,
       "value": "⟦Çåšţ & Çŕéŵ~~~~~⟧"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "⟦Ƒîļéš~~⟧"
     }
   ],
   "web.detail.sections.mediaLocations": [
@@ -146335,6 +146317,12 @@
     {
       "type": 0,
       "value": "⟦Åđđéđ ĵûšţ ñöŵ~~~~~~⟧"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "⟦Åûđîöƀööķ åñđ éƀööķ~~~~~~~~⟧"
     }
   ],
   "web.item.card.deselect": [

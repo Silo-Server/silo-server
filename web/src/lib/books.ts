@@ -117,3 +117,8 @@ export function playerFilesOf(edition: BookEdition): AudiobookFile[] {
     };
   });
 }
+
+/** A begun book never reads 0% or 100%. */
+export function partWayPercent(ratio: number): number {
+  return Math.min(99, Math.max(1, Math.round(ratio * 100)));
+}

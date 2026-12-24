@@ -4,6 +4,7 @@ import { Loader2, Search } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 
 import type { BookEdition } from "@/api/types";
+import { bookFormatsText } from "@/components/BookCardLine";
 import MediaCardArtwork from "@/components/MediaCardArtwork";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import { createCatalogSearchState, fetchCatalogPage } from "@/hooks/queries/cata
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { catalogKeys } from "@/hooks/queries/keys";
 import { useDebounce } from "@/hooks/useDebounce";
-import { useAppLanguage, useT, type MessageKey } from "@/i18n";
+import { useAppLanguage, useT } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { formatHoursMinutes } from "@/lib/audiobooks/duration";
 import { artworkQuery } from "@/lib/artworkWidths";
@@ -31,11 +32,6 @@ import { editionLine, editionName } from "./bookText";
 import { formatPageCount, metadataLine } from "./versionFormatUtils";
 
 type FoundBook = Awaited<ReturnType<typeof fetchCatalogPage>>["items"][number];
-
-const FORMAT_NAMES: Readonly<Record<string, MessageKey>> = {
-  audiobook: "web.search.typeAudiobook",
-  ebook: "web.search.typeEbook",
-};
 
 /** The value for every edition of the book, beside those of its editions. */
 const ALL = "all";
@@ -237,9 +233,6 @@ function FoundBookRow({ found }: { found: FoundBook }) {
   const t = useT();
   useAppLanguage();
   const { book } = found;
-  const formats = (book?.formats ?? []).map((format) =>
-    t(FORMAT_NAMES[format] ?? "web.search.typeBook"),
-  );
   const square = book?.formats.length === 1 && book.formats[0] === "audiobook";
   return (
     <RadioGroup.Item
@@ -263,7 +256,7 @@ function FoundBookRow({ found }: { found: FoundBook }) {
         </span>
         <span className="text-muted-foreground block text-[0.78125rem] wrap-anywhere">
           {metadataLine([
-            joinList(formats),
+            book && bookFormatsText(t, book.formats),
             joinList(found.authors ?? []),
             book?.duration_seconds
               ? formatHoursMinutes(book.duration_seconds)
@@ -314,26 +307,27 @@ function EditionChoice({
             <RadioDot />
           </RadioGroup.Item>
         ) : null}
-        {editions.map((edition) => (
-          <RadioGroup.Item
-            key={edition.content_id}
-            value={edition.content_id}
-            className={cn(ROW_CLASS, "min-h-11 grid-cols-[minmax(0,1fr)_1.25rem]")}
-          >
-            <span className="min-w-0">
-              <span dir="auto" className="block text-sm font-medium wrap-anywhere">
-                {editionName(edition)}
+        {editions.map((edition) => {
+          const name = editionName(edition);
+          const format = bookFormatsText(t, [edition.format]);
+          return (
+            <RadioGroup.Item
+              key={edition.content_id}
+              value={edition.content_id}
+              className={cn(ROW_CLASS, "min-h-11 grid-cols-[minmax(0,1fr)_1.25rem]")}
+            >
+              <span className="min-w-0">
+                <span dir="auto" className="block text-sm font-medium wrap-anywhere">
+                  {name}
+                </span>
+                <span className="text-muted-foreground block text-[0.78125rem] wrap-anywhere">
+                  {metadataLine([name !== format && format, editionLine(edition, editions)])}
+                </span>
               </span>
-              <span className="text-muted-foreground block text-[0.78125rem] wrap-anywhere">
-                {metadataLine([
-                  t(FORMAT_NAMES[edition.format] ?? "web.search.typeBook"),
-                  editionLine(edition, editions),
-                ])}
-              </span>
-            </span>
-            <RadioDot />
-          </RadioGroup.Item>
-        ))}
+              <RadioDot />
+            </RadioGroup.Item>
+          );
+        })}
       </RadioGroup.Root>
     </div>
   );

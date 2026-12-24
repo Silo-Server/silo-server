@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useTTS } from "@/hooks/useTTS";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
+import { useEbookReaderProgress } from "@/hooks/queries/ebookReaderProgress";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { hasEarlierEntry } from "@/lib/navigationHistory";
 import { buildItemHref, buildMediaPlayHref } from "@/lib/mediaNavigation";
@@ -248,13 +249,12 @@ export default function EbookReader() {
     return flat[index + 1];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the chapter label follows the language
   }, [contentId, mangaSeries?.manga?.chapters, language]);
+  // Without a file in the address, the one the reader was left in opens.
+  const savedFile = useEbookReaderProgress(requestedFileID ? undefined : contentId);
+  const wantedFileID = requestedFileID || savedFile.data?.file_id || null;
   const selectedFile = useMemo(
-    () =>
-      chooseReaderFile(
-        item?.versions ?? [],
-        Number.isFinite(requestedFileID) ? requestedFileID : null,
-      ),
-    [item?.versions, requestedFileID],
+    () => chooseReaderFile(item?.versions ?? [], wantedFileID),
+    [item?.versions, wantedFileID],
   );
   const readerFiles = useMemo(
     () => (item?.versions ?? []).filter((file) => isReaderSupportedFile(file)),
@@ -637,7 +637,7 @@ export default function EbookReader() {
       if (annotationSessionRef.current === session) annotationSessionRef.current = null;
     };
   }, [contentId]);
-  if (isLoading) {
+  if (isLoading || savedFile.isLoading) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
         <Loader2 className="text-muted-foreground size-8 animate-spin" />

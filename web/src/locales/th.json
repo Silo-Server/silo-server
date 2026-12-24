@@ -111890,12 +111890,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "ในชุดนี้"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -112185,12 +112179,6 @@
     {
       "type": 0,
       "value": " นาที"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "ไม่พบไฟล์อีบุ๊ก"
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -114248,12 +114236,6 @@
     {
       "type": 0,
       "value": "นักแสดงและทีมงาน"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "ไฟล์"
     }
   ],
   "web.detail.sections.mediaLocations": [

@@ -120431,12 +120431,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "In deze reeks"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -120733,12 +120727,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Geen e-bookbestanden gevonden."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -122977,12 +122965,6 @@
     {
       "type": 0,
       "value": "Cast en crew"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Bestanden"
     }
   ],
   "web.detail.sections.mediaLocations": [

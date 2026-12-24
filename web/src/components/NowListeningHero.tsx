@@ -96,7 +96,12 @@ function AlsoListeningRow({ item, libraryId }: { item: SectionItem; libraryId?: 
         </span>
       </ViewTransitionLink>
       <ViewTransitionLink
-        to={buildMediaPlayHref({ contentId: item.content_id, type: item.type, libraryId })}
+        to={buildMediaPlayHref({
+          contentId: item.content_id,
+          type: item.type,
+          libraryId,
+          workId: item.work_id,
+        })}
         aria-label={t(
           reading ? "web.home.continueWatching.readTitle" : "web.home.continueWatching.playTitle",
           { title: item.title },
@@ -202,6 +207,7 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
     contentId: deck.content_id,
     type: deck.type,
     libraryId,
+    workId: deck.work_id,
   });
   const itemHref = buildItemHref({ contentId: target.contentId, libraryId });
 

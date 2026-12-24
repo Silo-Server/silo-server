@@ -372,6 +372,7 @@ export default function HeroBanner({
     contentId: current.content_id,
     type: current.type,
     libraryId,
+    workId: current.work_id,
   });
 
   const moreInfo = cardTarget(current);
