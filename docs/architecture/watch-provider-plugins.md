@@ -343,14 +343,16 @@ half minutes and an hour ago, and skips one whose title was played again since.
 An older open session stays open and nothing is sent for it. The exception is
 the undelivered stop of a finished play on a connection with watched export
 off: nothing else would report that watch, so it is sent however old, once any
-newer play of the title has ended. The provider dates it to when it arrives.
+newer play of the title has ended. The provider dates it to when it arrives. It is
+not sent when watched export already handled it or the title was marked unwatched.
 
 Any other plugin provider may show live sessions and drop one only on its stop,
 so it gets a stop for every ended session, however old, except a Jellyfin
 client's staged stop that was dropped after its hour. The event's
 `occurred_at` is when the play ended. The sweep stores that time as the
 session's `updated_at` before it sends, because the lifecycle row is pruned
-after a day, and a failed attempt does not change it. Only a Watch Party stop
+after a day, and a failed attempt does not change it. If no sweep ran before that,
+the time of the play's last event stands in. Only a Watch Party stop
 differs: the party recovery worker retries it, dated to the retry. While another
 play of the title is live on the connection, the stop waits: a provider that keys by
 title would otherwise end its current session. A provider that has a newer position

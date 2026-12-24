@@ -35,10 +35,10 @@ type scrobbleSweepStore interface {
 	//
 	// keepers names the providers that keep a pause. For them it returns only
 	// plays that ended within endedScrobbleWindow and whose title was not
-	// started again since. mirrors names the providers that may show live
+	// played again since. mirrors names the providers that may show live
 	// sessions and drop one only on its stop. For them it returns every ended
-	// play, however old, but one whose title was started again waits until
-	// that newer play is over too. A keeper's undelivered stop of a finished
+	// play, however old, but one whose title is being played again waits until
+	// that play is over too. A keeper's undelivered stop of a finished
 	// play follows the same rule when watched export is off, because nothing
 	// else would report the watch.
 	//
@@ -97,11 +97,9 @@ var otherPlaySQL = `
 	WHERE n.connection_id = s.connection_id AND n.media_item_id = s.media_item_id
 		AND n.playback_session_id <> s.playback_session_id`
 
-// newerPlaySQL narrows otherPlaySQL to plays that started later, or that were
-// resumed and reported after s ended. endedAt is the column of s with its end.
-func newerPlaySQL(endedAt string) string {
-	return otherPlaySQL + ` AND (n.started_at > s.started_at OR n.updated_at > ` + endedAt + `)`
-}
+// newerPlaySQL narrows otherPlaySQL to plays that reported after s last did. The
+// start does not order them: the viewer can go back to a play that started first.
+var newerPlaySQL = otherPlaySQL + ` AND n.updated_at > s.updated_at`
 
 // unsettledPlaySQL selects the other plays of session s's title on its
 // connection that are live, or that ended so recently that their own end may
@@ -117,7 +115,7 @@ var unsettledPlaySQL = otherPlaySQL + `
 func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mirrors []string) ([]ScrobbleSession, error) {
 	rows, err := r.pool.Query(ctx, `
 		WITH ended AS MATERIALIZED (
-			SELECT s.playback_session_id, s.connection_id, s.media_item_id, s.started_at,
+			SELECT s.playback_session_id, s.connection_id, s.media_item_id, s.updated_at,
 				GREATEST(COALESCE(lc.updated_at, s.updated_at), (SELECT max(m.updated_at) FROM playback_remote_history h
 					JOIN playback_v3_attempts a USING (user_id, profile_id, playback_attempt_id)
 					JOIN playback_session_lifecycle m ON m.session_id = a.session_id
@@ -138,14 +136,18 @@ func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mi
 					OR (lc.session_id IS NULL AND s.updated_at < now() - $2::interval))
 				AND s.playback_session_id NOT IN (`+unsettledViewingsSQL+`)
 				AND (rule.after_newer OR lc.session_id IS NOT NULL)
+				-- Watched export has reported this watch, or is about to.
+				AND (c.provider = ANY($4::text[]) OR NOT EXISTS (SELECT 1 FROM watch_provider_history_exports e
+					WHERE e.connection_id = s.connection_id AND e.history_id = s.history_id
+						AND (c.export_watched_enabled OR e.status NOT IN ('pending', 'failed'))))
 			FOR UPDATE OF s SKIP LOCKED
 		), due AS (
 			-- Apart from the scan above, so it looks up newer plays only for
 			-- the few sessions that ended.
-			SELECT s.playback_session_id, s.connection_id, s.ended_at, EXISTS (`+newerPlaySQL("s.ended_at")+`) AS superseded
+			SELECT s.playback_session_id, s.connection_id, s.ended_at, EXISTS (`+newerPlaySQL+`) AS superseded
 			FROM ended s
 			WHERE NOT EXISTS (`+unsettledPlaySQL+`)
-				AND (s.after_newer OR (s.ended_at >= now() - $5::interval AND NOT EXISTS (`+newerPlaySQL("s.ended_at")+`)))
+				AND (s.after_newer OR (s.ended_at >= now() - $5::interval AND NOT EXISTS (`+newerPlaySQL+`)))
 		), dated AS (
 			UPDATE watch_provider_scrobble_sessions s
 			SET updated_at = e.ended_at
@@ -211,7 +213,7 @@ func (r *PostgresRepository) canSweepScrobble(ctx context.Context, session Scrob
 		WHERE s.playback_session_id = $3 AND s.connection_id = $4::uuid AND s.stop_sent_at IS NULL
 			AND s.playback_session_id NOT IN (`+unsettledViewingsSQL+`)
 			AND NOT EXISTS (`+unsettledPlaySQL+`)
-			AND ($5 OR NOT EXISTS (`+newerPlaySQL("s.updated_at")+`))
+			AND ($5 OR NOT EXISTS (`+newerPlaySQL+`))
 	)`, confirmedStopLease, endedLifecycleRetention, session.PlaybackSessionID, session.ConnectionID, session.Superseded).Scan(&open); err != nil {
 		return false, fmt.Errorf("check ended scrobble session: %w", err)
 	}
@@ -330,6 +332,11 @@ func (s *Service) sweepScrobble(ctx context.Context, session ScrobbleSession, ti
 	if action == "" {
 		return nil
 	}
+	if !mirror && session.Completed {
+		if watched, err := s.stillWatched(ctx, conn, session); err != nil || !watched {
+			return err
+		}
+	}
 	// Earlier sessions and a token refresh take time: the viewer may have opted
 	// out, reconnected or started the title again, or a late stop arrived.
 	current := func(conn Connection) (bool, error) {
@@ -416,4 +423,21 @@ func sweptAction(session ScrobbleSession, mirror bool) string {
 func (s *Service) tooLate(session ScrobbleSession, conn Connection) bool {
 	finished := session.Completed && session.LastAction == scrobbleActionStop && !conn.ExportWatchedEnabled
 	return !finished && s.now().Sub(session.EndedAt) > endedScrobbleWindow
+}
+
+// stillWatched reports whether the viewer's history still holds the finished
+// play of session: they may have marked the title unwatched since.
+func (s *Service) stillWatched(ctx context.Context, conn Connection, session ScrobbleSession) (bool, error) {
+	if s.storeProvider == nil || session.HistoryID == "" {
+		return true, nil
+	}
+	store, err := s.storeProvider.ForUser(ctx, conn.UserID)
+	if err != nil {
+		return false, fmt.Errorf("open user store: %w", err)
+	}
+	watched, err := hasVisibleCompletedHistoryAtOrAfter(ctx, store, conn.ProfileID, session.MediaItemID, session.StartedAt)
+	if err != nil {
+		return false, fmt.Errorf("read history of a finished play: %w", err)
+	}
+	return watched, nil
 }

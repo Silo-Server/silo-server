@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/userdb"
 )
 
 // sweepDBFixture is a connection to a provider no other test uses: the sweep
@@ -132,12 +134,16 @@ func TestListEndedScrobblesDB(t *testing.T) {
 	resumed := f.addPlay(t, "resumed-the-first", "start", "playing", 0)
 	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET started_at=started_at-interval '1 day' WHERE playback_session_id=$1`, resumed)
 	f.addPlay(t, "resumed-the-first", "stop", "stopped", recent)
+	// Here the play they went back to has ended as well, last of the two.
+	resumedLast := f.addPlay(t, "resumed-and-left", "stop", "stopped", recent-2*time.Minute)
+	leftFirst := f.addPlay(t, "resumed-and-left", "stop", "stopped", 2*recent)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET started_at=started_at-interval '1 day' WHERE playback_session_id=$1`, resumedLast)
 	f.addPlay(t, "start-not-recorded", "start", "", recent)
 	f.addPlay(t, "just-ended", "start", "stopped", time.Second)
 	f.addPlay(t, "stop-confirming", "stop_confirming", "stopped", recent)
 	secondWatch := f.addPlay(t, "watched-again", "start", "stopped", recent)
 	undeliveredStop := f.addPlay(t, "undelivered-stop", "stop", "stopped", recent-time.Minute)
-	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=updated_at-interval '1 hour' WHERE playback_session_id=$1`, secondWatch)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=updated_at-interval '15 minutes' WHERE playback_session_id=$1`, secondWatch)
 
 	list := func(keepers, mirrors []string) []string {
 		t.Helper()
@@ -148,7 +154,7 @@ func TestListEndedScrobblesDB(t *testing.T) {
 		var ids []string
 		for _, session := range sessions {
 			ids = append(ids, session.PlaybackSessionID)
-			if want := session.PlaybackSessionID == firstWatch; session.Superseded != want {
+			if want := session.PlaybackSessionID == firstWatch || session.PlaybackSessionID == leftFirst; session.Superseded != want {
 				t.Errorf("%s: superseded = %v, want %v", session.MediaItemID, session.Superseded, want)
 			}
 			// The lifecycle row holds the end, not the last scrobble event.
@@ -159,10 +165,10 @@ func TestListEndedScrobblesDB(t *testing.T) {
 		return ids
 	}
 	own, none := []string{f.conn.Provider}, []string{}
-	if got, want := list(own, none), []string{secondWatch, undeliveredStop}; !slices.Equal(got, want) {
+	if got, want := list(own, none), []string{resumedLast, secondWatch, undeliveredStop}; !slices.Equal(got, want) {
 		t.Errorf("provider that keeps the pause: listed %v, want %v", got, want)
 	}
-	if got, want := list(none, own), []string{fromBeforeLifecycles, endedYesterday, firstWatch, secondWatch, undeliveredStop}; !slices.Equal(got, want) {
+	if got, want := list(none, own), []string{fromBeforeLifecycles, resumedLast, endedYesterday, firstWatch, leftFirst, secondWatch, undeliveredStop}; !slices.Equal(got, want) {
 		t.Errorf("provider that mirrors sessions: listed %v, want %v", got, want)
 	}
 	if got := list(none, none); len(got) != 0 {
@@ -267,11 +273,13 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 		name          string
 		mirror        bool
 		exportWatched bool
+		unwatched     bool
 		want          int
 	}{
 		{name: "provider that mirrors sessions", mirror: true, want: 1},
 		{name: "provider that keeps the pause", want: 1},
 		{name: "watched export carries it", exportWatched: true},
+		{name: "marked unwatched since", unwatched: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -288,6 +296,9 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 				provider = f.mirror(onStop)
 			}
 			service := NewService(f.repo, registryWith(t, provider))
+			if tt.unwatched {
+				service = service.WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(openUserDB(t))}) // no history
+			}
 			finished := f.addPlay(t, testMovieMediaID, "start", "stopped", 5*time.Hour)
 			if err := service.ScrobbleStop(ctx, ScrobbleEvent{
 				PlaybackSessionID: finished, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID,
