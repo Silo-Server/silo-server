@@ -721,6 +721,9 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		}
 		if inserted != nil {
 			expected, revision = inserted, 0
+		} else {
+			// Another request, such as one for a subtitle, registered it first.
+			expected, revision = atomicSessions.CaptureReconstructedExecution(sessionID)
 		}
 	}
 	if requestUserID != 0 && session.UserID != requestUserID {

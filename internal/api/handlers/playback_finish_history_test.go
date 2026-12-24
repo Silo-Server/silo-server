@@ -485,6 +485,17 @@ func (s *liveRowAdminStore) LiveSession(_ context.Context, sessionID string) (*p
 	return &live, nil
 }
 
+// originAdminStore also says whether its row is a live one or the start row.
+type originAdminStore struct {
+	liveRowAdminStore
+	fromLiveRow bool
+}
+
+func (s *originAdminStore) LiveSessionWithOrigin(ctx context.Context, sessionID string) (*playback.Session, bool, error) {
+	live, err := s.LiveSession(ctx, sessionID)
+	return live, s.fromLiveRow, err
+}
+
 // A session rebuilt from a stream token, whose card carries no client, takes
 // back the client its live row kept, never one from another account's row.
 func TestReconstructedSessionRestoresItsClient(t *testing.T) {
@@ -516,22 +527,25 @@ func TestReconstructedSessionRestoresItsClient(t *testing.T) {
 
 // A transcode a node runs keeps its encoder when this server restarts and
 // rebuilds the session from the stream token, which leaves the encoder out
-// (#6889). A clean shutdown leaves only the start row, and a replan since then
-// can have moved the transcode to another encoder: its name is then unknown.
+// (#6889). A crash leaves the live row, which names its plan. A clean shutdown
+// leaves only the start row, and a replan since then can have moved the
+// transcode to another encoder: its name is then unknown.
 func TestReconstructedNodeTranscodeKeepsItsEncoder(t *testing.T) {
 	for name, tc := range map[string]struct {
-		replanned string
-		want      string
+		replanned   string
+		fromLiveRow bool
+		want        string
 	}{
-		"start plan": {want: "qsv"},
-		"replanned":  {replanned: "replan-1"},
+		"start plan":                   {want: "qsv"},
+		"replanned, start row":         {replanned: "replan-1"},
+		"replanned, live row after it": {replanned: "replan-1", fromLiveRow: true, want: "qsv"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sessions := playback.NewSessionManager(0, 0)
 			h := newKeyedPlaybackHandler(sessions)
-			h.AdminStore = &liveRowAdminStore{live: &playback.Session{
-				ID: "token-session", UserID: 7, ProfileID: "profile", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
-			}}
+			h.AdminStore = &originAdminStore{fromLiveRow: tc.fromLiveRow, liveRowAdminStore: liveRowAdminStore{live: &playback.Session{
+				ID: "token-session", UserID: 7, ProfileID: "profile", PlanID: "plan-1", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
+			}}}
 			plans := playback.NewMemoryPlanStoreV3()
 			h.PlanStoreV3 = plans
 			if err := plans.SaveAttempt(t.Context(), playback.AttemptRecordV3{
