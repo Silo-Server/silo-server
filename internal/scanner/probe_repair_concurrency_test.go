@@ -199,30 +199,33 @@ func TestPlaybackProbeEnsurerKeepsFrameMetadataToItsFile(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "movie.mkv")
-			write := func(size int, modifiedAt time.Time) {
-				t.Helper()
-				if err := errors.Join(os.WriteFile(path, make([]byte, size), 0o600), os.Chtimes(path, modifiedAt, modifiedAt)); err != nil {
-					t.Fatal(err)
-				}
+			write := func(size int, modifiedAt time.Time) error {
+				return errors.Join(os.WriteFile(path, make([]byte, size), 0o600), os.Chtimes(path, modifiedAt, modifiedAt))
 			}
-			write(1000, modified)
+			if err := write(1000, modified); err != nil {
+				t.Fatal(err)
+			}
 			row := &models.MediaFile{
 				ID: 42, FilePath: path, FileSize: 1000, FileModifiedAt: &modified,
 				VideoTracks: []models.VideoTrack{{Codec: "hevc", HDR10Plus: true, FrameColorRange: "pc"}},
 			}
 			if !tt.replacedWhileProbe {
-				write(tt.size, tt.modifiedAt)
+				if err := write(tt.size, tt.modifiedAt); err != nil {
+					t.Fatal(err)
+				}
 			}
 			ensurer := &PlaybackProbeEnsurer{
 				fileRepo:    &probeRepairTestRepository{files: map[int]*models.MediaFile{row.ID: row}},
 				ffprobePath: "ffprobe",
 				probeFile: func(context.Context, string, string) (*ProbeData, error) {
 					if tt.replacedWhileProbe {
-						write(tt.size, tt.modifiedAt)
+						if err := write(tt.size, tt.modifiedAt); err != nil {
+							return nil, err
+						}
 					}
 					if tt.removedWhileProbe {
 						if err := os.Remove(path); err != nil {
-							t.Error(err)
+							return nil, err
 						}
 					}
 					probe := completeProbeRepairTestData()
