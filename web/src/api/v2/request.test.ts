@@ -18,7 +18,7 @@ import {
   setRefreshToken,
 } from "../client";
 import { createAppIntl, setAppIntl } from "@/i18n";
-import { V2ProblemError, V2TransportError, problemId, v2 } from "./request";
+import { V2ProblemError, V2TransportError, problemId, readableErrorText, v2 } from "./request";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const PROBLEM_HEADERS = { "Content-Type": "application/problem+json" };
@@ -344,5 +344,22 @@ describe("problem text in a translated interface", () => {
     if (translated) setAppIntl(spanish);
     const error = problem(type, "See errors.", code);
     expect(error.message).toBe(expected);
+  });
+});
+
+describe("readableErrorText", () => {
+  it.each([
+    ["a failed fetch", new TypeError("Failed to fetch")],
+    ["an unparseable body", new SyntaxError("Unexpected token '<'")],
+    ["a browser refusal", new DOMException("Registration failed", "AbortError")],
+    ["a proxy page", new V2TransportError("GET /api/v2/x", 502, "the response body is not JSON")],
+  ])("shows the fallback for %s", (_name, error) => {
+    expect(readableErrorText(error, "Fallback")).toBe("Fallback");
+  });
+
+  it("keeps text written for the reader", () => {
+    expect(readableErrorText(new Error("Written for the reader"), "Fallback")).toBe(
+      "Written for the reader",
+    );
   });
 });
