@@ -47,14 +47,17 @@ lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
 A provider switched off for every library of the series leaves its rows behind,
 and the link pass reads only unlinked files, so files would stay on them. A
-full refresh therefore moves by-date files, with the episode's user state, from
-a row that only switched-off TVDB or TMDB numbered to the numbering provider's
-row with the same date and title (`moveFilesOffDisabledProviders`). Nothing
-moves them back, so it moves only what is certain: the provider must have an
-entry that is off in each library, since an uninstalled one has none, and the
-title must match the file's or, when its name has none, the old row's. A row
-moves whole or not at all, and only when no other row picks the same one. It
-stays stored, unlisted. Files named by number keep their row.
+full refresh that knows the numbering provider's seasons therefore moves
+by-date files from a row whose only TVDB and TMDB IDs come from switched-off
+providers to the numbering provider's row with the same date and title
+(`moveFilesOffDisabledProviders`). The row's provider IDs, availability and the
+user state `reattribute.MovePairs` covers move along. Nothing moves them back,
+so it moves only what is certain: the provider must have an entry that is off
+in each library, since an uninstalled one has none, and the title must match
+the file's or, when its name has none, the old row's. A row moves whole or not
+at all, to a row without files that no other row picks. It stays stored,
+unlisted, so a client that still holds its ID finds an episode without a file.
+Files named by number keep their row.
 
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and

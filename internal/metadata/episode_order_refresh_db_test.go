@@ -473,11 +473,11 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	const clear = "2020-01-02 - First upload.mkv"
 	first := stored(1, "2020-01-02", clear)
 	stored(2, "2020-01-02", "2020-01-02 - Not on the plugin.mkv")
-	stored(3, "2020-01-03", "Channel - S2020E03.mkv")
+	stored(3, "2020-01-03", "2020-01-03.mkv") // titled "TVDB" there
 	stored(4, "2020-01-04", "2020-01-04 - Listed a day later.mkv")
 	// Two episodes that pick one would merge.
 	stored(5, "2020-01-06", "2020-01-06 - Twice.mkv")
-	stored(6, "2020-01-06", "2020-01-06 - Twice [copy].mkv")
+	stored(6, "2020-01-06", "2020-01-06 - Twice [aB3dE_fGh1j].mkv")
 	// The missing file's plays belong to the old episode too.
 	unmounted := stored(7, "2020-01-07", "2020-01-07 - Half there.mkv")
 	if _, err := pool.Exec(ctx, `
@@ -485,7 +485,11 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 		VALUES ($1, $2, 1, $3, $4, 2020, 7, now())`, folder, fmt.Sprintf("/tv/Channel-%d/Channel - S2020E07.mkv", nonce), series, unmounted); err != nil {
 		t.Fatal(err)
 	}
+	stored(8, "2020-01-08", "2020-01-08 - Talk [Part 2].mkv")
+	// The plugin's episode already holds another video of that day.
+	stored(9, "2020-01-09", "2020-01-09 - Evening.mkv")
 	userID := insertRenumberTestProgress(t, pool, "channel", nonce, first, 300, 1440)
+	since := insertRenumberTestAvailability(t, pool, folder, series, first, 2020, 1)
 
 	videos := &languageTextProvider{slug: "videos", types: []string{"series"},
 		items:   map[string]*MetadataResult{"en": {Title: "Channel", ProviderIDs: map[string]string{"tvdb": tvdbID}}},
@@ -497,6 +501,8 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 			{SeasonNumber: 1, EpisodeNumber: 4, Title: "Listed a day later", AirDate: "2020-01-05"},
 			{SeasonNumber: 1, EpisodeNumber: 5, Title: "Twice", AirDate: "2020-01-06"},
 			{SeasonNumber: 1, EpisodeNumber: 6, Title: "Half there", AirDate: "2020-01-07"},
+			{SeasonNumber: 1, EpisodeNumber: 7, Title: "Talk [Part 1]", AirDate: "2020-01-08"},
+			{SeasonNumber: 1, EpisodeNumber: 8, Title: "Evening", AirDate: "2020-01-09"},
 		}},
 	}
 	nfo := sidecarProvider{&languageTextProvider{slug: "nfo", types: []string{"series"},
@@ -520,6 +526,15 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	setChain(tvdb)
 	refreshSeriesWith(t, f, series, nfo, videos)
 	check("TVDB on", files)
+	evening, err := f.episodes.GetBySeriesAndNumber(ctx, series, 1, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+		VALUES ($1, $2, 1, $3, $4, 1, 8)`, folder, fmt.Sprintf("/tv/Channel-%d/2020-01-09 - Morning.mkv", nonce), series, evening.ContentID); err != nil {
+		t.Fatal(err)
+	}
 	setChain()
 	refreshSeriesWith(t, f, series, nfo, videos)
 	check("TVDB uninstalled", files)
@@ -537,6 +552,14 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = $2`,
 		userID, upload.ContentID).Scan(&position); err != nil || position != 300 {
 		t.Errorf("progress on the plugin's episode = %d (%v), want 300", position, err)
+	}
+	if upload.TvdbID != "1"+tvdbID {
+		t.Errorf("the plugin's episode has TVDB ID %q, so a synced play would miss it", upload.TvdbID)
+	}
+	var available time.Time
+	if err := pool.QueryRow(ctx, `SELECT available_at FROM episode_availability WHERE episode_id = $1 AND episode_key = 1000001`,
+		upload.ContentID).Scan(&available); err != nil || !available.Equal(since) {
+		t.Errorf("available since %v (%v), want %v: the file is announced as new", available, err, since)
 	}
 	var unlisted, inLibrary, takenOver bool
 	if err := pool.QueryRow(ctx, `

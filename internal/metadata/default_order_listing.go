@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -14,6 +16,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/naming"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 )
 
 // Without an explicit order, every provider's episodes are stored by number
@@ -444,11 +448,18 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 		return err
 	}
 	moved := 0
-	// A season refresh (lockOrder) sees one season, which can't rule out
-	// another episode of the same day.
-	if !lockOrder && listing.shownSeasons != nil {
-		if moved, err = s.moveFilesOffDisabledProviders(ctx, tx, seriesID, listing.own); err != nil {
+	// Only a full refresh knows the provider's seasons. Without them another
+	// episode of the same day can't be ruled out.
+	if listing.shownSeasons != nil {
+		// In a savepoint, so a move that fails doesn't undo the marks.
+		if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+			var err error
+			moved, err = s.moveFilesOffDisabledProviders(ctx, tx, seriesID, listing.own)
 			return err
+		}); err != nil {
+			moved = 0
+			slog.WarnContext(ctx, "metadata: moving by-date files off a switched-off provider's episodes failed", "component", "metadata",
+				"series_id", seriesID, "error", err)
 		}
 	}
 	if marked == 0 && moved == 0 {
@@ -540,74 +551,90 @@ func disabledEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) (
 // datedTitle is an air date and a comparable episode title.
 type datedTitle struct{ date, title string }
 
-// datedTitleOf returns the zero datedTitle when the date is missing or the
-// title says nothing ("Episode 5", "TBA").
+// datedTitleOf returns the zero datedTitle when the date is missing, or the
+// title says nothing ("Episode 5", "TBA") or names an edition, which the
+// comparable form drops.
 func datedTitleOf(date, title string) datedTitle {
-	title = cleanEpisodeMatchTitle(title)
-	if date == "" || !airDateTitleIsEvidence(title) {
+	if date == "" || !airDateTitleIsEvidence(title) || naming.StripComparisonSafeEditionSuffix(title) != title {
 		return datedTitle{}
 	}
 	return datedTitle{date, normalizeTitleForScoring(title)}
 }
 
-// moveFilesOffDisabledProviders moves by-date files from episodes only a
-// switched-off provider numbered to the same episode of the series' numbering
-// provider (own, every episode it lists), inside tx, with the episode's user
-// state. The link pass reads only unlinked files, so nothing else would move
-// them.
+// videoIDTag is the video ID that download tools put at the end of a name.
+var videoIDTag = regexp.MustCompile(`\s*\[(?:[\w-]{11}|\d{6,})\]\s*$`)
+
+// datedFileTitles returns the title in a by-date file name, whole and without
+// release details. Unlike extractAirDateMatchTitle it keeps other brackets:
+// "Talk [Part 1]" and "Talk [Part 2]" are two videos.
+func datedFileTitles(path string) (whole, short string) {
+	whole = videoIDTag.ReplaceAllString(naming.AirDateTitleSuffix(path), "")
+	// Same length, so the match's index holds in whole.
+	spaced := strings.NewReplacer("[", " ", "]", " ", "(", " ", ")", " ").Replace(whole)
+	if release := episodeReleaseSuffixPattern.FindStringIndex(spaced); release != nil {
+		return whole, strings.TrimRight(whole[:release[0]], " -._[(")
+	}
+	return whole, whole
+}
+
+// moveFilesOffDisabledProviders moves by-date files from episodes whose
+// only TVDB and TMDB IDs come from switched-off providers to the same episode of the series' numbering
+// provider (own, every episode it lists), inside tx, with the state MovePairs
+// moves, the provider IDs, and the text an admin wrote or AI translated. The
+// link pass reads only unlinked files, so nothing else would move them.
 //
 // Nothing moves a file back, so a date alone is not enough: providers can date
 // a show a day apart, or list one of two videos of a day. The new episode must
 // also have the title in the file's name or, when the name has none, the old
-// episode's. An episode moves whole or not at all: all its files must pick the
-// same episode, no missing or multi-episode file may still belong to it, and
-// no other episode may pick the same one. The row it leaves stays stored,
-// unlisted. It returns how many episodes moved.
+// episode's. An episode moves whole or not at all: all its files must be
+// present and pick the same episode, which must have no file and be no other
+// episode's pick. The row it leaves stays stored, unlisted. It returns how
+// many episodes moved.
 func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx pgx.Tx, seriesID string, own []EpisodeResult) (int, error) {
 	off, err := disabledEpisodeProviders(ctx, tx, seriesID)
 	if err != nil || len(off) == 0 {
 		return 0, err
 	}
-	numbered := make(map[episodeSlot]EpisodeResult, len(own))
+	numbered := make(map[episodeSlot]datedTitle, len(own))
+	listed := make(map[datedTitle]int)
 	for _, ep := range own {
-		numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] = ep
+		key := datedTitleOf(ep.AirDate, ep.Title)
+		numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] = key
+		listed[key]++
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT e.content_id, e.season_number, e.episode_number, e.title, COALESCE(e.air_date::text, ''), e.tvdb_id, e.tmdb_id
+		SELECT e.content_id, e.season_number, e.episode_number, e.title, COALESCE(e.air_date::text, ''), e.tvdb_id, e.tmdb_id, e.imdb_id,
+		       EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id)
 		FROM episodes e WHERE e.series_id = $1`, seriesID)
 	if err != nil {
 		return 0, fmt.Errorf("listing episodes of %s: %w", seriesID, err)
 	}
-	staleTitles := make(map[string]string)
-	listedDates := make(map[string]string)
-	places := make(map[datedTitle]*models.Episode) // nil: two episodes share it
+	stale := make(map[string]*models.Episode)
+	places := make(map[datedTitle]*models.Episode)
 	for rows.Next() {
 		ep := &models.Episode{}
 		var airDate string
-		if err := rows.Scan(&ep.ContentID, &ep.SeasonNumber, &ep.EpisodeNumber, &ep.Title, &airDate, &ep.TvdbID, &ep.TmdbID); err != nil {
+		var hasFile bool
+		if err := rows.Scan(&ep.ContentID, &ep.SeasonNumber, &ep.EpisodeNumber, &ep.Title, &airDate, &ep.TvdbID, &ep.TmdbID, &ep.ImdbID, &hasFile); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scanning an episode of %s: %w", seriesID, err)
 		}
-		if listed, ok := numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
-			listedDates[ep.ContentID] = listed.AirDate
+		offOnly := (ep.TvdbID == "" || off[contentid.ProviderTVDB]) && (ep.TmdbID == "" || off[contentid.ProviderTMDB])
+		if key, ok := numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
 			// A refresh that only fills gaps can leave another provider's
 			// episode stored at these numbers.
-			if key := datedTitleOf(listed.AirDate, listed.Title); key != (datedTitle{}) && airDate == listed.AirDate {
-				if _, shared := places[key]; shared {
-					ep = nil
-				}
+			if !hasFile && key != (datedTitle{}) && listed[key] == 1 && key == datedTitleOf(airDate, ep.Title) {
 				places[key] = ep
 			}
-		} else if (ep.TvdbID != "" || ep.TmdbID != "") &&
-			(ep.TvdbID == "" || off[contentid.ProviderTVDB]) && (ep.TmdbID == "" || off[contentid.ProviderTMDB]) {
-			staleTitles[ep.ContentID] = ep.Title
+		} else if hasFile && offOnly && (ep.TvdbID != "" || ep.TmdbID != "") {
+			stale[ep.ContentID] = ep
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return 0, fmt.Errorf("listing episodes of %s: %w", seriesID, err)
 	}
-	if len(staleTitles) == 0 {
+	if len(stale) == 0 || len(places) == 0 {
 		return 0, nil
 	}
 	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID)
@@ -615,26 +642,25 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 		return 0, err
 	}
 	target := make(map[string]*models.Episode) // nil: the episode stays
-	pickedBy := make(map[string]string)        // "": taken, nothing moves there
+	pickedBy := make(map[string]string)        // "": several episodes pick it
+	paths := make(map[int]string)
 	for _, file := range files {
-		if date, ok := listedDates[file.EpisodeID]; ok && file.Dated.airDate != "" && file.Dated.airDate != date {
-			pickedBy[file.EpisodeID] = ""
-		}
-	}
-	for _, file := range files {
-		staleTitle, stale := staleTitles[file.EpisodeID]
-		if !stale {
+		old := stale[file.EpisodeID]
+		if old == nil {
 			continue
 		}
-		title := file.Dated.title
-		if !airDateTitleIsEvidence(title) {
-			title = staleTitle
+		whole, short := datedFileTitles(file.Path)
+		if !airDateTitleIsEvidence(whole) && !airDateTitleIsEvidence(short) {
+			whole, short = old.Title, old.Title
 		}
-		to := places[datedTitleOf(file.Dated.airDate, title)]
+		to := places[datedTitleOf(file.AirDate, whole)]
+		if to == nil {
+			to = places[datedTitleOf(file.AirDate, short)]
+		}
 		if before, seen := target[file.EpisodeID]; seen && before != to {
 			to = nil
 		}
-		target[file.EpisodeID] = to
+		target[file.EpisodeID], paths[file.ID] = to, file.Path
 		if to != nil {
 			if from, picked := pickedBy[to.ContentID]; picked && from != file.EpisodeID {
 				pickedBy[to.ContentID] = ""
@@ -643,44 +669,65 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 			}
 		}
 	}
-	var from []string
+	var checked []string
 	for id, to := range target {
-		if to != nil && pickedBy[to.ContentID] == id {
-			from = append(from, id)
+		if to == nil || pickedBy[to.ContentID] != id {
+			delete(target, id)
+			continue
 		}
+		checked = append(checked, id, to.ContentID)
 	}
-	if len(from) == 0 {
+	if len(checked) == 0 {
 		return 0, nil
 	}
-	rows, err = tx.Query(ctx, `
-		SELECT e.content_id FROM episodes e
-		WHERE e.content_id = ANY($1::text[])
-		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id AND f.missing_since IS NOT NULL)
-		  AND NOT EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
-		ORDER BY e.content_id`, from)
+	busy, err := episodesWithOtherFiles(ctx, tx, checked, paths)
 	if err != nil {
-		return 0, fmt.Errorf("checking the other files of %s: %w", seriesID, err)
+		return 0, fmt.Errorf("checking the files of %s: %w", seriesID, err)
 	}
-	if from, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-		return 0, fmt.Errorf("checking the other files of %s: %w", seriesID, err)
+	var pairs []reattribute.IDPair
+	var from, into, tvdb, tmdb, imdb []string
+	for id, to := range target {
+		if busy[id] || busy[to.ContentID] {
+			delete(target, id)
+			continue
+		}
+		pairs = append(pairs, reattribute.IDPair{From: id, To: to.ContentID})
+		from, into = append(from, id), append(into, to.ContentID)
+		tvdb, tmdb, imdb = append(tvdb, stale[id].TvdbID), append(tmdb, stale[id].TmdbID), append(imdb, stale[id].ImdbID)
 	}
 	if len(from) == 0 {
 		return 0, nil
 	}
-	pairs := make([]reattribute.IDPair, len(from))
-	for i, id := range from {
-		pairs[i] = reattribute.IDPair{From: id, To: target[id].ContentID}
-	}
-	if _, err := tx.Exec(ctx, `UPDATE episodes SET unlisted = true, updated_at = NOW() WHERE content_id = ANY($1::text[]) AND NOT unlisted`, from); err != nil {
+	// The provider IDs move too: watch syncs find an episode by them. The old
+	// row gives them up first, since no two rows can hold one.
+	if _, err := tx.Exec(ctx, `
+		UPDATE episodes SET unlisted = true, tvdb_id = '', tmdb_id = '', imdb_id = '', updated_at = NOW()
+		WHERE content_id = ANY($1::text[])`, from); err != nil {
 		return 0, fmt.Errorf("unlisting moved episodes of %s: %w", seriesID, err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE episodes e SET
+			tvdb_id = COALESCE(NULLIF(e.tvdb_id, ''), v.tvdb),
+			tmdb_id = COALESCE(NULLIF(e.tmdb_id, ''), v.tmdb),
+			imdb_id = COALESCE(NULLIF(e.imdb_id, ''), v.imdb), updated_at = NOW()
+		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS v(id, tvdb, tmdb, imdb)
+		WHERE e.content_id = v.id`, into, tvdb, tmdb, imdb); err != nil {
+		return 0, fmt.Errorf("moving provider ids of %s: %w", seriesID, err)
 	}
 	if _, err := reattribute.MovePairs(ctx, tx, pairs); err != nil {
 		return 0, fmt.Errorf("moving user state of %s: %w", seriesID, err)
 	}
+	if err := notifications.MoveEpisodeAvailability(ctx, tx, seriesID, from, into); err != nil {
+		return 0, err
+	}
+	for _, pair := range pairs {
+		if err := carryEpisodeLocalizations(ctx, tx, pair.From, pair.To); err != nil {
+			return 0, err
+		}
+	}
 	var relinks []fileRelink
 	for _, file := range files {
-		if slices.Contains(from, file.EpisodeID) {
-			to := target[file.EpisodeID]
+		if to := target[file.EpisodeID]; to != nil {
 			relinks = append(relinks, fileRelink{FileID: file.ID, From: file.EpisodeID, To: to.ContentID,
 				Season: to.SeasonNumber, Episode: to.EpisodeNumber})
 		}
@@ -689,6 +736,48 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 		return 0, err
 	}
 	return len(from), nil
+}
+
+// episodesWithOtherFiles locks the files of the episodes and returns which
+// episodes have one that is missing, isn't at its path in paths, or spans
+// them from an earlier episode. A scan can rename or link a file after paths
+// was read.
+func episodesWithOtherFiles(ctx context.Context, tx pgx.Tx, episodeIDs []string, paths map[int]string) (map[string]bool, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id, episode_id, file_path, missing_since IS NOT NULL
+		FROM media_files WHERE episode_id = ANY($1::text[])
+		ORDER BY id FOR UPDATE`, episodeIDs)
+	if err != nil {
+		return nil, err
+	}
+	files, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		ID              int
+		EpisodeID, Path string
+		Missing         bool
+	}])
+	if err != nil {
+		return nil, err
+	}
+	busy := make(map[string]bool)
+	for _, file := range files {
+		if file.Missing || paths[file.ID] != file.Path {
+			busy[file.EpisodeID] = true
+		}
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT e.content_id FROM episodes e
+		WHERE e.content_id = ANY($1::text[]) AND EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)`, episodeIDs)
+	if err != nil {
+		return nil, err
+	}
+	spanned, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range spanned {
+		busy[id] = true
+	}
+	return busy, nil
 }
 
 // relistDefaultOrderEpisodeSlot clears unlisted on the row at a file's
