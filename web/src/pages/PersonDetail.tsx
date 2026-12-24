@@ -118,7 +118,7 @@ export default function PersonDetail() {
   const canShowMissing = missingAllowed && Boolean(tmdbId);
   const showMissing = canShowMissing && view === "missing";
   // Requests coming back on must not reopen a list the viewer had open.
-  if (missingCapability && !missingAllowed && view === "missing") setMissingFor(undefined);
+  if (missingCapability && !missingAllowed && missingFor !== undefined) setMissingFor(undefined);
 
   const catalogState: CatalogSearchState = useMemo(
     () => ({

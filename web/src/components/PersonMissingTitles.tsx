@@ -81,7 +81,7 @@ export default function PersonMissingTitles({
   }
   // A cursor from before an access change is refused for good, so read the
   // list again from its first page.
-  const cursorRefused = problem === "invalid_cursor";
+  const cursorRefused = query.isFetchNextPageError && problem === "invalid_cursor";
   return (
     <div className="space-y-4">
       <RequestResultsGrid
