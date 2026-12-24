@@ -454,6 +454,22 @@ func shelfReads(shelf *bookshelf) []shelfRead {
 		{"genre facet", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return listDistinctArrayColumnWithSource(ctx, pool, "genres", filters(filter), mediaItemsBaseRelation, "")
 		}},
+		{"whole genre facet", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+			// Of the whole catalog, whose other genres are not the shelf's.
+			everything := filters(filter)
+			everything.ContentIDs = nil
+			genres, err := listDistinctArrayColumnWithSource(ctx, pool, "genres", everything, mediaItemsBaseRelation, "")
+			genres = slices.DeleteFunc(genres, func(genre string) bool { return !strings.HasPrefix(genre, prefix) })
+			if err != nil {
+				return nil, err
+			}
+			def := QueryDefinition{Groups: []QueryGroup{{Rules: []QueryRule{{Field: "title", Op: "begins_with", Value: prefix}}}}}
+			counted, err := (&QueryExecutor{Pool: pool}).Count(ctx, def, filter)
+			if err == nil && counted != len(genres) {
+				err = fmt.Errorf("a count finds %d items, and the genres are of %d", counted, len(genres))
+			}
+			return genres, err
+		}},
 		{"author facet", true, false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return listDistinctPeopleByKindWithSource(ctx, pool, models.PersonKindAuthor, filters(filter), mediaItemsBaseRelation, "")
 		}},
