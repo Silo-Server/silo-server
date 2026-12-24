@@ -143,8 +143,9 @@ named after it.
 
 Text may be UTF-8, UTF-16, or for OPF any encoding the file declares; anything
 else is read as Windows-1252. A file that is not valid, is over 8 MiB, or is a
-symlink is logged with its path and ignored. Ignore files hide info files as they
-hide media.
+symlink is logged with its path and gives nothing new: what it last said stands until
+it is usable or gone, because another program may be halfway through writing it. Ignore
+files hide info files as they hide media.
 
 A value counts as missing, so the next source supplies the field, when it is:
 

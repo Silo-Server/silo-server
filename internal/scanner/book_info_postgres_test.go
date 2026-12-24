@@ -779,6 +779,9 @@ func TestBookFilesChangeOnlyWhatTheySayDB(t *testing.T) {
 			lib.chmod("Book/metadata.json", 0)
 			lib.scan()
 			check("unreadable")
+			lib.write("Book/metadata.json", `{"title": "The Fi`)
+			lib.scan()
+			check("half written")
 
 			for _, change := range []struct {
 				field string

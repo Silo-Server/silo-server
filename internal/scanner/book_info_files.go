@@ -287,12 +287,13 @@ type bookInfoRead struct {
 type readInfoFile struct {
 	Name       string   `json:"name"`
 	Info       bookInfo `json:"info"`
-	unreadable bool     // Info is what was applied last
+	unreadable bool     // could not be read now, so it is tried again
 }
 
-// read reads the info files. One that is broken, too large or a symlink is
-// logged and says nothing. One that cannot be read now is no evidence that its
-// values are gone: what it last gave stored stands.
+// read reads the info files. One that cannot be read now, or is broken, too large
+// or a symlink, is logged and is no evidence that its values are gone: what it
+// last gave stored stands, and without that it says nothing. Another program may
+// be halfway through writing it.
 func (s bookInfoSource) read(ctx context.Context, stored *storedBookInfo) bookInfoRead {
 	read := bookInfoRead{TagIDs: s.tagIDs}
 	// Taken first, so a file edited during the read counts as changed.
@@ -301,6 +302,9 @@ func (s bookInfoSource) read(ctx context.Context, stored *storedBookInfo) bookIn
 		file := readInfoFile{Name: filepath.Base(path)}
 		var err error
 		file.Info, err = readBookInfoFile(path)
+		if err != nil && stored != nil {
+			file.Info = stored.file(file.Name).Info
+		}
 		switch {
 		case errors.Is(err, os.ErrNotExist): // gone since the folder was listed
 			continue
@@ -308,12 +312,10 @@ func (s bookInfoSource) read(ctx context.Context, stored *storedBookInfo) bookIn
 			slog.WarnContext(ctx, "book scan: info file could not be read; keeping what it last said", "component", "scanner",
 				"path", path, "error", err)
 			file.unreadable = true
-			if stored != nil {
-				file.Info = stored.file(file.Name).Info
-			}
 			read.fingerprint += unreadableMark + file.Name
 		case err != nil:
-			slog.WarnContext(ctx, "book scan: info file ignored", "component", "scanner", "path", path, "error", err)
+			slog.WarnContext(ctx, "book scan: info file not usable; keeping what it last said, if anything", "component", "scanner",
+				"path", path, "error", err)
 		}
 		read.Files = append(read.Files, file)
 	}
