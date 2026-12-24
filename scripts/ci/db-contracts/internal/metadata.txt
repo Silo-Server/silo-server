@@ -13,6 +13,7 @@
 # A match fails while two items hold its provider IDs, or resolving that
 # conflict merges it into another title, strips an item's IDs for a merge it
 # then refuses, or overwrites an edit saved meanwhile.
+./internal/metadata TestPersistKeepsProviderIDEditedDuringWritePostgres
 ./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
 ./internal/metadata TestPersistRecoveryChecksMergeSourcePostgres
 ./internal/metadata TestPersistRecoveryChecksSourcePostgres

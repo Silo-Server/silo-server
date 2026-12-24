@@ -4345,7 +4345,8 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		}
 	}
 	if steps.captureSource != nil {
-		source, err := lockProviderIdentity(ctx, tx, item.ContentID)
+		// writeItemWithMatchRecord locks the item FOR UPDATE.
+		source, err := lockProviderIdentityForWrite(ctx, tx, item.ContentID, steps.sidecar != nil)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}

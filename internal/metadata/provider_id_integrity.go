@@ -543,24 +543,44 @@ type providerIdentitySnapshot struct {
 	stored map[string]string
 }
 
+// lockProviderIdentity holds the item against every other write, including new
+// rows that reference it, for a merge that may delete it.
+func lockProviderIdentity(ctx context.Context, tx pgx.Tx, contentID string) (providerIdentitySnapshot, error) {
+	return loadProviderIdentity(ctx, tx, contentID, "FOR UPDATE")
+}
+
+// lockProviderIdentityForWrite reads the source before its first write and
+// holds it to the end of that transaction, so an ID edit lands either before
+// the snapshot or after the write that replaces the item's IDs. It takes the
+// lock the upsert takes anyway, on the item before its provider rows as every
+// other ID writer does. exclusive takes FOR UPDATE at once, for a write that
+// needs it later: raising the lock in between can deadlock with a transaction
+// that added a season or episode and then updates the item.
+func lockProviderIdentityForWrite(ctx context.Context, tx pgx.Tx, contentID string, exclusive bool) (providerIdentitySnapshot, error) {
+	if exclusive {
+		return lockProviderIdentity(ctx, tx, contentID)
+	}
+	return loadProviderIdentity(ctx, tx, contentID, "FOR NO KEY UPDATE")
+}
+
 // Read the durable rows in a separate statement after acquiring the item
 // lock, so we see any edits committed while the lock was pending.
-func lockProviderIdentity(ctx context.Context, tx pgx.Tx, contentID string) (providerIdentitySnapshot, error) {
+func loadProviderIdentity(ctx context.Context, tx pgx.Tx, contentID, lock string) (providerIdentitySnapshot, error) {
 	var identity providerIdentitySnapshot
 	row := &identity.row
 	err := tx.QueryRow(ctx, `
 		SELECT content_id, type, status, COALESCE(tmdb_id, ''), COALESCE(imdb_id, ''), COALESCE(tvdb_id, ''),
 		       created_at, identity_chosen_at
-		FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID).
+		FROM media_items WHERE content_id = $1 `+lock, contentID).
 		Scan(&row.contentID, &row.itemType, &row.status, &row.tmdb, &row.imdb, &row.tvdb, &row.createdAt, &row.chosenAt)
 	if err != nil {
-		return identity, fmt.Errorf("locking provider ID owner %s: %w", contentID, err)
+		return identity, fmt.Errorf("loading provider ID owner %s: %w", contentID, err)
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT provider, provider_id FROM media_item_provider_ids
-		WHERE content_id = $1 AND item_type = $2 FOR UPDATE`, contentID, row.itemType)
+		WHERE content_id = $1 AND item_type = $2 `+lock, contentID, row.itemType)
 	if err != nil {
-		return identity, fmt.Errorf("locking provider IDs for %s: %w", contentID, err)
+		return identity, fmt.Errorf("loading provider IDs for %s: %w", contentID, err)
 	}
 	defer rows.Close()
 	identity.stored = make(map[string]string)

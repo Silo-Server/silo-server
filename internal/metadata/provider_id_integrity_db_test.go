@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -373,6 +374,79 @@ func TestPersistRecoveryChecksMergeSourcePostgres(t *testing.T) {
 				if err != nil || saved == nil || saved.Title != "Original" {
 					t.Fatalf("source after refusal = %v, %v", saved, err)
 				}
+			}
+		})
+	}
+}
+
+// An ID edit that arrives while an item is being written keeps its ID. It
+// lands after a write that succeeds, and a write that hits a conflict sees the
+// edit and refuses to merge the item away.
+func TestPersistKeepsProviderIDEditedDuringWritePostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	for _, tc := range []struct {
+		name, arrivesAt string
+		conflict        bool
+	}{
+		{"before the upsert", "INSERT INTO media_items ", false},
+		{"between the source reads", "SELECT provider, provider_id FROM media_item_provider_ids", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			suffix := uuid.NewString()
+			source, target := "source-"+suffix, "target-"+suffix
+			tmdb, imdb := "tmdb-"+suffix, "imdb-"+suffix
+			t.Cleanup(func() {
+				_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target})
+			})
+			db.exec(t, `INSERT INTO media_items (content_id, type, title, status)
+				VALUES ($1, 'movie', 'Source', 'pending'), ($2, 'movie', 'Owner', 'matched')`, source, target)
+			if tc.conflict {
+				db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+					VALUES ($1, 'movie', 'tmdb', $2)`, target, tmdb)
+			}
+
+			// The write goes on once the edit has committed or waits for it.
+			edited := make(chan error, 1)
+			var once sync.Once
+			pool := smallPool(t, 4, queryHook(func(sql string, _ []any) {
+				if !strings.Contains(sql, tc.arrivesAt) {
+					return
+				}
+				once.Do(func() {
+					go func() { edited <- db.providers.ReplaceByContentID(ctx, source, map[string]string{"imdb": imdb}) }()
+					for !mediaItemLockWait(t, db.pool) {
+						select {
+						case err := <-edited:
+							edited <- err
+							return
+						case <-time.After(10 * time.Millisecond):
+						}
+					}
+				})
+			}))
+			items, providers := catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool)
+			svc := &MetadataService{dbPool: pool, itemRepo: items, providerIDRepo: providers}
+			item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Replacement", Status: "matched", TmdbID: tmdb}
+			got, err := svc.persistItemAndProviderIDs(ctx, item, map[string]string{"tmdb": tmdb}, false, nil, false, "movie", itemWriteSteps{})
+			once.Do(func() { t.Fatalf("the write never sent %q", tc.arrivesAt) })
+			if editErr := <-edited; editErr != nil {
+				t.Fatal(editErr)
+			}
+			if owner := db.ownerOf(t, "imdb", imdb); owner != source {
+				t.Errorf("edited IMDb ID is on %q, want it kept on %q", owner, source)
+			}
+			if !tc.conflict {
+				if err != nil || got != source {
+					t.Errorf("write returned %q, %v, want success under %q", got, err, source)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "provider identity of "+source+" changed during conflict recovery") {
+				t.Errorf("write returned %q, %v, want a refused merge", got, err)
+			}
+			if owner := db.ownerOf(t, "tmdb", tmdb); owner != target {
+				t.Errorf("TMDB ID is on %q, want it left on %q", owner, target)
 			}
 		})
 	}
@@ -885,23 +959,25 @@ func TestProviderIDDriftRepairSkipsChangedOwnerPostgres(t *testing.T) {
 	}
 }
 
-// waitForMediaItemLockWait returns once another session of this database
-// waits on a lock in a statement on the media_item tables, and fails if done
-// reports first.
+// mediaItemLockWait reports whether another session of this database waits on
+// a lock in a statement on the media_item tables.
+func mediaItemLockWait(t *testing.T, pool *pgxpool.Pool) (waiting bool) {
+	t.Helper()
+	if err := pool.QueryRow(context.Background(), `
+		SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+		WHERE wait_event_type = 'Lock' AND datname = current_database()
+		  AND pid <> pg_backend_pid() AND strpos(query, 'media_item') > 0)`).Scan(&waiting); err != nil {
+		t.Fatalf("read lock waits: %v", err)
+	}
+	return waiting
+}
+
+// waitForMediaItemLockWait returns once mediaItemLockWait does, and fails if
+// done reports first.
 func waitForMediaItemLockWait(t *testing.T, pool *pgxpool.Pool, done <-chan error) {
 	t.Helper()
 	deadline := time.After(10 * time.Second)
-	for {
-		var waiting bool
-		if err := pool.QueryRow(context.Background(), `
-			SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE wait_event_type = 'Lock' AND datname = current_database()
-			  AND pid <> pg_backend_pid() AND strpos(query, 'media_item') > 0)`).Scan(&waiting); err != nil {
-			t.Fatalf("read lock waits: %v", err)
-		}
-		if waiting {
-			return
-		}
+	for !mediaItemLockWait(t, pool) {
 		select {
 		case err := <-done:
 			t.Fatalf("finished without waiting on a lock: %v", err)
