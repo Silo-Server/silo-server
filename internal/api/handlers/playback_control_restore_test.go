@@ -502,6 +502,50 @@ func TestControlCopyDoesNotServeMedia(t *testing.T) {
 	}
 }
 
+// Another server can have measured further since a control copy was restored
+// here. The media rebuild that replaces the copy must keep the longer one.
+func TestMediaRebuildKeepsNewerSavedWatchTime(t *testing.T) {
+	f := newControlRestartFixture(t, false)
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	now := time.Now()
+	admin := &savedWatchAdminStore{}
+	h.AdminStore = admin
+	admin.watch.Observe(0, false, now.Add(-100*time.Second))
+	admin.watch.Observe(60, false, now.Add(-40*time.Second))
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	admin.watch.Observe(90, false, now.Add(-10*time.Second))
+	token := f.recipes.cards[f.sessionID]
+	rebuilt, status := h.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, &token)
+	if status != playback.SessionLoaded || rebuilt.Watch.PlayedSeconds != 90 {
+		t.Fatalf("rebuilt session = status %v, %v s watched; want the saved 90 s", status, rebuilt.Watch.PlayedSeconds)
+	}
+}
+
+// Without the attempt there is nothing to record a control copy's end from: it is
+// left to the lifecycle sweep.
+func TestStalledControlCopyWaitsForAnUnreadableAttempt(t *testing.T) {
+	f := newControlRestartFixture(t, false)
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	stalled, err := manager.GetSession(f.sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stalled.ExpiredStalled = true
+	admin := &recordingPlaybackAdminStore{}
+	restarted.Playback.AdminStore = admin
+	restarted.Playback.PlanStoreV3 = unavailableAttemptStoreV3{f.attempts}
+	restarted.Playback.expireSessionCopy(t.Context(), stalled)
+	if len(admin.history) != 0 {
+		t.Fatalf("history = %+v, want none from the copy", admin.history)
+	}
+}
+
 // The server that ends a play may hold only a control copy of it, which missed
 // the replan and the reports another server handled. It must record the play as a
 // server that holds no copy does.

@@ -982,7 +982,12 @@ func (s *Session) adoptControlOnly(control *Session) {
 	s.HasWebSocket, s.HasRealtimeConnection = control.HasWebSocket, control.HasRealtimeConnection
 	s.Position, s.PositionAt, s.IsPaused = control.Position, control.PositionAt, control.IsPaused
 	s.positionSequence, s.confirmedPauseSequence = control.positionSequence, control.confirmedPauseSequence
-	s.Watch, s.position, s.progress = control.Watch, control.position, control.progress
+	s.position, s.progress = control.position, control.progress
+	// s starts from the saved measurement, which another server can have
+	// carried further than the copy did.
+	if control.Watch.Measured && (!s.Watch.Measured || !s.Watch.Until.After(control.Watch.Until)) {
+		s.Watch = control.Watch
+	}
 	if control.LastPlaybackAt.After(s.LastPlaybackAt) {
 		s.LastPlaybackAt = control.LastPlaybackAt
 	}
@@ -1015,7 +1020,7 @@ func (m *SessionManager) RollbackReconstructedToneMap(expected *Session) bool {
 func (m *SessionManager) CaptureReconstructedExecution(sessionID string) (*Session, uint64) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	current := m.sessions[sessionID]
+	current := m.playingLocked(sessionID)
 	if current == nil {
 		return nil, 0
 	}
@@ -1032,7 +1037,7 @@ func (m *SessionManager) ConfirmReconstructedExecution(expected *Session, revisi
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	current := m.sessions[expected.ID]
+	current := m.playingLocked(expected.ID)
 	if current == expected && current.streamRevision == revision {
 		if current.ToneMapMode != mode || current.TranscodeHWAccel != encoderHWAccel {
 			current.ToneMapMode = mode

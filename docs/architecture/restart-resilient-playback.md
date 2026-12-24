@@ -281,8 +281,8 @@ accepted sample.
 A control-only copy serves control requests, progress reports and the admin views.
 It is not a session this server plays (`playback.PlayingSession`):
 
-- Media requests, replans and start replays do not see it. They recover or answer
-  `404` as they would without the copy, so a media request still needs a stream
+- Media requests, replans and start replays do not see it. They recover or are
+  refused as they would be without the copy, so a media request still needs a stream
   token, or a header-authenticated session, to rebuild the session. That rebuild
   replaces the copy and keeps its control connection, position and pause state.
 - It holds no stream slot and runs no transcode. When it goes idle, the server drops

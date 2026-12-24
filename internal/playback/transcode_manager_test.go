@@ -253,6 +253,34 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 	}
 }
 
+// The session a request loaded can idle out while its transcode is rebuilt, and a
+// control request restore a copy. That copy runs no transcode and never closes
+// one, so the rebuild must not be kept for it.
+func TestLoadOrReconstructTranscode_ControlCopyKeepsNoRuntime(t *testing.T) {
+	sessions := NewSessionManager(0, 0)
+	m := NewTranscodeManager()
+	m.Sessions = sessions
+	dir := t.TempDir()
+	m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{TranscodeDir: dir} }
+	card := NewRecipeCard(5, "p", 77, "", TranscodeOpts{SessionID: "s", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2})
+	if m.ReconstructSession(t.Context(), "s", 5, card) == nil {
+		t.Fatal("no session to start from")
+	}
+	m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		if err := sessions.StopSession("s"); err != nil {
+			t.Error(err)
+		}
+		if m.RestoreForControl(t.Context(), card, 5, nil, false) == nil {
+			t.Error("the control request restored nothing")
+		}
+		return &TranscodeSession{opts: opts, stderr: newBoundedTailBuffer(stderrTailMaxBytes)}, nil
+	}
+	_, runtime, status := m.LoadOrReconstructTranscode(t.Context(), sessions.GetSession, "s", 5, -1, &card)
+	if status != SessionMissing || runtime != nil || m.GetTranscodeSession("s") != nil {
+		t.Fatalf("load = status %v, runtime %v, registered %v; want a missing session and no transcode", status, runtime != nil, m.GetTranscodeSession("s") != nil)
+	}
+}
+
 // CloseTranscodeSessionIf is a compare-and-delete: while a successor holds the
 // id it returns false and leaves the successor alone; with the successor as
 // expected it returns true.

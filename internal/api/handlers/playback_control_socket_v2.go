@@ -315,10 +315,8 @@ func (h *PlaybackControlSocketV2) startedBy(ctx context.Context, playbackSession
 // has the last word on every ticket and handshake that did not find a session
 // this server plays, even if a media request rebuilds one meanwhile.
 func (h *PlaybackControlSocketV2) admitOrRestore(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (PlaybackControlBinding, error) {
-	plays := h.Playback.playsSession(playbackSessionID)
-	binding, err := h.admit(ctx, identity, playbackSessionID, installationID, expected)
+	binding, plays, err := h.admitCopy(ctx, identity, playbackSessionID, installationID, expected)
 	if errors.Is(err, playback.ErrSessionNotFound) {
-		plays = false
 		state := h.missingSessionError(ctx, identity, playbackSessionID)
 		if !errors.Is(state, ErrPlaybackControlSocketSessionResuming) {
 			return PlaybackControlBinding{}, state
@@ -390,34 +388,41 @@ func (h *PlaybackControlSocketV2) missingSessionError(ctx context.Context, ident
 // server's. When expected is non-nil (upgrade), the current binding must
 // equal the one the ticket captured.
 func (h *PlaybackControlSocketV2) admit(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (PlaybackControlBinding, error) {
+	binding, _, err := h.admitCopy(ctx, identity, playbackSessionID, installationID, expected)
+	return binding, err
+}
+
+// admitCopy is admit, and reports whether the copy it admitted is of a session
+// this server plays rather than a control-only one.
+func (h *PlaybackControlSocketV2) admitCopy(ctx context.Context, identity evt.SocketIdentity, playbackSessionID, installationID string, expected *PlaybackControlBinding) (binding PlaybackControlBinding, plays bool, err error) {
 	session, err := h.Playback.sessionMgr.GetSession(playbackSessionID)
 	if err != nil {
-		return PlaybackControlBinding{}, err
+		return PlaybackControlBinding{}, false, err
 	}
 	// Another server can have ended the session while this one still holds a
 	// copy, which its own idle sweep drops later.
 	if h.Playback.StreamDeny.Denied(ctx, playbackSessionID) {
-		return PlaybackControlBinding{}, playback.ErrSessionNotFound
+		return PlaybackControlBinding{}, false, playback.ErrSessionNotFound
 	}
 	if session == nil || session.UserID != identity.UserID || session.ProfileID == "" || session.ProfileID != identity.ProfileID {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketNotOwner
+		return PlaybackControlBinding{}, false, ErrPlaybackControlSocketNotOwner
 	}
 	// A claimed installation must be this server's; a bridge-started client
 	// presents none.
 	if installationID != "" && installationID != h.Playback.InstallationID {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketInstallation
+		return PlaybackControlBinding{}, false, ErrPlaybackControlSocketInstallation
 	}
-	binding := PlaybackControlBinding{PlaybackSessionID: session.ID, InstallationID: installationID}
+	binding = PlaybackControlBinding{PlaybackSessionID: session.ID, InstallationID: installationID}
 	if expected != nil && *expected != binding {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketStale
+		return PlaybackControlBinding{}, false, ErrPlaybackControlSocketStale
 	}
 	h.laneMu.Lock()
 	lane := h.lanes[session.ID]
 	h.laneMu.Unlock()
 	if lane != nil && (lane.userID != identity.UserID || lane.profileID != identity.ProfileID || lane.installationID != binding.InstallationID) {
-		return PlaybackControlBinding{}, ErrPlaybackControlSocketLaneHeld
+		return PlaybackControlBinding{}, false, ErrPlaybackControlSocketLaneHeld
 	}
-	return binding, nil
+	return binding, !session.ControlOnly, nil
 }
 
 // ServeHTTP performs the documented handshake for GET .../control/ws.

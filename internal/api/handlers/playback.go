@@ -1946,7 +1946,9 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	// A failed stop may have committed, so native expiry is left to the
 	// stop's recovery. A failed read stopped nothing and records the expiry
 	// from this copy. A Jellyfin copy has no native attempt to recover.
-	if !claim.owned || (stopped && !claim.leased()) || (claim.uncertain && !session.IsJellyfinCompat) {
+	// A control-only copy records nothing of its own, so without the attempt it
+	// leaves the end to the lifecycle sweep.
+	if !claim.owned || ((stopped || session.ControlOnly) && !claim.leased()) || (claim.uncertain && !session.IsJellyfinCompat) {
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		h.closeTranscodeForSession(session)
 		return
