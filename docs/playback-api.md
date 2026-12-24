@@ -493,7 +493,7 @@ app language; see "Translation" below.
 | `failed` | The last attempt failed; the server tries again after `retry_after_seconds` |
 | `off` | The library is disabled or not opted in, no AI provider is set, or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible |
 
-`GET /api/v2/watch/{id}/companion/earlier?file_id=&cursor=&limit=` (`listWatchCompanionEarlier`)
+`GET /api/v2/watch/{id}/companion/earlier?file_id=&cursor=&limit=&recapped=&app_language=&original=` (`listWatchCompanionEarlier`)
 lists the episodes of the playing season before the six "Previously on" shows, newest first,
 at most `limit` (1 to 6, default 6) per page. Each item is `{episode, events, synopsis}`: the
 events of a stored digest whose subtitles still match the file, else the episode's synopsis. An
@@ -501,9 +501,15 @@ episode the viewer has no file to play, and one with neither, is left out. A lib
 returns no items. The cursor is bound to the viewer, title, file and language. The read sends
 nothing to an AI provider.
 
+With `recapped=true`, it lists the episodes "Previously on" covers instead, so a client can show
+each episode's stored events. Each `episode` carries its `title`. Events written in another
+language than the viewer's app language carry `translation` `{state, language}`, and `app_language`
+and `original=true` work as they do on `getWatchCompanion`; see "Translation" below.
+
 `POST /api/v2/watch/{id}/companion/recaps` (`requestWatchCompanionRecap`) asks for a recap. The
-body is `{file_id, kind, playback_attempt_id, at_seconds, app_language}` with `kind`
-`previously`, `last_season` or `so_far`; `at_seconds` is for `so_far` only, and `app_language`
+body is `{file_id, kind, episode_id, playback_attempt_id, at_seconds, app_language}` with `kind`
+`previously`, `last_season`, `so_far` or `episode`; `at_seconds` is for `so_far` only,
+`episode_id` is for `episode` only (see "Translation" below), and `app_language`
 is the interface language the client shows (see "Translation" below).
 A player's request carries `playback_attempt_id`, which must be the viewer's own live playback
 attempt at `file_id`, one that has reported progress; any other answers `422` at
@@ -559,7 +565,9 @@ will play with `file_id`; without one the server takes the version Play starts.
 
 `GET .../companion` without `file_id`, or with `title_page=true`, answers for one file under
 `{id}`, which is a movie, an episode or a series, and returns it as `target`: `{content_id,
-file_id, resume_seconds}`. `content_id` is the movie or episode Play starts: for a series, the
+file_id, resume_seconds, catch_up_suggested}`. `catch_up_suggested` is `true` when the profile
+started the title and has not watched it for three days, so the page may offer the recap; for an
+episode, a play of any episode in its season or the season before counts. `content_id` is the movie or episode Play starts: for a series, the
 episode its Play button opens (the newest one the profile has in progress, else the first it has
 not finished, else the first). `file_id` is the `file_id` the request names, else the version the
 web player starts: the one the profile last played while it is still listed, else the default
@@ -621,8 +629,15 @@ failed call. A stored translation answers `200` and spends nothing.
 A translation is read only while its recap is the one it was translated from. When a recap is
 written again, its old translation is not shown (`translation.state` is `not_started`) and a
 translation in flight for it is dropped and its claim released. `original=true` shows the recap
-as written whatever is stored. "Just said", the earlier pages and a `so_far` earlier point that
-stands in for the one asked for are never translated.
+as written whatever is stored. "Just said", the earlier pages without `recapped` and a `so_far`
+earlier point that stands in for the one asked for are never translated.
+
+`POST .../companion/recaps` with `kind` `episode` and an `episode_id` from the `recapped=true` list
+translates that episode's stored events in one call, which later reads in that language reuse. It
+answers `202` with `Retry-After` while the translation is being written and `200` otherwise. It
+never generates new events; an episode with no stored digest answers `not_started`. A missing
+`episode_id`, an episode outside the `recapped=true` list, or an `episode_id` sent with another
+`kind` answers `422` at `body.episode_id`.
 
 ## Start
 

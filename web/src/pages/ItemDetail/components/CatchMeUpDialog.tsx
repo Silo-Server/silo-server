@@ -25,6 +25,7 @@ import {
   useRecappedEpisodes,
   useWatchCompanionRead,
   type RecapSection,
+  type RecappedEpisode,
 } from "@/player/companion/useWatchCompanion";
 import { formatTime } from "@/player/utils/formatTime";
 import "@/styles/player-hud.css";
@@ -124,11 +125,25 @@ export default function CatchMeUpDialog({
     onAnswered: translationAnswered,
   });
 
-  const recapped = useRecappedEpisodes(
-    contentId,
-    target?.file_id,
-    open && !isMovie && previouslyRead?.state === "ready",
-  );
+  const recapped = useRecappedEpisodes(contentId, target?.file_id, {
+    ready: open && !isMovie && previouslyRead?.state === "ready",
+    original,
+  });
+  const recappedRefetch = recapped.refetch;
+  // An opened episode is translated once; a refusal leaves it as written.
+  const translateEpisode = ({ episode: opened, translation }: RecappedEpisode) => {
+    if (translation?.state !== "not_started") return;
+    if (!claim(`${target?.file_id ?? ""}:${opened.id}:${translation.language}`)) return;
+    void requestRecap({
+      contentId,
+      fileId: target ? Number(target.file_id) : undefined,
+      kind: "episode",
+      episodeId: opened.id,
+    }).then(
+      () => recappedRefetch(),
+      () => {},
+    );
+  };
 
   if (!read) return null;
 
@@ -282,6 +297,7 @@ export default function CatchMeUpDialog({
                 bullets={previously.state === "ready" ? (previously.bullets ?? []) : []}
                 details={recapped.data?.items ?? []}
                 current={current}
+                onOpen={translateEpisode}
               />
             </>
           )}

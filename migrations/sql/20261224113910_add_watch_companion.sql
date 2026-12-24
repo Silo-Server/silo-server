@@ -106,7 +106,30 @@ CREATE TABLE public.dialogue_recap_translations (
     CHECK (status <> 'complete' OR bullets IS NOT NULL)
 );
 
+-- One translation per digest and app language, written when a viewer opens the
+-- episode. fingerprint is the digest's when translated; a digest written again
+-- makes it stale.
+CREATE TABLE public.dialogue_digest_translations (
+    media_file_id    integer     NOT NULL,
+    language         text        NOT NULL,
+    target           text        NOT NULL,
+    fingerprint      text        NOT NULL,
+    status           text        NOT NULL CHECK (status IN ('writing', 'complete', 'failed')),
+    events           jsonb,
+    model            text,
+    failure_count    integer     NOT NULL DEFAULT 0,
+    last_error       text,
+    retry_after      timestamptz,
+    claimed_by       text,
+    claim_expires_at timestamptz,
+    updated_at       timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (media_file_id, language, target),
+    FOREIGN KEY (media_file_id, language) REFERENCES public.dialogue_digests (media_file_id, language) ON DELETE CASCADE,
+    CHECK (status <> 'complete' OR events IS NOT NULL)
+);
+
 -- +goose Down
+DROP TABLE IF EXISTS public.dialogue_digest_translations;
 DROP TABLE IF EXISTS public.dialogue_recap_translations;
 DROP TABLE IF EXISTS public.dialogue_recaps;
 DROP TABLE IF EXISTS public.dialogue_digests;

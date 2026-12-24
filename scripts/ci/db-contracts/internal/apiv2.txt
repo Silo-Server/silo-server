@@ -68,3 +68,5 @@
 ./internal/apiv2 TestTheTitlePageOffersToCatchUpAfterAWhileDB
 # The earlier list with recapped holds the episodes Previously on covers, with their titles.
 ./internal/apiv2 TestEarlierListsTheRecappedEpisodesDB
+# An episode opened from the recap is translated into the viewer's app language in one call that later reads reuse, and one the recap does not cover is refused.
+./internal/apiv2 TestAnOpenedEpisodeIsTranslatedOnceDB

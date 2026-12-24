@@ -136,6 +136,25 @@ type WatchRecapRequest struct {
 	// AppLanguage is the interface language the client reports, used only when
 	// the profile has no app language of its own.
 	AppLanguage string
+	// EpisodeID is the episode a KindEpisode request opens.
+	EpisodeID string
+}
+
+// KindEpisode asks for one episode "Previously on" covers in the viewer's app
+// language. It names no stored recap: the episode's digest is translated.
+const KindEpisode companion.Kind = "episode"
+
+// WatchEarlierQuery is what a read of earlier episodes asks for besides the
+// file. AppLanguage and Original apply only with Recapped.
+type WatchEarlierQuery struct {
+	// Limit is the page size.
+	Limit int
+	// Recapped lists the episodes "Previously on" covers and not the ones before.
+	Recapped bool
+	// AppLanguage is the interface language the client reports.
+	AppLanguage string
+	// Original asks for what happened as written, with no translation.
+	Original bool
 }
 
 // WatchCompanionQuery is what a companion read asks for besides the file.
@@ -365,7 +384,7 @@ func (h *WatchCompanionHandler) readSoFar(ctx context.Context, in companion.Plan
 	return sec, nil
 }
 
-// WatchCompanionEarlier lists up to limit earlier episodes of the playing
+// WatchCompanionEarlier lists up to q.Limit earlier episodes of the playing
 // season beyond "Previously on", newest first, after the page that ended at
 // the place cursor(language) names, once the plan has fixed the language. An
 // episode shows the events of a stored digest whose fingerprint matches the
@@ -373,7 +392,7 @@ func (h *WatchCompanionHandler) readSoFar(ctx context.Context, in companion.Plan
 //
 // With recapped it lists the episodes "Previously on" covers instead, so a
 // page can open each into what happened in it.
-func (h *WatchCompanionHandler) WatchCompanionEarlier(ctx context.Context, v ItemViewer, id string, fileID, limit int, recapped bool, cursor func(language string) (*companion.Place, error)) (WatchEarlierView, error) {
+func (h *WatchCompanionHandler) WatchCompanionEarlier(ctx context.Context, v ItemViewer, id string, fileID int, q WatchEarlierQuery, cursor func(language string) (*companion.Place, error)) (WatchEarlierView, error) {
 	title, playing, err := h.playing(ctx, v, id, fileID)
 	if err != nil {
 		return WatchEarlierView{}, err
@@ -383,8 +402,9 @@ func (h *WatchCompanionHandler) WatchCompanionEarlier(ctx context.Context, v Ite
 		return WatchEarlierView{}, h.failure(ctx, "load recap plan input", err)
 	}
 	build := companion.BuildEarlier
-	if recapped {
+	if q.Recapped {
 		in.Kind, build = companion.KindPreviously, companion.BuildPlan
+		in.AppLanguage, in.Original = h.appLanguage(ctx, v, q.AppLanguage), q.Original
 	}
 	plan, err := build(in)
 	if err != nil {
@@ -394,14 +414,14 @@ func (h *WatchCompanionHandler) WatchCompanionEarlier(ctx context.Context, v Ite
 	if err != nil {
 		return WatchEarlierView{}, err
 	}
-	items, err := h.Recaps.Earlier(ctx, plan, before, limit+1)
+	items, err := h.Recaps.Earlier(ctx, plan, before, q.Limit+1)
 	if err != nil {
 		return WatchEarlierView{}, h.failure(ctx, "read earlier episodes", err)
 	}
 	view := WatchEarlierView{Items: items, Language: plan.Language()}
-	if len(items) > limit {
-		view.Items = items[:limit]
-		last := view.Items[limit-1].Episode
+	if len(items) > q.Limit {
+		view.Items = items[:q.Limit]
+		last := view.Items[q.Limit-1].Episode
 		view.Next = &companion.Place{Season: last.Season, Number: last.Number}
 	}
 	return view, nil
@@ -455,6 +475,9 @@ func (h *WatchCompanionHandler) RequestWatchRecap(ctx context.Context, v ItemVie
 		return companion.Section{}, h.failure(ctx, "load recap plan input", err)
 	}
 	in.Kind, in.At = req.Kind, req.At
+	if req.Kind == KindEpisode {
+		in.Kind = companion.KindPreviously
+	}
 	if titlePage {
 		in.At = target.Resume()
 	}
@@ -463,7 +486,12 @@ func (h *WatchCompanionHandler) RequestWatchRecap(ctx context.Context, v ItemVie
 	if err != nil {
 		return companion.Section{}, err
 	}
-	sec, err := h.Recaps.Request(ctx, plan)
+	var sec companion.Section
+	if req.Kind == KindEpisode {
+		sec, err = h.requestEpisode(ctx, plan, req.EpisodeID)
+	} else {
+		sec, err = h.Recaps.Request(ctx, plan)
+	}
 	switch {
 	case err == nil:
 		return sec, nil
@@ -472,6 +500,24 @@ func (h *WatchCompanionHandler) RequestWatchRecap(ctx context.Context, v ItemVie
 	default:
 		return companion.Section{}, h.failure(ctx, "request recap", err)
 	}
+}
+
+// requestEpisode opens one episode of plan and answers it as a section: ready
+// with its events, or not started when nothing is noted in it yet.
+func (h *WatchCompanionHandler) requestEpisode(ctx context.Context, plan companion.RecapPlan, episode string) (companion.Section, error) {
+	item, err := h.Recaps.RequestEpisode(ctx, plan, episode)
+	if errors.Is(err, companion.ErrNoEpisode) {
+		return companion.Section{}, fieldError("episode_id", "expected an episode that Previously on covers for this file")
+	}
+	if err != nil {
+		return companion.Section{}, err
+	}
+	sec := companion.Section{State: companion.SectionNotStarted, Language: plan.Language(), Translation: item.Translation}
+	if len(item.Events) > 0 {
+		sec.State, sec.Bullets = companion.SectionReady, item.Bullets()
+		sec.Episodes = map[string]catalog.RecapEpisode{item.Episode.ContentID: item.Episode}
+	}
+	return sec, nil
 }
 
 // bindAttempt checks that the request's playback attempt is the viewer's own

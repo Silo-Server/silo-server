@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from "react";
-import { useInfiniteQuery, useQuery, type QueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import {
@@ -238,7 +243,9 @@ export interface TitleRecapRequest {
   contentId: string;
   /** The version the page will play. */
   fileId?: number;
-  kind: RecapKind | "so_far";
+  kind: RecapKind | "so_far" | "episode";
+  /** With `episode`: the episode to translate into the interface language. */
+  episodeId?: string;
 }
 
 /**
@@ -267,6 +274,7 @@ export async function requestRecap(
           kind,
           app_language: interfaceLanguage(),
           ...(request.fileId === undefined ? {} : { file_id: String(request.fileId) }),
+          ...(request.episodeId === undefined ? {} : { episode_id: request.episodeId }),
         };
   for (let attempt = 0; ; attempt++) {
     try {
@@ -297,18 +305,43 @@ export type RecappedEpisode = V2Result<"GET /api/v2/watch/{id}/companion/earlier
 
 /**
  * listWatchCompanionEarlier with `recapped`: the episodes "Previously on" covers, newest first,
- * each with everything the server noted in it. It starts no work.
+ * each with everything the server noted in it. It starts no work, and reads again while the
+ * translation of an opened episode is being written.
  */
-export function useRecappedEpisodes(contentId: string, fileId: string | undefined, ready: boolean) {
+export function useRecappedEpisodes(
+  contentId: string,
+  fileId: string | undefined,
+  { ready, original }: { ready: boolean; original: boolean },
+) {
+  const appLanguage = useInterfaceLanguage();
   return useQuery({
-    queryKey: [...watchCompanionKeys.earlier(), "recapped", contentId, fileId ?? null],
+    queryKey: [
+      ...watchCompanionKeys.earlier(),
+      "recapped",
+      contentId,
+      fileId ?? null,
+      appLanguage,
+      original,
+    ],
     queryFn: ({ signal }) =>
       v2("GET /api/v2/watch/{id}/companion/earlier", {
         path: { id: contentId },
-        query: { file_id: fileId ?? "", recapped: true },
+        query: {
+          file_id: fileId ?? "",
+          recapped: true,
+          app_language: appLanguage,
+          original: original ? true : undefined,
+        },
         signal,
       }),
     enabled: ready && fileId !== undefined,
+    // The text stays on screen while the originals, or a translation, are read.
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) =>
+      pollWhilePreparing(
+        query.state.data?.items.some((item) => item.translation?.state === "preparing") === true,
+        query.state.error,
+      ),
   });
 }
 

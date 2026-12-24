@@ -110,7 +110,8 @@ rounded down to 30 seconds. A point below 120 seconds is refused (`companion.Min
 ## Two Keys
 
 Results live in Postgres: `dialogue_digests` (one per file and language), `dialogue_recaps` (one per
-kind, typed anchor, language and source set) and `dialogue_recap_translations` (one per recap and
+kind, typed anchor, language and source set), `dialogue_digest_translations` (one per digest and
+app language) and `dialogue_recap_translations` (one per recap and
 app language). A row is claimed under a lease; a node that dies leaves its lease to expire.
 
 - The **intent key** exists before any transcript: the kind, the anchor, the language and the source
@@ -163,6 +164,7 @@ Only the web player sends player requests. Native clients spend nothing until th
 | Provider failure cooldown | 15 minutes |
 | Per-account limit | 30 a minute, 5 a second, burst 10, key `dialogue-recap:<user id>` |
 | Binge rule | the previous episode in applied order was finished less than 12 hours ago, across a season boundary |
+| Catch-up offer | started, and not watched for 3 days |
 | "Just said" | the last 3 lines that ended in the 30 s before the playhead, repeats collapsed |
 | "Just said" language | the asked language, else the profile's subtitle language, else the file's recap language (English first); `fallback` is set when the answer is not the first choice |
 | "Earlier episodes" page | 6 episodes, default and maximum |
@@ -182,8 +184,10 @@ profile in that language. The target is the profile's effective `ui.app_language
 language the client reports, canonicalized the way metadata translation does. An empty or
 unsupported target, such as the `en-XA` pseudo-locale, and a target that is the recap's own language
 under `dialogue.LanguageKey` (`pt-BR` on a `pt` recap) get the recap as written, with no request and
-no error. A request for `original=true` skips the translation. "Just said" lines and earlier pages
-are never translated. A translation replaces only `text`; its line fields come from the recap.
+no error. A request for `original=true` skips the translation. An episode digest is translated
+when a viewer opens that episode on the title page, once per digest and language, and is no longer
+served if the digest is rewritten. "Just said" lines and the player's earlier pages are never
+translated. A translation replaces only `text`; its line fields come from the recap or digest.
 
 ## The Title Page
 
@@ -217,6 +221,12 @@ starts.
 The title page is read on every view, so the read prepares nothing. Play's own watch detail repairs
 probe metadata, scans files for copy safety and queues chapter thumbnails; the title page asks for
 the same detail with that preparation off.
+
+The page shows the recap as a timeline: the episodes "Previously on" covers, oldest first, then
+"So far". Opening an episode shows its stored digest and makes an AI call only when it needs a
+translation. Catch Me Up lives in the More menu. The page also offers it in a line under the
+buttons when `target.catch_up_suggested` is `true`: the profile started the title and has not
+played it, or an episode of its season or the season before, for three days by the database clock.
 
 The sections are built for the target. "So far" is read at the resume point and is left out while
 that point is before 120 seconds. An `at` query on a title page read answers 422 at `query.at`, as

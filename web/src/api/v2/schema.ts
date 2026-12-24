@@ -47070,6 +47070,8 @@ export interface components {
       events?: components["schemas"]["WatchEarlierEvent"][];
       /** @description The episode's synopsis, when no digest shows */
       synopsis?: string;
+      /** @description With recapped, present on events written in another language than the viewer's app language. not_started: a POST of kind episode starts it; while ready, the text of events is the translation */
+      translation?: components["schemas"]["WatchTranslation"];
     };
     WatchFileVersion: {
       /**
@@ -47607,15 +47609,20 @@ export interface components {
        */
       at_seconds?: number;
       /**
+       * @description Required with episode, and only then: an episode that listWatchCompanionEarlier lists with recapped
+       * @example episode:example-s03e14
+       */
+      episode_id?: string;
+      /**
        * @description The file playing. Required with playback_attempt_id. Without one, the title page's request, it is the version the page will play: it must be a version of the movie or episode Play starts that the viewer may play, else 404; absent, the server takes the version Play starts
        * @example 48213
        */
       file_id?: string;
       /**
-       * @description Which recap to write
+       * @description Which recap to write. episode writes none: it translates what is stored of one episode Previously on covers into the viewer's app language
        * @enum {string}
        */
-      kind: "previously" | "last_season" | "so_far";
+      kind: "previously" | "last_season" | "so_far" | "episode";
       /** @description The viewer's live playback attempt at file_id. Absent on a title page, which takes the file Play starts and, for so_far, the profile's resume point */
       playback_attempt_id?: string;
     };
@@ -194586,12 +194593,16 @@ export interface operations {
   listWatchCompanionEarlier: {
     parameters: {
       query: {
+        /** @description With recapped: the interface language the client shows, as a BCP 47 tag, used only when the profile has no app language of its own. Events show translated into it once their translation is stored */
+        app_language?: string;
         /** @description Opaque cursor from page.next_cursor */
         cursor?: string;
         /** @description The file playing; it must be one the viewer may play under the item */
         file_id: string;
         /** @description Page size; default and maximum 6 */
         limit?: number;
+        /** @description With recapped: true shows events as written, with no translation */
+        original?: boolean;
         /** @description true: list the episodes Previously on covers, the nearest six, instead of the ones before them */
         recapped?: boolean;
       };

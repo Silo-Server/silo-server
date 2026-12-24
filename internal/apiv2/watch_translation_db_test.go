@@ -345,3 +345,59 @@ func TestAProfileInTheRecapsLanguageGetsTheOriginalDB(t *testing.T) {
 		t.Fatalf("translations into pt-BR = %v, want none", got)
 	}
 }
+
+// TestAnOpenedEpisodeIsTranslatedOnceDB: opening an episode the recap covers
+// translates what is noted in it in one call; every later read and request in
+// that language reuses it, and an episode the recap does not cover is refused.
+func TestAnOpenedEpisodeIsTranslatedOnceDB(t *testing.T) {
+	w, s := translationWorld(t)
+	file := s.files[2][0]
+	type page struct {
+		Items []struct {
+			Episode struct{ ID string } `json:"episode"`
+			Events  []translatedBullet  `json:"events"`
+
+			Translation *struct{ State, Language string } `json:"translation"`
+		} `json:"items"`
+	}
+	read := func(original bool) (string, string) {
+		t.Helper()
+		got := decodeAs[page](t, w.get(dialogueOwner, fmt.Sprintf("%s/companion/earlier?file_id=%d&recapped=true&app_language=fr&original=%t", s.id, file, original)), http.StatusOK)
+		if len(got.Items) != 2 || got.Items[1].Episode.ID != s.episodes[0] || len(got.Items[1].Events) == 0 {
+			t.Fatalf("recapped episodes = %+v, want episodes 2 and 1 with events", got.Items)
+		}
+		state := ""
+		if tr := got.Items[1].Translation; tr != nil {
+			state = tr.State
+		}
+		return state, got.Items[1].Events[0].Text
+	}
+	open := func(episode string) *httptest.ResponseRecorder {
+		t.Helper()
+		body := fmt.Sprintf(`{"file_id":%q,"kind":"episode","episode_id":%q,"playback_attempt_id":%q,"app_language":"fr"}`,
+			strconv.Itoa(file), episode, w.attempt(dialogueOwner, file, nil))
+		return do(t, w.h, http.MethodPost, "/api/v2/watch/"+s.episodes[2]+"/companion/recaps", body, with(bearer(memberToken), "X-Profile-Id", dialogueOwner))
+	}
+
+	calls := w.provider.count()
+	if state, _ := read(false); state != "not_started" {
+		t.Fatalf("translation before the episode is opened = %q, want not_started", state)
+	}
+	if rec := open(s.episodes[0]); rec.Code != http.StatusAccepted || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("opening an episode answers %d with Retry-After %q, want 202 with one", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	recapWait(t, "the episode's translation", func() bool { state, _ := read(false); return state == "ready" })
+	if _, text := read(false); !strings.HasPrefix(text, recapTranslationPrefix) {
+		t.Fatalf("the opened episode reads %q, want it translated", text)
+	}
+	if state, text := read(true); state != "" || strings.HasPrefix(text, recapTranslationPrefix) {
+		t.Fatalf("the original reads %q with translation %q, want it as written", text, state)
+	}
+	if rec := open(s.episodes[0]); rec.Code != http.StatusOK {
+		t.Fatalf("opening it again answers %d, want 200", rec.Code)
+	}
+	if got := w.provider.count() - calls; got != 1 {
+		t.Fatalf("%d provider calls for one opened episode, want 1", got)
+	}
+	requireProblemAt(t, requireProblem(t, open(s.episodes[2]), TypeValidationFailed), "body.episode_id", codeInvalid)
+}

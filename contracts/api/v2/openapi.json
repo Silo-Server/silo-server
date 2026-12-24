@@ -72537,6 +72537,10 @@
           "synopsis": {
             "description": "The episode's synopsis, when no digest shows",
             "type": "string"
+          },
+          "translation": {
+            "$ref": "#/components/schemas/WatchTranslation",
+            "description": "With recapped, present on events written in another language than the viewer's app language. not_started: a POST of kind episode starts it; while ready, the text of events is the translation"
           }
         },
         "required": [
@@ -73627,6 +73631,14 @@
             "minimum": 0,
             "type": "number"
           },
+          "episode_id": {
+            "description": "Required with episode, and only then: an episode that listWatchCompanionEarlier lists with recapped",
+            "examples": [
+              "episode:example-s03e14"
+            ],
+            "maxLength": 200,
+            "type": "string"
+          },
           "file_id": {
             "description": "The file playing. Required with playback_attempt_id. Without one, the title page's request, it is the version the page will play: it must be a version of the movie or episode Play starts that the viewer may play, else 404; absent, the server takes the version Play starts",
             "examples": [
@@ -73636,11 +73648,12 @@
             "type": "string"
           },
           "kind": {
-            "description": "Which recap to write",
+            "description": "Which recap to write. episode writes none: it translates what is stored of one episode Previously on covers into the viewer's app language",
             "enum": [
               "previously",
               "last_season",
-              "so_far"
+              "so_far",
+              "episode"
             ],
             "type": "string"
           },
@@ -303059,6 +303072,30 @@
             "name": "recapped",
             "schema": {
               "description": "true: list the episodes Previously on covers, the nearest six, instead of the ones before them",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "With recapped: the interface language the client shows, as a BCP 47 tag, used only when the profile has no app language of its own. Events show translated into it once their translation is stored",
+            "explode": false,
+            "in": "query",
+            "name": "app_language",
+            "schema": {
+              "description": "With recapped: the interface language the client shows, as a BCP 47 tag, used only when the profile has no app language of its own. Events show translated into it once their translation is stored",
+              "examples": [
+                "fr"
+              ],
+              "maxLength": 35,
+              "type": "string"
+            }
+          },
+          {
+            "description": "With recapped: true shows events as written, with no translation",
+            "explode": false,
+            "in": "query",
+            "name": "original",
+            "schema": {
+              "description": "With recapped: true shows events as written, with no translation",
               "type": "boolean"
             }
           },

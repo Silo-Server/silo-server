@@ -468,6 +468,35 @@ describe("the dialog of a title page", () => {
     expect(screen.getByText("Said in E8.")).toBeInTheDocument();
   });
 
+  it("asks once to translate an episode the viewer opens", async () => {
+    serve({
+      read: () => titleRead({ previously: previouslyReady, target: target(0) }),
+      recapped: [
+        {
+          episode: { id: "episode:s12e8", season: 12, number: 8, title: "The Race" },
+          events: [{ text: "Die Crew hat betrogen.", line: { text: "Los!", start_seconds: 9 } }],
+          translation: { state: "not_started", language: "en" },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderBars([series()]);
+    await user.click(await screen.findByRole("button", BUTTON));
+    const race = await screen.findByRole("button", { name: /^Episode 8: The Race/ });
+    const asks = () => posts().filter(([, args]) => args.body?.kind === "episode");
+    expect(asks(), "requests before an episode is opened").toHaveLength(0);
+
+    await user.click(race);
+    await user.click(race);
+    await user.click(race);
+
+    expect(asks(), "requests after opening it twice").toHaveLength(1);
+    expect(asks()[0]?.[1].body).toMatchObject({
+      episode_id: "episode:s12e8",
+      file_id: String(FILE),
+    });
+  });
+
   it("says Play, with the episode's title, for an episode not started", async () => {
     mocks.episodes[EPISODE] = { title: "Eight Crews Sail", season_number: 12, episode_number: 1 };
     serve({ read: premiereRead });

@@ -5,14 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { V2ProblemError } from "@/api/v2/request";
 
+import { ATTEMPT, FILE, POST, READ, calls, notAPremiere, type Args } from "./recaps.test-support";
 import { useCompanion } from "./useCompanion";
 import type { PauseReceipt } from "./usePlayStarted";
-
-type Args = {
-  path?: { id: string };
-  query?: Record<string, unknown>;
-  body?: Record<string, unknown>;
-};
 
 const mocks = vi.hoisted(() => ({
   v2: vi.fn<(operation: string, args: Args) => Promise<unknown>>(),
@@ -24,13 +19,9 @@ vi.mock("@/api/v2/request", async (importOriginal) => ({
 }));
 
 const CAPABILITY = "GET /api/v2/capabilities/watch-companion";
-const READ = "GET /api/v2/watch/{id}/companion";
-const POST = "POST /api/v2/watch/{id}/companion/recaps";
 const LINES = "GET /api/v2/watch/{id}/dialogue/lines";
 
 const CONTENT = "episode:s12e10";
-const FILE = 48213;
-const ATTEMPT = "attempt-1";
 const CARD = { name: "Catch me up" };
 
 /** A promise the test settles by hand, so a reply can arrive late. */
@@ -52,7 +43,6 @@ const soFar = (
 ) => ({ state, up_to_seconds: upTo, exact, events });
 
 const noThread = { state: "empty", reason: "nothing_earlier" };
-const notAPremiere = { state: "empty", reason: "not_a_premiere" };
 const episodeRef = (number: number) => ({ id: `episode:s12e${number}`, season: 12, number });
 const previouslyReady = {
   state: "ready",
@@ -115,10 +105,6 @@ function serve({
         throw new Error(`unexpected request ${operation}`);
     }
   });
-}
-
-function calls(operation: string) {
-  return mocks.v2.mock.calls.filter(([called]) => called === operation);
 }
 
 /** The points the So far read was asked for, in order. */
@@ -379,15 +365,9 @@ describe("request for So far", () => {
   });
 
   it("shows its events after a second pause in the same 30 seconds while it was out", async () => {
-    let written = false;
+    let stored: unknown = { state: "not_started" };
     const reply = deferred<unknown>();
-    serve({
-      read: () =>
-        answer(
-          written ? soFar(1200, [event("Marlow left the harbor.")]) : { state: "not_started" },
-        ),
-      post: () => reply.promise,
-    });
+    serve({ read: () => answer(stored), post: () => reply.promise });
     const { client, update } = renderCompanion();
     pause(update, 1, 1213);
     await advance(2_000);
@@ -398,7 +378,7 @@ describe("request for So far", () => {
     await waitFor(() => expect(pointsRead()).toContain("1219"));
     await settled(client);
 
-    written = true;
+    stored = soFar(1200, [event("Marlow left the harbor.")]);
     reply.resolve({ state: "ready" });
 
     expect(await screen.findByText("Marlow left the harbor.")).toBeInTheDocument();

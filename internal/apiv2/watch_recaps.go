@@ -42,7 +42,7 @@ var grantedRefusedRecap = grantedApp(decideRefused(reasonRefusedRecap))
 type WatchRecapService interface {
 	TextProvider(ctx context.Context) companion.Provider
 	WatchCompanion(ctx context.Context, v handlers.ItemViewer, id string, fileID int, q handlers.WatchCompanionQuery) (handlers.WatchCompanionView, error)
-	WatchCompanionEarlier(ctx context.Context, v handlers.ItemViewer, id string, fileID, limit int, recapped bool, cursor func(language string) (*companion.Place, error)) (handlers.WatchEarlierView, error)
+	WatchCompanionEarlier(ctx context.Context, v handlers.ItemViewer, id string, fileID int, q handlers.WatchEarlierQuery, cursor func(language string) (*companion.Place, error)) (handlers.WatchEarlierView, error)
 	RequestWatchRecap(ctx context.Context, v handlers.ItemViewer, id string, req handlers.WatchRecapRequest) (companion.Section, error)
 }
 
@@ -144,6 +144,9 @@ type WatchEarlierInput struct {
 
 	Recapped bool `query:"recapped" doc:"true: list the episodes Previously on covers, the nearest six, instead of the ones before them"`
 
+	AppLanguage string `query:"app_language" maxLength:"35" doc:"With recapped: the interface language the client shows, as a BCP 47 tag, used only when the profile has no app language of its own. Events show translated into it once their translation is stored" example:"fr"`
+	Original    bool   `query:"original" doc:"With recapped: true shows events as written, with no translation"`
+
 	Cursor string `query:"cursor" doc:"Opaque cursor from page.next_cursor"`
 	Limit  int    `query:"limit" minimum:"1" maximum:"6" default:"6" doc:"Page size; default and maximum 6" example:"6"`
 }
@@ -159,6 +162,8 @@ type WatchEarlierItem struct {
 	Episode  WatchRecapEpisode   `json:"episode"`
 	Events   []WatchEarlierEvent `json:"events,omitempty" doc:"What happened, when a stored digest matches the file's current subtitles"`
 	Synopsis string              `json:"synopsis,omitempty" doc:"The episode's synopsis, when no digest shows"`
+
+	Translation *WatchTranslation `json:"translation,omitempty" doc:"With recapped, present on events written in another language than the viewer's app language. not_started: a POST of kind episode starts it; while ready, the text of events is the translation"`
 }
 
 // WatchEarlier is the listWatchCompanionEarlier response.
@@ -174,7 +179,8 @@ type WatchEarlierOutput struct {
 // WatchRecapRequestBody is the requestWatchCompanionRecap body.
 type WatchRecapRequestBody struct {
 	FileID            ID       `json:"file_id,omitempty" doc:"The file playing. Required with playback_attempt_id. Without one, the title page's request, it is the version the page will play: it must be a version of the movie or episode Play starts that the viewer may play, else 404; absent, the server takes the version Play starts" example:"48213"`
-	Kind              string   `json:"kind" required:"true" enum:"previously,last_season,so_far" doc:"Which recap to write"`
+	Kind              string   `json:"kind" required:"true" enum:"previously,last_season,so_far,episode" doc:"Which recap to write. episode writes none: it translates what is stored of one episode Previously on covers into the viewer's app language"`
+	EpisodeID         string   `json:"episode_id,omitempty" maxLength:"200" doc:"Required with episode, and only then: an episode that listWatchCompanionEarlier lists with recapped" example:"episode:example-s03e14"`
 	PlaybackAttemptID string   `json:"playback_attempt_id,omitempty" minLength:"1" maxLength:"200" doc:"The viewer's live playback attempt at file_id. Absent on a title page, which takes the file Play starts and, for so_far, the profile's resume point"`
 	AtSeconds         *float64 `json:"at_seconds,omitempty" minimum:"0" maximum:"1000000" doc:"Required with so_far and playback_attempt_id: the paused position in seconds from the start of the video. It must be within 30 seconds of the attempt's last progress report and, rounded down to 30 seconds and to the file's duration, at least two minutes in. Without playback_attempt_id it must be absent" example:"1213.4"`
 	AppLanguage       string   `json:"app_language,omitempty" maxLength:"35" doc:"The interface language the client shows, as a BCP 47 tag. It is used only when the profile has no app language of its own; a ready recap in another language starts one translation into it" example:"fr"`
@@ -329,7 +335,8 @@ func (reg *Registry) listWatchCompanionEarlier(ctx context.Context, cursors *Cur
 			Tiebreaker:  "season,number",
 		}
 	}
-	view, err := svc.WatchCompanionEarlier(ctx, viewer, in.ID, fileID, in.Limit, in.Recapped, func(language string) (*companion.Place, error) {
+	query := handlers.WatchEarlierQuery{Limit: in.Limit, Recapped: in.Recapped, AppLanguage: in.AppLanguage, Original: in.Original}
+	view, err := svc.WatchCompanionEarlier(ctx, viewer, in.ID, fileID, query, func(language string) (*companion.Place, error) {
 		if in.Cursor == "" {
 			return nil, nil
 		}
@@ -360,7 +367,7 @@ func (reg *Registry) requestWatchCompanionRecap(ctx context.Context, in *WatchRe
 	if p != nil {
 		return nil, p
 	}
-	req := handlers.WatchRecapRequest{Kind: companion.Kind(in.Body.Kind), AttemptID: in.Body.PlaybackAttemptID, AppLanguage: in.Body.AppLanguage}
+	req := handlers.WatchRecapRequest{Kind: companion.Kind(in.Body.Kind), AttemptID: in.Body.PlaybackAttemptID, AppLanguage: in.Body.AppLanguage, EpisodeID: in.Body.EpisodeID}
 	if p := recapRequestPoint(in.Body, &req); p != nil {
 		return nil, p
 	}
@@ -393,6 +400,9 @@ func (reg *Registry) requestWatchCompanionRecap(ctx context.Context, in *WatchRe
 // cannot name a point there, so the server's own cannot be mistaken for the
 // client's; it may name the version the page will play.
 func recapRequestPoint(body WatchRecapRequestBody, req *handlers.WatchRecapRequest) *Problem {
+	if (req.Kind == handlers.KindEpisode) != (body.EpisodeID != "") {
+		return validationProblem(locationBody+".episode_id", codeInvalid, "expected an episode_id with kind episode, and only then")
+	}
 	if req.AttemptID == "" && body.AtSeconds != nil {
 		return validationProblem(locationBodyAtSeconds, codeInvalid, titlePageNamesNoPoint)
 	}
@@ -500,6 +510,9 @@ func earlierItemOf(it companion.EarlierItem) WatchEarlierItem {
 	out := WatchEarlierItem{
 		Episode:  WatchRecapEpisode{ID: it.Episode.ContentID, Season: it.Episode.Season, Number: it.Episode.Number, Title: it.Episode.Title},
 		Synopsis: it.Synopsis,
+	}
+	if it.Translation != nil {
+		out.Translation = &WatchTranslation{State: string(it.Translation.State), Language: it.Translation.Language}
 	}
 	for _, ev := range it.Events {
 		event := WatchEarlierEvent{Text: ev.Text}

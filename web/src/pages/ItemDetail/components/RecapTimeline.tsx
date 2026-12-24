@@ -50,7 +50,13 @@ function Stop({ current = false, children }: { current?: boolean; children: Reac
   );
 }
 
-function EpisodeStop({ entry }: { entry: TimelineEntry }) {
+function EpisodeStop({
+  entry,
+  onOpen,
+}: {
+  entry: TimelineEntry;
+  onOpen: (detail: RecappedEpisode) => void;
+}) {
   const t = useT();
   const detailId = useId();
   const [open, setOpen] = useState(false);
@@ -60,6 +66,8 @@ function EpisodeStop({ entry }: { entry: TimelineEntry }) {
     ? t("web.detail.catchMeUp.episodeTitled", { episode: number, title: episode.title })
     : t("web.detail.catchMeUp.episode", { episode: number });
   const sentences = detail?.events ?? (detail?.synopsis ? [{ text: detail.synopsis }] : []);
+  const translation = detail?.translation?.state;
+  const translating = translation === "ready" ? undefined : translation;
   const text = (
     <span className="min-w-0 flex-1">
       <span className="text-muted-foreground block text-[0.8125rem] font-semibold">{heading}</span>
@@ -79,7 +87,10 @@ function EpisodeStop({ entry }: { entry: TimelineEntry }) {
           type="button"
           aria-expanded={open}
           aria-controls={detailId}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            if (!open && detail) onOpen(detail);
+            setOpen(!open);
+          }}
           className="hover:bg-accent focus-visible:ring-ring -mx-2 -my-1 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-3 rounded-lg px-2 py-1 text-start transition-colors outline-none focus-visible:ring-2"
         >
           {text}
@@ -94,6 +105,13 @@ function EpisodeStop({ entry }: { entry: TimelineEntry }) {
       )}
       <div id={detailId} hidden={!open} className="pt-1.5">
         {open ? <RecapRead sentences={sentences} /> : null}
+        {open && translating ? (
+          <p role="status" aria-busy={translating !== "failed"} className="hud-item-secondary pt-1">
+            {translating === "failed"
+              ? t("web.player.companion.translation.failed")
+              : t("web.player.companion.translation.translating")}
+          </p>
+        ) : null}
       </div>
     </Stop>
   );
@@ -107,15 +125,18 @@ export function RecapTimeline({
   bullets,
   details,
   current,
+  onOpen,
 }: {
   bullets: readonly RecapBullet[];
   details: readonly RecappedEpisode[];
   current: ReactNode;
+  /** Runs when the viewer opens an episode. */
+  onOpen: (detail: RecappedEpisode) => void;
 }) {
   return (
     <ol className="px-5">
       {timelineEntries(bullets, details).map((entry) => (
-        <EpisodeStop key={entry.episode.id} entry={entry} />
+        <EpisodeStop key={entry.episode.id} entry={entry} onOpen={onOpen} />
       ))}
       {current ? <Stop current>{current}</Stop> : null}
     </ol>

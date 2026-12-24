@@ -50,8 +50,8 @@ const (
 	KindSoFar      Kind = "so_far"
 )
 
-// Key names one row. DigestKey, RecapKey and TranslationKey are its only
-// implementations.
+// Key names one row. DigestKey, RecapKey, TranslationKey and
+// DigestTranslationKey are its only implementations.
 type Key interface {
 	ref() (ref, error)
 }
@@ -88,6 +88,16 @@ type TranslationKey struct {
 	RecapRevision int64
 }
 
+// DigestTranslationKey names the translation of the digest of one media file in
+// one recap language into the app language Target. Fingerprint is the digest's
+// as the caller read it; a translation of a digest written since is stale.
+type DigestTranslationKey struct {
+	MediaFileID int
+	Language    string
+	Target      string
+	Fingerprint string
+}
+
 // Row is a stored row as a reader sees it.
 type Row struct {
 	State State
@@ -113,13 +123,15 @@ type Result struct {
 	Model       string
 }
 
-// table is what differs between the three tables, which share one life cycle.
+// table is what differs between the four tables, which share one life cycle.
 type table struct {
 	name string
 	// fresh is the column a complete row must match to be current: the
 	// fingerprint, or for a translation the recap revision.
 	fresh         string
 	fingerprinted bool
+	// textual is set when fresh holds text a claim inserts, not a revision.
+	textual bool
 	// payload is the jsonb column the result goes in; id and revision are SQL
 	// expressions for what Row reports.
 	payload, id, revision string
@@ -143,12 +155,17 @@ var (
 		payload: "bullets", id: noID, revision: "recap_revision",
 		reset: "recap_revision = EXCLUDED.recap_revision, bullets = NULL",
 		guard: " AND recap_revision = (SELECT revision FROM dialogue_recaps WHERE id = recap_id)"}
+	digestTranslations = table{name: "dialogue_digest_translations", fresh: "fingerprint", textual: true,
+		payload: "events", id: noID, revision: noID,
+		reset: "fingerprint = EXCLUDED.fingerprint, events = NULL",
+		guard: ` AND fingerprint = (SELECT d.fingerprint FROM dialogue_digests d
+			WHERE d.media_file_id = dialogue_digest_translations.media_file_id AND d.language = dialogue_digest_translations.language)`}
 )
 
 // current is the SQL for the value a complete row is compared with, from the
 // parameter holding it. An empty fingerprint is NULL: nothing matches it.
 func (t table) current(param string) string {
-	if t.fingerprinted {
+	if t.fingerprinted || t.textual {
 		return "NULLIF(" + param + "::text, '')"
 	}
 	return param + "::bigint"
@@ -229,12 +246,26 @@ func (k TranslationKey) ref() (ref, error) {
 	}, nil
 }
 
+func (k DigestTranslationKey) ref() (ref, error) {
+	return ref{
+		table: digestTranslations,
+		where: func(n int) string {
+			return "media_file_id = " + ph(n) + " AND language = " + ph(n+1) + " AND target = " + ph(n+2)
+		},
+		args:     []any{k.MediaFileID, k.Language, k.Target},
+		columns:  "media_file_id, language, target, fingerprint",
+		values:   []any{k.MediaFileID, k.Language, k.Target, k.Fingerprint},
+		conflict: "(media_file_id, language, target)",
+		current:  k.Fingerprint,
+	}, nil
+}
+
 // heldBy is the part of every write after the claim: only the run that holds
 // the row's claim ($1) writes it.
 const heldBy = ` AND status = 'writing' AND claimed_by = $1`
 
-// Store reads and writes dialogue_digests, dialogue_recaps and
-// dialogue_recap_translations. Every comparison against a lease or a cooldown
+// Store reads and writes dialogue_digests, dialogue_recaps and their
+// translations. Every comparison against a lease or a cooldown
 // uses Postgres's clock, never a node's.
 type Store struct {
 	pool *pgxpool.Pool
