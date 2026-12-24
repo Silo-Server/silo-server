@@ -82,6 +82,11 @@ const (
 	// because media_items.episode_metadata_incomplete is left untouched so those paths
 	// still find the item.
 	refreshDebtEpisodeTerminalAttempts = 3
+	// refreshDebtFruitlessAttempts is the attempt after which core-metadata and
+	// refresh-failure debt is parked too. It follows the last step of the normal
+	// backoff, about two months of trying, because ratings and artwork for a new
+	// title often arrive weeks after its release.
+	refreshDebtFruitlessAttempts = 6
 	// refreshDebtTerminalPriority sorts terminal debt below the default band (100) so it
 	// never front-runs legitimately-due content.
 	refreshDebtTerminalPriority = 50
@@ -100,24 +105,31 @@ func isTerminalEpisodeDebt(reasonMask int64, attemptCount int) bool {
 		hasRefreshDebtReason(reasonMask, RefreshDebtReasonEpisodeIncomplete)
 }
 
-// isParkedEpisodeDebt reports terminal episode-incomplete debt with no other reason, the
-// debt nextRefreshDelay parks on the rare terminal cadence. A row that also carries a
+// isParkedRefreshDebt reports the debt nextRefreshDelay parks on the rare terminal
+// cadence: every reason on the row has used up its attempts. A row that also carries a
 // still-fixable reason keeps that reason's normal backoff.
-func isParkedEpisodeDebt(reasonMask int64, attemptCount int) bool {
-	return isTerminalEpisodeDebt(reasonMask, attemptCount) &&
-		reasonMask&^RefreshDebtReasonEpisodeIncomplete == 0
+func isParkedRefreshDebt(reasonMask int64, attemptCount int) bool {
+	var exhausted int64
+	if attemptCount >= refreshDebtEpisodeTerminalAttempts {
+		exhausted |= RefreshDebtReasonEpisodeIncomplete
+	}
+	if attemptCount >= refreshDebtFruitlessAttempts {
+		exhausted |= RefreshDebtReasonCoreMetadataIncomplete | RefreshDebtReasonRefreshFailure
+	}
+	return reasonMask != 0 && reasonMask&^exhausted == 0
 }
 
-// effectiveRefreshDebtPriority demotes terminal episode-incomplete debt off the priority-300
+// effectiveRefreshDebtPriority puts parked debt on the terminal floor, below everything
+// still worth trying. It also demotes terminal episode-incomplete debt off the priority-300
 // band. If the row also carries a still-fixable reason it falls to that reason's band (not
 // the floor), so a series with real core/provider-id debt keeps refreshing at the right
-// cadence; pure episode-incomplete debt falls to the terminal floor.
+// cadence.
 func effectiveRefreshDebtPriority(reasonMask int64, attemptCount int) int {
-	if isTerminalEpisodeDebt(reasonMask, attemptCount) {
-		if demoted := reasonMask &^ RefreshDebtReasonEpisodeIncomplete; demoted != 0 {
-			return refreshDebtPriority(demoted)
-		}
+	if isParkedRefreshDebt(reasonMask, attemptCount) {
 		return refreshDebtTerminalPriority
+	}
+	if isTerminalEpisodeDebt(reasonMask, attemptCount) {
+		return refreshDebtPriority(reasonMask &^ RefreshDebtReasonEpisodeIncomplete)
 	}
 	return refreshDebtPriority(reasonMask)
 }
@@ -140,10 +152,10 @@ func refreshDebtPriority(reasonMask int64) int {
 }
 
 func nextRefreshDelay(reasonMask int64, attemptCount int) time.Duration {
-	// Only pure episode-incomplete debt is parked on the rare terminal cadence. If the row
-	// also carries a still-fixable reason, that reason keeps driving the normal backoff (the
-	// priority demotion in effectiveRefreshDebtPriority handles the queue ordering).
-	if isParkedEpisodeDebt(reasonMask, attemptCount) {
+	// If the row carries a still-fixable reason, that reason keeps driving the normal
+	// backoff (the priority demotion in effectiveRefreshDebtPriority handles the queue
+	// ordering).
+	if isParkedRefreshDebt(reasonMask, attemptCount) {
 		return refreshDebtTerminalDelay
 	}
 	if hasRefreshDebtReason(reasonMask, RefreshDebtReasonEpisodeIncomplete) {
@@ -220,7 +232,7 @@ var provisionalTitleChecks = [...]time.Duration{2 * 24 * time.Hour, 4 * 24 * tim
 // moves the row to the next check.
 func nextRefreshAtForEpisode(reasonMask int64, attemptCount int, now time.Time, episode *models.Episode) time.Time {
 	next := nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now, episode)
-	if !isParkedEpisodeDebt(reasonMask, attemptCount) || episode == nil || episode.AirDate == nil ||
+	if !isParkedRefreshDebt(reasonMask, attemptCount) || episode == nil || episode.AirDate == nil ||
 		!titleutil.IsProvisionalEpisodeTitle(episode.Title) {
 		return next
 	}

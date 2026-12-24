@@ -119,15 +119,48 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 		// ...then we give up: episode-incomplete debt goes terminal at attempt 3+.
 		{RefreshDebtReasonEpisodeIncomplete, 3, refreshDebtTerminalDelay},
 		{RefreshDebtReasonEpisodeIncomplete, 4, refreshDebtTerminalDelay},
-		// Non-episode reasons keep the full stepped backoff and never go terminal.
+		// Non-episode reasons keep the full stepped backoff first.
 		{RefreshDebtReasonCoreMetadataIncomplete, 2, 3 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 3, 7 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 4, 14 * 24 * time.Hour},
 		{RefreshDebtReasonCoreMetadataIncomplete, 5, 30 * 24 * time.Hour},
+		{RefreshDebtReasonRefreshFailure, 5, 30 * 24 * time.Hour},
+		// ...then core and failure debt goes terminal too (#5461).
+		{RefreshDebtReasonCoreMetadataIncomplete, 6, refreshDebtTerminalDelay},
+		{RefreshDebtReasonRefreshFailure | RefreshDebtReasonCoreMetadataIncomplete, 6, refreshDebtTerminalDelay},
+		{RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 5, 30 * 24 * time.Hour},
+		{RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 6, refreshDebtTerminalDelay},
+		// A reason that can still be fixed keeps the row on the normal backoff.
+		{RefreshDebtReasonProviderIDIncomplete | RefreshDebtReasonCoreMetadataIncomplete, 6, 30 * 24 * time.Hour},
+		{RefreshDebtReasonStaleProviderID, 6, 30 * 24 * time.Hour},
+		{refreshDebtReasonSavedMatch | RefreshDebtReasonRefreshFailure, 6, 30 * 24 * time.Hour},
 	}
 	for _, tc := range cases {
 		if got := nextRefreshDelay(tc.reasonMask, tc.attempts); got != tc.want {
 			t.Fatalf("reasons=%d attempts=%d delay=%s want %s", tc.reasonMask, tc.attempts, got, tc.want)
+		}
+	}
+}
+
+// Parked debt sorts below everything still worth trying (#5461).
+func TestParkedDebtPriority(t *testing.T) {
+	core, failure, ids := RefreshDebtReasonCoreMetadataIncomplete, RefreshDebtReasonRefreshFailure, RefreshDebtReasonProviderIDIncomplete
+	for _, tc := range []struct {
+		reasonMask int64
+		attempts   int
+		want       int
+	}{
+		{core, 5, 150},
+		{core, 6, refreshDebtTerminalPriority},
+		{core | failure, 5, 200},
+		{core | failure, 6, refreshDebtTerminalPriority},
+		{core | RefreshDebtReasonEpisodeIncomplete, 5, 150},
+		{core | RefreshDebtReasonEpisodeIncomplete, 6, refreshDebtTerminalPriority},
+		{core | ids, 6, 240},
+		{RefreshDebtReasonEpisodeIncomplete, 3, refreshDebtTerminalPriority},
+	} {
+		if got := effectiveRefreshDebtPriority(tc.reasonMask, tc.attempts); got != tc.want {
+			t.Errorf("reasons=%d attempts=%d priority=%d want %d", tc.reasonMask, tc.attempts, got, tc.want)
 		}
 	}
 }

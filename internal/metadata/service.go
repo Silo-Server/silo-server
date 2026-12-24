@@ -4594,9 +4594,9 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 // queue and starts a detached refresh when the target is due. Provider work is
 // never done inline on the caller's request path.
 //
-// Detail views call this for incomplete items. A target whose only debt is
-// episode-incomplete debt parked after its terminal attempts stays parked: a
-// view adds no evidence that another provider fetch would help. A view no
+// Detail views call this for incomplete items. A target whose debt is parked
+// after its terminal attempts (isParkedRefreshDebt) stays parked: a view adds
+// no evidence that another provider fetch would help. A view no
 // longer lifts it to the top priority band or refreshes it; its terminal
 // re-check, an operator refresh, a rescan, or a trailer request still does.
 func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targetType, contentID string) error {
@@ -4612,7 +4612,7 @@ func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targe
 	if err != nil && !errors.Is(err, ErrRefreshDebtNotFound) {
 		return err
 	}
-	if debt != nil && (debt.MatchFolderID != 0 || isParkedEpisodeDebt(debt.ReasonMask, debt.AttemptCount)) {
+	if debt != nil && (debt.MatchFolderID != 0 || isParkedRefreshDebt(debt.ReasonMask, debt.AttemptCount)) {
 		return nil
 	}
 	return s.queueStaleMetadataRefresh(ctx, targetType, contentID)
