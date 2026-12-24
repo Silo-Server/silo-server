@@ -82,6 +82,11 @@ CREATE FUNCTION public.keep_state_on_book() RETURNS trigger
     LANGUAGE plpgsql
 AS $$
 BEGIN
+    -- The usual case, without the cost of another function call.
+    IF EXISTS (SELECT 1 FROM public.media_items mi
+               WHERE mi.content_id = NEW.media_item_id AND mi.type NOT IN ('audiobook', 'ebook', 'book')) THEN
+        RETURN NEW;
+    END IF;
     NEW.media_item_id := public.lock_book_state(NEW.media_item_id);
     RETURN NEW;
 END;
@@ -95,8 +100,13 @@ CREATE FUNCTION public.keep_collection_item_on_book() RETURNS trigger
     LANGUAGE plpgsql
 AS $$
 DECLARE
-    target text := public.lock_book_state(NEW.media_item_id);
+    target text;
 BEGIN
+    IF EXISTS (SELECT 1 FROM public.media_items mi
+               WHERE mi.content_id = NEW.media_item_id AND mi.type NOT IN ('audiobook', 'ebook', 'book')) THEN
+        RETURN NEW;
+    END IF;
+    target := public.lock_book_state(NEW.media_item_id);
     IF target <> NEW.media_item_id AND NOT EXISTS (
         SELECT 1 FROM public.user_personal_collections c
         WHERE c.user_id = NEW.user_id AND c.id = NEW.collection_id AND NOT c.native

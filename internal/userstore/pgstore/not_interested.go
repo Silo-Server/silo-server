@@ -92,25 +92,5 @@ func (s *PostgresUserStore) ListNotInterestedPage(ctx context.Context, profileID
 }
 
 func (s *PostgresUserStore) ListNotInterestedByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
-	result := make(map[string]bool, len(mediaItemIDs))
-	if len(mediaItemIDs) == 0 {
-		return result, nil
-	}
-	rows, err := s.pool.Query(ctx,
-		`SELECT want.id FROM `+wantedStateSQL("$3")+`
-		 WHERE `+listedSQL("user_not_interested"),
-		s.userID, profileID, mediaItemIDs,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("listing not interested by media items: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var mediaItemID string
-		if err := rows.Scan(&mediaItemID); err != nil {
-			return nil, fmt.Errorf("scanning not interested row: %w", err)
-		}
-		result[mediaItemID] = true
-	}
-	return result, rows.Err()
+	return s.listedItems(ctx, "user_not_interested", profileID, mediaItemIDs)
 }

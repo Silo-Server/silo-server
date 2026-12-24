@@ -166,30 +166,7 @@ func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, me
 }
 
 func (s *PostgresUserStore) ListFavoritesByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
-	result := make(map[string]bool, len(mediaItemIDs))
-	if len(mediaItemIDs) == 0 {
-		return result, nil
-	}
-
-	// One statement shape for every batch size, as ListProgressByMediaItems.
-	rows, err := s.pool.Query(ctx,
-		`SELECT want.id FROM `+wantedStateSQL("$3")+`
-		 WHERE `+listedSQL("user_favorites"),
-		s.userID, profileID, mediaItemIDs,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("listing favorites by media items: %w", err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var mediaItemID string
-		if err := rows.Scan(&mediaItemID); err != nil {
-			return nil, fmt.Errorf("scanning favorite row: %w", err)
-		}
-		result[mediaItemID] = true
-	}
-	return result, rows.Err()
+	return s.listedItems(ctx, "user_favorites", profileID, mediaItemIDs)
 }
 
 // --- Watchlist ---
@@ -360,28 +337,5 @@ func (s *PostgresUserStore) RemoveWatchedFromWatchlist(ctx context.Context, prof
 }
 
 func (s *PostgresUserStore) ListWatchlistByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error) {
-	result := make(map[string]bool, len(mediaItemIDs))
-	if len(mediaItemIDs) == 0 {
-		return result, nil
-	}
-
-	// One statement shape for every batch size, as ListProgressByMediaItems.
-	rows, err := s.pool.Query(ctx,
-		`SELECT want.id FROM `+wantedStateSQL("$3")+`
-		 WHERE `+listedSQL("user_watchlist"),
-		s.userID, profileID, mediaItemIDs,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("listing watchlist by media items: %w", err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var mediaItemID string
-		if err := rows.Scan(&mediaItemID); err != nil {
-			return nil, fmt.Errorf("scanning watchlist row: %w", err)
-		}
-		result[mediaItemID] = true
-	}
-	return result, rows.Err()
+	return s.listedItems(ctx, "user_watchlist", profileID, mediaItemIDs)
 }

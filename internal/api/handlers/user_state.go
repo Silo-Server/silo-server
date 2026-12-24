@@ -53,6 +53,7 @@ func resolveItemUserStatesWithOptions(
 	seriesIDs := make([]string, 0)
 	seasonIDs := make([]string, 0)
 	bookIDs := make([]string, 0)
+	editionIDs := make([]string, 0)
 	seenContent := make(map[string]struct{}, len(items))
 	seenSeries := make(map[string]struct{})
 	seenSeason := make(map[string]struct{})
@@ -66,6 +67,9 @@ func resolveItemUserStatesWithOptions(
 		}
 		seenContent[item.ContentID] = struct{}{}
 		contentIDs = append(contentIDs, item.ContentID)
+		if item.Type == itemTypeAudiobook || item.Type == itemTypeEbook {
+			editionIDs = append(editionIDs, item.ContentID)
+		}
 		switch item.Type {
 		case "series":
 			if _, ok := seenSeries[item.ContentID]; !ok {
@@ -122,7 +126,7 @@ func resolveItemUserStatesWithOptions(
 		}
 	}
 
-	flags, err := readItemUserFlags(ctx, store, profileID, contentIDs, progressIDs)
+	flags, err := readItemUserFlags(ctx, store, profileID, contentIDs, progressIDs, editionIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -181,9 +185,9 @@ type itemUserFlagReads struct {
 // state of playedIDs in one round trip when the store supports it. When it
 // does not, or that read fails, it makes the per-table reads, whose separate
 // failure handling the combined read cannot tell apart.
-func readItemUserFlags(ctx context.Context, store userstore.UserStore, profileID string, contentIDs, playedIDs []string) (itemUserFlagReads, error) {
+func readItemUserFlags(ctx context.Context, store userstore.UserStore, profileID string, contentIDs, playedIDs, editionIDs []string) (itemUserFlagReads, error) {
 	if reader, ok := store.(userstore.ItemUserFlagStore); ok {
-		if flags, ok, err := reader.ItemUserFlags(ctx, profileID, contentIDs, playedIDs); ok && err == nil {
+		if flags, ok, err := reader.ItemUserFlags(ctx, profileID, contentIDs, playedIDs, editionIDs); ok && err == nil {
 			reads := itemUserFlagReads{
 				favorite:      map[string]bool{},
 				watchlist:     map[string]bool{},

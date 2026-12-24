@@ -1,7 +1,6 @@
 package audiobooks
 
 import (
-	"context"
 	"slices"
 	"testing"
 	"time"
@@ -28,11 +27,6 @@ func TestABSCollectionsKeepRecordingsDB(t *testing.T) {
 	for id, kind := range map[string]string{first: "audiobook", second: "audiobook", work: "book"} {
 		_, err := f.pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, $2, 'The Long Road')`, id, kind)
 		must(err)
-		if id != work {
-			defer func() {
-				_, _ = f.pool.Exec(context.Background(), `DELETE FROM book_editions WHERE edition_content_id = $1`, id)
-			}()
-		}
 	}
 	for _, id := range []string{first, second} {
 		_, err := f.pool.Exec(ctx, `INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1, $2, 'manual')`, id, work)

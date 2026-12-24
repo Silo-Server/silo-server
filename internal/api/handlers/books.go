@@ -224,13 +224,13 @@ func (b *BookEditions) shownEditions(ctx context.Context, bookIDs []string) (map
 	if err != nil {
 		return nil, fmt.Errorf("reading the editions books show: %w", err)
 	}
-	shown := make(map[string]string, len(bookIDs))
-	var book, edition string
-	if _, err := pgx.ForEachRow(rows, []any{&book, &edition}, func() error {
-		shown[book] = edition
-		return nil
-	}); err != nil {
+	works, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Book, Edition string }])
+	if err != nil {
 		return nil, fmt.Errorf("reading the editions books show: %w", err)
+	}
+	shown := make(map[string]string, len(works))
+	for _, work := range works {
+		shown[work.Book] = work.Edition
 	}
 	return shown, nil
 }

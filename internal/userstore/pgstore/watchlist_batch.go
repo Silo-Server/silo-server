@@ -76,10 +76,6 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 	); err != nil {
 		return nil, nil, fmt.Errorf("lock watchlist batch: %w", err)
 	}
-	state, err := lockBookState(ctx, tx, slices.Concat(addIDs, removeIDs))
-	if err != nil {
-		return nil, nil, err
-	}
 
 	var added []string
 	if len(addIDs) > 0 {
@@ -90,7 +86,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 			ORDER BY id
 			ON CONFLICT (user_id, profile_id, media_item_id) DO NOTHING
 			RETURNING media_item_id`,
-			s.userID, profileID, state.All(addIDs), addedAt,
+			s.userID, profileID, addIDs, addedAt,
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("inserting watchlist batch: %w", err)
@@ -99,10 +95,17 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting inserted watchlist entries: %w", err)
 		}
+		if added, err = namedInserts(ctx, tx, addIDs, added); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	var removed []string
 	if len(removeIDs) > 0 {
+		state, err := lockBookState(ctx, tx, removeIDs)
+		if err != nil {
+			return nil, nil, err
+		}
 		// A promotion inserts the watchlist entry before recording the
 		// arrival. Delete both while a replacement still waits on our row.
 		rows, err := tx.Query(ctx, `
@@ -124,10 +127,11 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting deleted watchlist entries: %w", err)
 		}
+		removed = state.Named(removeIDs, removed)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, fmt.Errorf("commit update watchlist batch: %w", err)
 	}
-	return state.Named(addIDs, added), state.Named(removeIDs, removed), nil
+	return added, removed, nil
 }

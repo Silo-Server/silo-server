@@ -94,16 +94,20 @@ func readStateItems(ctx context.Context, q interface {
 	if err != nil {
 		return nil, 0, fmt.Errorf("finding where book state is kept: %w", err)
 	}
-	var last int64
-	var id, stateID string
-	items := make(map[string]string)
-	if _, err := pgx.ForEachRow(rows, []any{&last, &id, &stateID}, func() error {
-		if id != "" {
-			items[id] = stateID
-		}
-		return nil
-	}); err != nil {
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		Last        int64
+		ID, StateID string
+	}])
+	if err != nil {
 		return nil, 0, fmt.Errorf("finding where book state is kept: %w", err)
+	}
+	var last int64
+	items := make(map[string]string)
+	for _, row := range found {
+		last = row.Last
+		if row.ID != "" {
+			items[row.ID] = row.StateID
+		}
 	}
 	return items, last, nil
 }

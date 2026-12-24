@@ -761,12 +761,12 @@ func (s *interestTrackingStore) CheckImportedWatches(ctx context.Context, profil
 
 // ItemUserFlags forwards the one-statement list and played read, reporting
 // false when the backing store has none so callers make the per-table reads.
-func (s *interestTrackingStore) ItemUserFlags(ctx context.Context, profileID string, mediaItemIDs, playedIDs []string) (map[string]userstore.ItemUserFlags, bool, error) {
+func (s *interestTrackingStore) ItemUserFlags(ctx context.Context, profileID string, mediaItemIDs, playedIDs, editionIDs []string) (map[string]userstore.ItemUserFlags, bool, error) {
 	reader, ok := s.UserStore.(userstore.ItemUserFlagStore)
 	if !ok {
 		return nil, false, nil
 	}
-	return reader.ItemUserFlags(ctx, profileID, mediaItemIDs, playedIDs)
+	return reader.ItemUserFlags(ctx, profileID, mediaItemIDs, playedIDs, editionIDs)
 }
 
 // ListAudioPreferences forwards the batched audio preference read, reporting

@@ -66,7 +66,7 @@ func newBookFixture(t *testing.T) *bookFixture {
 			_, _ = pool.Exec(ctx, sql, prefix)
 		}
 	})
-	for i, item := range []struct {
+	for _, item := range []struct {
 		id, kind string
 		library  int
 	}{{f.audiobook, itemTypeAudiobook, 0}, {f.ebook, itemTypeEbook, 0}, {f.away, itemTypeAudiobook, 1}, {f.movie, itemTypeMovie, 0}, {f.book, itemTypeBook, 0}} {
@@ -75,12 +75,12 @@ func newBookFixture(t *testing.T) *bookFixture {
 		if item.kind == itemTypeEbook {
 			f.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, container) VALUES ($1, $2, $3, 'epub')`, item.id, libraries[item.library], "/"+prefix+"/book.epub")
 		}
-		if i < 3 {
-			defer f.exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, created_at) VALUES ($1, $2, 'manual', now() + $3 * interval '1 second')`, item.id, f.book, i)
-		}
+	}
+	for i, edition := range []string{f.audiobook, f.ebook, f.away} {
+		f.exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source, created_at) VALUES ($1, $2, 'manual', now() + $3 * interval '1 second')`, edition, f.book, i)
 	}
 	// The book shows the edition the viewer may not see.
-	defer f.exec(`INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, f.book, f.away)
+	f.exec(`INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, f.book, f.away)
 
 	provider := pgstore.NewPostgresProvider(pool)
 	if f.store, err = provider.ForUser(t.Context(), f.user); err != nil {

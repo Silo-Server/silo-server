@@ -8,9 +8,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
+
+// The store cannot import the catalog's expression, and must not drift from it.
+func TestStateOfSQLIsTheCatalogs(t *testing.T) {
+	if got, want := stateOfSQL("$3"), catalog.BookIDSQL("$3::text"); got != want {
+		t.Fatalf("stateOfSQL = %s, want catalog.BookIDSQL's %s", got, want)
+	}
+}
 
 // Every list operation that names an edition acts on its book and answers with
 // the ID it was given. Skips unless SILO_TEST_DATABASE_URL is set.
@@ -80,7 +88,7 @@ func TestListsKeepBooksDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(store.SetProgressAt(ctx, profile, audiobook, 0, 100, true, time.Now()))
-	flags, _, err := store.ItemUserFlags(ctx, profile, all, all)
+	flags, _, err := store.ItemUserFlags(ctx, profile, all, all, []string{audiobook, ebook})
 	must(err)
 	on := userstore.ItemUserFlags{Favorite: true, InWatchlist: true}
 	finished := on

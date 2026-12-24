@@ -14,22 +14,24 @@ var _ userstore.ItemUserFlagStore = (*PostgresUserStore)(nil)
 // ListNotInterestedByMediaItems reads. The played branch applies the
 // visibility rules of ListProgressByMediaItems and ListCompletedHistoryItems
 // one ID at a time. An edition of a book has the book's list memberships and
-// its own played state. OFFSET 0 keeps each EXISTS a per-ID index probe: without
-// it the planner may hash every completed row the profile has, which for a
+// its own played state. OFFSET 0 keeps each EXISTS a per-ID index probe:
+// without it the planner may hash every completed row the profile has, which for a
 // long watch history costs far more than the page's probes, and the probe
 // keeps one plan for every profile, so a cached generic plan is safe. The
 // progress probe says completed IS TRUE (the column is NOT NULL, so the rows
 // match) because completed alone matches the partial index
 // idx_uwp_profile_completed_cursor, which cannot seek the item; a generic plan
 // that chose it read the profile's completed history for each played ID.
-var itemUserFlagsSQL = `WITH want AS MATERIALIZED (SELECT want.id, want.state_id FROM ` + wantedStateSQL("$3") + `)
-SELECT 'favorite', want.id FROM want WHERE ` + listedSQL("user_favorites") + `
+var itemUserFlagsSQL = `WITH books AS MATERIALIZED (` + booksOfSQL("$5") + `)
+SELECT 'favorite', media_item_id, '' FROM user_favorites WHERE ` + listedSQL("$3") + `
 UNION ALL
-SELECT 'watchlist', want.id FROM want WHERE ` + listedSQL("user_watchlist") + `
+SELECT 'watchlist', media_item_id, '' FROM user_watchlist WHERE ` + listedSQL("$3") + `
 UNION ALL
-SELECT 'not_interested', want.id FROM want WHERE ` + listedSQL("user_not_interested") + `
+SELECT 'not_interested', media_item_id, '' FROM user_not_interested WHERE ` + listedSQL("$3") + `
 UNION ALL
-SELECT 'played', t.media_item_id FROM unnest($4::text[]) AS t(media_item_id)
+SELECT 'book', id, state_id FROM books
+UNION ALL
+SELECT 'played', t.media_item_id, '' FROM unnest($4::text[]) AS t(media_item_id)
 	WHERE EXISTS (
 		SELECT 1 FROM user_watch_progress wp
 		WHERE wp.user_id = $1 AND wp.profile_id = $2 AND wp.media_item_id = t.media_item_id
@@ -42,7 +44,7 @@ SELECT 'played', t.media_item_id FROM unnest($4::text[]) AS t(media_item_id)
 		OFFSET 0
 	)`
 
-func (s *PostgresUserStore) ItemUserFlags(ctx context.Context, profileID string, mediaItemIDs, playedIDs []string) (map[string]userstore.ItemUserFlags, bool, error) {
+func (s *PostgresUserStore) ItemUserFlags(ctx context.Context, profileID string, mediaItemIDs, playedIDs, editionIDs []string) (map[string]userstore.ItemUserFlags, bool, error) {
 	result := make(map[string]userstore.ItemUserFlags)
 	if len(mediaItemIDs) == 0 && len(playedIDs) == 0 {
 		return result, true, nil
@@ -53,15 +55,23 @@ func (s *PostgresUserStore) ItemUserFlags(ctx context.Context, profileID string,
 	if playedIDs == nil {
 		playedIDs = []string{}
 	}
-	rows, err := s.pool.Query(ctx, itemUserFlagsSQL, s.userID, profileID, mediaItemIDs, playedIDs)
+	if editionIDs == nil {
+		editionIDs = []string{}
+	}
+	rows, err := s.pool.Query(ctx, itemUserFlagsSQL, s.userID, profileID, mediaItemIDs, playedIDs, editionIDs)
 	if err != nil {
 		return nil, true, fmt.Errorf("listing item user flags: %w", err)
 	}
 	defer rows.Close()
+	books := userstore.BookState{}
 	for rows.Next() {
-		var flag, mediaItemID string
-		if err := rows.Scan(&flag, &mediaItemID); err != nil {
+		var flag, mediaItemID, bookID string
+		if err := rows.Scan(&flag, &mediaItemID, &bookID); err != nil {
 			return nil, true, fmt.Errorf("scanning item user flag: %w", err)
+		}
+		if flag == "book" {
+			books[mediaItemID] = bookID
+			continue
 		}
 		flags := result[mediaItemID]
 		switch flag {
@@ -78,6 +88,11 @@ func (s *PostgresUserStore) ItemUserFlags(ctx context.Context, profileID string,
 	}
 	if err := rows.Err(); err != nil {
 		return nil, true, fmt.Errorf("iterating item user flags: %w", err)
+	}
+	for edition, book := range books {
+		flags := result[book]
+		flags.Played = result[edition].Played
+		result[edition] = flags
 	}
 	return result, true, nil
 }

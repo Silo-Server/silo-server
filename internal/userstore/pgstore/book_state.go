@@ -3,6 +3,7 @@ package pgstore
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -15,8 +16,8 @@ import (
 // and history are not: they belong to the edition. This is how the store gets
 // from one to the other:
 //
-//   - A read maps the ID in its own SQL (stateOfSQL, wantedStateSQL) and
-//     answers for the ID it was asked about.
+//   - A read maps the ID in its own SQL (stateOfSQL, booksOfSQL) and answers for
+//     the ID it was asked about.
 //   - An insert needs nothing. A trigger on each table maps the row and waits
 //     for a link in progress (keep_state_on_book).
 //   - A write that finds its rows by ID runs after lockBookState, in the same
@@ -25,23 +26,63 @@ import (
 //
 // See docs/architecture/book-works.md, "What a person keeps".
 
-// stateOfSQL is the item that keeps the state of the item in parameter p.
+// stateOfSQL is the item that keeps the state of the item in parameter p. It is
+// catalog.BookIDSQL, spelled out because the tests of that package use this one.
 func stateOfSQL(p string) string {
 	return "COALESCE((SELECT be.work_content_id FROM public.book_editions be WHERE be.edition_content_id = " + p + "::text), " + p + "::text)"
 }
 
-// wantedStateSQL is a FROM item that pairs each ID of the text[] parameter p
-// (want.id) with the item that keeps its state (want.state_id).
-func wantedStateSQL(p string) string {
-	return "(SELECT u.id, COALESCE((SELECT be.work_content_id FROM public.book_editions be WHERE be.edition_content_id = u.id), u.id) AS state_id FROM unnest(" + p + "::text[]) AS u(id)) want"
+// booksOfSQL is a query of (id, state_id) for the IDs in the text[] parameter p
+// that are editions, with their books. stateOfSQL would run a lookup of its own
+// for each ID, which a page of movies pays for too; this is one index scan.
+func booksOfSQL(p string) string {
+	return "SELECT be.edition_content_id AS id, be.work_content_id AS state_id FROM public.book_editions be WHERE be.edition_content_id = ANY(" + p + "::text[])"
 }
 
-// listedSQL holds for a want row whose state the profile ($1 user, $2 profile)
-// has in table. OFFSET 0 keeps it one index probe for each ID, however many rows
-// the profile has there.
-func listedSQL(table string) string {
-	return `EXISTS (SELECT 1 FROM ` + table + ` l
-		WHERE l.user_id = $1 AND l.profile_id = $2 AND l.media_item_id = want.state_id OFFSET 0)`
+// stateRow is an item and the one that keeps its state.
+type stateRow struct{ ID, StateID string }
+
+// listedSQL is the condition on a list's rows that the profile ($1 user, $2
+// profile) keeps them, and that they are about one of the IDs in parameter p or
+// a book in the CTE books. One statement shape for every batch size, as
+// ListProgressByMediaItems.
+func listedSQL(p string) string {
+	return `user_id = $1 AND profile_id = $2 AND media_item_id = ANY(` + p + `::text[] || ARRAY(SELECT state_id FROM books))`
+}
+
+// listedItems reports which of ids the profile has in a list. An edition is
+// listed when its book is.
+func (s *PostgresUserStore) listedItems(ctx context.Context, table, profileID string, ids []string) (map[string]bool, error) {
+	listed := make(map[string]bool, len(ids))
+	if len(ids) == 0 {
+		return listed, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		WITH books AS MATERIALIZED (`+booksOfSQL("$3")+`)
+		SELECT '' AS id, media_item_id AS state_id FROM `+table+` WHERE `+listedSQL("$3")+`
+		UNION ALL
+		SELECT id, state_id FROM books`, s.userID, profileID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("listing items in %s: %w", table, err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stateRow])
+	if err != nil {
+		return nil, fmt.Errorf("listing items in %s: %w", table, err)
+	}
+	stored, books := make(map[string]bool), userstore.BookState{}
+	for _, row := range found {
+		if row.ID == "" {
+			stored[row.StateID] = true
+		} else {
+			books[row.ID] = row.StateID
+		}
+	}
+	for _, id := range ids {
+		if stored[books.Of(id)] {
+			listed[id] = true
+		}
+	}
+	return listed, nil
 }
 
 const lockOneBookStateSQL = `SELECT public.lock_book_state($1)`
@@ -79,20 +120,45 @@ func lockBookState(ctx context.Context, tx pgx.Tx, ids []string) (userstore.Book
 	rows, err := tx.Query(ctx, `
 		SELECT id, state_id FROM (
 			SELECT u.id, public.lock_book_state(u.id) AS state_id
-			FROM (SELECT DISTINCT id FROM unnest($1::text[]) AS ids(id) ORDER BY id) u
+			FROM (
+				SELECT DISTINCT id FROM unnest($1::text[]) AS ids(id)
+				-- Most are movies and series, which need no lock.
+				WHERE NOT EXISTS (SELECT 1 FROM media_items mi
+				                  WHERE mi.content_id = ids.id AND mi.type NOT IN ('audiobook', 'ebook', 'book'))
+				ORDER BY id
+			) u
 		) locked WHERE state_id <> id`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("finding the books of items: %w", err)
 	}
-	moved := userstore.BookState{}
-	var id, stateID string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &stateID}, func() error {
-		moved[id] = stateID
-		return nil
-	}); err != nil {
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stateRow])
+	if err != nil {
 		return nil, fmt.Errorf("finding the books of items: %w", err)
 	}
+	moved := userstore.BookState{}
+	for _, row := range found {
+		moved[row.ID] = row.StateID
+	}
 	return moved, nil
+}
+
+// namedInserts returns the IDs of requested that an insert added, from the IDs
+// it stored. They differ for an edition, whose row a trigger put on its book.
+func namedInserts(ctx context.Context, tx pgx.Tx, requested, stored []string) ([]string, error) {
+	named := make(map[string]struct{}, len(requested))
+	for _, id := range requested {
+		named[id] = struct{}{}
+	}
+	if !slices.ContainsFunc(stored, func(id string) bool { _, ok := named[id]; return !ok }) {
+		// Movies, and books named by their own ID, which an edition in the same
+		// request then did not add.
+		return stored, nil
+	}
+	state, err := lockBookState(ctx, tx, requested)
+	if err != nil {
+		return nil, err
+	}
+	return state.Named(requested, stored), nil
 }
 
 // isNativeCollectionSQL holds unless the collection is one of Audiobookshelf's

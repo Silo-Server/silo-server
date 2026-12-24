@@ -103,6 +103,9 @@ func (v *server) stored() []string {
 		}
 		out = append(out, row)
 	}
+	if err := rows.Err(); err != nil {
+		v.s.t.Fatal(err)
+	}
 	return out
 }
 

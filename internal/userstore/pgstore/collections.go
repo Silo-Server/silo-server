@@ -646,7 +646,7 @@ func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collecti
 	if err != nil {
 		return fmt.Errorf("beginning collection items replace: %w", err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	named := make([]string, 0, len(items))
 	for _, item := range items {
