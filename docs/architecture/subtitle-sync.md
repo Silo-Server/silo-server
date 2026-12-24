@@ -72,9 +72,9 @@ and the sync job's change check hash the same bytes.
    stream, band-limits it to the speech band, and the runner reduces it to one
    level per 10 ms (`mediasample` speech output). The stream is the first one
    in the subtitle's language, else the default. When it gives no speech or no
-   match, or the file can't decode it, up to three more are tried, since that
-   track is often a dub or commentary that a translated subtitle does not
-   follow, and untagged tracks can't be told apart. They are ranked: main tracks (not commentary or audio
+   match, up to three more are tried, since that track is often a dub or
+   commentary that a translated subtitle does not follow, and untagged tracks
+   can't be told apart. The same happens when the file can't decode it. They are ranked: main tracks (not commentary or audio
    description, by title) in the subtitle's language, then the default track
    when it is a main track, then the other main tracks, then the other tracks
    in the subtitle's language, then the rest. The first that matches wins. A stream the file

@@ -305,37 +305,16 @@ func TestExecuteTriesOtherStreamsOnlyWhenThePlannedOneMisses(t *testing.T) {
 	}
 }
 
-// A fallback stream that could not be read fails the job, which would
-// otherwise end no_match on audio nobody heard. One the file itself can't
-// decode is skipped, and no_match stands.
-func TestExecuteFailsWhenAFallbackStreamWasNotHeard(t *testing.T) {
-	for _, tc := range []struct {
-		name            string
-		err             error
-		status, failure string
-	}{
-		{"storage error", errors.New("load speech artifact: connection refused"), JobFailed, FailureError},
-		{"undecodable track", errUndecodable, string(StatusNoMatch), ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t, subtitles.Timing{Scale: 1, OffsetMS: 2400}, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
-			outcome, _ := runDubbed(t, f, true, map[int]error{1: tc.err})
-			if outcome.Status != tc.status || outcome.Failure != tc.failure || len(f.jobs.applied) != 0 {
-				t.Fatalf("outcome %+v applied %v, want status %s failure %q", outcome, f.jobs.applied, tc.status, tc.failure)
-			}
-		})
-	}
-}
-
 // errUndecodable is ffmpeg failing on a track whose data is corrupt, a cause
 // the file itself has.
 var errUndecodable = &mediasample.Error{Reason: mediasample.ReasonExit, Attempts: []mediasample.AttemptError{{
 	Reason: mediasample.ReasonExit, Err: errors.New("exit status 69"), StderrTail: "Error submitting packet to decoder: Invalid data found when processing input"}}}
 
-// A planned stream the file itself can't decode hands over to the other
-// stream, and the job ends no_audio only when neither can be read. A planned
-// stream nobody could decode now fails the job at once.
-func TestExecuteWhenThePlannedStreamCannotBeRead(t *testing.T) {
+// A stream the file itself can't decode is skipped, and the job ends no_audio
+// only when neither can be read. Any other read failure fails the job: at once
+// on the planned stream, and on the other one instead of ending no_match on
+// audio nobody heard.
+func TestExecuteWhenAStreamCannotBeRead(t *testing.T) {
 	truth := subtitles.Timing{Scale: 1, OffsetMS: 2400}
 	timeout := &mediasample.Error{Reason: mediasample.ReasonTimeout, Attempts: []mediasample.AttemptError{{
 		Reason: mediasample.ReasonTimeout, Err: errors.New("timed out")}}}
@@ -350,6 +329,8 @@ func TestExecuteWhenThePlannedStreamCannotBeRead(t *testing.T) {
 		{"other stream does not match", false, map[int]error{1: errUndecodable}, string(StatusNoMatch), "", []int{1, 0}},
 		{"no stream decodes", true, map[int]error{0: errUndecodable, 1: errUndecodable}, JobFailed, FailureNoAudio, []int{0, 1}},
 		{"other stream unavailable", true, map[int]error{0: errUndecodable, 1: timeout}, JobFailed, FailureUnavailable, []int{0, 1}},
+		{"other stream storage error", true, map[int]error{1: errors.New("load speech artifact: connection refused")}, JobFailed, FailureError, []int{0, 1}},
+		{"other stream undecodable", true, map[int]error{1: errUndecodable}, string(StatusNoMatch), "", []int{0, 1}},
 		{"planned stream unavailable", true, map[int]error{0: timeout}, JobFailed, FailureUnavailable, []int{0}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

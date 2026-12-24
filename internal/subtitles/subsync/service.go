@@ -720,11 +720,9 @@ func (s *Service) align(ctx context.Context, r *run) (Outcome, error) {
 	if !unreadable {
 		r.report(ctx, PhaseMatching, matchingStart)
 		alignment, alignErr = Align(windows, cues)
-		if alignErr != nil && !errors.Is(alignErr, ErrNoSpeech) {
-			return outcome, alignErr
-		}
 	}
-	if unreadable || alignErr != nil || Decide(alignment, subj.timing, runtime) == StatusNoMatch {
+	if unreadable || errors.Is(alignErr, ErrNoSpeech) ||
+		(alignErr == nil && Decide(alignment, subj.timing, runtime) == StatusNoMatch) {
 		// The planned stream may be a dub the subtitle does not follow, or
 		// one the file itself can't decode; before reporting no_match or
 		// no_audio, listen to the file's other streams.
@@ -736,7 +734,8 @@ func (s *Service) align(ctx context.Context, r *run) (Outcome, error) {
 		if unreadable && !other.heard {
 			return outcome, err
 		}
-		// The first stream heard stands in for a planned one that can't be.
+		// Take a stream that matched or, when the planned one can't be
+		// decoded, the first one heard.
 		if unreadable || other.matched {
 			alignment, alignErr = other.alignment, other.alignErr
 			outcome.ExecutedOn = other.executedOn
