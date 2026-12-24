@@ -10254,6 +10254,9 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 
 	res.ContentID = contentID
 	res.IsNew = true
+	if alreadyMatched {
+		res.ItemStatus = string(MatchOutcomeMatched)
+	}
 	return res, nil
 }
 

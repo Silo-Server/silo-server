@@ -210,7 +210,13 @@ func TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres(t *testing.T) {
 		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
 		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
 	silent := tvdbIDOnlyProvider{tvdbID: "none", remoteStubProvider: &remoteStubProvider{slug: "tvdb"}}
+	// A restart during the match loses it: the queue does not retry a matched
+	// show's root. Its files need their episodes before the match starts.
+	var withoutEpisode int
 	service.hooks.process = func(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
+		if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM media_files WHERE media_folder_id = $1 AND episode_id IS NULL`, folderID).Scan(&withoutEpisode); err != nil {
+			return nil, err
+		}
 		req.Language = "en"
 		return service.ProcessWithProviders(ctx, req, []Provider{silent})
 	}
@@ -233,5 +239,8 @@ func TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres(t *testing.T) {
 	}
 	if linked != 1 {
 		t.Errorf("%d files linked to the show, want the root's 1", linked)
+	}
+	if withoutEpisode != 0 {
+		t.Errorf("%d files had no episode when the match started, want 0", withoutEpisode)
 	}
 }
