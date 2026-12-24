@@ -99,10 +99,13 @@ func TestMarkerServiceValidatesWholeChangeBeforeWriting(t *testing.T) {
 		"nonfinite":                             {"intro": {End: new(math.NaN())}},
 		"credits at the intro":                  {"intro": {Start: new(5.0), End: new(80.0)}, "credits": {Start: new(76.0)}},
 		"credits before the end-credits window": {"credits": {Start: new(60.0)}},
+		"credits at a provider's intro, which a reset keeps": {"intro": {Automatic: true}, "credits": {Start: new(76.0)}},
 	}
 	for name, changes := range tests {
 		t.Run(name, func(t *testing.T) {
 			h, w, n := markerServiceFixture()
+			file, _ := h.Files.GetByID(t.Context(), 5)
+			file.IntroStart, file.IntroEnd, file.IntroMarkersSource = new(5.0), new(80.0), new(models.MarkerSourceOnline)
 			_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, changes)
 			requireMarkerServiceStatus(t, err, http.StatusBadRequest)
 			if w.calls != 0 || n.calls != 0 {

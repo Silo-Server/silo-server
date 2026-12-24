@@ -126,7 +126,9 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 			continue
 		}
 		if value.Automatic {
-			if segment == models.MarkerSegmentIntro {
+			// A reset keeps an intro that is not manual, and the credits
+			// still have to clear it.
+			if source := file.IntroMarkersSource; segment == models.MarkerSegmentIntro && source != nil && *source == models.MarkerSourceManual {
 				introEnd = nil
 			}
 			update.ResetSegments = append(update.ResetSegments, segment)
