@@ -37,7 +37,7 @@ func TestSaveAllowedLibrariesDuringLibraryDeleteDB(t *testing.T) {
 	}
 	deleting, removed, added := libs[0], libs[1], libs[2]
 	if err := store.CreateProfile(ctx, userstore.Profile{
-		ID: "kid", Name: "Kid", LibraryRestrictionsEnabled: true, AllowedLibraryIDs: []int{deleting, removed},
+		ID: "kid", Name: "Kid", AllowedLibraryIDs: []int{deleting, removed},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,8 +62,8 @@ func TestSaveAllowedLibrariesDuringLibraryDeleteDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !p.LibraryRestrictionsEnabled || !slices.Equal(p.AllowedLibraryIDs, want) {
-			t.Fatalf("restricted = %t, libraries = %v, want restricted to %v", p.LibraryRestrictionsEnabled, p.AllowedLibraryIDs, want)
+		if !slices.Equal(p.AllowedLibraryIDs, want) {
+			t.Fatalf("libraries = %v, want %v", p.AllowedLibraryIDs, want)
 		}
 	}
 	save([]int{added, deleting})

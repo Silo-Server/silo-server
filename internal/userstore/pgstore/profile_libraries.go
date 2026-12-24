@@ -55,8 +55,8 @@ func (s *PostgresUserStore) attachAllowedLibraries(ctx context.Context, profiles
 // replaceProfileAllowedLibraries writes only the libraries that change. A
 // library delete locks its media_folders row and then removes the rows here
 // that name it. Rewriting a row the list keeps would hold that row while its
-// foreign key waits for the library, so the two would deadlock. Additions wait
-// for their libraries before any row is removed, for the same reason.
+// foreign key waits for the library, so the two would deadlock. Additions come
+// first so the save holds no removed row while it waits for another library.
 //
 // Callers hold the account's preference-settings lock or create the profile, so
 // the rows compared here are the ones changed.
