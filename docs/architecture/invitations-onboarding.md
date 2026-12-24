@@ -67,12 +67,15 @@ line and `Referer` header; [Link tokens](password-resets.md#link-tokens) has the
   Admin accounts are never grouped, so an `admin` invitation with an
   `access_group_id` is rejected at send (`422`) rather than stored and then
   silently dropped at accept.
-- **A group outlives its live invitations.** Deleting an access group is
-  refused (`409`) while a live invitation uses it, and revokes the expired ones
-  in the same transaction, so neither accept nor resend can fall back to the
-  default group. Accepted and revoked rows only lose the reference. Create and
-  resend lock the group row before any invitation row, the order the delete
-  uses, so the two serialize without deadlocking.
+- **A group outlives its pending invitations.** Deleting an access group is
+  refused (`409`) while a pending invitation uses it. Otherwise, the delete
+  revokes the group's expired invitations in the same transaction, so accepting
+  or resending one cannot fall back to the default group. Accepted and already
+  revoked invitations do not block the delete; they only lose their group
+  reference. Create and resend lock the libraries they name, then the group,
+  then any invitation row. A library delete locks the library before writing
+  access groups, and a group delete locks the group before its invitations.
+  Following the same order prevents deadlocks.
 
 ## Lifecycle invariants
 
