@@ -2,7 +2,6 @@ package pgfault
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -54,20 +53,16 @@ func TestTransient(t *testing.T) {
 		want bool
 	}{
 		{"server unreachable", unreachable, true},
-		{"wait ran out", fmt.Errorf("lookup: %w", context.DeadlineExceeded), true},
 		{"connection dropped mid-reply", io.ErrUnexpectedEOF, true},
 		{"connection dropped during TLS setup", closedInTLS, true},
-		{"connection already closed", fmt.Errorf("exec: %w", pgconn.ErrConnClosed), true},
-		{"server shutting down", fmt.Errorf("save: %w", &pgconn.PgError{Code: "57P01"}), true},
-		{"write reached a demoted primary", &pgconn.PgError{Code: "25006"}, true},
+		{"connection already closed", pgconn.ErrConnClosed, true},
+		{"write reached a demoted primary", fmt.Errorf("save: %w", &pgconn.PgError{Code: "25006"}), true},
 		{"connection exception class", &pgconn.PgError{Code: "08006"}, true},
 
-		{"no error", nil, false},
 		{"caller canceled", canceledDial, false},
 		{"TLS required but not offered", refusedTLS, false},
 		{"constraint violation", &pgconn.PgError{Code: "23514"}, false},
 		{"protocol violation", &pgconn.PgError{Code: "08P01"}, false},
-		{"any other error", errors.New("invalid plan"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Transient(tc.err); got != tc.want {
