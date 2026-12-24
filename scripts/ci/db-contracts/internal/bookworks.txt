@@ -17,6 +17,8 @@
 ./internal/bookworks TestEnsureWorkReevaluatesLinksDB
 # A book splits and joins again on every scan, and its ID changes each time.
 ./internal/bookworks TestEnsureWorkSettlesDB
+# A book whose link failed once stays apart, or in the wrong place, for good.
+./internal/bookworks TestFailedLinksAreTriedAgainDB
 # A scan or a match fails because the other one is changing the same book.
 ./internal/bookworks TestItemMergeAndRemovalDoNotDeadlockDB
 # Merging two items loses a book's favorites.

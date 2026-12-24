@@ -814,6 +814,49 @@ func TestItemMergeAndRemovalDoNotDeadlockDB(t *testing.T) {
 	}
 }
 
+// Another writer holds a book for as long as EnsureWork tries. Later scans skip
+// the edition as unchanged, so only the retry can still link it, or move it.
+func TestFailedLinksAreTriedAgainDB(t *testing.T) {
+	s := newShelf(t)
+	road := s.add(book{title: "The Long Road", author: "Ada Marsh", openLibrary: 1})
+	linked := s.add(book{title: "Harbor", author: "Ada Marsh"})
+	fresh := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh"})
+	s.ensure(road)
+	s.ensure(linked)
+	s.claim(linked, 1, claimSourceFile)
+
+	writer := s.begin()
+	writer.run(`SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, s.workOf(road))
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	for _, id := range []string{linked, fresh} {
+		if _, err := s.service.EnsureWork(ctx, id); err == nil {
+			t.Fatal("EnsureWork linked an edition to a book that another writer holds")
+		}
+	}
+	writer.commit()
+
+	// Both wait, so they do not keep a scan from the editions after them.
+	repair := func() {
+		t.Helper()
+		if err := s.service.LinkMissing(context.Background(), s.library); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repair()
+	if missing, err := s.service.EditionsWithoutWork(context.Background(), s.library, "", 1); err != nil || len(missing) > 0 {
+		t.Fatalf("editions to link = %q, %v, want none while they wait", missing, err)
+	}
+	s.wantGroups([]string{road}, []string{linked})
+
+	s.exec(`UPDATE book_link_retries SET next_attempt_at = now() WHERE edition_content_id = ANY($1)`, []string{linked, fresh})
+	repair()
+	s.wantGroups([]string{road, linked, fresh})
+	if waiting := s.strings(`SELECT edition_content_id FROM book_link_retries WHERE edition_content_id = ANY($1)`, []string{linked, fresh}); len(waiting) > 0 {
+		t.Fatalf("%q still wait after they were linked", waiting)
+	}
+}
+
 // Two merges take the last two editions out of one book at the same time. The
 // one that takes the last must move the book's favorites along.
 func TestRacingMergesKeepBookStateDB(t *testing.T) {

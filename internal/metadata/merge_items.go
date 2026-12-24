@@ -48,7 +48,7 @@ func (s *MetadataService) SetBookWorks(linker BookWorkLinker) {
 }
 
 // linkBook runs after the item's own write committed. A failure leaves the
-// match in place and is logged; the next scan or refresh of the book links it.
+// match in place and is logged; the next full scan tries the link again.
 func (s *MetadataService) linkBook(ctx context.Context, contentID, contentType string) {
 	if s.bookWorks == nil || !bookid.HasWorkIDs(contentType) {
 		return

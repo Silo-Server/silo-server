@@ -32,13 +32,14 @@ import (
 )
 
 const (
-	// ensureAttempts bounds how often EnsureWork starts over because another
-	// writer changed the same books.
+	// ensureAttempts bounds how often EnsureWork starts over.
 	ensureAttempts = 10
 	ensureBackoff  = 25 * time.Millisecond
 	lockWait       = 250 * time.Millisecond
+	// noteWait bounds how long a failure may take to be noted.
+	noteWait = 2 * time.Second
 
-	// catchUpBatch bounds one RefreshPending or LinkMissing pass.
+	// catchUpBatch bounds each list that RefreshPending or LinkMissing works off.
 	catchUpBatch = 500
 )
 
@@ -75,6 +76,8 @@ func NewService(pool *pgxpool.Pool) *Service {
 // longer than lockWait, well before PostgreSQL looks for deadlocks, and then
 // gives way and starts over.
 //
+// When it gives up, it notes the edition for LinkMissing to try again.
+//
 // An edition in no library, such as one the file removal grace holds, keeps
 // the link it has and gets no new one. EnsureWork returns "" for it when it
 // has none, and for an ID that is not an audiobook or ebook, including a manga
@@ -84,13 +87,20 @@ func (s *Service) EnsureWork(ctx context.Context, editionContentID string) (stri
 	if s == nil || s.pool == nil || editionContentID == "" {
 		return "", nil
 	}
+	workID, err := s.ensureRetrying(ctx, editionContentID)
+	if err != nil {
+		err = fmt.Errorf("linking edition %s to its book: %w", editionContentID, err)
+		return "", errors.Join(err, s.retryLater(ctx, editionContentID))
+	}
+	return workID, nil
+}
+
+// ensureRetrying starts over while another writer changes the same books.
+func (s *Service) ensureRetrying(ctx context.Context, editionID string) (string, error) {
 	for attempt := 1; ; attempt++ {
-		workID, err := s.ensureOnce(ctx, editionContentID)
-		if err == nil {
-			return workID, nil
-		}
-		if attempt == ensureAttempts || !retryable(err) {
-			return "", fmt.Errorf("linking edition %s to its book: %w", editionContentID, err)
+		workID, err := s.ensureOnce(ctx, editionID)
+		if err == nil || attempt == ensureAttempts || !retryable(err) {
+			return workID, err
 		}
 		// The jitter keeps two servers from meeting again.
 		pause := time.Duration(attempt) * ensureBackoff
@@ -100,6 +110,24 @@ func (s *Service) EnsureWork(ctx context.Context, editionContentID string) (stri
 		case <-time.After(pause/2 + rand.N(pause)): //nolint:gosec // G404: retry jitter needs no secrecy
 		}
 	}
+}
+
+// retryLater notes an edition that could not be linked. It waits a minute, and
+// twice as long after each further failure, up to a day. A canceled scan notes
+// it too, since the next one skips the book as unchanged.
+func (s *Service) retryLater(ctx context.Context, editionID string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), noteWait)
+	defer cancel()
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO book_link_retries (edition_content_id, next_attempt_at)
+		SELECT content_id, now() + interval '1 minute' FROM media_items
+		WHERE content_id = $1 AND type IN ('audiobook', 'ebook')
+		ON CONFLICT (edition_content_id) DO UPDATE
+		SET failures = book_link_retries.failures + 1,
+		    next_attempt_at = now() + LEAST(interval '1 day', interval '1 minute' * 2 ^ LEAST(book_link_retries.failures, 11))`, editionID); err != nil {
+		return fmt.Errorf("noting edition %s for another attempt: %w", editionID, err)
+	}
+	return nil
 }
 
 // retryable reports a conflict with another writer: a lock it holds, a
@@ -117,8 +145,13 @@ func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID stri
 	// The second read must see what other transactions committed while this
 	// one waited for its locks.
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		workID, err = s.ensureTx(ctx, tx, editionID)
-		return err
+		if workID, err = s.ensureTx(ctx, tx, editionID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM book_link_retries WHERE edition_content_id = $1`, editionID); err != nil {
+			return fmt.Errorf("clearing the retry of edition %s: %w", editionID, err)
+		}
+		return nil
 	})
 	return workID, err
 }
@@ -211,6 +244,7 @@ func (s *Service) RefreshPending(ctx context.Context) error {
 			SELECT be.edition_content_id AS id FROM book_editions be
 			WHERE be.work_content_id = bw.work_content_id
 			  AND `+inBookLibrarySQL("be.edition_content_id")+`
+			  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = be.edition_content_id)
 			ORDER BY be.edition_content_id
 			LIMIT 1
 		) remaining
@@ -223,24 +257,36 @@ func (s *Service) RefreshPending(ctx context.Context) error {
 	return s.ensureAll(ctx, editions)
 }
 
-// LinkMissing links editions of a library that have no work, a bounded number
-// at a time. EnsureWork can fail during a scan, and later scans skip the book
-// as unchanged, so a full scan ends with this.
+// LinkMissing tries the editions of a library again whose link failed and that
+// are due, and links those that have no work, a bounded number of each. Later
+// scans skip these books as unchanged, so a full scan ends with this. One that
+// fails again waits longer, and does not keep the next call from the others.
 func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 	if s == nil || s.pool == nil {
 		return nil
 	}
-	editions, err := s.EditionsWithoutWork(ctx, folderID, "", catchUpBatch)
+	due, err := s.list(ctx, `
+		SELECT r.edition_content_id
+		FROM book_link_retries r
+		WHERE r.next_attempt_at <= now()
+		  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = r.edition_content_id AND mil.media_folder_id = $1)
+		ORDER BY r.next_attempt_at, r.edition_content_id
+		LIMIT $2`, folderID, catchUpBatch)
+	if err != nil {
+		return fmt.Errorf("listing editions to link again: %w", err)
+	}
+	missing, err := s.EditionsWithoutWork(ctx, folderID, "", catchUpBatch)
 	if err != nil {
 		return err
 	}
-	return s.ensureAll(ctx, editions)
+	return s.ensureAll(ctx, append(due, missing...))
 }
 
 // EditionsWithoutWork returns up to limit audiobooks and ebooks in a library
 // that have no work, in ID order from the one after afterID ("" for the first).
-// folderID 0 means every library. A caller that walks a whole server passes the
-// last ID it got, so that an edition whose link fails does not hold it up.
+// folderID 0 means every library. Those whose link failed are left out: they
+// wait for LinkMissing. A caller that walks a whole server passes the last ID
+// it got.
 func (s *Service) EditionsWithoutWork(ctx context.Context, folderID int, afterID string, limit int) ([]string, error) {
 	editions, err := s.list(ctx, `
 		SELECT mi.content_id
@@ -248,6 +294,7 @@ func (s *Service) EditionsWithoutWork(ctx context.Context, folderID int, afterID
 		WHERE mi.type IN ('audiobook', 'ebook')
 		  AND mi.content_id > $2
 		  AND NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)
+		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = mi.content_id)
 		  AND EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
 		              WHERE mil.content_id = mi.content_id AND lower(btrim(f.type)) <> 'manga'
 		                AND ($1 = 0 OR mil.media_folder_id = $1))

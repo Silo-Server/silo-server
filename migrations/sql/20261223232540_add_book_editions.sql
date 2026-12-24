@@ -61,6 +61,18 @@ CREATE TABLE public.book_series (
 
 CREATE INDEX book_series_name_lower ON public.book_series (lower(series_name), series_index);
 
+-- Editions that could not be linked, because other writers held their books.
+-- Later scans skip their files as unchanged, so a full scan tries the due ones
+-- again. A success removes the row.
+CREATE TABLE public.book_link_retries (
+    edition_content_id text COLLATE "C" PRIMARY KEY
+        REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    failures integer NOT NULL DEFAULT 1,
+    next_attempt_at timestamp with time zone NOT NULL
+);
+
+CREATE INDEX idx_book_link_retries_due ON public.book_link_retries (next_attempt_at);
+
 -- Gives each work the library memberships of its editions, each with the
 -- earliest date of any. The works are locked first, and each statement after
 -- that reads a new snapshot, so a membership another transaction just added to
@@ -242,6 +254,7 @@ DROP TRIGGER IF EXISTS trg_book_edition_library_moved_from ON public.media_item_
 DROP TRIGGER IF EXISTS trg_book_edition_library_delete ON public.media_item_libraries;
 DROP TRIGGER IF EXISTS trg_book_edition_library_insert ON public.media_item_libraries;
 DELETE FROM public.media_items WHERE type = 'book';
+DROP TABLE IF EXISTS public.book_link_retries;
 DROP TABLE IF EXISTS public.book_series;
 DROP TABLE IF EXISTS public.book_works;
 DROP TABLE IF EXISTS public.book_editions;
