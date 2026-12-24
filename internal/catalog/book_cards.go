@@ -15,6 +15,8 @@ type CardEdition struct {
 	// Shown is set on the edition the viewer is shown the book's text and cover
 	// from. None has it when that one is in another library.
 	Shown bool
+	// Playable is set when it has a file that is there and the viewer may play.
+	Playable bool
 	// DurationSeconds is an audiobook's length and PageCount an ebook's, 0 when
 	// its files do not say.
 	DurationSeconds, PageCount int
@@ -42,12 +44,13 @@ func CardEditions(ctx context.Context, q rowQuerier, bookIDs []string, libraryID
 		argIdx++
 	}
 	ApplyItemAccess("e", ItemRead{Listed: true, Types: editionItemTypes, ByKey: true}, filter, &conditions, &args, &argIdx)
+	playable := playableEditionSQL(filter, libraryIDs, &args, &argIdx)
 	// An ebook's files are formats of one text, and their duration is its page
 	// count.
 	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := q.Query(ctx, `
 		SELECT be.work_content_id, e.content_id, e.type,
-		       (bw.source_edition_id = e.content_id) IS TRUE,
+		       (bw.source_edition_id = e.content_id) IS TRUE, `+playable+`,
 		       CASE e.type WHEN 'audiobook' THEN COALESCE(e.runtime, 0) * 60 ELSE 0 END,
 		       CASE e.type WHEN 'ebook' THEN COALESCE((
 		           SELECT MAX(mf.duration) FROM media_files mf
@@ -63,7 +66,7 @@ func CardEditions(ctx context.Context, q rowQuerier, bookIDs []string, libraryID
 	editions := make(map[string][]CardEdition, len(bookIDs))
 	var book string
 	var edition CardEdition
-	if _, err := pgx.ForEachRow(rows, []any{&book, &edition.ContentID, &edition.Type, &edition.Shown, &edition.DurationSeconds, &edition.PageCount}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&book, &edition.ContentID, &edition.Type, &edition.Shown, &edition.Playable, &edition.DurationSeconds, &edition.PageCount}, func() error {
 		editions[book] = append(editions[book], edition)
 		return nil
 	}); err != nil {

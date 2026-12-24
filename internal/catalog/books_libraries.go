@@ -132,6 +132,17 @@ func (f AccessFilter) withoutAbsentBooks(types []string) AccessFilter {
 	return f
 }
 
+// OnlyBooks reports whether a list of items of types, empty for any, in libraryIDs,
+// nil for all, can hold nothing but books and editions: by its types, or because
+// every library of it is known to be a books library.
+func OnlyBooks(types []string, libraryIDs []int) bool {
+	if len(types) > 0 {
+		return !slices.ContainsFunc(types, func(kind string) bool { return kind != bookItemType && !slices.Contains(editionItemTypes, kind) })
+	}
+	libraries, known := booksLibraries.get()
+	return known && len(libraryIDs) > 0 && !slices.ContainsFunc(libraryIDs, func(id int) bool { return !libraries[id] })
+}
+
 // noneHoldsBooks reports whether it is known that no library of libraryIDs, nil
 // for all of the server's, holds books.
 func noneHoldsBooks(libraryIDs []int) bool {

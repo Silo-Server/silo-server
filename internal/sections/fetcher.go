@@ -2920,19 +2920,27 @@ func buildRecentlyReleasedQuery(s ResolvedSection, libraryID *int, libraryIDs []
 	argIdx := 1
 
 	types := applySectionTypeFilter("mi", cfgFilters, &conditions, &args, &argIdx)
-	applyRowItems(catalog.ItemRead{Types: types}, rowAccess(filter, libraryID, libraryIDs, cfgFilters.LibraryIDs()), &conditions, &args, &argIdx)
+	access := rowAccess(filter, libraryID, libraryIDs, cfgFilters.LibraryIDs())
+	applyRowItems(catalog.ItemRead{Types: types}, access, &conditions, &args, &argIdx)
+
+	// The row's See All page orders by exactly these terms (both paging paths),
+	// so the row is always its first page. Titles with no date come last. A
+	// movie-only row sorts by the movie release date alone, as See All does, and so
+	// does a row of books, which have no premiere either.
+	releaseDate := catalog.ReleaseDateSortSQL("mi")
+	switch {
+	case cfgFilters.FilterType == mediaScopeMovie:
+		releaseDate = "mi.release_date"
+	case catalog.OnlyBooks(types, access.AllowedLibraryIDs):
+		releaseDate = "mi.release_date"
+		// Spelled out, the types match idx_media_items_book_release_date in a
+		// generic plan too.
+		conditions = append(conditions, "mi.type IN ('book', 'audiobook', 'ebook')")
+	}
 
 	whereClause := ""
 	if len(conditions) > 0 {
 		whereClause = "WHERE " + strings.Join(conditions, " AND ")
-	}
-
-	// The row's See All page orders by exactly these terms (both paging paths),
-	// so the row is always its first page. Titles with no date come last. A
-	// movie-only row sorts by the movie release date alone, as See All does.
-	releaseDate := catalog.ReleaseDateSortSQL("mi")
-	if cfgFilters.FilterType == mediaScopeMovie {
-		releaseDate = "mi.release_date"
 	}
 	query := fmt.Sprintf(
 		`SELECT %s FROM media_items mi %s ORDER BY %s DESC NULLS LAST, mi.content_id ASC LIMIT $%d`,

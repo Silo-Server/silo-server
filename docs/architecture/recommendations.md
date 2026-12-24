@@ -181,7 +181,10 @@ finish out of order.
   is not scaled, and neither is a negative series score.
 - Audiobooks and ebooks roll up to their book. Of several editions the one that says
   most in the book's favor counts, so a book both heard and read counts once, and
-  switching from one edition to another is not abandoning the book.
+  switching from one edition to another is not abandoning the book. A book has the
+  genres of the edition the profile used last, or, when it only rated or listed the
+  book, of the edition it is shown. Genres name rows, and the book's own can come from
+  an edition the profile may not see.
 - Progress below 15% counts as abandonment only after 14 days.
 - The taste vector and clusters average the titles with a positive weight
   only. Dislikes and abandoned titles still count in `signal_counts`, but do
@@ -265,7 +268,10 @@ accounts per title, counted by account, so no single household's ratings are
 shown on their own. Below the floor the row is cached empty. Co-watch pairs,
 which feed Because You Watched and similar titles, follow the same rule: an
 item needs watchers on 5 accounts, and a pair's shared watchers must span 3
-accounts, so one household's profiles cannot make a pair.
+accounts, so one household's profiles cannot make a pair. Books pair with books,
+and movies and series with each other, since no list mixes the two. An item keeps
+its 50 closest neighbors, and a profile counts with its latest 500 titles and its
+latest 500 books, so books take no places from movies.
 
 Every row, personal or not, and the taste-seed picker offer matched movies
 and series only, the types in `recommendableMediaTypes` (see Media types

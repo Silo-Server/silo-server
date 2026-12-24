@@ -2132,40 +2132,55 @@ func (r *Repo) GetRewatchCounts(ctx context.Context, userID int, profileID strin
 // floor ($2) is a sparsity/privacy threshold and must count distinct login
 // ACCOUNTS: one household account with N profiles must not satisfy it alone,
 // so the HAVING clause counts DISTINCT user_id rather than watcher rows.
+//
+// Books have a recency cap of their own, so reading does not use up the places of
+// what a watcher watched.
 var itemWatchersQuery = fmt.Sprintf(`
 	WITH %s,
 	user_watches AS (
 		SELECT user_id,
 		       watcher_id,
 		       item_id AS media_item_id,
-		       ROW_NUMBER() OVER (PARTITION BY user_id, profile_id ORDER BY MAX(updated_at) DESC) AS rn
+		       mi.type IN ('book', 'audiobook', 'ebook') AS is_book,
+		       ROW_NUMBER() OVER (PARTITION BY user_id, profile_id, mi.type IN ('book', 'audiobook', 'ebook') ORDER BY MAX(watched_activity.updated_at) DESC) AS rn
 		FROM   watched_activity
-		WHERE  EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = watched_activity.item_id)
-		GROUP  BY user_id, profile_id, watcher_id, item_id
+		JOIN   media_items mi ON mi.content_id = watched_activity.item_id
+		GROUP  BY user_id, profile_id, watcher_id, item_id, mi.type
 	)
-	SELECT media_item_id, ARRAY_AGG(watcher_id) AS watchers
+	SELECT media_item_id, is_book, ARRAY_AGG(watcher_id) AS watchers
 	FROM   user_watches
 	WHERE  rn <= $1
-	GROUP  BY media_item_id
+	GROUP  BY media_item_id, is_book
 	HAVING COUNT(DISTINCT user_id) >= $2`, watchedActivityCTE)
 
-// ItemWatchers maps item_id to profile identities that watched >= 50% progress.
-// Used for co-watch matrix computation.
-func (r *Repo) GetItemWatchers(ctx context.Context, minWatchers int, maxPerUser int) (map[string][]string, error) {
+// ItemWatchers maps each item to the profile identities that watched or read at
+// least half of it, books apart from everything else.
+type ItemWatchers struct {
+	Titles map[string][]string
+	Books  map[string][]string
+}
+
+// GetItemWatchers reads the watchers that the co-watch matrix is computed from.
+func (r *Repo) GetItemWatchers(ctx context.Context, minWatchers int, maxPerUser int) (ItemWatchers, error) {
+	result := ItemWatchers{Titles: make(map[string][]string), Books: make(map[string][]string)}
 	rows, err := r.pool.Query(ctx, itemWatchersQuery, maxPerUser, minWatchers)
 	if err != nil {
-		return nil, fmt.Errorf("get item watchers: %w", err)
+		return result, fmt.Errorf("get item watchers: %w", err)
 	}
 	defer rows.Close()
 
-	result := make(map[string][]string)
 	for rows.Next() {
 		var itemID string
+		var isBook bool
 		var watchers []string
-		if err := rows.Scan(&itemID, &watchers); err != nil {
-			return nil, fmt.Errorf("scan item watchers: %w", err)
+		if err := rows.Scan(&itemID, &isBook, &watchers); err != nil {
+			return result, fmt.Errorf("scan item watchers: %w", err)
 		}
-		result[itemID] = watchers
+		if isBook {
+			result.Books[itemID] = watchers
+		} else {
+			result.Titles[itemID] = watchers
+		}
 	}
 	return result, rows.Err()
 }

@@ -44,8 +44,10 @@ func NewAudiobookNextRepository(pool *pgxpool.Pool) *AudiobookNextRepository {
 // yet. Series surface in most-recently-finished order. Books already in progress
 // are excluded: they belong to the Continue rows, not here.
 //
-// A book is finished or started through any of its editions. An audiobook or
-// ebook without a book counts as one, in the series of its own row.
+// A book is finished or started through any of its editions, by the rules of its
+// card: a finished play counts without progress, and what the profile removed from
+// its history does not count. An audiobook or ebook without a book counts as one, in
+// the series of its own row.
 func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextInSeriesQuery) ([]NextInSeriesResult, error) {
 	if r == nil || r.pool == nil || q.UserID <= 0 || q.ProfileID == "" {
 		return nil, nil
@@ -70,18 +72,31 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 
 	// The series are read in order and each looks up its next book by index, until
 	// the row is full. OFFSET 0 keeps the checks on a book lookups too: as joins
-	// they would read whole tables for each series.
+	// they would read whole tables for each series. A profile can have tens of
+	// thousands of plays, nearly all of them videos, so the last play of each title
+	// comes from the index alone, and only those of audiobooks go on.
 	query := fmt.Sprintf(`
-		WITH used AS MATERIALIZED (
-			SELECT COALESCE(be.work_content_id, u.content_id) AS content_id, MAX(u.used_at) FILTER (WHERE u.finished) AS finished_at
+		WITH plays AS MATERIALIZED (
+			SELECT user_id, profile_id, media_item_id, MAX(watched_at) AS watched_at
+			FROM user_watch_history
+			WHERE user_id = $1 AND profile_id = $2 AND completed = TRUE
+			GROUP BY 1, 2, 3
+		), used AS MATERIALIZED (
+			SELECT COALESCE(be.work_content_id, u.edition_id) AS content_id, MAX(u.finished_at) AS finished_at
 			FROM (
-				SELECT media_item_id AS content_id, updated_at AS used_at, completed AS finished
-				FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2
+				SELECT plays.media_item_id AS edition_id, plays.watched_at AS finished_at
+				FROM plays WHERE %[5]s AND %[6]s
 				UNION ALL
-				SELECT content_id, updated_at, progress >= %[1]s
-				FROM ebook_reader_progress WHERE user_id = $1 AND profile_id = $2 AND progress > 0
+				SELECT uwp.media_item_id, CASE WHEN uwp.completed THEN uwp.updated_at END
+				FROM user_watch_progress uwp
+				WHERE uwp.user_id = $1 AND uwp.profile_id = $2 AND (uwp.completed OR uwp.position_seconds > 0)
+				  AND %[7]s AND %[8]s
+				UNION ALL
+				SELECT erp.content_id, CASE WHEN erp.progress >= %[1]s THEN erp.updated_at END
+				FROM ebook_reader_progress erp
+				WHERE erp.user_id = $1 AND erp.profile_id = $2 AND erp.progress > 0 AND %[9]s
 			) u
-			LEFT JOIN book_editions be ON be.edition_content_id = u.content_id
+			LEFT JOIN book_editions be ON be.edition_content_id = u.edition_id
 			GROUP BY 1
 		), finished_series AS (
 			SELECT LOWER(s.series_name) AS series_key, MIN(s.series_name) AS series_name,
@@ -105,7 +120,9 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 			LIMIT 1
 		) next_book ON true
 		ORDER BY fs.last_finished_at DESC, fs.series_key
-		LIMIT %[4]d`, EbookFinishedProgressThresholdSQL, anyBookSeriesSQL, strings.Join(candidate, " AND "), limit)
+		LIMIT %[4]d`, EbookFinishedProgressThresholdSQL, anyBookSeriesSQL, strings.Join(candidate, " AND "), limit,
+		isAudiobookSQL("plays.media_item_id"), HistoryCountsAsWatchedSQL("plays"),
+		isAudiobookSQL("uwp.media_item_id"), notHiddenProgressSQL("uwp", "media_item_id"), notHiddenProgressSQL("erp", "content_id"))
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -125,6 +142,11 @@ func (r *AudiobookNextRepository) ListNextInSeries(ctx context.Context, q NextIn
 		return nil, fmt.Errorf("iterating next-in-series rows: %w", err)
 	}
 	return results, nil
+}
+
+// isAudiobookSQL holds for the ID of an audiobook. It is a lookup, never a join.
+func isAudiobookSQL(id string) string {
+	return `(SELECT listened.type FROM media_items listened WHERE listened.content_id = ` + id + `) = '` + detailTypeAudiobook + `'`
 }
 
 // anyBookSeriesSQL selects the series rows of books and of their editions. An
