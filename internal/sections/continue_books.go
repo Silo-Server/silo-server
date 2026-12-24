@@ -137,6 +137,7 @@ func (f *Fetcher) editionsUsed(ctx context.Context, store userstore.UserStore, u
 	args := []any{bookIDs}
 	argIdx := 2
 	catalog.ApplyItemAccess("mi", catalog.ItemRead{Listed: true, ByKey: true, Types: editionTypes}, access, &conditions, &args, &argIdx)
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	rows, err := f.pool.Query(ctx, `
 		SELECT mi.content_id, mi.type, be.work_content_id
 		FROM book_editions be JOIN media_items mi ON mi.content_id = be.edition_content_id
