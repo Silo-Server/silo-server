@@ -45,6 +45,14 @@ Seasons chain and the files name. A full refresh then still lists the rows at
 its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
+A provider switched off for every library of the series leaves its rows behind,
+and the link pass reads only unlinked files, so files would stay on them. The
+same pass therefore moves by-date files, with the episode's user state, from a
+row that only switched-off TVDB or TMDB numbered to the listed row for the
+file's date (`moveFilesOffDisabledProviders`). The row moves whole or not at
+all: every file on it must be named by date and pick the same listed row. It
+stays stored, unlisted. Files named by number keep their row.
+
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and
 episodes and keeps them apart until the structure is chosen

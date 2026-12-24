@@ -5,11 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
+	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // Without an explicit order, every provider's episodes are stored by number
@@ -433,14 +437,26 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 		return err
 	}
 	marked, err := markDefaultListedEpisodes(ctx, tx, seriesID, listing)
-	if err != nil || marked == 0 {
+	if err != nil {
 		return err
+	}
+	moved, err := s.moveFilesOffDisabledProviders(ctx, tx, seriesID, listing)
+	if err != nil {
+		return err
+	}
+	if marked == 0 && moved == 0 {
+		return nil
 	}
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
 		return fmt.Errorf("default listing: refresh series air dates: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("default listing: commit: %w", err)
+	}
+	if moved > 0 {
+		s.enqueueOwnedEpisodeStills(ctx, seriesID)
+		slog.InfoContext(ctx, "metadata: moved by-date files off a switched-off provider's episodes", "component", "metadata",
+			"series_id", seriesID, "provider", listing.provider, "episodes", moved)
 	}
 	return nil
 }
@@ -474,6 +490,156 @@ func markDefaultListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, 
 		return 0, fmt.Errorf("marking default-order listed episodes of %s: %w", seriesID, err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+// disabledEpisodeProviders returns which of TVDB and TMDB no enabled library
+// of the series asks for episodes. It reads the saved chains, so a provider
+// that is down or failed to load is not off. A library with nothing switched
+// on for episodes counts as asking both.
+func disabledEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) (map[string]bool, error) {
+	rows, err := tx.Query(ctx, `
+		WITH folders AS (
+			SELECT f.id FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
+			WHERE mil.content_id = $1 AND f.enabled
+		), entries AS (
+			SELECT c.media_folder_id, c.capability_id
+			FROM library_provider_chains c JOIN folders f ON f.id = c.media_folder_id
+			WHERE c.enabled AND c.capability_type = 'metadata_provider.v1'
+			  AND c.content_level = CASE WHEN EXISTS (
+				SELECT 1 FROM library_provider_chains l WHERE l.media_folder_id = f.id AND l.content_level = 'episode'
+			  ) THEN 'episode' ELSE '' END
+		)
+		SELECT p.slug FROM unnest($2::text[]) AS p(slug)
+		WHERE EXISTS (SELECT 1 FROM folders)
+		  AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.capability_id = p.slug)
+		  AND NOT EXISTS (SELECT 1 FROM folders f WHERE NOT EXISTS (SELECT 1 FROM entries e WHERE e.media_folder_id = f.id))`,
+		seriesID, []string{contentid.ProviderTVDB, contentid.ProviderTMDB})
+	if err != nil {
+		return nil, fmt.Errorf("reading switched-off episode providers of %s: %w", seriesID, err)
+	}
+	slugs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading switched-off episode providers of %s: %w", seriesID, err)
+	}
+	off := make(map[string]bool, len(slugs))
+	for _, slug := range slugs {
+		off[slug] = true
+	}
+	return off, nil
+}
+
+// moveFilesOffDisabledProviders moves by-date files from episodes only a
+// switched-off provider numbered to the episode the series' numbering provider
+// (listing) has for the file's date, inside tx, with the episode's user state.
+// The link pass reads only unlinked files, so nothing else would move them. An
+// episode moves whole or not at all: every file on it must be named by date
+// and pick the same listed episode by the link pass's own rules. The row it
+// leaves stays stored, unlisted. It returns how many episodes moved.
+func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx pgx.Tx, seriesID string, listing defaultOrderListing) (int, error) {
+	off, err := disabledEpisodeProviders(ctx, tx, seriesID)
+	if err != nil || len(off) == 0 {
+		return 0, err
+	}
+	numbered := make(map[episodeSlot]bool, len(listing.listed))
+	for _, ep := range listing.listed {
+		numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] = true
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT e.content_id, e.season_number, e.episode_number, e.title, COALESCE(e.air_date::text, ''),
+		       e.tvdb_id, e.tmdb_id, e.unlisted
+		FROM episodes e WHERE e.series_id = $1`, seriesID)
+	if err != nil {
+		return 0, fmt.Errorf("listing episodes of %s: %w", seriesID, err)
+	}
+	stale := make(map[string]bool)
+	byDate := make(map[string][]*models.Episode)
+	for rows.Next() {
+		ep := &models.Episode{}
+		var airDate string
+		if err := rows.Scan(&ep.ContentID, &ep.SeasonNumber, &ep.EpisodeNumber, &ep.Title, &airDate,
+			&ep.TvdbID, &ep.TmdbID, &ep.Unlisted); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("scanning an episode of %s: %w", seriesID, err)
+		}
+		if !numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] && (ep.TvdbID != "" || ep.TmdbID != "") &&
+			(ep.TvdbID == "" || off[contentid.ProviderTVDB]) && (ep.TmdbID == "" || off[contentid.ProviderTMDB]) {
+			stale[ep.ContentID] = true
+		} else if airDate != "" {
+			byDate[airDate] = append(byDate[airDate], ep)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("listing episodes of %s: %w", seriesID, err)
+	}
+	if len(stale) == 0 {
+		return 0, nil
+	}
+	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID)
+	if err != nil {
+		return 0, err
+	}
+	target := make(map[string]*models.Episode) // nil: the episode stays
+	for _, file := range files {
+		if !stale[file.EpisodeID] {
+			continue
+		}
+		var to *models.Episode
+		if file.Dated.airDate != "" {
+			if ep, ok := selectAirDateEpisodeCandidate(byDate[file.Dated.airDate], nil, file.Dated); ok &&
+				numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] {
+				to = ep
+			}
+		}
+		if before, seen := target[file.EpisodeID]; seen && before != to {
+			to = nil
+		}
+		target[file.EpisodeID] = to
+	}
+	var from []string
+	for id, to := range target {
+		if to != nil {
+			from = append(from, id)
+		}
+	}
+	if len(from) == 0 {
+		return 0, nil
+	}
+	slices.Sort(from)
+	if _, err := tx.Exec(ctx, `UPDATE episodes SET unlisted = true, updated_at = NOW() WHERE content_id = ANY($1::text[]) AND NOT unlisted`, from); err != nil {
+		return 0, fmt.Errorf("unlisting moved episodes of %s: %w", seriesID, err)
+	}
+	// TVDB's and TMDB's row of one day can both move to one episode, and
+	// MovePairs merges into a target once per call.
+	for left := from; len(left) > 0; {
+		var pairs []reattribute.IDPair
+		var next []string
+		taken := make(map[string]bool)
+		for _, id := range left {
+			to := target[id].ContentID
+			if taken[to] {
+				next = append(next, id)
+				continue
+			}
+			taken[to] = true
+			pairs = append(pairs, reattribute.IDPair{From: id, To: to})
+		}
+		if _, err := reattribute.MovePairs(ctx, tx, pairs); err != nil {
+			return 0, fmt.Errorf("moving user state of %s: %w", seriesID, err)
+		}
+		left = next
+	}
+	var relinks []fileRelink
+	for _, file := range files {
+		if to := target[file.EpisodeID]; to != nil {
+			relinks = append(relinks, fileRelink{FileID: file.ID, From: file.EpisodeID, To: to.ContentID,
+				Season: to.SeasonNumber, Episode: to.EpisodeNumber})
+		}
+	}
+	if err := applyFileRelinks(ctx, tx, seriesID, relinks); err != nil {
+		return 0, err
+	}
+	return len(from), nil
 }
 
 // relistDefaultOrderEpisodeSlot clears unlisted on the row at a file's

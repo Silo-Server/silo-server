@@ -403,6 +403,128 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	checkUnlisted(1, 2, false, "relisted S1E2")
 }
 
+// A library that switched from TVDB to a plugin keeps by-date files on TVDB's
+// episodes. A refresh moves each to the plugin's episode for its date with its
+// watch progress, and leaves files it can't place for certain, files named by
+// number, and every file while a library of the series still asks TVDB.
+func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	series, tvdbID, nonce := insertRenumberTestSeries(t, pool, 730_000_000, "Channel")
+	if err := f.providerIDs.ReplaceByContentID(ctx, series, map[string]string{"tvdb": tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	installation := insertTestInstallation(t, pool, "plugin", true)
+	folder := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
+		t.Fatal(err)
+	}
+	setTVDB := func(enabled bool) {
+		t.Helper()
+		if err := NewChainRepository(pool).SetChain(ctx, folder, []ChainEntry{
+			{PluginInstallationID: installation, CapabilityID: "videos", ContentLevel: "episode", Priority: 1, Enabled: true},
+			{PluginInstallationID: installation, CapabilityID: "tvdb", ContentLevel: "episode", Priority: 2, Enabled: enabled},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// TVDB numbered the uploads by year.
+	seasonID, _ := contentid.ForSeason(series, 2020)
+	if err := f.seasons.Upsert(ctx, &models.Season{ContentID: seasonID, SeriesID: series, SeasonNumber: 2020, Title: "2020",
+		DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{} // file name -> TVDB episode
+	stored := func(number int, airDate, name string) string {
+		t.Helper()
+		id, _ := contentid.ForEpisode(series, 2020, number)
+		aired, err := time.Parse(time.DateOnly, airDate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.episodes.Upsert(ctx, &models.Episode{ContentID: id, SeriesID: series, SeasonID: seasonID, SeasonNumber: 2020,
+			EpisodeNumber: number, TvdbID: fmt.Sprintf("%d%s", number, tvdbID), Title: "TVDB", AirDate: &aired,
+			DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, id, folder); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+			VALUES ($1, $2, 1, $3, $4, 2020, $5)`, folder, fmt.Sprintf("/tv/Channel-%d/%s", nonce, name), series, id, number); err != nil {
+			t.Fatal(err)
+		}
+		files[name] = id
+		return id
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = $1`, series)
+	})
+	const clear, twoThatDay, byNumber, unknownDay = "2020-01-02 - First upload.mkv", "2020-01-03 - Something else.mkv",
+		"Channel - S2020E03.mkv", "2020-01-09 - Deleted upload.mkv"
+	first := stored(1, "2020-01-02", clear)
+	stored(2, "2020-01-03", twoThatDay)
+	stored(3, "2020-01-04", byNumber)
+	stored(4, "2020-01-09", unknownDay)
+	userID := insertRenumberTestProgress(t, pool, "channel", nonce, first, 300, 1440)
+
+	videos := &languageTextProvider{slug: "videos", types: []string{"series"},
+		items:   map[string]*MetadataResult{"en": {Title: "Channel", ProviderIDs: map[string]string{"tvdb": tvdbID}}},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "First upload", AirDate: "2020-01-02"},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Morning", AirDate: "2020-01-03"},
+			{SeasonNumber: 1, EpisodeNumber: 3, Title: "Evening", AirDate: "2020-01-03"},
+			{SeasonNumber: 1, EpisodeNumber: 4, Title: "Third upload", AirDate: "2020-01-04"},
+		}},
+	}
+	check := func(label string, want map[string]string) {
+		t.Helper()
+		for name, episode := range want {
+			var got string
+			if err := pool.QueryRow(ctx, `SELECT episode_id FROM media_files WHERE content_id = $1 AND file_path LIKE '%/' || $2`,
+				series, name).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != episode {
+				t.Errorf("%s: %s is on %s, want %s", label, name, got, episode)
+			}
+		}
+	}
+
+	setTVDB(true)
+	refreshSeriesWith(t, f, series, videos)
+	check("TVDB on", files)
+
+	setTVDB(false)
+	refreshSeriesWith(t, f, series, videos)
+	upload, err := f.episodes.GetBySeriesAndNumber(ctx, series, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files[clear] = upload.ContentID
+	check("TVDB off", files)
+	var position int
+	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = $2`,
+		userID, upload.ContentID).Scan(&position); err != nil || position != 300 {
+		t.Errorf("progress on the plugin's episode = %d (%v), want 300", position, err)
+	}
+	var unlisted, inLibrary, takenOver bool
+	if err := pool.QueryRow(ctx, `
+		SELECT unlisted, EXISTS (SELECT 1 FROM episode_libraries WHERE episode_id = $1),
+		       EXISTS (SELECT 1 FROM episode_libraries WHERE episode_id = $2)
+		FROM episodes WHERE content_id = $1`, first, upload.ContentID).Scan(&unlisted, &inLibrary, &takenOver); err != nil {
+		t.Fatal(err)
+	}
+	if !unlisted || inLibrary || !takenOver {
+		t.Errorf("TVDB's episode unlisted = %t, in the library = %t, the plugin's in the library = %t; want true, false, true",
+			unlisted, inLibrary, takenOver)
+	}
+}
+
 // checkSeasonRefreshListing runs season refreshes of fx's season 1: one in
 // English that stores a new TMDB slot unlisted, then one in English and
 // French whose French list has a slot the English one lacks.
