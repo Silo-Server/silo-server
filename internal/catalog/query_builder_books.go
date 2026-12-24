@@ -41,6 +41,8 @@ type bookEditions struct {
 	// format is the one that the query's media scope names, "" for either. The
 	// rules and sorts on files and length then read the editions in it.
 	format string
+	// only are the books that the query is about, nil for all.
+	only []string
 	// counted says that the query reads every book, to count them.
 	counted bool
 	// takeRule has Build take out the first rule that editions decide, leaving TRUE
@@ -102,7 +104,13 @@ func (qb *QueryBuilder) leadingCTEs() (definitions []string, args []any) {
 		define := func(name string, filter AccessFilter) {
 			// Inlined into each reference, so a page reads the editions of a few
 			// books and not those of the whole catalog.
-			definitions = append(definitions, name+" AS NOT MATERIALIZED (\n\t"+editionsSQL(filter, &args, &argIdx)+"\n)")
+			editions := editionsSQL(filter, &args, &argIdx)
+			if qb.books.only != nil {
+				editions += fmt.Sprintf(" AND be.work_content_id = ANY($%d::text[])", argIdx)
+				args = append(args, qb.books.only)
+				argIdx++
+			}
+			definitions = append(definitions, name+" AS NOT MATERIALIZED (\n\t"+editions+"\n)")
 		}
 		if qb.books.usesVisible {
 			define(visibleEditions, qb.books.visible)

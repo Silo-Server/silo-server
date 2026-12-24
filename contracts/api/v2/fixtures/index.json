@@ -7973,6 +7973,27 @@
       "body_file": "get_catalog_item_authentication_required.json"
     },
     {
+      "name": "get_catalog_item_book",
+      "operation_id": "getCatalogItem",
+      "scenario": "The page of a book in a series: two recordings with narrators, files, chapters and progress, and an ebook in two formats.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/book-ol-27448",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemDetail",
+      "body_file": "get_catalog_item_book.json"
+    },
+    {
       "name": "get_catalog_item_invalid_library_id",
       "operation_id": "getCatalogItem",
       "scenario": "A library_id that is not a positive integer identifier.",
@@ -11359,68 +11380,6 @@
       "body_file": "list_app_keys_ok.json"
     },
     {
-      "name": "list_audiobook_groups_invalid_group_by",
-      "operation_id": "listAudiobookGroups",
-      "scenario": "A group_by outside the enum.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/catalog/audiobook-groups?library_id=3&group_by=publisher",
-        "headers": {
-          "Authorization": "Bearer tok-member",
-          "X-Profile-Id": "p-owner"
-        }
-      },
-      "expected_status": 422,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/problem+json"
-      },
-      "response_media_type": "application/problem+json",
-      "schema": "#/components/schemas/Problem",
-      "body_file": "list_audiobook_groups_invalid_group_by.json"
-    },
-    {
-      "name": "list_audiobook_groups_ok",
-      "operation_id": "listAudiobookGroups",
-      "scenario": "The first author of an audiobook library with aggregate stats and a cursor to the next.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/catalog/audiobook-groups?library_id=3&group_by=author&limit=1",
-        "headers": {
-          "Authorization": "Bearer tok-member",
-          "X-Profile-Id": "p-owner"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AudiobookGroupCollection",
-      "body_file": "list_audiobook_groups_ok.json"
-    },
-    {
-      "name": "list_audiobook_groups_profile_header_required",
-      "operation_id": "listAudiobookGroups",
-      "scenario": "A profile-scoped catalog read without X-Profile-Id.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/catalog/audiobook-groups?library_id=3&group_by=author",
-        "headers": {
-          "Authorization": "Bearer tok-member"
-        }
-      },
-      "expected_status": 422,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/problem+json"
-      },
-      "response_media_type": "application/problem+json",
-      "schema": "#/components/schemas/Problem",
-      "body_file": "list_audiobook_groups_profile_header_required.json"
-    },
-    {
       "name": "list_auth_providers_ok",
       "operation_id": "listAuthProviders",
       "scenario": "The sign-in providers a client may offer before login: the built-in one and a plugin-backed OAuth provider.",
@@ -11498,6 +11457,68 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "list_because_watched_profile_header_required.json"
+    },
+    {
+      "name": "list_book_groups_invalid_group_by",
+      "operation_id": "listBookGroups",
+      "scenario": "A group_by outside the enum.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/book-groups?library_id=3&group_by=publisher",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_book_groups_invalid_group_by.json"
+    },
+    {
+      "name": "list_book_groups_ok",
+      "operation_id": "listBookGroups",
+      "scenario": "The first author of a books library with aggregate stats and a cursor to the next.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/book-groups?library_id=3&group_by=author&limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/BookGroupCollection",
+      "body_file": "list_book_groups_ok.json"
+    },
+    {
+      "name": "list_book_groups_profile_header_required",
+      "operation_id": "listBookGroups",
+      "scenario": "A profile-scoped catalog read without X-Profile-Id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/book-groups?library_id=3&group_by=author",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_book_groups_profile_header_required.json"
     },
     {
       "name": "list_catalog_item_collections_authentication_required",
@@ -11838,6 +11859,27 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "list_catalog_items_authentication_required.json"
+    },
+    {
+      "name": "list_catalog_items_books",
+      "operation_id": "listCatalogItems",
+      "scenario": "A book's card names its formats and describes the edition that its play button opens; sorted by length, it names its longest recording's.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog?type=book&sort=-runtime&limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogBrowseCollection",
+      "body_file": "list_catalog_items_books.json"
     },
     {
       "name": "list_catalog_items_ok",

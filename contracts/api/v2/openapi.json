@@ -36312,13 +36312,13 @@
         "properties": {
           "authors": {
             "items": {
-              "$ref": "#/components/schemas/AudiobookPerson"
+              "$ref": "#/components/schemas/BookPerson"
             },
             "type": "array"
           },
           "narrators": {
             "items": {
-              "$ref": "#/components/schemas/AudiobookPerson"
+              "$ref": "#/components/schemas/BookPerson"
             },
             "type": "array"
           },
@@ -36351,92 +36351,6 @@
         ],
         "type": "object"
       },
-      "AudiobookGroup": {
-        "additionalProperties": false,
-        "properties": {
-          "finished_count": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "in_progress_count": {
-            "description": "The viewer's books in progress",
-            "format": "int64",
-            "type": "integer"
-          },
-          "item_count": {
-            "examples": [
-              6
-            ],
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "examples": [
-              "Frank Herbert"
-            ],
-            "type": "string"
-          },
-          "poster_urls": {
-            "description": "Up to four presigned covers for a stack; empty, never null",
-            "items": {
-              "format": "uri-reference",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "total_duration_seconds": {
-            "examples": [
-              302400
-            ],
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "name",
-          "item_count",
-          "total_duration_seconds",
-          "in_progress_count",
-          "finished_count",
-          "poster_urls"
-        ],
-        "type": "object"
-      },
-      "AudiobookGroupCollection": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "description": "The page's items; empty, never null",
-            "items": {
-              "$ref": "#/components/schemas/AudiobookGroup"
-            },
-            "type": "array"
-          },
-          "page": {
-            "$ref": "#/components/schemas/PageInfo",
-            "description": "Cursor state; absent for bounded unpaginated collections"
-          },
-          "total": {
-            "examples": [
-              40
-            ],
-            "format": "int64",
-            "type": "integer"
-          },
-          "total_exact": {
-            "examples": [
-              true
-            ],
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "total",
-          "total_exact",
-          "items"
-        ],
-        "type": "object"
-      },
       "AudiobookNarration": {
         "additionalProperties": false,
         "properties": {
@@ -36461,28 +36375,6 @@
           "content_id",
           "title",
           "narrators"
-        ],
-        "type": "object"
-      },
-      "AudiobookPerson": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "person_id": {
-            "type": "string"
-          },
-          "photo_thumbhash": {
-            "type": "string"
-          },
-          "photo_url": {
-            "format": "uri-reference",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
         ],
         "type": "object"
       },
@@ -36905,6 +36797,484 @@
           "id",
           "label",
           "url"
+        ],
+        "type": "object"
+      },
+      "BookChapter": {
+        "additionalProperties": false,
+        "properties": {
+          "end_seconds": {
+            "examples": [
+              16461
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "file_id": {
+            "description": "The file it is in",
+            "examples": [
+              "120"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "index": {
+            "description": "Zero-based, over all files",
+            "examples": [
+              11
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "start_seconds": {
+            "examples": [
+              15521
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "title": {
+            "description": "Absent when the file does not name it: show its number, index + 1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "start_seconds",
+          "end_seconds",
+          "file_id"
+        ],
+        "type": "object"
+      },
+      "BookDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "authors": {
+            "description": "In credit order; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BookPerson"
+            },
+            "type": "array"
+          },
+          "duration_seconds": {
+            "description": "An audiobook's length. Absent when unknown",
+            "examples": [
+              37440
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "editions": {
+            "description": "The audiobooks and ebooks of the book that the viewer may see: audiobooks first, and each format in the order the server found them. Name an audiobook by its narrators and an ebook by its publisher, else by title, else by its format",
+            "items": {
+              "$ref": "#/components/schemas/BookEdition"
+            },
+            "type": "array"
+          },
+          "format": {
+            "description": "Format of the edition that play_content_id names: the one the profile used last, else the one the book's text is from. The members below describe it",
+            "enum": [
+              "audiobook",
+              "ebook"
+            ],
+            "examples": [
+              "audiobook"
+            ],
+            "type": "string"
+          },
+          "formats": {
+            "description": "The formats of the editions the viewer may see, audiobook first",
+            "examples": [
+              [
+                "audiobook",
+                "ebook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "narrators": {
+            "description": "Everyone who reads one of the editions; the narrators of one recording are on its edition. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BookPerson"
+            },
+            "type": "array"
+          },
+          "page_count": {
+            "description": "An ebook's pages. Absent when unknown",
+            "examples": [
+              307
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "play_content_ids": {
+            "$ref": "#/components/schemas/BookPlayContentIDs",
+            "description": "The edition that a button for each format opens. The one that is also play_content_id belongs to the main button"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into that edition. Absent unless it is part way, and on a book finished in any edition",
+            "examples": [
+              0.42
+            ],
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "related": {
+            "$ref": "#/components/schemas/RelatedBooks",
+            "description": "Rows of other books"
+          },
+          "series": {
+            "$ref": "#/components/schemas/BookSeries",
+            "description": "Absent when the book is in no series"
+          }
+        },
+        "required": [
+          "play_content_ids",
+          "authors",
+          "narrators",
+          "related",
+          "editions",
+          "formats",
+          "format"
+        ],
+        "type": "object"
+      },
+      "BookEdition": {
+        "additionalProperties": false,
+        "properties": {
+          "asin": {
+            "type": "string"
+          },
+          "chapters": {
+            "description": "An audiobook's chapters over all its files, in order; empty, never null, for an ebook or when the files name none",
+            "items": {
+              "$ref": "#/components/schemas/BookChapter"
+            },
+            "type": "array"
+          },
+          "content_id": {
+            "description": "The edition's own catalog item, for getCatalogItem and to play, read or download it",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "An audiobook's length over all its files. Absent when unknown",
+            "examples": [
+              37440
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "description": "The files the viewer may have. An audiobook's play one after the other in this order; an ebook's are formats of one text. Empty, never null: such an edition cannot be opened",
+            "items": {
+              "$ref": "#/components/schemas/BookEditionFile"
+            },
+            "type": "array"
+          },
+          "format": {
+            "enum": [
+              "audiobook",
+              "ebook"
+            ],
+            "examples": [
+              "audiobook"
+            ],
+            "type": "string"
+          },
+          "isbn": {
+            "type": "string"
+          },
+          "language": {
+            "description": "The language it is read or written in, normally ISO 639-1",
+            "examples": [
+              "en"
+            ],
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "When the profile last played or read it. Absent when it never did",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "narrators": {
+            "description": "An audiobook's narrators; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BookPerson"
+            },
+            "type": "array"
+          },
+          "page_count": {
+            "description": "An ebook's pages. Absent when unknown",
+            "examples": [
+              307
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "played": {
+            "description": "The profile finished this edition",
+            "type": "boolean"
+          },
+          "position_seconds": {
+            "description": "Where the profile is in an audiobook, on the timeline of chapters. Absent unless it is part way",
+            "examples": [
+              15660
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "poster_thumbhash": {
+            "type": "string"
+          },
+          "poster_url": {
+            "description": "Presigned, short-lived. The edition's own cover",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into it. Absent unless it is part way",
+            "examples": [
+              0.42
+            ],
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "title": {
+            "description": "Only when it is not the book's title",
+            "type": "string"
+          },
+          "year": {
+            "description": "The year this edition came out",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_id",
+          "format",
+          "narrators",
+          "files",
+          "chapters",
+          "played"
+        ],
+        "type": "object"
+      },
+      "BookEditionFile": {
+        "additionalProperties": false,
+        "properties": {
+          "container": {
+            "description": "An ebook's format, or the container of an audiobook",
+            "examples": [
+              "epub"
+            ],
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "An audiobook file's length",
+            "format": "int64",
+            "type": "integer"
+          },
+          "file_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "120"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_size": {
+            "description": "Bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "library_id": {
+            "description": "The library the file is in",
+            "examples": [
+              "3"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "container",
+          "file_size",
+          "library_id"
+        ],
+        "type": "object"
+      },
+      "BookGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "finished_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "in_progress_count": {
+            "description": "The viewer's books in progress",
+            "format": "int64",
+            "type": "integer"
+          },
+          "item_count": {
+            "description": "Books, each counted once",
+            "examples": [
+              6
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "examples": [
+              "Frank Herbert"
+            ],
+            "type": "string"
+          },
+          "poster_urls": {
+            "description": "Up to four presigned covers for a stack; empty, never null",
+            "items": {
+              "format": "uri-reference",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "total_duration_seconds": {
+            "description": "Length of each book's longest audiobook, added up",
+            "examples": [
+              302400
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "item_count",
+          "total_duration_seconds",
+          "in_progress_count",
+          "finished_count",
+          "poster_urls"
+        ],
+        "type": "object"
+      },
+      "BookGroupCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/BookGroup"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          },
+          "total": {
+            "examples": [
+              40
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_exact": {
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "total",
+          "total_exact",
+          "items"
+        ],
+        "type": "object"
+      },
+      "BookPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "person_id": {
+            "type": "string"
+          },
+          "photo_thumbhash": {
+            "type": "string"
+          },
+          "photo_url": {
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "BookPlayContentIDs": {
+        "additionalProperties": false,
+        "properties": {
+          "audiobook": {
+            "description": "The audiobook the profile used last, else the one the book's text is from, else the first. Absent when the viewer can play none",
+            "type": "string"
+          },
+          "ebook": {
+            "description": "The ebook, chosen likewise. Absent when the viewer can read none",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BookSeries": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "description": "Up to 30 books of the series in its order, this one among them; empty, never null, when the viewer sees no other",
+            "items": {
+              "$ref": "#/components/schemas/RelatedBook"
+            },
+            "type": "array"
+          },
+          "index": {
+            "description": "The book's own place in the series, which can lie between two books. Absent when unknown",
+            "examples": [
+              3
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "examples": [
+              "Sherlock Holmes"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "entries"
         ],
         "type": "object"
       },
@@ -37813,7 +38183,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -37847,6 +38217,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "book": {
+            "$ref": "#/components/schemas/CatalogItemBook",
+            "description": "On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"
           },
           "content_id": {
             "description": "Deterministic catalog identifier",
@@ -37959,11 +38333,11 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have",
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -38064,7 +38438,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished"
           },
           "status": {
             "description": "Metadata match state of the item",
@@ -38100,7 +38474,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -38141,6 +38515,70 @@
           "title",
           "genres",
           "status"
+        ],
+        "type": "object"
+      },
+      "CatalogItemBook": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_seconds": {
+            "description": "An audiobook's length. Absent when unknown",
+            "examples": [
+              37440
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "format": {
+            "description": "Format of the edition that play_content_id names: the one the profile used last, else the one the book's text is from. The members below describe it",
+            "enum": [
+              "audiobook",
+              "ebook"
+            ],
+            "examples": [
+              "audiobook"
+            ],
+            "type": "string"
+          },
+          "formats": {
+            "description": "The formats of the editions the viewer may see, audiobook first",
+            "examples": [
+              [
+                "audiobook",
+                "ebook"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "audiobook",
+                "ebook"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "page_count": {
+            "description": "An ebook's pages. Absent when unknown",
+            "examples": [
+              307
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into that edition. Absent unless it is part way, and on a book finished in any edition",
+            "examples": [
+              0.42
+            ],
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "formats",
+          "format"
         ],
         "type": "object"
       },
@@ -38273,7 +38711,7 @@
             "$ref": "#/components/schemas/AudiobookDetailExtension"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -38323,6 +38761,10 @@
             "description": "Presigned, short-lived. A wide banner strip. Movies and series only; see getImageCapabilities extended_item_artwork",
             "format": "uri-reference",
             "type": "string"
+          },
+          "book": {
+            "$ref": "#/components/schemas/BookDetail",
+            "description": "A book's editions, and what else its page shows. The book itself has no versions"
           },
           "cast": {
             "description": "Empty, never null",
@@ -38553,7 +38995,7 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have",
             "type": "string"
           },
           "play_season_number": {
@@ -38569,7 +39011,7 @@
             "type": "array"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -38694,7 +39136,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished"
           },
           "sort_title": {
             "type": "string"
@@ -38754,7 +39196,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -39533,6 +39975,10 @@
         "properties": {
           "allowed": {
             "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "books": {
+            "description": "The catalog lists books: items of type book whose audiobooks and ebooks are editions. Cards and getCatalogItem carry book, an edition's work_id names its book, listCatalogItems, queryCatalogItems and listPeople accept the scope book, and listBookGroups replaces listAudiobookGroups",
             "type": "boolean"
           },
           "box_sets": {
@@ -46694,7 +47140,7 @@
         "properties": {
           "authors": {
             "items": {
-              "$ref": "#/components/schemas/AudiobookPerson"
+              "$ref": "#/components/schemas/BookPerson"
             },
             "type": "array"
           },
@@ -48588,7 +49034,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -48622,6 +49068,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "book": {
+            "$ref": "#/components/schemas/CatalogItemBook",
+            "description": "On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"
           },
           "content_id": {
             "description": "Deterministic catalog identifier",
@@ -48734,11 +49184,11 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have",
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -48839,7 +49289,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished"
           },
           "status": {
             "description": "Metadata match state of the item",
@@ -48875,7 +49325,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -64972,6 +65422,84 @@
         ],
         "type": "object"
       },
+      "RelatedBook": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "description": "A book, or an audiobook or ebook that is no edition of one",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "description": "Length of its longest audiobook. Absent without one",
+            "format": "int64",
+            "type": "integer"
+          },
+          "played": {
+            "description": "The profile finished one of its editions",
+            "type": "boolean"
+          },
+          "poster_thumbhash": {
+            "type": "string"
+          },
+          "poster_url": {
+            "description": "Presigned, short-lived",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "progress_ratio": {
+            "description": "How far the profile is into the edition it used last. Absent unless that is part way, and on a finished book",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "series_index": {
+            "description": "Its place in the series, which can lie between two books. Only on series.entries, and absent when unknown",
+            "examples": [
+              2.5
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_id",
+          "title",
+          "played"
+        ],
+        "type": "object"
+      },
+      "RelatedBooks": {
+        "additionalProperties": false,
+        "properties": {
+          "also_by_author": {
+            "description": "Up to 12 other books by its authors, newest first; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/RelatedBook"
+            },
+            "type": "array"
+          },
+          "similar": {
+            "description": "Up to 12 books by other authors that share genres with it; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/RelatedBook"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "also_by_author",
+          "similar"
+        ],
+        "type": "object"
+      },
       "RemoteCommand": {
         "additionalProperties": false,
         "properties": {
@@ -74612,7 +75140,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -74646,6 +75174,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "book": {
+            "$ref": "#/components/schemas/CatalogItemBook",
+            "description": "On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"
           },
           "cast": {
             "description": "Up to four cast members; empty, never null",
@@ -74765,11 +75297,11 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have",
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -74870,7 +75402,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished"
           },
           "status": {
             "description": "Metadata match state of the item",
@@ -74906,7 +75438,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -75065,7 +75597,7 @@
             "type": "string"
           },
           "authors": {
-            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "description": "On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
             "examples": [
               [
                 "Frank Herbert"
@@ -75099,6 +75631,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "book": {
+            "$ref": "#/components/schemas/CatalogItemBook",
+            "description": "On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"
           },
           "content_id": {
             "description": "Deterministic catalog identifier",
@@ -75211,11 +75747,11 @@
             "type": "string"
           },
           "play_content_id": {
-            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "description": "The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have",
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -75316,7 +75852,7 @@
           },
           "sort_metrics": {
             "$ref": "#/components/schemas/CatalogItemSortMetrics",
-            "description": "The values the listing was sorted by"
+            "description": "The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished"
           },
           "status": {
             "description": "Metadata match state of the item",
@@ -75352,7 +75888,7 @@
             "type": "string"
           },
           "type": {
-            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "description": "movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode",
             "examples": [
               "movie"
             ],
@@ -176190,12 +176726,12 @@
             }
           },
           {
-            "description": "Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
+            "description": "Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
             "explode": false,
             "in": "query",
             "name": "type",
             "schema": {
-              "description": "Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
+              "description": "Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
               "examples": [
                 "movie"
               ],
@@ -203637,12 +204173,12 @@
             }
           },
           {
-            "description": "Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
+            "description": "Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
             "explode": false,
             "in": "query",
             "name": "type",
             "schema": {
-              "description": "Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
+              "description": "Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first",
               "examples": [
                 "movie"
               ],
@@ -204047,9 +204583,9 @@
         "x-silo-service-backed": true
       }
     },
-    "/api/v2/catalog/audiobook-groups": {
+    "/api/v2/catalog/book-groups": {
       "get": {
-        "operationId": "listAudiobookGroups",
+        "operationId": "listBookGroups",
         "parameters": [
           {
             "description": "The household profile acting for this request; it must belong to the authenticated account.",
@@ -204075,13 +204611,13 @@
             }
           },
           {
-            "description": "The audiobook library",
+            "description": "The books library",
             "explode": false,
             "in": "query",
             "name": "library_id",
             "required": true,
             "schema": {
-              "description": "The audiobook library",
+              "description": "The books library",
               "examples": [
                 "3"
               ],
@@ -204273,7 +204809,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AudiobookGroupCollection"
+                  "$ref": "#/components/schemas/BookGroupCollection"
                 }
               }
             },
@@ -204385,7 +204921,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Page the authors, narrators, or series of an audiobook library with aggregate stats and cover stacks.",
+        "summary": "Page the authors, narrators, or series of a books library with aggregate stats and cover stacks.",
         "tags": [
           "catalog"
         ],
@@ -209701,18 +210237,19 @@
             }
           },
           {
-            "description": "Restrict people to accessible credits in this media scope; omitted searches all media scopes. video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)",
+            "description": "Restrict people to accessible credits in this media scope; omitted searches all media scopes. book covers audiobooks and ebooks (check getCatalogSearchCapabilities.books first). video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)",
             "explode": false,
             "in": "query",
             "name": "media_scope",
             "schema": {
-              "description": "Restrict people to accessible credits in this media scope; omitted searches all media scopes. video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)",
+              "description": "Restrict people to accessible credits in this media scope; omitted searches all media scopes. book covers audiobooks and ebooks (check getCatalogSearchCapabilities.books first). video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first)",
               "enum": [
                 "video",
                 "video_with_episodes",
                 "movie",
                 "series",
                 "episode",
+                "book",
                 "audiobook",
                 "ebook",
                 "manga"

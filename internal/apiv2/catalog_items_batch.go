@@ -91,6 +91,9 @@ func (reg *Registry) getCatalogItemsBatch(ctx context.Context, in *CatalogItemsB
 			continue
 		}
 		card := withShownRatings(catalogItemCardOf(entry.Detail), sel)
+		if entry.Book != nil {
+			card.Book, card.PositionSeconds, card.DurationSeconds = catalogItemBookOf(entry.Book), entry.Book.PositionSeconds, entry.Book.PositionOfSeconds
+		}
 		if card.UserState != nil {
 			card.UserState.WatchedCount = entry.WatchedCount
 			card.UserState.UnplayedCount = entry.UnplayedCount

@@ -1219,17 +1219,17 @@ func fixtureCases() []fixtureCase {
 			scenario: "A sort field the executor does not know: a validation failure naming query.sort.",
 			method:   http.MethodGet, path: "/api/v2/catalog?sort=bogus", headers: viewer,
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
-		{name: "list_audiobook_groups_ok", operationID: "listAudiobookGroups",
-			scenario: "The first author of an audiobook library with aggregate stats and a cursor to the next.",
-			method:   http.MethodGet, path: "/api/v2/catalog/audiobook-groups?library_id=3&group_by=author&limit=1", headers: viewer,
-			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AudiobookGroupCollection"},
-		{name: "list_audiobook_groups_profile_header_required", operationID: "listAudiobookGroups",
+		{name: "list_book_groups_ok", operationID: "listBookGroups",
+			scenario: "The first author of a books library with aggregate stats and a cursor to the next.",
+			method:   http.MethodGet, path: "/api/v2/catalog/book-groups?library_id=3&group_by=author&limit=1", headers: viewer,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/BookGroupCollection"},
+		{name: "list_book_groups_profile_header_required", operationID: "listBookGroups",
 			scenario: "A profile-scoped catalog read without X-Profile-Id.",
-			method:   http.MethodGet, path: "/api/v2/catalog/audiobook-groups?library_id=3&group_by=author", headers: bearer(memberToken),
+			method:   http.MethodGet, path: "/api/v2/catalog/book-groups?library_id=3&group_by=author", headers: bearer(memberToken),
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
-		{name: "list_audiobook_groups_invalid_group_by", operationID: "listAudiobookGroups",
+		{name: "list_book_groups_invalid_group_by", operationID: "listBookGroups",
 			scenario: "A group_by outside the enum.",
-			method:   http.MethodGet, path: "/api/v2/catalog/audiobook-groups?library_id=3&group_by=publisher", headers: viewer,
+			method:   http.MethodGet, path: "/api/v2/catalog/book-groups?library_id=3&group_by=publisher", headers: viewer,
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 		{name: "get_catalog_filters_ok", operationID: "getCatalogFilters",
 			scenario: "The facet values of one library including the file-derived technical facets.",
@@ -1819,6 +1819,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, remotePlaybackFixtureCases()...)
 	cases = append(cases, adminDeviceAccountFixtureCases()...)
 	cases = append(cases, bookLibraryFixtureCases()...)
+	cases = append(cases, catalogBooksFixtureCases()...)
 	return cases
 }
 

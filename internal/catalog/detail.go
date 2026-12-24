@@ -436,8 +436,8 @@ type ItemExtraInfo struct {
 }
 
 type AudiobookDetailExtension struct {
-	Authors              []AudiobookPerson       `json:"authors"`
-	Narrators            []AudiobookPerson       `json:"narrators"`
+	Authors              []BookPerson            `json:"authors"`
+	Narrators            []BookPerson            `json:"narrators"`
 	Publisher            string                  `json:"publisher,omitempty"`
 	TotalDurationSeconds int                     `json:"total_duration_seconds"`
 	Series               *AudiobookSeriesGroup   `json:"series,omitempty"`
@@ -445,7 +445,8 @@ type AudiobookDetailExtension struct {
 	Related              AudiobookRelatedContent `json:"related"`
 }
 
-type AudiobookPerson struct {
+// BookPerson is an author or narrator on the page of a book or of an edition.
+type BookPerson struct {
 	PersonID       string `json:"person_id,omitempty"`
 	Name           string `json:"name"`
 	PhotoURL       string `json:"photo_url,omitempty" format:"uri-reference"`
@@ -458,12 +459,15 @@ type AudiobookRelatedContent struct {
 }
 
 type AudiobookRelatedItem struct {
-	ContentID       string   `json:"content_id"`
-	Title           string   `json:"title"`
-	Year            int      `json:"year,omitempty"`
-	PosterURL       string   `json:"poster_url,omitempty" format:"uri-reference"`
-	PosterThumbhash string   `json:"poster_thumbhash,omitempty" doc:"The poster's ThumbHash, for a blurred preview while poster_url loads"`
-	SeriesIndex     *int     `json:"series_index,omitempty"`
+	ContentID       string `json:"content_id"`
+	Title           string `json:"title"`
+	Year            int    `json:"year,omitempty"`
+	PosterURL       string `json:"poster_url,omitempty" format:"uri-reference"`
+	PosterThumbhash string `json:"poster_thumbhash,omitempty" doc:"The poster's ThumbHash, for a blurred preview while poster_url loads"`
+	SeriesIndex     *int   `json:"series_index,omitempty"`
+	// SeriesPosition is SeriesIndex with the positions between two books, such as
+	// 2.5. Only the page of a book has them.
+	SeriesPosition  *float64 `json:"-"`
 	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"Audiobooks only: total listening time, summed over the book's files the viewer can play, as the book's own total_duration_seconds is. Absent for ebooks and when no file reports a duration" example:"41520"`
 	Played          bool     `json:"played,omitempty" doc:"The profile finished this book, by the rule a catalog card's user_state.played follows: an audiobook's visible progress or a visible completed history row, an ebook's reading progress. Absent when false and without a profile" example:"true"`
 	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into the book, 0-1: listening position over the progress row's duration for an audiobook, reading progress for an ebook. Present only while the book is started and not played" example:"0.42"`
@@ -482,7 +486,7 @@ type AudiobookNarration struct {
 }
 
 type EbookDetailExtension struct {
-	Authors   []AudiobookPerson       `json:"authors"`
+	Authors   []BookPerson            `json:"authors"`
 	Publisher string                  `json:"publisher,omitempty"`
 	Series    *AudiobookSeriesGroup   `json:"series,omitempty"`
 	Related   AudiobookRelatedContent `json:"related"`
@@ -3001,13 +3005,13 @@ func (s *DetailService) fetchMangaChapters(ctx context.Context, seriesContentID 
 	return chapters
 }
 
-func audiobookPeopleFromCrew(crew []CrewCredit, job string) []AudiobookPerson {
-	out := make([]AudiobookPerson, 0)
+func audiobookPeopleFromCrew(crew []CrewCredit, job string) []BookPerson {
+	out := make([]BookPerson, 0)
 	for _, credit := range crew {
 		if credit.Job != job || strings.TrimSpace(credit.Name) == "" {
 			continue
 		}
-		out = append(out, AudiobookPerson{
+		out = append(out, BookPerson{
 			PersonID:       credit.PersonID,
 			Name:           credit.Name,
 			PhotoURL:       credit.PhotoURL,

@@ -1947,7 +1947,7 @@ Apple and Android currently consume `similar`
 `taste-profile` (`updated_at` only).
 **Section catalog-items (Phase 4), stage A.** Eleven profile-scoped operations under the
 `catalog` tag: `listCatalogItems` (the paged browse over the catalog, a section, a collection, a
-personal list, or a person's credits), `listAudiobookGroups`, the facet documents
+personal list, or a person's credits), `listBookGroups`, the facet documents
 `getCatalogFilters` and `searchCatalogFacet`, `queryCatalogItems` (the JSON-body form of the
 browse), `getCatalogItem`, `listCatalogItemEpisodes`, `listCatalogItemMangaFiles`,
 `listCatalogItemVersions`, `listSeriesSeasons`, and `getSeriesSeason`. These operations call

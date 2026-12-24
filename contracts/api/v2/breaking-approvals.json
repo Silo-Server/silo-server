@@ -41,6 +41,13 @@
       "fingerprint": "661b2a236072f03f9dc47affaacfa90e3fc033fbba17cd3715337a4c28947c8e",
       "reason": "A book is one catalog item with its editions, before the 1.0 lock. listAdminBookEditions, linkAdminBookEdition, moveAdminBookEditionOut and chooseAdminBookEdition replace the literary works administration. No first-party client calls this operation.",
       "approved_in": "#0"
+    },
+    {
+      "operation_id": "listAudiobookGroups",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "403b37bf4b305789563fb54e426fd2738e56e7b77e0eab57d6e2973d546966ef",
+      "reason": "A library of books holds audiobooks and ebooks, before the 1.0 lock. listBookGroups answers the same document at /catalog/book-groups, and the web app calls it there. getCatalogSearchCapabilities.books tells a client which one the server has.",
+      "approved_in": "#0"
     }
   ]
 }

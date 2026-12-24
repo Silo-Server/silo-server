@@ -19,6 +19,8 @@ type CatalogItemBatchCard struct {
 	Detail        *catalog.ItemDetail
 	WatchedCount  *int
 	UnplayedCount *int
+	// Book is set on the card of a book.
+	Book *BookCardView
 }
 
 // CatalogItemsBatchResult preserves request order for found cards and lists
@@ -47,6 +49,7 @@ func (h *CatalogResourceHandler) ItemCardsBatch(ctx context.Context, v ItemViewe
 	if err != nil {
 		return CatalogItemsBatchResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load catalog item state")
 	}
+	books := h.items.books.bookCards(ctx, batchCardItems(details), nil, v.Access, h.items.editionProgressStore(ctx, v.accountID(ctx), v.ProfileID))
 	out := CatalogItemsBatchResult{
 		Items:      make([]CatalogItemBatchCard, 0, len(details)),
 		MissingIDs: make([]string, 0),
@@ -57,7 +60,7 @@ func (h *CatalogResourceHandler) ItemCardsBatch(ctx context.Context, v ItemViewe
 			out.MissingIDs = append(out.MissingIDs, id)
 			continue
 		}
-		card := CatalogItemBatchCard{Detail: d}
+		card := CatalogItemBatchCard{Detail: d, Book: books[id].unlessPlayed(userStates[id])}
 		if st := userStates[id]; st != nil {
 			d.UserState = &catalog.ItemUserState{
 				Played:        st.Played,
@@ -151,26 +154,25 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 			return nil, errors.New("catalog viewer store unavailable")
 		}
 	}
-	mediaItems := make([]*models.MediaItem, 0, len(details))
 	var parents []catalog.PlayableTargetInput
 	var watchlistIDs []string
 	for _, d := range details {
 		if d == nil {
 			continue
 		}
-		mediaItems = append(mediaItems, &models.MediaItem{ContentID: d.ContentID, Type: d.Type})
 		if store != nil && h.promotesWatchlist(v, d) {
 			watchlistIDs = append(watchlistIDs, d.ContentID)
 		}
-		if d.Type == itemTypeSeries || d.Type == itemTypeSeason {
+		if d.Type == itemTypeSeries || d.Type == itemTypeSeason || d.Type == itemTypeBook {
 			parents = append(parents, catalog.PlayableTargetInput{
 				ContentID: d.ContentID, Type: d.Type, SeriesID: d.SeriesID, SeasonNumber: d.SeasonNumber,
 			})
 		}
 	}
 
-	// Series and seasons need the viewer's next playable episode. Resolve
-	// them together using the same store and access rules as the cards.
+	// Series and seasons need the viewer's next playable episode, and books the
+	// edition to open. Resolve them together using the same store and access rules
+	// as the cards.
 	if len(parents) > 0 {
 		targets := h.items.optionalPlayableTargets(ctx, catalog.PlayableTargetQuery{
 			UserID: userID, ProfileID: v.ProfileID, Access: v.Access, Items: parents, ProgressStore: store,
@@ -187,9 +189,20 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 		access.UserID, access.ProfileID = userID, v.ProfileID
 		h.watchlistPromoter.PromoteWatchlistItems(ctx, access, watchlistIDs)
 	}
-	return resolveItemUserStatesWithOptions(ctx, store, v.ProfileID, h.items.episodeRepo, mediaItems, itemUserStateOptions{
+	return resolveItemUserStatesWithOptions(ctx, store, v.ProfileID, h.items.episodeRepo, batchCardItems(details), itemUserStateOptions{
 		UserID:             userID,
 		EbookProgressStore: h.items.ebookProgressStore,
 		Books:              h.items.books,
 	})
+}
+
+// batchCardItems are the items of details as far as their cards need them.
+func batchCardItems(details map[string]*catalog.ItemDetail) []*models.MediaItem {
+	items := make([]*models.MediaItem, 0, len(details))
+	for _, d := range details {
+		if d != nil {
+			items = append(items, &models.MediaItem{ContentID: d.ContentID, Type: d.Type})
+		}
+	}
+	return items
 }
