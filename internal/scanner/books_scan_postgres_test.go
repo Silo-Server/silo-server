@@ -687,6 +687,32 @@ func TestBooksLibraryChangedDuringScanDB(t *testing.T) {
 			}
 		})
 	}
+	t.Run("audiobooks on", func(t *testing.T) {
+		l := newBooksLibrary(t, "ebook")
+		moved := l.write(t, l.root(), "Shelf/Guide.pdf")
+		l.scan(t)
+		reader, guide := l.reader(t, moved), filepath.Join(l.root(), "Title/Guide.pdf")
+		l.write(t, l.root(), "Title/part.m4b")
+		booklet, epub := l.write(t, l.root(), "Title/Booklet.pdf"), l.write(t, l.root(), "Title/Title.epub")
+		if err := os.Rename(moved, guide); err != nil {
+			t.Fatal(err)
+		}
+		started := l.folder
+		ebooks, err := l.scanner.walkEbooks(t.Context(), started, started.Paths, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.setFormats(t, "audiobook", "ebook")
+		if err := l.scanner.finishEbookScan(t.Context(), started, ebooks, true, &ScanResult{}); err != nil {
+			t.Fatal(err)
+		}
+		l.requireListed(t, epub, "ebook")
+		l.scan(t)
+		l.requireKept(t, reader, guide)
+		if row, ok := l.row(t, booklet); ok {
+			t.Fatalf("the booklet was cataloged: %+v", row)
+		}
+	})
 	t.Run("made a movie library", func(t *testing.T) {
 		l := newBooksLibrary(t)
 		l.write(t, l.root(), "Title/part.m4b")

@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -788,7 +789,7 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		if err == nil {
 			break
 		}
-		if errors.Is(err, catalog.ErrFormatNotShown) || errors.Is(err, errBookMoved) && noBook() {
+		if errors.Is(err, catalog.ErrFormatNotShown) || errors.Is(err, errPDFUndecided) || errors.Is(err, errBookMoved) && noBook() {
 			return nil
 		}
 		if !errors.Is(err, errBookMoved) {
@@ -895,6 +896,11 @@ func (s *Scanner) autoLinkLiteraryWork(ctx context.Context, contentID string) {
 	}
 }
 
+// errPDFUndecided reports that the library shows audiobooks since the scan began, so
+// a PDF it does not know yet may have come with one. Switching a format on queues a
+// scan, which decides.
+var errPDFUndecided = errors.New("the PDF may have come with an audiobook")
+
 // publishEbookTx writes an ebook read for home: its item, credits, series, IDs and
 // file row, and the read itself. An unread book only gets its row to this path. It
 // returns the home the file has now, with errBookMoved when that is another one, and
@@ -916,6 +922,11 @@ func (s *Scanner) publishEbookTx(ctx context.Context, tx pgx.Tx, folder *models.
 	}
 	if err != nil {
 		return settled, false, err
+	}
+	if isPDF(file.FilePath) && !folder.HasAudiobooks() && (settled.contentID == "" || settled.joined) {
+		if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, librarykind.FormatAudiobook); !errors.Is(err, catalog.ErrFormatNotShown) {
+			return settled, false, cmp.Or(err, errPDFUndecided)
+		}
 	}
 	if len(settled.left) > 0 {
 		if err := moveEbookRowTx(ctx, tx, settled.left[0].ID, file.FilePath); err != nil {

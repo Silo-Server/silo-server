@@ -49,7 +49,9 @@ writes or removes a book, it asks `catalog.LockShownFormatTx`, which locks the
 library row and says whether it is still a books library that shows the format.
 If not, the scan drops that book and succeeds. An event for a deleted file asks
 this before it looks at the library root, so a hidden file is no reason to report
-an empty one.
+an empty one. When audiobooks were switched on during a scan that did not look at
+them, the scan leaves out every PDF that is new to the library. The scan that the
+switch queued decides whether it is an ebook.
 
 Lookups of an item by its folder match only the format being scanned, because
 an ebook and an audiobook can share a folder.
