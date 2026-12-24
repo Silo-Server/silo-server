@@ -340,8 +340,8 @@ func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 		CREATE TEMP TABLE user_watch_history (LIKE public.user_watch_history INCLUDING ALL);
 		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
 		INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, duration_seconds)
-			SELECT p || '-' || n, 1, 'p' || p, 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - n * interval '1 hour', 60
-			FROM generate_series(1, 4) p, generate_series(1, 5000) n;
+			SELECT p || '-' || n, 1, 'p' || p, 'movie-' || n, '2026-01-01 00:00:00+00'::timestamptz - (p * 5000 + n) * interval '1 hour', 60
+			FROM generate_series(0, 3) p, generate_series(1, 5000) n;
 		ANALYZE user_watch_history; ANALYZE user_history_hidden_items`); err != nil {
 		t.Fatal(err)
 	}
@@ -361,18 +361,19 @@ func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 	for _, hidden := range []int{0, 1000} {
 		// The statistics keep saying no item is hidden.
 		if _, err := pool.Exec(t.Context(), `INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, removed_before)
-			SELECT 1, 'p1', 'movie-' || n, '-infinity' FROM generate_series(1, $1::int) n`, hidden); err != nil {
+			SELECT 1, 'p0', 'movie-' || n, '-infinity' FROM generate_series(1, $1::int) n`, hidden); err != nil {
 			t.Fatal(err)
 		}
-		for _, after := range []*userstore.HistoryKey{nil, {WatchedAt: "2025-12-10T00:00:00Z"}} {
+		// The last page has 40 plays, all newer than every other profile's.
+		for _, after := range []*userstore.HistoryKey{nil, {WatchedAt: "2025-12-10T00:00:00Z"}, {WatchedAt: "2025-06-08T08:00:00Z"}} {
 			before := rowsRead()
-			if page, err := store.ListHistoryPage(t.Context(), "p1", after, limit); err != nil || len(page) != limit {
+			if page, err := store.ListHistoryPage(t.Context(), "p0", after, limit); err != nil || len(page) < 40 {
 				t.Fatalf("page after %v = %d plays, err %v", after, len(page), err)
 			}
 			// Each play once to find where the page ends and once to read it,
 			// with its hidden item each time.
-			if rows := rowsRead() - before; rows < limit || rows > 5*limit {
-				t.Errorf("%d hidden: page after %v read %d rows, want %d to %d", hidden, after, rows, limit, 5*limit)
+			if rows := rowsRead() - before; rows < 40 || rows > 5*limit {
+				t.Errorf("%d hidden: page after %v read %d rows, want 40 to %d", hidden, after, rows, 5*limit)
 			}
 		}
 	}

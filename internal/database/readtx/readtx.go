@@ -18,12 +18,14 @@ const (
 	// plan instead of planning again for each call's values. Use it only for
 	// a statement whose generic plan suits every value it is called with.
 	GenericPlan = "SET LOCAL plan_cache_mode = force_generic_plan"
-	// CustomPlan plans the statement again for each call's values. Use it
-	// where a generic plan can suit the average value and fail a rare one.
+	// CustomPlan plans the statement again for each call's values and the
+	// tables' present sizes. Use it where a plan kept from earlier calls can
+	// suit those calls and fail a later one.
 	CustomPlan = "SET LOCAL plan_cache_mode = force_custom_plan"
-	// NoSort makes the planner read rows in index order where it can, instead
-	// of reading them all to sort them. Sorts no index can replace still run.
-	NoSort = "SET LOCAL enable_sort = off"
+	// FreeRandomReads makes the planner compare indexes by the rows they visit.
+	// Otherwise one that visits far more rows can win because its order matches
+	// the table's.
+	FreeRandomReads = "SET LOCAL random_page_cost = 0"
 )
 
 // Query runs query after the SET LOCAL settings and hands its rows to read.

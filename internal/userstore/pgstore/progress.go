@@ -1905,9 +1905,11 @@ func (s *PostgresUserStore) ListHistory(ctx context.Context, profileID string, l
 // row's second on, ties included, holds the page, and only those rows are
 // sorted. The upper bound restates the key's comparison for the index.
 //
-// Two settings steer the search for that last row to the profile's own index.
-// A generic plan can look for the end of a short history among every
-// profile's plays, and an underestimate can sort all the remaining plays.
+// Both reads must use that index whatever the statistics say, or a page can
+// read every profile's plays or all of its own. Each asks for raw order, which
+// otherwise only the index on watched_at alone holds, and FreeRandomReads rules
+// that one out: it never visits fewer rows. CustomPlan replaces a plan kept
+// from before any item was hidden, which can read every hidden item per play.
 func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID string, after *userstore.HistoryKey, limit int) ([]userstore.WatchHistoryEntry, error) {
 	args := []any{s.userID, profileID}
 	keyset := ""
@@ -1922,12 +1924,14 @@ func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID strin
 		  AND h.watched_at < $%d::timestamptz + interval '1 second'`, len(args)-1, len(args), len(args)-1)
 	}
 	args = append(args, max(limit-1, 0))
-	query := historyListSelect + keyset + fmt.Sprintf(`
+	query := `
+		SELECT h.* FROM (` + historyListSelect + keyset + fmt.Sprintf(`
 		  AND h.watched_at >= COALESCE((
 			SELECT date_trunc('second', h.watched_at)`+historyListFrom+keyset+`
 			ORDER BY h.watched_at DESC
 			OFFSET $%d LIMIT 1
-		  ), '-infinity'::timestamptz)`, len(args))
+		  ), '-infinity'::timestamptz)
+		ORDER BY h.watched_at DESC) h`, len(args))
 	args = append(args, limit)
 	query += fmt.Sprintf(`
 		ORDER BY date_trunc('second', h.watched_at) DESC, h.id DESC
@@ -1937,7 +1941,7 @@ func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID strin
 		var err error
 		results, err = scanHistoryRows(rows)
 		return err
-	}, readtx.CustomPlan, readtx.NoSort)
+	}, readtx.CustomPlan, readtx.FreeRandomReads)
 	if err != nil {
 		return nil, fmt.Errorf("listing history page: %w", err)
 	}
