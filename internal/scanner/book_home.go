@@ -304,10 +304,9 @@ func (s *Scanner) settleAudiobook(ctx context.Context, q bookQueryer, folder *mo
 	back := func(sameFiles bool) {
 		for _, id := range former {
 			at := slices.IndexFunc(folders[id], func(rows []*models.MediaFile) bool { return rows[0].CanonicalRootPath == physical })
-			// One folder of a merged item is back when it holds the files it had, and
-			// no other folder of the item does.
-			held := foldersHolding(folders[id], files)
-			if len(held) == 1 && held[0][0].CanonicalRootPath == physical || !sameFiles && (len(folders[id]) == 0 || at == 0) {
+			// Any folder of a merged item is back when it holds the files it had. A
+			// folder the book was moved from is not among them.
+			if at >= 0 && sameAudiobookFiles(folders[id][at], files) || !sameFiles && (len(folders[id]) == 0 || at == 0) {
 				home.contentID = id
 				if at >= 0 {
 					readAt = folders[id][at][0].ObservedRootPath

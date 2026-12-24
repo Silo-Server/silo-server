@@ -105,7 +105,9 @@ func TestParseBookInfo(t *testing.T) {
 }
 
 // An info file is never read through a symlink, which could reach outside the
-// library, nor past the size limit.
+// library, nor past the size limit. One with a million short elements, attributes
+// or list entries is within that limit, but would take hundreds of megabytes to
+// decode.
 func TestReadBookInfoFileRejects(t *testing.T) {
 	dir := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "outside.opf")
@@ -116,10 +118,24 @@ func TestReadBookInfoFileRejects(t *testing.T) {
 	}
 	large := filepath.Join(dir, "large.opf")
 	writeTestFile(t, large, calibreOPF+strings.Repeat(" ", maxEPUBMetadataEntrySize))
-	for _, path := range []string{link, large} {
+	withMeta := func(name, meta string) string {
+		path := filepath.Join(dir, name)
+		writeTestFile(t, path, strings.Replace(calibreOPF, "</metadata>", meta+"</metadata>", 1))
+		return path
+	}
+	elements := withMeta("elements.opf", strings.Repeat("<meta/>", maxBookInfoEntries))
+	attributes := withMeta("attributes.opf", "<meta"+strings.Repeat(` a=""`, maxBookInfoEntries)+"/>")
+	entries := filepath.Join(dir, "entries.json")
+	writeTestFile(t, entries, `{"title":"Persuasion","genres":[0`+strings.Repeat(",0", maxBookInfoEntries+1)+`]}`)
+	for _, path := range []string{link, large, elements, attributes, entries} {
 		if info, err := readBookInfoFile(path); !errors.Is(err, errBookInfoRejected) {
 			t.Errorf("%s: read %+v, error %v; want it rejected", filepath.Base(path), info, err)
 		}
+	}
+	column := withMeta("column.opf", `<meta name="calibre:user_metadata:#narrators" content="{&quot;#value#&quot;:[&quot;Nora&quot;`+
+		strings.Repeat("&#44;0", maxBookInfoEntries+1)+`]}"/>`)
+	if info, err := readBookInfoFile(column); err != nil || len(info.Narrators) != 0 {
+		t.Errorf("crowded column: read narrators %q, error %v; want it left out", info.Narrators, err)
 	}
 }
 
@@ -152,5 +168,11 @@ func TestApplyBookInfoToItem(t *testing.T) {
 		if !reflect.DeepEqual(item, tc.want) {
 			t.Errorf("%s:\ngot  %+v\nwant %+v", tc.name, item, tc.want)
 		}
+	}
+
+	// The first read of an ebook fills empty fields, but not a locked one.
+	item := &models.MediaItem{LockedFields: []int{lockedFieldLanguage}}
+	if applyEbookToMediaItem(item, &parsedEbook{Title: "Title", Language: "fr"}); item.Title != "Title" || item.OriginalLanguage != "" {
+		t.Errorf("first read gave title %q and the locked language %q, want only the title", item.Title, item.OriginalLanguage)
 	}
 }

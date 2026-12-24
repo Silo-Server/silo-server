@@ -133,9 +133,12 @@ func (l *bookInfoLibrary) scan() {
 
 func (l *bookInfoLibrary) scanWith(s *Scanner) error {
 	var err error
-	if l.folder.HasAudiobooks() {
+	switch {
+	case l.folder.HasAudiobooks():
 		_, err = s.ScanAudiobookFolder(l.t.Context(), l.folder, true)
-	} else {
+	case l.folder.Type == "manga":
+		_, err = s.ScanMangaFolder(l.t.Context(), l.folder)
+	default:
 		_, err = s.ScanEbookFolder(l.t.Context(), l.folder)
 	}
 	return err
@@ -888,6 +891,22 @@ func TestMergedAudiobookFoldersDB(t *testing.T) {
 		t.Errorf("after one folder moved and the other was away, their items are %s and %s, want %s", one, two, id)
 	}
 	lib.wantValue("moved and back", "Three/One.mp3", "mi.overview", "Mine")
+
+	// Folders with the very same files: one that was away is still the item's.
+	same := time.Unix(1577836800, 0)
+	for _, file := range []string{"Three/One.mp3", "Two/Two.mp3"} {
+		if err := os.Chtimes(lib.path(file), same, same); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lib.scan()
+	lib.rename("Three", away)
+	lib.scan()
+	lib.rename(away, "Three")
+	lib.scan()
+	if three, two := lib.id("Three/One.mp3"), lib.id("Two/Two.mp3"); three != id || two != id {
+		t.Errorf("after one of two identical folders was away, their items are %s and %s, want %s", three, two, id)
+	}
 }
 
 // A book under an offline library root has not left it: a copy elsewhere is another
@@ -1300,6 +1319,13 @@ func TestBookScanWaitsForAdminEditDB(t *testing.T) {
 				t.Errorf("the scan failed: %v", err)
 			}
 			lib.wantValue("after the edit", book, "mi.title", "Info")
+			want := id
+			if tc.merge {
+				want = target
+			}
+			if got := lib.id(book); got != want {
+				t.Errorf("after the edit the book is item %s, want %s", got, want)
+			}
 		})
 	}
 }
@@ -1319,5 +1345,23 @@ func TestUnchangedAudiobookSkipQueriesDB(t *testing.T) {
 	t.Logf("%d unchanged audiobooks: %d queries", result.Unchanged, counts.total)
 	if result.Unchanged != books || counts.total > 2*books+30 {
 		t.Fatalf("%d of %d audiobooks unchanged with %d queries; want two per book and a fixed cost", result.Unchanged, books, counts.total)
+	}
+}
+
+// A manga chapter whose info file is broken is listed without it, and shows what
+// the file says once it is repaired, though the chapter itself did not change.
+func TestMangaChapterReadsRepairedInfoFileDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "manga")
+	chapter := "Series/Series Ch. 1.epub"
+	lib.epub(chapter, epubInfo("Chapter 1", "Author"))
+	lib.write("Series/Series Ch. 1.opf", "<package><metadata>")
+	lib.scan()
+	lib.wantValue("broken", chapter, "mi.overview", "Tagged overview")
+	lib.write("Series/Series Ch. 1.opf", `<package><metadata><description>From the file</description></metadata></package>`)
+	lib.scan()
+	lib.wantValue("repaired", chapter, "mi.overview", "From the file")
+	before := lib.value(chapter, "mf.file_modified_at::text")
+	if lib.scan(); before == "" || lib.value(chapter, "mf.file_modified_at::text") != before {
+		t.Errorf("the repaired chapter is read at every scan, time %q", before)
 	}
 }
