@@ -21,7 +21,8 @@ function MiniCollectionCard({
   collection: LibraryCollection;
   pinned: boolean;
 }) {
-  const titleRef = useClampCut<HTMLSpanElement>(collection.title);
+  // The pin takes room on the first line, so pinning can change whether the title is cut.
+  const titleRef = useClampCut<HTMLSpanElement>(`${pinned}:${collection.title}`);
   return (
     <li className="grid w-[62px] content-start gap-1.5">
       <PosterArt
