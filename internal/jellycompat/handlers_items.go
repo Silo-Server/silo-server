@@ -3149,13 +3149,17 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	// Everything browsed here is video, so MediaTypes=Audio matches nothing.
-	if !ok || !query.allowsVideo() {
+	if !ok {
 		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 	if repo, ok := h.episodeOnlyBrowser(query); ok {
 		h.handleEpisodeBrowse(w, r, session, query, repo)
+		return
+	}
+	// Everything browsed here is video, so MediaTypes=Audio matches nothing.
+	if !query.allowsVideo() {
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 	// A list naming Episode beside other types browses the other types here and
