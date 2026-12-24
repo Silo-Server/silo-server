@@ -1306,6 +1306,7 @@ func main() {
 	defer stopDebugOnCancel()
 	var streamTelemetryRegistry *streamtelemetry.Registry
 	var streamTelemetryViewCache *streamtelemetry.ViewCache
+	var transferRecorder *transferlog.Recorder
 	restartReqCh := make(chan struct{}, 1)
 	var restartRequested atomic.Bool
 	if mode == "integrated" || mode == "api" {
@@ -1515,8 +1516,12 @@ func main() {
 		streamTelemetryRegistry = newStreamTelemetryRegistry(appCtx, nodeID, streamTelemetryRedis)
 		streamTelemetryRegistry.Start(appCtx)
 		streamTelemetryViewCache = newStreamTelemetryViewCache(streamTelemetryRegistry)
-		if streamTelemetryRegistry.Enabled() && pool != nil {
-			transferlog.NewRecorder(pool, streamTelemetryViewCache).Start(appCtx)
+		if pool != nil {
+			transferlog.StartCleanup(appCtx, pool)
+			if streamTelemetryRegistry.Enabled() {
+				transferRecorder = transferlog.NewRecorder(pool, streamTelemetryViewCache)
+				transferRecorder.Start(appCtx)
+			}
 		}
 	}
 
@@ -4927,6 +4932,16 @@ func main() {
 	// never finishes, the HTTP drain above uses all of shutdownCtx, and they
 	// must still run (#5094).
 	cleanupSteps := []shutdownCleanupStep{{
+		run: func(ctx context.Context) error {
+			if transferRecorder == nil {
+				return nil
+			}
+			return transferRecorder.Flush(ctx, streamTelemetryRegistry.Sweep())
+		},
+		logErr: func(err error) {
+			slog.Error("could not record the last media transfers", "error", err)
+		},
+	}, {
 		run: streamTelemetryRegistry.Stop,
 		logErr: func(err error) {
 			slog.Error("stream telemetry shutdown error", "error", err)

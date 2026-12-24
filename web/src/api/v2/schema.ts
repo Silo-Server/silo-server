@@ -25542,7 +25542,7 @@ export interface components {
        * Format: date-time
        * @description When the last byte was sent, once the transfer has ended; null while it is active
        */
-      ended_at: string;
+      ended_at: string | null;
       /**
        * Format: int64
        * @description Size of the library file in bytes when the transfer started; null when unknown. A prepared download has its own size, so bytes_sent need not reach it
@@ -25567,7 +25567,7 @@ export interface components {
        * Format: date-time
        * @description When bytes last reached the client
        */
-      last_byte_at: string;
+      last_byte_at: string | null;
       /**
        * @description Opaque identifier
        * @example 1

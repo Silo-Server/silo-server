@@ -29,26 +29,24 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	t.Cleanup(pool.Close)
 	name := "transferlog-" + uuid.NewString()
 	var user int
-	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, name).Scan(&user); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO users(email,role) VALUES($1,'user') RETURNING id`, name+"@example.test").Scan(&user); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, user) })
 
-	started := time.Now().Add(-time.Hour)
-	transfer := func(userID int, bytes int64, role streamtelemetry.Role) streamtelemetry.GlobalTransferView {
-		return streamtelemetry.GlobalTransferView{
-			Publisher: streamtelemetry.PublisherRef{PublisherID: name, NodeID: "node"},
-			TransferView: streamtelemetry.TransferView{
-				ID: "user\x00" + strconv.Itoa(userID) + "\x00file\x00" + string(role), Subject: streamtelemetry.UserSubject(userID),
-				MediaFileID: 7, Pattern: "/api/v2/direct-download", Role: role,
-				StartedAt: started, BytesAccepted: bytes, RequestCount: 1, OpenObservations: 1, LastByteAccepted: time.Now(),
-			},
+	started := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
+	lastByte := started
+	transfer := func(userID int, bytes int64, role streamtelemetry.Role) streamtelemetry.TransferView {
+		return streamtelemetry.TransferView{
+			ID: "user\x00" + strconv.Itoa(userID) + "\x00file\x00" + string(role), Subject: streamtelemetry.UserSubject(userID),
+			MediaFileID: 7, Pattern: "/api/v2/direct-download", Role: role,
+			StartedAt: started, BytesAccepted: bytes, RequestCount: 1, OpenObservations: 1, LastByteAccepted: lastByte,
 		}
 	}
 	r := NewRecorder(pool, nil)
-	record := func(transfers ...streamtelemetry.GlobalTransferView) {
+	record := func(transfers ...streamtelemetry.TransferView) {
 		t.Helper()
-		if err := r.record(ctx, transfers); err != nil {
+		if err := r.Flush(ctx, streamtelemetry.Snapshot{PublisherID: name, NodeID: "node", Transfers: transfers}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -69,14 +67,27 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	record(transfer(user, 100, viewer), transfer(user, 100, streamtelemetry.RoleInternalRelay))
 	expect("a relay hop is not the viewer's traffic", 1, 1, 100)
 
+	newest := started.Add(time.Minute)
+	lastByte = newest
 	record(transfer(user, 250, viewer))
+	lastByte = started
 	record(transfer(user, 200, viewer))
-	expect("counts are cumulative, and an older view lowers none", 1, 1, 250)
+	expect("counts are cumulative", 1, 1, 250)
+	var saved time.Time
+	if err := pool.QueryRow(ctx, `SELECT last_byte_at FROM media_transfers WHERE user_id = $1`, user).Scan(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if !saved.Equal(newest) {
+		t.Fatalf("an older view moved last_byte_at to %s, want %s", saved, newest)
+	}
 
 	// Telemetry forgot the first transfer, and the next one passed its count
-	// before a round saw it. A deleted account must not stop that round.
+	// before a round saw it. Neither a deleted account nor a node's impossible
+	// file ID may stop that round.
 	started = started.Add(30 * time.Minute)
-	record(transfer(1<<30, 5, viewer), transfer(user, 400, viewer))
+	broken := transfer(user, 5, viewer)
+	broken.ID, broken.MediaFileID = "broken", 1<<40
+	record(transfer(1<<30, 5, viewer), broken, transfer(user, 400, viewer))
 	expect("the same file downloaded again is a new transfer", 2, 2, 650)
 
 	record()
@@ -96,16 +107,27 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	expect("a transfer back after an outage continues its row", 2, 1, 750)
 
 	store := NewStore(pool)
-	list := func(q Query) int {
+	list := func(q Query) []Transfer {
 		t.Helper()
 		got, err := store.List(ctx, q)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(got)
+		return got
 	}
-	if all, active, other := list(Query{UserID: user, Limit: 10}), list(Query{UserID: user, Active: true, Limit: 10}),
-		list(Query{UserID: 1 << 30, Limit: 10}); all != 2 || active != 1 || other != 0 {
-		t.Fatalf("list: %d all, %d active, %d of another account; want 2, 1, 0", all, active, other)
+	first := list(Query{UserID: user, Limit: 1})
+	if len(first) != 1 || first[0].BytesSent != 500 {
+		t.Fatalf("first page = %+v, want the newest transfer", first)
+	}
+	rest := list(Query{UserID: user, Limit: 5, After: Position{StartedAt: first[0].StartedAt, ID: first[0].ID}})
+	if len(rest) != 1 || rest[0].BytesSent != 250 {
+		t.Fatalf("second page = %+v, want the older transfer", rest)
+	}
+	// IDs outgrow an integer on a busy server.
+	if past := list(Query{UserID: user, Limit: 5, After: Position{StartedAt: rest[0].StartedAt.Add(-time.Second), ID: 1 << 40}}); len(past) != 0 {
+		t.Fatalf("page past the end = %+v", past)
+	}
+	if active, other := list(Query{UserID: user, Active: true, Limit: 5}), list(Query{UserID: 1 << 30, Limit: 5}); len(active) != 1 || len(other) != 0 {
+		t.Fatalf("list: %d active, %d of another account; want 1, 0", len(active), len(other))
 	}
 }

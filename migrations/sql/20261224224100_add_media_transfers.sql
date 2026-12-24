@@ -30,7 +30,8 @@ COMMENT ON TABLE media_transfers IS
 COMMENT ON COLUMN media_transfers.publisher_id IS
     'Stream telemetry publisher that counted the bytes: one server process.';
 CREATE INDEX media_transfers_live_idx ON media_transfers (seen_at) WHERE ended_at IS NULL;
-CREATE INDEX media_transfers_user_idx ON media_transfers (user_id, id DESC);
+CREATE INDEX media_transfers_started_idx ON media_transfers (started_at DESC, id DESC);
+CREATE INDEX media_transfers_user_idx ON media_transfers (user_id, started_at DESC, id DESC);
 CREATE INDEX media_transfers_ended_idx ON media_transfers (ended_at) WHERE ended_at IS NOT NULL;
 
 -- +goose Down

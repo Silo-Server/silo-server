@@ -73,7 +73,7 @@ func (w *observedWriter) Write(p []byte) (int, error) {
 		w.statusCode = http.StatusOK
 	}
 	n, err := w.w.Write(p)
-	if w.bodyEligible {
+	if w.countsBody() {
 		w.observation.AddBytes(int64(n))
 	}
 	w.observation.recordWriteError(err)
@@ -100,11 +100,18 @@ func (w *observedWriter) ReadFrom(reader io.Reader) (int64, error) {
 		w.statusCode = http.StatusOK
 	}
 	return httpstream.ForwardReadFrom(w.w, w, reader, httpstream.ReadFromChunkDefault, func(n int64, err error) {
-		if w.bodyEligible {
+		if w.countsBody() {
 			w.observation.AddBytes(n)
 		}
 		w.observation.recordWriteError(err)
 	})
+}
+
+// countsBody reports whether the body being written is accepted media. An
+// account is shown what a transfer sent it, so the text of an error answer,
+// such as a 416 to a range past the end, is not part of the file.
+func (w *observedWriter) countsBody() bool {
+	return w.bodyEligible && (w.observation.route.Class != ClassTransfer || w.statusCode < http.StatusMultipleChoices)
 }
 
 func (w *observedWriter) Unwrap() http.ResponseWriter { return w.w }
