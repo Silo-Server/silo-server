@@ -3266,7 +3266,8 @@ starts a new row. Finished rows are kept 90 days, deleted with their account
 and omitted from backups. Missing from this list: native ebook reads, downloads
 through a proxy when stream telemetry is kept local to each server or the proxy
 runs an older version, and transfers beyond the 2,000 most recent a proxy
-reports.
+reports or the 50,000 telemetry merges from all servers. A database outage
+longer than about five minutes can lose transfers that finished during it.
 
 ## Sequenced administrator playback commands
 

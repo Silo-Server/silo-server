@@ -27,10 +27,6 @@ const (
 	// recordInterval is how often live transfers are saved. Telemetry keeps a
 	// finished transfer for five minutes, so a short one is still seen.
 	recordInterval = 30 * time.Second
-	// recordGap is how much newer a view's counts must be to be saved again.
-	// Servers that share telemetry each see every transfer; the gap lets one
-	// of them save it per interval without the servers having to take turns.
-	recordGap = recordInterval / 2
 	// saveBatch bounds the rows one transaction holds, so a server that is
 	// shutting down never waits long for one that is saving a full view.
 	saveBatch = 500
@@ -42,8 +38,8 @@ const (
 	unseenGrace = 2 * time.Minute
 	// retention is how long finished transfers are kept.
 	retention = 90 * 24 * time.Hour
-	// deleteBatch keeps each delete short.
-	deleteBatch = 5000
+	// maintainBatch keeps each closing and deleting statement short.
+	maintainBatch = 5000
 )
 
 // View is the merged telemetry view (*streamtelemetry.ViewCache).
@@ -99,19 +95,24 @@ func every(ctx context.Context, interval time.Duration, job string, run func(con
 // maintain runs on every server at once, so it passes over rows another server
 // is saving, closing or deleting.
 func maintain(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, `UPDATE media_transfers SET ended_at = COALESCE(last_byte_at, seen_at), open_requests = 0
+	if err := inBatches(ctx, pool, `UPDATE media_transfers SET ended_at = COALESCE(last_byte_at, seen_at), open_requests = 0
 		WHERE id IN (SELECT id FROM media_transfers WHERE ended_at IS NULL AND seen_at < now() - $1::interval
-			FOR UPDATE SKIP LOCKED)`, unseenGrace); err != nil {
+			LIMIT $2 FOR UPDATE SKIP LOCKED)`, unseenGrace); err != nil {
 		return fmt.Errorf("close transfers: %w", err)
 	}
+	if err := inBatches(ctx, pool, `DELETE FROM media_transfers
+		WHERE id IN (SELECT id FROM media_transfers WHERE ended_at < now() - $1::interval
+			LIMIT $2 FOR UPDATE SKIP LOCKED)`, retention); err != nil {
+		return fmt.Errorf("delete old transfers: %w", err)
+	}
+	return nil
+}
+
+func inBatches(ctx context.Context, pool *pgxpool.Pool, statement string, age time.Duration) error {
 	for {
-		tag, err := pool.Exec(ctx, `DELETE FROM media_transfers WHERE id IN (
-			SELECT id FROM media_transfers WHERE ended_at < now() - $1::interval LIMIT $2 FOR UPDATE SKIP LOCKED)`, retention, deleteBatch)
-		if err != nil {
-			return fmt.Errorf("delete old transfers: %w", err)
-		}
-		if tag.RowsAffected() < deleteBatch {
-			return nil
+		tag, err := pool.Exec(ctx, statement, age, maintainBatch)
+		if err != nil || tag.RowsAffected() < maintainBatch {
+			return err
 		}
 	}
 }
@@ -123,11 +124,11 @@ func (r *Recorder) recordView(ctx context.Context) error {
 	if !status.Available || status.Stale {
 		return nil
 	}
-	observed := make(map[streamtelemetry.PublisherRef]time.Time, len(view.Publishers))
+	sequences := make(map[streamtelemetry.PublisherRef]uint64, len(view.Publishers))
 	for _, publisher := range view.Publishers {
-		observed[publisher.PublisherRef] = publisher.CapturedAt
+		sequences[publisher.PublisherRef] = publisher.Sequence
 	}
-	return r.save(ctx, view.Transfers, observed, recordGap)
+	return r.save(ctx, view.Transfers, sequences)
 }
 
 // Flush saves this server's own last counts. A server calls it once it serves
@@ -139,18 +140,21 @@ func (r *Recorder) Flush(ctx context.Context, last streamtelemetry.Snapshot) err
 	for _, t := range last.Transfers {
 		transfers = append(transfers, streamtelemetry.GlobalTransferView{TransferView: t, Publisher: publisher})
 	}
-	return r.save(ctx, transfers, map[streamtelemetry.PublisherRef]time.Time{publisher: last.CapturedAt}, 0)
+	// last was never published, so it carries the number of the snapshot that
+	// was. Another server may still save that one, and must not undo this.
+	return r.save(ctx, transfers, map[streamtelemetry.PublisherRef]uint64{publisher: last.Sequence + 1})
 }
 
-// save writes the transfers whose publisher took its counts more than gap after
-// the ones already saved. Both callers pass transfers sorted by publisher and
-// ID, so servers saving the same ones lock the rows in the same order.
-func (r *Recorder) save(ctx context.Context, transfers []streamtelemetry.GlobalTransferView, observed map[streamtelemetry.PublisherRef]time.Time, gap time.Duration) error {
+// save writes transfers with the number of the publisher snapshot they come
+// from. Every server that shares telemetry sees and saves the same ones. Both
+// callers pass them sorted by publisher and ID, so those servers lock the rows
+// in the same order.
+func (r *Recorder) save(ctx context.Context, transfers []streamtelemetry.GlobalTransferView, sequences map[streamtelemetry.PublisherRef]uint64) error {
 	for chunk := range slices.Chunk(transfers, saveBatch) {
 		batch := &pgx.Batch{}
 		for _, t := range chunk {
 			if userID, ok := recordable(t); ok {
-				queue(batch, t, userID, observed[t.Publisher], gap)
+				queue(batch, t, userID, sequences[t.Publisher])
 			}
 		}
 		if batch.Len() == 0 {
@@ -180,7 +184,7 @@ func recordable(t streamtelemetry.GlobalTransferView) (int, bool) {
 	return int(userID), err == nil && userID > 0
 }
 
-func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int, observed time.Time, gap time.Duration) {
+func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int, sequence uint64) {
 	// The telemetry id holds NUL separators, which Postgres text refuses.
 	sum := sha256.Sum256([]byte(t.ID))
 	key := hex.EncodeToString(sum[:])
@@ -190,7 +194,7 @@ func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int, o
 	}
 	batch.Queue(`INSERT INTO media_transfers (publisher_id, transfer_key, started_at, user_id, profile_id, media_file_id,
 			content_id, episode_id, file_size, route, node_id, client_ip, client_name, client_version, user_agent,
-			device_id, bytes_sent, request_count, open_requests, last_byte_at, observed_at)
+			device_id, bytes_sent, request_count, open_requests, last_byte_at, sequence)
 		SELECT $1, $2, $17, u.id, $4, $5, COALESCE(f.content_id, ''), COALESCE(f.episode_id, ''), COALESCE(f.file_size, 0),
 			$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18
 		FROM users u LEFT JOIN media_files f ON f.id = $5
@@ -200,9 +204,14 @@ func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int, o
 			open_requests = excluded.open_requests, last_byte_at = excluded.last_byte_at,
 			client_ip = excluded.client_ip, client_name = excluded.client_name,
 			client_version = excluded.client_version, user_agent = excluded.user_agent,
-			device_id = excluded.device_id, seen_at = now(), observed_at = excluded.observed_at, ended_at = NULL
-		WHERE excluded.observed_at > media_transfers.observed_at + $19::interval`,
+			device_id = excluded.device_id, seen_at = now(), sequence = excluded.sequence, ended_at = NULL
+		-- An older snapshot saved late changes nothing. One that says nothing
+		-- new is written only often enough to keep the row from closing.
+		WHERE excluded.sequence >= media_transfers.sequence AND (
+			(excluded.bytes_sent, excluded.request_count, excluded.open_requests)
+				IS DISTINCT FROM (media_transfers.bytes_sent, media_transfers.request_count, media_transfers.open_requests)
+			OR media_transfers.seen_at < now() - $19::interval)`,
 		t.Publisher.PublisherID, key, userID, t.ProfileID, t.MediaFileID,
 		t.Pattern, t.Publisher.NodeID, t.ViewerIP, t.Client.Name, t.Client.Version, t.UserAgent,
-		t.DeviceID, t.BytesAccepted, t.RequestCount, t.OpenObservations, lastByte, t.StartedAt, observed, gap)
+		t.DeviceID, t.BytesAccepted, t.RequestCount, t.OpenObservations, lastByte, t.StartedAt, int64(sequence), unseenGrace/2) //nolint:gosec // one snapshot a second never reaches the sign bit
 }

@@ -43,17 +43,17 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 		}
 	}
 	r := NewRecorder(pool, nil)
-	clock := started
-	recordAt := func(at time.Time, publisher string, transfers ...streamtelemetry.TransferView) {
+	sequence := uint64(1)
+	recordAt := func(at uint64, publisher string, transfers ...streamtelemetry.TransferView) {
 		t.Helper()
-		if err := r.Flush(ctx, streamtelemetry.Snapshot{PublisherID: publisher, NodeID: "node", CapturedAt: at, Transfers: transfers}); err != nil {
+		if err := r.Flush(ctx, streamtelemetry.Snapshot{PublisherID: publisher, NodeID: "node", Sequence: at, Transfers: transfers}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	record := func(transfers ...streamtelemetry.TransferView) {
 		t.Helper()
-		clock = clock.Add(time.Minute)
-		recordAt(clock, name, transfers...)
+		sequence++
+		recordAt(sequence, name, transfers...)
 	}
 	expect := func(step string, rows, live int, bytes int64) {
 		t.Helper()
@@ -72,12 +72,16 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	record(transfer(user, 100, viewer), transfer(user, 100, streamtelemetry.RoleInternalRelay))
 	expect("a relay hop is not the viewer's traffic", 1, 1, 100)
 
-	// Its last request ended after its last byte, so only the measurement's
-	// time tells the finished state from an older view saved later.
+	// Its last request ended after its last byte, so only the snapshot's
+	// number tells the finished state from an older view saved later.
 	finished := transfer(user, 250, viewer)
 	finished.OpenObservations = 0
 	record(finished)
-	recordAt(clock.Add(-time.Second), name, transfer(user, 250, viewer))
+	// Another server saves the last snapshot this one published before its Flush.
+	late := []streamtelemetry.GlobalTransferView{{TransferView: transfer(user, 250, viewer), Publisher: streamtelemetry.PublisherRef{PublisherID: name, NodeID: "node"}}}
+	if err := r.save(ctx, late, map[streamtelemetry.PublisherRef]uint64{late[0].Publisher: sequence}); err != nil {
+		t.Fatal(err)
+	}
 	expect("counts are cumulative", 1, 1, 250)
 	var open int
 	if err := pool.QueryRow(ctx, `SELECT open_requests FROM media_transfers WHERE user_id = $1`, user).Scan(&open); err != nil {
@@ -144,7 +148,7 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	// save them however recently another server saved.
 	other := streamtelemetry.PublisherRef{PublisherID: name + "-other", NodeID: "other"}
 	mine := []streamtelemetry.GlobalTransferView{{TransferView: transfer(user, 70, viewer), Publisher: other}}
-	if err := r.save(ctx, mine, map[streamtelemetry.PublisherRef]time.Time{other: clock}, recordGap); err != nil {
+	if err := r.save(ctx, mine, map[streamtelemetry.PublisherRef]uint64{other: 1}); err != nil {
 		t.Fatal(err)
 	}
 	expect("another server's own transfer", 3, 2, 820)
