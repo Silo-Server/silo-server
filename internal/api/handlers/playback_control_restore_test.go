@@ -15,6 +15,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -648,6 +649,46 @@ func TestAdminViewsShowARestoredControlConnection(t *testing.T) {
 	told(true)
 	h.RealtimeHub.Unregister(registration)
 	told(false)
+}
+
+// A connection takes commands once its own player said hello. One that replaces
+// it starts over, and the old one closing late does not disconnect the new one.
+func TestControlConnectionStateFollowsTheNewestConnection(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	socket := newControlSocketFixture(t)
+	server := httptest.NewServer(restarted)
+	t.Cleanup(server.Close)
+	socket.server, socket.manager, socket.session = server, manager, &playback.Session{ID: f.sessionID}
+	connect := func() *websocket.Conn {
+		t.Helper()
+		ticket, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, _, err := socket.dial(t, ticket, nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
+		if err != nil {
+			t.Fatal(err)
+		}
+		return conn
+	}
+	connected := func() bool {
+		session, err := manager.ControllableSession(f.sessionID)
+		return err == nil && session.HasRealtimeConnection
+	}
+	socket.hello(t, connect())
+	replacement := connect()
+	waitForCondition(t, func() bool { return !connected() }, "a replacement was ready before its hello")
+	socket.hello(t, replacement)
+
+	// The old handler noted its close, and the new player said hello before the
+	// old handler could store it.
+	h.setRealtimeConnectionState(f.sessionID, false)
+	h.followControlConnection(f.sessionID)
+	if !connected() {
+		t.Fatal("the late close of an old connection disconnected the new one")
+	}
 }
 
 // The idle sweep can drop the copy while the player's connection is open, because

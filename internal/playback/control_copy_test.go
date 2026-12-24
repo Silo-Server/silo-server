@@ -64,24 +64,27 @@ func TestControlConnectionOutlivesTheSessionCopies(t *testing.T) {
 		s, err := m.ControllableSession("s")
 		return err == nil && s.HasRealtimeConnection && s.HasWebSocket
 	}
-	for name, change := range map[string]func(*SessionManager){
-		"idle copy dropped, then rebuilt": func(m *SessionManager) {
+	for name, change := range map[string]func(*testing.T, *SessionManager){
+		"idle copy dropped, then rebuilt": func(_ *testing.T, m *SessionManager) {
 			m.RegisterControlOnly(&Session{ID: "s", UserID: 1})
 			_ = m.SetRealtimeConnection("s", true)
 			m.CleanInactive(0, 0)
 			m.RegisterReconstructed(&Session{ID: "s", UserID: 1})
 		},
-		"restored while a rebuild fails": func(m *SessionManager) {
+		"restored while a rebuild fails": func(t *testing.T, m *SessionManager) {
 			rebuilt := &Session{ID: "s", UserID: 1}
 			m.RegisterReconstructed(rebuilt)
-			m.RegisterControlOnly(&Session{ID: "s", UserID: 1})
+			m.RegisterControlOnly(&Session{ID: "s", UserID: 1, Position: 321, IsPaused: true, positionSequence: 8})
 			_ = m.SetRealtimeConnection("s", true)
 			m.RollbackReconstructedToneMap(rebuilt)
+			if s, err := m.ControllableSession("s"); err == nil && (s.Position != 321 || !s.IsPaused) {
+				t.Errorf("the failed rebuild reset the copy to %v s, paused %v", s.Position, s.IsPaused)
+			}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := NewSessionManager(0, 0)
-			change(m)
+			change(t, m)
 			if !connected(m) {
 				t.Fatal("the session lost its open control connection")
 			}

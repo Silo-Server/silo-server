@@ -59,7 +59,8 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 		if hello.SessionID != sessionID {
 			return playback.ErrInvalidRealtimePayload
 		}
-		if h.setRealtimeConnectionState(sessionID, true) {
+		h.RealtimeHub.MarkReady(sessionID)
+		if h.followControlConnection(sessionID) {
 			h.syncSessionsNow(context.Background(), "realtime_hello")
 		}
 		h.touchSessionActivity(sessionID)

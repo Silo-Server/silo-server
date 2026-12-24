@@ -504,6 +504,8 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		_ = conn.Close()
 		return
 	}
+	// A connection this one replaced was ready; this one is after its hello.
+	h.Playback.followControlConnection(sessionID)
 	lane := &playbackControlLane{registration: registration, userID: claims.UserID, profileID: ticket.Identity.ProfileID, installationID: expected.InstallationID, close: func() { _ = conn.Close() }}
 	h.laneMu.Lock()
 	previous := h.lanes[sessionID]
@@ -518,7 +520,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			delete(h.lanes, sessionID)
 		}
 		h.laneMu.Unlock()
-		if h.Playback.RealtimeHub.Unregister(registration) && h.Playback.setRealtimeConnectionState(sessionID, false) {
+		if h.Playback.RealtimeHub.Unregister(registration) && h.Playback.followControlConnection(sessionID) {
 			h.Playback.syncSessionsNow(context.Background(), "realtime_disconnect")
 		}
 		closer.close(context.Cause(ctx))

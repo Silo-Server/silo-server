@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -155,7 +156,7 @@ type ControlRelay struct {
 	// ready is the readiness this replica last recorded; readyObserver learns
 	// of its changes.
 	ready         map[string]bool
-	readyObserver func(sessionID string)
+	readyObserver func(sessionID string, ready bool)
 	pending       map[string]chan controlRelayMessage
 	events        chan string
 	started       bool
@@ -270,8 +271,8 @@ func (r *ControlRelay) startSubscribed(ctx context.Context, publish func(context
 }
 
 // ConnectedPlayers returns which of sessionIDs have a player that takes commands,
-// on this replica or another. While the ownership store does not answer, only
-// this replica's are known.
+// on this replica or another. Only while the ownership store does not answer does
+// this replica's own state count: another can hold a newer connection.
 func (r *ControlRelay) ConnectedPlayers(ctx context.Context, sessionIDs []string) map[string]bool {
 	if r == nil || len(sessionIDs) == 0 {
 		return nil
@@ -282,10 +283,8 @@ func (r *ControlRelay) ConnectedPlayers(ctx context.Context, sessionIDs []string
 	if err != nil {
 		slog.WarnContext(ctx, "playback control relay: connection lookup failed", "component", "playback", "error", err)
 		connected = make(map[string]bool)
-	}
-	for _, id := range sessionIDs {
-		if r.hub.Ready(id) {
-			connected[id] = true
+		for _, id := range sessionIDs {
+			connected[id] = r.hub.Ready(id)
 		}
 	}
 	return connected
@@ -494,6 +493,14 @@ func (r *ControlRelay) applyLaneEvent(ctx context.Context, sessionID string) {
 // Redis latency. A session's refresh claim never overlaps its own lane event.
 func (r *ControlRelay) refresh(ctx context.Context) {
 	sessionIDs := r.hub.LaneSessionIDs()
+	// A closed lane whose release failed or was never applied is released now.
+	r.mu.Lock()
+	for sessionID := range r.ready {
+		if !r.hub.Ready(sessionID) && !slices.Contains(sessionIDs, sessionID) {
+			sessionIDs = append(sessionIDs, sessionID)
+		}
+	}
+	r.mu.Unlock()
 	for start := 0; start < len(sessionIDs); start += controlRelayRefreshBatch {
 		if ctx.Err() != nil {
 			return
@@ -529,10 +536,12 @@ func (r *ControlRelay) applyQueuedLaneEvents(ctx context.Context) {
 	wg.Wait()
 }
 
-// reclaim re-asserts this replica's claim for a lane that is still open.
+// reclaim re-asserts this replica's claim for a lane that is still open, and
+// releases one that closed.
 func (r *ControlRelay) reclaim(ctx context.Context, sessionID string) {
 	connectedAt, open := r.hub.LaneConnectedAt(sessionID)
 	if !open {
+		r.applyLaneEvent(ctx, sessionID)
 		return
 	}
 	opCtx, cancel := context.WithTimeout(ctx, controlRelayRedisTimeout)
@@ -566,14 +575,14 @@ func (r *ControlRelay) recordReady(sessionID string, ready bool) {
 	observer := r.readyObserver
 	r.mu.Unlock()
 	if changed && observer != nil {
-		observer(sessionID)
+		observer(sessionID, ready)
 	}
 }
 
 // ObserveReady installs observer, which learns that this replica recorded a
 // player as connected, or as gone: a reader the observer notifies finds the
 // record already changed. It must not block. Call it before Start.
-func (r *ControlRelay) ObserveReady(observer func(sessionID string)) {
+func (r *ControlRelay) ObserveReady(observer func(sessionID string, ready bool)) {
 	r.mu.Lock()
 	r.readyObserver = observer
 	r.mu.Unlock()

@@ -157,7 +157,8 @@ func (m *SessionManager) returnControlOnlyLocked(s *Session) {
 		return
 	}
 	m.applyConnectionLocked(control)
-	if !s.PreparingParty {
+	// A copy s stood in for can hold later progress than s, which never took it.
+	if !s.PreparingParty && s.positionSequence >= control.positionSequence {
 		control.takeProgress(s)
 	}
 	control.LastActivityAt, control.UpdatedAt = s.LastActivityAt, s.UpdatedAt

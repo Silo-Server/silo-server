@@ -411,9 +411,6 @@ func (h *PlaybackHandler) setRealtimeConnectionState(sessionID string, connected
 	if !ok {
 		return false
 	}
-	if connected {
-		h.RealtimeHub.MarkReady(sessionID)
-	}
 
 	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
 	if err == nil && session != nil && session.HasRealtimeConnection == connected {

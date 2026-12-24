@@ -77,12 +77,28 @@ func (h *PlaybackHandler) dropEndedControlOnly(ctx context.Context, sessionID st
 	}
 }
 
+// followControlConnection makes the session state match the hub, which alone
+// knows whether the session's current connection said hello, and reports whether
+// it changed. Call it after every change to the connection. Whichever of two
+// racing calls writes last reads the hub again, so the state it leaves is right.
+func (h *PlaybackHandler) followControlConnection(sessionID string) bool {
+	changed := false
+	for {
+		ready := h.RealtimeHub.Ready(sessionID)
+		changed = h.setRealtimeConnectionState(sessionID, ready) || changed
+		if h.RealtimeHub.Ready(sessionID) == ready {
+			return changed
+		}
+	}
+}
+
 // controlConnectionRecorded tells open administrator views to read the session
-// list again after a control connection changed. The sync that announces it for a
-// session this server plays leaves a control-only copy out.
-func (h *PlaybackHandler) controlConnectionRecorded(sessionID string) {
+// list again once Redis shows a changed control connection. A session this server
+// plays needs it only when the connection is gone: its live row shows an open one,
+// and the sync that wrote the row announced it.
+func (h *PlaybackHandler) controlConnectionRecorded(sessionID string, connected bool) {
 	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
-	if h.EventsHub == nil || err == nil && session != nil && !session.ControlOnly {
+	if h.EventsHub == nil || connected && err == nil && session != nil && !session.ControlOnly {
 		return
 	}
 	go func() {
