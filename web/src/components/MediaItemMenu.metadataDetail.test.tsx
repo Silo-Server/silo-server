@@ -19,14 +19,10 @@ vi.mock("@/api/v2/catalog", async () => {
 });
 
 vi.mock("@/components/admin/libraries/metadata/ItemMetadataDialog", () => ({
-  default: ({ item, libraryId }: { item: ItemDetail; libraryId?: number }) => {
-    mocks.editItem(item, libraryId);
+  default: ({ item }: { item: ItemDetail }) => {
+    mocks.editItem(item);
     return <div>Edit {item.locked_fields?.join(",") || "none"}</div>;
   },
-}));
-
-vi.mock("@/components/EditMetadataDialog", () => ({
-  default: () => <div>Plain editor</div>,
 }));
 
 afterEach(() => {
@@ -43,11 +39,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function renderHost(
-  seed?: ItemDetail,
-  prepare?: (queryClient: QueryClient) => void,
-  libraryId?: number,
-) {
+function renderHost(seed?: ItemDetail, prepare?: (queryClient: QueryClient) => void) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: 2 * 60_000, retry: false } },
   });
@@ -55,12 +47,7 @@ function renderHost(
   prepare?.(queryClient);
   render(
     <QueryClientProvider client={queryClient}>
-      <MetadataActionDialogHost
-        action="edit"
-        contentId="movie-1"
-        libraryId={libraryId}
-        onClose={() => undefined}
-      />
+      <MetadataActionDialogHost action="edit" contentId="movie-1" onClose={() => undefined} />
     </QueryClientProvider>,
   );
   return queryClient;
@@ -92,29 +79,4 @@ it("opens Edit Metadata on a read it started, not one already running", async ()
   await act(async () => own.resolve(movie([10])));
 
   expect(await screen.findByText("Edit 10")).toBeInTheDocument();
-});
-
-// The same editor as the title's own page, in the library the card belongs to (#5934).
-it.each(["movie", "series"] as const)(
-  "opens a %s card's Edit Metadata in the item page's editor",
-  async (type) => {
-    mocks.v2.mockResolvedValue({ ...movie([10]), type });
-
-    renderHost(undefined, undefined, 7);
-
-    expect(await screen.findByText("Edit 10")).toBeInTheDocument();
-    expect(mocks.editItem).toHaveBeenLastCalledWith(
-      expect.objectContaining({ content_id: "movie-1" }),
-      7,
-    );
-  },
-);
-
-it("keeps the plain editor for an audiobook, which the item page's editor can't show", async () => {
-  mocks.v2.mockResolvedValue({ ...movie([]), type: "audiobook" });
-
-  renderHost();
-
-  expect(await screen.findByText("Plain editor")).toBeInTheDocument();
-  expect(mocks.editItem).not.toHaveBeenCalled();
 });

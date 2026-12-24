@@ -1,13 +1,19 @@
-import { useContext, useState } from "react";
+import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router";
 import { expect, it, vi } from "vitest";
-import { MetadataActionProvider } from "./MediaItemMenu";
-import { MetadataActionContext } from "./metadataActionContext";
+import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
+import MediaItemMenu, { MetadataActionProvider } from "./MediaItemMenu";
+
+vi.mock("@/lib/permissions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/permissions")>()),
+  canCurateMetadata: () => true,
+}));
 
 vi.mock("@/components/admin/libraries/metadata/ItemMetadataDialog", () => ({
-  default: ({ item }: { item: { title: string } }) => (
-    <input aria-label="Title" defaultValue={item.title} />
+  default: ({ item, libraryId }: { item: { title: string }; libraryId?: number }) => (
+    <input aria-label={`Title in library ${libraryId}`} defaultValue={item.title} />
   ),
 }));
 
@@ -20,22 +26,13 @@ vi.mock("@/components/MatchItemDialog", () => ({
   },
 }));
 
-vi.mock("@/hooks/queries/catalogRead", () => ({
+vi.mock("@/hooks/queries/catalogRead", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/queries/catalogRead")>()),
   useFreshCatalogItemDetail: (id: string) => ({
     item: { content_id: id, type: "movie", title: "Silo" },
     error: null,
   }),
 }));
-
-function Card() {
-  const open = useContext(MetadataActionContext);
-  return (
-    <>
-      <button onClick={() => open({ action: "edit", contentId: "movie-1" })}>edit</button>
-      <button onClick={() => open({ action: "match", contentId: "movie-2" })}>match</button>
-    </>
-  );
-}
 
 function Page() {
   // Lists key a card by its position, so a new title ahead of it remounts it.
@@ -43,7 +40,7 @@ function Page() {
   const navigate = useNavigate();
   return (
     <>
-      <Card key={`movie-1-${index}`} />
+      <MediaItemMenu key={`movie-1-${index}`} contentId="movie-1" mediaType="movie" libraryId={7} />
       <button onClick={() => setIndex(1)}>shift</button>
       <button onClick={() => navigate("/?tab=browse")}>tab</button>
       <button onClick={() => navigate("/other")}>leave</button>
@@ -54,37 +51,53 @@ function Page() {
 
 function renderPage() {
   render(
-    <MemoryRouter>
-      <MetadataActionProvider>
-        <Page />
-      </MetadataActionProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <WatchPlaybackControllerContext value={{} as never}>
+        <MemoryRouter>
+          <MetadataActionProvider>
+            <Page />
+          </MetadataActionProvider>
+        </MemoryRouter>
+      </WatchPlaybackControllerContext>
+    </QueryClientProvider>,
   );
+}
+
+async function choose(action: string) {
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: action }));
+}
+
+const title = () => screen.queryByLabelText("Title in library 7");
+
+async function editTitle() {
+  await choose("Edit Metadata");
+  fireEvent.change(await screen.findByLabelText("Title in library 7"), {
+    target: { value: "Draft" },
+  });
 }
 
 it("keeps an open editor and its edits when the card moves, and closes it with the page", async () => {
   renderPage();
-  fireEvent.click(screen.getByText("edit"));
-  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft" } });
+  await editTitle();
 
   fireEvent.click(screen.getByText("shift"));
   fireEvent.click(screen.getByText("tab"));
-  expect(screen.getByLabelText("Title")).toHaveValue("Draft");
+  expect(title()).toHaveValue("Draft");
 
   fireEvent.click(screen.getByText("leave"));
-  expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+  expect(title()).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("return"));
-  expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+  expect(title()).not.toBeInTheDocument();
 });
 
 it("keeps the open editor when an earlier title's match finishes late", async () => {
   renderPage();
-  fireEvent.click(screen.getByText("match"));
+  await choose("Match Item");
   fireEvent.click(await screen.findByText("close match"));
-  fireEvent.click(screen.getByText("edit"));
-  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft" } });
+  await editTitle();
 
   act(() => match.close.at(-1)?.());
 
-  expect(screen.getByLabelText("Title")).toHaveValue("Draft");
+  expect(title()).toHaveValue("Draft");
 });
