@@ -586,13 +586,17 @@ func readOnDemandCues(ctx context.Context, opts TranscodeOpts, number uint64, se
 	})
 }
 
-// convertRenditionWindow converts a window's packets to WebVTT. A window
-// whose packets carry no text, such as MP4 clearing samples or empty SubRip
-// blocks, legitimately converts to no cue and is kept empty. Packets that
-// carry text but convert to no cue may be a conversion that failed quietly:
-// they answer errNoCueConverted, the segment is empty this time and isn't
-// kept, and the next request converts them again.
+// convertRenditionWindow converts a window's packets to WebVTT, with FFmpeg
+// unless all are plain SubRip (plainWindowWebVTT). A window whose packets carry
+// no text, such as MP4 clearing samples or empty SubRip blocks, legitimately
+// converts to no cue and is kept empty. Packets that carry text but convert to
+// no cue may be a conversion that failed quietly: they answer
+// errNoCueConverted, the segment is empty this time and isn't kept, and the
+// next request converts them again.
 func convertRenditionWindow(ctx context.Context, in *SubtitlePacketInput, ffmpegPath string) ([]byte, error) {
+	if cues, ok := plainWindowWebVTT(in); ok {
+		return cues, nil
+	}
 	cues, err := ExtractSubtitlePacketsWebVTT(ctx, in, ffmpegPath)
 	if err == nil && !hasCue(subtitleMuxerWebVTT, cues) && windowCarriesText(in) {
 		return nil, errNoCueConverted
