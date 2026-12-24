@@ -523,7 +523,11 @@ func (l *memoryLibrary) workIDs() []string {
 type memoryReader struct{ *memoryLibrary }
 
 func (r memoryReader) editions(_ context.Context, ids []string) ([]*edition, error) {
-	return r.editionsByID(ids), nil
+	found := r.editionsByID(ids)
+	for _, e := range found {
+		e.missing = r.missing && !e.inLibrary
+	}
+	return found, nil
 }
 
 func (r memoryReader) related(_ context.Context, editions []*edition, workIDs []string) (ids []string, _ error) {
@@ -700,6 +704,12 @@ func TestDecideGroups(t *testing.T) {
 			after:   []worldBook{road("One", away(1)), road("Two", work(2, 0))},
 			missing: true,
 			groups:  "0 1", works: []string{"", "book-ol-1"},
+		},
+		{
+			name:   "a book parts while the edition that names its ID is hidden",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(1, 0))},
+			after:  []worldBook{road("One", away(1)), road("Two", work(2, 0))},
+			groups: "0 1", works: []string{"book-ol-1", "book-ol-2"},
 		},
 		{
 			// The older second book has the ID of the first, too.
@@ -1089,12 +1099,12 @@ func (l *memoryLibrary) hadNoPlace(before snapshot, w *work) bool {
 }
 
 // lost returns an edition that w should have stayed with, instead of the ones
-// that it has now: one in a library before one in none, then one that names its
-// catalog ID. An edition linked by hand decides alone, and one may be in a book
+// that it has now: one that has a file before one whose files are missing, then
+// one that names its catalog ID. An edition linked by hand decides alone, and one may be in a book
 // that kept a better work, or had no other place to go.
 func (l *memoryLibrary) lost(before snapshot, w *work) (lost *edition) {
 	class := func(e *edition) (n int) {
-		if !e.inLibrary {
+		if l.missing && !e.inLibrary {
 			n = 2
 		}
 		if !e.names(before.ids[w]) {
@@ -1136,7 +1146,7 @@ func (l *memoryLibrary) checkStep(before snapshot) string {
 				return fmt.Sprintf("a refresh changed work %s to %s", id, w.id)
 			}
 			if e := l.lost(before, w); e != nil {
-				return fmt.Sprintf("work %s left edition %s for others that are away or do not name its ID", id, e.id)
+				return fmt.Sprintf("work %s left edition %s for others that have no file or do not name its ID", id, e.id)
 			}
 			continue
 		}

@@ -95,10 +95,11 @@ work into another one.
 Favorites, ratings and collection entries sit on the work, so a work belongs to
 its editions, not to its ID:
 
-1. A work stays with the edition linked to it by hand. Otherwise it prefers one in
-   a library to one in none, which may be deleted soon, then one that names its
-   catalog ID, then the one linked to it first. So when a refresh corrects one
-   edition, the book and its favorites stay with those that still name the ID.
+1. A work stays with the edition linked to it by hand. Otherwise it prefers one
+   that has a file to one whose files are all missing, which may be deleted soon,
+   then one that names its catalog ID, then the one linked to it first. So when a
+   refresh corrects one edition, the book and its favorites stay with those that
+   still name the ID.
 2. A group that holds several works keeps one: the one with a link by hand, else
    an OpenLibrary one, else a Hardcover one, else the oldest. Of two in one
    catalog, it keeps the one that has no editions in other groups.
@@ -120,7 +121,7 @@ it has a work it counts as if they were here. So hiding a format, or a file that
 goes, returns or is replaced, changes no book. Two things look at the files: rule 1
 above, and the title folder, where a missing file does not count beside a present
 book of the same type that has replaced it. Because of rule 1, a book that parts
-while files are away can leave its catalog ID with another edition than it would
+while files are missing can leave its catalog ID with another edition than it would
 with all of them there, and that can decide what a later refresh joins.
 
 Two orders of processing may give different local IDs, and may leave a different

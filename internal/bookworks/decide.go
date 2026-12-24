@@ -79,6 +79,7 @@ type edition struct {
 	rootPath   string
 	folder     string
 	inLibrary  bool
+	missing    bool // none of its files is there any more
 	workID     string
 	linkSource string
 	linkedAt   time.Time // when it came to workID
@@ -479,9 +480,9 @@ func trueFirst(a, b bool) int {
 }
 
 // seeker is a work with the groups its editions are in, in the order in which it
-// would stay with them: one in a library before one in none, which may be
-// deleted soon, then one that names the work's catalog ID, then the earliest
-// linked. One linked by hand has that edition's group only.
+// would stay with them: one that has a file before one whose files are missing,
+// which may be deleted soon, then one that names the work's catalog ID, then the
+// earliest linked. One linked by hand has that edition's group only.
 type seeker struct {
 	*work
 	manual bool
@@ -523,7 +524,7 @@ func (st *state) assignWorks(groups []*group) {
 		}
 	}
 	slices.SortFunc(members, func(a, b *edition) int {
-		return cmp.Or(trueFirst(a.inLibrary, b.inLibrary), trueFirst(a.names(a.workID), b.names(b.workID)), a.linkedAt.Compare(b.linkedAt), a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
+		return cmp.Or(trueFirst(!a.missing, !b.missing), trueFirst(a.names(a.workID), b.names(b.workID)), a.linkedAt.Compare(b.linkedAt), a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
 	})
 	for _, e := range members {
 		s := works[e.workID]

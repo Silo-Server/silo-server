@@ -477,21 +477,22 @@ func TestEnsureWorkKeepsBooksWithTheirEditionsDB(t *testing.T) {
 	s.wantGroups([]string{first}, []string{newRoad}, []string{second, newHarbor})
 }
 
-// A new recording replaces one that shares a folder with an ebook. The missing
-// file does not count there any more, so the new one is the ebook's, and the
-// book and its favorites stay when the old item is deleted.
+// A new recording replaces one that shares a folder with an ebook, while the
+// library hides its ebooks. The missing file does not count there any more, so
+// the new one is the ebook's. The ebook has its file, so the book and its
+// favorites stay with it when the old item is deleted.
 func TestReplacedFileKeepsTheBookDB(t *testing.T) {
 	s := newShelf(t)
 	ebook := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh", path: "Marsh/The Long Road/book.epub"})
-	old := s.add(book{title: "Long Road (Unabridged)", author: "Ada Marsh", path: "Marsh/The Long Road/old.m4b"})
+	old := s.add(book{title: "Long Road (Unabridged)", author: "Ada Marsh", path: "Marsh/The Long Road/old.m4b", openLibrary: 1})
 	workID := s.ensure(old)
 	s.wantGroups([]string{ebook, old})
 	s.favorite(workID)
 
 	s.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, old)
-	s.exec(`DELETE FROM media_item_libraries WHERE content_id = $1`, old)
 	s.ensure(ebook)
 	s.wantTogether(ebook, old)
+	s.exec(`DELETE FROM media_item_libraries WHERE content_id = ANY($1)`, []string{ebook, old})
 	replaced := s.add(book{title: "Long Road (New Recording)", author: "Ada Marsh", path: "Marsh/The Long Road/new.m4b"})
 	s.ensure(replaced)
 	s.wantTogether(ebook, replaced)

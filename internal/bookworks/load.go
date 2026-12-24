@@ -299,7 +299,7 @@ var editionsSQL = `
 	       COALESCE((SELECT jsonb_object_agg(p.provider, p.provider_id)
 	                 FROM ` + editionIDsSQL + ` p WHERE p.content_id = mi.content_id), '{}'::jsonb),
 	       COALESCE(file.file_path, ''), COALESCE(NULLIF(file.canonical_root_path, ''), file.file_path, ''), COALESCE(file.observed_root_path, ''),
-	       ` + inBookLibrarySQL("mi.content_id") + `,
+	       ` + inBookLibrarySQL("mi.content_id") + `, COALESCE(file.missing, true),
 	       COALESCE(be.work_content_id, ''), COALESCE(be.link_source, ''), COALESCE(be.created_at, now())
 	FROM media_items mi
 	LEFT JOIN book_editions be ON be.edition_content_id = mi.content_id
@@ -310,7 +310,7 @@ var editionsSQL = `
 		LIMIT 1
 	) s ON true
 	LEFT JOIN LATERAL (
-		SELECT mf.file_path, mf.canonical_root_path, mf.observed_root_path
+		SELECT mf.file_path, mf.canonical_root_path, mf.observed_root_path, mf.missing_since IS NOT NULL AS missing
 		FROM media_files mf WHERE mf.content_id = mi.content_id
 		ORDER BY mf.missing_since IS NOT NULL, mf.id
 		LIMIT 1
@@ -329,7 +329,7 @@ func (r dbReader) editions(ctx context.Context, ids []string) ([]*edition, error
 		var author, filePath, observedRoot string
 		var claims, editionIDs []byte
 		if err := row.Scan(&e.id, &e.kind, &e.title, &e.createdAt, &e.identifiedAt, &author, &e.series, &e.seriesIndex,
-			&claims, &editionIDs, &filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.workID, &e.linkSource, &e.linkedAt); err != nil {
+			&claims, &editionIDs, &filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.missing, &e.workID, &e.linkSource, &e.linkedAt); err != nil {
 			return nil, err
 		}
 		e.author, e.folder = personKey(author), titleFolder(filePath, observedRoot)
