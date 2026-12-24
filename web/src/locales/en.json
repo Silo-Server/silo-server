@@ -121277,12 +121277,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "In this series"
-    }
-  ],
   "web.detail.books.link.allEditions": [
     {
       "type": 6,
@@ -121925,12 +121919,6 @@
     {
       "type": 0,
       "value": "m"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "No ebook files found."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -124169,12 +124157,6 @@
     {
       "type": 0,
       "value": "Cast & Crew"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Files"
     }
   ],
   "web.detail.sections.mediaLocations": [
@@ -134663,6 +134645,12 @@
     {
       "type": 0,
       "value": "Added just now"
+    }
+  ],
+  "web.item.card.bothFormats": [
+    {
+      "type": 0,
+      "value": "Audiobook and ebook"
     }
   ],
   "web.item.card.deselect": [

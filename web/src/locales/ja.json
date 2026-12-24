@@ -110342,12 +110342,6 @@
       "value": "シリーズ"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "このシリーズの作品"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -110633,12 +110627,6 @@
     {
       "type": 0,
       "value": "分"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "電子書籍のファイルが見つかりません。"
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -112700,12 +112688,6 @@
     {
       "type": 0,
       "value": "キャスト＆スタッフ"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "ファイル"
     }
   ],
   "web.detail.sections.mediaLocations": [

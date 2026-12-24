@@ -57,7 +57,9 @@ const TYPE_LABEL_KEYS: Partial<Record<ItemDetail["type"], MessageKey>> = {
   series: "web.item.editMetadata.typeSeries",
   season: "web.item.editMetadata.typeSeason",
   episode: "web.item.editMetadata.typeEpisode",
+  book: "web.search.typeBook",
   audiobook: "web.detail.hero.typeAudiobook",
+  ebook: "web.detail.hero.typeEbook",
 };
 
 const RESET_DESCRIPTION_KEYS: Partial<Record<ItemDetail["type"], MessageKey>> = {
@@ -69,7 +71,9 @@ const RESET_DESCRIPTION_KEYS: Partial<Record<ItemDetail["type"], MessageKey>> = 
 const FIELD_LOCK_MAPS: Partial<Record<ItemDetail["type"], Record<string, number>>> = {
   movie: FIELD_LOCK_MAP,
   series: FIELD_LOCK_MAP,
+  book: FIELD_LOCK_MAP,
   audiobook: FIELD_LOCK_MAP,
+  ebook: FIELD_LOCK_MAP,
   season: SEASON_FIELD_LOCK_MAP,
   episode: EPISODE_FIELD_LOCK_MAP,
 };
@@ -189,9 +193,10 @@ function EditMetadataForm({
   // The server sends a movie's or series' custom tags only to a viewer who
   // curates its metadata. No provider writes them, so they have no lock.
   const hasCustomTags = item.custom_tags !== undefined;
-  // An audiobook's fields mostly come from its file tags, which no provider
+  const isBook = item.type === "book" || item.type === "audiobook" || item.type === "ebook";
+  // A book's fields mostly come from the tags of its files, which no provider
   // supplies, so a reset would empty them rather than restore them.
-  const canResetToProvider = fieldLockMap !== undefined && item.type !== "audiobook";
+  const canResetToProvider = fieldLockMap !== undefined && !isBook;
   // One season or episode of a series with its own episode order can't be
   // reset alone; the server refuses it (reordered_series), so the button says
   // why up front and points to where the order is changed.
@@ -668,9 +673,7 @@ function EditMetadataForm({
 
                 {effectiveActiveSection === "dates" && (
                   <div className="space-y-4">
-                    {(item.type === "movie" ||
-                      item.type === "series" ||
-                      item.type === "audiobook") && (
+                    {(item.type === "movie" || item.type === "series" || isBook) && (
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FieldRow
                           label={t("web.item.dialog.fieldYear")}
@@ -686,7 +689,7 @@ function EditMetadataForm({
                           )}
                         </FieldRow>
 
-                        {(item.type === "movie" || item.type === "audiobook") && (
+                        {(item.type === "movie" || isBook) && (
                           <FieldRow
                             label={t("web.item.editMetadata.releaseDate")}
                             lockIcon={renderLockIcon("release_date")}

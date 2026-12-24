@@ -144159,12 +144159,6 @@
       "value": "“"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Šioje serijoje"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -144495,12 +144489,6 @@
     {
       "type": 0,
       "value": " min."
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "El. knygų failų nerasta."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -147145,12 +147133,6 @@
     {
       "type": 0,
       "value": "Aktoriai ir kūrėjai"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Failai"
     }
   ],
   "web.detail.sections.mediaLocations": [

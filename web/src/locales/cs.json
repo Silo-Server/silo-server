@@ -142949,12 +142949,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Z této série"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -143273,12 +143267,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Nebyly nalezeny žádné soubory e-knih."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -145927,12 +145915,6 @@
     {
       "type": 0,
       "value": "Obsazení a štáb"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Soubory"
     }
   ],
   "web.detail.sections.mediaLocations": [

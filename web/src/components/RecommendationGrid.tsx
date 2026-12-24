@@ -4,7 +4,7 @@ import ViewTransitionLink from "@/components/ViewTransitionLink";
 import MediaCarousel from "@/components/MediaCarousel";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useUICustomization } from "@/hooks/useUICustomization";
-import { cardVideoId } from "@/lib/mediaNavigation";
+import { cardPlay } from "@/lib/mediaNavigation";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import { useT } from "@/i18n";
@@ -23,7 +23,7 @@ function RecommendationItemCard({ itemId }: { itemId: string }) {
   if (!item) {
     return <div className="bg-surface aspect-[2/3] animate-pulse rounded-lg" />;
   }
-  const playId = cardVideoId(item);
+  const play = cardPlay(item);
   return (
     <div className="group/card">
       <div className="group/media relative">
@@ -48,13 +48,7 @@ function RecommendationItemCard({ itemId }: { itemId: string }) {
             )}
           </div>
         </ViewTransitionLink>
-        {playId ? (
-          <CardPlayOverlay
-            contentId={playId}
-            title={item.title}
-            type={item.type === "movie" ? "movie" : "episode"}
-          />
-        ) : null}
+        {play ? <CardPlayOverlay {...play} title={item.title} /> : null}
       </div>
       <ViewTransitionLink
         to={`/item/${encodeURIComponent(itemId)}`}

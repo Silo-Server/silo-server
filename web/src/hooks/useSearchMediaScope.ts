@@ -14,12 +14,10 @@ export const DEFAULT_SEARCH_MEDIA_SCOPE: SearchMediaScope = "video";
 /** `search.media_scope` is profile-wide in the contract (no device scope). */
 const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
 
-// The setting's contract, which the apps share, has no "book"; its "audiobook" is the books choice.
-const STORED_BOOK_SCOPE = "audiobook";
-
 export function parseSearchMediaScope(value: string | null | undefined): SearchMediaScope | null {
-  if (value === STORED_BOOK_SCOPE) return "book";
-  return value === "all" || value === "video" ? value : null;
+  // Saved before books had both formats, or by an app that still offers it.
+  if (value === "audiobook") return "book";
+  return value === "all" || value === "video" || value === "book" ? value : null;
 }
 
 /**
@@ -41,7 +39,7 @@ export function useSearchMediaScope() {
       setSetting
         .mutateAsync({
           key: SETTING_KEYS.SEARCH_MEDIA_SCOPE,
-          value: next === "book" ? STORED_BOOK_SCOPE : next,
+          value: next,
           identity: PROFILE_SCOPE,
         })
         .catch(reportOfflineSettingFailure);

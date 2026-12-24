@@ -132110,12 +132110,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Din această serie"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -132423,12 +132417,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Nu s-au găsit fișiere ebook."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -134880,12 +134868,6 @@
     {
       "type": 0,
       "value": "Distribuție și echipă"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Fișiere"
     }
   ],
   "web.detail.sections.mediaLocations": [

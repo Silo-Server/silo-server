@@ -17,16 +17,15 @@ import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { Button } from "@/components/ui/button";
 import { useWatchedStateMutation } from "@/hooks/queries/items";
 import { useAuth } from "@/hooks/useAuth";
-import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
-import { buildChapterList, findChapterAt } from "@/lib/audiobooks/chapters";
+import { numberText, useT, type Translate } from "@/i18n";
 import { formatListeningTimeLeft } from "@/lib/audiobooks/duration";
-import { playerFilesOf } from "@/lib/books";
+import { partWayPercent } from "@/lib/books";
 import { buildMediaPlayHref } from "@/lib/mediaNavigation";
 import { isReaderSupportedFile } from "@/reader/FoliateBookReader";
 
 import type { BookPlayer } from "../useBookPlayer";
 import { getWatchedActionLabel } from "../watchedState";
-import { ebookFileLine, partWayPercent } from "./bookText";
+import { ebookFileLine } from "./bookText";
 
 function formatListened(t: Translate, totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
@@ -212,19 +211,17 @@ function RoundButton({
 
 function ListenButton({ edition, player }: { edition: BookEdition; player: BookPlayer }) {
   const t = useT();
-  const language = useAppLanguage();
-  const chapters = useMemo(
-    () => buildChapterList(playerFilesOf(edition)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- untitled chapters get a translated number
-    [edition, language],
-  );
   const playing = player.isPlaying(edition);
   const saved = edition.position_seconds;
-  const chapter = saved ? findChapterAt(chapters, saved) : null;
+  const chapter = saved
+    ? edition.chapters.filter(({ start_seconds: start }) => start <= saved).at(-1)
+    : undefined;
   let label = t("web.detail.audiobook.listen");
   if (playing) label = t("web.detail.audiobook.pause");
   else if (chapter && !player.isOpen(edition)) {
-    label = t("web.detail.audiobook.resumeChapter", { chapter: chapter.label });
+    label = t("web.detail.audiobook.resumeChapter", {
+      chapter: t("web.audiobooks.chapter.fallbackTitle", { number: chapter.index + 1 }),
+    });
   } else if (saved || player.isOpen(edition)) label = t("web.detail.actions.resume");
   const Icon = playing ? Pause : Play;
   return (
@@ -337,7 +334,7 @@ function OtherFormatButton({
     ({ content_id: id }) => id === book.play_content_ids[otherFormat],
   );
   if (!other) return null;
-  const className = "w-full gap-2 rounded-full max-md:h-11";
+  const className = "border-foreground/25 h-10 w-full gap-2 rounded-full max-md:h-11";
 
   if (other.format === "ebook") {
     if (!canRead(other)) return null;

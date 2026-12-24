@@ -121685,12 +121685,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Σε αυτή τη σειρά"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -121987,12 +121981,6 @@
     {
       "type": 0,
       "value": " λ."
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Δεν βρέθηκαν αρχεία ηλεκτρονικών βιβλίων."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -124243,12 +124231,6 @@
     {
       "type": 0,
       "value": "Ηθοποιοί και συντελεστές"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Αρχεία"
     }
   ],
   "web.detail.sections.mediaLocations": [

@@ -119837,12 +119837,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Bu seride"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -120139,12 +120133,6 @@
     {
       "type": 0,
       "value": " dk"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "E-kitap dosyası bulunamadı."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -122383,12 +122371,6 @@
     {
       "type": 0,
       "value": "Oyuncular ve ekip"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Dosyalar"
     }
   ],
   "web.detail.sections.mediaLocations": [

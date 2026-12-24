@@ -7,14 +7,14 @@ import PageBack from "@/components/PageBack";
 import { useAmbientColor } from "@/hooks/useAmbientColor";
 import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
 import { formatHoursMinutes } from "@/lib/audiobooks/duration";
-import { bookOf, playerFilesOf } from "@/lib/books";
+import { bookOf, partWayPercent, playerFilesOf } from "@/lib/books";
 import { formatLocale } from "@/lib/appLocale";
 import { ChaptersSection } from "@/pages/audiobooks/components/ChaptersSection";
 import { RelatedRail } from "@/pages/audiobooks/components/RelatedRail";
 
 import BookActions from "./components/BookActions";
 import BookEditions from "./components/BookEditions";
-import { ebookFormats, namesOf, partWayPercent } from "./components/bookText";
+import { ebookFormats, namesOf } from "./components/bookText";
 import DetailOverview from "./components/DetailOverview";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import MetadataBadges from "./components/MetadataBadges";
@@ -105,7 +105,7 @@ export default function BookContent({
 
   return (
     <div className="relative isolate">
-      <div aria-hidden="true" className="audiobook-tint" />
+      {item.poster_thumbhash ? <div aria-hidden="true" className="audiobook-tint" /> : null}
       <PageBack />
       <div
         className="page-shell-wide audiobook-detail-grid audiobook-detail-grid--ebook pt-16 pb-14 sm:pt-20 lg:pt-24"
@@ -288,14 +288,13 @@ function EditionFacts({ edition }: { edition: BookEdition }) {
 
 type RelatedBook = BookDetail["related"]["similar"][number];
 
-/** A book of a row: finished, how far the profile is, else its length, else its year. */
+/** A book of a row: finished, how far the profile is, else its length. */
 function railItem(t: Translate, entry: RelatedBook) {
   let subtitle: string | undefined;
   if (entry.played) subtitle = t("web.audiobooks.detail.finished");
   else if (entry.progress_ratio) {
     subtitle = t("web.detail.manga.percent", { percent: partWayPercent(entry.progress_ratio) });
   } else if (entry.duration_seconds) subtitle = formatHoursMinutes(entry.duration_seconds);
-  else if (entry.year) subtitle = numberText(entry.year);
   return {
     content_id: entry.content_id,
     title: entry.title,

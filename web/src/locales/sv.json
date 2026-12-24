@@ -121039,12 +121039,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "I den här serien"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -121341,12 +121335,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Inga e-boksfiler hittades."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -123585,12 +123573,6 @@
     {
       "type": 0,
       "value": "Rollista och team"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Filer"
     }
   ],
   "web.detail.sections.mediaLocations": [

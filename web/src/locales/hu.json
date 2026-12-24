@@ -120743,12 +120743,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Ebben a sorozatban"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -121045,12 +121039,6 @@
     {
       "type": 0,
       "value": " p"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Nem található e-könyv-fájl."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -123269,12 +123257,6 @@
     {
       "type": 0,
       "value": "Szereplők és stáb"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Fájlok"
     }
   ],
   "web.detail.sections.mediaLocations": [

@@ -116,6 +116,10 @@ function canAddToPersonalLists(mediaType: MediaItemType) {
   return mediaType !== "season" && mediaType !== "episode";
 }
 
+function canMatch(mediaType: MediaItemType) {
+  return mediaType === "movie" || mediaType === "series" || mediaType === "audiobook";
+}
+
 function useHasFinePointer() {
   // Reads the observed pointer, not the media query: Chromium on some Windows
   // machines with a touchscreen reports no fine pointer while a mouse is in
@@ -340,19 +344,16 @@ function buildMediaItemMenuModel({
         label: t("web.item.menu.refreshMetadata"),
       });
 
-      if (mediaType === "movie" || mediaType === "series" || mediaType === "audiobook") {
-        entries.push(
-          {
-            kind: "action",
-            key: "editMetadata",
-            label: t("web.item.menu.editMetadata"),
-          },
-          {
-            kind: "action",
-            key: "matchItem",
-            label: t("web.item.menu.matchItem"),
-          },
-        );
+      if (mediaType === "book" || canMatch(mediaType)) {
+        entries.push({
+          kind: "action",
+          key: "editMetadata",
+          label: t("web.item.menu.editMetadata"),
+        });
+      }
+      // A book has no match of its own: its audiobooks and ebooks have.
+      if (canMatch(mediaType)) {
+        entries.push({ kind: "action", key: "matchItem", label: t("web.item.menu.matchItem") });
       }
     }
   }

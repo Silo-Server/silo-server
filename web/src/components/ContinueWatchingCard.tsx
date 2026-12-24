@@ -88,6 +88,7 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
             contentId: props.sectionItem.content_id,
             type: props.sectionItem.type,
             libraryId: props.libraryId,
+            workId: props.sectionItem.work_id,
           }),
           itemHref: buildItemHref({
             contentId: cardTarget(props.sectionItem).contentId,

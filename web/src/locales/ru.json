@@ -143969,12 +143969,6 @@
       "value": "»"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Другие книги цикла"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -144297,12 +144291,6 @@
     {
       "type": 0,
       "value": " мин"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Файлы электронной книги не найдены."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -146987,12 +146975,6 @@
     {
       "type": 0,
       "value": "Актёры и съёмочная группа"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Файлы"
     }
   ],
   "web.detail.sections.mediaLocations": [

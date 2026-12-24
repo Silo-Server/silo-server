@@ -11,13 +11,15 @@ import type { BrowseItem } from "@/api/types";
 import { timeAgo } from "@/lib/timeAgo";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
+import { BookFormatIcons, BOOK_CARD_META_CLASS, bookCardStatus } from "@/components/BookCardLine";
 import CardOverlays from "@/components/overlays/CardOverlays";
 import { overlayDataFromBrowseItem, type CardOverlayPrefs } from "@/lib/overlays";
 import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
 import { formatDate as formatPreferredDate } from "@/lib/datetime";
+import { formatCardRuntime } from "@/lib/cardRuntime";
 import { formatBitrate } from "@/lib/mediaFormat";
 import { formatOutOfTen, formatPercent } from "@/components/ratings/ratings";
-import { buildItemHref, cardVideoId } from "@/lib/mediaNavigation";
+import { buildItemHref, cardPlay } from "@/lib/mediaNavigation";
 import { joinList } from "@/lib/appLocale";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
 import WatchProgressBar from "@/components/WatchProgressBar";
@@ -28,23 +30,6 @@ function formatDate(value?: string | null) {
     return null;
   }
   return formatPreferredDate(value, "medium") || null;
-}
-
-function formatRuntime(t: Translate, minutes?: number | null) {
-  if (!minutes || minutes <= 0) {
-    return null;
-  }
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  if (hours === 0) {
-    return t("web.item.card.runtimeMinutes", { minutes: remainingMinutes });
-  }
-  return remainingMinutes === 0
-    ? t("web.item.card.runtimeHours", { hours: hours })
-    : t("web.item.card.runtimeHoursMinutes", {
-        hours: hours,
-        minutes: remainingMinutes,
-      });
 }
 
 // A rating reads the same as on the title page: its source's mark, then the
@@ -146,10 +131,10 @@ function audiobookStatusLabel(t: Translate, item: BrowseItem): string | null {
   const progress = audiobookProgress(item);
   if (progress) {
     const leftMinutes = Math.max(1, Math.round((progress.duration - progress.position) / 60));
-    const left = formatRuntime(t, leftMinutes);
+    const left = formatCardRuntime(t, leftMinutes);
     return left ? t("web.audiobooks.duration.left", { duration: left }) : null;
   }
-  return formatRuntime(t, item.runtime);
+  return formatCardRuntime(t, item.runtime);
 }
 
 function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string }) {
@@ -163,7 +148,10 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
   ]
     .filter(Boolean)
     .join(" · ");
-  const restingLabel = (item.type === "audiobook" && audiobookStatusLabel(t, item)) || defaultLabel;
+  // A book's line never falls back to the year: its editions have years of their own.
+  const restingLabel = item.book
+    ? bookCardStatus(t, item.book)
+    : (item.type === "audiobook" && audiobookStatusLabel(t, item)) || defaultLabel;
 
   switch (sortField) {
     case "added_at":
@@ -182,7 +170,9 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
       return <>{item.content_rating || restingLabel}</>;
     case "runtime":
       return (
-        <>{formatRuntime(t, item.sort_metrics?.runtime_minutes ?? item.runtime) ?? restingLabel}</>
+        <>
+          {formatCardRuntime(t, item.sort_metrics?.runtime_minutes ?? item.runtime) ?? restingLabel}
+        </>
       );
     case "rating_imdb":
       return ratingLabel("IMDb", outOfTen(item.rating_imdb)) ?? <>{restingLabel}</>;
@@ -262,7 +252,9 @@ export default function ItemCard({
   const headingType = headingHref === itemHref ? item.type : "series";
   const mangaCountLabel = mangaCountChipLabel(t, item);
   const listening = audiobookProgress(item);
-  const playId = cardVideoId(item);
+  const progress =
+    item.book?.progress_ratio ?? (listening && listening.position / listening.duration);
+  const play = cardPlay(item);
   // A book's card names its author, unless the listing is sorted by author and
   // the detail line already does.
   const authorLine =
@@ -317,12 +309,10 @@ export default function ItemCard({
                 data={overlayPrefs ? overlayDataFromBrowseItem(item) : null}
                 prefs={overlayPrefs}
                 userState={item.user_state}
-                hasProgressBar={listening != null}
+                hasProgressBar={progress != null}
               />
             )}
-            {listening && (
-              <WatchProgressBar percent={(listening.position / listening.duration) * 100} />
-            )}
+            {progress != null && <WatchProgressBar percent={progress * 100} />}
             {(mangaStatus || mangaCountLabel) && (
               /* One shared row so the two chips split the card width and
                  truncate instead of overlapping on narrow cards. Left to right
@@ -350,13 +340,8 @@ export default function ItemCard({
             )}
           </MediaCardArtwork>
         </ViewTransitionLink>
-        {!selectionMode && playId ? (
-          <CardPlayOverlay
-            contentId={playId}
-            title={displayTitle}
-            type={item.type === "movie" ? "movie" : "episode"}
-            libraryId={libraryId}
-          />
+        {!selectionMode && play ? (
+          <CardPlayOverlay {...play} title={displayTitle} libraryId={libraryId} />
         ) : null}
         {selectionMode && onToggleSelect && (
           <button
@@ -430,8 +415,21 @@ export default function ItemCard({
             {episodeLabels.episodeTitle}
           </ViewTransitionLink>
         ) : null}
-        <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>
-          <SortMeta item={item} sortField={sortField} />
+        <ViewTransitionLink
+          to={itemHref}
+          itemType={item.type}
+          className={item.book ? BOOK_CARD_META_CLASS : MEDIA_CARD_META_CLASS}
+        >
+          {item.book ? (
+            <>
+              <BookFormatIcons formats={item.book.formats} />
+              <span className="truncate">
+                <SortMeta item={item} sortField={sortField} />
+              </span>
+            </>
+          ) : (
+            <SortMeta item={item} sortField={sortField} />
+          )}
         </ViewTransitionLink>
       </div>
     </div>

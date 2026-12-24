@@ -131570,12 +131570,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "In questa serie"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -131883,12 +131877,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Nessun file ebook trovato."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -134344,12 +134332,6 @@
     {
       "type": 0,
       "value": "Cast e troupe"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "File"
     }
   ],
   "web.detail.sections.mediaLocations": [

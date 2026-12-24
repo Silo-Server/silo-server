@@ -120627,12 +120627,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Mehr aus dieser Reihe"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -120929,12 +120923,6 @@
     {
       "type": 0,
       "value": " Min."
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Keine E-Book-Dateien gefunden."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -123177,12 +123165,6 @@
     {
       "type": 0,
       "value": "Besetzung & Crew"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Dateien"
     }
   ],
   "web.detail.sections.mediaLocations": [

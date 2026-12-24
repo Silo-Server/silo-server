@@ -111382,12 +111382,6 @@
       "value": "系列"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "本系列作品"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -111669,12 +111663,6 @@
     {
       "type": 0,
       "value": "分钟"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "未找到电子书文件。"
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -113780,12 +113768,6 @@
     {
       "type": 0,
       "value": "演职人员"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "文件"
     }
   ],
   "web.detail.sections.mediaLocations": [

@@ -142599,12 +142599,6 @@
       "value": "»"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "У цій серії"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -142923,12 +142917,6 @@
     {
       "type": 0,
       "value": " хв"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Файлів електронних книг не знайдено."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -145605,12 +145593,6 @@
     {
       "type": 0,
       "value": "Актори та знімальна група"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Файли"
     }
   ],
   "web.detail.sections.mediaLocations": [

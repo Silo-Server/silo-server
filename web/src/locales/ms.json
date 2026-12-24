@@ -110460,12 +110460,6 @@
       "value": "series"
     }
   ],
-  "web.detail.books.inThisSeries": [
-    {
-      "type": 0,
-      "value": "Dalam siri ini"
-    }
-  ],
   "web.detail.books.narratedBy": [
     {
       "type": 8,
@@ -110751,12 +110745,6 @@
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "web.detail.ebook.noFiles": [
-    {
-      "type": 0,
-      "value": "Tiada fail e-buku ditemui."
     }
   ],
   "web.detail.ebook.pageCount": [
@@ -112790,12 +112778,6 @@
     {
       "type": 0,
       "value": "Pelakon & Kru"
-    }
-  ],
-  "web.detail.sections.files": [
-    {
-      "type": 0,
-      "value": "Fail"
     }
   ],
   "web.detail.sections.mediaLocations": [

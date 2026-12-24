@@ -2,6 +2,7 @@ import type { BookEdition } from "@/api/types";
 import { numberText, t } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { formatHoursMinutes, formatListeningTimeLeft } from "@/lib/audiobooks/duration";
+import { partWayPercent } from "@/lib/books";
 import { formatLanguage } from "@/lib/languageDisplay";
 import { formatFileSize } from "@/lib/mediaFormat";
 import { readerFileFormat } from "@/reader/FoliateBookReader";
@@ -58,11 +59,6 @@ export function editionLine(edition: BookEdition, editions: readonly BookEdition
     released,
     language,
   ]);
-}
-
-/** A begun book never reads 0% or 100%. */
-export function partWayPercent(ratio: number): number {
-  return Math.min(99, Math.max(1, Math.round(ratio * 100)));
 }
 
 /** What is left of an audiobook, or how much of an ebook is read. */
