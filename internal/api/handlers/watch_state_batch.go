@@ -29,14 +29,19 @@ const (
 type watchedBatchEventTarget struct {
 	ContentID string
 	SeriesID  string
-	Played    bool
+	Played    *bool
 }
 
 // ApplyWatchedBatch atomically marks watchedIDs watched and unwatchedIDs
 // unwatched for the acting profile inside a single transaction. Seasons and
-// series expand to their episodes (bounded to MaxWatchedBatchExpandedLeaves),
-// ebooks are rejected, and any overlap between expanded watched and unwatched
-// leaves fails atomically with 422 before any write occurs.
+// series expand to their episodes (bounded to MaxWatchedBatchExpandedLeaves), a
+// book to the editions SetWatchedState changes, ebooks are rejected, and any
+// overlap between expanded watched and unwatched leaves fails atomically with
+// 422 before any write occurs.
+//
+// A book's ebook editions are written after that transaction, because reading
+// progress is not in the user store. If one of those fails the rest stands, and
+// the same request again completes it.
 func (h *ItemsHandler) ApplyWatchedBatch(
 	ctx context.Context,
 	userID int,
@@ -56,6 +61,9 @@ func (h *ItemsHandler) ApplyWatchedBatch(
 	if err != nil {
 		return err
 	}
+	if err := h.chooseBookEditions(ctx, userID, profileID, watchedIDs, targetsByID); err != nil {
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve watch targets")
+	}
 
 	watchedLeaves, watchedLeafSet, err := h.expandWatchedBatchLeaves(ctx, watchedIDs, targetsByID, filter)
 	if err != nil {
@@ -67,6 +75,9 @@ func (h *ItemsHandler) ApplyWatchedBatch(
 		return err
 	}
 	result, err := h.watchState.ApplyManualWatchedBatch(ctx, userID, profileID, watchedLeaves, resolve, time.Now().UTC())
+	if err == nil {
+		err = h.markBookEbooks(ctx, userID, profileID, targetsByID, filter)
+	}
 	if err != nil {
 		if problem, ok := errors.AsType[*APIError](err); ok {
 			return problem
@@ -81,15 +92,72 @@ func (h *ItemsHandler) ApplyWatchedBatch(
 
 	events := make([]watchedBatchEventTarget, 0, len(allIDs))
 	for _, id := range watchedIDs {
-		events = append(events, watchedBatchEventTarget{ContentID: id, SeriesID: targetsByID[id].seriesID(), Played: true})
+		events = append(events, watchedBatchEventTarget{ContentID: id, SeriesID: targetsByID[id].seriesID(), Played: boolPtr(true)})
 	}
 	for _, id := range unwatchedIDs {
-		events = append(events, watchedBatchEventTarget{ContentID: id, SeriesID: targetsByID[id].seriesID(), Played: false})
+		events = append(events, watchedBatchEventTarget{ContentID: id, SeriesID: targetsByID[id].seriesID(), Played: boolPtr(false)})
+	}
+	for _, target := range targetsByID {
+		if target.Book == nil {
+			continue
+		}
+		for _, edition := range target.Book.changed {
+			events = append(events, watchedBatchEventTarget{ContentID: edition.ContentID, Played: boolPtr(target.Book.played)})
+		}
+	}
+	// The book of an edition shows its state too.
+	if books, err := h.books.stateOf(ctx, allIDs); err == nil {
+		for id, book := range books {
+			events = append(events, watchedBatchEventTarget{ContentID: book, Played: playedAfter(slices.Contains(watchedIDs, id), false)})
+		}
 	}
 	for _, ev := range events {
 		publishUserStateEvent(ctx, h.EventsHub, userID, profileID, ev.ContentID, ev.SeriesID, "watched", userStateEventState{
-			Played: boolPtr(ev.Played),
+			Played: ev.Played,
 		})
+	}
+	return nil
+}
+
+// chooseBookEditions decides which editions each book of a batch changes, with
+// one progress read for all of them.
+func (h *ItemsHandler) chooseBookEditions(ctx context.Context, userID int, profileID string, watchedIDs []string, targets map[string]watchedTarget) error {
+	var editions []catalog.BookEdition
+	for _, target := range targets {
+		if target.Book != nil {
+			editions = append(editions, target.Book.refs()...)
+		}
+	}
+	if len(editions) == 0 {
+		return nil
+	}
+	progress, err := h.readEditionProgress(ctx, userID, profileID, editions)
+	if err != nil {
+		return err
+	}
+	for id, target := range targets {
+		if target.Book != nil {
+			target.Book.choose(slices.Contains(watchedIDs, id), progress)
+		}
+	}
+	return nil
+}
+
+// markBookEbooks writes the read state of the ebooks that chooseBookEditions
+// chose.
+func (h *ItemsHandler) markBookEbooks(ctx context.Context, userID int, profileID string, targets map[string]watchedTarget, filter catalog.AccessFilter) error {
+	for _, target := range targets {
+		if target.Book == nil {
+			continue
+		}
+		for _, edition := range target.Book.changed {
+			if edition.Type != itemTypeEbook {
+				continue
+			}
+			if err := h.setEbookReadState(ctx, userID, profileID, edition.ContentID, target.Book.played, filter); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -105,6 +173,13 @@ func (h *ItemsHandler) lookupWatchedTargetsBatch(
 	}
 
 	resolved := make(map[string]watchedTarget, len(ids))
+	books, err := h.loadBookTargets(ctx, ids, filter)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve watch targets")
+	}
+	for id, book := range books {
+		resolved[id] = watchedTarget{Type: itemTypeBook, Item: book.item, Book: book}
+	}
 	for _, item := range items {
 		switch item.Type {
 		case itemTypeEbook:
@@ -292,6 +367,16 @@ func (h *ItemsHandler) collectDirectWatchedLeaf(
 	collector *watchedLeafCollector,
 ) error {
 	switch t.Type {
+	case itemTypeBook:
+		for _, edition := range t.Book.changed {
+			if edition.Type == itemTypeEbook {
+				continue
+			}
+			if err := h.collectDirectWatchedLeaf(ctx, edition.ContentID, watchedTarget{Type: edition.Type, Item: edition}, nil, nil, filter, collector); err != nil {
+				return err
+			}
+		}
+		return nil
 	case itemTypeMovie:
 		dur := mediaFileDurationSeconds(movieFiles[id], "", t.Item.Runtime)
 		return collector.add(watchstate.LeafWatchTarget{MediaItemID: id, DurationSeconds: dur, RecordRewatch: true})
@@ -461,6 +546,15 @@ func (h *ItemsHandler) collectDirectUnwatchedLeaf(
 	collector *unwatchedLeafCollector,
 ) error {
 	switch t.Type {
+	case itemTypeBook:
+		for _, edition := range t.Book.changed {
+			if edition.Type == itemTypeEbook {
+				continue
+			}
+			if err := collector.add(edition.ContentID); err != nil {
+				return err
+			}
+		}
 	case itemTypeMovie, itemTypeAudiobook:
 		return collector.add(id)
 	case itemTypeEpisode:

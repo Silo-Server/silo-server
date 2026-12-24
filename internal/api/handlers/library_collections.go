@@ -38,17 +38,19 @@ import (
 )
 
 type LibraryCollectionHandler struct {
-	repo                  *catalog.LibraryCollectionRepository
-	service               *catalog.LibraryCollectionService
-	itemRepo              *catalog.ItemRepository
-	Executor              *catalog.QueryExecutor
-	detailSvc             *catalog.DetailService
-	httpClient            *http.Client
-	ArtworkStore          blobstore.Store
-	ArtworkResolver       artworkurl.Resolver
-	FrontendFS            fs.FS
-	SectionRepo           *sections.Repository
-	UserCollectionPool    *pgxpool.Pool
+	repo               *catalog.LibraryCollectionRepository
+	service            *catalog.LibraryCollectionService
+	itemRepo           *catalog.ItemRepository
+	Executor           *catalog.QueryExecutor
+	detailSvc          *catalog.DetailService
+	httpClient         *http.Client
+	ArtworkStore       blobstore.Store
+	ArtworkResolver    artworkurl.Resolver
+	FrontendFS         fs.FS
+	SectionRepo        *sections.Repository
+	UserCollectionPool *pgxpool.Pool
+	// Books finds the book of an edition: a collection holds books.
+	Books                 *BookEditions
 	GroupRepo             *catalog.LibraryCollectionGroupRepository
 	FolderRepo            *catalog.FolderRepository
 	TemplateRegistry      *templates.Registry

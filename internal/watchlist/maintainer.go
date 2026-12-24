@@ -1,5 +1,6 @@
 // Package watchlist holds cross-cutting watchlist behavior that doesn't belong
-// to a single handler — currently the auto-removal of fully-watched movies.
+// to a single handler — currently the auto-removal of fully-watched movies and
+// finished books.
 // Series are intentionally never removed: they stay on the watchlist and the
 // read paths hide fully-watched ones via catalog.WatchlistVisibility, so a
 // newly added episode makes the series reappear without any re-add machinery.
@@ -14,6 +15,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
+)
+
+// The editions of a book. Only their books can be on a watchlist.
+const (
+	mediaTypeAudiobook = "audiobook"
+	mediaTypeEbook     = "ebook"
 )
 
 type itemLookup interface {
@@ -33,8 +40,9 @@ type maintainerStore interface {
 	RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error)
 }
 
-// Maintainer removes a fully-watched movie from a profile's watchlist when its
-// watch completes. It implements watchstate.CompletionObserver. Removals route
+// Maintainer removes a fully-watched movie, or the book of a finished edition,
+// from a profile's watchlist when that completes. It implements
+// watchstate.CompletionObserver. Removals route
 // through the same local-list-event path as a manual removal, so connected
 // watchlist providers mirror the change.
 //
@@ -105,7 +113,12 @@ func (m *Maintainer) process(ctx context.Context, userID int, profileID string, 
 	// again once it is watched.
 	var errs []error
 	for _, item := range items {
-		if item == nil || item.Type != mediaTypeMovie {
+		if item == nil {
+			continue
+		}
+		switch item.Type {
+		case mediaTypeMovie, mediaTypeAudiobook, mediaTypeEbook:
+		default:
 			continue
 		}
 		if err := m.removeFromWatchlist(ctx, store, userID, profileID, item); err != nil {
@@ -116,9 +129,10 @@ func (m *Maintainer) process(ctx context.Context, userID int, profileID string, 
 }
 
 func (m *Maintainer) removeFromWatchlist(ctx context.Context, store maintainerStore, userID int, profileID string, item *models.MediaItem) error {
+	// The store removes the book of an audiobook or ebook.
 	removed, err := store.RemoveFromWatchlist(ctx, profileID, item.ContentID)
-	if err != nil || !removed {
-		return err
+	if err != nil || !removed || item.Type != mediaTypeMovie {
+		return err // Watch providers have no books.
 	}
 	m.dispatchRemoval(ctx, userID, profileID, item)
 	return nil

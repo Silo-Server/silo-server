@@ -190,5 +190,6 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 	return resolveItemUserStatesWithOptions(ctx, store, v.ProfileID, h.items.episodeRepo, mediaItems, itemUserStateOptions{
 		UserID:             userID,
 		EbookProgressStore: h.items.ebookProgressStore,
+		Books:              h.items.books,
 	})
 }

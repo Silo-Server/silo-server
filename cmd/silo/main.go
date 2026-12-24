@@ -4148,6 +4148,9 @@ func main() {
 			APIKeys:        auth.NewAPIKeyRepository(deps.DB),
 			Users:          absUserRepo,
 			Stores:         userStoreProvider,
+
+			CompletionObserver: deps.WatchCompletionObserver,
+
 			LibraryWatcher: func(context.Context) bool { return configWatcher.Config().Scanner.RealtimeMonitoring },
 			Events:         deps.EventsHub,
 			People:         absPersonRepo,

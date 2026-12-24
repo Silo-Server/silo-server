@@ -147,7 +147,7 @@ func (h *PersonalDataHandler) notifyListBatchChange(
 	if list == watchsync.ListKindWatchlist {
 		stateChange = "watchlist"
 	}
-	for _, id := range added {
+	for _, id := range h.books.withBooks(ctx, added...) {
 		member := true
 		state := userStateEventState{IsFavorite: &member}
 		if list == watchsync.ListKindWatchlist {
@@ -155,7 +155,7 @@ func (h *PersonalDataHandler) notifyListBatchChange(
 		}
 		publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, id, "", stateChange, state)
 	}
-	for _, id := range removed {
+	for _, id := range h.books.withBooks(ctx, removed...) {
 		member := false
 		state := userStateEventState{IsFavorite: &member}
 		if list == watchsync.ListKindWatchlist {

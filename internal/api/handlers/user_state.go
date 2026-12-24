@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
@@ -26,6 +27,8 @@ type itemUserStateResponse struct {
 type itemUserStateOptions struct {
 	UserID             int
 	EbookProgressStore EbookReaderProgressLister
+	// Books finds the editions that decide whether a book is played.
+	Books *BookEditions
 }
 
 func resolveItemUserStatesWithOptions(
@@ -43,11 +46,13 @@ func resolveItemUserStatesWithOptions(
 
 	contentIDs := make([]string, 0, len(items))
 	// Played reads an item's own watch progress unless the item is a series or
-	// season, decided by its episodes, or an ebook, decided by reading progress.
+	// season, decided by its episodes, an ebook, decided by reading progress, or
+	// a book, decided by its editions.
 	progressIDs := make([]string, 0, len(items))
 	ebookIDs := make([]string, 0)
 	seriesIDs := make([]string, 0)
 	seasonIDs := make([]string, 0)
+	bookIDs := make([]string, 0)
 	seenContent := make(map[string]struct{}, len(items))
 	seenSeries := make(map[string]struct{})
 	seenSeason := make(map[string]struct{})
@@ -74,6 +79,8 @@ func resolveItemUserStatesWithOptions(
 			}
 		case itemTypeEbook:
 			ebookIDs = append(ebookIDs, item.ContentID)
+		case itemTypeBook:
+			bookIDs = append(bookIDs, item.ContentID)
 		default:
 			progressIDs = append(progressIDs, item.ContentID)
 		}
@@ -100,6 +107,21 @@ func resolveItemUserStatesWithOptions(
 		}
 	}
 
+	// A book is finished when any of its editions is.
+	editions, err := options.Books.editionsOf(ctx, bookIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, of := range editions {
+		for _, edition := range of {
+			if edition.Type == itemTypeEbook {
+				ebookIDs = append(ebookIDs, edition.ContentID)
+			} else {
+				progressIDs = append(progressIDs, edition.ContentID)
+			}
+		}
+	}
+
 	flags, err := readItemUserFlags(ctx, store, profileID, contentIDs, progressIDs)
 	if err != nil {
 		return nil, err
@@ -110,6 +132,9 @@ func resolveItemUserStatesWithOptions(
 		return nil, err
 	}
 
+	readEbook := func(id string) bool {
+		return ebookProgressMap[id].Progress >= models.EbookFinishedProgressThreshold
+	}
 	for _, item := range items {
 		if item == nil || item.ContentID == "" {
 			continue
@@ -132,8 +157,12 @@ func resolveItemUserStatesWithOptions(
 			} else {
 				state.Played = allEpisodesCompleted(seasonEpisodes[item.ContentID], episodePlayed)
 			}
-		case "ebook":
-			state.Played = ebookProgressMap[item.ContentID].Progress >= models.EbookFinishedProgressThreshold
+		case itemTypeEbook:
+			state.Played = readEbook(item.ContentID)
+		case itemTypeBook:
+			state.Played = slices.ContainsFunc(editions[item.ContentID], func(edition catalog.BookEdition) bool {
+				return flags.played[edition.ContentID] || readEbook(edition.ContentID)
+			})
 		default:
 			state.Played = flags.played[item.ContentID]
 		}
