@@ -17,8 +17,8 @@ const (
 	// progressInterval spaces the counts of what is left.
 	progressInterval = 5 * time.Second
 	// refreshInterval spaces the refreshes of caches and clients. Each makes
-	// every open app read its lists again.
-	refreshInterval = time.Minute
+	// every open app read its lists again, and the server its audiobook groups.
+	refreshInterval = 5 * time.Minute
 	// searchPause is how long Upgrade leaves the search index alone after it
 	// failed. The events wait, and the server's own sync works them off as well.
 	searchPause = 5 * time.Minute
@@ -127,7 +127,10 @@ func (r *upgradeRun) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return r.link(ctx, due)
+	if err := r.link(ctx, due); err != nil {
+		return err
+	}
+	return r.finishSearch(ctx)
 }
 
 // progress counts what is left rather than what was done: linking one edition
@@ -176,21 +179,24 @@ func (r *upgradeRun) link(ctx context.Context, editions []string) error {
 	if err := r.Books.copyEmbeddings(ctx, ids); err != nil {
 		return err
 	}
-	r.syncSearch(ctx)
+	r.syncSearch(ctx, slices.Concat(ids, editions))
 	if time.Since(r.refreshed) >= refreshInterval {
 		r.refresh(ctx)
 	}
 	return ctx.Err()
 }
 
-// syncSearch works off the events of the batch. A server without a search index
-// has none.
-func (r *upgradeRun) syncSearch(ctx context.Context) {
+// syncSearch works off the events of the batch, for the items in ids. A server
+// without a search index has none.
+func (r *upgradeRun) syncSearch(ctx context.Context, ids []string) {
 	if r.Search == nil || time.Now().Before(r.searchAfter) {
 		return
 	}
-	// A batch of editions makes at most three events for each, and other
-	// changes come in meanwhile.
+	if err := r.Books.mergeSearchEvents(ctx, ids); err != nil {
+		slog.WarnContext(ctx, "bookworks: merging search events failed", "component", "bookworks", "error", err)
+	}
+	// Other changes come in meanwhile, and a rebuild of the index leaves the
+	// events of the batches before.
 	for range 5 {
 		stats, err := r.Search.SyncOutbox(ctx, nil)
 		if err != nil {
@@ -214,6 +220,50 @@ func (r *upgradeRun) refresh(ctx context.Context) {
 	}
 	clear(r.changed)
 	r.refreshed = time.Now()
+}
+
+// finishSearch works off the events that are left: a rebuild of the index keeps
+// syncSearch out for as long as it runs. It gives up when that goes on, and
+// leaves the rest to the server's own sync.
+func (r *upgradeRun) finishSearch(ctx context.Context) error {
+	if r.Search == nil || r.result.Linked == 0 {
+		return nil
+	}
+	for skipped := 0; skipped < 12; {
+		stats, err := r.Search.SyncOutbox(ctx, nil)
+		switch {
+		case err != nil || !stats.Configured || !stats.Skipped && stats.Events == 0:
+			return ctx.Err()
+		case !stats.Skipped:
+			skipped = 0
+			continue
+		}
+		// The server's own sync holds the index for one batch.
+		skipped++
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+	return nil
+}
+
+// mergeSearchEvents leaves one waiting event for each item. A new book makes one
+// for each library, one for its text and one for its embedding, and a sync takes
+// a fixed number of events, each time with a write to the index. The newest
+// stays: a sync that has read an older one may have read the item before the
+// last change.
+func (s *Service) mergeSearchEvents(ctx context.Context, ids []string) error {
+	if _, err := s.pool.Exec(ctx, `
+		DELETE FROM catalog_search_index_events e
+		WHERE e.content_id = ANY($1::text[]) AND e.processed_at IS NULL AND e.action = 'upsert'
+		  AND EXISTS (SELECT 1 FROM catalog_search_index_events newer
+		              WHERE newer.content_id = e.content_id AND newer.provider = e.provider
+		                AND newer.processed_at IS NULL AND newer.action = 'upsert' AND newer.id > e.id)`, ids); err != nil {
+		return fmt.Errorf("merging search events: %w", err)
+	}
+	return nil
 }
 
 func librariesOf(ctx context.Context, q querier, ids []string) ([]int, error) {

@@ -308,11 +308,12 @@ link is due, or a work waits for a refresh.
 - **Every book shows once.** Each edition is one `EnsureWork` call, a short
   transaction. Until it commits, lists show the edition, and after that the work.
 - **Quiet.** A work has the earliest dates of its editions and is never announced.
-  Caches and clients refresh at most once a minute.
+  Caches and clients refresh every five minutes and at the end.
 - **Search index.** Linking an edition queues an event for it and its work, so the
-  index drops one and lists the other. The task works the events off batch by
-  batch, and waits for Meilisearch as it goes, instead of leaving hundreds of
-  thousands of them to a sync that takes one batch a minute.
+  index drops one and lists the other. The server's own sync takes one batch a
+  minute, which would leave hundreds of thousands of events for hours. So the task
+  keeps one event for each item, works them off after each of its batches, and
+  waits for Meilisearch while it does. Search is then one batch behind at most.
 - **Embeddings.** The work gets a copy of its source edition's vector when that is
   of the edition's current text and the work says the same. No provider is asked.
 - **Links by hand.** A migration turns the manual links of `literary_work_items`
