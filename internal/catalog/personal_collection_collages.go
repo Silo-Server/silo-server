@@ -388,7 +388,8 @@ func buildPersonalCollectionCollageSourcesSQL(userID int, collectionIDs []string
 			  AND upci.collection_id = c.id
 			  AND upci.sub_item_id = ''
 			  AND mi.poster_path <> ''
-			  AND ` + MangaChapterExclusionWhere("mi") + memberWhere.String() + `
+			  AND ` + MangaChapterExclusionWhere("mi") + `
+			  AND ` + LinkedEditionExclusionWhere("mi") + memberWhere.String() + `
 			ORDER BY COALESCE(upci.position, 0), upci.media_item_id
 			LIMIT $3
 		) src

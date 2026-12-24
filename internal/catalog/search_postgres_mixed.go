@@ -27,7 +27,7 @@ func buildSearchItemsByIDsWithAccessSQL(
 	args := []any{contentIDs}
 	argIdx := 2
 	mediaConditions := []string{"hydrated_mi.content_id = ANY($1)"}
-	ApplyItemAccess("hydrated_mi", ItemRead{Listed: true, ByKey: true}, filter, &mediaConditions, &args, &argIdx)
+	ApplyItemAccess("hydrated_mi", ItemRead{Listed: true, ByKey: true, OnePerBook: true}, filter, &mediaConditions, &args, &argIdx)
 
 	episodeConditions := []string{"mi.content_id = ANY($1)"}
 	appendEpisodeLibrarySearchAccess(
@@ -202,7 +202,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			args = append(args, mediaTypes)
 			argIdx++
 		}
-		ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, Fenced: true, Types: mediaTypes}, filter, &mediaConditions, &args, &argIdx)
+		ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, Fenced: true, OnePerBook: true, Types: mediaTypes}, filter, &mediaConditions, &args, &argIdx)
 		mediaConditions = append(mediaConditions, MangaChapterExclusionWhere("mi"))
 	}
 

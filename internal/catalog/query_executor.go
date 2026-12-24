@@ -62,6 +62,9 @@ type QueryExecutor struct {
 	// unindexed.
 	InlineRulePredicates  bool
 	allowDateViewedStream bool
+	// joinsSource says that the caller joins a list of items to the plan it
+	// builds, which then finds its items by key (ItemRead.ByKey).
+	joinsSource bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -539,7 +542,11 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// one. Other relations (the search cursor's pre-filtered union) carry
 		// their own membership.
 		listed := baseRelation == mediaItemsBaseRelation
-		ApplyItemAccess("mi", ItemRead{Listed: listed, InLibrary: !listed && viewer.seesEveryLibrary(), Types: MediaScopeItemTypes(def.MediaScope)}, viewer, &conditions, &args, &argIdx)
+		ApplyItemAccess("mi", ItemRead{
+			Listed: listed, InLibrary: !listed && viewer.seesEveryLibrary(), OnePerBook: listed,
+			ByKey: e.joinsSource || e.limitsCandidates(access),
+			Types: MediaScopeItemTypes(def.MediaScope),
+		}, viewer, &conditions, &args, &argIdx)
 	}
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")

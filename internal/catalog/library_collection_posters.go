@@ -84,7 +84,8 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 			FROM library_collection_items lci
 			JOIN media_items mi ON mi.content_id = lci.media_item_id
 			WHERE lci.collection_id = c.id
-			  AND mi.poster_path <> ''` + memberWhere.String() + `
+			  AND mi.poster_path <> ''
+			  AND ` + LinkedEditionExclusionWhere("mi") + memberWhere.String() + `
 			ORDER BY lci.position, lci.source_rank, lci.media_item_id
 			LIMIT $2
 		) src

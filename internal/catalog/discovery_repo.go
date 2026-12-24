@@ -401,7 +401,7 @@ func appendDiscoveryAccess(
 	filter.AllowedLibraryIDs = allowed
 	// Listed: a media_items row whose files were removed stays out of Home rows
 	// as it does out of library rows.
-	ApplyItemAccess("mi", ItemRead{Listed: true}, filter, conditions, args, argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: true, OnePerBook: true}, filter, conditions, args, argIdx)
 	return true
 }
 

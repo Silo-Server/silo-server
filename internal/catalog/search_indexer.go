@@ -81,11 +81,12 @@ const meilisearchMaxDocumentPayloadBytes = 80 * 1024 * 1024
 // fallback latency at the same time.
 const meilisearchIndexingTimeout = 2 * time.Minute
 
-// catalogSearchExcludeMangaChaptersSQL excludes per-chapter manga rows from
-// catalog search documents and semantic coverage counts; chapters are reached
-// through their parent series and would otherwise flood the index. The
-// predicate expects media_items to be aliased as `mi`.
-const catalogSearchExcludeMangaChaptersSQL = `NOT EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = mi.content_id)`
+// catalogSearchListedSQL leaves out of the search documents and the semantic
+// coverage counts the rows that search never returns by themselves: a manga's
+// chapters, reached through their series, which would otherwise flood the index,
+// and an edition that has a book. An edition's document is deleted when it gets
+// one. The predicate expects media_items to be aliased as `mi`.
+var catalogSearchListedSQL = MangaChapterExclusionWhere("mi") + " AND " + LinkedEditionExclusionWhere("mi")
 
 type CatalogSearchIndexer struct {
 	pool          *pgxpool.Pool
@@ -1451,7 +1452,7 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 			) libraries ON true
 		) documents
 		ORDER BY content_id ASC`,
-		mediaPredicate, catalogSearchExcludeMangaChaptersSQL, mediaTypePredicate,
+		mediaPredicate, catalogSearchListedSQL, mediaTypePredicate,
 		episodePredicate, episodeTypePredicate, limitClause)
 }
 
@@ -1649,7 +1650,7 @@ func countCatalogSearchVectorDocuments(ctx context.Context, q coverageQuerier, i
 		SELECT COUNT(*)
 		FROM media_item_embeddings e
 		JOIN media_items mi ON mi.content_id = e.media_item_id
-		WHERE `+catalogSearchExcludeMangaChaptersSQL+`
+		WHERE `+catalogSearchListedSQL+`
 		  AND ($1::text[] IS NULL OR mi.type = ANY($1))
 		  AND `+embeddingEligibleSQL+`
 		  AND ($2 = '' OR e.model = $2)
@@ -1677,7 +1678,7 @@ func countCatalogSearchEligibleDocuments(ctx context.Context, q *pgxpool.Pool, i
 		SELECT
 			(SELECT COUNT(*)
 			 FROM media_items mi
-			 WHERE `+catalogSearchExcludeMangaChaptersSQL+`
+			 WHERE `+catalogSearchListedSQL+`
 			   AND ($1::text[] IS NULL OR mi.type = ANY($1)))
 			+
 			(SELECT COUNT(*)

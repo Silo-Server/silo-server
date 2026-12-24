@@ -974,7 +974,7 @@ func itemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []strin
 // out (see InSomeLibraryWhere).
 func listedItemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
 	var conditions []string
-	ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true}, access, &conditions, args, argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, OnePerBook: true}, access, &conditions, args, argIdx)
 	return conditions
 }
 
@@ -2339,7 +2339,7 @@ func appendSearchScopeFilters(itemTypes []string, filter AccessFilter, condition
 		}
 	}
 
-	ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, Types: typed}, filter, conditions, args, argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, OnePerBook: true, Types: typed}, filter, conditions, args, argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone search results.
@@ -2668,7 +2668,7 @@ func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, liste
 	args = append(args, contentIDs)
 	argIdx++
 
-	ApplyItemAccess("mi", ItemRead{Listed: listed, ByKey: true}, filter, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: listed, ByKey: true, OnePerBook: listed}, filter, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT mi.content_id FROM media_items mi WHERE %s", strings.Join(conditions, " AND ")), args
 }

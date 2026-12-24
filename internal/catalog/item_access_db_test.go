@@ -58,6 +58,10 @@ func (v shelfViewer) sees(item shelfItem, listed bool) bool {
 // the book's own empty rating, or that lets two editions share the work, shows
 // one of them to a viewer who may not see it.
 //
+// A list shows each book once: never beside its editions, which a read by ID
+// still opens by the rule for any other item, and an edition without a book as
+// itself. Only editions were played here, so history shows their books.
+//
 // It takes more than a second: every pair of limits runs through every read.
 func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 	pool := collectionSortTestPool(t)
@@ -148,13 +152,16 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 		personID++
 		exec(`INSERT INTO people (id, name) VALUES ($1, $2)`, personID, contentID)
 		exec(`INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $1, $3)`, personID, contentID, int(models.PersonKindAuthor))
+		if item.kind != bookItemType {
+			exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed) VALUES ($1, $2, $3, $1, true)`, contentID, userID, profileID)
+		}
 		exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, userID, profileID, contentID)
 		exec(`INSERT INTO user_ratings (user_id, profile_id, media_item_id, rating) VALUES ($1, $2, $3, 5)`, userID, profileID, contentID)
 		for _, library := range item.libraries {
 			exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, contentID, folders[library])
 		}
 	}
-	editions := map[string]bool{}
+	editions := map[string]shelfItem{}
 	all := []string{}
 	for name, item := range loose {
 		add(id(name), item)
@@ -169,7 +176,10 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 			exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1, $2, 'manual')`, editionID, id(name))
 			// The link comes after the membership here, so state it again.
 			exec(`UPDATE media_item_libraries SET first_seen_at = now() WHERE content_id = $1`, editionID)
-			all, editions[editionID] = append(all, editionID), true
+			all, editions[editionID] = append(all, editionID), edition
+			// The book's author is credited on its editions too.
+			exec(`INSERT INTO item_people (id, content_id, person_id, kind)
+				SELECT $1, $2, person_id, kind FROM item_people WHERE content_id = $3`, personID+int64(len(all))*1000, editionID, id(name))
 		}
 	}
 
@@ -216,7 +226,7 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 			for _, library := range viewer.disabled {
 				filter.DisabledLibraryIDs = append(filter.DisabledLibraryIDs, folders[library])
 			}
-			want := func(listed bool) []string {
+			want := func(listed, eachEdition bool) []string {
 				seen := []string{}
 				for name, item := range loose {
 					if viewer.sees(item, listed) {
@@ -228,6 +238,13 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 						seen = append(seen, id(name))
 					}
 				}
+				if eachEdition {
+					for editionID, edition := range editions {
+						if viewer.sees(edition, listed) {
+							seen = append(seen, editionID)
+						}
+					}
+				}
 				slices.Sort(seen)
 				return seen
 			}
@@ -236,14 +253,16 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v", read.name, err)
 				}
-				got = slices.DeleteFunc(got, func(contentID string) bool { return editions[contentID] })
 				slices.Sort(got)
-				if expected := want(read.listed); !slices.Equal(got, expected) {
+				if expected := want(read.listed, read.eachEdition); !slices.Equal(got, expected) {
 					for _, contentID := range all {
 						shown, may := slices.Contains(got, contentID), slices.Contains(expected, contentID)
 						if shown != may {
 							t.Errorf("%s: %s shown = %v, want %v", read.name, strings.TrimPrefix(contentID, prefix+"-"), shown, may)
 						}
+					}
+					if len(got) != len(expected) {
+						t.Errorf("%s: %d rows, want %d", read.name, len(got), len(expected))
 					}
 				}
 			}
@@ -255,7 +274,10 @@ type shelfRead struct {
 	name string
 	// listed reads leave out an item that is in no library.
 	listed bool
-	ids    func(context.Context, AccessFilter) ([]string, error)
+	// eachEdition reads answer for an edition as for any item, and do not
+	// show its book in its place.
+	eachEdition bool
+	ids         func(context.Context, AccessFilter) ([]string, error)
 }
 
 // shelfReads are the ways the catalog answers "which of all may this viewer
@@ -282,7 +304,7 @@ func shelfReads(pool *pgxpool.Pool, prefix string, all []string, userID int, pro
 		return BrowseFilters{LibraryIDs: filter.AllowedLibraryIDs, DisabledLibraryIDs: filter.DisabledLibraryIDs, MaturityLimits: filter.MaturityLimits, ContentIDs: all, Limit: 100}
 	}
 	return []shelfRead{
-		{"read by ID", false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"read by ID", false, true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			loaded, err := items.GetByIDs(ctx, all)
 			if err != nil {
 				return nil, err
@@ -295,16 +317,16 @@ func shelfReads(pool *pgxpool.Pool, prefix string, all []string, userID int, pro
 			}
 			return ids, nil
 		}},
-		{"batch access", false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"batch access", false, true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return keysOf(items.EnsureAccessibleIDs(ctx, all, filter))
 		}},
-		{"batch by ID", false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"batch by ID", false, true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return idsOf(items.GetByIDsWithAccess(ctx, all, filter))
 		}},
-		{"progress", false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"progress", false, true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return keysOf(filterAccessibleContentIDs(ctx, pool, all, filter.AllowedLibraryIDs, filter.DisabledLibraryIDs, filter.MaturityLimits))
 		}},
-		{"ratings", false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"ratings", false, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := ratings.ListPage(ctx, userID, profileID, filter, nil, 200)
 			ids := make([]string, 0, len(page))
 			for _, rating := range page {
@@ -312,10 +334,10 @@ func shelfReads(pool *pgxpool.Pool, prefix string, all []string, userID int, pro
 			}
 			return ids, err
 		}},
-		{"listed by ID", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"listed by ID", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return idsOf(items.GetListedByIDsWithAccess(ctx, all, filter))
 		}},
-		{"personal list", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"personal list", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := items.ListVisiblePersonalPage(ctx, PersonalListFavorites, userID, profileID, filter, nil, 200)
 			ids := make([]string, 0, len(page))
 			for _, row := range page {
@@ -323,7 +345,7 @@ func shelfReads(pool *pgxpool.Pool, prefix string, all []string, userID int, pro
 			}
 			return ids, err
 		}},
-		{"favorites", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"favorites", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := browse.BrowseFavorites(ctx, BrowseFavoritesFilters{UserID: userID, ProfileID: profileID, Limit: 100,
 				AllowedLibraryIDs: filter.AllowedLibraryIDs, DisabledLibraryIDs: filter.DisabledLibraryIDs, MaturityLimits: filter.MaturityLimits})
 			if err != nil {
@@ -331,14 +353,14 @@ func shelfReads(pool *pgxpool.Pool, prefix string, all []string, userID int, pro
 			}
 			return idsOf(page.Items, nil)
 		}},
-		{"browse", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"browse", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			page, err := browse.Browse(ctx, filters(filter))
 			if err != nil {
 				return nil, err
 			}
 			return idsOf(page.Items, nil)
 		}},
-		{"browse by type", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"browse by type", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			// Each type on its own, where a book's conditions take another form.
 			var ids []string
 			for _, kind := range []string{bookItemType, "movie", "series", "audiobook,ebook"} {
@@ -353,7 +375,7 @@ func shelfReads(pool *pgxpool.Pool, prefix string, all []string, userID int, pro
 			}
 			return ids, nil
 		}},
-		{"catalog page", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"catalog page", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			filter.AllowedContentIDs = all
 			page, err := NewCatalogResolver(browse, items).Resolve(ctx, CatalogRequest{Source: CatalogSourceQuery, Limit: 200, SkipTotal: true}, filter)
 			if err != nil {
@@ -361,24 +383,47 @@ func shelfReads(pool *pgxpool.Pool, prefix string, all []string, userID int, pro
 			}
 			return idsOf(page.Items, nil)
 		}},
-		{"rated row", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"rated row", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			filter.AllowedContentIDs = all
 			return idsOf((&DiscoveryRepository{pool: pool}).ListByRatingThreshold(ctx, RatingFilter{Min: 8, MinVotes: 1, Filter: filter, Limit: 200}))
 		}},
-		{"search", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"search", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			found, _, err := items.Search(ctx, prefix, nil, 200, 0, filter)
 			return idsOf(found, err)
 		}},
-		{"search hits", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"search hits", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return idsOf(items.GetSearchItemsByIDsWithAccess(ctx, all, filter))
 		}},
-		{"genre facet", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"genre facet", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return listDistinctArrayColumnWithSource(ctx, pool, "genres", filters(filter), mediaItemsBaseRelation, "")
 		}},
-		{"author facet", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"author facet", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			return listDistinctPeopleByKindWithSource(ctx, pool, models.PersonKindAuthor, filters(filter), mediaItemsBaseRelation, "")
 		}},
-		{"people", true, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+		{"author counts", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+			// A name once for each title counted under it: a book is one.
+			values, _, err := searchDistinctPeopleByKindWithSource(ctx, pool, models.PersonKindAuthor, filters(filter), mediaItemsBaseRelation, "", prefix+"%", 200)
+			var names []string
+			for _, value := range values {
+				names = append(names, slices.Repeat([]string{value.Value}, value.Count)...)
+			}
+			return names, err
+		}},
+		{"history", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+			page, err := NewCatalogResolver(browse, items).Resolve(ctx, CatalogRequest{Source: CatalogSourceHistory, Limit: 200, SkipTotal: true}, filter)
+			if err != nil {
+				return nil, err
+			}
+			return idsOf(page.Items, nil)
+		}},
+		{"history facet", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
+			scope, err := NewCatalogResolver(browse, items).facetSearchScope(ctx, CatalogRequest{Source: CatalogSourceHistory}, filter)
+			if err != nil {
+				return nil, err
+			}
+			return listDistinctArrayColumnWithSource(ctx, pool, "genres", scope.filters, scope.baseRelation, scope.mediaScope)
+		}},
+		{"people", true, false, func(ctx context.Context, filter AccessFilter) ([]string, error) {
 			found, err := people.SearchScoped(ctx, prefix, 200, "", filter)
 			names := make([]string, 0, len(found))
 			for _, person := range found {

@@ -30,6 +30,11 @@ type ItemRead struct {
 	// AllowedLibraryIDs must then name the libraries of that join: a book is
 	// shown there only for an edition the viewer may see in one of them.
 	InLibrary bool
+	// OnePerBook leaves out an audiobook or ebook that belongs to a book, which
+	// the query returns in its place (LinkedEditionExclusionWhere). Every list,
+	// count and facet sets it, except one that means editions: Continue
+	// Listening, or Audiobookshelf's.
+	OnePerBook bool
 	// Types are the item types the query keeps to by a condition of its own,
 	// empty when it can return any. Without "book" among them, the conditions are
 	// the ones for items with a rating of their own, and cost no more than that.
@@ -39,7 +44,8 @@ type ItemRead struct {
 	// editions of each book are then looked up one book at a time.
 	ByKey bool
 	// Fenced keeps the planner from turning the library conditions into joins,
-	// for a search. A join can hash a whole library for a rare hit.
+	// for a search or a history. A join can hash a whole library to check a few
+	// items.
 	Fenced bool
 }
 
@@ -147,6 +153,13 @@ func (b *accessBinds) itemConditions(alias string, read ItemRead) []string {
 	// allowed libraries, being in one of them is therefore enough.
 	if judged != everyRow && (b.limitsEditions() || len(b.filter.DisabledLibraryIDs) > 0) {
 		conditions = append(conditions, b.bookConditions(alias, judged, read)...)
+	}
+	// Where the query returns no books, their editions stand for themselves.
+	mayReturnEditions := len(read.Types) == 0 || slices.ContainsFunc(read.Types, func(itemType string) bool {
+		return slices.Contains(editionItemTypes, itemType)
+	})
+	if read.OnePerBook && mayReturnEditions && !slices.Contains(b.filter.ExcludedMediaTypes, bookItemType) {
+		conditions = append(conditions, LinkedEditionExclusionWhere(alias))
 	}
 	return conditions
 }

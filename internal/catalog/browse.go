@@ -655,7 +655,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	if filters.LibraryID > 0 {
 		viewer.AllowedLibraryIDs = []int{filters.LibraryID}
 	}
-	ApplyItemAccess("mi", ItemRead{InLibrary: true, Types: browseTypes}, viewer, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{InLibrary: true, OnePerBook: true, ByKey: filters.namesItems(), Types: browseTypes}, viewer, &conditions, &args, &argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone catalog items.
@@ -759,6 +759,12 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 func (f *BrowseFilters) RestrictToLibraryCollection(collectionID string) {
 	f.contentSourceSQL = "SELECT media_item_id FROM library_collection_items WHERE collection_id = $1"
 	f.contentSourceArgs = []any{collectionID}
+}
+
+// namesItems reports whether the filters start from a list of items, such as a
+// collection's, a history's or a person's, rather than from a library.
+func (f BrowseFilters) namesItems() bool {
+	return f.ContentIDs != nil || f.contentSourceSQL != "" || f.PersonID > 0
 }
 
 func appendBrowseContentSource(filters BrowseFilters, conditions *[]string, args *[]any, argIdx *int) {
@@ -890,7 +896,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		if filters.LibraryID > 0 {
 			viewer.AllowedLibraryIDs = []int{filters.LibraryID}
 		}
-		ApplyItemAccess("mi", ItemRead{InLibrary: true, Types: types}, viewer, &conditions, &args, &argIdx)
+		ApplyItemAccess("mi", ItemRead{InLibrary: true, OnePerBook: true, ByKey: filters.namesItems(), Types: types}, viewer, &conditions, &args, &argIdx)
 	}
 
 	fromClause = baseRelation

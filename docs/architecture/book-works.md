@@ -168,6 +168,19 @@ serve queries that have not moved to `ApplyItemAccess`. They cannot judge one
 edition by all limits, so they hide more: every book from a viewer with a rating,
 age or tag limit, and a book with any edition in a disabled library.
 
+## Lists
+
+Every list, count and facet shows a book once, in place of its editions. An edition
+that has no book yet shows as itself, so nothing is missing while the upgrade runs.
+`ItemRead.OnePerBook` asks `ApplyItemAccess` for this; a query that does not use it
+adds `catalog.LinkedEditionExclusionWhere`. Continue rows and Audiobookshelf list
+editions, and leave both out. History shows a play of an edition as its book, as it
+shows an episode as its series.
+
+A book holds its own people, genres and dates, so facets and counts read them from
+its row and count books. The search index has a document for the book and none for
+its editions.
+
 ## What keeps works in step
 
 Many writers change editions: scans, relinks, item merges, library deletes.
@@ -189,8 +202,7 @@ ends with `LinkMissing`, which tries up to 500 due editions and links up to 500
 that have no work. An edition that is still waiting is skipped, so it does not
 hold up the others.
 
-Cleanup that removes items without files must leave works alone. So must a list
-that shows works hide their editions, with `catalog.LinkedEditionExclusionWhere`.
+Cleanup that removes items without files must leave works alone.
 
 When Match or Identify merges an edition into another item, the book's favorites
 and ratings go along (`catalog.MoveBookLinksTx`). An admin cannot merge books,

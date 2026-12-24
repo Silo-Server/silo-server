@@ -91,7 +91,7 @@ func personalListPageSQL(list PersonalList, userID int, profileID string, filter
 	// alias.
 	visibleItemSQL := func(alias string, types ...string) string {
 		var conds []string
-		ApplyItemAccess(alias, ItemRead{Listed: true, ByKey: true, Types: types}, filter, &conds, &args, &argIdx)
+		ApplyItemAccess(alias, ItemRead{Listed: true, ByKey: true, OnePerBook: true, Types: types}, filter, &conds, &args, &argIdx)
 		if len(conds) == 0 {
 			return ""
 		}

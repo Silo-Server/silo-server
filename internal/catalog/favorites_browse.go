@@ -201,7 +201,7 @@ func buildBrowseFavoritesPlan(f BrowseFavoritesFilters) (browseFavoritesPlan, er
 	}
 	// A favorite must be in a library: one held only by the file removal grace
 	// is gone from its library pages.
-	read := ItemRead{Listed: true, ByKey: true, Types: types}
+	read := ItemRead{Listed: true, ByKey: true, OnePerBook: true, Types: types}
 	if f.LibraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf(
 			`EXISTS (SELECT 1 FROM media_item_libraries mil_one

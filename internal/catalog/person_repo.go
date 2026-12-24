@@ -836,7 +836,7 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	// media types describe the credited item itself.
 	viewer := filter
 	viewer.ExcludedMediaTypes = nil
-	read := ItemRead{Listed: scope.Listed, ByKey: true, Types: types} // an episode's series is no book either
+	read := ItemRead{Listed: scope.Listed, ByKey: true, OnePerBook: true, Types: types} // an episode's series is no book either
 	if scope.LibraryID > 0 {
 		read, viewer = read.inLibrary(scope.LibraryID, viewer) // the condition below
 	}
@@ -1871,6 +1871,7 @@ func (r *PersonRepository) CountItemsByType(ctx context.Context, personID int64)
 		FROM item_people ip
 		JOIN media_items mi ON mi.content_id = ip.content_id
 		WHERE ip.person_id = $1
+		  AND `+LinkedEditionExclusionWhere("mi")+`
 		  AND `+InSomeLibraryWhere(`CASE WHEN mi.type = 'episode' THEN `+episodeParentSeriesIDExpr("mi.content_id")+` ELSE mi.content_id END`)+`
 		GROUP BY mi.type`, personID,
 	)
