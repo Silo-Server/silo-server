@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -128,5 +129,47 @@ func TestNextRefreshDelaySchedule(t *testing.T) {
 		if got := nextRefreshDelay(tc.reasonMask, tc.attempts); got != tc.want {
 			t.Fatalf("reasons=%d attempts=%d delay=%s want %s", tc.reasonMask, tc.attempts, got, tc.want)
 		}
+	}
+}
+
+// A parked TBA episode is looked up again soon after it airs and never twice
+// for the same check, and no check delays a refresh that was due sooner (#5531).
+func TestParkedProvisionalTitleIsCheckedAfterAiring(t *testing.T) {
+	const day = 24 * time.Hour
+	windowEnd := EpisodeRecentStillWindow + time.Minute
+	for _, tc := range []struct {
+		name      string
+		title     string
+		now, want time.Duration // since the air date
+	}{
+		// 9pm in New York on the air date is 26 hours after it in UTC.
+		{"synced the evening it airs", "TBA", 27 * time.Hour, 2 * day},
+		{"still TBA at a check", "TBD", 2 * day, 4 * day},
+		{"still TBA at the last check", "TBA", 18 * day, windowEnd},
+		{"airs in a year", "TBA", -365 * day, -365*day + refreshDebtTerminalDelay},
+		{"titled, missing its still", "Pilot", 27 * time.Hour, windowEnd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				airDate := time.Now().Add(-tc.now)
+				episodes := newFakeEpisodeRepo()
+				episodes.episodes["ep"] = &models.Episode{ContentID: "ep", Title: tc.title, TmdbID: "1", AirDate: &airDate}
+				debts := newFakeRefreshDebtRepo()
+				debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, "ep")] = &models.MetadataRefreshDebt{
+					TargetType: RefreshTargetEpisode, ContentID: "ep", AttemptCount: refreshDebtEpisodeTerminalAttempts,
+				}
+				s := &MetadataService{episodeRepo: episodes, refreshDebtRepo: debts}
+				if err := s.syncRefreshDebtForEpisode(t.Context(), "ep"); err != nil {
+					t.Fatal(err)
+				}
+				debt, err := debts.GetTarget(t.Context(), RefreshTargetEpisode, "ep")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := debt.NextRefreshAt.Sub(airDate); got != tc.want {
+					t.Fatalf("next refresh %s after the air date, want %s", got, tc.want)
+				}
+			})
+		})
 	}
 }

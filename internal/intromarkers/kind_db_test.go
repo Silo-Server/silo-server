@@ -174,6 +174,20 @@ func TestScheduledRunLoadsOnlyChangedSeasonsPostgres(t *testing.T) {
 	}
 }
 
+// A whole episode with a part in its file name is compared with its season. One
+// part of a real split episode stays out: season 2 is left with one episode, too
+// few to compare.
+func TestPartNamedEpisodeIsComparedWithItsSeasonPostgres(t *testing.T) {
+	f := newSeasonCheckFixture(t)
+	for episode, partTotal := range map[string]any{"1e2": nil, "2e2": 2} {
+		f.exec(t, `UPDATE media_files SET presentation_kind = 'split_episode', presentation_group_key = 'The Story,', presentation_part_index = 1, presentation_part_total = $3
+			WHERE episode_id = $1 || $2`, f.prefix, episode, partTotal)
+	}
+	if _, summary := f.run(t, EpisodeMarkerKinds{Intro: true}); summary.SeasonGroupsConsidered != 1 {
+		t.Fatalf("compared %d seasons, want only the one with the part-named episode", summary.SeasonGroupsConsidered)
+	}
+}
+
 // cancelingExtractor cancels the run that asks it for a fingerprint.
 type cancelingExtractor struct {
 	benchExtractor

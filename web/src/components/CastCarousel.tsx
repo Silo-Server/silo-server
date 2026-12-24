@@ -124,7 +124,7 @@ function CastCarousel({
         data-nav-group
         className={cn(
           "embla__viewport -mt-1 overflow-hidden pt-1",
-          fullBleed && "pe-4 sm:pe-6 lg:pe-10 xl:pe-12",
+          fullBleed && "row-edge-fade pe-4 sm:pe-6 lg:pe-10 xl:pe-12",
         )}
       >
         <ul

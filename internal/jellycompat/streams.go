@@ -3020,7 +3020,11 @@ func (h *PlaybackHandler) ensureUpstream(
 	}
 	defer finishReplaced()
 
-	session, err := h.startCompatUpstream(ctx, compatSession, source, method)
+	startCtx := ctx
+	if replaced != nil {
+		startCtx = playback.WithReplacedSession(ctx, replaced.ID)
+	}
+	session, err := h.startCompatUpstream(startCtx, compatSession, source, method)
 	if err != nil {
 		return nil, err
 	}
@@ -4414,7 +4418,7 @@ func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *S
 	// lookup below may still find the session cached, and only when it doesn't
 	// is the request answered as unreadable rather than absent.
 	var readErr error
-	// A request authorized by a play's PlaySessionId or per-play tag is
+	// A request authorized by a play (see compatPlaybackGrantKey) is
 	// served as that play, whatever PlaySessionId it also carries: a tag
 	// request carries none, and the ID-less fallback below would pick
 	// whichever started play matches. A play that can't be read answers as
@@ -5004,16 +5008,6 @@ func compatMasterSupplementalCodec(video models.VideoTrack) string {
 		return ""
 	}
 	return fmt.Sprintf("dvh1.%02d.%02d/%s", video.DVProfile, video.DVLevel, rangeID)
-}
-
-func copyProxyResponse(w http.ResponseWriter, resp *http.Response) {
-	for key, values := range resp.Header {
-		for _, value := range values {
-			w.Header().Add(key, value)
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
 }
 
 func chiURLParam(r *http.Request, key string) string {

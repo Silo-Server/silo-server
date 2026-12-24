@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 )
 
@@ -80,6 +81,64 @@ func TestSectionsSkipItemsInNoLibraryPostgres(t *testing.T) {
 			if !slices.Contains(ids, present) {
 				t.Errorf("%s on %s = %v, want it to keep %s", sectionType, scope.name, ids, present)
 			}
+		}
+	}
+}
+
+// A title an admin locked shows on every profile's cards, whatever language
+// the profile reads. A card can only keep it if its query loads the lock.
+func TestCardsKeepLockedTitlePostgres(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	id := "locked-card-" + uuid.NewString()[:8]
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, id).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres, year, default_metadata_language, locked_fields)
+		VALUES ($1, 'movie', 'My Title', 'matched', '{}', 9999, 'en', ARRAY[0])`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, now())`, id, library); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.NewMediaItemLocalizationRepository(pool).Upsert(ctx, &models.MediaItemLocalization{ContentID: id, Language: "fr", Title: "Titre"}); err != nil {
+		t.Fatal(err)
+	}
+
+	details := catalog.NewDetailService(catalog.NewItemRepository(pool), nil, nil, nil, nil)
+	french := catalog.AccessFilter{ProfilePreferredLanguage: "fr"}
+	row, err := NewFetcher(pool).FetchOne(ctx, ResolvedSection{ID: "locked", SectionType: SectionRecentlyReleased, Title: "Row", ItemLimit: 10}, &library, nil, 7, "p1", catalog.AccessFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards, _, err := details.LocalizeSectionItems(ctx, row.Items, french)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := catalog.NewBrowseRepository(pool).Browse(ctx, catalog.BrowseFilters{LibraryID: library, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	browsed, err := details.LocalizeItemModels(ctx, listed.Items, french)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, items := range map[string][]*models.MediaItem{"section row": cards, "library list": browsed} {
+		if len(items) != 1 || items[0].Title != "My Title" {
+			t.Errorf("%s = %v, want one card titled My Title", name, items)
 		}
 	}
 }

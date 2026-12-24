@@ -38,7 +38,9 @@ export default function WeekNavigator({
       role="navigation"
       aria-label={t("web.calendar.weekOf", { range: rangeLabel })}
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
+      {/* Pinned, this row reaches the activity button's corner. The inset is the
+          page gutter plus this panel's border and padding. */}
+      <div className="clear-activity-button mb-2 flex items-center justify-between gap-2 lg:[--activity-inset:3.3125rem] xl:[--activity-inset:3.8125rem]">
         <div className="flex min-w-0 items-center gap-0.5 sm:gap-1">
           <Button
             variant="ghost"
