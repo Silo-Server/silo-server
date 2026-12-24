@@ -1795,10 +1795,9 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	}
 	limit, offset := min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0)
 	args = append(args, limit, offset)
-	// The walk suits a first page over many series. Sorting fewer matches than
-	// the walk may read costs less than the walk.
+	// The walk suits a first page over many series and many matches.
 	manySeries := seriesID == "" && seasonID == "" && filters.ContentIDs == nil
-	fewMatches := includeTotal && total <= episodeDateWalkRows
+	fewMatches := includeTotal && total <= episodeDateWalkMinMatches
 	if manySeries && !fewMatches && offset+limit <= episodeDateWalkListed {
 		if walk := episodeDateWalkSQL(filters.Sort, walkOrder, inLibrary, conditions, index); walk != "" {
 			episodes, err := r.queryEpisodes(ctx, walk, args)
@@ -1818,9 +1817,14 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 // many of those in a library against its filters, before it falls back to
 // sorting every match. Announced episodes without a file are often the newest,
 // so passing them has the larger allowance.
+//
+// Sorting episodeDateWalkMinMatches costs about what a walk that misses the page
+// does. A profile known to match fewer, like a child's, skips the walk, since a
+// miss would double its wait.
 const (
-	episodeDateWalkRows   = 10000
-	episodeDateWalkListed = 2000
+	episodeDateWalkRows       = 10000
+	episodeDateWalkListed     = 2000
+	episodeDateWalkMinMatches = 50000
 )
 
 // episodeDateWalkSQL returns the statement that fills a page sorted by date
