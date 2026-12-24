@@ -808,6 +808,20 @@ func TestWorkFollowsItsEditionsDB(t *testing.T) {
 	if title != "The Long Road (Ebook)" {
 		t.Fatalf("work title = %q after its source edition was deleted", title)
 	}
+	// Deleting an edition the work does not show takes its library and its
+	// narrator off the work as well.
+	third := s.add(book{title: "The Long Road (Ebook)", author: "Ada Marsh", narrator: "Nell Reed"})
+	s.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, third, elsewhere)
+	s.ensure(third)
+	want(s.library, elsewhere)
+	s.exec(`DELETE FROM media_items WHERE content_id = $1`, third)
+	want(s.library)
+	if err := s.service.RefreshPending(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if narrators := s.strings(`SELECT person_id::text FROM item_people WHERE content_id = $1 AND kind = 8`, workID); len(narrators) != 0 {
+		t.Fatalf("the work still credits %q, the narrator of a deleted edition", narrators)
+	}
 	s.exec(`DELETE FROM media_items WHERE content_id = $1`, second)
 	var works int
 	s.scan(&works, `SELECT count(*) FROM media_items WHERE content_id = $1`, workID)
