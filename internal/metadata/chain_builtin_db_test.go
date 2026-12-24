@@ -264,15 +264,35 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `UPDATE metadata_refresh_debt SET match_folder_id = $2, match_request_id = gen_random_uuid() WHERE content_id = $1`, matched, off); err != nil {
 		t.Fatal(err)
 	}
+	// An enabled entry of a disabled plugin asks nobody.
+	disabled := f
+	disabled.installation = insertTestInstallation(t, f.pool, "plugin", false)
+	pluginOff := queue(priority+1, disabled.library(t, true, "movie"))
 	want := []string{queue(priority, on), queue(priority, unset), queue(priority, off, on)}
 	want = append(want, due(RefreshTargetItem, f.item(t, "ebook", off), priority))
-	// The episode providers alone can complete a season.
-	episodesOn := f.library(t, false, "season")
-	season := f.item(t, "series", episodesOn) + "-s1"
-	if _, err := f.pool.Exec(ctx, `INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, left($1, -3), 1)`, season); err != nil {
+	// A viewer's trailer request is settled either way, to end their cooldown.
+	trailer := queue(priority, off)
+	if _, err := f.pool.Exec(ctx, `UPDATE metadata_refresh_debt SET reason_mask = $2 WHERE content_id = $1`, trailer, RefreshDebtReasonTrailersRequested); err != nil {
 		t.Fatal(err)
 	}
-	want = append(want, due(RefreshTargetSeason, season, priority))
+	// Episode providers alone can complete a season, and those of any library
+	// with the series can complete an episode whose own library asks nobody.
+	own := f.library(t, false, "series", "season", "episode")
+	series := f.item(t, "series", own, f.library(t, false, "season"))
+	season, episode := series+"-s1", series+"-e1"
+	if _, err := f.pool.Exec(ctx, `
+		WITH s AS (INSERT INTO seasons (content_id, series_id, season_number) VALUES ($2, $1, 1)),
+		     e AS (INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($3, $1, $2, 1, 1, ''))
+		SELECT 1`, series, season, episode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episode, own); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM metadata_refresh_debt WHERE content_id = ANY($1)`, []string{season, episode})
+	})
+	want = append(want, trailer, due(RefreshTargetSeason, season, priority), due(RefreshTargetEpisode, episode, priority))
 	slices.Sort(want)
 	metrics, err := debts.GetMetrics(ctx, 1)
 	if err != nil {
@@ -282,7 +302,7 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 		t.Errorf("due sample = %+v, want one the task would claim", metrics.DueSamples)
 	}
 	if got := claim(len(want)); !slices.Equal(got, want) {
-		t.Fatalf("claimed %v, want %v without %v", got, want, []string{offItem, matched})
+		t.Fatalf("claimed %v, want %v without %v", got, want, []string{offItem, matched, pluginOff})
 	}
 
 	if err := NewChainRepository(f.pool).SetChain(ctx, off, []ChainEntry{

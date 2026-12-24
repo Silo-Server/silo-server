@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,13 +77,15 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 
 // metadataRefreshDebtProvidersPredicate leaves out a target whose refresh has no
 // provider to find it, because every library holding it has them all switched
-// off, and would only record a failure. The row stays, so the target is due again
-// once a provider is switched on. The first check keeps a server with nothing
-// switched off from looking at each target.
-const metadataRefreshDebtProvidersPredicate = `(
+// off, and would only record a failure. The row stays, so the target is due
+// again once a provider is switched on. A trailer request is claimed anyway:
+// settling it ends the viewer's cooldown. The first check keeps a server with
+// nothing switched off from looking at each target.
+var metadataRefreshDebtProvidersPredicate = `(
 		NOT EXISTS (
 			SELECT 1 FROM ` + refreshDebtLibraryLevels + ` WHERE NOT asks
 		)
+		OR (d.reason_mask & ` + strconv.FormatInt(RefreshDebtReasonTrailersRequested, 10) + `) <> 0
 		OR (d.target_type = 'item' AND EXISTS (
 			SELECT 1
 			FROM media_items mi
@@ -110,11 +113,12 @@ const metadataRefreshDebtProvidersPredicate = `(
 
 // refreshDebtLibraryLevels tells for each library and video level whether
 // ResolveChain asks anyone there: the level's own entries decide, then the
-// legacy flat ones, and a library with neither uses the default providers.
+// legacy flat ones, and a library with neither uses the default providers. An
+// entry of a disabled plugin is still an entry, but asks nobody.
 const refreshDebtLibraryLevels = `(
 				SELECT f.id, f.enabled, l.level, COALESCE(
-					(SELECT bool_or(c.enabled) FROM library_provider_chains c WHERE c.media_folder_id = f.id AND c.content_level = l.level),
-					(SELECT bool_or(c.enabled) FROM library_provider_chains c WHERE c.media_folder_id = f.id AND c.content_level = ''),
+					(SELECT bool_or(c.enabled AND pi.enabled) FROM library_provider_chains c JOIN plugin_installations pi ON pi.id = c.plugin_installation_id WHERE c.media_folder_id = f.id AND c.content_level = l.level),
+					(SELECT bool_or(c.enabled AND pi.enabled) FROM library_provider_chains c JOIN plugin_installations pi ON pi.id = c.plugin_installation_id WHERE c.media_folder_id = f.id AND c.content_level = ''),
 					TRUE) AS asks
 				FROM media_folders f, (VALUES ('movie'), ('series'), ('season'), ('episode')) AS l(level)
 			) library_levels`
