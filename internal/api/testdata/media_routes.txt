@@ -947,8 +947,6 @@ PUT /api/v2/libraries/unmatched-items/{content_id}/ignore	non-media
 DELETE /api/v2/libraries/{id}	non-media
 PATCH /api/v2/libraries/{id}	non-media
 POST /api/v2/libraries/{id}/check-mount	non-media
-GET /api/v2/libraries/{id}/combine	non-media
-POST /api/v2/libraries/{id}/combine	non-media
 POST /api/v2/libraries/{id}/confirm-empty-root-cleanup	non-media
 GET /api/v2/libraries/{id}/metadata-match-queue	non-media
 POST /api/v2/libraries/{id}/metadata-match-queue/cancel	non-media
@@ -2238,8 +2236,6 @@ PUT /api/v2/libraries/unmatched-items/{content_id}/ignore	non-media
 DELETE /api/v2/libraries/{id}	non-media
 PATCH /api/v2/libraries/{id}	non-media
 POST /api/v2/libraries/{id}/check-mount	non-media
-GET /api/v2/libraries/{id}/combine	non-media
-POST /api/v2/libraries/{id}/combine	non-media
 POST /api/v2/libraries/{id}/confirm-empty-root-cleanup	non-media
 GET /api/v2/libraries/{id}/metadata-match-queue	non-media
 POST /api/v2/libraries/{id}/metadata-match-queue/cancel	non-media

@@ -39,7 +39,7 @@ type Upgrade struct {
 	// Library limits it to one library. 0 means every library.
 	Library int
 	// Search, when set, brings the search index up to date as the books are
-	// made (SearchPacer).
+	// made, rather than leave it an event for each of them at the end.
 	Search SearchIndex
 	// Refresh, when set, tells caches and clients that a library's books changed.
 	Refresh func(ctx context.Context, libraryID int)
@@ -87,8 +87,7 @@ func (u *Upgrade) Needed(ctx context.Context) (bool, error) {
 //
 // report is called now and then with the number of editions done and to do.
 func (u *Upgrade) Run(ctx context.Context, everything bool, report func(done, total int)) (UpgradeResult, error) {
-	r := &upgradeRun{Upgrade: u, set: unlinkedEditions, report: report, refreshed: time.Now(), changed: make(map[int]bool),
-		search: SearchPacer{Books: u.Books, Index: u.Search}}
+	r := &upgradeRun{Upgrade: u, set: unlinkedEditions, report: report, refreshed: time.Now(), changed: make(map[int]bool)}
 	if everything {
 		r.set = allEditions
 	}
@@ -105,10 +104,10 @@ type upgradeRun struct {
 	total  int
 	result UpgradeResult
 	// changed holds the libraries whose books changed since they were refreshed.
-	changed   map[int]bool
-	refreshed time.Time
-	counted   time.Time
-	search    SearchPacer
+	changed     map[int]bool
+	refreshed   time.Time
+	counted     time.Time
+	searchAfter time.Time
 }
 
 func (r *upgradeRun) run(ctx context.Context) error {
@@ -152,10 +151,7 @@ func (r *upgradeRun) run(ctx context.Context) error {
 	if err := r.link(ctx, due); err != nil {
 		return err
 	}
-	if r.result.Linked == 0 {
-		return nil
-	}
-	return r.search.Finish(ctx)
+	return r.finishSearch(ctx)
 }
 
 // progress counts what is left rather than what was done: linking one edition
@@ -200,39 +196,31 @@ func (r *upgradeRun) link(ctx context.Context, editions []string) error {
 	if err := r.Books.copyEmbeddings(ctx, ids); err != nil {
 		return err
 	}
-	r.search.Sync(ctx, slices.Concat(ids, editions))
+	r.syncSearch(ctx, slices.Concat(ids, editions))
 	if time.Since(r.refreshed) >= refreshInterval {
 		r.refresh(ctx)
 	}
 	return ctx.Err()
 }
 
-// SearchPacer keeps the search index in step with a job that changes many
-// books, which would otherwise leave it an event for each of them at the end. A
-// server without a search index has none.
-type SearchPacer struct {
-	Books *Service
-	Index SearchIndex
-	after time.Time
-}
-
-// Sync works off the events of a batch, for the items in ids.
-func (p *SearchPacer) Sync(ctx context.Context, ids []string) {
-	if p.Index == nil || time.Now().Before(p.after) {
+// syncSearch works off the events of the batch, for the items in ids. A server
+// without a search index has none.
+func (r *upgradeRun) syncSearch(ctx context.Context, ids []string) {
+	if r.Search == nil || time.Now().Before(r.searchAfter) {
 		return
 	}
-	if err := p.Books.mergeSearchEvents(ctx, ids); err != nil {
+	if err := r.Books.mergeSearchEvents(ctx, ids); err != nil {
 		slog.WarnContext(ctx, "bookworks: merging search events failed", "component", "bookworks", "error", err)
 	}
 	// Other changes come in meanwhile, and a rebuild of the index leaves the
 	// events of the batches before.
 	for range 5 {
-		stats, err := p.Index.SyncOutbox(ctx, nil)
+		stats, err := r.Search.SyncOutbox(ctx, nil)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.WarnContext(ctx, "bookworks: updating the search index failed, leaving it to the next sync", "component", "bookworks", "error", err)
 			}
-			p.after = time.Now().Add(searchPause)
+			r.searchAfter = time.Now().Add(searchPause)
 			return
 		}
 		if stats.Skipped || stats.Events == 0 {
@@ -266,15 +254,15 @@ func (r *upgradeRun) refresh(ctx context.Context) {
 	r.refreshed = time.Now()
 }
 
-// Finish works off the events that are left: a rebuild of the index keeps Sync
-// out for as long as it runs. It gives up when that goes on, and leaves the rest
-// to the server's own sync.
-func (p *SearchPacer) Finish(ctx context.Context) error {
-	if p.Index == nil {
+// finishSearch works off the events that are left: a rebuild of the index keeps
+// syncSearch out for as long as it runs. It gives up when that goes on, and
+// leaves the rest to the server's own sync.
+func (r *upgradeRun) finishSearch(ctx context.Context) error {
+	if r.Search == nil || r.result.Linked == 0 {
 		return nil
 	}
 	for skipped := 0; skipped < 12; {
-		stats, err := p.Index.SyncOutbox(ctx, nil)
+		stats, err := r.Search.SyncOutbox(ctx, nil)
 		switch {
 		case err != nil || !stats.Configured || !stats.Skipped && stats.Events == 0:
 			return ctx.Err()

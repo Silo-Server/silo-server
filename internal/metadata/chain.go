@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
@@ -98,11 +97,6 @@ func SetChainTx(ctx context.Context, tx pgx.Tx, folderID int, entries []ChainEnt
 	// requests, even when the library has no existing chain rows to lock.
 	if _, err := tx.Exec(ctx, `SELECT id FROM media_folders WHERE id = $1 FOR NO KEY UPDATE`, folderID); err != nil {
 		return fmt.Errorf("locking library for chain replacement: %w", err)
-	}
-	// A library that is being combined with another keeps its providers. The lock
-	// waited for a combine that was starting.
-	if err := catalog.CheckNotCombining(ctx, tx, folderID); err != nil {
-		return err
 	}
 	builtin, err := builtinInstallationIDs(ctx, tx)
 	if err != nil {

@@ -1750,14 +1750,14 @@ per-profile playback preference is in the plan's "progress, playback" carve-out 
 domain behavior rather than a row version, so the `PUT`s and `PATCH` are unconditional
 last-write-wins replacements and the reads carry no `ETag`.
 
-**Section catalog-libraries (Phase 4).** Thirty-one operations under the `libraries` tag: the
+**Section catalog-libraries (Phase 4).** Twenty-nine operations under the `libraries` tag: the
 acting-admin management surface `listLibraries`, `createLibrary`, `updateLibrary`,
 `deleteLibrary`, `checkLibraryMount`, `confirmEmptyRootCleanup`, `listMetadataMatchQueues`,
 `getMetadataMatchQueue`, `retryMetadataMatchQueue`, `cancelMetadataMatchQueue`,
 `refreshLibraryMetadata`, `getLibraryProviderDefaults`, `getLibraryProviders`,
 `setLibraryProviders`, `uploadLibraryPoster`, `deleteLibraryPoster`, `reorderLibraries`,
 `listLibraryRoots`, `setRootOverride`, `deleteRootOverride`, `listSkippedRoots`, `listStaleIds`,
-`rematchStaleId`, `listUnmatchedItems`, `previewLibraryCombine`, `combineLibraries`; and the profile-scoped viewer reads `getLibraryLayout`,
+`rematchStaleId`, `listUnmatchedItems`; and the profile-scoped viewer reads `getLibraryLayout`,
 `listLibrarySections`, `getLibrarySectionItems`, `getLibraryCollections`,
 `listLibraryUserCollections`. The management mutations enforce the demo guard. Every card these reads answer is the
 one `CatalogItem` schema (`internal/apiv2/catalog_types.go`), which the catalog-items and

@@ -247,7 +247,7 @@ func fixtureCases() []fixtureCase {
 		// catalog-libraries section (Phase 4). Appended in row order; the
 		// 204 operations carry no body fixture.
 		{name: "list_libraries_ok", operationID: "listLibraries",
-			scenario: "Every library in sort order with its presigned poster URL and scan warning. The second was being combined with another when the job stopped.",
+			scenario: "Every library in sort order with its presigned poster URL and scan warning.",
 			method:   http.MethodGet, path: "/api/v2/libraries", headers: bearer(adminToken),
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/LibraryCollection"},
 		{name: "list_libraries_permission_denied", operationID: "listLibraries",
@@ -1649,7 +1649,6 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, notificationRelayFixtureCases()...)
 	cases = append(cases, notificationChannelFixtureCases()...)
 	cases = append(cases, adminBooksFixtureCases()...)
-	cases = append(cases, libraryCombineFixtureCases()...)
 	cases = append(cases, adminRecommendationsFixtureCases()...)
 	cases = append(cases, adminCatalogPeopleFixtureCases()...)
 	cases = append(cases, adminCatalogTranslationFixtureCases()...)
@@ -2309,7 +2308,6 @@ func fixtureDeps() Dependencies {
 	deps.AdminCatalogTransfer = &fakeAdminCatalogTransfer{}
 	deps.AdminCatalogSearch = &fakeAdminCatalogTransfer{}
 	deps.AdminBooks = &fakeAdminBooks{}
-	deps.LibraryCombine = fakeLibraryCombine{}
 	deps.AdminRecommendations = &fakeAdminRecommendations{}
 	deps.RatingSources = ratingsources.NewPolicy(fixtureRatingSettings{}, func(context.Context) ([]ratingsources.DeclaredSource, error) {
 		return []ratingsources.DeclaredSource{{RatingSourceDefinition: models.RatingSourceDefinition{Source: "kinopoisk", Name: "Kinopoisk", Label: "Kinopoisk", Scale: 10}, Provider: "Kinopoisk"}}, nil

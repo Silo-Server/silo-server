@@ -62,7 +62,6 @@ type Runner struct {
 	itemRefresh                itemRefreshExecutor
 	libraryRefresh             libraryRefreshExecutor
 	libraryDelete              deleteLibraryExecutor
-	libraryCombine             *LibraryCombineExecutor
 	imageCacheCleanup          imageCacheCleanupExecutor
 	templateBundleApply        templateBundleApplyExecutor
 	storageTransition          storageTransitionExecutor
@@ -230,7 +229,6 @@ var catalogJobTypes = []string{
 	JobTypeItemRefresh,
 	JobTypeLibraryRefresh,
 	JobTypeDeleteLibrary,
-	JobTypeCombineLibraries,
 	JobTypeTemplateBundleApply,
 	JobTypeStorageTransition,
 	JobTypeBackupRestore,
@@ -272,7 +270,7 @@ func (r *Runner) runNext() {
 	r = &Runner{
 		observation: observation, workCtx: workCtx,
 		repo: r.repo.withClaim(job), exporter: r.exporter, store: r.store,
-		itemRefresh: r.itemRefresh, libraryRefresh: r.libraryRefresh, libraryDelete: r.libraryDelete, libraryCombine: r.libraryCombine,
+		itemRefresh: r.itemRefresh, libraryRefresh: r.libraryRefresh, libraryDelete: r.libraryDelete,
 		imageCacheCleanup: r.imageCacheCleanup, imageCacheCleanupSlice: r.imageCacheCleanupSlice,
 		templateBundleApply: r.templateBundleApply, storageTransition: r.storageTransition,
 		storageTransitionCommitted: r.storageTransitionCommitted, backupRestore: r.backupRestore,
@@ -331,8 +329,6 @@ func (r *Runner) runNext() {
 		r.executeLibraryRefresh(job)
 	case JobTypeDeleteLibrary:
 		r.executeDeleteLibrary(job)
-	case JobTypeCombineLibraries:
-		r.executeCombineLibraries(job)
 	case JobTypeTemplateBundleApply:
 		r.executeTemplateBundleApply(job)
 	case JobTypeImageCacheCleanup:

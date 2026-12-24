@@ -7,8 +7,6 @@
 ./internal/api/handlers TestCollectionsFollowOldBookIDsDB
 # Switching a format off and on leaves books with another edition's text, or undoes an admin's choice.
 ./internal/api/handlers TestBookFormatRoundTripKeepsBooksDB
-# An admin deletes or edits a library whose books are partly in another one.
-./internal/api/handlers TestCombiningLibraryRefusesChangesDB
 # A Continue card is in the wrong language, or names an edition out of reach.
 ./internal/api/handlers TestContinueCardShowsItsBookDB
 # A curator changes a book that came to a library they may not edit.

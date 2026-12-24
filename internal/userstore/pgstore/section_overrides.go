@@ -59,7 +59,7 @@ func (s *PostgresUserStore) ListAllSectionOverrides(ctx context.Context) ([]user
 }
 
 // SaveSectionOverrides stores the profile's overrides for one page, merging
-// them with the stored entries under LockSectionOverrides (see
+// them with the stored entries under lockSectionOverrides (see
 // userstore.MergeSectionOverrides). Writes get the save's stamps; entries the
 // merge keeps keep the stamps they were read with. A refused merge returns its
 // sentinel before anything is written.
@@ -100,34 +100,23 @@ func (s *PostgresUserStore) ResetSectionOverrides(ctx context.Context, profileID
 }
 
 // sectionOverridesAdvisoryClass is the advisory-lock class every writer of an
-// account's section overrides takes (see LockSectionOverrides).
+// account's section overrides takes (see lockSectionOverrides).
 const sectionOverridesAdvisoryClass int32 = 0x5345434f // "SECO"
 
-// LockSectionOverrides serializes the account's section-override writers for
+// lockSectionOverrides serializes the account's section-override writers for
 // the rest of tx. Each setting holds every profile's overrides for one scope
 // and library, so a writer reads, merges and writes the whole value, and two
 // writers that interleave would lose one profile's change. The lock also
 // covers a value that does not exist yet, which a row lock cannot.
-func LockSectionOverrides(ctx context.Context, tx pgx.Tx, userID int) error {
-	// The shared lock is the one that LockAllSectionOverrides takes for itself.
-	//nolint:gosec // G115: a user ID is an int4 key
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1, 0), pg_advisory_xact_lock($1, $2)", sectionOverridesAdvisoryClass, int32(userID)); err != nil {
+func lockSectionOverrides(ctx context.Context, tx pgx.Tx, userID int) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, $2)", sectionOverridesAdvisoryClass, int32(userID)); err != nil {
 		return fmt.Errorf("locking section overrides: %w", err)
 	}
 	return nil
 }
 
-// LockAllSectionOverrides is LockSectionOverrides for every account, for a job
-// that rewrites the overrides of many.
-func LockAllSectionOverrides(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, 0)", sectionOverridesAdvisoryClass); err != nil {
-		return fmt.Errorf("locking all section overrides: %w", err)
-	}
-	return nil
-}
-
 // updateSectionOverrides replaces one scope and library's overrides with
-// update's result, under LockSectionOverrides. JSON marshaling preserves
+// update's result, under lockSectionOverrides. JSON marshaling preserves
 // the full override payload, including removed. A result with no entries
 // deletes the setting. An error from update returns before the write, so the
 // transaction rolls back and the stored set is unchanged.
@@ -137,7 +126,7 @@ func (s *PostgresUserStore) updateSectionOverrides(ctx context.Context, scope, l
 		return fmt.Errorf("beginning section overrides update: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	if err := LockSectionOverrides(ctx, tx, s.userID); err != nil {
+	if err := lockSectionOverrides(ctx, tx, s.userID); err != nil {
 		return err
 	}
 	key := sectionOverridesKey(scope, libraryID)
@@ -190,7 +179,7 @@ func (s *PostgresUserStore) listAllSectionOverrides(ctx context.Context, scope, 
 
 // RenameCollectionRows retitles every profile's rows for one collection that
 // still carry its old name (see userstore.RenameCollectionRowTitle), in one
-// transaction under LockSectionOverrides.
+// transaction under lockSectionOverrides.
 func (s *PostgresUserStore) RenameCollectionRows(ctx context.Context, kind, collectionID, oldTitle, newTitle string, visibleTo func(profileID string) bool) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

@@ -38,9 +38,6 @@ func TestBooksLibraryTypeConversionPostgres(t *testing.T) {
 	}
 	// A later migration made this view read the column that goes.
 	exec(`DROP MATERIALIZED VIEW audiobook_group_stats`)
-	// Another package may be combining two libraries, which guards them.
-	exec(`LOCK TABLE media_folders IN SHARE ROW EXCLUSIVE MODE`)
-	exec(`UPDATE library_combines SET finished_at = now() WHERE finished_at IS NULL`)
 	exec(down)
 
 	spellings := []string{

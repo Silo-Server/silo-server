@@ -44,7 +44,7 @@ func LockAccountForImport(ctx context.Context, tx pgx.Tx, userID int) error {
 	if err := lockPreferenceSettings(ctx, tx, userID); err != nil {
 		return err
 	}
-	return LockSectionOverrides(ctx, tx, userID)
+	return lockSectionOverrides(ctx, tx, userID)
 }
 
 // lockPreferenceSettings takes, in tx, the account lock

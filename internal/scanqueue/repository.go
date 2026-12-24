@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -37,19 +36,6 @@ const (
 
 // Direct scan triggers execute synchronously in adminjob executors, outside scan queue workers.
 var directScanTriggers = []string{TriggerAdminItemRefresh, TriggerAdminLibraryRefresh}
-
-// DirectTriggers returns the triggers of scans that run outside the queue. Such
-// a run is about to start as soon as it is accepted.
-func DirectTriggers() []string { return directScanTriggers }
-
-// HoldClaimsTx keeps queue workers from claiming a scan until the transaction
-// ends.
-func HoldClaimsTx(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, libraryClaimAdvisoryLockID); err != nil {
-		return fmt.Errorf("lock scan claim: %w", err)
-	}
-	return nil
-}
 
 var ErrScanRunNotFound = errors.New("scan run not found")
 
@@ -116,15 +102,7 @@ func scanRunRows(rows pgx.Rows) ([]*models.ScanRun, error) {
 	return runs, nil
 }
 
-// Create accepts a scan, or joins it to one that waits or runs already. A scan
-// that would run outside the queue returns catalog.ErrLibraryCombining for a
-// library that is being combined; one in the queue waits for the end.
 func (r *Repository) Create(ctx context.Context, input CreateInput) (*models.ScanRun, bool, error) {
-	if isDirectTrigger(input.Trigger) {
-		if err := catalog.CheckNotCombining(ctx, r.pool, input.LibraryID); err != nil {
-			return nil, false, err
-		}
-	}
 	return r.createOrCoalesce(ctx, r.pool, input)
 }
 
@@ -267,8 +245,7 @@ func (r *Repository) CreateBatch(ctx context.Context, inputs []CreateInput) ([]*
 
 // Start transitions a newly created direct scan run to running. Queue workers
 // normally perform this transition while claiming accepted work; synchronous
-// admin refreshes use it before invoking the same ingest pipeline directly. No
-// scan starts in a library that is being combined.
+// admin refreshes use it before invoking the same ingest pipeline directly.
 func (r *Repository) Start(ctx context.Context, id string) (*models.ScanRun, error) {
 	return scanRunRow(r.pool.QueryRow(ctx, `
 		UPDATE scan_runs
@@ -278,7 +255,6 @@ func (r *Repository) Start(ctx context.Context, id string) (*models.ScanRun, err
 			updated_at = NOW()
 		WHERE id = $1
 		  AND status = $3
-		  AND NOT `+catalog.CombiningSQL("scan_runs.media_folder_id")+`
 		RETURNING `+scanRunColumns,
 		id,
 		StatusRunning,
@@ -375,7 +351,6 @@ func (r *Repository) ClaimNextAccepted(ctx context.Context, maxRunningLibraries,
 			FROM scan_runs
 			WHERE status = $1
 			  AND trigger <> ALL($6)
-			  AND NOT `+catalog.CombiningSQL("scan_runs.media_folder_id")+`
 			  AND (
 				($2 AND mode = $3) OR
 				($4 AND mode = ANY($5))
