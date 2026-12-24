@@ -398,10 +398,10 @@ func lockBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root string) e
 	return nil
 }
 
-// lockBookFilesTx locks the file rows of the item contentID and those at paths,
-// in id order.
+// lockBookFilesTx locks the file rows of the item contentID, "" for none, and
+// those at paths, in id order.
 func lockBookFilesTx(ctx context.Context, tx pgx.Tx, contentID string, paths ...string) error {
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_files WHERE content_id = $1 OR file_path = ANY($2) ORDER BY id FOR NO KEY UPDATE`,
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_files WHERE content_id = NULLIF($1, '') OR file_path = ANY($2) ORDER BY id FOR NO KEY UPDATE`,
 		contentID, paths); err != nil {
 		return fmt.Errorf("lock book files: %w", err)
 	}
@@ -459,6 +459,19 @@ func (r *FileRepository) recordBookInfoTry(ctx context.Context, folderID int, ro
 	}
 	return nil
 }
+
+// bookFilesOfSizeSQL names the book files of the size $1 mf. A lookup by size runs
+// once per new book, so its plan must not depend on statistics: when they do not
+// know the library yet, PostgreSQL prefers an index on media_folder_id and reads the
+// whole library each time. With the library named outside, only
+// idx_media_files_book_size serves.
+const bookFilesOfSizeSQL = `
+	WITH mf AS MATERIALIZED (
+		SELECT id, content_id, media_folder_id, file_path, file_modified_at, container, base_type,
+			content_group_key, group_key_version, created_at, updated_at
+		FROM media_files
+		WHERE base_type IN ('audiobook', 'ebook') AND file_size = $1
+	)`
 
 // otherWorkWhere is true when the files of the item contentIDExpr name another
 // work than idsExpr, a JSON object of work ids by key, does. Such an item is

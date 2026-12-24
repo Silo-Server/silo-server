@@ -468,6 +468,16 @@ func TestEbookFileLeavesWithItsInfoDB(t *testing.T) {
 		t.Error("another file, of another work, took over the ebook's item")
 	}
 
+	// Without an author, only the file itself says that it is the same book.
+	lib.write("Plain/plain.pdf", "%PDF-1.4 plain")
+	lib.scan()
+	before = lib.id("Plain/plain.pdf")
+	lib.rename("Plain", "Plain {hardcover-5}")
+	lib.scan()
+	if lib.id("Plain {hardcover-5}/plain.pdf") != before {
+		t.Error("tagging the folder of an ebook without an author gave it a new item")
+	}
+
 	// A book two libraries share loses what only a deleted library's file named.
 	other := newBookInfoLibrary(t, "ebooks")
 	other.epub("Northanger.epub", `<title>Northanger Abbey</title><creator>Austen</creator><identifier>openlibrary:OL9W</identifier>`)
@@ -581,6 +591,98 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 	lib.scan()
 	if after := lib.id("Sanditon {openlibrary-OL2W}/a.mp3"); after == before {
 		t.Error("other files, of another work, took over the audiobook's item")
+	}
+}
+
+// The same files are the same audiobook wherever they went and whatever is known
+// about it, but two copies are two books.
+func TestMovedAudiobookKeepsItsItemDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "audiobooks")
+	parts := func(dir string, names ...string) {
+		for _, name := range names {
+			lib.audio(dir+"/"+name, `"album":"Untitled"`) // no author, narrator or year
+		}
+	}
+	wantID := func(step, rel, want string) {
+		t.Helper()
+		if got := lib.id(rel); got != want {
+			t.Errorf("%s: %s is item %s, want %s", step, rel, got, want)
+		}
+	}
+	parts("Bare", "one.mp3", "two.mp3", "three.mp3")
+	lib.scan()
+	bare := lib.id("Bare/one.mp3")
+	lib.rename("Bare", "Bare {openlibrary-OL1W}")
+	lib.scan()
+	wantID("tag added", "Bare {openlibrary-OL1W}/one.mp3", bare)
+
+	// The rows of the first folder and of a part removed since are still there,
+	// and the watcher reports the vanished path before the new one.
+	lib.remove("Bare {openlibrary-OL1W}/three.mp3")
+	lib.scan()
+	lib.rename("Bare {openlibrary-OL1W}", "Bare {openlibrary-OL2W}")
+	lib.scanFile("Bare {openlibrary-OL1W}/one.mp3")
+	lib.scan()
+	wantID("renamed again", "Bare {openlibrary-OL2W}/one.mp3", bare)
+	lib.want("renamed again", "Bare {openlibrary-OL2W}/two.mp3", "Untitled / OL2W")
+
+	copied := func(from, to string) {
+		t.Helper()
+		if err := os.CopyFS(lib.path(to), os.DirFS(lib.path(from))); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"one.mp3", "two.mp3"} {
+			info, err := os.Stat(lib.path(from + "/" + name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(lib.path(to+"/"+name), info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	copied("Bare {openlibrary-OL2W}", "Copy")
+	lib.scan()
+	wantID("copied", "Bare {openlibrary-OL2W}/one.mp3", bare)
+	if lib.id("Copy/one.mp3") == bare {
+		t.Error("a copy of a book took its item")
+	}
+
+	// A folder renamed and copied before the next scan: whichever is indexed
+	// first keeps the item, though both looked for it before either had it.
+	parts("Late", "one.mp3", "two.mp3")
+	lib.scan()
+	late := lib.id("Late/one.mp3")
+	lib.rename("Late", "First")
+	copied("First", "Second")
+	key := int64(lib.folder.ID)
+	first, second := fmt.Sprintf("book-first-%d", key), fmt.Sprintf("book-second-%d", key)
+	bookGate(t, lib.pool, "media_items", first, fmt.Sprintf(`PERFORM pg_advisory_xact_lock_shared(7503, %d)`, key))
+	scan := func(app, rel string) chan error {
+		s := lib.newScanner(newNamedPool(t, app), lib.scanner.ffprobePath)
+		done := make(chan error, 1)
+		go func() { done <- s.ScanFile(t.Context(), lib.path(rel), lib.folder) }()
+		lib.waitForLock(app)
+		return done
+	}
+	var results []chan error
+	if err := pgx.BeginFunc(t.Context(), lib.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SELECT pg_advisory_xact_lock(7503, $1)`, key); err != nil {
+			return err
+		}
+		results = append(results, scan(first, "First/one.mp3"), scan(second, "Second/one.mp3"))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, done := range results {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	wantID("indexed first", "First/one.mp3", late)
+	if lib.id("Second/one.mp3") == late {
+		t.Error("two copies of a renamed book share its item")
 	}
 }
 

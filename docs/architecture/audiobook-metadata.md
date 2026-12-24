@@ -84,19 +84,25 @@ steers none and contradicts none. An unmatched ebook's `isbn` row in
 differ, and goes when none gives it any more. On a matched ebook the files only fill a
 missing one.
 
-When a folder is renamed or moved, the scanner looks for the same recording
-under another path. It reuses an item only when the item's credits contain
-every tagged credit and the item's indexed files are gone from disk. The year
+When a folder is renamed or moved, the scanner first looks for the item in the same
+library whose files are these files (`findMovedAudiobook`): as many as its last read
+wrote, with the same sizes and modification times, and none still at its old path.
+One such item is the book, whatever its credits, year or work ids say, since people
+rename a folder to correct those. A copy whose original is still there is a book of
+its own. `idx_media_files_book_size` serves the lookup. An ebook file is recognized in
+the same way.
+
+When no item or several qualify, as after the files were edited too, the scanner
+looks for the same recording under another path. It reuses an item only when the
+item's credits contain every tagged credit, the item's indexed files are gone from
+disk, and its files named no other work. The year
 it compares is the tag year stored on the files (`media_files.base_year`), not
 `media_items.year`, which a match owns.
 Files indexed before `base_year` existed hold 0 until their folder is
-rewritten; for those the check falls back to `media_items.year`. When the files at the
-new path name another work than the item's files did, they must be the same files,
-with the same sizes and modification times: someone corrected a tag. Otherwise it is
-another book. Moved ebooks follow the same rule.
-Rename detection still depends on the stored author and narrator matching
+rewritten; for those the check falls back to `media_items.year`.
+This second check depends on the stored author and narrator matching
 the tags, so a matched book whose provider spells them differently gets a new
-item when its folder is renamed.
+item when its folder is renamed and its files changed as well.
 
 The sweep does not run again on a matched book. A book whose fields were
 mixed before this rule existed stays that way until an admin runs an item's
@@ -311,9 +317,7 @@ subtitle, so the subtitle stays in the title.
 
 Folder-derived credits, year, series and ASIN are written like tagged ones and
 follow the ownership table: on a matched book they fill only an empty field or
-a missing credit kind. Rename detection compares them like tagged ones, so a
-moved book whose tags name nobody is found again when its folders name its
-author and narrator and its tags or folders its year.
+a missing credit kind. Rename detection by credits compares them like tagged ones.
 
 ## Reading the tags again
 

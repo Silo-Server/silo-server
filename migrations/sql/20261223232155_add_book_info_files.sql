@@ -43,6 +43,12 @@ CREATE INDEX IF NOT EXISTS idx_book_info_files_isbn ON public.book_info_files (i
 DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_item_work_ids_file;
 CREATE INDEX CONCURRENTLY idx_media_item_work_ids_file ON public.media_item_work_ids (content_id) WHERE source = 'file';
 
+-- Scans look for the row of a renamed book by the size of its file. Only books,
+-- so that the index costs other libraries nothing.
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_files_book_size;
+CREATE INDEX CONCURRENTLY idx_media_files_book_size ON public.media_files (file_size)
+    WHERE base_type IN ('audiobook', 'ebook');
+
 -- NOT VALID holds the table's ACCESS EXCLUSIVE lock only to record the
 -- constraint; VALIDATE scans under SHARE UPDATE EXCLUSIVE, which lets reads and
 -- writes through. Every step can run again after a failure.
@@ -65,5 +71,6 @@ ALTER TABLE public.media_item_work_ids
 ALTER TABLE public.media_item_work_ids
     VALIDATE CONSTRAINT media_item_work_ids_evidence_check;
 
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_files_book_size;
 DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_item_work_ids_file;
 DROP TABLE IF EXISTS public.book_info_files;

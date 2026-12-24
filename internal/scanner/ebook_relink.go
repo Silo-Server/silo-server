@@ -27,6 +27,7 @@ type ebookMoveCandidate struct {
 	id        int
 	contentID string
 	path      string
+	sameFile  bool // the same size and modification time
 	createdAt time.Time
 	updatedAt time.Time
 }
@@ -47,8 +48,7 @@ var errEbookMoveChanged = errors.New("ebook move candidate changed during scan")
 // publish writes the rest of the read in the transaction that moves the file row;
 // it gets the old path.
 func (s *Scanner) relinkMovedEbook(ctx context.Context, folder *models.MediaFolder, file models.MediaFile, workIDs map[string]string, group *sync.Mutex, probes *ebookMoveProbes, publish publishEbook) (contentID string, ambiguous bool, err error) {
-	hasISBN := strings.HasPrefix(file.ContentGroupKey, ebookISBNKeyPrefix)
-	if s.fileRepo == nil || s.itemRepo == nil || (!hasISBN && !strings.HasPrefix(file.ContentGroupKey, "ebook:title_author:")) {
+	if s.fileRepo == nil || s.itemRepo == nil {
 		return "", false, nil
 	}
 	for range 2 {
@@ -123,6 +123,9 @@ func (p *ebookMoveProbes) findSource(ctx context.Context, s *Scanner, folder *mo
 				continue
 			}
 		}
+		if selected.sameFile && !candidate.sameFile {
+			break
+		}
 		if selected.id != 0 {
 			return ebookMoveCandidate{}, true, ctx.Err()
 		}
@@ -133,30 +136,34 @@ func (p *ebookMoveProbes) findSource(ctx context.Context, s *Scanner, folder *mo
 
 // ebookMoveCandidates returns the rows the file at a new path may have been
 // indexed as. A row with the file's size and modification time is the same file,
-// whatever work its files name: people correct tags. Otherwise an item whose files
-// name another work is another book.
+// whatever its path or its files say about the book: people rename a file to correct
+// that. Those rows come first. Another row needs the same size and a group key made
+// from an ISBN or a title and an author, and an item whose files name no other work.
 func (r *FileRepository) ebookMoveCandidates(ctx context.Context, file models.MediaFile, workIDs map[string]string) ([]ebookMoveCandidate, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT mf.id, mf.content_id, mf.file_path, mf.created_at, mf.updated_at
-		FROM media_files mf
+	key := file.ContentGroupKey
+	if !strings.HasPrefix(key, ebookISBNKeyPrefix) && !strings.HasPrefix(key, "ebook:title_author:") {
+		key = ""
+	}
+	rows, err := r.pool.Query(ctx, bookFilesOfSizeSQL+`
+		SELECT mf.id, mf.content_id, mf.file_path, mf.file_modified_at IS NOT DISTINCT FROM $8, mf.created_at, mf.updated_at
+		FROM mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.group_key_version = $2
-		  AND mf.content_group_key = $3
-		  AND lower(mf.container) = lower($4)
+		WHERE mf.media_folder_id = $2
+		  AND mf.base_type = 'ebook'
+		  AND lower(mf.container) = lower($3)
 		  AND mi.type = 'ebook'
 		  AND `+catalog.MangaChapterExclusionWhere("mi")+`
-		  AND NOT EXISTS (SELECT 1 FROM media_files dst WHERE dst.file_path = $5)
-		  AND mf.file_size = $6
-		  AND (mf.file_modified_at = $8 OR NOT `+otherWorkWhere("mf.content_id", "$9")+`)
-		ORDER BY mf.id
-		LIMIT $7`, file.MediaFolderID, file.GroupKeyVersion, file.ContentGroupKey, file.Container,
-		file.FilePath, file.FileSize, maxEbookMoveCandidates+1, file.FileModifiedAt, workIDs)
+		  AND NOT EXISTS (SELECT 1 FROM media_files dst WHERE dst.file_path = $4)
+		  AND (mf.file_modified_at = $8 OR $5 <> '' AND mf.content_group_key = $5 AND mf.group_key_version = $6
+			AND NOT `+otherWorkWhere("mf.content_id", "$9")+`)
+		ORDER BY 4 DESC, mf.id
+		LIMIT $7`, file.FileSize, file.MediaFolderID, file.Container, file.FilePath, key, file.GroupKeyVersion,
+		maxEbookMoveCandidates+1, file.FileModifiedAt, workIDs)
 	if err != nil {
 		return nil, fmt.Errorf("querying ebook move candidates: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (c ebookMoveCandidate, err error) {
-		err = row.Scan(&c.id, &c.contentID, &c.path, &c.createdAt, &c.updatedAt)
+		err = row.Scan(&c.id, &c.contentID, &c.path, &c.sameFile, &c.createdAt, &c.updatedAt)
 		return c, err
 	})
 }
