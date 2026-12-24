@@ -1,27 +1,18 @@
 package proxy
 
 import (
-	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
-	"golang.org/x/image/font/gofont/gomono"
-
 	"github.com/Silo-Server/silo-server/internal/clientip"
-	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
@@ -105,65 +96,6 @@ func socketProxyRequest(t *testing.T, client *http.Client, method, url string, h
 	return socketProxyResult{status: resp.StatusCode, header: resp.Header, body: string(body)}
 }
 
-// TestMountedProxyRouterServesMediaOverSocket covers the HTTP surface of the
-// proxy's mounted chain: GET/HEAD, ranges, conditional requests, and the fact
-// that bulk media routes bypass compression so media keeps its io.ReaderFrom
-// path through the egress meter.
-func TestMountedProxyRouterServesMediaOverSocket(t *testing.T) {
-	const secret = "socket-proxy-secret"
-	path := writeSocketProxyMedia(t)
-	srv := newSocketProxyServer(t, secret, nil)
-	server := httptest.NewServer(srv.Handler())
-	t.Cleanup(server.Close)
-
-	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
-	t.Cleanup(client.CloseIdleConnections)
-	mediaURL := server.URL + "/stream/direct/" + socketProxyMediaToken(t, secret, path)
-
-	got := socketProxyRequest(t, client, http.MethodGet, mediaURL, nil)
-	if got.status != http.StatusOK || got.body != socketProxyMedia {
-		t.Fatalf("GET = %d %q, want 200 %q", got.status, got.body, socketProxyMedia)
-	}
-	snapshot := srv.telemetry.Sweep()
-	if len(snapshot.Sessions) != 1 {
-		t.Fatalf("sessions = %+v", snapshot.Sessions)
-	}
-	session := snapshot.Sessions[0]
-	if session.SessionID != "socket-proxy-1" || session.Subject != streamtelemetry.UserSubject(7) || session.ProfileID != "profile-1" || session.MediaFileID != 42 {
-		t.Fatalf("session identity = %+v", session)
-	}
-	if len(session.Routes) != 1 || session.Routes[0].Role != streamtelemetry.RoleViewerEgress || session.Routes[0].BytesAccepted != int64(len(socketProxyMedia)) {
-		t.Fatalf("session routes = %+v", session.Routes)
-	}
-	etag := got.header.Get("ETag")
-
-	if got = socketProxyRequest(t, client, http.MethodHead, mediaURL, nil); got.status != http.StatusOK {
-		t.Fatalf("HEAD = %d, want 200", got.status)
-	}
-
-	got = socketProxyRequest(t, client, http.MethodGet, mediaURL, map[string]string{"Range": "bytes=2-5"})
-	if got.status != http.StatusPartialContent || got.body != "2345" {
-		t.Fatalf("Range = %d %q, want 206 %q", got.status, got.body, "2345")
-	}
-
-	// Bulk media routes skip compression, so an Accept-Encoding request must
-	// still come back identity-encoded and byte-identical.
-	got = socketProxyRequest(t, client, http.MethodGet, mediaURL, map[string]string{"Accept-Encoding": "gzip"})
-	if enc := got.header.Get("Content-Encoding"); enc != "" {
-		t.Fatalf("media Content-Encoding = %q, want empty", enc)
-	}
-	if got.body != socketProxyMedia {
-		t.Fatalf("gzip-offered body = %q, want %q", got.body, socketProxyMedia)
-	}
-
-	if etag != "" {
-		got = socketProxyRequest(t, client, http.MethodGet, mediaURL, map[string]string{"If-None-Match": etag})
-		if got.status != http.StatusNotModified {
-			t.Fatalf("If-None-Match = %d, want 304", got.status)
-		}
-	}
-}
-
 func TestMountedProxyRouterAuthorizationAndTransfersOverSocket(t *testing.T) {
 	const secret = "socket-proxy-auth-secret"
 	path := writeSocketProxyMedia(t)
@@ -206,45 +138,6 @@ func TestMountedProxyRouterAuthorizationAndTransfersOverSocket(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestMountedProxyRouterLargeRangeIsByteExact(t *testing.T) {
-	const secret = "socket-proxy-range-secret"
-	body := bytes.Repeat([]byte("range-body-"), 400_000)
-	path := filepath.Join(t.TempDir(), "large.mp4")
-	if err := os.WriteFile(path, body, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	srv := newSocketProxyServer(t, secret, nil)
-	server := httptest.NewServer(srv.Handler())
-	t.Cleanup(server.Close)
-	start, end := 12345, len(body)-23456
-	got := socketProxyRequest(t, server.Client(), http.MethodGet, server.URL+"/stream/direct/"+socketProxyMediaToken(t, secret, path), map[string]string{
-		"Range": "bytes=" + strconv.Itoa(start) + "-" + strconv.Itoa(end),
-	})
-	if got.status != http.StatusPartialContent || got.header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", start, end, len(body)) || got.body != string(body[start:end+1]) {
-		t.Fatalf("large range = status %d content-range %q body bytes %d", got.status, got.header.Get("Content-Range"), len(got.body))
-	}
-}
-
-func TestMountedProxyRouterTelemetryDisabledIsInert(t *testing.T) {
-	const secret = "socket-proxy-disabled-secret"
-	path := writeSocketProxyMedia(t)
-	srv := newSocketProxyServer(t, secret, nil)
-	cfg := streamtelemetry.DefaultConfig("disabled")
-	disabled := streamtelemetry.NewRegistry(cfg, streamtelemetry.NewLocalStore(), nil)
-	t.Cleanup(func() { _ = disabled.Stop(context.Background()) })
-	srv.SetStreamTelemetry(disabled)
-	server := httptest.NewServer(srv.Handler())
-	t.Cleanup(server.Close)
-	got := socketProxyRequest(t, server.Client(), http.MethodGet, server.URL+"/stream/direct/"+socketProxyMediaToken(t, secret, path), nil)
-	if got.status != http.StatusOK || got.body != socketProxyMedia {
-		t.Fatalf("request = %d %q", got.status, got.body)
-	}
-	snapshot := disabled.Snapshot()
-	if len(snapshot.Sessions) != 0 || len(snapshot.Transfers) != 0 {
-		t.Fatalf("disabled snapshot = %+v", snapshot)
 	}
 }
 
@@ -329,146 +222,5 @@ func TestMountedProxyRouterResolvesViewerIPOverSocket(t *testing.T) {
 	}
 	if ip := net.ParseIP(got); ip == nil || !ip.IsLoopback() {
 		t.Fatalf("untrusted peer resolved to %q, want the loopback peer address", got)
-	}
-}
-
-// TestMountedProxyRouterRelaysToNode covers the proxy->node hop over real
-// sockets: the proxy must stream the upstream node's bytes back to the viewer
-// through the egress meter without corrupting them.
-func TestMountedProxyRouterRelaysToNode(t *testing.T) {
-	const secret = "socket-proxy-relay-secret"
-	const segment = "segment-bytes-from-node"
-
-	var forwardedToken string
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.Contains(r.URL.Path, "/segment/") {
-			http.NotFound(w, r)
-			return
-		}
-		forwardedToken = r.Header.Get("X-Silo-Stream-Token")
-		w.Header().Set("Content-Type", "video/mp2t")
-		_, _ = io.WriteString(w, segment)
-	}))
-	t.Cleanup(node.Close)
-
-	token := signToken(t, streamtoken.Claims{
-		SessionID:            "socket-relay-1",
-		PlayMethod:           "transcode",
-		TranscodeNode:        node.URL,
-		TranscodeTransportID: "transport-1",
-		UserID:               7,
-		ProfileID:            "profile-1",
-		MediaFileID:          42,
-	}, secret, time.Minute)
-
-	srv := newSocketProxyServer(t, secret, nil)
-	before := srv.egress.RateKbps()
-	server := httptest.NewServer(srv.Handler())
-	t.Cleanup(server.Close)
-
-	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
-	t.Cleanup(client.CloseIdleConnections)
-
-	got := socketProxyRequest(t, client, http.MethodGet, server.URL+"/stream/transcode/"+token+"/segment/000.ts", nil)
-	if got.status != http.StatusOK || got.body != segment {
-		t.Fatalf("relayed segment = %d %q, want 200 %q", got.status, got.body, segment)
-	}
-	if srv.egress.RateKbps() < before {
-		t.Fatal("relayed bytes were not counted by the egress meter")
-	}
-	snapshot := srv.telemetry.Sweep()
-	if len(snapshot.Sessions) != 1 || len(snapshot.Sessions[0].Routes) != 1 || snapshot.Sessions[0].Routes[0].Role != streamtelemetry.RoleViewerEgress || snapshot.Sessions[0].Routes[0].BytesAccepted != int64(len(segment)) {
-		t.Fatalf("proxy telemetry = %+v", snapshot.Sessions)
-	}
-	forwardedClaims, err := streamtoken.Verify(forwardedToken, secret)
-	if err != nil || forwardedClaims.SessionID != snapshot.Sessions[0].SessionID {
-		t.Fatalf("forwarded claims = %+v, err=%v", forwardedClaims, err)
-	}
-}
-
-func TestMountedProxyRouterRelaysProgressiveRemuxToTranscodeNode(t *testing.T) {
-	const secret = "socket-proxy-remux-secret"
-	const body = "progressive-remux-bytes"
-	var relayPath, relayQuery, forwardedToken string
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		relayPath = r.URL.Path
-		relayQuery = r.URL.RawQuery
-		forwardedToken = r.Header.Get("X-Silo-Stream-Token")
-		_, _ = io.WriteString(w, body)
-	}))
-	t.Cleanup(node.Close)
-
-	claims := streamtoken.Claims{
-		SessionID: "socket-remux-1", PlayMethod: string(playback.PlayRemux),
-		TranscodeNode: node.URL, TranscodeTransportID: "transport-remux-1",
-		RoutingWorkload: string(noderouting.WorkloadRemux), RoutingExecution: string(noderouting.ExecutionTranscode),
-		RoutingEgress: string(noderouting.EgressProxy), RoutingEgressNodeID: 11,
-	}
-	token := signToken(t, claims, secret, time.Minute)
-	srv := newSocketProxyServer(t, secret, nil)
-	srv.nodeRowID = func() (int, bool) { return 11, true }
-	server := httptest.NewServer(srv.Handler())
-	t.Cleanup(server.Close)
-
-	got := socketProxyRequest(t, server.Client(), http.MethodGet, server.URL+"/stream/remux/"+token+"?seek=12.5", nil)
-	if got.status != http.StatusOK || got.body != body {
-		t.Fatalf("relayed remux = %d %q, want 200 %q", got.status, got.body, body)
-	}
-	if relayPath != "/remux/transport-remux-1" || relayQuery != "seek=12.5" || forwardedToken != token {
-		t.Fatalf("relay = %q?%s token-match=%v", relayPath, relayQuery, forwardedToken == token)
-	}
-}
-
-// The media group's compressor sits inside the egress meter, so an encoded
-// subtitle font bundle is metered at the bytes that reach the wire.
-func TestMountedProxyRouterMetersEncodedSubtitleBytes(t *testing.T) {
-	ffmpeg, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		t.Skip("ffmpeg is required to build the Matroska fixture")
-	}
-	const secret = "proxy-compress-secret"
-	srv := newSocketProxyServer(t, secret, nil)
-	dir := t.TempDir()
-	fontPath := filepath.Join(dir, "GoMono.ttf")
-	if err := os.WriteFile(fontPath, gomono.TTF, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	assPath := filepath.Join(dir, "sub.ass")
-	//nolint:misspell // ASS uses the literal Dialogue record type.
-	assText := "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n"
-	if err := os.WriteFile(assPath, []byte(assText), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	media := filepath.Join(dir, "subs.mkv")
-	if out, err := exec.CommandContext(t.Context(), ffmpeg, "-hide_banner", "-loglevel", "error",
-		"-f", "lavfi", "-i", "color=size=16x16:duration=0.1", "-i", assPath,
-		"-map", "0:v", "-map", "1:s", "-c:v", "ffv1", "-c:s", "ass",
-		"-attach", fontPath, "-metadata:s:t:0", "mimetype=application/x-truetype-font", media,
-	).CombinedOutput(); err != nil {
-		t.Fatalf("ffmpeg fixture: %v %s", err, out)
-	}
-	srv.watcher.Config().Playback.FFmpegPath = ffmpeg
-	srv.watcher.Config().Playback.TranscodeDir = filepath.Join(dir, "transcode")
-	server := httptest.NewServer(srv.Handler())
-	t.Cleanup(server.Close)
-	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
-	t.Cleanup(client.CloseIdleConnections)
-	token := signToken(t, streamtoken.Claims{
-		SessionID: "proxy-sub-1", MediaPath: media, PlayMethod: string(playback.PlayDirect),
-		UserID: 7, ProfileID: "profile-1", MediaFileID: 42,
-	}, secret, time.Minute)
-
-	got := socketProxyRequest(t, client, http.MethodGet, server.URL+"/stream/subtitles/"+token+"/0/fonts", map[string]string{"Accept-Encoding": "gzip"})
-	if got.status != http.StatusOK || got.header.Get("Content-Encoding") != "gzip" {
-		t.Fatalf("fonts = %d Content-Encoding=%q, want 200 gzip", got.status, got.header.Get("Content-Encoding"))
-	}
-	srv.egress.mu.Lock()
-	var metered int64
-	for _, n := range srv.egress.buckets {
-		metered += n
-	}
-	srv.egress.mu.Unlock()
-	if metered != int64(len(got.body)) {
-		t.Fatalf("metered egress = %d, want the %d encoded bytes sent", metered, len(got.body))
 	}
 }

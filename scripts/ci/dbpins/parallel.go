@@ -34,7 +34,7 @@ func newResults() *results {
 // across up to workers concurrent processes, each against its own cloned
 // database and isolated TMPDIR. Heavy packages split across multiple workers
 // while sharing the single compiled test binary.
-func runParallelPins(ctx context.Context, pins []pin, module, template, run string, workers int) (*results, error, error) {
+func runParallelPins(ctx context.Context, pins []pin, module, template, run string, workers int, compile compileFunc) (*results, error, error) {
 	test2jsonPath, err := resolveTest2JSON(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -47,7 +47,7 @@ func runParallelPins(ctx context.Context, pins []pin, module, template, run stri
 
 	compileStart := time.Now()
 	dirs := packageDirs(pins, false)
-	binaries, err := compilePackages(ctx, binDir, dirs)
+	binaries, err := compilePackages(ctx, binDir, dirs, compile)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -157,20 +157,25 @@ func groupByUniqueBase(dirs []string) [][]string {
 	return batches
 }
 
-func compilePackages(ctx context.Context, binDir string, dirs []string) (map[string]string, error) {
+// compileFunc writes each package's test binary to binDir as <base name>.test.
+type compileFunc func(ctx context.Context, binDir string, dirs []string) error
+
+func compileBinaries(ctx context.Context, binDir string, dirs []string) error {
+	args := append([]string{"test", "-c", "-ldflags=-s -w", "-o", binDir + string(os.PathSeparator)}, dirs...)
+	cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // fixed go executable compiling repository packages, no shell
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+func compilePackages(ctx context.Context, binDir string, dirs []string, compile compileFunc) (map[string]string, error) {
 	binaries := make(map[string]string, len(dirs))
 	for i, batch := range groupByUniqueBase(dirs) {
 		subDir := filepath.Join(binDir, fmt.Sprintf("b%d", i))
 		if err := os.MkdirAll(subDir, 0o700); err != nil {
 			return nil, fmt.Errorf("create compile dir: %w", err)
 		}
-		args := make([]string, 0, 5+len(batch))
-		args = append(args, "test", "-c", "-ldflags=-s -w", "-o", subDir+string(os.PathSeparator))
-		args = append(args, batch...)
-		cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // fixed go executable compiling repository packages, no shell
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
+		if err := compile(ctx, subDir, batch); err != nil {
 			return nil, fmt.Errorf("compile test binaries: %w", err)
 		}
 		for _, dir := range batch {

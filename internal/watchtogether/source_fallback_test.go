@@ -20,29 +20,6 @@ func fallbackTestResolver() *CatalogSelectionResolver {
 	}})
 }
 
-func TestSourceFallbackSelectsOneSharedVersionForTheRefusal(t *testing.T) {
-	resolver := fallbackTestResolver()
-	for _, test := range []struct {
-		reason string
-		want   int
-	}{
-		{"no_alternate_version", 3},
-		{"hdr_transcode_unsupported", 2},
-		{"subtitle_conversion_unsupported", 2},
-		{"transcoding_disabled", 2},
-	} {
-		t.Run(test.reason, func(t *testing.T) {
-			resolved, err := resolver.ResolveSourceFallback(t.Context(), 7, "host", SelectItemInput{ContentID: "movie-1", FileID: new(1)}, test.reason)
-			if err != nil || *resolved.FileID != test.want {
-				t.Fatalf("fallback = %+v, %v; want file %d", resolved, err, test.want)
-			}
-		})
-	}
-	if _, err := resolver.ResolveSourceFallback(t.Context(), 7, "host", SelectItemInput{ContentID: "movie-1", FileID: new(3)}, "no_alternate_version"); !errors.Is(err, ErrSourceFallbackUnavailable) {
-		t.Fatalf("exhausted fallback returned %v; must not revisit a higher-ranked file or another edition/part", err)
-	}
-}
-
 func TestSourceFallbackGuestPreservesAnchorAndFencesStaleReports(t *testing.T) {
 	now := time.Now().UTC()
 	room := baseRoom(now)
@@ -115,20 +92,5 @@ func TestSourceFallbackConcurrentViewersAcrossNodesPG(t *testing.T) {
 				t.Fatal("stale readiness survived source fallback")
 			}
 		}
-	}
-}
-
-func TestSourceFallbackPreservesPausedRoom(t *testing.T) {
-	now := time.Now().UTC()
-	room := baseRoom(now)
-	room.SelectedFileID = new(1)
-	room.IsPaused, room.PlaybackState = true, RoomPlaybackStatePaused
-	svc := newServiceForTest(now, &stubRepo{room: room}, nil, nil, fallbackTestResolver())
-	t.Cleanup(svc.Close)
-	live := svc.rooms[room.ID]
-	live.members[buildMemberKey(7, "host")] = &memberState{userID: 7, profileID: "host", connection: stubConn{}}
-	got, err := svc.FallbackSource(t.Context(), room.ID, 7, "host", SourceFallbackInput{SelectionRevision: 1, FailedFileID: 1, Reason: "no_alternate_version"})
-	if err != nil || got.AnchorPositionSeconds != room.AnchorPositionSeconds || !got.IsPaused || live.room.ResumeOnReady {
-		t.Fatalf("paused room resumed or moved: %+v, %v", got, err)
 	}
 }

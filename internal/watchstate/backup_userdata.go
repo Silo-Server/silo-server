@@ -55,6 +55,9 @@ type watchProgressEntry struct {
 	LastHDR        *bool   `json:"last_hdr"`
 	LastCodecVideo *string `json:"last_codec_video"`
 	LastEditionKey *string `json:"last_edition_key"`
+	// LastFilePosition is the point inside LastFileID for a multipart item
+	// (see userstore.WatchProgress). It is restored only with that file.
+	LastFilePosition *float64 `json:"last_file_position_seconds,omitempty"`
 }
 
 type watchPlayEntry struct {
@@ -149,7 +152,7 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 	doc.list("progress")
 	rows, err := tx.Query(ctx, `
 		SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, hide_from_continue,
-			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
+			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
 		FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2 ORDER BY media_item_id`, owner.UserID, owner.ProfileID)
 	if err != nil {
 		return userdata.Export{}, fmt.Errorf("reading watch progress: %w", err)
@@ -157,7 +160,7 @@ func (BackupData) Export(ctx context.Context, tx pgx.Tx, owner userdata.Owner, k
 	for rows.Next() {
 		var e watchProgressEntry
 		if err := rows.Scan(&e.Item, &e.Position, &e.Duration, &e.Completed, &e.UpdatedAt, &e.EventAt, &e.HideFromContinue,
-			&e.LastFileID, &e.LastResolution, &e.LastHDR, &e.LastCodecVideo, &e.LastEditionKey); err != nil {
+			&e.LastFileID, &e.LastResolution, &e.LastHDR, &e.LastCodecVideo, &e.LastEditionKey, &e.LastFilePosition); err != nil {
 			rows.Close()
 			return userdata.Export{}, err
 		}
@@ -418,7 +421,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			continue
 		}
 		if !target.SameServer {
-			e.LastFileID = nil
+			e.LastFileID, e.LastFilePosition = nil, nil
 		}
 		prev, seen := newest[local]
 		if !seen {
@@ -437,6 +440,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			updated              = make([]time.Time, n)
 			events               = make([]*time.Time, n)
 			files                = make([]*int, n)
+			filePositions        = make([]*float64, n)
 			resolutions, codecs  = make([]*string, n), make([]*string, n)
 			editions             = make([]*string, n)
 			hdr                  = make([]*bool, n)
@@ -445,6 +449,7 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			e := newest[local]
 			positions[i], durations[i], completed[i], hide[i] = e.Position, e.Duration, e.Completed, e.HideFromContinue
 			updated[i], events[i], files[i] = e.UpdatedAt, e.EventAt, e.LastFileID
+			filePositions[i] = e.LastFilePosition
 			resolutions[i], codecs[i], editions[i], hdr[i] = e.LastResolution, e.LastCodecVideo, e.LastEditionKey, e.LastHDR
 		}
 		// One statement decides newer-wins against each row as committed:
@@ -452,17 +457,17 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 		// and a row created concurrently is merged instead of failing.
 		rows, err := tx.Query(ctx, `
 			INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
-				event_at, hide_from_continue, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key)
+				event_at, hide_from_continue, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds)
 			SELECT $1, $2, u.* FROM unnest($3::text[], $4::float8[], $5::float8[], $6::bool[], $7::timestamptz[], $8::timestamptz[],
-				$9::bool[], $10::int[], $11::text[], $12::bool[], $13::text[], $14::text[]) AS u
+				$9::bool[], $10::int[], $11::text[], $12::bool[], $13::text[], $14::text[], $15::float8[]) AS u
 			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET position_seconds = EXCLUDED.position_seconds,
 				duration_seconds = EXCLUDED.duration_seconds, completed = EXCLUDED.completed, updated_at = EXCLUDED.updated_at,
 				event_at = EXCLUDED.event_at, hide_from_continue = EXCLUDED.hide_from_continue, last_file_id = EXCLUDED.last_file_id,
 				last_resolution = EXCLUDED.last_resolution, last_hdr = EXCLUDED.last_hdr, last_codec_video = EXCLUDED.last_codec_video,
-				last_edition_key = EXCLUDED.last_edition_key
+				last_edition_key = EXCLUDED.last_edition_key, last_file_position_seconds = EXCLUDED.last_file_position_seconds
 			WHERE user_watch_progress.updated_at < EXCLUDED.updated_at
 			RETURNING (xmax = 0)`,
-			target.UserID, target.ProfileID, chunk, positions, durations, completed, updated, events, hide, files, resolutions, hdr, codecs, editions)
+			target.UserID, target.ProfileID, chunk, positions, durations, completed, updated, events, hide, files, resolutions, hdr, codecs, editions, filePositions)
 		if err != nil {
 			return fmt.Errorf("restoring progress: %w", err)
 		}

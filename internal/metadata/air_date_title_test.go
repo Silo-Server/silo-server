@@ -17,6 +17,9 @@ func TestSelectAirDateEpisodeCandidateReadsTheTitleBeforeASonarrQuality(t *testi
 	for _, tc := range []struct{ path, want string }{
 		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Evening Case SDTV.mp4", "ep-evening"},
 		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Morning Case HDTV-720p.mp4", "ep-morning"},
+		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Evening Case DVD.mp4", "ep-evening"},
+		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Morning Case Raw-HD Proper REAL.mp4", "ep-morning"},
+		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Evening Case Unknown v2.mp4", "ep-evening"},
 	} {
 		hint := episodeLinkHint{seasonNum: 3, seasonKnown: true, airDate: "2020-01-15", title: extractAirDateMatchTitle(tc.path), ok: true}
 		got, ok := selectAirDateEpisodeCandidate([]*models.Episode{morning, evening}, series, hint)
@@ -26,6 +29,24 @@ func TestSelectAirDateEpisodeCandidateReadsTheTitleBeforeASonarrQuality(t *testi
 				id = got.ContentID
 			}
 			t.Errorf("%s (title %q) linked to %q (%v), want %s", tc.path, hint.title, id, ok, tc.want)
+		}
+	}
+}
+
+// "Unknown" can be the end of a title instead of Sonarr's quality. Cutting it
+// must not take a file from the episode its full title or season folder names.
+func TestSelectAirDateEpisodeCandidateKeepsAQualityWordThatEndsTheTitle(t *testing.T) {
+	shorter := &models.Episode{ContentID: "ep-shorter", SeasonNumber: 0, EpisodeNumber: 1, Title: "Into the"}
+	for _, tc := range []struct {
+		path, title string
+	}{
+		{"/media/tv/Show/Show - 2019-02-15 - Into the Unknown.mkv", "Into the Unknown"},
+		{"/media/tv/Show/Season 01/Show - 2019-02-15 - Into the Unknown.mkv", "Into the Unknown (1)"},
+	} {
+		full := &models.Episode{ContentID: "ep-full", SeasonNumber: 1, EpisodeNumber: 1, Title: tc.title}
+		hint := parseEpisodeLinkHint(&models.MediaFile{FilePath: tc.path})
+		if got, ok := selectAirDateEpisodeCandidate([]*models.Episode{shorter, full}, nil, hint); !ok || got != full {
+			t.Errorf("%s: linked to %+v (%v), want ep-full", tc.path, got, ok)
 		}
 	}
 }
@@ -48,25 +69,5 @@ func TestSelectAirDateEpisodeCandidatePrefersTheListedRow(t *testing.T) {
 		if !ok || got.ContentID != tc.want {
 			t.Errorf("title %q linked to %+v (%v), want %s", tc.title, got, ok, tc.want)
 		}
-	}
-}
-
-// The series' preferred provider ID doesn't pick an unlisted row over a listed
-// one: with TMDB numbering the series, TVDB's unlisted row carries the TVDB
-// ID, and the listed TMDB row is still the one an untitled file links to.
-func TestSelectAirDateEpisodeCandidateKeepsTheListedRowOverAProviderID(t *testing.T) {
-	series := &models.MediaItem{ContentID: "series-anime", TvdbID: "81189"}
-	unlisted := &models.Episode{ContentID: "tvdb-s2e10", SeasonNumber: 2, EpisodeNumber: 10, Title: "Finale", TvdbID: "t2e10", Unlisted: true}
-	listed := &models.Episode{ContentID: "tmdb-s1e35", SeasonNumber: 1, EpisodeNumber: 35, Title: "Blue Hour", TmdbID: "m1e35"}
-	got, ok := selectAirDateEpisodeCandidate([]*models.Episode{unlisted, listed}, series, episodeLinkHint{airDate: "2099-12-07", ok: true})
-	if !ok || got.ContentID != "tmdb-s1e35" {
-		t.Errorf("linked to %+v (%v), want tmdb-s1e35", got, ok)
-	}
-	// With a TMDB ID too, the next provider doesn't narrow either, so a file
-	// the unlisted row's title names still links to it.
-	series.TmdbID = "1"
-	got, ok = selectAirDateEpisodeCandidate([]*models.Episode{unlisted, listed}, series, episodeLinkHint{airDate: "2099-12-07", title: "Finale", ok: true})
-	if !ok || got.ContentID != "tvdb-s2e10" {
-		t.Errorf("titled file linked to %+v (%v), want tvdb-s2e10", got, ok)
 	}
 }

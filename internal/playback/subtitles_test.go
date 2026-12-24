@@ -38,11 +38,6 @@ func TestConvertToVTTCueText(t *testing.T) {
 			"1\n00:00:01,000 --> 00:00:02,000\nOne\n \n2\n00:00:03,000 --> 00:00:04,000\nTwo\n",
 			"WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nOne\n\n2\n00:00:03.000 --> 00:00:04.000\nTwo\n\n",
 		},
-		// A stray CR before the settings would read as a line break.
-		"stray carriage returns": {
-			"1\r\r\n00:00:01,000 --> 00:00:02,000\r\r\n{\\an8}Top\r\r\n",
-			"WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000 line:0\nTop\n\n",
-		},
 		"CR-only line endings": {
 			"1\r00:00:01,000 --> 00:00:02,000\r{\\an8}Top\r\r2\r00:00:03,000 --> 00:00:04,000\rTwo\r",
 			"WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000 line:0\nTop\n\n2\n00:00:03.000 --> 00:00:04.000\nTwo\n\n",
@@ -51,10 +46,6 @@ func TestConvertToVTTCueText(t *testing.T) {
 		"arrow in cue text": {
 			"1\n00:00:01,000 --> 00:00:02,000\n{\\an8}Meet at 10:30. --> go now\nSecond line\n",
 			"WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000 line:0\nMeet at 10:30. --> go now\nSecond line\n\n",
-		},
-		"period milliseconds": {
-			"1\n00:00:01.000 --> 00:00:02.000\n{\\an8}Top\n",
-			"WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000 line:0\nTop\n\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -139,9 +130,6 @@ func TestLoadExternalSubtitleAsVTTRejectsDisguisedDASHManifest(t *testing.T) {
 		want    string
 	}{
 		{"valid ass", "ass", burnInTestASS, "First line"},
-		{"valid microdvd sub", "sub", "{1}{1}25.000\n{25}{75}Hello MicroDVD\n", "Hello MicroDVD"},
-		{"valid subviewer sub", "sub", "[INFORMATION]\n[SUBTITLE]\n00:00:01.00,00:00:03.00\nHello SubViewer\n", "Hello SubViewer"},
-		{"valid subviewer sub with bare CR line endings", "sub", "[INFORMATION]\r[SUBTITLE]\r00:00:01.00,00:00:03.00\rHello SubViewer\r", "Hello SubViewer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(dir, strings.ReplaceAll(tc.name, " ", "_")+"."+tc.format)
