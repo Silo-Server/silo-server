@@ -55,7 +55,7 @@ export function RoomStatusStrip({
         : t("web.watchTogether.strip.live", { count, count_text: count });
 
   return (
-    <div className="border-border/60 flex items-center gap-2 border-b px-4 py-2.5 sm:px-5">
+    <div className="clear-activity-button border-border/60 flex items-center gap-2 border-b px-4 py-2.5 [--activity-inset:0px] sm:px-5">
       <div className="flex shrink-0 items-center gap-2 text-sm font-medium">
         <span
           aria-hidden="true"
@@ -64,7 +64,7 @@ export function RoomStatusStrip({
         {room ? phaseLabel : t("web.watchTogether.connection.connecting")}
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:flex-wrap">
         {room ? (
           <button
             type="button"

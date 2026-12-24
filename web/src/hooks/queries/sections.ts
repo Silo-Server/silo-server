@@ -108,11 +108,14 @@ export function homeLayoutQueryOptions(queryClient: QueryClient) {
       const layout = await fetchHomeLayout(artwork, signal);
       for (const section of layout.included_sections) {
         // The layout's backdrops are hero-sized. A row of wide cards loads
-        // its own at card size rather than drawing those.
+        // its own at card size rather than drawing those. An empty row has no
+        // backdrops, and seeding it keeps Home from drawing it as loading,
+        // then removing it and moving every row below.
         if (
           artwork.backdrop_width &&
           !section.featured &&
-          rowDrawsBackdrops(section.section_type)
+          rowDrawsBackdrops(section.section_type) &&
+          section.items.length > 0
         ) {
           continue;
         }

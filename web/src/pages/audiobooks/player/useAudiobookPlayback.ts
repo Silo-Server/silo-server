@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback, type RefObject } from "react";
 import { toast } from "sonner";
+import { captureProfileRequestContextAs } from "@/api/client";
 import { t, useAppLanguage } from "@/i18n";
 import { useReportMediaProgress } from "@/hooks/queries/progress";
 import { buildPlayerChapters, nextChapterStart, prevChapterStart } from "@/lib/audiobooks/chapters";
@@ -261,7 +262,7 @@ export function useAudiobookPlayback({
   });
   const [sourceRevision, setSourceRevision] = useState(0);
 
-  const { mutate: reportProgress } = useReportMediaProgress();
+  const reportProgress = useReportMediaProgress();
   const activePart = activeFileIndex >= 0 ? parts[activeFileIndex] : undefined;
   const fileId = activePart?.file.id;
   const currentTimeRef = useRef(currentTime);
@@ -493,14 +494,22 @@ export function useAudiobookPlayback({
       // A loading or refused start has no playback to persist. UI seek/pause
       // events must not create a Continue Listening entry for it.
       if (!sessionIdRef.current || !planRef.current) return;
-      reportProgress({
-        contentId,
-        positionSeconds: Math.floor(safeNumber(posSeconds)),
-        durationSeconds: Math.floor(safeNumber(duration)),
-      });
+      // Unmounting for a profile switch reports after the next profile is
+      // active, so name the profile the player belongs to.
+      const profileId = config.getProfileId();
+      reportProgress(
+        {
+          contentId,
+          positionSeconds: Math.floor(safeNumber(posSeconds)),
+          durationSeconds: Math.floor(safeNumber(duration)),
+        },
+        profileId
+          ? captureProfileRequestContextAs(profileId, config.getProfileToken?.() ?? null)
+          : null,
+      );
       reportSessionRef.current(posSeconds, final || (audioRef.current?.paused ?? true), final);
     };
-  }, [contentId, duration, reportProgress]);
+  }, [config, contentId, duration, reportProgress]);
 
   useEffect(() => {
     reportSessionRef.current = (posSeconds: number, isPaused: boolean, keepalive = false) => {

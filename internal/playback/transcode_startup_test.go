@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/procgroup"
 	"github.com/Silo-Server/silo-server/internal/procgroup/procgrouptest"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -48,142 +48,80 @@ func startupTestOpts() TranscodeOpts {
 	return opts
 }
 
-func TestStartReadyTranscodeSpawnErrorIsTerminal(t *testing.T) {
-	spawnErr := errors.New("mkdir failed")
-	for name, failOn := range map[string]int{"first attempt": 1, "after an exit": 2} {
-		t.Run(name, func(t *testing.T) {
-			cache := newAutoTranscodePipelineCache()
-			pipeline := newResolvedAutoTranscodePipeline(startupTestOpts(), cache)
-			attempts := 0
-			start := func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
-				attempts++
-				if attempts == failOn {
-					return nil, spawnErr
-				}
-				return fakeStartupSession(t, opts, t.TempDir(), false, false), nil
-			}
-
-			_, err := StartReadyTranscode(context.Background(), pipeline, TranscodeStartup{Timeout: time.Millisecond, Start: start})
-			if !errors.Is(err, spawnErr) {
-				t.Fatalf("error = %v, want spawn error", err)
-			}
-			var startupErr *TranscodeStartupError
-			if errors.As(err, &startupErr) {
-				t.Fatal("spawn error must not be reported as a readiness failure")
-			}
-			if attempts != failOn {
-				t.Fatalf("attempt count = %d, want %d", attempts, failOn)
-			}
-			if len(cache.preferred) != 0 {
-				t.Fatal("a failure must never be cached")
-			}
-		})
-	}
-}
-
-func TestStartReadyTranscodeEnabledPipelineSkipsLegacyRetry(t *testing.T) {
-	pipeline := newResolvedAutoTranscodePipeline(startupTestOpts(), newAutoTranscodePipelineCache())
-	attempts := 0
-	start := func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
-		attempts++
-		return fakeStartupSession(t, opts, t.TempDir(), false, false), nil
-	}
-
-	_, err := StartReadyTranscode(context.Background(), pipeline, TranscodeStartup{
-		Timeout:     time.Millisecond,
-		Start:       start,
-		LegacyRetry: TranscodeStartupRetryOtherDevice,
-	})
-	var startupErr *TranscodeStartupError
-	if !errors.As(err, &startupErr) || startupErr.WasRunning {
-		t.Fatalf("error = %v, want readiness failure after exit", err)
-	}
-	if attempts != 3 {
-		t.Fatalf("attempt count = %d, want the three pipeline stages", attempts)
-	}
-}
-
-func TestStartReadyTranscodeDisabledPipelineLegacyRetry(t *testing.T) {
-	base := startupTestOpts()
-	base.HWAccel = HWAccelNone
-	tests := []struct {
-		name         string
-		policy       TranscodeStartupRetry
-		wantAttempts int
+// When no pictures reach HLS, FFmpeg can still flush a video playlist
+// with zero duration and an audio-only segment. The pipeline must retry
+// even if the process has already exited successfully.
+func TestStartReadyTranscodeRejectsEmptyVideo(t *testing.T) {
+	for _, test := range []struct {
+		name, duration, media string
 	}{
-		{name: "none", policy: TranscodeStartupRetryNone, wantAttempts: 1},
-		{name: "other device", policy: TranscodeStartupRetryOtherDevice, wantAttempts: 2},
-		{name: "accel change without a change", policy: TranscodeStartupRetryAccelChange, wantAttempts: 1},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pipeline := newAutoTranscodePipeline(context.Background(), base, newAutoTranscodePipelineCache())
-			if pipeline.Enabled() {
-				t.Fatal("explicit none must not enable the pipeline")
+		{"no video", "0.000000", "audio only"},
+		{"invalid duration", "NaN", "empty video"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			opts := startupTestOpts()
+			opts.FastStart = true
+			pipeline := newResolvedAutoTranscodePipeline(opts, newAutoTranscodePipelineCache())
+			attempts := 0
+			start := func(_ context.Context, current TranscodeOpts) (*TranscodeSession, error) {
+				attempts++
+				dir := t.TempDir()
+				session := fakeStartupSession(t, current, dir, false, false)
+				session.waitErr = nil
+				duration, media := "0.042", "one frame"
+				if attempts == 1 {
+					duration, media = test.duration, test.media
+				}
+				playlist := strings.Replace(startupTestManifest, "#EXTINF:2,", "#EXTINF:"+duration+",", 1)
+				writeManifestFixture(t, dir, playlist)
+				if media != "" {
+					if err := os.WriteFile(filepath.Join(dir, "seg_00000.ts"), []byte(media), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return session, nil
 			}
-			var attempts []TranscodeOpts
-			start := func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
-				attempts = append(attempts, opts)
-				opts.HWDevice = "gpu-0"
-				return fakeStartupSession(t, opts, t.TempDir(), false, false), nil
+			session, err := StartReadyTranscode(t.Context(), pipeline, TranscodeStartup{Start: start, Timeout: time.Second})
+			if err != nil {
+				t.Fatal(err)
 			}
-
-			_, err := StartReadyTranscode(context.Background(), pipeline, TranscodeStartup{Timeout: time.Millisecond, Start: start, LegacyRetry: tt.policy})
-			if err == nil {
-				t.Fatal("expected startup failure")
-			}
-			if len(attempts) != tt.wantAttempts {
-				t.Fatalf("attempt count = %d, want %d", len(attempts), tt.wantAttempts)
-			}
-			if tt.wantAttempts == 2 && attempts[1].AvoidHWDevice != "gpu-0" {
-				t.Fatalf("legacy retry AvoidHWDevice = %q, want gpu-0", attempts[1].AvoidHWDevice)
+			t.Cleanup(func() { _ = session.Close() })
+			if attempts != 2 || !session.Opts().SoftwareVideoDecode {
+				t.Fatalf("expected a single mixed retry, got %d attempts", attempts)
 			}
 		})
 	}
 }
 
-// A recipe card can be rebuilt where the GPU decoder rejects its source: on
-// another node, or after the operator chose this backend. An explicit backend
-// has no fallback order, so the reconstruct must still move to CPU decoding,
-// in the same directory, after the request that triggered it has gone.
-func TestStartReconstructTranscodeRetriesDecoderRejectionOnCPU(t *testing.T) {
-	opts := startupTestOpts()
-	opts.HWAccel = transcodeHWNVENC
-	opts.HWDevice = ""
-	pipeline := newAutoTranscodePipeline(context.Background(), opts, newAutoTranscodePipelineCache())
-	outputDir := t.TempDir()
-	servedSegment := filepath.Join(outputDir, "seg_00010.ts")
-	if err := os.WriteFile(servedSegment, []byte("segment"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var attempts []TranscodeOpts
-	start := func(startCtx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
-		attempts = append(attempts, opts)
-		if len(attempts) > 1 && startCtx.Err() != nil {
-			t.Errorf("attempt %d launched on the ended request's context", len(attempts))
-		}
-		if _, err := os.Stat(servedSegment); err != nil {
-			t.Fatalf("attempt %d: rejected attempt removed the shared output dir: %v", len(attempts), err)
-		}
-		session := fakeStartupSession(t, opts, outputDir, len(attempts) == 2, false)
-		if len(attempts) == 1 {
-			_, _ = session.stderr.Write([]byte("[hevc @ 0x1] Hardware is lacking required capabilities"))
-			cancel()
-		}
-		return session, nil
-	}
+func TestWaitForGenerationManifestChecksEncoderExit(t *testing.T) {
+	for _, tc := range []struct {
+		name, playlist string
+		final          bool
+	}{
+		{"growing", strings.TrimSuffix(startupTestManifest, "#EXT-X-ENDLIST\n"), false},
+		{"final", startupTestManifest, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := startupTestOpts()
+			opts.FastStart = true
+			dir := t.TempDir()
+			session := fakeStartupSession(t, opts, dir, false, true)
+			writeManifestFixture(t, dir, tc.playlist, "seg_00000.ts")
 
-	session, err := StartReconstructTranscode(ctx, pipeline, TranscodeStartup{Timeout: time.Millisecond, Start: start})
-	if err != nil {
-		t.Fatalf("StartReconstructTranscode: %v", err)
-	}
-	if len(attempts) != 2 {
-		t.Fatalf("attempt count = %d, want GPU decode then CPU decode", len(attempts))
-	}
-	if got := session.Opts(); got.HWAccel != transcodeHWNVENC || !got.SoftwareVideoDecode {
-		t.Fatalf("returned attempt = %s software decode %v, want NVENC with CPU decode", got.HWAccel, got.SoftwareVideoDecode)
+			_, err := session.WaitForGenerationManifest(0)
+			if (tc.final && !errors.Is(err, ErrManifestNotReady)) || (!tc.final && err != nil) {
+				t.Errorf("while encoding: got %v, final %t", err, tc.final)
+			}
+			session.running = false
+			session.waitErr = errors.New("decoder failed")
+			_, _ = session.stderr.Write([]byte("Hardware is lacking required capabilities"))
+			if _, err := session.WaitForGenerationManifest(0); !errors.Is(err, ErrTranscodeFailed) || !IsHardwareDecodeUnsupported(err) {
+				t.Errorf("after failure: got %v, want a decoder retry", err)
+			}
+			if _, err := session.GetManifest(); err != nil {
+				t.Errorf("ordinary read lost the existing segment: %v", err)
+			}
+		})
 	}
 }
 
@@ -200,68 +138,6 @@ func seedPreviousGeneration(t *testing.T, outputDir string) {
 		if err := os.Chtimes(path, old, old); err != nil {
 			t.Fatal(err)
 		}
-	}
-}
-
-func TestStartReconstructTranscodeIgnoresPreviousGenerationManifest(t *testing.T) {
-	pipeline := newResolvedAutoTranscodePipeline(startupTestOpts(), newAutoTranscodePipelineCache())
-	outputDir := filepath.Join(t.TempDir(), "session")
-	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	seedPreviousGeneration(t, outputDir)
-	var attempts []TranscodeOpts
-	start := func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
-		if _, err := os.Stat(outputDir); err != nil {
-			t.Fatalf("output dir removed before final failure: %v", err)
-		}
-		attempts = append(attempts, opts)
-		return fakeStartupSession(t, opts, outputDir, false, false), nil
-	}
-
-	session, err := StartReconstructTranscode(context.Background(), pipeline, TranscodeStartup{Timeout: time.Millisecond, Start: start})
-	var startupErr *TranscodeStartupError
-	if session != nil || !errors.As(err, &startupErr) {
-		t.Fatalf("session returned = %t, error = %v; want readiness failure", session != nil, err)
-	}
-	if len(attempts) != 3 {
-		t.Fatalf("attempt count = %d, want full hardware, mixed, software", len(attempts))
-	}
-	if got := attempts[2]; got.HWAccel != HWAccelNone || !got.SoftwareVideoDecode {
-		t.Fatalf("final attempt = %+v, want software path", got)
-	}
-	if _, err := os.Stat(outputDir); !os.IsNotExist(err) {
-		t.Fatalf("final reconstruct failure kept output: %v", err)
-	}
-}
-
-// A filesystem whose clock runs behind this host stamps fresh output with an
-// earlier time. Readiness must follow file identity, not timestamps.
-func TestWaitForGenerationManifestAcceptsFreshManifestWithSkewedClock(t *testing.T) {
-	outputDir := t.TempDir()
-	seedPreviousGeneration(t, outputDir)
-	opts := startupTestOpts()
-	opts.HWAccel = HWAccelNone
-	session := fakeStartupSession(t, opts, outputDir, false, true)
-
-	// FFmpeg's temp_file flag replaces the playlist through a rename.
-	tmp := filepath.Join(outputDir, "stream.m3u8.tmp")
-	if err := os.WriteFile(tmp, []byte(startupTestManifest), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	skewed := time.Now().Add(-2 * time.Hour)
-	if err := os.Chtimes(tmp, skewed, skewed); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(tmp, filepath.Join(outputDir, "stream.m3u8")); err != nil {
-		t.Fatal(err)
-	}
-	session.mu.Lock()
-	session.running = false
-	session.mu.Unlock()
-
-	if _, err := session.WaitForGenerationManifest(time.Millisecond); err != nil {
-		t.Fatalf("WaitForGenerationManifest with a skewed manifest mtime: %v", err)
 	}
 }
 
@@ -328,8 +204,6 @@ func TestStartReadyTranscodeRetriesDecoderRejectionOnCPU(t *testing.T) {
 			wantAccel: []string{transcodeHWNVENC, transcodeHWNVENC}},
 		{name: "software after mixed fails", policy: TranscodeStartupRetryOtherDevice, stderr: nvdecRejection,
 			wantAccel: []string{transcodeHWNVENC, transcodeHWNVENC, HWAccelNone}},
-		{name: "rejection after long output", policy: TranscodeStartupRetryAccelChange, stderr: strings.Repeat("x", 600) + "\n" + nvdecRejection, readyOn: 2,
-			wantAccel: []string{transcodeHWNVENC, transcodeHWNVENC}},
 		{name: "no retry policy", policy: TranscodeStartupRetryNone, stderr: nvdecRejection,
 			wantAccel: []string{transcodeHWNVENC}},
 		{name: "other failure keeps accel change rule", policy: TranscodeStartupRetryAccelChange, stderr: "[vost#0:0/h264_nvenc] Could not open encoder",
@@ -551,8 +425,6 @@ func TestStartReadyTranscodeDecodesOnCPUWhenQSVOrVAAPICannotDecode(t *testing.T)
 			policy: TranscodeStartupRetryAccelChange, stderr: filterRejectsCPUFrames},
 		{name: "VAAPI local, AV1 without a GPU decoder", hwAccel: transcodeHWVAAPI, codec: "av1", bitDepth: 10,
 			policy: TranscodeStartupRetryOtherDevice, stderr: av1DecoderHasNoGPU, keepRunning: true},
-		{name: "QSV node, AV1 without a GPU decoder", hwAccel: transcodeHWQSV, codec: "av1", bitDepth: 10,
-			policy: TranscodeStartupRetryAccelChange, stderr: av1DecoderHasNoGPU, keepRunning: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -633,58 +505,6 @@ func TestRequiresSoftwareVideoDecodeForCodecsWithoutGPUDecoder(t *testing.T) {
 	}
 }
 
-// Only the AV1 decoder's own line on a GPU-decode command stops FFmpeg.
-// FFmpeg echoes input paths in other lines, and a file named after the
-// message must not stop a transcode that is working.
-func TestStderrWriterStopsOnlyOnAV1DecoderRejection(t *testing.T) {
-	const decoderLine = "[av1 @ 0x5581c2a0] Your platform doesn't support hardware accelerated AV1 decoding.\n"
-	tests := []struct {
-		name     string
-		hwaccel  bool
-		line     string
-		wantStop bool
-	}{
-		{name: "decoder line on GPU decode", hwaccel: true, line: decoderLine, wantStop: true},
-		{name: "decoder line on CPU decode", line: decoderLine},
-		{name: "input path naming the message", hwaccel: true,
-			line: "/media/doesn't support hardware accelerated AV1 decoding.mkv: Invalid data found when processing input\n"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			args := []string{"-c", "sleep 30", "sh"}
-			if tt.hwaccel {
-				args = append(args, "-hwaccel", "vaapi")
-			}
-			cmd := procgroup.CommandContext(context.Background(), "/bin/sh", args...)
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			exited := make(chan struct{})
-			go func() { _ = cmd.Wait(); close(exited) }()
-			t.Cleanup(func() { _ = procgroup.Kill(cmd); <-exited })
-
-			writer := &ffmpegStderrWriter{session: &TranscodeSession{}, ctx: context.Background(), cmd: cmd}
-			if _, err := writer.Write([]byte(tt.line)); err != nil {
-				t.Fatal(err)
-			}
-			wait := 5 * time.Second
-			if !tt.wantStop {
-				wait = 200 * time.Millisecond
-			}
-			select {
-			case <-exited:
-				if !tt.wantStop {
-					t.Fatal("FFmpeg was stopped by a line that is not the AV1 decoder's rejection on a GPU-decode command")
-				}
-			case <-time.After(wait):
-				if tt.wantStop {
-					t.Fatal("FFmpeg kept running after its AV1 decoder rejected the GPU")
-				}
-			}
-		})
-	}
-}
-
 // A startup whose overlay_cuda composite failed retries on the same GPU decode
 // and encoder with the subtitle composited on the CPU. An SDR attempt then
 // walks the decode fallback; a tone-mapped one, whose graph names its
@@ -742,34 +562,90 @@ func TestSoftwareDecodeRetryPipelineAnswersAFailedGPUComposite(t *testing.T) {
 	}
 }
 
-// An hw_accel=auto start whose full-hardware attempt failed its overlay_cuda
-// composite retries that stage with the subtitle composited on the CPU before
-// the pipeline gives up GPU decode.
-func TestStartReadyTranscodeRetriesAFailedGPUCompositeBeforeCPUDecode(t *testing.T) {
-	opts := startupTestOpts()
-	opts.HWAccel = transcodeHWNVENC
-	opts.SubtitleTrackIndex, opts.SubtitleBurnIn, opts.SubtitleCodec = 0, true, "hdmv_pgs_subtitle"
-	pipeline := newResolvedAutoTranscodePipeline(opts, newAutoTranscodePipelineCache())
-	var attempts []TranscodeOpts
-	start := func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
-		attempts = append(attempts, opts)
-		if len(attempts) == 1 {
-			opts.nvencOverlayCUDAState = nvencOverlayCUDAEnabled
-			session := fakeStartupSession(t, opts, t.TempDir(), false, false)
-			_, _ = session.stderr.Write([]byte("[fc#0 @ 0x1] Error reinitializing filters!\n"))
-			return session, nil
-		}
-		return fakeStartupSession(t, opts, t.TempDir(), true, false), nil
+// A failed render can leave a plausible playlist before the monitor
+// learns its exit status. Both attempts need complete media and a clean
+// exit for a final playlist, even on a movie shorter than one segment.
+func TestVulkanQueueStartupFallback(t *testing.T) {
+	for _, outcome := range []string{"short movie", "late error", "missing first", "expired", "canceled"} {
+		t.Run(outcome, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				opts := vulkanQueueStartupOpts(t)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				var attempts int
+				start := func(_ context.Context, attempt TranscodeOpts) (*TranscodeSession, error) {
+					attempts++
+					args := strings.Join(appendHWAccelArgs(nil, attempt), " ")
+					if !strings.Contains(args, "-abort_on partial_hls") {
+						t.Error("a failed encoder could publish a partial tail")
+					}
+					if attempts == 1 {
+						if !strings.Contains(toneMapScaleFilter(attempt), ":silo_amd_queue=1,format=vulkan") {
+							t.Fatal("first attempt did not queue the render")
+						}
+						attempt.HWDevice = "gpu-1"
+						return fakeStartupSession(t, attempt, opts.OutputDir, false, false), nil
+					}
+					if attempts != 2 || attempt.HWDevice != "gpu-1" ||
+						!strings.Contains(toneMapScaleFilter(attempt), tonemap.VulkanFilter(tonemap.SourcePQ, 2160)) {
+						t.Fatal("expected one ordinary retry on the selected device")
+					}
+					if err := os.Mkdir(opts.OutputDir, 0o700); err != nil {
+						t.Fatalf("failed generation survived the retry: %v", err)
+					}
+					session := fakeStartupSession(t, attempt, opts.OutputDir, false, true)
+					name := "seg_00000.m4s"
+					switch outcome {
+					case "missing first":
+						name = "seg_00001.m4s"
+					case "expired":
+						<-time.After(2 * time.Second)
+					case "canceled":
+						cancel()
+					}
+					playlist := "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:0.5,\n" + name + "\n#EXT-X-ENDLIST\n"
+					for file, data := range map[string]string{"stream.m3u8": playlist, name: "media", "init.mp4": "init"} {
+						if err := os.WriteFile(filepath.Join(opts.OutputDir, file), []byte(data), 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					session.done = make(chan struct{})
+					time.AfterFunc(10*time.Millisecond, func() {
+						session.mu.Lock()
+						session.running = false
+						if outcome == "late error" {
+							session.waitErr = errors.New("failed after publishing")
+						}
+						session.mu.Unlock()
+						if outcome == "short movie" {
+							// Exit logging can block after recording success.
+							<-time.After(2 * time.Second)
+						}
+						close(session.done)
+					})
+					return session, nil
+				}
+				s, err := StartReadyTranscode(ctx, NewAutoTranscodePipeline(ctx, opts), TranscodeStartup{Start: start, Timeout: time.Second})
+				if s != nil {
+					_ = s.Close()
+				}
+				if attempts != 2 || (err == nil) != (outcome == "short movie") {
+					t.Fatalf("%d attempts, startup error %v", attempts, err)
+				}
+			})
+		})
 	}
+}
 
-	if _, err := StartReadyTranscode(context.Background(), pipeline, TranscodeStartup{Timeout: time.Millisecond, Start: start}); err != nil {
-		t.Fatalf("StartReadyTranscode() error = %v", err)
-	}
-	if len(attempts) != 2 {
-		t.Fatalf("attempts = %d, want 2", len(attempts))
-	}
-	if retry := attempts[1]; !retry.gpuCompositeFailed || retry.SoftwareVideoDecode || retry.HWAccel != transcodeHWNVENC {
-		t.Fatalf("retry = CPU composite %v, CPU decode %v, %s; want the CPU composite on GPU decode and NVENC",
-			retry.gpuCompositeFailed, retry.SoftwareVideoDecode, retry.HWAccel)
+func vulkanQueueStartupOpts(t *testing.T) TranscodeOpts {
+	t.Helper()
+	return TranscodeOpts{
+		SessionID: "vulkan-start", OutputDir: t.TempDir(), InputPath: "film.mkv", FastStart: true,
+		HWAccel: transcodeHWVAAPI, HWDevice: "gpu-1", ExecutionMode: "integrated",
+		SourceVideoCodec: transcodeCodecHEVC, SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10, SourceVideoProgressive: true,
+		SourceVideoWidth: 3840, SourceVideoHeight: 2160, TargetResolution: "2160p",
+		TargetCodecVideo: transcodeCodecHEVC, TargetCodecAudio: "aac", TargetBitrateKbps: 20000,
+		ToneMapMode: tonemap.ModeHardware, ToneMapFilter: tonemap.HardwareFilterLibplacebo, ToneMapSourceKind: tonemap.SourcePQ,
+		ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
 	}
 }

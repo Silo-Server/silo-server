@@ -1514,6 +1514,10 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 			writeStreamDenied(w)
 			return
 		}
+		if errors.Is(err, playback.ErrManifestQueryTooLong) {
+			http.Error(w, "playlist request query too long", http.StatusBadRequest)
+			return
+		}
 		if err != nil {
 			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "read transcode node manifest", "component", "proxy", "error", err, "node", logredact.SanitizeURL(nodeURL), "playback_session_id", claims.SessionID)
 			http.Error(w, "transcode node unavailable", http.StatusBadGateway)

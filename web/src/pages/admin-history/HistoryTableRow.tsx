@@ -2,9 +2,11 @@ import { Link } from "react-router";
 
 import type { AdminPlaybackHistoryItem } from "@/api/types";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { useT, type Translate } from "@/i18n";
+import { formatAppVersion } from "@/lib/appVersion";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,8 @@ import {
   normalizeMethodKey,
   watchTimeSummary,
 } from "./historyFormat";
+
+const SEPARATOR = " · ";
 
 const EM_DASH = "—";
 
@@ -50,6 +54,7 @@ export function HistoryTableRow({
     </>
   );
   const profileLabel = row.profile_name || row.profile_id;
+  const appVersion = formatAppVersion(row.client_version, row.client_build);
   return (
     <TableRow
       onClick={(e) => {
@@ -106,20 +111,27 @@ export function HistoryTableRow({
             <span>{row.client_name ?? EM_DASH}</span>
             <JellyfinSessionPill session={row} />
           </div>
-          {row.device_platform ? (
-            <div className="text-muted-foreground text-[0.6875rem]">{row.device_platform}</div>
+          {row.device_platform || appVersion ? (
+            <div className="text-muted-foreground text-[0.6875rem]">
+              {row.device_platform}
+              {row.device_platform && appVersion ? SEPARATOR : null}
+              {appVersion ? <bdi>{appVersion}</bdi> : null}
+            </div>
           ) : null}
         </div>
       </TableCell>
       <TableCell>
-        <span
-          className={cn(
-            "inline-flex items-center rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold",
-            methodMeta.badgeClass,
-          )}
-        >
-          {formatDecisionLabel(row.play_method)}
-        </span>
+        <div className="flex flex-col items-start gap-1">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold",
+              methodMeta.badgeClass,
+            )}
+          >
+            {formatDecisionLabel(row.play_method)}
+          </span>
+          <SiloDirectBadge session={row} className="rounded-md px-2 text-[0.6875rem]" />
+        </div>
       </TableCell>
       <TableCell>
         <div className="space-y-1 tabular-nums">

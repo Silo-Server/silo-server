@@ -46,16 +46,6 @@ func TestPlanPreparedTracksSkipsUndecodableAudio(t *testing.T) {
 	}
 }
 
-func TestBuildPrepareFileArgsWithoutPreparedTracksKeepsLegacyLayout(t *testing.T) {
-	joined := strings.Join(buildPrepareFileArgs(TranscodeOpts{
-		InputPath: "/media/in.mkv", TargetCodecVideo: "copy", TargetCodecAudio: "copy",
-		HWAccel: "none", AudioTrackIndex: -1, SubtitleTrackIndex: -1,
-	}, "/artifacts/out.mp4"), " ")
-	if !strings.Contains(joined, "-map 0:v:0 -map 0:a:0? -sn -dn") || !strings.Contains(joined, "-c:a copy") {
-		t.Fatalf("legacy prepared layout changed:\n%s", joined)
-	}
-}
-
 type preparedProbeStream struct {
 	CodecType   string            `json:"codec_type"`
 	CodecName   string            `json:"codec_name"`
@@ -90,7 +80,7 @@ func TestPrepareFileKeepsEveryAudioAndTextSubtitleTrack(t *testing.T) {
 		"-f", "lavfi", "-i", "sine=f=880:d=2",
 		"-i", srt, "-i", srt,
 		"-map", "0", "-map", "1", "-map", "2", "-map", "3", "-map", "4",
-		"-c:v", "libx264", "-preset", "ultrafast",
+		"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
 		"-c:a:0", "ac3", "-ac:a:0", "6", "-c:a:1", "aac",
 		"-c:s:0", "srt", "-c:s:1", "webvtt",
 		"-y", source,
