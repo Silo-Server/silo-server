@@ -30478,6 +30478,36 @@
       "value": "çalışıyor"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Çevrimiçi işaretçi arama kapalı. Açmak için “İşaretçi kaynağı” ayarını değiştirin."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "İşaretçi almak için etkinleştirilmiş bir işaretçi sağlayıcısı yok. Bunu “İşaretçi sağlayıcıları” kısmından değiştirin."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "“Çevrimiçi işaretçileri kaydet” ayarı “Kitaplığa kaydet” olarak ayarlanmamış. İşaretçiler gerektiğinde yine de alınır."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Çevrimiçi işaretçi aramaları, /setup adresinde kurulumu tamamlayana kadar duraklatıldı."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "atlandı"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -90538,6 +90568,12 @@
     {
       "type": 0,
       "value": "Çalıştırma geçmişi"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Ayrıntılar"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

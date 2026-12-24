@@ -37342,6 +37342,36 @@
       "value": "w toku"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Wyszukiwanie znaczników online jest wyłączone. Aby je włączyć, zmień ustawienie Źródło znaczników."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Żaden dostawca znaczników nie ma włączonego pobierania znaczników. Zmień to w sekcji Dostawcy znaczników."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Opcja Zapisuj znaczniki online nie jest ustawiona na Zapisz w bibliotece. Znaczniki są nadal pobierane w razie potrzeby."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Wyszukiwanie znaczników online jest wstrzymane, dopóki nie ukończysz konfiguracji w /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "pominięto"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -107914,6 +107944,12 @@
     {
       "type": 0,
       "value": "Historia uruchomień"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Szczegóły"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

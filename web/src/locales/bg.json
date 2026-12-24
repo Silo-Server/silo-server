@@ -30694,6 +30694,36 @@
       "value": "изпълнява се"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Търсенето на онлайн маркери е изключено. Променете настройката „Източник на маркери“, за да го включите."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Нито един доставчик на маркери не е активиран за получаване на маркери. Променете това в раздела „Доставчици на маркери“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Настройката „Запазване на онлайн маркерите“ няма стойност „Запазване в библиотеката“. Маркерите пак се извличат, когато са нужни."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Търсенето на онлайн маркери е на пауза, докато не завършите настройката в /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "пропуснато"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -91510,6 +91540,12 @@
     {
       "type": 0,
       "value": "История на изпълненията"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Подробности"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

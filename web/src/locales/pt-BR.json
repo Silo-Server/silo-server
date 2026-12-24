@@ -33951,6 +33951,36 @@
       "value": "em execução"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "A busca de marcadores online está desativada. Altere Origem dos marcadores para ativá-la."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Nenhum provedor de marcadores está ativado para obter marcadores. Altere isso em Provedores de marcadores."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Salvar marcadores online não está definido como Salvar na biblioteca. Os marcadores ainda são obtidos quando necessário."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "As buscas de marcadores online estão pausadas até você concluir a configuração em /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "ignorada"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -99085,6 +99115,12 @@
     {
       "type": 0,
       "value": "Histórico de execuções"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detalhes"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

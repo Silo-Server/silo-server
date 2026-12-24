@@ -27781,6 +27781,36 @@
       "value": "berjalan"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Pencarian penanda online nonaktif. Ubah Sumber penanda untuk mengaktifkannya."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Tidak ada penyedia penanda yang diaktifkan untuk mengambil penanda. Ubah ini di Penyedia penanda."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Simpan penanda online tidak diatur ke Simpan ke perpustakaan. Penanda tetap diambil saat diperlukan."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Pencarian penanda online dijeda sampai Anda menyelesaikan penyiapan di /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "dilewati"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -83468,6 +83498,12 @@
     {
       "type": 0,
       "value": "Riwayat eksekusi"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detail"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

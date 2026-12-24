@@ -36788,6 +36788,36 @@
       "value": "probíhá"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Vyhledávání online značek je vypnuté. Zapnete ho změnou možnosti Zdroj značek."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Žádný poskytovatel značek nemá zapnuté získávání značek. Změňte to v sekci Poskytovatelé značek."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Možnost Ukládat online značky není nastavená na Uložit do knihovny. Značky se i tak načítají, když jsou potřeba."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Vyhledávání online značek je pozastaveno, dokud nedokončíte nastavení na adrese /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "přeskočeno"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -107304,6 +107334,12 @@
     {
       "type": 0,
       "value": "Historie spuštění"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Podrobnosti"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

@@ -33619,6 +33619,36 @@
       "value": "în desfășurare"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Căutarea online a marcajelor este dezactivată. Modificați opțiunea „Sursa marcajelor” pentru a o activa."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Niciun furnizor de marcaje nu este activat pentru obținerea marcajelor. Modificați acest lucru în secțiunea „Furnizori de marcaje”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Opțiunea „Salvarea marcajelor online” nu este setată la „Salvați în bibliotecă”. Marcajele sunt totuși preluate când este nevoie."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Căutările online de marcaje sunt întrerupte până când finalizați configurarea la /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "omisă"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -99225,6 +99255,12 @@
     {
       "type": 0,
       "value": "Istoricul execuțiilor"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detalii"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

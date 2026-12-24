@@ -30614,6 +30614,36 @@
       "value": "läuft"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Die Online-Suche nach Markern ist aus. Ändere „Marker-Quelle“, um sie einzuschalten."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Für keinen Marker-Anbieter ist das Abrufen von Markern aktiviert. Ändere das unter „Marker-Anbieter“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "„Online-Marker speichern“ ist nicht auf „In Mediathek speichern“ gesetzt. Marker werden bei Bedarf trotzdem abgerufen."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Die Online-Suche nach Markern ist pausiert, bis du die Einrichtung unter /setup abschließt."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "übersprungen"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -91066,6 +91096,12 @@
     {
       "type": 0,
       "value": "Ausführungsverlauf"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Details"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

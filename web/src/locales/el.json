@@ -30782,6 +30782,36 @@
       "value": "εκτελείται"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Η αναζήτηση δεικτών στο διαδίκτυο είναι απενεργοποιημένη. Αλλάξτε τη ρύθμιση «Πηγή δεικτών» για να την ενεργοποιήσετε."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Κανένας πάροχος δεικτών δεν έχει ενεργοποιημένη την ανάκτηση δεικτών. Αλλάξτε το στην ενότητα «Πάροχοι δεικτών»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Η ρύθμιση «Αποθήκευση δεικτών από το διαδίκτυο» δεν έχει οριστεί σε «Αποθήκευση στη βιβλιοθήκη». Οι δείκτες εξακολουθούν να ανακτώνται όταν χρειάζεται."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Οι αναζητήσεις δεικτών στο διαδίκτυο έχουν τεθεί σε παύση μέχρι να ολοκληρώσετε τη ρύθμιση στο /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "παραλείφθηκε"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -91594,6 +91624,12 @@
     {
       "type": 0,
       "value": "Ιστορικό εκτελέσεων"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Λεπτομέρειες"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

@@ -30674,6 +30674,36 @@
       "value": "kjører"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Oppslag av nettmarkører er av. Endre Markørkilde for å slå det på."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ingen markørleverandør er aktivert for å hente markører. Endre dette under Markørleverandører."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Lagre nettmarkører er ikke satt til Lagre i biblioteket. Markører hentes fortsatt ved behov."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Oppslag av nettmarkører er satt på pause til du fullfører oppsettet på /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "hoppet over"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -91206,6 +91236,12 @@
     {
       "type": 0,
       "value": "Kjøringshistorikk"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detaljer"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

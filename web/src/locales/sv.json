@@ -30634,6 +30634,36 @@
       "value": "körs"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Sökning efter onlinemarkörer är avstängd. Ändra Markörkälla för att slå på den."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ingen markörleverantör är aktiverad för att hämta markörer. Ändra detta under Markörleverantörer."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Spara onlinemarkörer är inte inställt på Spara i biblioteket. Markörer hämtas ändå vid behov."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Sökningar efter onlinemarkörer är pausade tills du slutför konfigurationen på /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "överhoppad"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -91102,6 +91132,12 @@
     {
       "type": 0,
       "value": "Körningshistorik"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detaljer"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

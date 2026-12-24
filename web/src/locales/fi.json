@@ -30738,6 +30738,36 @@
       "value": "käynnissä"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Merkkien haku verkosta on poistettu käytöstä. Ota se käyttöön muuttamalla asetusta Merkkien lähde."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Yhdelläkään merkkipalvelulla ei ole merkkien hakua käytössä. Muuta tätä kohdassa Merkkipalvelut."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Asetuksen Verkkomerkkien tallennus arvo ei ole Tallenna kirjastoon. Merkit haetaan silti tarvittaessa."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Merkkien haku verkosta on keskeytetty, kunnes viimeistelet käyttöönoton osoitteessa /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "ohitettu"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -91306,6 +91336,12 @@
     {
       "type": 0,
       "value": "Suoritushistoria"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Tiedot"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

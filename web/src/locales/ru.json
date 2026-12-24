@@ -37418,6 +37418,36 @@
       "value": "выполняется"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Онлайн-поиск меток выключен. Чтобы включить его, измените параметр «Источник меток»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ни у одного провайдера меток не включено получение меток. Измените это в разделе «Провайдеры меток»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Для параметра «Сохранять онлайн-метки» не выбрано значение «Сохранять в медиатеку». Метки по-прежнему загружаются при необходимости."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Онлайн-поиск меток приостановлен, пока вы не завершите настройку на странице /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "пропущено"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -108295,6 +108325,12 @@
     {
       "type": 0,
       "value": "История запусков"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Подробности"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

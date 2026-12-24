@@ -33536,6 +33536,36 @@
       "value": "פועלת"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "איתור הסמנים המקוונים כבוי. כדי להפעיל אותו, יש לשנות את ההגדרה ”מקור הסמנים”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "קבלת סמנים לא מופעלת באף ספק סמנים. אפשר לשנות את זה בקטע ”ספקי סמנים”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "ההגדרה ”שמירת סמנים מקוונים” לא מוגדרת לאפשרות ”שמירה בספרייה”. הסמנים עדיין נטענים כשיש בהם צורך."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "איתור הסמנים המקוונים מושהה עד להשלמת ההגדרה הראשונית בכתובת \u200E/setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "דולג"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -98332,6 +98362,12 @@
     {
       "type": 0,
       "value": "היסטוריית הרצות"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "פרטים"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

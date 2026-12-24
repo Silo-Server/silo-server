@@ -30582,6 +30582,36 @@
       "value": "actief"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Online markers opzoeken staat uit. Wijzig Markerbron om het aan te zetten."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Er is geen markerprovider ingeschakeld om markers op te halen. Wijzig dit onder Markerproviders."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Online markers opslaan staat niet op Opslaan in bibliotheek. Markers worden nog steeds opgehaald wanneer dat nodig is."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Online markers opzoeken is gepauzeerd tot je de installatie voltooit via /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "overgeslagen"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -90878,6 +90908,12 @@
     {
       "type": 0,
       "value": "Uitvoeringsgeschiedenis"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Details"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

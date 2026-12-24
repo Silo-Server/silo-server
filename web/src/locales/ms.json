@@ -27777,6 +27777,36 @@
       "value": "sedang berjalan"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Carian penanda dalam talian dimatikan. Tukar Sumber penanda untuk menghidupkannya."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Tiada pembekal penanda didayakan untuk mendapatkan penanda. Tukar pilihan ini di bawah Pembekal penanda."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Simpan penanda dalam talian tidak ditetapkan kepada Simpan ke pustaka. Penanda masih diambil apabila diperlukan."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Carian penanda dalam talian dijeda sehingga anda melengkapkan persediaan di /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "dilangkau"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -83444,6 +83474,12 @@
     {
       "type": 0,
       "value": "Sejarah pelaksanaan"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Butiran"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

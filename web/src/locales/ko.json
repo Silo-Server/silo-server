@@ -28053,6 +28053,36 @@
       "value": "실행 중"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "온라인 마커 조회가 꺼져 있어요. 켜려면 마커 소스 설정을 변경하세요."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "마커를 가져오도록 설정된 마커 제공자가 없어요. 마커 제공자에서 변경하세요."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "온라인 마커 저장 옵션이 “라이브러리에 저장”이 아니에요. 마커는 필요할 때 계속 가져와요."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "/setup에서 설정을 완료할 때까지 온라인 마커 조회가 일시 중지돼요."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "건너뜀"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -84116,6 +84146,12 @@
     {
       "type": 0,
       "value": "실행 기록"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "세부 정보"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

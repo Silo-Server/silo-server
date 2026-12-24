@@ -30770,6 +30770,36 @@
       "value": "đang chạy"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Tra cứu điểm đánh dấu trực tuyến đang tắt. Thay đổi “Nguồn điểm đánh dấu” để bật."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Chưa bật nhà cung cấp điểm đánh dấu nào để lấy điểm đánh dấu. Thay đổi trong “Nhà cung cấp điểm đánh dấu”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "“Lưu điểm đánh dấu trực tuyến” chưa được đặt thành “Lưu vào thư viện”. Điểm đánh dấu vẫn được tải khi cần."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Tra cứu điểm đánh dấu trực tuyến đang tạm dừng cho đến khi bạn hoàn tất thiết lập tại /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "đã bỏ qua"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -91546,6 +91576,12 @@
     {
       "type": 0,
       "value": "Lịch sử chạy"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Chi tiết"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

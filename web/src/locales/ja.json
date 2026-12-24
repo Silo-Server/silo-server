@@ -27913,6 +27913,36 @@
       "value": "実行中"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "オンラインマーカーの検索はオフです。オンにするには「マーカーのソース」を変更してください。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "マーカーの取得が有効なマーカープロバイダーがありません。「マーカープロバイダー」で変更してください。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "「オンラインマーカーの保存」が「ライブラリに保存」に設定されていません。マーカーは引き続き必要に応じて取得されます。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "/setupでセットアップを完了するまで、オンラインマーカーの検索は一時停止されます。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "スキップ"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -83620,6 +83650,12 @@
     {
       "type": 0,
       "value": "実行履歴"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "詳細"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

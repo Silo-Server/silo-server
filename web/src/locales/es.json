@@ -33663,6 +33663,36 @@
       "value": "en ejecución"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "La búsqueda de marcadores en línea está desactivada. Cambia Fuente de marcadores para activarla."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "No hay ningún proveedor de marcadores habilitado para obtener marcadores. Cámbialo en Proveedores de marcadores."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Guardar marcadores en línea no está configurado como Guardar en la biblioteca. Los marcadores se siguen obteniendo cuando hacen falta."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Las búsquedas de marcadores en línea están en pausa hasta que termines la configuración en /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "omitida"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -99057,6 +99087,12 @@
     {
       "type": 0,
       "value": "Historial de ejecuciones"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detalles"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

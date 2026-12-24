@@ -36684,6 +36684,36 @@
       "value": "v teku"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Spletno iskanje oznak je izklopljeno. Vklopite ga tako, da spremenite nastavitev „Vir oznak“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Noben ponudnik oznak nima omogočenega pridobivanja oznak. To spremenite v razdelku „Ponudniki oznak“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Nastavitev „Shranjevanje spletnih oznak“ ni nastavljena na „Shrani v knjižnico“. Oznake se še vedno pridobijo, ko so potrebne."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Spletno iskanje oznak je začasno ustavljeno, dokler ne dokončate nastavitve na /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "preskočeno"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -107128,6 +107158,12 @@
     {
       "type": 0,
       "value": "Zgodovina izvajanja"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Podrobnosti"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

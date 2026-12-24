@@ -27993,6 +27993,36 @@
       "value": "运行中"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "在线标记查询已关闭。请更改标记来源以开启。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "没有启用获取标记的标记提供商。请在标记提供商中更改。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "保存在线标记未设为“保存到媒体库”。需要时仍会获取标记。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "在你于/setup完成设置之前，在线标记查询将暂停。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "已跳过"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -84136,6 +84166,12 @@
     {
       "type": 0,
       "value": "运行历史"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "详情"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

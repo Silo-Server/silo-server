@@ -28257,6 +28257,36 @@
       "value": "กำลังทำงาน"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "การค้นหามาร์กเกอร์ออนไลน์ปิดอยู่ เปลี่ยน “แหล่งที่มาของมาร์กเกอร์” เพื่อเปิดใช้"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "ไม่มีผู้ให้บริการมาร์กเกอร์ที่เปิดใช้การดึงมาร์กเกอร์ เปลี่ยนได้ในส่วน “ผู้ให้บริการมาร์กเกอร์”"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "“บันทึกมาร์กเกอร์ออนไลน์” ไม่ได้ตั้งเป็น “บันทึกลงในคลัง” ระบบยังคงดึงมาร์กเกอร์เมื่อจำเป็น"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "การค้นหามาร์กเกอร์ออนไลน์หยุดไว้ชั่วคราวจนกว่าคุณจะตั้งค่าที่ /setup ให้เสร็จ"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "ข้ามแล้ว"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -84656,6 +84686,12 @@
     {
       "type": 0,
       "value": "ประวัติการเรียกใช้"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "รายละเอียด"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

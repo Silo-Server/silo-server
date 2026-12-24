@@ -33675,6 +33675,36 @@
       "value": "u tijeku"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Traženje mrežnih oznaka je isključeno. Da biste ga uključili, promijenite postavku „Izvor oznaka“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Nijedan pružatelj oznaka nije omogućen za dohvaćanje oznaka. Promijenite to u odjeljku „Pružatelji oznaka“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Postavka „Spremi mrežne oznake“ nije postavljena na „Spremi u medijateku“. Oznake se i dalje dohvaćaju kad su potrebne."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Traženje mrežnih oznaka pauzirano je dok ne dovršite postavljanje na /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "preskočeno"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -99206,6 +99236,12 @@
     {
       "type": 0,
       "value": "Povijest izvođenja"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Pojedinosti"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [

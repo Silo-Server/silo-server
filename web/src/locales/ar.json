@@ -42362,6 +42362,36 @@
       "value": "قيد التشغيل"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "البحث عن العلامات عبر الإنترنت معطّل. غيّر «مصدر العلامات» لتفعيله."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "لا يوجد مزود علامات مفعّل لجلب العلامات. غيّر ذلك ضمن «مزودو العلامات»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "لم يُضبط «حفظ العلامات من الإنترنت» على «حفظ في المكتبة». لا تزال العلامات تُجلب عند الحاجة."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "البحث عن العلامات عبر الإنترنت متوقف مؤقتًا حتى تُكمل الإعداد في \u200E/setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "تم التخطي"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -120463,6 +120493,12 @@
     {
       "type": 0,
       "value": "سجل التنفيذ"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "التفاصيل"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
