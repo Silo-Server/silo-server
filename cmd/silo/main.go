@@ -1517,7 +1517,7 @@ func main() {
 		streamTelemetryRegistry.Start(appCtx)
 		streamTelemetryViewCache = newStreamTelemetryViewCache(streamTelemetryRegistry)
 		if pool != nil {
-			transferlog.StartCleanup(appCtx, pool)
+			transferlog.StartMaintenance(appCtx, pool)
 			if streamTelemetryRegistry.Enabled() {
 				transferRecorder = transferlog.NewRecorder(pool, streamTelemetryViewCache)
 				transferRecorder.Start(appCtx)

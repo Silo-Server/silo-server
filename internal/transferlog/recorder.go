@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -26,17 +27,23 @@ const (
 	// recordInterval is how often live transfers are saved. Telemetry keeps a
 	// finished transfer for five minutes, so a short one is still seen.
 	recordInterval = 30 * time.Second
-	// unseenGrace is how long a transfer may be missing from the view before
-	// its row closes, so one skipped view does not end a live transfer. A
-	// transfer that comes back later reopens its row.
+	// recordGap is how much newer a view's counts must be to be saved again.
+	// Servers that share telemetry each see every transfer; the gap lets one
+	// of them save it per interval without the servers having to take turns.
+	recordGap = recordInterval / 2
+	// saveBatch bounds the rows one transaction holds, so a server that is
+	// shutting down never waits long for one that is saving a full view.
+	saveBatch = 500
+	// maintainInterval is how often transfers are closed and old ones deleted.
+	maintainInterval = time.Minute
+	// unseenGrace is how long a transfer may go unsaved before its row closes,
+	// so one skipped round does not end a live transfer. A transfer that comes
+	// back later reopens its row.
 	unseenGrace = 2 * time.Minute
 	// retention is how long finished transfers are kept.
 	retention = 90 * 24 * time.Hour
-	// cleanupInterval and cleanupBatch keep each delete short.
-	cleanupInterval = time.Hour
-	cleanupBatch    = 5000
-	// recordLock lets one server record at a time ("SILOXFER").
-	recordLock int64 = 0x53494C4F58464552
+	// deleteBatch keeps each delete short.
+	deleteBatch = 5000
 )
 
 // View is the merged telemetry view (*streamtelemetry.ViewCache).
@@ -55,28 +62,21 @@ func NewRecorder(pool *pgxpool.Pool, view View) *Recorder {
 	return &Recorder{pool: pool, view: view}
 }
 
-// Start records until ctx ends. Every API server runs it; one of them records
-// each round.
+// Start records until ctx ends. Every API server runs it.
 func (r *Recorder) Start(ctx context.Context) {
-	go every(ctx, recordInterval, func(ctx context.Context) {
-		if err := r.recordView(ctx); err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "could not record media transfers", "component", "transferlog", "error", err)
-		}
+	go every(ctx, recordInterval, "record", r.recordView)
+}
+
+// StartMaintenance closes transfers nothing saves any more and deletes the ones
+// past their retention, until ctx ends. It does not depend on a Recorder: rows
+// hold client addresses, and must still go once telemetry is turned off.
+func StartMaintenance(ctx context.Context, pool *pgxpool.Pool) {
+	go every(ctx, maintainInterval, "maintain", func(ctx context.Context) error {
+		return maintain(ctx, pool)
 	})
 }
 
-// StartCleanup deletes transfers past their retention until ctx ends. It does
-// not depend on a Recorder: rows hold client addresses, and must still go once
-// telemetry is turned off.
-func StartCleanup(ctx context.Context, pool *pgxpool.Pool) {
-	go every(ctx, cleanupInterval, func(ctx context.Context) {
-		if err := cleanup(ctx, pool); err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "could not delete old media transfers", "component", "transferlog", "error", err)
-		}
-	})
-}
-
-func every(ctx context.Context, interval time.Duration, run func(context.Context)) {
+func every(ctx context.Context, interval time.Duration, job string, run func(context.Context) error) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -84,44 +84,50 @@ func every(ctx context.Context, interval time.Duration, run func(context.Context
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			roundCtx, cancel := context.WithTimeout(ctx, min(interval, time.Minute))
-			run(roundCtx)
+			roundCtx, cancel := context.WithTimeout(ctx, interval)
+			err := run(roundCtx)
 			cancel()
+			// Only a stopping server is silent: a round that runs out of time
+			// is one that recorded less than it should.
+			if err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "media transfer record job failed", "component", "transferlog", "job", job, "error", err)
+			}
 		}
 	}
 }
 
-func cleanup(ctx context.Context, pool *pgxpool.Pool) error {
+// maintain runs on every server at once, so it passes over rows another server
+// is saving, closing or deleting.
+func maintain(ctx context.Context, pool *pgxpool.Pool) error {
+	if _, err := pool.Exec(ctx, `UPDATE media_transfers SET ended_at = COALESCE(last_byte_at, seen_at), open_requests = 0
+		WHERE id IN (SELECT id FROM media_transfers WHERE ended_at IS NULL AND seen_at < now() - $1::interval
+			FOR UPDATE SKIP LOCKED)`, unseenGrace); err != nil {
+		return fmt.Errorf("close transfers: %w", err)
+	}
 	for {
 		tag, err := pool.Exec(ctx, `DELETE FROM media_transfers WHERE id IN (
-			SELECT id FROM media_transfers WHERE ended_at < now() - $1::interval LIMIT $2)`, retention, cleanupBatch)
-		if err != nil || tag.RowsAffected() < cleanupBatch {
-			return err
+			SELECT id FROM media_transfers WHERE ended_at < now() - $1::interval LIMIT $2 FOR UPDATE SKIP LOCKED)`, retention, deleteBatch)
+		if err != nil {
+			return fmt.Errorf("delete old transfers: %w", err)
+		}
+		if tag.RowsAffected() < deleteBatch {
+			return nil
 		}
 	}
 }
 
 func (r *Recorder) recordView(ctx context.Context) error {
 	view, status := r.view.View(ctx)
-	// A stale view would keep finished transfers alive and hide new ones.
-	// The next round catches up, because the counts are cumulative.
+	// The next round catches up on a view that could not be refreshed,
+	// because the counts are cumulative.
 	if !status.Available || status.Stale {
 		return nil
 	}
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		// Servers tick at different times, so the lock alone would let each
-		// of them save every round.
-		var due bool
-		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1) AND NOT EXISTS (
-			SELECT 1 FROM media_transfers WHERE ended_at IS NULL AND seen_at > now() - $2::interval)`,
-			recordLock, recordInterval/2).Scan(&due); err != nil {
-			return fmt.Errorf("claim round: %w", err)
-		}
-		if !due {
-			return nil
-		}
-		return save(ctx, tx, view.Transfers)
-	})
+	observed := make(map[streamtelemetry.PublisherRef]time.Time, len(view.Publishers))
+	for _, publisher := range view.Publishers {
+		observed[publisher.PublisherRef] = publisher.CapturedAt
+	}
+	return r.save(ctx, view.Transfers, observed, recordGap)
 }
 
 // Flush saves this server's own last counts. A server calls it once it serves
@@ -133,26 +139,27 @@ func (r *Recorder) Flush(ctx context.Context, last streamtelemetry.Snapshot) err
 	for _, t := range last.Transfers {
 		transfers = append(transfers, streamtelemetry.GlobalTransferView{TransferView: t, Publisher: publisher})
 	}
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, recordLock); err != nil {
-			return fmt.Errorf("lock: %w", err)
-		}
-		return save(ctx, tx, transfers)
-	})
+	return r.save(ctx, transfers, map[streamtelemetry.PublisherRef]time.Time{publisher: last.CapturedAt}, 0)
 }
 
-// save writes transfers and closes the ones that left the view.
-func save(ctx context.Context, tx pgx.Tx, transfers []streamtelemetry.GlobalTransferView) error {
-	batch := &pgx.Batch{}
-	for _, t := range transfers {
-		if userID, ok := recordable(t); ok {
-			queue(batch, t, userID)
+// save writes the transfers whose publisher took its counts more than gap after
+// the ones already saved. Both callers pass transfers sorted by publisher and
+// ID, so servers saving the same ones lock the rows in the same order.
+func (r *Recorder) save(ctx context.Context, transfers []streamtelemetry.GlobalTransferView, observed map[streamtelemetry.PublisherRef]time.Time, gap time.Duration) error {
+	for chunk := range slices.Chunk(transfers, saveBatch) {
+		batch := &pgx.Batch{}
+		for _, t := range chunk {
+			if userID, ok := recordable(t); ok {
+				queue(batch, t, userID, observed[t.Publisher], gap)
+			}
 		}
-	}
-	batch.Queue(`UPDATE media_transfers SET ended_at = COALESCE(last_byte_at, seen_at), open_requests = 0
-		WHERE ended_at IS NULL AND seen_at < now() - $1::interval`, unseenGrace)
-	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
-		return fmt.Errorf("save transfers: %w", err)
+		if batch.Len() == 0 {
+			continue
+		}
+		// A batch outside a transaction runs as one.
+		if err := r.pool.SendBatch(ctx, batch).Close(); err != nil {
+			return fmt.Errorf("save transfers: %w", err)
+		}
 	}
 	return nil
 }
@@ -173,7 +180,7 @@ func recordable(t streamtelemetry.GlobalTransferView) (int, bool) {
 	return int(userID), err == nil && userID > 0
 }
 
-func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int) {
+func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int, observed time.Time, gap time.Duration) {
 	// The telemetry id holds NUL separators, which Postgres text refuses.
 	sum := sha256.Sum256([]byte(t.ID))
 	key := hex.EncodeToString(sum[:])
@@ -183,9 +190,9 @@ func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int) {
 	}
 	batch.Queue(`INSERT INTO media_transfers (publisher_id, transfer_key, started_at, user_id, profile_id, media_file_id,
 			content_id, episode_id, file_size, route, node_id, client_ip, client_name, client_version, user_agent,
-			device_id, bytes_sent, request_count, open_requests, last_byte_at)
+			device_id, bytes_sent, request_count, open_requests, last_byte_at, observed_at)
 		SELECT $1, $2, $17, u.id, $4, $5, COALESCE(f.content_id, ''), COALESCE(f.episode_id, ''), COALESCE(f.file_size, 0),
-			$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+			$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $18
 		FROM users u LEFT JOIN media_files f ON f.id = $5
 		WHERE u.id = $3
 		ON CONFLICT (publisher_id, transfer_key, started_at) DO UPDATE SET
@@ -193,10 +200,9 @@ func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int) {
 			open_requests = excluded.open_requests, last_byte_at = excluded.last_byte_at,
 			client_ip = excluded.client_ip, client_name = excluded.client_name,
 			client_version = excluded.client_version, user_agent = excluded.user_agent,
-			device_id = excluded.device_id, seen_at = now(), ended_at = NULL
-		-- Counts only grow, so a row that is ahead came from a newer view.
-		WHERE excluded.bytes_sent >= media_transfers.bytes_sent AND excluded.request_count >= media_transfers.request_count`,
+			device_id = excluded.device_id, seen_at = now(), observed_at = excluded.observed_at, ended_at = NULL
+		WHERE excluded.observed_at > media_transfers.observed_at + $19::interval`,
 		t.Publisher.PublisherID, key, userID, t.ProfileID, t.MediaFileID,
 		t.Pattern, t.Publisher.NodeID, t.ViewerIP, t.Client.Name, t.Client.Version, t.UserAgent,
-		t.DeviceID, t.BytesAccepted, t.RequestCount, t.OpenObservations, lastByte, t.StartedAt)
+		t.DeviceID, t.BytesAccepted, t.RequestCount, t.OpenObservations, lastByte, t.StartedAt, observed, gap)
 }

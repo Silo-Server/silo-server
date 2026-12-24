@@ -3246,22 +3246,27 @@ non-playback requests carrying a library file, such as Audiobookshelf file
 requests and download subtitles. Clients ignore unknown `kind` values.
 
 Servers measure `bytes_sent` and `request_count` themselves; clients do not
-report them. `bytes_sent` can exceed `file_size` when a client requests parts
-again. `file_size` is the library file's size (`null` when unknown), so a
-prepared (converted) download need not reach it. Rows carry `node_id` (the
-server or proxy that sent the bytes) and, when known, `client_ip`,
-`client_name`, `client_version`, `user_agent` and `device_id`. Client headers
-supply the name, version, user agent and device ID and can be false; byte
-counts and `client_ip` are the server's own.
+report them. The body of an error response is not counted; `bytes_sent` can
+exceed `file_size` when a client requests parts again. `file_size` is the
+library file's size (`null` when unknown), so a prepared (converted) download
+need not reach it. Rows carry `node_id` (the server or proxy that sent the
+bytes) and, when known, `client_ip`, `client_name`, `client_version`,
+`user_agent` and `device_id`. Client headers supply the name, version, user
+agent and device ID and can be false; byte counts and `client_ip` are the
+server's own.
 
 Servers save the list about every 30 seconds, so new transfers and active
-counts lag by as much; `started_at` is when the first request arrived. A transfer
-stays active after its last request because clients resume: telemetry holds it
-five minutes, then the row closes about two minutes later with `ended_at` set
-to its last byte. A finished download can stay active about 8 minutes;
-`open_requests` of `0` means no request was being answered at the last save.
-Requesting the same file after telemetry forgets it starts a new row. Finished
-rows are kept 90 days, deleted with their account and omitted from backups.
+counts lag by as much; rows are ordered by `started_at` (when the first request
+arrived), newest first. A transfer stays active after its last request because
+clients resume: telemetry holds it five minutes, then the row closes about two
+minutes later with `ended_at` set to its last byte. A finished download can
+stay active about 8 minutes; `open_requests` of `0` means no request was being
+answered at the last save. Requesting the same file after telemetry forgets it
+starts a new row. Finished rows are kept 90 days, deleted with their account
+and omitted from backups. Missing from this list: native ebook reads, downloads
+through a proxy when stream telemetry is kept local to each server or the proxy
+runs an older version, and transfers beyond the 2,000 most recent a proxy
+reports.
 
 ## Sequenced administrator playback commands
 

@@ -21,6 +21,7 @@ CREATE TABLE media_transfers (
     open_requests  INTEGER     NOT NULL DEFAULT 0,
     started_at     TIMESTAMPTZ NOT NULL,
     last_byte_at   TIMESTAMPTZ,
+    observed_at    TIMESTAMPTZ NOT NULL,
     seen_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     ended_at       TIMESTAMPTZ,
     UNIQUE (publisher_id, transfer_key, started_at)
@@ -30,6 +31,10 @@ COMMENT ON TABLE media_transfers IS
 COMMENT ON COLUMN media_transfers.publisher_id IS
     'Stream telemetry publisher that counted the bytes: one server process.';
 CREATE INDEX media_transfers_live_idx ON media_transfers (seen_at) WHERE ended_at IS NULL;
+COMMENT ON COLUMN media_transfers.observed_at IS
+    'When the publisher took these counts, on its own clock; orders two saves of one row.';
+COMMENT ON COLUMN media_transfers.seen_at IS
+    'When the row was last saved, on the database clock.';
 CREATE INDEX media_transfers_started_idx ON media_transfers (started_at DESC, id DESC);
 CREATE INDEX media_transfers_user_idx ON media_transfers (user_id, started_at DESC, id DESC);
 CREATE INDEX media_transfers_ended_idx ON media_transfers (ended_at) WHERE ended_at IS NOT NULL;
