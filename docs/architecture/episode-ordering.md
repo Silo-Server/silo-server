@@ -204,7 +204,7 @@ within season 1, where per-season and absolute numbering agree.
 An episode refresh writes only its own episode. When the provider that numbers
 the series lists an episode of that season with no row, it also queues a refresh
 of the season, which stores the whole list. A Reset to Provider never does. A
-recent or upcoming episode a provider lists before its file arrives is stored
+recent, upcoming or undated episode a provider lists before its file arrives is stored
 with the metadata source `provider_awaiting_file`. Its file queues the season
 once more, so the list is read again while the show runs
 (`season_list_refresh.go`).

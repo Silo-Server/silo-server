@@ -5723,8 +5723,12 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// child write when they are held by more than one library.
 	ctx = withChildArtworkViews(ctx, folderID)
 	// A series without an explicit order lists only its numbering
-	// provider's episodes; a failed lookup only skips that marking.
+	// provider's episodes. A failed lookup only skips that marking, except in
+	// an episode refresh, which needs the provider to notice new episodes.
 	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
+	if err != nil && episodeNumber > 0 && reset == nil {
+		return err
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: resolving the default-order listing failed", "component", "metadata",
 			"series_id", seriesID, "error", err)
@@ -5766,6 +5770,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	var ownAnswer *targetAnswer
 	resetApplied := false
 	seasonQueued := false
+	// listUnread reports that the provider that numbers the series didn't answer.
+	listUnread := false
 	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
 		if canonicalLanguage == "" {
@@ -5791,6 +5797,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			}
 		}
 		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
+		if i, ok := answer.structures.index[scoped.preferred]; ok && answer.structures.list[i].failed {
+			listUnread = true
+		}
 		if episodeNumber > 0 && reset == nil && !seasonQueued {
 			// Before the write: once the episode is complete, nothing would
 			// retry a request that failed.
@@ -5865,6 +5874,11 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	}
 	if !updated {
 		return ErrMetadataNotFound
+	}
+	if listUnread && episodeNumber == 0 && mode == ModeScheduledRefresh {
+		// Another provider's answer is stored, but the season was queued for this
+		// one's list: the failure keeps its retry.
+		return fmt.Errorf("season %d: %s did not return its episodes", seasonNumber, scoped.preferred)
 	}
 	// The providers listed nothing in the series' own language or the row's, but
 	// did in another, whose write leaves the base row alone: the target was not

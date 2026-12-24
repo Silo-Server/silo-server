@@ -17,19 +17,23 @@ import (
 // that list has an episode with no row, and so does the file of an episode that
 // was stored ahead of it.
 
-// episodeSourceAwaitingFile is the metadata source of a recent or upcoming
-// episode that a provider listed before a library held its file.
+// episodeSourceAwaitingFile is the metadata source of a recent, upcoming or
+// undated episode that a provider listed before a library held its file.
 // queueSeasonsForArrivedEpisodes clears it when the file arrives.
 const episodeSourceAwaitingFile = "provider_awaiting_file"
 
 // awaitsFile reports whether the row about to be written keeps or gets
-// episodeSourceAwaitingFile. A scan stores a row for a file no episode has, so
-// a row a provider creates has none yet.
+// episodeSourceAwaitingFile. A row a provider creates usually has no file yet.
+// When it does, on a first import or for a by-date file, its season is queued
+// once without need. Undated specials are too common to do that for.
 func awaitsFile(existing, episode *models.Episode) bool {
 	if existing != nil {
 		return existing.MetadataSource == episodeSourceAwaitingFile
 	}
-	return episode.AirDate != nil && episode.AirDate.After(time.Now().Add(-EpisodeRecentStillWindow))
+	if episode.AirDate == nil {
+		return episode.SeasonNumber > 0
+	}
+	return episode.AirDate.After(time.Now().Add(-EpisodeRecentStillWindow))
 }
 
 // queueSeasonForNewEpisodes queues a season refresh when the provider that

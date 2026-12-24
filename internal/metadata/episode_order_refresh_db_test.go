@@ -507,6 +507,12 @@ func TestEpisodeRefreshQueuesSeasonForNewEpisodesDB(t *testing.T) {
 	if !queued() {
 		t.Fatal("season not queued for S1E5")
 	}
+	// An outage must not use up the only refresh that reads the list.
+	tvdb.failIn = "en"
+	if err := f.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetSeason, season.ContentID, 0, ""); err == nil || !queued() {
+		t.Fatalf("season refresh during an outage = %v, want an error and the season still queued", err)
+	}
+	tvdb.failIn = ""
 	refresh(RefreshTargetSeason, season.ContentID)
 	added, err := f.episodes.GetBySeriesAndNumber(ctx, fx.series, 1, 5)
 	if err != nil {
@@ -531,5 +537,47 @@ func TestEpisodeRefreshQueuesSeasonForNewEpisodesDB(t *testing.T) {
 		if queued() != want {
 			t.Fatalf("season queued = %v after S1E5's file, want %v", !want, want)
 		}
+	}
+}
+
+// A scheduled season refresh of a series in another order refreshes the whole
+// series. Its queued row must still be settled, or every run of the task
+// refreshes that series again.
+func TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	debts := NewRefreshDebtRepository(pool)
+	f.service.refreshDebtRepo = debts
+	series, tvdbID, _ := insertRenumberTestSeries(t, pool, 730_000_000, "Reordered show")
+	if err := f.providerIDs.ReplaceByContentID(ctx, series, map[string]string{"tvdb": tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	seedEpisodeRows(t, f, series, "a"+tvdbID)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO series_episode_orders (series_id, provider, order_id, layout) VALUES ($1, 'tvdb', 'dvd', 'seasons')`, series); err != nil {
+		t.Fatal(err)
+	}
+	f.service.staticProviders = []Provider{&languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items:   map[string]*MetadataResult{"en": {Title: "Reordered show", ProviderIDs: map[string]string{"tvdb": tvdbID}}},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "A", AirDate: "2020-01-01", ProviderIDs: map[string]string{"tvdb": "a" + tvdbID}},
+		}},
+	}}
+	season, err := f.seasons.GetBySeriesAndNumber(ctx, series, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.requestSeasonListRefresh(ctx, series, 1); err != nil {
+		t.Fatal(err)
+	}
+	batchCtx, flush := f.service.BeginScheduledRefreshBatch(ctx)
+	if err := f.service.RefreshScheduledTargetForLibrary(batchCtx, RefreshTargetSeason, season.ContentID, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	flush(ctx)
+	if debt, err := debts.GetTarget(ctx, RefreshTargetSeason, season.ContentID); !errors.Is(err, ErrRefreshDebtNotFound) {
+		t.Fatalf("season debt = %+v, %v; want it settled", debt, err)
 	}
 }
