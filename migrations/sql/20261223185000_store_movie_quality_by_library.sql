@@ -142,16 +142,6 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 WHEN (OLD.content_id IS NOT NULL AND OLD.missing_since IS NULL)
 EXECUTE FUNCTION public.refresh_movie_quality_of_row();
 
--- In a library of 4K releases little may play for a viewer limited to 1080p.
--- This lets a listing start from the titles that do (catalog.movieCeilingSQL
--- repeats the condition). Hardly any file is above 2160p, so that column needs
--- none. content_id stays out: with it, the planner looks each title of an
--- ordinary listing up here, once per library the viewer may use.
-CREATE INDEX IF NOT EXISTS idx_media_item_libraries_movie_1080p
-    ON public.media_item_libraries (media_folder_id)
-    WHERE movie_1080p_libraries IS NULL OR movie_1080p_libraries > '{}';
-ANALYZE public.media_item_libraries;
-
 -- +goose Down
 DROP TRIGGER IF EXISTS media_files_movie_quality_delete ON public.media_files;
 DROP TRIGGER IF EXISTS media_files_movie_quality_update ON public.media_files;

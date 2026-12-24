@@ -276,7 +276,7 @@ func (r *CalendarRepository) appendContentRatingClause(miAlias string, f Calenda
 func (r *CalendarRepository) appendLibraryExistsClauses(contentIDExpr string, f CalendarFilter, maxPlaybackQuality string, conditions *[]string, args *[]any, argIdx *int) {
 	bind := argBinder(args, argIdx)
 	ceiling := func() string {
-		return MembershipCeilingSQL("mil", nil, AccessFilter{
+		return MembershipCeilingSQL("mil", AccessFilter{
 			AllowedLibraryIDs:  f.AllowedLibraryIDs,
 			DisabledLibraryIDs: f.DisabledLibraryIDs,
 			MaxPlaybackQuality: maxPlaybackQuality,

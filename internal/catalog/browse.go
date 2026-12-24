@@ -145,7 +145,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 	}
 
 	dataQuery, queryArgs := plan.pagedSQL(false)
-	rows, err := r.pool.Query(ctx, dataQuery, CeilingQueryArgs(r.pool, dataQuery, queryArgs)...)
+	rows, err := r.pool.Query(ctx, dataQuery, queryArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("browsing media items: %w", err)
 	}
@@ -173,7 +173,7 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if err := r.pool.QueryRow(ctx, countSQL, CeilingQueryArgs(r.pool, countSQL, countArgs)...).Scan(&total); err != nil {
+			if err := r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
@@ -205,7 +205,7 @@ func (r *BrowseRepository) BrowseCount(ctx context.Context, filters BrowseFilter
 	}
 	countSQL, countArgs := plan.countSQL()
 	var total int
-	if err := r.pool.QueryRow(ctx, countSQL, CeilingQueryArgs(r.pool, countSQL, countArgs)...).Scan(&total); err != nil {
+	if err := r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 		return 0, fmt.Errorf("count browse: %w", err)
 	}
 	return total, nil
@@ -608,11 +608,11 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	// membership row the browse reads also checks the playback-quality ceiling.
 	switch {
 	case needsLibJoin:
-		if playable := movieCeilingSQL("mil", browseListedLibraries(filters), browseCeilingAccess(filters), bind); playable != "" {
+		if playable := movieCeilingSQL("mil", browseCeilingAccess(filters), bind); playable != "" {
 			conditions = append(conditions, playable)
 		}
 	case allowedArgIdx > 0:
-		conditions = append(conditions, libraryAccessConditions("mi.content_id", allowedArgIdx, 0, MembershipCeilingSQL("mil", scopeLibraryIDs, browseCeilingAccess(filters), bind))...)
+		conditions = append(conditions, libraryAccessConditions("mi.content_id", allowedArgIdx, 0, MembershipCeilingSQL("mil", browseCeilingAccess(filters), bind))...)
 	default:
 		conditions = append(conditions, inSomeLibraryUnderCeiling("mi.content_id", browseCeilingAccess(filters), bind))
 	}
@@ -803,7 +803,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		if isEpisodeCatalogScope(mediaScope) {
 			return ""
 		}
-		return MembershipCeilingSQL(membership, browseListedLibraries(filters), browseCeilingAccess(filters), argBinder(&args, &argIdx))
+		return MembershipCeilingSQL(membership, browseCeilingAccess(filters), argBinder(&args, &argIdx))
 	}
 	if len(positiveLibraryConditions) > 0 {
 		conditions = append(conditions, fmt.Sprintf(
@@ -1890,14 +1890,6 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 	if filters.IsResumable {
 		*conditions = append(*conditions, fmt.Sprintf(`EXISTS (SELECT 1 FROM user_watch_progress uwp WHERE uwp.user_id = $%d AND uwp.profile_id = $%d AND uwp.media_item_id = mi.content_id AND uwp.position_seconds > 0 AND NOT uwp.completed AND NOT EXISTS (SELECT 1 FROM user_history_hidden_items hhi WHERE hhi.user_id = uwp.user_id AND hhi.profile_id = uwp.profile_id AND hhi.media_item_id = uwp.media_item_id AND uwp.updated_at <= hhi.hidden_before))`, userArg, profileArg))
 	}
-}
-
-// browseListedLibraries are the libraries a browse lists, nil for every one.
-func browseListedLibraries(filters BrowseFilters) []int {
-	if filters.LibraryID > 0 {
-		return []int{filters.LibraryID}
-	}
-	return filters.LibraryIDs
 }
 
 // browseCeilingAccess is the access whose playback-quality ceiling decides

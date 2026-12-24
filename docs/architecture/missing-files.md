@@ -148,9 +148,6 @@ times slower, so the result is stored on the membership row those queries alread
 - The viewer may play the movie when the value is NULL or names a library they can use. That holds
   for any membership row of a library they can use, so a "Movies 4K" page needs no second lookup to
   find a 1080p copy in "Movies". `catalog.MembershipCeilingSQL` renders this predicate.
-- In a library of 4K releases, few movies may play for a viewer limited to 1080p. A partial index on
-  `movie_1080p_libraries` lets such a listing start from the titles that play instead of walking the
-  catalog in sort order until a page is full.
 - Triggers on `media_files`, `media_item_libraries` and `media_items.type` update both columns, so
   every writer is covered, including a node still on an older version. They run at transaction
   commit, so they see the transaction's final files. The rank they compare is

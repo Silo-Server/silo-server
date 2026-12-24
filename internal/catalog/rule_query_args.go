@@ -28,22 +28,10 @@ func CheckRuleFunctions(ctx context.Context, pool *pgxpool.Pool) error {
 // literal IS TRUE or IS FALSE, so it does not depend on a bound value, but it
 // can sit beside a parameterized rule, so a statement that carries it is
 // planned per run too. It tests the final statement text, so a predicate nested in a source
-// predicate, a display filter, or a base relation is seen too. A
-// playback-quality ceiling is such a predicate as well (CeilingQueryArgs).
-// Statements without any keep their cached statements and pay nothing.
+// predicate, a display filter, or a base relation is seen too. Statements
+// without these predicates keep their cached statements and pay nothing.
 func ruleQueryArgs(pool *pgxpool.Pool, sql string, args []any) []any {
 	if !strings.Contains(sql, sidecarSubtitleLanguagesFunc) && !strings.Contains(sql, dolbyVisionTracksFunc) {
-		return CeilingQueryArgs(pool, sql, args)
-	}
-	return database.PlanPerRunArgs(pool, args)
-}
-
-// CeilingQueryArgs returns args for running sql: planned per run when sql checks
-// a viewer's playback-quality ceiling (MembershipCeilingSQL). How much of a
-// library plays depends on the library and on the viewer's own libraries. A
-// generic plan knows neither, and made a large library's pages twice as slow.
-func CeilingQueryArgs(pool *pgxpool.Pool, sql string, args []any) []any {
-	if !strings.Contains(sql, "movie_1080p_libraries") && !strings.Contains(sql, "movie_2160p_libraries") {
 		return args
 	}
 	return database.PlanPerRunArgs(pool, args)
