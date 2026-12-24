@@ -45,9 +45,8 @@ func NewContinueWatchingProgressFilter(pool *pgxpool.Pool) *ContinueWatchingProg
 // SupersededEpisodeProgressIDs returns the content IDs of in-progress entries
 // whose series has a later episode completed more recently than the entry's
 // own progress. Those entries are stale: the viewer already moved past them.
-// Non-episode entries never match. Both reads cover only the entries' own
-// series, so the length of a profile's history neither limits the answer nor
-// sets the cost.
+// Non-episode entries never match. However long the profile's history is, no
+// completed episode is left out.
 func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store ContinueWatchingProgressStore, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
 	superseded := make(map[string]struct{})
 	if f == nil || f.pool == nil {
@@ -120,7 +119,12 @@ var supersededEpisodesPostgresQuery = `
 		WITH resume AS MATERIALIZED (
 			SELECT ip.content_id, ip_progress.updated_at, ip.series_id, ip.season_number, ip.episode_number
 			FROM unnest($1::text[], $2::timestamptz[]) AS ip_progress(content_id, updated_at)
-			JOIN episodes ip ON ip.content_id = ip_progress.content_id
+			CROSS JOIN LATERAL (
+				SELECT e.content_id, e.series_id, e.season_number, e.episode_number
+				FROM episodes e
+				WHERE e.content_id = ip_progress.content_id
+				OFFSET 0
+			) ip
 		), series AS MATERIALIZED (
 			SELECT series_id, min(updated_at) AS since,
 				('episode-' || substr(series_id, 8) || '-') COLLATE "C" AS id_from,
@@ -141,8 +145,13 @@ var supersededEpisodesPostgresQuery = `
 			UNION ALL
 			SELECT e.series_id, e.season_number, e.episode_number, p.updated_at
 			FROM series
-			JOIN episodes e ON e.series_id = series.series_id
-			 AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+			CROSS JOIN LATERAL (
+				SELECT e.content_id, e.series_id, e.season_number, e.episode_number
+				FROM episodes e
+				WHERE e.series_id = series.series_id
+				  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				OFFSET 0
+			) e
 			CROSS JOIN LATERAL (` + completedProgressSinceSQL("p.media_item_id >= e.content_id AND p.media_item_id <= e.content_id") + `) p
 		)
 		SELECT resume.content_id
