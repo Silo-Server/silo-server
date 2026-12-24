@@ -66,6 +66,16 @@ func NewRouter(deps Dependencies) chi.Router {
 		MaxAge:           86400,
 	}))
 	r.Use(normalizeCompatPathMiddleware)
+	r.Use(requestLoggerMiddleware)
+	// A handler's panic becomes its 500 here, inside the request metrics, the
+	// activity log and the request logger, so each records it as that 500, unless
+	// the response has started and can only be broken. chi's
+	// Recoverer writes no status for a Connection: Upgrade request, which those
+	// recorders then kept as a 200 (#5236); this one writes it for every request.
+	// Its log redacts the HLS play session ID, as the request logger does.
+	r.Use(apimw.RecovererRedactingPath(redactHLSPlaySessionID))
+	// Inside the recoverer, so a panicking handler's held response, or one the
+	// image tag rewrite below still buffers, is dropped and answered with the 500.
 	r.Use(compatCompressor())
 	if debugPath := os.Getenv("JELLYCOMPAT_DEBUG_LOG"); debugPath != "" {
 		rotator := &lumberjack.Logger{
@@ -84,13 +94,6 @@ func NewRouter(deps Dependencies) chi.Router {
 		slog.Info("jellycompat debug logging enabled", logAttrs...)
 	}
 	r.Use(compatImageProxyTagVariantMiddleware(deps.IDCodec))
-	r.Use(requestLoggerMiddleware)
-	// A handler's panic becomes its 500 here, inside the request metrics, the
-	// activity log and the request logger, so each records it as that 500. chi's
-	// Recoverer writes no status for a Connection: Upgrade request, which those
-	// recorders then kept as a 200 (#5236); this one writes it for every request.
-	// Its log redacts the HLS play session ID, as the request logger does.
-	r.Use(apimw.RecovererRedactingPath(redactHLSPlaySessionID))
 
 	artworkHandler := deps.ArtworkHandler
 	if artworkHandler == nil {
@@ -634,6 +637,7 @@ func withDefaults(deps Dependencies) Dependencies {
 		)
 		svc.catalogUserState = deps.Config != nil && deps.Config.UserDB.Backend != sqliteUserStoreBackend
 		svc.libraryArtwork = deps.LibraryArtwork
+		svc.files = itemFilesOf(deps.FileResolver)
 		deps.ContentService = svc
 	}
 
@@ -658,6 +662,7 @@ func withDefaults(deps Dependencies) Dependencies {
 			deps.WatchCompletionObserver,
 		)
 		svc.events = deps.UserStateEvents
+		svc.files = itemFilesOf(deps.FileResolver)
 		deps.UserDataService = svc
 	}
 

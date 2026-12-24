@@ -54,20 +54,6 @@ export const COLLECTION_MEDIA_FILTER_OPTIONS: Array<{
   },
 ];
 
-export function collectionWatchFilterLabel(value: UserCollectionWatchFilter): string {
-  return (
-    COLLECTION_WATCH_FILTER_OPTIONS.find((option) => option.value === value)?.label ??
-    t("web.collections.displayFilters.watch.all")
-  );
-}
-
-export function collectionMediaFilterLabel(value: UserCollectionMediaFilter): string {
-  return (
-    COLLECTION_MEDIA_FILTER_OPTIONS.find((option) => option.value === value)?.label ??
-    t("web.collections.displayFilters.media.all")
-  );
-}
-
 // The display filters are persisted as a filter-only QueryDefinition fragment:
 // a single AND group holding the watched / type rules. It intentionally omits
 // library_ids / media_scope / sort / limit (those are owned elsewhere), so the

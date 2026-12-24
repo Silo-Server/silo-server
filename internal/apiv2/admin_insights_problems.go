@@ -100,8 +100,10 @@ type AdminInsightsProblemSession struct {
 	UserID                ID       `json:"user_id"`
 	UserName              string   `json:"user_name"`
 	ProfileID             ID       `json:"profile_id"`
-	ProfileName           string   `json:"profile_name"`
+	ProfileName           string   `json:"profile_name" doc:"Current display name of the profile; the name recorded at playback, or the profile id, when the current name is unavailable"`
 	ClientName            string   `json:"client_name"`
+	ClientVersion         string   `json:"client_version,omitempty" doc:"App version the client reported; absent when unknown"`
+	ClientBuild           string   `json:"client_build,omitempty" doc:"Build of that version the client reported, an opaque identifier; absent when unknown"`
 	DevicePlatform        string   `json:"device_platform"`
 	DeviceModel           string   `json:"device_model"`
 	PlayMethod            string   `json:"play_method" doc:"The play method of the plan that carries the evidence; empty when it was not recorded"`
@@ -124,8 +126,10 @@ type AdminInsightsProblemRefusal struct {
 	UserID         ID      `json:"user_id"`
 	UserName       string  `json:"user_name"`
 	ProfileID      ID      `json:"profile_id"`
-	ProfileName    string  `json:"profile_name"`
+	ProfileName    string  `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
 	ClientName     string  `json:"client_name"`
+	ClientVersion  string  `json:"client_version,omitempty" doc:"App version the client reported on the latest of these refusals; absent when unknown"`
+	ClientBuild    string  `json:"client_build,omitempty" doc:"Build of that version, an opaque identifier; absent when unknown"`
 	DevicePlatform string  `json:"device_platform"`
 	DeviceModel    string  `json:"device_model"`
 }
@@ -413,7 +417,8 @@ func adminInsightsProblemsOf(res *handlers.AdminInsightsProblems) AdminInsightsP
 			MediaItemID: p.MediaItemID, MediaType: p.MediaType, Title: p.Title, SeriesTitle: p.SeriesTitle,
 			SeasonNumber: p.SeasonNumber, EpisodeNumber: p.EpisodeNumber,
 			UserID: IDFromInt(int64(p.UserID)), UserName: p.UserName, ProfileID: ID(p.ProfileID), ProfileName: p.ProfileName,
-			ClientName: p.ClientName, DevicePlatform: p.DevicePlatform, DeviceModel: p.DeviceModel,
+			ClientName: p.ClientName, ClientVersion: p.ClientVersion, ClientBuild: p.ClientBuild,
+			DevicePlatform: p.DevicePlatform, DeviceModel: p.DeviceModel,
 			PlayMethod: p.PlayMethod, AdaptationReasons: reasons, EndReason: p.EndReason,
 			PlayedMs: p.PlayedMs, StallTotalMs: p.StallTotalMs, StallCount: p.StallCount,
 			FailureClassification: p.FailureClassification,
@@ -424,7 +429,8 @@ func adminInsightsProblemsOf(res *handlers.AdminInsightsProblems) AdminInsightsP
 			Reason: r.Reason, Kind: r.Kind, Count: r.Count, LastAt: NewInstant(r.LastAt),
 			MediaItemID: r.MediaItemID, MediaType: r.MediaType, Title: r.Title,
 			UserID: IDFromInt(int64(r.UserID)), UserName: r.UserName, ProfileID: ID(r.ProfileID), ProfileName: r.ProfileName,
-			ClientName: r.ClientName, DevicePlatform: r.DevicePlatform, DeviceModel: r.DeviceModel,
+			ClientName: r.ClientName, ClientVersion: r.ClientVersion, ClientBuild: r.ClientBuild,
+			DevicePlatform: r.DevicePlatform, DeviceModel: r.DeviceModel,
 		})
 	}
 	return body

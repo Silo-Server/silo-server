@@ -5,9 +5,9 @@ import { CheckSquare, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { captureProfileRequestContext } from "@/api/client";
 import type { BrowseItem } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
+import { PageHeader } from "@/components/page/PageHeader";
 import ItemGrid from "@/components/ItemGrid";
 import { CatalogPageNotice } from "@/components/RefreshFailedNotice";
-import { cn } from "@/lib/utils";
 import { formatLocale } from "@/lib/appLocale";
 import PageUnavailable from "@/components/PageUnavailable";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -33,7 +33,7 @@ import {
 } from "@/lib/watchlistTitles";
 import { useCatalogVisibleRange } from "@/hooks/useCatalogVisibleRange";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { numberText, useT, type Translate } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
 import SearchBar from "@/components/SearchBar";
 import SearchResults from "./SearchResults";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -54,6 +54,7 @@ import {
   buildCatalogFilterSearchParams,
   buildCatalogQueryUpdateHref,
   catalogSourceAllowsOverlay,
+  isCatalogSearchLanding,
   parseCatalogSearchParams,
 } from "./catalogSearchParams";
 import type { CatalogSearchState } from "./catalogSearchParams";
@@ -66,28 +67,13 @@ function defaultCatalogTitle(t: Translate, source: string, searchQuery?: string)
   return t("web.catalog.page.catalog");
 }
 
-function defaultCatalogSubtitle(t: Translate, source: string): string | null {
-  // A Home row's page can't be filtered, so it gets no invitation to filter.
-  if (source === "section") return null;
-  if (source === "favorites") return t("web.catalog.page.favoritesSubtitle");
-  if (source === "watchlist") return t("web.catalog.page.watchlistSubtitle");
-  if (source === "history") return t("web.catalog.page.historySubtitle");
-  return t("web.catalog.page.catalogSubtitle");
-}
-
 export default function Catalog() {
   const [searchParams, setSearchParams] = useSearchParams();
   const state = useMemo(() => parseCatalogSearchParams(searchParams), [searchParams]);
-  // A query with filters (a studio, a genre) lists its matches without search text.
-  const isEmptySearch =
-    state.source === "query" &&
-    !state.q &&
-    !state.library_id &&
-    state.query_definition.groups.length === 0;
 
   // Each view owns its tab title. A title set here too would run after the
   // results' own on mount and replace it whenever the results were cached.
-  if (isEmptySearch) {
+  if (isCatalogSearchLanding(state)) {
     return <EmptySearch />;
   }
 
@@ -295,7 +281,6 @@ function CatalogResults({
     : (catalogQuery.data?.title ?? state.title ?? defaultCatalogTitle(t, state.source, state.q));
 
   useDocumentTitle(title);
-  const subtitle = defaultCatalogSubtitle(t, state.source);
 
   useEffect(() => {
     setSelectionMode(false);
@@ -331,9 +316,6 @@ function CatalogResults({
   // A library browse (a query source without search text) counts titles in
   // the person's libraries, so the label says "in library".
   const inLibrary = state.source === "query";
-  const resultNoun = inLibrary
-    ? t("web.catalog.page.inLibraryNoun")
-    : t("web.catalog.page.resultNoun", { count: totalItems });
   const resultCount = inLibrary
     ? t("web.catalog.page.inLibraryCount", { count: totalItems })
     : t("web.catalog.page.resultCount", { count: totalItems, shown: totalItems });
@@ -354,8 +336,8 @@ function CatalogResults({
   }
 
   return (
-    // A collection uses the whole width, like the library view and the Collections wall.
-    <div className={cn(!isCollectionSource && "page-shell", "space-y-6 py-4 sm:py-6")}>
+    // The whole width, like the library view and the Collections wall.
+    <div className="space-y-6 py-4 sm:py-6">
       {searchParams.get("notice") === "read-only" ? (
         <ReadOnlyCollectionCallout access={collectionAccess} collectionName={title} />
       ) : null}
@@ -368,29 +350,18 @@ function CatalogResults({
           shuffle={collectionShuffle}
         />
       ) : (
-        <header className="page-header">
-          <div className="space-y-3">
-            <h1 className="page-title text-[clamp(2rem,5vw,3.5rem)]">{title}</h1>
-            {subtitle ? <p className="page-subtitle text-sm sm:text-base">{subtitle}</p> : null}
-          </div>
-          {/* The rule sets the count apart, so the column goes when the count does. */}
-          {showExactResultCount ? (
-            <div className="flex flex-col items-start gap-3 sm:items-end">
-              <div className="items-baseline gap-3 sm:flex">
-                <div className="hidden h-8 w-px bg-current opacity-15 sm:block" />
-                <div className="text-end tabular-nums" role="status" aria-live="polite">
-                  <span className="hidden text-3xl font-extralight tracking-tight sm:inline">
-                    {numberText(totalItems)}
-                  </span>
-                  <span className="text-muted-foreground ms-1.5 hidden text-xs font-medium tracking-widest uppercase sm:inline">
-                    {resultNoun}
-                  </span>
-                  <span className="text-muted-foreground text-xs sm:hidden">{resultCount}</span>
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </header>
+        <PageHeader
+          className="mb-6"
+          title={title}
+          // Holds its line until the count is known, so the grid doesn't move.
+          subtitle={
+            requestTotal ? (
+              <span className="block min-h-lh tabular-nums" role="status" aria-live="polite">
+                {showExactResultCount && catalogQuery.data ? resultCount : null}
+              </span>
+            ) : undefined
+          }
+        />
       )}
 
       {showWatchlistTabs ? (

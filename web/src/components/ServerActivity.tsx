@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import {
@@ -64,6 +64,8 @@ interface ServerActivityProps {
   /** Hide the trigger button entirely when there is no activity */
   hideWhenEmpty?: boolean;
   className?: string;
+  /** Told when the trigger appears or goes, e.g. to keep page headers clear of it. */
+  onVisibleChange?: (visible: boolean) => void;
 }
 
 // ── Data hook ────────────────────────────────────────────────
@@ -162,15 +164,33 @@ function useDelayedConnectionProblem(connectionState: RealtimeConnectionState) {
   return isNonLive && connectionProblemState;
 }
 
-export default function ServerActivity({ hideWhenEmpty = false, className }: ServerActivityProps) {
+export default function ServerActivity({
+  hideWhenEmpty = false,
+  className,
+  onVisibleChange,
+}: ServerActivityProps) {
   // Mounted on non-admin pages for admins with `hideWhenEmpty`; check activity
   // before requesting the admin locale chunk so an idle Home screen never
   // downloads admin translations.
   const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  // Browser Back and Forward change the page without closing the panel.
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (lastPathname !== pathname) {
+    setLastPathname(pathname);
+    setOpen(false);
+  }
   const data = useServerActivityData();
   const needsDisplay = !hideWhenEmpty || data.totalActive > 0 || open;
   const adminReady = useAdminMessages({ optional: true, enabled: needsDisplay });
-  if (!needsDisplay || !adminReady) return null;
+  const visible = needsDisplay && adminReady;
+  // A layout effect, so headers make room in the frame the trigger appears.
+  useLayoutEffect(() => {
+    if (!visible || !onVisibleChange) return;
+    onVisibleChange(true);
+    return () => onVisibleChange(false);
+  }, [visible, onVisibleChange]);
+  if (!visible) return null;
   return (
     <ServerActivityContent className={className} data={data} open={open} onOpenChange={setOpen} />
   );
@@ -188,7 +208,6 @@ function ServerActivityContent({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useT();
-  const location = useLocation();
 
   const {
     sessions,
@@ -211,7 +230,7 @@ function ServerActivityContent({
   const totalActiveLabel = formatBadgeCount(totalActive, activeScansMayBeTruncated);
 
   return (
-    <PopoverPrimitive.Root key={location.pathname} open={open} onOpenChange={setOpen}>
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger asChild>
         <button
           type="button"
@@ -229,17 +248,17 @@ function ServerActivityContent({
               : t("web.admin.common.serverActivity.trigger.idle")
           }
           className={cn(
-            "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
+            "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors max-lg:h-10 max-lg:w-10",
             className,
           )}
         >
           <Activity
-            className={`h-[18px] w-[18px] ${
+            className={`h-[18px] w-[18px] max-lg:h-5 max-lg:w-5 ${
               totalActive > 0 ? "text-primary" : "text-muted-foreground"
             }`}
           />
           {totalActive > 0 && (
-            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2">
+            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 max-lg:end-0.5 max-lg:top-0.5 max-lg:h-4 max-lg:min-w-4">
               {totalActiveLabel}
             </span>
           )}
@@ -257,7 +276,8 @@ function ServerActivityContent({
           side="bottom"
           align="end"
           sideOffset={8}
-          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 w-[320px] origin-[var(--radix-popover-content-transform-origin)] rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
+          collisionPadding={12}
+          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 flex max-h-(--radix-popover-content-available-height) w-[320px] max-w-[calc(100vw-1.5rem)] origin-[var(--radix-popover-content-transform-origin)] flex-col rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-[color-mix(in_srgb,var(--border)_50%,transparent)] px-4 py-3">
@@ -273,7 +293,7 @@ function ServerActivityContent({
             )}
           </div>
 
-          <div className="max-h-[400px] overflow-y-auto">
+          <div className="max-h-[400px] min-h-0 overflow-y-auto">
             {/* Recent preparation failures are not activity, but hiding them
                 behind the empty state would leave them nowhere to be seen. */}
             {totalActive === 0 && scansLoaded && !preparationCounts?.failed_recent ? (

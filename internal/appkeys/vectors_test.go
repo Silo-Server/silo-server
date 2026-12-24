@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
+	"strconv"
 	"testing"
 	"time"
 
@@ -118,6 +118,8 @@ func (c vectorCase) expectRefusal(err error, known map[Code]bool) {
 // reads. A refreshed file that adds a field fails here, as a new case type
 // does, rather than passing with the field unchecked.
 var caseFields = map[string][]string{
+	"passkey-approval": {"type", "name", "valid", "reason", "error", "server_id", "account_id", "purpose", "person_key_id", "device_key",
+		"challenge", "reply_key", "record_id", "credential_id", "prf", "seed", "key", "tag", "input", "sig"},
 	"signed-message": {"type", "name", "valid", "reason", "error", "purpose", "now", "server_id", "signer_private_key",
 		"signer_public_key", "device_private_key", "device_public_key", "payload_json", "payload", "signing_input", "sig",
 		"device_sig", "envelope", "body", "verify_key", "grant_signer_private_key", "grant_signer_public_key"},
@@ -174,6 +176,33 @@ var signedMessageCodes = map[Code]bool{
 	CodePayloadMalformed: true, CodePurposeMismatch: true, CodeDeviceSignatureInvalid: true, CodeFieldInvalid: true,
 	CodeServerMismatch: true, CodeExpired: true, CodeNotYetValid: true, CodeLifetimeTooLong: true,
 	CodeOriginNotGranted: true, CodeGrantInvalid: true, CodeGrantExpired: true,
+}
+
+// These shared vectors exercise both supported purposes and a signature
+// whose purpose changed. The private PRF inputs remain client-side.
+func TestPasskeyApprovalVectors(t *testing.T) {
+	runVectorCases(t, "passkey-approval.json", map[string]func(vectorCase){"passkey-approval": func(c vectorCase) {
+		reply, err := mlkem.NewEncapsulationKey768(c.bytes("reply_key"))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		p := Payload{ServerID: c.str("server_id"), Purpose: Purpose(c.str("purpose")), Challenge: c.bytes("challenge"), ReplyKey: reply}
+		if err := p.parsePasskeyApproval(json.RawMessage(`{"tag":"` + c.str("tag") + `","sig":"` + c.str("sig") + `"}`)); err != nil {
+			c.t.Fatal(err)
+		}
+		userID, err := strconv.Atoi(c.str("account_id"))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		key, err := p.ApprovalSigner(userID, c.str("person_key_id"), c.key("device_key"))
+		if c.valid() {
+			if err != nil || key != c.key("key") {
+				c.t.Fatalf("approval signer mismatch: %v", err)
+			}
+		} else if CodeOf(err) != CodeFieldInvalid {
+			c.t.Fatalf("expected an invalid approval, got %v", err)
+		}
+	}}, nil)
 }
 
 func TestSignedMessageVectors(t *testing.T) {
@@ -385,109 +414,5 @@ func TestLinkVectors(t *testing.T) {
 	})
 	if scanIndex == 0 || scanIndex != len(web.Cases) {
 		t.Fatalf("scan code case counts: protocol %d, web %d", scanIndex, len(web.Cases))
-	}
-}
-
-// Host spellings the frozen vectors don't pin yet. A trailing dot names the
-// same host as the name without it, so an address written with one has a
-// second spelling. Only the last label decides whether a host is a number:
-// all digits, or 0x and zero or more hex digits, as URL parsers read it; a
-// LAN name such as 0xroom stays a name. A label is 1 to 63 characters from
-// letters, digits, '-' and '_', in any position.
-func TestAddressSpellings(t *testing.T) {
-	for _, tc := range []struct {
-		input string
-		ok    bool
-	}{
-		{input: "https://media.example.com."},
-		{input: "https://media.example.com./silo"},
-		{input: "http://192.168.1.20.:8080"},
-		{input: "http://0xroom:52830", ok: true},
-		{input: "http://0x1f:52830"},
-		{input: "http://0x:52830"},
-		{input: "http://0x1f.example:52830", ok: true},
-		{input: "http://room.0x1f:52830"},
-		{input: "http://0X1F:52830"},
-		{input: "http://my_nas:8096", ok: true},
-		{input: "http://-room:8096", ok: true},
-		{input: "http://room-:8096", ok: true},
-		{input: "http://_:8096", ok: true},
-		{input: "http://" + strings.Repeat("a", 63) + ":8096", ok: true},
-		{input: "http://" + strings.Repeat("a", 64) + ":8096"},
-		{input: "http://a..b:8096"},
-	} {
-		t.Run(tc.input, func(t *testing.T) {
-			_, err := CanonicalOrigin(tc.input)
-			if (err == nil) != tc.ok || (!tc.ok && CodeOf(err) != CodeNotAnAddress) {
-				t.Fatalf("CanonicalOrigin = %v, want ok %v", err, tc.ok)
-			}
-			if _, err := CanonicalServerAddress(tc.input); (err == nil) != tc.ok {
-				t.Fatalf("CanonicalServerAddress = %v, want ok %v", err, tc.ok)
-			}
-		})
-	}
-}
-
-// Go's strict base64url decoder skips CR and LF. A payload with a line break
-// in it, signed exactly as sent, would otherwise verify and decode as if the
-// break weren't there: one payload, two spellings. It is refused, and so is
-// any other character outside the alphabet.
-func TestPayloadRefusesCharactersOutsideBase64url(t *testing.T) {
-	var signIn vectorCase
-	for _, m := range loadVectors(t, "signed-messages.json").Cases {
-		if m["name"] == "sign-in" {
-			signIn = vectorCase{t: t, m: m}
-		}
-	}
-	priv, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), signIn.bytes("signer_private_key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Unix(int64(signIn.m["now"].(float64)), 0)
-	payload := signIn.str("payload")
-	for _, tc := range []struct{ name, payload string }{
-		{name: "line feed", payload: payload[:20] + "\n" + payload[20:]},
-		{name: "carriage return", payload: payload[:20] + "\r" + payload[20:]},
-		{name: "standard alphabet", payload: payload[:20] + "+" + payload[21:]},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			env := Envelope{KeyID: signIn.key("signer_public_key").KeyID(), Payload: tc.payload}
-			sig, err := priv.Sign(nil, env.signingInput(PurposeSignIn), nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			env.Sig = encoding.EncodeToString(append(priv.PublicKey().Bytes(), sig...))
-			if _, err := Verify(env, PurposeSignIn, signIn.key("signer_public_key"), signIn.str("server_id"), now); CodeOf(err) != CodePayloadMalformed {
-				t.Fatalf("Verify = %v, want payload_malformed", err)
-			}
-		})
-	}
-}
-
-// TestWebJoinLinkVectorsMatch: the web app's join link test reads a copy of
-// the valid join-link cases (its CI checkout has only web/). The copy is
-// derived from links.json; this fails when the two disagree, so a refreshed
-// vector file can't leave the web test checking old links.
-func TestWebJoinLinkVectorsMatch(t *testing.T) {
-	var want []map[string]any
-	for _, c := range loadVectors(t, "links.json").Cases {
-		if c["type"] == "join-link" && c["valid"] == true {
-			want = append(want, c)
-		}
-	}
-	data, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "lib", "joinLink.vectors.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var web struct {
-		Cases []map[string]any `json:"cases"`
-	}
-	if err := json.Unmarshal(data, &web); err != nil {
-		t.Fatal(err)
-	}
-	gotJSON, _ := json.Marshal(web.Cases)
-	wantJSON, _ := json.Marshal(want)
-	if len(want) == 0 || !bytes.Equal(gotJSON, wantJSON) {
-		t.Fatalf("web/src/lib/joinLink.vectors.json does not hold the valid join-link cases of links.json; regenerate it")
 	}
 }

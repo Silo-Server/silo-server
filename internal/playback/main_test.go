@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 	vtVBRSupported = func(context.Context, string) bool { return false }
 	isAMDDRMDevice = func(string) bool { return false }
 	qsvSupportsVME = func(context.Context, string, string) bool { return false }
-	intelLowPowerSupported = func(context.Context, string, string, string, string) bool { return true }
+	intelLowPowerSupported = func(context.Context, string, string, string, string, string) bool { return true }
 	qsvNativeDecoderSupported = func(context.Context, string, string) bool { return true }
 	qsvVPPCapabilities = func(context.Context, string) (bool, bool) { return true, true }
 	nvencH264TFSupported = func(context.Context, string, string) bool { return false }

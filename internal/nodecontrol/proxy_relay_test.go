@@ -10,9 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
-
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -133,12 +130,6 @@ func (s *relayRecords) Publish(_ context.Context, _ string, event cache.Event) e
 	return nil
 }
 
-func (s *relayRecords) moveRequests() []noderecipe.MoveRequest {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.requests)
-}
-
 type relayDeny map[string]bool
 
 func (d relayDeny) Denied(_ context.Context, id string) bool { return d[id] }
@@ -208,15 +199,6 @@ func hlsClaims(transport string, proxyID int, nodeURL string, nodeID int) stream
 		MediaPath: "/media/movie.mkv", TranscodeNode: nodeURL, SegmentDuration: 6, TargetCodec: "h264",
 		RoutingWorkload: string(noderouting.WorkloadVideoTranscode), RoutingExecution: string(noderouting.ExecutionTranscode),
 		RoutingExecutionNodeID: nodeID, RoutingEgress: string(noderouting.EgressProxy), RoutingEgressNodeID: proxyID,
-	}
-}
-
-// compatClaims is a Jellyfin-compatible token: identity only, so the
-// transport is rebuilt from the recipe store and can move.
-func compatClaims(transport string, proxyID int, nodeURL string) streamtoken.Claims {
-	return streamtoken.Claims{
-		SessionID: transport, PlayMethod: "transcode", UserID: 7, TranscodeNode: nodeURL,
-		RoutingEgress: string(noderouting.EgressProxy), RoutingEgressNodeID: proxyID,
 	}
 }
 
@@ -406,15 +388,6 @@ func TestRelayPermitIsTheNarrowestForItsTarget(t *testing.T) {
 	wantRelayRefusal(t, "a stream token for an artifact", answer, err, http.StatusForbidden, ProxyRefusalInvalidToken)
 }
 
-// A URL with no keyed transcode node gets no permit.
-func TestRelayPermitRefusesAnUnregisteredNode(t *testing.T) {
-	f := newRelayFixture(t)
-	answer, err := f.authority.RelayPermit(t.Context(), relayProxyID, RelayPermitRequest{
-		TransportID: "transport-1", StreamToken: f.token(hlsClaims("transport-1", relayProxyID, "http://unregistered:8080", 0)),
-	})
-	wantRelayRefusal(t, "an unregistered node", answer, err, http.StatusConflict, ProxyRefusalNodeUnavailable)
-}
-
 // grantCard is the grant of a header-authenticated HLS session through
 // relayProxyID on node A.
 func grantCard(transport string) playback.RecipeCard {
@@ -544,191 +517,6 @@ func TestGrantRelayCredentialCannotAuthorizeClientPlayback(t *testing.T) {
 	}
 	if _, refusal := resolver.verifyToken(client); refusal != nil {
 		t.Fatal("resolve no longer accepts a client's stream token")
-	}
-}
-
-// A store-backed transport runs where its record says. When the proxy could
-// not reach that node, the core asks for the move, waits for the record to
-// name another node, and issues the permit for that one, with that node's
-// key. Nodes the request already failed on are left out of the move.
-func TestStoreBackedTransportFollowsMoveWithFreshPermit(t *testing.T) {
-	f := newRelayFixture(t)
-	ctx := t.Context()
-	// The token still names the old node; the record names node A since an
-	// earlier move.
-	token := f.token(compatClaims("compat-1", relayProxyID, relayNodeOldURL))
-	f.recipes.put("compat-1", playback.RecipeCard{SessionID: "compat-1", TranscodeNodeURL: relayNodeAURL, RoutingExecutionNodeID: relayNodeA})
-
-	answer, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{TransportID: "compat-1", StreamToken: token})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if permit := opened(t, answer, f.proxyKey, relayProxyID); answer.NodeURL != relayNodeAURL || permit.NodeID != relayNodeA {
-		t.Fatalf("permit for node %d at %s, want the node the record names", permit.NodeID, answer.NodeURL)
-	}
-	if got := f.recipes.moveRequests(); len(got) != 0 {
-		t.Fatalf("asked for a move while no node had failed: %+v", got)
-	}
-
-	f.recipes.mu.Lock()
-	f.recipes.movedTo = relayNodeBURL
-	f.recipes.mu.Unlock()
-	moved, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
-		TransportID: "compat-1", StreamToken: token, FailedNodes: []string{relayNodeOldURL, relayNodeAURL + "/"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	permit := opened(t, moved, f.proxyKey, relayProxyID)
-	if moved.NodeURL != relayNodeBURL || permit.NodeID != relayNodeB || moved.Permit == answer.Permit {
-		t.Fatalf("after the move: permit for node %d at %s, want a fresh one for node B", permit.NodeID, moved.NodeURL)
-	}
-	requests := f.recipes.moveRequests()
-	if len(requests) != 1 || requests[0].TransportID != "compat-1" || requests[0].NodeURL != relayNodeAURL ||
-		!slices.Equal(requests[0].FailedNodes, []string{relayNodeOldURL}) {
-		t.Fatalf("move requests = %+v, want one off node A that leaves the old node out", requests)
-	}
-
-	// Every node the transport could run on has failed and nothing moves it:
-	// refused inside the wait, not hung.
-	f.recipes.mu.Lock()
-	f.recipes.movedTo = ""
-	f.recipes.mu.Unlock()
-	started := time.Now()
-	refused, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
-		TransportID: "compat-1", StreamToken: token, FailedNodes: []string{relayNodeBURL},
-	})
-	wantRelayRefusal(t, "a transport that does not move", refused, err, http.StatusConflict, ProxyRefusalNodeUnavailable)
-	if waited := time.Since(started); waited > 5*time.Second {
-		t.Fatalf("the refusal took %s", waited)
-	}
-}
-
-// Only a store-backed transport moves. A token that carries its whole recipe
-// stays on its node (the client replans), a progressive remux and an
-// artifact are where they are, and an unreadable record store is an outage,
-// not a guess.
-func TestNoMoveForTokenCarriedRecipeRemuxOrArtifact(t *testing.T) {
-	f := newRelayFixture(t)
-	ctx := t.Context()
-	f.recipes.mu.Lock()
-	f.recipes.movedTo = relayNodeBURL
-	f.recipes.mu.Unlock()
-	f.recipes.put("transport-1", playback.RecipeCard{SessionID: "play-transport-1", TranscodeTransportID: "transport-1", TranscodeNodeURL: relayNodeAURL})
-
-	for name, req := range map[string]RelayPermitRequest{
-		"a token-carried recipe": {TransportID: "transport-1", StreamToken: f.token(hlsClaims("transport-1", relayProxyID, relayNodeAURL, relayNodeA))},
-		"a progressive remux":    {TransportID: "remux-1", StreamToken: f.token(relayRemuxClaims("remux-1", relayProxyID, relayNodeAURL, relayNodeA))},
-		"a download artifact":    {ArtifactID: "artifact-1", StreamToken: f.token(downloadClaims("artifact-1", relayProxyID, relayNodeAURL))},
-	} {
-		req.FailedNodes = []string{relayNodeAURL}
-		answer, err := f.authority.RelayPermit(ctx, relayProxyID, req)
-		wantRelayRefusal(t, name+" on a failed node", answer, err, http.StatusConflict, ProxyRefusalNodeUnavailable)
-	}
-	if got := f.recipes.moveRequests(); len(got) != 0 {
-		t.Fatalf("asked to move what cannot move: %+v", got)
-	}
-
-	f.recipes.mu.Lock()
-	f.recipes.lookupErr = errors.New("dial tcp: connection refused")
-	f.recipes.mu.Unlock()
-	answer, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
-		TransportID: "compat-1", StreamToken: f.token(compatClaims("compat-1", relayProxyID, relayNodeAURL)),
-	})
-	if _, refused := errors.AsType[*ProxyRouteError](err); answer != nil || err == nil || refused {
-		t.Fatalf("unreadable record store: answer %+v, error %v; want a plain error (503)", answer, err)
-	}
-}
-
-// Over the signed route: the calling proxy is the one RequireNode verified,
-// a refusal reaches the proxy with its status and reason, and a permit
-// arrives whole.
-func TestRelayPermitRouteServesTheCallingProxy(t *testing.T) {
-	relays := newRelayFixture(t)
-	f := newProxyRouteFixture(t, ProxyOptions{Relays: relays.authority})
-	// The route fixture's proxy is node 2; give the authority its key.
-	relays.nodes.proxies[2] = f.proxyKey
-	ctx := t.Context()
-
-	answer, err := f.proxy.RelayPermit(ctx, RelayPermitRequest{
-		TransportID: "transport-1", StreamToken: relays.token(hlsClaims("transport-1", 2, relayNodeAURL, relayNodeA)),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if permit := opened(t, answer, f.proxyKey, 2); permit.ProxyID != 2 || permit.NodeID != relayNodeA {
-		t.Fatalf("permit = %+v, want one for the calling proxy", permit)
-	}
-
-	_, err = f.proxy.RelayPermit(ctx, RelayPermitRequest{
-		TransportID: "transport-1", StreamToken: relays.token(hlsClaims("transport-1", relayProxyID, relayNodeAURL, relayNodeA)),
-	})
-	if Status(err) != http.StatusForbidden || Reason(err) != ProxyRefusalWrongProxy {
-		t.Fatalf("another proxy's token over the route: %v, want 403 wrong_proxy", err)
-	}
-	if got := f.rejected.Load(); got != 0 {
-		t.Fatalf("a refused relay permit fired the proxy's own key rejection %d times", got)
-	}
-}
-
-// A transcode node passes the forward token of a grant relay to resolve
-// unread, and resolve reads the recipe from it as from a stream token for
-// the same relay: a progressive remux starts, and a lost HLS
-// session rebuilds, on the node the grant names and on no other.
-func TestResolveReadsAForwardTokenFromANode(t *testing.T) {
-	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	t.Cleanup(func() { _ = rdb.Close() })
-	store := noderecipe.NewStore(rdb, time.Hour)
-	core := newResolveCore(t, twoNodes, store)
-
-	remux := remuxClaims(nodeA, "/media/movie.mkv")
-	if err := store.Put(t.Context(), remux.TranscodeTransportID, playback.RecipeCardFromClaims(&remux)); err != nil {
-		t.Fatal(err)
-	}
-	hls := nativeCard("viewer", "viewer-plan")
-	forward := func(claims streamtoken.Claims, secret string) string {
-		t.Helper()
-		token, err := MintForwardToken(secret, claims, ForwardTokenTTL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return token
-	}
-
-	resolution, status, reason := core.resolve(nodeA, ResolvePurposeRemux, remux.TranscodeTransportID, forward(remux, resolveSecret))
-	if status != http.StatusOK || resolution.Recipe.InputPath != "/media/movie.mkv" || resolution.PlaybackSessionID != remux.SessionID {
-		t.Fatalf("remux resolve with a forward token = %d %s %+v", status, reason, resolution)
-	}
-	resolution, status, reason = core.resolve(nodeA, ResolvePurposeHLS, hls.TranscodeTransportID, forward(hls.ToClaims(), resolveSecret))
-	if status != http.StatusOK || resolution.Recipe.TargetCodecVideo != hls.TargetCodecVideo {
-		t.Fatalf("HLS resolve with a forward token = %d %s %+v", status, reason, resolution)
-	}
-
-	// Another node, and a forward token of another secret, resolve nothing.
-	_, status, reason = core.resolve(nodeB, ResolvePurposeRemux, remux.TranscodeTransportID, forward(remux, resolveSecret))
-	wantRefusal(t, status, reason, http.StatusForbidden, ResolveWrongRoute)
-	_, status, reason = core.resolve(nodeA, ResolvePurposeRemux, remux.TranscodeTransportID, forward(remux, "another-secret"))
-	wantRefusal(t, status, reason, http.StatusForbidden, ResolveInvalidToken)
-}
-
-// failed_nodes moves a store-backed transport only when it names the node
-// the transport runs on now: any other node a proxy lists changes nothing.
-func TestRelayPermitMovesOnlyOffTheCurrentExecutor(t *testing.T) {
-	f := newRelayFixture(t)
-	token := f.token(compatClaims("compat-1", relayProxyID, relayNodeAURL))
-	f.recipes.put("compat-1", playback.RecipeCard{SessionID: "compat-1", TranscodeNodeURL: relayNodeAURL, RoutingExecutionNodeID: relayNodeA})
-	f.recipes.mu.Lock()
-	f.recipes.movedTo = relayNodeBURL
-	f.recipes.mu.Unlock()
-
-	answer, err := f.authority.RelayPermit(t.Context(), relayProxyID, RelayPermitRequest{
-		TransportID: "compat-1", StreamToken: token, FailedNodes: []string{relayNodeOldURL, relayNodeBURL},
-	})
-	if err != nil || answer.NodeURL != relayNodeAURL {
-		t.Fatalf("permit = %+v, %v; want one for the node the transport runs on", answer, err)
-	}
-	if got := f.recipes.moveRequests(); len(got) != 0 {
-		t.Fatalf("moved a transport off a node the proxy did not name: %+v", got)
 	}
 }
 

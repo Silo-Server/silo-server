@@ -151,7 +151,7 @@ async function drainPluginPages<Row>(
   throw new Error(`The ${what} list exceeds this client's page limit.`);
 }
 
-export async function fetchPluginCatalog(
+async function fetchPluginCatalog(
   profileContext: ProfileRequestContextSnapshot | null = captureProfileRequestContext(),
 ): Promise<PluginCatalogEntry[]> {
   const rows = await drainPluginPages(
@@ -316,7 +316,7 @@ type PluginCatalogSettingsIntent = PluginCatalogSettingsUpdate & {
   profileContext: ProfileRequestContextSnapshot;
 };
 
-export async function fetchPluginCatalogSettings(): Promise<PluginCatalogSettingsView> {
+async function fetchPluginCatalogSettings(): Promise<PluginCatalogSettingsView> {
   const profileContext = captureProfileRequestContext();
   if (!profileContext) throw new StaleApiRequestContextError();
   let etag = "";
