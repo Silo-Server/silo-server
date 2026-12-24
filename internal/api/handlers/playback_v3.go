@@ -229,10 +229,18 @@ type preparedTimelineV3 struct {
 	copySeekAnchorResolved bool
 }
 
+// playbackStartTimingsV3 collects how long each stage of a start took. Stages
+// that run at the same time each report their own duration, so the stages can
+// add up to more than the total.
 type playbackStartTimingsV3 struct {
 	started time.Time
 	last    time.Time
-	attrs   []any
+	stages  []playbackStartStageV3
+}
+
+type playbackStartStageV3 struct {
+	name string
+	took time.Duration
 }
 
 func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
@@ -240,10 +248,36 @@ func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
 	return &playbackStartTimingsV3{started: now, last: now}
 }
 
+// mark adds the time since the previous stage was recorded to stage.
 func (t *playbackStartTimingsV3) mark(stage string) {
 	now := time.Now()
-	t.attrs = append(t.attrs, stage+"_ms", now.Sub(t.last).Milliseconds())
+	t.add(stage, now.Sub(t.last))
 	t.last = now
+}
+
+// recordParallel adds took to a stage whose read ran alongside others. Call it
+// once they have all finished: the next mark counts from here, not from before
+// the wait.
+func (t *playbackStartTimingsV3) recordParallel(stage string, took time.Duration) {
+	t.add(stage, took)
+	t.last = time.Now()
+}
+
+func (t *playbackStartTimingsV3) add(stage string, took time.Duration) {
+	for i := range t.stages {
+		if t.stages[i].name == stage {
+			t.stages[i].took += took
+			return
+		}
+	}
+	t.stages = append(t.stages, playbackStartStageV3{name: stage, took: took})
+}
+
+// timeReadV3 starts timing a read; the function it returns stores the elapsed
+// time in took.
+func timeReadV3(took *time.Duration) func() {
+	started := time.Now()
+	return func() { *took = time.Since(started) }
 }
 
 func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
@@ -253,7 +287,9 @@ func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
 		"playback_attempt_id", attemptID,
 		"total_ms", time.Since(t.started).Milliseconds(),
 	}
-	attrs = append(attrs, t.attrs...)
+	for _, stage := range t.stages {
+		attrs = append(attrs, stage.name+"_ms", stage.took.Milliseconds())
+	}
 	slog.InfoContext(ctx, "protocol v3 start timing", attrs...)
 }
 
@@ -2468,6 +2504,8 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		settingsErr   error
 		direct        *directRequestV3
 		wave1         sync.WaitGroup
+
+		directTook, fileLoadTook, settingsTook time.Duration
 	)
 	attemptLooked := make(chan struct{})
 	go func() {
@@ -2485,17 +2523,21 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	wave1.Add(3)
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&directTook)()
 		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport, true)
 	}()
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&fileLoadTook)()
 		requestedFile, fileErr = h.loadAuthorizedFile(fileRequest, req.FileID)
 	}()
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&settingsTook)()
 		settings, settingsErr = h.plannerSettingsV3Result(speculativeCtx)
 	}()
 	<-attemptLooked
+	timings.mark("idempotency")
 	if lookupErr == nil {
 		cancelSpeculative()
 		return h.replayExistingStartAttemptV3(r.Context(), userID, profileID, req, requestDigests, existing)
@@ -2505,8 +2547,10 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
+	timings.recordParallel("direct_state", directTook)
+	timings.recordParallel("file_load_probe", fileLoadTook)
+	timings.recordParallel("planner_settings", settingsTook)
 	directCtx := attachDirectRequestV3(r.Context(), direct)
-	timings.mark("idempotency")
 	r = r.WithContext(withServerBitrateCapV3(directCtx, requestBitrateCapV3(directCtx)))
 	if fileErr != nil {
 		return playback.DecisionResponseV3{}, playbackFileOperationError(fileErr)
@@ -2545,16 +2589,20 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		saved          *userstore.WatchProgress
 		savedErr       error
 		wave2          sync.WaitGroup
+
+		prefAudioTook, preflightTook, resumeTook time.Duration
 	)
 	wave2.Add(1)
 	go func() {
 		defer wave2.Done()
+		defer timeReadV3(&preflightTook)()
 		preflightErr = preflightPlaybackFile(r.Context(), effectiveFile, h.MissingMarker, h.EventsHub)
 	}()
 	if needAudioPref {
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
+			defer timeReadV3(&prefAudioTook)()
 			prefAudioIndex, prefSaved, prefAudioErr = h.preferredAudioTrackIndexV3(r.Context(), userID, profileID, deviceID, requestedFile)
 		}()
 	}
@@ -2562,10 +2610,14 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
+			defer timeReadV3(&resumeTook)()
 			saved, savedErr = h.savedProgressV3(r.Context(), userID, profileID, requestedFile)
 		}()
 	}
 	wave2.Wait()
+	timings.recordParallel("audio_preference", prefAudioTook)
+	timings.recordParallel("file_preflight", preflightTook)
+	timings.recordParallel("resume", resumeTook)
 
 	// serverAudio marks a track the server chose by preference alone, which
 	// the request's capabilities may still refine below.
@@ -2577,12 +2629,11 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		audioIndex = prefAudioIndex
 		serverAudio = !prefSaved
 	}
-	timings.mark("audio_preference")
-	timings.mark("planner_settings")
-	if preflightErr != nil && !h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr) {
+	canStart := preflightErr == nil || h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr)
+	timings.mark("file_preflight")
+	if !canStart {
 		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
 	}
-	timings.mark("file_preflight")
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
 	preferredAudio := audioIndex
@@ -9351,15 +9402,6 @@ func sanitizeDiagnosticsV3(values map[string]string) map[string]string {
 		result[key] = value
 	}
 	return result
-}
-
-func containsStringFoldV3(values []string, wanted string) bool {
-	for _, value := range values {
-		if strings.EqualFold(value, wanted) {
-			return true
-		}
-	}
-	return false
 }
 
 // containsStringExactV3 compares attempt keys byte-for-byte: they are
