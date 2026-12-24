@@ -533,6 +533,24 @@ func (h *PlaybackHandler) forgetProgressSideEffectLock(sessionID string) {
 	// second mutex for the same session and run side effects concurrently.
 }
 
+// playEnded reports whether any server ended the play. An end stops the attempt
+// and writes the deny marker, in either order, before it tells the watch
+// provider. Either can fail to be written or read, so one of them is enough. A
+// play nothing can be read about counts as ended.
+func (h *PlaybackHandler) playEnded(ctx context.Context, sessionID string) bool {
+	attempt, attemptErr := h.realtimeProgressAttempt(ctx, sessionID)
+	if attempt != nil && attempt.StoppedAt != nil {
+		return true
+	}
+	denied, denyErr := h.StreamDeny.Lookup(ctx, sessionID)
+	if attemptErr != nil && denyErr != nil {
+		slog.WarnContext(ctx, "could not read whether a play ended", "component", "api",
+			"session", sessionID, "playback_session_id", sessionID, "error", errors.Join(attemptErr, denyErr))
+		return true
+	}
+	return denied
+}
+
 // scrobblePauseTransitionV2 tells the watch provider about a pause or resume.
 func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *playback.Session, wasPaused bool) {
 	if sess.DisableProgressPersistence || h.WatchScrobbler == nil || wasPaused == sess.IsPaused {
@@ -555,13 +573,7 @@ func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *p
 	}
 	// Last, because another server can end the play during any wait or read before
 	// it, and a pause or resume after its stop would open the play again.
-	attempt, err := h.realtimeProgressAttempt(ctx, sess.ID)
-	if err != nil {
-		slog.WarnContext(ctx, "skipped a watch provider pause or resume: could not read whether the play ended", "component", "api",
-			"session", sess.ID, "playback_session_id", sess.ID, "error", err)
-		return
-	}
-	if attempt != nil && attempt.StoppedAt != nil {
+	if h.playEnded(ctx, sess.ID) {
 		return
 	}
 	if sess.IsPaused {

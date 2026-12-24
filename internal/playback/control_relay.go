@@ -682,11 +682,18 @@ func (o *redisControlRelayOwners) Owner(ctx context.Context, sessionID string) (
 	if err != nil {
 		return "", err
 	}
-	at, owner, ok := strings.Cut(value, " ")
-	if _, parseErr := strconv.ParseInt(at, 10, 64); !ok || parseErr != nil || owner == "" {
+	owner, ok := controlRelayClaimOwner(value)
+	if !ok {
 		return "", errors.New("playback control relay: malformed lane claim")
 	}
 	return owner, nil
+}
+
+// controlRelayClaimOwner returns the replica a lane key's value names.
+func controlRelayClaimOwner(value string) (owner string, ok bool) {
+	at, owner, ok := strings.Cut(value, " ")
+	_, err := strconv.ParseInt(at, 10, 64)
+	return owner, ok && err == nil && owner != ""
 }
 
 func (o *redisControlRelayOwners) Ready(ctx context.Context, sessionIDs []string) (map[string]bool, error) {
@@ -703,7 +710,7 @@ func (o *redisControlRelayOwners) Ready(ctx context.Context, sessionIDs []string
 		claim, _ := values[2*i].(string)
 		record, _ := values[2*i+1].(string)
 		recorded, unready := strings.CutPrefix(record, "-")
-		if _, owner, ok := strings.Cut(claim, " "); ok && owner != "" && owner == recorded {
+		if owner, ok := controlRelayClaimOwner(claim); ok && owner == recorded {
 			ready[id] = !unready
 		}
 	}

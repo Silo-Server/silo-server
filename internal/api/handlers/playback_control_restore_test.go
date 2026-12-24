@@ -1067,17 +1067,33 @@ func TestOvertakenRegistrationLeavesTheNewestConnectionOpen(t *testing.T) {
 
 // Another server can end the play before a player's answer to a resume arrives, or
 // at any point while this one applies it. The play must not start again at the
-// watch provider, also when this server cannot read whether it ended.
+// watch provider, also when either server cannot read the attempt. An unreadable
+// attempt alone does not lose the resume of a play that goes on.
 func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
-	for name, endAt := range map[string]func(h *PlaybackHandler, store *interruptedAttemptStore, end func()){
-		"before the answer":     func(_ *PlaybackHandler, _ *interruptedAttemptStore, end func()) { end() },
-		"during the admin sync": func(h *PlaybackHandler, _ *interruptedAttemptStore, end func()) { h.SessionSyncer = syncerFunc(end) },
-		"while the provider event is prepared": func(h *PlaybackHandler, _ *interruptedAttemptStore, end func()) {
-			h.fileResolver = endingFileResolver{FilePathResolver: h.fileResolver, end: end}
-		},
-		"with the attempt unreadable after": func(h *PlaybackHandler, store *interruptedAttemptStore, end func()) {
-			h.SessionSyncer = syncerFunc(func() { end(); store.down.Store(true) })
-		},
+	type play struct {
+		here  *PlaybackHandler
+		store *interruptedAttemptStore
+		// end stops the play on another server; revoke is what is left of a stop
+		// that could not reach the attempt.
+		end, revoke func()
+	}
+	stopped := []string{"stop"}
+	for name, tc := range map[string]struct {
+		arrange func(play)
+		want    []string
+	}{
+		"ended before the answer":     {func(p play) { p.end() }, stopped},
+		"ended during the admin sync": {func(p play) { p.here.SessionSyncer = syncerFunc(p.end) }, stopped},
+		"ended while the provider event is prepared": {func(p play) {
+			p.here.fileResolver = endingFileResolver{FilePathResolver: p.here.fileResolver, end: p.end}
+		}, stopped},
+		"ended, then unreadable": {func(p play) {
+			p.here.SessionSyncer = syncerFunc(func() { p.end(); p.store.down.Store(true) })
+		}, stopped},
+		"revoked without stopping the attempt": {func(p play) { p.here.SessionSyncer = syncerFunc(p.revoke) }, nil},
+		"live, but unreadable": {func(p play) {
+			p.here.SessionSyncer = syncerFunc(func() { p.store.down.Store(true) })
+		}, []string{"start"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newControlRestartFixture(t, true)
@@ -1085,6 +1101,9 @@ func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
 			here, _ := f.server(NewPlaybackControlTicketStore(nil))
 			there, _ := f.server(NewPlaybackControlTicketStore(nil))
 			h := here.Playback
+			client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+			t.Cleanup(func() { _ = client.Close() })
+			h.StreamDeny, there.Playback.StreamDeny = playback.NewStreamDeny(client), playback.NewStreamDeny(client)
 			store := &interruptedAttemptStore{MemoryPlanStoreV3: f.attempts}
 			h.PlanStoreV3 = store
 			scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
@@ -1095,19 +1114,22 @@ func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
 			}
 			resume := uuid.NewString()
 			h.rememberRealtimeCommand(resume, f.sessionID, playback.CommandUnpause)
-			endAt(h, store, sync.OnceFunc(func() {
-				if err := there.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
-					t.Error(err)
-				}
-			}))
+			tc.arrange(play{here: h, store: store,
+				end: sync.OnceFunc(func() {
+					if err := there.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
+						t.Error(err)
+					}
+				}),
+				revoke: func() { there.Playback.StreamDeny.Deny(t.Context(), f.sessionID) },
+			})
 			if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, resume, playback.RealtimeResultStatusCompleted)); err != nil {
 				t.Fatal(err)
 			}
 			waitConfirmedPauseStates(t, h, f.sessionID)
 			scrobbler.mu.Lock()
 			defer scrobbler.mu.Unlock()
-			if !reflect.DeepEqual(scrobbler.actions, []string{"stop"}) {
-				t.Fatalf("the provider was told %v, want only the stop", scrobbler.actions)
+			if !reflect.DeepEqual(scrobbler.actions, tc.want) {
+				t.Fatalf("the provider was told %v, want %v", scrobbler.actions, tc.want)
 			}
 		})
 	}
