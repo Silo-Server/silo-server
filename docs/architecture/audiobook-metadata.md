@@ -201,13 +201,13 @@ A value counts as missing, so the next source supplies the field, when it is:
 
 Ignore files hide info files as they hide media.
 
-An info file that is invalid, over 8 MiB, over 50,000 entries, or a symlink is
-logged with its path and gives nothing new: what it last said stands until it is
-usable or gone, because another program may be halfway through writing it. An
-info file that exists but cannot be read also keeps what it last said, since
-that is no sign its values are gone, without blocking the book's other files or
-edits to them; each later scan only retries opening it while everything else is
-unchanged.
+An info file that is invalid, a symlink, or over 8 MiB, or that has more than
+50,000 elements, attributes, or list entries, is logged with its path and gives
+nothing new: what it last said stands until it is usable or gone, because
+another program may be halfway through writing it. An info file that exists but
+cannot be read also keeps what it last said, since that is no sign its values
+are gone, without blocking the book's other files or edits to them; each later
+scan only retries opening it while everything else is unchanged.
 
 Three edge cases apply when an info file cannot be used:
 
@@ -536,7 +536,9 @@ names another edition: its claims are dropped, and it neither stores nor
 deletes any. A reset, an Identify (the admin naming the book; the answers it
 fetches supply the claims again), and the clearing of a provisional item's
 provider IDs remove every claim a match supplied; an item merge moves the
-source's claims for keys the target lacks.
+source's claims for keys the target lacks, and lets the source's
+[file claims](#work-ids-from-files) replace matching provider claims on the
+target.
 
 Because work keys never reach a plugin, an admin can no longer search for or
 look up a book by a Hardcover id.

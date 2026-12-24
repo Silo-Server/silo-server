@@ -1011,7 +1011,7 @@ func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 	if len(book.Genres) > 0 && !locked(lockedFieldGenres) {
 		item.Genres = mergeUniqueStrings(item.Genres, book.Genres)
 	}
-	if book.Language != "" && item.OriginalLanguage == "" {
+	if book.Language != "" && item.OriginalLanguage == "" && !locked(lockedFieldLanguage) {
 		item.OriginalLanguage = book.Language
 	}
 }

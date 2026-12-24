@@ -284,10 +284,11 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 	// series, which metadata.opf and metadata.json do not describe.
 	own := filepath.Join(filepath.Dir(filePath), ebookTitleFromPath(filePath)+".opf")
 	ownInfo, err := readBookInfoFile(own)
+	ownRejected := errors.Is(err, errBookInfoRejected)
 	switch {
 	case isBookInfoUnreadable(err):
 		return fmt.Errorf("read info file %s: %w", own, err)
-	case errors.Is(err, errBookInfoRejected):
+	case ownRejected:
 		slog.WarnContext(ctx, "manga scan: info file ignored", "component", "scanner", "path", own, "error", err)
 	}
 	parsed.applyInfo(ownInfo)
@@ -314,6 +315,11 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 		defer unlock()
 
 		file := buildEbookMediaFile(folder, filePath, size, modifiedAt, &parsed, chapterGroupKey)
+		if ownRejected {
+			// The skip check knows only the chapter's file, so without its time each
+			// scan reads the chapter again, until the info file is repaired.
+			file.FileModifiedAt = nil
+		}
 		var added bool
 		if err := catalog.RetryOnDeadlock(ctx, func() error {
 			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) (err error) {
