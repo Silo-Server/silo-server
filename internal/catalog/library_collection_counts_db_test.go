@@ -147,7 +147,13 @@ func TestViewerCollectionCountsStatementBudgetDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE username LIKE $1`, prefix+"%"); err != nil {
 		t.Fatal(err)
 	}
-	refresher.RefreshLibraries(ctx, []int{library})
+	var smart string
+	if err := pool.QueryRow(ctx, `SELECT id FROM library_collections WHERE slug = $1`, fmt.Sprintf("%s-%d", prefix, storedCount)).Scan(&smart); err != nil {
+		t.Fatal(err)
+	}
+	if err := refresher.RefreshCountOnly(ctx, smart); err != nil {
+		t.Fatal(err)
+	}
 	var kept int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM library_collection_quality_counts qc JOIN library_collections lc ON lc.id = qc.collection_id WHERE lc.slug LIKE $1`, prefix+"%").Scan(&kept); err != nil || kept != 0 {
 		t.Errorf("%d counts are left of limits nobody has (%v)", kept, err)

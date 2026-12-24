@@ -89,17 +89,7 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	if r == nil || r.Pool == nil || r.Executor == nil {
 		return 0, 0
 	}
-	ceilings, err := r.ceilingsInUse(ctx)
-	if err == nil {
-		// Nothing recounts a ceiling no longer in use, and its counts would be
-		// wrong once somebody has it again.
-		_, err = r.Pool.Exec(ctx, `DELETE FROM library_collection_quality_counts WHERE quality <> ALL($1)`, ceilings)
-	}
-	if err != nil {
-		slog.WarnContext(ctx, "smart-count refresher: preparing counts by quality failed", "component", "catalog", "error", err)
-		errs++
-	}
-	if len(ceilings) > 0 {
+	if ceilings, err := r.dropUnusedCeilings(ctx); err != nil || len(ceilings) > 0 {
 		// A 1080p copy added to one library lets a movie of another play.
 		libraryIDs = nil
 	}
@@ -305,9 +295,11 @@ func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON
 	return errors.Join(countErr, memberErr)
 }
 
-// ceilingsInUse reads which playback-quality ceilings an account, a profile or
-// an access group sets.
-func (r *SmartCountRefresher) ceilingsInUse(ctx context.Context) ([]string, error) {
+// dropUnusedCeilings returns the playback-quality ceilings that an account, a
+// profile or an access group sets, and drops the kept counts of any other:
+// nothing recounts those, so they would be wrong once somebody has that ceiling
+// again.
+func (r *SmartCountRefresher) dropUnusedCeilings(ctx context.Context) ([]string, error) {
 	rows, err := r.Pool.Query(ctx, `
 		SELECT max_playback_quality FROM users WHERE max_playback_quality <> ''
 		UNION SELECT max_playback_quality FROM user_profiles WHERE max_playback_quality <> ''
@@ -323,7 +315,11 @@ func (r *SmartCountRefresher) ceilingsInUse(ctx context.Context) ([]string, erro
 		ceilings[i] = access.NormalizePlaybackQuality(ceiling)
 	}
 	slices.Sort(ceilings)
-	return slices.Compact(ceilings), nil
+	ceilings = slices.Compact(ceilings)
+	if _, err := r.Pool.Exec(ctx, `DELETE FROM library_collection_quality_counts WHERE quality <> ALL($1)`, ceilings); err != nil {
+		return nil, fmt.Errorf("dropping counts of unused playback-quality limits: %w", err)
+	}
+	return ceilings, nil
 }
 
 // refreshCount stores how many members the rules defJSON match for a viewer
@@ -358,7 +354,7 @@ func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJS
 		return fmt.Errorf("update cache: %w", err)
 	}
 
-	ceilings, err := r.ceilingsInUse(ctx)
+	ceilings, err := r.dropUnusedCeilings(ctx)
 	if err != nil {
 		return err
 	}

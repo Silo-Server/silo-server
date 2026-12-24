@@ -158,8 +158,8 @@ times slower, so the result is stored on the membership row those queries alread
   migration that replaces the function; the repair then updates the columns.
 - `SmartCountRefresher` repairs both columns 15 seconds after startup and every hour by comparing
   each membership row with its movie's files (via the `stale_movie_quality` view). The first run
-  after the migration fills both columns; until then they stay NULL and every movie is listed, as
-  before.
+  after the migration fills both columns. Until then they are NULL except where a trigger has
+  updated a row, so nearly every movie is still listed, as before.
 - Between repairs a value can be out of date in two cases: two transactions change one movie's files
   and commit at the same moment, so neither sees the other, or another transaction holds the
   membership row, which the trigger skips rather than waiting and risking a deadlock. A viewer with
