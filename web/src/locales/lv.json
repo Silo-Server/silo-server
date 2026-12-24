@@ -62018,6 +62018,12 @@
       "value": "Ticamība"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Faila ceļš"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -63538,6 +63544,142 @@
     {
       "type": 0,
       "value": "Neizdevās atsaukt"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Šie faili pieder seriālam, bet nav saistīti ar epizodi, tāpēc tie netiek rādīti nevienā sezonā. Pārdēvējiet failu, lai tā nosaukumā būtu sezonas un epizodes numurs, piemēram, "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", vai speciālajai epizodei "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " netiek atbalstīts), un pēc tam skenējiet bibliotēku. Ja faila nosaukums jau ir pareizs, tā vietā seriāla lapā izmantojiet darbību „Atsvaidzināt metadatus”."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Nav nesaistītu epizožu failu."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrēt pēc nosaukuma, ceļa vai bibliotēkas…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt nesaistītos epizožu failus."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtram neatbilst neviens nesaistīts epizodes fails."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rāda "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failus"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rāda "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rāda "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " failus"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nesaistītie epizožu faili"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -98278,10 +98420,46 @@
       "value": "Neizdevās sagatavot krātuves migrāciju."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 krātuve atteica piekļuvi. Pārbaudiet spaiņa nosaukumu, piekļuves atslēgu un slepeno atslēgu. Atslēgām nepieciešama atļauja uzskaitīt spaiņa saturu, kā arī lasīt, rakstīt un dzēst tā failus."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Neizdevās atrast S3 spaini. Pārbaudiet spaiņa nosaukumu un galapunktu."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Neizdevās pārbaudīt galamērķa krātuvi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nevar rakstīt jaunajā mapē. Piešķiriet rakstīšanas piekļuvi sistēmas lietotājam, ar kuru tiek palaists Silo. Docker vidē pārbaudiet arī, vai mape ir piemontēta konteinerā."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Jaunā mape ir tikai lasāma. Piemontējiet to ar rakstīšanas piekļuvi un pēc tam mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Jaunajai mapei nepietiek brīvas vietas. Atbrīvojiet vietu, palieliniet krātuves kvotu, ja tāda ir, vai izvēlieties citu disku un pēc tam mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Neizdevās sasniegt S3 krātuvi. Pārbaudiet galapunktu un to, vai šis serveris var ar to izveidot savienojumu."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

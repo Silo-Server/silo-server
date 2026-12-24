@@ -54953,6 +54953,12 @@
       "value": "Konfidens"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Filbane"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56335,6 +56341,126 @@
     {
       "type": 0,
       "value": "Kunne ikke angre"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Disse filene hører til en serie, men er ikke koblet til en episode, så de vises ikke i noen sesong. Gi filen et nytt navn med sesong- og episodenummer, for eksempel "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", eller "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " for en spesialepisode ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " støttes ikke), og skann deretter biblioteket. Hvis filnavnet allerede er riktig, bruker du i stedet Oppdater metadata på seriesiden."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Ingen episodefiler uten kobling."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrer etter tittel, bane eller bibliotek …"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn episodefiler uten kobling."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Ingen episodefiler uten kobling samsvarer med filteret."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viser "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viser "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " filer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Episodefiler uten kobling"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -89180,10 +89306,46 @@
       "value": "Kunne ikke forberede lagringsmigreringen."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-lagringen nektet tilgang. Sjekk navnet på bucketen, tilgangsnøkkelen og den hemmelige nøkkelen. Nøklene må ha tillatelse til å liste opp bucketen og til å lese, skrive og slette filene i den."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Fant ikke S3-bucketen. Sjekk bucketnavnet og endepunktet."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Kunne ikke verifisere mållagringen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke skrive til den nye mappen. Gi skrivetilgang til systembrukeren som kjører Silo. I Docker må du også sjekke at mappen er montert i containeren."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Den nye mappen er skrivebeskyttet. Monter den med skrivetilgang, og prøv igjen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Det er ikke nok ledig plass til den nye mappen. Frigjør plass, øk eventuelle lagringskvoter eller velg en annen disk, og prøv igjen."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Kunne ikke nå S3-lagringen. Sjekk endepunktet og at denne serveren kan koble til den."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

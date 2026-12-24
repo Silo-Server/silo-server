@@ -55357,6 +55357,12 @@
       "value": "Kindlus"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Failitee"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56743,6 +56749,126 @@
     {
       "type": 0,
       "value": "Tagasivõtmine ebaõnnestus"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Need failid kuuluvad sarja juurde, kuid pole seotud ühegi osaga, mistõttu neid ei kuvata üheski hooajas. Nimetage fail ümber nii, et see sisaldaks hooaja ja osa numbrit, näiteks "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", või eriosa puhul "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pole toetatud), ning seejärel skannige meediakogu. Kui failinimi on juba õige, kasutage selle asemel sarja lehel toimingut „Värskenda metaandmeid“."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Osaga sidumata faile pole."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtreeri pealkirja, tee või meediakogu järgi…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Osaga sidumata failide laadimine ebaõnnestus."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Teie filtrile ei vasta ükski osaga sidumata fail."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fail"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " faili"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Osaga sidumata failid"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -89920,10 +90046,46 @@
       "value": "Salvestusruumi teisaldamise ettevalmistamine ebaõnnestus."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3-salvestusruum keelas juurdepääsu. Kontrollige ämbri nime, juurdepääsuvõtit ja salajast võtit. Võtmetel peab olema õigus ämbri sisu loetleda ning selle faile lugeda, kirjutada ja kustutada."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 ämbrit ei õnnestunud leida. Kontrollige ämbri nime ja lõpp-punkti."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Sihtsalvestusruumi ei õnnestunud kontrollida."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo ei saa uude kausta kirjutada. Andke kirjutusõigus süsteemikasutajale, kelle all Silo töötab. Dockeri puhul kontrollige ka, kas kaust on konteinerisse haagitud."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Uus kaust on kirjutuskaitstud. Haakige see kirjutusõigusega ja proovige uuesti."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Uue kausta jaoks pole piisavalt vaba ruumi. Vabastage ruumi, suurendage salvestusruumi kvooti või valige muu ketas ja proovige seejärel uuesti."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3-salvestusruumiga ei õnnestunud ühendust saada. Kontrollige lõpp-punkti ja seda, kas see server saab sellega ühenduse luua."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

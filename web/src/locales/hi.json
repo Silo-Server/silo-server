@@ -54509,6 +54509,12 @@
       "value": "भरोसा"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "फ़ाइल पाथ"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -55883,6 +55889,118 @@
     {
       "type": 0,
       "value": "पहले जैसा नहीं किया जा सका"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "ये फ़ाइलें किसी सीरीज़ की हैं, लेकिन किसी एपिसोड से लिंक नहीं हैं, इसलिए ये किसी भी सीज़न में दिखाई नहीं देतीं। फ़ाइल का नाम बदलकर उसमें सीज़न और एपिसोड नंबर डालें, जैसे "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", या किसी स्पेशल के लिए "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " समर्थित नहीं है), फिर लाइब्रेरी स्कैन करें। अगर फ़ाइल का नाम पहले से सही है, तो इसके बजाय सीरीज़ के पेज पर “मेटाडेटा रीफ़्रेश करें” इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली कोई एपिसोड फ़ाइल नहीं है।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "टाइटल, पाथ या लाइब्रेरी से फ़िल्टर करें…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली एपिसोड फ़ाइलें लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "आपके फ़िल्टर से बिना लिंक वाली कोई एपिसोड फ़ाइल मेल नहीं खाती।"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइल दिखाई जा रही है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइलें दिखाई जा रही हैं"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "बिना लिंक वाली एपिसोड फ़ाइलें"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -88856,10 +88974,46 @@
       "value": "स्टोरेज माइग्रेशन तैयार नहीं किया जा सका।"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 स्टोरेज ने ऐक्सेस देने से मना कर दिया। बकेट का नाम, ऐक्सेस कुंजी और सीक्रेट कुंजी जाँचें। इन कुंजियों के पास बकेट की सूची देखने और उसकी फ़ाइलें पढ़ने, लिखने और मिटाने की अनुमति होनी चाहिए।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 बकेट नहीं मिला। बकेट का नाम और एंडपॉइंट जाँचें।"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "डेस्टिनेशन स्टोरेज की पुष्टि नहीं की जा सकी।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo नए फ़ोल्डर में नहीं लिख सकता। जिस सिस्टम उपयोगकर्ता के तहत Silo चलता है, उसे लिखने का ऐक्सेस दें। Docker में यह भी जाँचें कि फ़ोल्डर कंटेनर में माउंट किया गया है।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "नया फ़ोल्डर सिर्फ़ पढ़ने के लिए है। इसे लिखने के ऐक्सेस के साथ माउंट करें, फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "नए फ़ोल्डर के लिए पर्याप्त खाली जगह नहीं है। जगह खाली करें, लागू स्टोरेज कोटा बढ़ाएँ या कोई दूसरी डिस्क चुनें। इसके बाद फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3 स्टोरेज तक नहीं पहुँचा जा सका। एंडपॉइंट जाँचें, और यह भी कि यह सर्वर उससे कनेक्ट हो सकता है।"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

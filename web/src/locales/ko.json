@@ -49382,6 +49382,12 @@
       "value": "신뢰도"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "파일 경로"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50646,6 +50652,110 @@
     {
       "type": 0,
       "value": "실행 취소하지 못했어요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "이 파일은 시리즈에 속하지만 에피소드에 연결되지 않아 어떤 시즌에도 표시되지 않아요. 파일 이름에 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " 같은 시즌 및 에피소드 번호를 넣고, 스페셜은 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "처럼 쓰세요 ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " 형식은 지원하지 않아요). 그런 다음 라이브러리를 스캔하세요. 파일 이름이 이미 올바르다면 시리즈 페이지에서 메타데이터 새로고침을 사용하세요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "연결되지 않은 에피소드 파일이 없어요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "제목, 경로 또는 라이브러리로 필터링…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "연결되지 않은 에피소드 파일을 불러오지 못했어요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "필터와 일치하는 연결되지 않은 에피소드 파일이 없어요."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "파일 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 표시 중"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "연결되지 않은 에피소드 파일"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -82152,10 +82262,46 @@
       "value": "스토리지 마이그레이션을 준비하지 못했어요."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 스토리지에서 액세스를 거부했어요. 버킷 이름, 액세스 키, 시크릿 키를 확인하세요. 이 키에는 버킷 목록을 조회하고 버킷의 파일을 읽고, 쓰고, 삭제할 권한이 있어야 해요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 버킷을 찾을 수 없어요. 버킷 이름과 엔드포인트를 확인하세요."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "대상 스토리지를 검증하지 못했어요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo가 새 폴더에 쓸 수 없어요. Silo를 실행하는 시스템 사용자에게 쓰기 권한을 부여하세요. Docker를 사용한다면 폴더가 컨테이너에 마운트됐는지도 확인하세요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "새 폴더가 읽기 전용이에요. 쓰기 권한으로 마운트한 다음 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "새 폴더에 사용할 여유 공간이 부족해요. 공간을 확보하거나, 스토리지 할당량을 늘리거나, 다른 디스크를 선택한 다음 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3 스토리지에 연결할 수 없어요. 엔드포인트를 확인하고, 이 서버에서 해당 스토리지에 연결할 수 있는지 확인하세요."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

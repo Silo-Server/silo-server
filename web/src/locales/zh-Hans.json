@@ -49242,6 +49242,12 @@
       "value": "置信度"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "文件路径"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50498,6 +50504,110 @@
     {
       "type": 0,
       "value": "无法撤销"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "这些文件属于某部剧集，但未关联到任何一集，因此不会出现在任何一季中。请重命名文件，使其包含季和集编号，例如"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "，特别篇则用"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "（不支持"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "），然后扫描媒体库。如果文件名已经正确，请改为在剧集页面使用刷新元数据。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "没有未关联的单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "按标题、路径或媒体库筛选……"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载未关联的单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "没有符合筛选条件的未关联单集文件。"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "正在显示"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "个文件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "未关联的单集文件"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -82164,10 +82274,46 @@
       "value": "无法准备存储迁移。"
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3存储拒绝了访问。请检查存储桶名称、访问密钥和秘密密钥。这些密钥需要拥有列出存储桶以及读取、写入和删除其中文件的权限。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "找不到S3存储桶。请检查存储桶名称和端点。"
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "无法验证目标存储。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo无法写入新文件夹。请为运行Silo的系统用户授予写入权限。如果使用Docker，还请检查该文件夹是否已挂载到容器中。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "新文件夹为只读。请以可写方式挂载，然后重试。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "新文件夹所在位置的可用空间不足。请释放空间、提高存储配额或选择其他磁盘，然后重试。"
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "无法连接到S3存储。请检查端点，并确认此服务器可以连接到它。"
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

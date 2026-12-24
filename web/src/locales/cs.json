@@ -67457,6 +67457,12 @@
       "value": "Jistota"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Cesta k souboru"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69099,6 +69105,158 @@
     {
       "type": 0,
       "value": "Nepodařilo se vrátit zpět"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Tyto soubory patří k seriálu, ale nejsou propojeny s žádným dílem, a proto se nezobrazují v žádné řadě. Přejmenujte soubor tak, aby obsahoval číslo řady a dílu, například "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", u speciálu "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " není podporováno), a poté knihovnu naskenujte. Pokud je název souboru už správný, použijte místo toho na stránce seriálu akci Obnovit metadata."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Žádné nepropojené soubory dílů."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrovat podle názvu, cesty nebo knihovny…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se načíst nepropojené soubory dílů."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtru neodpovídají žádné nepropojené soubory dílů."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazen "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " soubor"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazeny "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " soubory"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazeno "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " souboru"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazeno "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " souborů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Nepropojené soubory dílů"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -105154,10 +105312,46 @@
       "value": "Migraci úložiště se nepodařilo připravit."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Úložiště S3 odepřelo přístup. Zkontrolujte název bucketu, přístupový klíč a tajný klíč. Klíče musí mít oprávnění vypsat obsah bucketu a číst, zapisovat a mazat jeho soubory."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Bucket S3 se nepodařilo najít. Zkontrolujte název bucketu a koncový bod."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Cílové úložiště se nepodařilo ověřit."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nemůže zapisovat do nové složky. Udělte oprávnění k zápisu systémovému uživateli, pod kterým Silo běží. V Dockeru také zkontrolujte, že je složka připojena do kontejneru."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nová složka je jen pro čtení. Připojte ji s oprávněním k zápisu a zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Pro novou složku není dost volného místa. Uvolněte místo, zvyšte případnou kvótu úložiště nebo vyberte jiný disk a zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "K úložišti S3 se nepodařilo připojit. Zkontrolujte koncový bod a to, zda se k němu tento server může připojit."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

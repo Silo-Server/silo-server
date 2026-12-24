@@ -54361,6 +54361,12 @@
       "value": "Güven"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Dosya yolu"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -55731,6 +55737,118 @@
     {
       "type": 0,
       "value": "Geri alınamadı"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Bu dosyalar bir diziye ait ancak bir bölüme bağlı değil, bu nedenle hiçbir sezonda görünmüyor. Dosyayı "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " gibi bir sezon ve bölüm numarası içerecek şekilde, özel bölümler içinse "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " biçiminde yeniden adlandırın ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " desteklenmez), ardından kitaplığı tarayın. Dosya adı zaten doğruysa bunun yerine dizi sayfasındaki Meta verileri yenile eylemini kullanın."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Bağlantısız bölüm dosyası yok."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Başlığa, yola veya kitaplığa göre filtrele…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Bağlantısız bölüm dosyaları yüklenemedi."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtrenizle eşleşen bağlantısız bölüm dosyası yok."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " dosya gösteriliyor"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " dosya gösteriliyor"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Bağlantısız bölüm dosyaları"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -88512,10 +88630,46 @@
       "value": "Depolama geçişi hazırlanamadı."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "S3 depolama alanı erişimi reddetti. Bucket adını, erişim anahtarını ve gizli anahtarı kontrol edin. Anahtarların bucket’ı listeleme ve içindeki dosyaları okuma, yazma ve silme iznine sahip olması gerekir."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "S3 bucket’ı bulunamadı. Bucket adını ve uç noktayı kontrol edin."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Hedef depolama doğrulanamadı."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo yeni klasöre yazamıyor. Silo’yu çalıştıran sistem kullanıcısına yazma erişimi verin. Docker kullanıyorsanız klasörün kapsayıcıya bağlandığını da kontrol edin."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Yeni klasör salt okunur. Klasörü yazma erişimiyle bağlayın, ardından tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Yeni klasör için yeterli boş alan yok. Yer açın, varsa depolama kotasını artırın veya başka bir disk seçin, ardından tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "S3 depolama alanına ulaşılamadı. Uç noktayı ve bu sunucunun ona bağlanabildiğini kontrol edin."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

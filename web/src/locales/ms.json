@@ -48850,6 +48850,12 @@
       "value": "Keyakinan"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Laluan fail"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50102,6 +50108,110 @@
     {
       "type": 0,
       "value": "Tidak dapat membuat asal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Fail ini milik siri tetapi tidak dipautkan kepada episod, jadi fail ini tidak dipaparkan dalam mana-mana musim. Namakan semula fail supaya mengandungi nombor musim dan episod seperti "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", atau "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " untuk episod khas ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " tidak disokong), kemudian imbas pustaka. Jika nama fail sudah betul, gunakan Segar semula metadata pada halaman siri sebagai ganti."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Tiada fail episod yang tidak dipautkan."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Tapis mengikut tajuk, laluan atau pustaka…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan fail episod yang tidak dipautkan."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Tiada fail episod tidak dipautkan yang sepadan dengan penapis anda."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menunjukkan "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fail"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Fail episod tidak dipautkan"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -81488,10 +81598,46 @@
       "value": "Tidak dapat menyediakan pemindahan storan."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Storan S3 menolak akses. Semak nama bucket, kunci akses dan kunci rahsia. Kunci ini memerlukan kebenaran untuk menyenaraikan bucket serta membaca, menulis dan memadam fail di dalamnya."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menemui bucket S3. Semak nama bucket dan titik akhir."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Tidak dapat mengesahkan storan destinasi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menulis ke folder baharu. Berikan akses tulis kepada pengguna sistem yang menjalankan Silo. Dalam Docker, semak juga bahawa folder itu dilekapkan ke dalam bekas."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Folder baharu hanya boleh dibaca. Lekapkan folder itu dengan akses tulis, kemudian cuba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Ruang kosong tidak mencukupi untuk folder baharu. Kosongkan ruang, naikkan sebarang kuota storan atau pilih cakera lain, kemudian cuba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mencapai storan S3. Semak titik akhir dan pastikan pelayan ini boleh menyambung ke titik akhir itu."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

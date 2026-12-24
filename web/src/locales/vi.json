@@ -55045,6 +55045,12 @@
       "value": "Độ tin cậy"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Đường dẫn tệp"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -56427,6 +56433,126 @@
     {
       "type": 0,
       "value": "Không thể hoàn tác"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Các tệp này thuộc một phim bộ nhưng chưa được liên kết với tập nào, nên không xuất hiện trong mùa nào. Đổi tên tệp để có số mùa và số tập, chẳng hạn "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", hoặc "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " cho tập đặc biệt (không hỗ trợ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "), rồi quét thư viện. Nếu tên tệp đã đúng, thay vào đó dùng Làm mới siêu dữ liệu trên trang phim bộ."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Không có tệp tập chưa liên kết nào."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Lọc theo tiêu đề, đường dẫn hoặc thư viện…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải tệp tập chưa liên kết."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Không có tệp tập chưa liên kết nào khớp với bộ lọc."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Đang hiển thị "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tệp"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Đang hiển thị "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tệp"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Tệp tập chưa liên kết"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -89508,10 +89634,46 @@
       "value": "Không thể chuẩn bị di chuyển lưu trữ."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Bộ nhớ S3 đã từ chối truy cập. Kiểm tra tên bucket, khóa truy cập và khóa bí mật. Các khóa này cần có quyền liệt kê bucket cũng như đọc, ghi và xóa tệp trong bucket."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Không thể tìm thấy bucket S3. Kiểm tra tên bucket và endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Không thể xác minh bộ nhớ lưu trữ đích."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo không thể ghi vào thư mục mới. Cấp quyền ghi cho người dùng hệ thống chạy Silo. Nếu dùng Docker, cũng kiểm tra xem thư mục đã được mount vào container chưa."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Thư mục mới chỉ cho phép đọc. Mount thư mục với quyền ghi, sau đó thử lại."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Không đủ dung lượng trống cho thư mục mới. Giải phóng dung lượng, tăng hạn mức lưu trữ hoặc chọn ổ đĩa khác, sau đó thử lại."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Không thể kết nối với bộ nhớ S3. Kiểm tra endpoint và xem máy chủ này có kết nối được với bộ nhớ đó không."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

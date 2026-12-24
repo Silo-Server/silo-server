@@ -58149,6 +58149,12 @@
       "value": "\u200F\u202EConfidence\u202C"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile path\u202C"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -59599,6 +59605,126 @@
     {
       "type": 0,
       "value": "\u200F\u202EFailed to undo\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese files belong to a series but aren't linked to an episode, so they don't appear in any season. Rename a file to include a season and episode number such as \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ES01E02\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E, or \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ES00E05\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E for a special (\u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EE00\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E isn't supported), then scan the library. If the file name is already correct, use Refresh Metadata on the series page instead.\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo unlinked episode files.\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFilter by title, path, or library...\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't load unlinked episode files.\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo unlinked episode files match your filter.\u202C"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EShowing \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E file\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EShowing \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E files\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnlinked Episode Files\u202C"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -93739,7 +93865,7 @@
   "web.admin.settings.storage.failure.targetAccessDenied": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe S3 storage refused access. Check the access key and secret key. They need permission to list the bucket and to read, write, and delete its files.\u202C"
+      "value": "\u200F\u202EThe S3 storage refused access. Check the bucket name, access key, and secret key. The keys need permission to list the bucket and to read, write, and delete its files.\u202C"
     }
   ],
   "web.admin.settings.storage.failure.targetBucketNotFound": [

@@ -67429,6 +67429,12 @@
       "value": "Spoľahlivosť"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Cesta k súboru"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69055,6 +69061,158 @@
     {
       "type": 0,
       "value": "Nepodarilo sa vrátiť späť"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Tieto súbory patria k seriálu, ale nie sú prepojené so žiadnou epizódou, preto sa nezobrazujú v žiadnej sérii. Premenujte súbor tak, aby obsahoval číslo série a epizódy, napríklad "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", alebo "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pre špeciál ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nie je podporované), a potom knižnicu naskenujte. Ak je názov súboru už správny, použite namiesto toho na stránke seriálu akciu Obnoviť metadáta."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Žiadne neprepojené súbory epizód."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrovať podľa názvu, cesty alebo knižnice…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať neprepojené súbory epizód."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Filtru nezodpovedajú žiadne neprepojené súbory epizód."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " súbor"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazujú sa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " súbory"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " súboru"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " súborov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Neprepojené súbory epizód"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -105242,10 +105400,46 @@
       "value": "Migráciu úložiska sa nepodarilo pripraviť."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Úložisko S3 odmietlo prístup. Skontrolujte názov bucketu, prístupový kľúč a tajný kľúč. Kľúče potrebujú oprávnenie na zobrazenie obsahu bucketu a na čítanie, zápis a odstraňovanie jeho súborov."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa nájsť bucket S3. Skontrolujte názov bucketu a koncový bod."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Cieľové úložisko sa nepodarilo overiť."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nemôže zapisovať do nového priečinka. Udeľte oprávnenie na zápis systémovému používateľovi, pod ktorým beží Silo. V prostredí Docker tiež skontrolujte, či je priečinok pripojený do kontajnera."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nový priečinok je iba na čítanie. Pripojte ho s oprávnením na zápis a skúste to znova."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Pre nový priečinok nie je dostatok voľného miesta. Uvoľnite miesto, zvýšte prípadnú kvótu úložiska alebo vyberte iný disk a skúste to znova."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa pripojiť k úložisku S3. Skontrolujte koncový bod a to, či sa k nemu tento server dokáže pripojiť."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

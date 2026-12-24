@@ -67935,6 +67935,12 @@
       "value": "Pewność"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Ścieżka pliku"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -69577,6 +69583,158 @@
     {
       "type": 0,
       "value": "Nie udało się cofnąć"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "Te pliki należą do serialu, ale nie są powiązane z odcinkiem, więc nie pojawiają się w żadnym sezonie. Zmień nazwę pliku tak, aby zawierała numer sezonu i odcinka, np. "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", albo "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " w przypadku odcinka specjalnego ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " nie jest obsługiwane), a potem przeskanuj bibliotekę. Jeśli nazwa pliku jest już poprawna, użyj zamiast tego akcji „Odśwież metadane” na stronie serialu."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Brak niepowiązanych plików odcinków."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtruj według tytułu, ścieżki lub biblioteki…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać niepowiązanych plików odcinków."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Żaden niepowiązany plik odcinka nie pasuje do filtra."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plik"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliki"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plików"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wyświetlono "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliku"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "Niepowiązane pliki odcinków"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -105748,10 +105906,46 @@
       "value": "Nie udało się przygotować migracji magazynu."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Magazyn S3 odmówił dostępu. Sprawdź nazwę zasobnika, klucz dostępu i klucz tajny. Klucze muszą mieć uprawnienia do wyświetlania zawartości zasobnika oraz do odczytu, zapisu i usuwania jego plików."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Nie udało się znaleźć zasobnika S3. Sprawdź nazwę zasobnika i punkt końcowy."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Nie udało się zweryfikować magazynu docelowego."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo nie może zapisywać w nowym folderze. Przyznaj uprawnienia do zapisu użytkownikowi systemowemu, na którym działa Silo. W środowisku Docker sprawdź też, czy folder jest zamontowany w kontenerze."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Nowy folder jest tylko do odczytu. Zamontuj go z uprawnieniami do zapisu, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Brakuje wolnego miejsca na nowy folder. Zwolnij miejsce, zwiększ ewentualny limit przestrzeni dyskowej lub wybierz inny dysk, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Nie udało się połączyć z magazynem S3. Sprawdź punkt końcowy i to, czy ten serwer może się z nim połączyć."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [

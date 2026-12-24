@@ -48862,6 +48862,12 @@
       "value": "Tingkat keyakinan"
     }
   ],
+  "web.admin.libraries.column.filePath": [
+    {
+      "type": 0,
+      "value": "Jalur file"
+    }
+  ],
   "web.admin.libraries.column.files": [
     {
       "type": 0,
@@ -50114,6 +50120,110 @@
     {
       "type": 0,
       "value": "Tidak dapat mengurungkan"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.description": [
+    {
+      "type": 0,
+      "value": "File ini termasuk dalam serial, tetapi tidak ditautkan ke episode, sehingga tidak muncul di musim mana pun. Ganti nama file agar menyertakan nomor musim dan episode seperti "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S01E02"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", atau "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "S00E05"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " untuk episode spesial ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " tidak didukung), lalu pindai perpustakaan. Jika nama file sudah benar, gunakan Segarkan metadata di halaman serial sebagai gantinya."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.empty": [
+    {
+      "type": 0,
+      "value": "Tidak ada file episode yang tidak tertaut."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filter menurut judul, jalur, atau perpustakaan…"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat file episode yang tidak tertaut."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.noMatches": [
+    {
+      "type": 0,
+      "value": "Tidak ada file episode tidak tertaut yang cocok dengan filter Anda."
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menampilkan "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unlinkedEpisodeFiles.title": [
+    {
+      "type": 0,
+      "value": "File episode tidak tertaut"
     }
   ],
   "web.admin.libraries.unmatched.description": [
@@ -81512,10 +81622,46 @@
       "value": "Tidak dapat menyiapkan migrasi penyimpanan."
     }
   ],
+  "web.admin.settings.storage.failure.targetAccessDenied": [
+    {
+      "type": 0,
+      "value": "Penyimpanan S3 menolak akses. Periksa nama bucket, kunci akses, dan kunci rahasia. Kunci ini memerlukan izin untuk melihat daftar isi bucket serta membaca, menulis, dan menghapus file di dalamnya."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetBucketNotFound": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menemukan bucket S3. Periksa nama bucket dan endpoint."
+    }
+  ],
   "web.admin.settings.storage.failure.targetCheck": [
     {
       "type": 0,
       "value": "Tidak dapat memverifikasi penyimpanan tujuan."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetNotWritable": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menulis ke folder baru. Berikan akses tulis kepada pengguna sistem yang menjalankan Silo. Di Docker, periksa juga apakah folder itu sudah di-mount ke dalam container."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetReadOnly": [
+    {
+      "type": 0,
+      "value": "Folder baru bersifat hanya-baca. Mount folder itu dengan akses tulis, lalu coba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetStorageFull": [
+    {
+      "type": 0,
+      "value": "Ruang kosong tidak cukup untuk folder baru. Kosongkan ruang, naikkan kuota penyimpanan yang berlaku, atau pilih disk lain, lalu coba lagi."
+    }
+  ],
+  "web.admin.settings.storage.failure.targetUnreachable": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menjangkau penyimpanan S3. Periksa endpoint dan pastikan server ini dapat terhubung ke sana."
     }
   ],
   "web.admin.settings.storage.failure.unknown": [
