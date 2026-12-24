@@ -86,10 +86,10 @@ var chapterCreditsAlgorithms = []string{CreditsChapterAlgorithm, CreditsVersionC
 // result outranks every audio and video result, so left in place it would
 // keep its stale range for good.
 //
-// It first drops every stored credits analysis of the file's season group,
-// with and without tail passes. The run that withdraws compares the group
-// again (unsettledFileIDs), but when it stops before that comparison, as on a
-// failed Chromaprint preflight, the next run no longer sees the withdrawn
+// It first drops the credits analyses that keep any run, with or without tail
+// passes, off the file's season group. The run that withdraws compares the
+// group again (unsettledFileIDs), but when it stops before that comparison, as
+// on a failed Chromaprint preflight, the next run no longer sees the withdrawn
 // credits and would otherwise skip the season while an analysis stands,
 // leaving the file without credits. A movie has no season analysis to drop.
 func (a *Analyzer) withdrawChapterCredits(ctx context.Context, candidate Candidate, summary *RunSummary) bool {

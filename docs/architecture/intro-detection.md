@@ -580,11 +580,11 @@ end within 15 seconds of the end of the file becomes the end of the file.
    its own chapter; only a run that ends with the last chapter snaps to the
    end of the file. Chapter credits are authoritative, so they outrank every
    audio and video result. When a file's chapters no longer produce the
-   chapter or version-copy credits stored for it, such as after a remux or a
-   change to these title rules, analysis withdraws them and compares the
-   season again. The credits comparison hashes normalized chapter titles,
-   so if an upgrade rules out a chapter such as `Post – Credits` and the run
-   stops after withdrawal, the next run can still find a replacement.
+   chapter or version-copy credits stored for it (such as when a copied
+   version is gone or these title rules change), analysis withdraws them and
+   compares the season again. It drops the season group's stored credits
+   analyses first, so if the run stops after the withdrawal, the next run
+   still compares the season.
 2. **Version copy.** Another file of the same episode whose duration is
    within three seconds copies the chapter result of the closest such
    version, keeping its distance from the end of the file (`credits-version-copy:v1`, confidence 0.85). Credits
@@ -777,9 +777,12 @@ Credits versions and caches:
   passes is analyzed again once it can. A run without tail passes also skips
   a group a tail-capable run settled, under this or any earlier
   `CreditsBehaviorVersion`, so it cannot replace that run's audio and video
-  credits with audio-only ones. Bump `CreditsBehaviorVersion` to re-run every
-  credits comparison over cached fingerprints and tails; runs without tail
-  passes keep off groups a tail-capable run settled before the bump.
+  credits with audio-only ones. Withdrawing chapter or version-copy credits
+  is the exception: it drops those results too, so a run without tail passes
+  may then write audio-only credits until a tail-capable run compares the
+  group again. Bump `CreditsBehaviorVersion` to re-run every credits
+  comparison over cached fingerprints and tails; runs without tail passes
+  keep off groups a tail-capable run settled before the bump.
 - Credits algorithms rank in `markers.scannerAlgorithmPriority` as
   `credits-chapter:v1` (30), `credits-version-copy:v1` (28),
   `credits-audio:video:v2` (26), `credits-audio:v2` (25),
