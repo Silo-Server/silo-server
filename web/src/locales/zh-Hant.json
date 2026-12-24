@@ -28083,6 +28083,20 @@
       "value": "任務失敗。請查看管理員診斷資訊以了解詳情。"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "已達到最長執行時間 "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "，因此已停止"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

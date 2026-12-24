@@ -30622,6 +30622,16 @@
       "value": "Uppgiften misslyckades. Se administratörsdiagnostiken för mer information."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Stoppades efter att ha nått den maximala körtiden på "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

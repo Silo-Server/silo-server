@@ -30762,6 +30762,16 @@
       "value": "Task failed. Inspect administrator diagnostics for details."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Stopped after reaching the max runtime of "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
@@ -56392,7 +56402,7 @@
   "web.admin.libraries.unlinkedEpisodeFiles.description": [
     {
       "type": 0,
-      "value": "These files belong to a series but aren't linked to an episode, so they don't appear in any season. Check that the file name gives the season and episode number the series uses, such as "
+      "value": "These files belong to a series but aren't linked to an episode, so they don't appear in any season. Rename a file to include a season and episode number such as "
     },
     {
       "type": 8,
@@ -56420,7 +56430,21 @@
     },
     {
       "type": 0,
-      "value": " for a special. After renaming a file, scan the library again."
+      "value": " for a special ("
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "E00"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " isn't supported), then scan the library. If the file name is already correct, use Refresh Metadata on the series page instead."
     }
   ],
   "web.admin.libraries.unlinkedEpisodeFiles.empty": [

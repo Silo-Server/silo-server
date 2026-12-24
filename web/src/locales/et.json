@@ -31066,6 +31066,16 @@
       "value": "Ülesanne ebaõnnestus. Üksikasju vaadake administraatori diagnostikast."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Peatati, kuna saavutati maksimaalne käitusaeg: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

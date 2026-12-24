@@ -37406,6 +37406,20 @@
       "value": "Задача завершилась с ошибкой. Подробности смотрите в диагностике администратора."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Остановлено: достигнуто максимальное время выполнения ("
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

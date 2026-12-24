@@ -33535,6 +33535,16 @@
       "value": "Attività non riuscita. Controlla la diagnostica dell’amministratore per i dettagli."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Interrotta al raggiungimento della durata massima di "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

@@ -33939,6 +33939,16 @@
       "value": "Falha na tarefa. Consulte os diagnósticos do administrador para ver os detalhes."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Interrompida após atingir o tempo máximo de execução de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

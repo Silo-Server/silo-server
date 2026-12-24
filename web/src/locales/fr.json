@@ -33587,6 +33587,16 @@
       "value": "La tâche a échoué. Consultez les diagnostics d’administration pour plus de détails."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Arrêtée après avoir atteint la durée d’exécution maximale de "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

@@ -34395,6 +34395,16 @@
       "value": "Uzdevums neizdevās. Sīkāku informāciju skatiet administratora diagnostikā."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Izpilde apturēta, jo tika sasniegts maksimālais izpildes laiks: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

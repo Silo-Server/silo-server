@@ -40,8 +40,8 @@ upgrade keeps the time it was last seen before the upgrade.
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
 Unmatched items are the exception: they load with the page, for the section's count,
-and page through a page bar. Unlinked episode files also load with the page for their
-count, but use **Load more**.
+and page through a page bar. Unlinked episode files load when the Catalog Health tab
+opens, for their count.
 Sorting controls on diagnostic tables sort the loaded results.
 
 Library poster uploads allow a file of up to 10 MiB plus 1 MiB of multipart framing.
@@ -73,8 +73,8 @@ Change library posters only after every node of a cluster runs a version with th
 files that belong to a series but to no episode, by series title and then path. No season
 lists such a file, so it can't be found by browsing the series. Usually its name gives no
 episode Silo can use: episode 0 (`S16E00`), no number at all, a number without a season
-that fits no single episode, or an air date that doesn't settle on one episode (see the
-[naming rules](architecture/media-naming.md)). A numbered file can also stay unlinked when
+that doesn't identify one episode, or an air date that doesn't settle on one episode (see
+the [naming rules](architecture/media-naming.md)). A numbered file can also stay unlinked when
 the series' [episode order](architecture/episode-ordering.md) has no episode for its numbers.
 
 The list leaves out extras, missing files, files in a disabled library, and series in no
@@ -83,7 +83,8 @@ library. It also leaves out files of a series that is still `unmatched`, `pendin
 covers it. A file can appear briefly after its series matches and before its episodes
 are linked. Scanning an unchanged file again doesn't link it: a file named by the air
 date of an episode the provider added later stays listed until the next metadata refresh
-for the series.
+for the series. A refresh changes nothing for a series an admin ignored, so its files need
+a season and episode number in their names.
 
 `getLibraryCapabilities` reports `unlinked_episode_files` when the server supports the list.
 

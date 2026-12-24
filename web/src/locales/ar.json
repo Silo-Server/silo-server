@@ -42350,6 +42350,16 @@
       "value": "فشلت المهمة. راجع تشخيصات المسؤول للاطلاع على التفاصيل."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "أُوقفت بعد بلوغ الحد الأقصى لمدة التشغيل: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

@@ -36672,6 +36672,16 @@
       "value": "Opravilo ni uspelo. Podrobnosti preverite v skrbniški diagnostiki."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "Ustavljeno, ker je bil dosežen najdaljši čas izvajanja: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

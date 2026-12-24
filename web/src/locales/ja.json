@@ -27901,6 +27901,20 @@
       "value": "タスクが失敗しました。詳細は管理者向けの診断情報を確認してください。"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "最大実行時間（"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "）に達したため停止しました"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

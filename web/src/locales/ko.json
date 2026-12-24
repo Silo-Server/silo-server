@@ -28041,6 +28041,20 @@
       "value": "작업이 실패했어요. 자세한 내용은 관리자 진단 정보에서 확인하세요."
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "최대 실행 시간("
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": ")에 도달해 중지됨"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,

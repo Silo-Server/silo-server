@@ -27981,6 +27981,20 @@
       "value": "任务失败。请查看管理员诊断信息了解详情。"
     }
   ],
+  "web.admin.common.taskStatus.maxRuntimeReached": [
+    {
+      "type": 0,
+      "value": "已达到最长运行时间"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "，已停止"
+    }
+  ],
   "web.admin.common.taskStatus.queued": [
     {
       "type": 0,
