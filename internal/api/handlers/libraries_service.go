@@ -462,7 +462,8 @@ func normalizeBookFormats(libraryType string, formats []string) (string, []strin
 }
 
 // checkBookUpdate validates and normalizes the type and formats of a library
-// update. Books are read by their own scanners, which do not clean up after
+// update. A library that becomes a books library without naming formats holds
+// both, as a new one does, whatever it held before. Books are read by their own scanners, which do not clean up after
 // the video scanner or the reverse, so a library changes to or from the books
 // type only while it is empty.
 func (h *LibraryHandler) checkBookUpdate(ctx context.Context, folder *models.MediaFolder, req *LibraryUpdateRequest) error {
@@ -484,7 +485,8 @@ func (h *LibraryHandler) checkBookUpdate(ctx context.Context, folder *models.Med
 	if req.Type != nil {
 		req.Type = &libraryType
 	}
-	if req.BookFormats != nil {
+	becomesBooks := librarykind.IsBooks(libraryType) && !librarykind.IsBooks(folder.Type)
+	if req.BookFormats != nil || becomesBooks {
 		req.BookFormats = &formats
 	}
 	if librarykind.IsBooks(folder.Type) == librarykind.IsBooks(libraryType) {

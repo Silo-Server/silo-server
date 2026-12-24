@@ -111,13 +111,17 @@ func TestLibraryBookFormatsDB(t *testing.T) {
 		t.Fatalf("formats %v, scans %v; want both formats and one scan", library.BookFormats, queue.triggers)
 	}
 
-	// An empty library can change its type; one that holds files cannot.
+	// An empty library can change its type; one that holds files cannot. A
+	// library made a books library again holds both formats unless told.
+	if _, err := h.UpdateLibrary(ctx, library.ID, 0, LibraryUpdateRequest{BookFormats: &[]string{"ebook"}}); err != nil {
+		t.Fatal(err)
+	}
 	toMovies, toBooks := "movies", "books"
 	if changed, err := h.UpdateLibrary(ctx, library.ID, 0, LibraryUpdateRequest{Type: &toMovies}); err != nil || changed.BookFormats != nil {
 		t.Fatalf("changed library %+v, error %v; want a movie library", changed, err)
 	}
-	if _, err := h.UpdateLibrary(ctx, library.ID, 0, LibraryUpdateRequest{Type: &toBooks}); err != nil {
-		t.Fatal(err)
+	if library, err = h.UpdateLibrary(ctx, library.ID, 0, LibraryUpdateRequest{Type: &toBooks}); err != nil || len(library.BookFormats) != 2 {
+		t.Fatalf("changed back: formats %v, error %v; want both", library.BookFormats, err)
 	}
 	for _, target := range []struct {
 		id   int
