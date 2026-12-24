@@ -38500,6 +38500,12 @@
       "value": "Keine Geräte mit Downloads."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Keine abgemeldeten Geräte mit Downloads."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38692,6 +38698,66 @@
     {
       "type": 0,
       "value": "Original"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Entfernen…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Entfernen"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Wenn du dieses abgemeldete Gerät entfernst, werden nur die Einträge des Servers zu seinen Downloads gelöscht. Dateien, die noch auf dem Gerät sind, bleiben dort, auch wenn sich später wieder jemand anmeldet. Das gilt auch für Downloads, die du widerrufen hast."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Das Gerät konnte nicht entfernt werden."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " entfernt"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Wird entfernt…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " entfernen?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " aus der Liste entfernen"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39324,6 +39390,12 @@
     {
       "type": 0,
       "value": "Mehr anzeigen"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Abgemeldet"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

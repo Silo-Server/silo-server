@@ -42752,6 +42752,12 @@
       "value": "Nenhum dispositivo tem transferências."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Nenhum dispositivo com sessão terminada tem transferências."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -42976,6 +42982,78 @@
     {
       "type": 0,
       "value": "Original"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Remover…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Remover"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Ao remover este dispositivo com sessão terminada, só são eliminados os registos das suas transferências guardados no servidor. Os ficheiros que ainda estejam no dispositivo permanecem lá, mesmo depois de alguém voltar a iniciar sessão. Isto inclui as transferências que revogou."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Não foi possível remover o dispositivo."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " removido"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "A remover…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Remover o dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Remover o dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " da lista"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -43780,6 +43858,12 @@
     {
       "type": 0,
       "value": "Mostrar mais"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Sessão terminada"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

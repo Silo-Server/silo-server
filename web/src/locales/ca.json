@@ -42484,6 +42484,12 @@
       "value": "Cap dispositiu té baixades."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Cap dispositiu amb la sessió tancada té baixades."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -42708,6 +42714,74 @@
     {
       "type": 0,
       "value": "Original"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Treu…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Treu"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Si treus aquest dispositiu amb la sessió tancada, només s’eliminen els registres que el servidor té de les seves baixades. Els fitxers que encara hi hagi al dispositiu s’hi queden, fins i tot si algú hi torna a iniciar la sessió. Això inclou les baixades que has revocat."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut treure el dispositiu."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "S’ha tret el dispositiu "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "S’està traient…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Vols treure el dispositiu "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Treu el dispositiu "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " de la llista"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -43524,6 +43598,12 @@
     {
       "type": 0,
       "value": "Mostra’n més"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Sessió tancada"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

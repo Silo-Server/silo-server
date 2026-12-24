@@ -38280,6 +38280,12 @@
       "value": "Hiçbir cihazda indirme yok."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Oturumu kapalı hiçbir cihazda indirme yok."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38468,6 +38474,66 @@
     {
       "type": 0,
       "value": "Orijinal"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Kaldır…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Kaldır"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Oturumu kapalı bu cihazı kaldırmak yalnızca sunucudaki, cihazın indirmelerine ait kayıtları siler. Cihazda kalan dosyalar, biri yeniden oturum açsa bile orada kalır. Buna geri çektiğiniz indirmeler de dahildir."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Cihaz kaldırılamadı."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " kaldırıldı"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Kaldırılıyor…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " kaldırılsın mı?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " cihazını listeden kaldır"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39072,6 +39138,12 @@
     {
       "type": 0,
       "value": "Daha fazla göster"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Oturum kapalı"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

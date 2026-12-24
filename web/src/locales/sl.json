@@ -46440,6 +46440,12 @@
       "value": "Nobena naprava nima prenosov."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Nobena odjavljena naprava nima prenosov."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -46700,6 +46706,78 @@
     {
       "type": 0,
       "value": "Izvirnik"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Odstrani …"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Odstrani"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Z odstranitvijo te odjavljene naprave se izbrišejo samo zapisi o njenih prenosih na strežniku. Datoteke, ki so še v napravi, tam ostanejo, tudi ko se kdo znova prijavi. To velja tudi za prenose, ki ste jih odvzeli."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Naprave ni bilo mogoče odstraniti."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Naprava "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " je bila odstranjena"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Odstranjevanje …"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Odstrani napravo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Odstrani napravo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " s seznama"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -47672,6 +47750,12 @@
     {
       "type": 0,
       "value": "Prikaži več"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Odjavljeno"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

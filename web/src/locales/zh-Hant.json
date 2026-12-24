@@ -35002,6 +35002,12 @@
       "value": "沒有任何裝置存有下載項目。"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "沒有已登出的裝置存有下載項目。"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -35166,6 +35172,70 @@
     {
       "type": 0,
       "value": "原始"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "移除……"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "移除這個已登出的裝置只會刪除伺服器上該裝置的下載記錄。裝置上仍有的檔案都會保留，即使有人重新登入也一樣，包括你已撤銷的下載項目。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "無法移除裝置。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "已移除 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "正在移除……"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "要移除 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 嗎？"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "從清單中移除 "
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35658,6 +35728,12 @@
     {
       "type": 0,
       "value": "顯示更多"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "已登出"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

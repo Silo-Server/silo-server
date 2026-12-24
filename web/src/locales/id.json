@@ -34688,6 +34688,12 @@
       "value": "Tidak ada perangkat yang menyimpan unduhan."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Tidak ada perangkat yang sudah keluar dan masih menyimpan unduhan."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -34840,6 +34846,74 @@
     {
       "type": 0,
       "value": "Asli"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Hapus…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Hapus"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Menghapus perangkat yang sudah keluar ini hanya menghapus catatan server tentang unduhan di perangkat tersebut. File yang masih ada di perangkat tetap berada di sana, bahkan setelah seseorang masuk lagi. Ini termasuk unduhan yang telah Anda cabut."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Perangkat tidak dapat dihapus."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " dihapus"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Menghapus…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Hapus "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Hapus "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " dari daftar"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35328,6 +35402,12 @@
     {
       "type": 0,
       "value": "Tampilkan lainnya"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Sudah keluar"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

@@ -42448,6 +42448,12 @@
       "value": "Nijedan uređaj nema preuzimanja."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Nema odjavljenih uređaja s preuzimanjima."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -42672,6 +42678,74 @@
     {
       "type": 0,
       "value": "Izvorno"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Ukloni…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ukloni"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Uklanjanjem ovog odjavljenog uređaja brišu se samo zapisi poslužitelja o njegovim preuzimanjima. Sve datoteke koje su još na uređaju ostaju na njemu, čak i nakon ponovne prijave. To uključuje i preuzimanja koja ste opozvali."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Nije moguće ukloniti uređaj."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Uklonjen je uređaj "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Uklanjanje…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Ukloniti uređaj "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Ukloni uređaj "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " s popisa"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -43546,6 +43620,12 @@
     {
       "type": 0,
       "value": "Prikaži više"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Odjavljeno"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

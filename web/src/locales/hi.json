@@ -38444,6 +38444,12 @@
       "value": "किसी डिवाइस पर डाउनलोड नहीं हैं।"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "साइन आउट किए गए किसी डिवाइस पर डाउनलोड नहीं हैं।"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38632,6 +38638,66 @@
     {
       "type": 0,
       "value": "ओरिजिनल"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "हटाएँ…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "हटाएँ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "साइन आउट किए गए इस डिवाइस को हटाने से सिर्फ़ सर्वर पर मौजूद इसके डाउनलोड के रिकॉर्ड मिटते हैं। जो फ़ाइलें अब भी डिवाइस पर हैं, वे वहीं रहती हैं, किसी के फिर से साइन इन करने के बाद भी। इनमें वे डाउनलोड भी शामिल हैं, जिन्हें आपने वापस लिया था।"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "डिवाइस हटाया नहीं जा सका।"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को हटा दिया गया"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "हटाया जा रहा है…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को सूची से हटाएँ"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39236,6 +39302,12 @@
     {
       "type": 0,
       "value": "और दिखाएँ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "साइन आउट किया गया"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

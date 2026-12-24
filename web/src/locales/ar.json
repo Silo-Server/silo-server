@@ -53662,6 +53662,12 @@
       "value": "لا يحتفظ أي جهاز بتنزيلات."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "لا توجد أجهزة مسجَّلة الخروج تحتفظ بتنزيلات."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -53990,6 +53996,74 @@
     {
       "type": 0,
       "value": "الأصلية"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "إزالة…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "إزالة"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "لا تحذف إزالة هذا الجهاز المسجَّل الخروج سوى سجلات الخادم الخاصة بتنزيلاته. تبقى أي ملفات لا تزال على الجهاز في مكانها، حتى بعد أن يسجّل أحدهم الدخول مرة أخرى، بما في ذلك التنزيلات التي أبطلتها."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "تعذّرت إزالة الجهاز."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "تمت إزالة "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "جارٍ الإزالة…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "إزالة "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "؟"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "إزالة "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " من القائمة"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -55282,6 +55356,12 @@
     {
       "type": 0,
       "value": "عرض المزيد"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "مسجَّل الخروج"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

@@ -34904,6 +34904,12 @@
       "value": "没有设备存有下载。"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "没有存有下载的已退出登录设备。"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -35072,6 +35078,70 @@
     {
       "type": 0,
       "value": "原始"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "移除……"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "移除这台已退出登录的设备只会删除服务器上该设备的下载记录。设备上仍有的文件会继续保留，即使之后有人重新登录也是如此，包括你已撤销的下载。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "无法移除该设备。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "已移除"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "正在移除……"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "移除"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "从列表中移除"
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35564,6 +35634,12 @@
     {
       "type": 0,
       "value": "显示更多"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "已退出登录"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

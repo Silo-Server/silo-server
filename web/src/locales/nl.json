@@ -38432,6 +38432,12 @@
       "value": "Geen enkel apparaat heeft downloads."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Geen uitgelogde apparaten met downloads."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38624,6 +38630,66 @@
     {
       "type": 0,
       "value": "Origineel"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Verwijderen…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Verwijderen"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Als je dit uitgelogde apparaat verwijdert, wist de server alleen zijn eigen gegevens over de downloads van het apparaat. Bestanden die nog op het apparaat staan, blijven daar, ook als iemand opnieuw inlogt. Dat geldt ook voor downloads die je hebt ingetrokken."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Kan het apparaat niet verwijderen."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " verwijderd"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Verwijderen…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " verwijderen?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " uit de lijst verwijderen"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39256,6 +39322,12 @@
     {
       "type": 0,
       "value": "Meer tonen"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Uitgelogd"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

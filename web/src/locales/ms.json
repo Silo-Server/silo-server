@@ -34684,6 +34684,12 @@
       "value": "Tiada peranti yang menyimpan muat turun."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Tiada peranti yang dilog keluar menyimpan muat turun."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -34836,6 +34842,74 @@
     {
       "type": 0,
       "value": "Asal"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Alih keluar…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Alih keluar"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Mengalih keluar peranti yang dilog keluar ini hanya memadam rekod pelayan bagi muat turun peranti ini. Fail yang masih ada di peranti kekal di situ, walaupun selepas seseorang log masuk semula. Ini termasuk muat turun yang anda tarik balik."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Peranti tidak dapat dialih keluar."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " dialih keluar"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Mengalih keluar…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Alih keluar "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Alih keluar "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " daripada senarai"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35324,6 +35398,12 @@
     {
       "type": 0,
       "value": "Tunjukkan lagi"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Dilog keluar"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

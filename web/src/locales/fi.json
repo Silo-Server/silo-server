@@ -38608,6 +38608,12 @@
       "value": "Missään laitteessa ei ole latauksia."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Missään uloskirjautuneessa laitteessa ei ole latauksia."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38800,6 +38806,78 @@
     {
       "type": 0,
       "value": "Alkuperäinen"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Poista…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Poista"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Tämän uloskirjautuneen laitteen poistaminen poistaa vain palvelimelta tiedot sen latauksista. Laitteessa vielä olevat tiedostot jäävät sinne, vaikka joku kirjautuisi uudelleen sisään. Tämä koskee myös mitätöimiäsi latauksia."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Laitetta ei voitu poistaa."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " poistettu"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Poistetaan…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Poistetaanko laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Poista laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " luettelosta"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39448,6 +39526,12 @@
     {
       "type": 0,
       "value": "Näytä lisää"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Uloskirjautunut"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

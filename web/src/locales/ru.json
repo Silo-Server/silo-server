@@ -47166,6 +47166,12 @@
       "value": "Ни на одном устройстве нет загрузок."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Ни на одном устройстве, где выполнен выход, нет загрузок."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -47430,6 +47436,78 @@
     {
       "type": 0,
       "value": "Оригинал"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Удалить…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Удалить"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "При удалении этого устройства, где выполнен выход, с сервера удаляются только записи о его загрузках. Файлы, оставшиеся на устройстве, сохранятся на нём даже после повторного входа. Это касается и загрузок, которые вы отозвали."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Не удалось удалить устройство."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Устройство «"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "» удалено"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Удаление…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Удалить устройство «"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "»?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Убрать устройство «"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "» из списка"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -48442,6 +48520,12 @@
     {
       "type": 0,
       "value": "Показать ещё"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Выход выполнен"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

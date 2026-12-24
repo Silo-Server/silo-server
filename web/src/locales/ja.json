@@ -34832,6 +34832,12 @@
       "value": "ダウンロードを保持しているデバイスはありません。"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "ダウンロードを保持しているサインアウト済みのデバイスはありません。"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -34984,6 +34990,66 @@
     {
       "type": 0,
       "value": "オリジナル"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "削除…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "このサインアウト済みのデバイスを削除すると、サーバー上にあるダウンロードの記録だけが削除されます。デバイスに残っているファイルは、再度サインインした後もそのまま残ります。取り消したダウンロードも同様です。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "デバイスを削除できませんでした。"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "を削除しました"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "削除中…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "を削除しますか？"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "をリストから削除"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35444,6 +35510,12 @@
     {
       "type": 0,
       "value": "さらに表示"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "サインアウト済み"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

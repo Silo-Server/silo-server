@@ -43240,6 +43240,12 @@
       "value": "Nevienā ierīcē nav lejupielāžu."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Nevienā izrakstītā ierīcē nav lejupielāžu."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -43468,6 +43474,78 @@
     {
       "type": 0,
       "value": "Oriģināls"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Noņemt…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Noņemt"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Noņemot šo izrakstīto ierīci, tiek dzēsti tikai servera ieraksti par tās lejupielādēm. Visi faili, kas vēl ir ierīcē, tur paliek arī tad, ja kāds atkal pierakstās. Tas attiecas arī uz lejupielādēm, kuras atsaucāt."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Neizdevās noņemt ierīci."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Ierīce „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "” ir noņemta"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Notiek noņemšana…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Vai noņemt ierīci „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Noņemt ierīci „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "” no saraksta"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -44316,6 +44394,12 @@
     {
       "type": 0,
       "value": "Rādīt vairāk"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Izrakstīta"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

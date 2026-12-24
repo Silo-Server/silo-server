@@ -38516,6 +38516,12 @@
       "value": "Egyik eszközön sincs letöltés."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Egyik kijelentkezett eszközön sincs letöltés."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38708,6 +38714,74 @@
     {
       "type": 0,
       "value": "Eredeti"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Eltávolítás…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Eltávolítás"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "A kijelentkezett eszköz eltávolítása csak a letöltéseiről a szerveren tárolt nyilvántartást törli. Az eszközön még meglévő fájlok ott maradnak, akkor is, ha valaki újra bejelentkezik. Ez a visszavont letöltésekre is vonatkozik."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült eltávolítani az eszközt."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Eltávolítva: "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Eltávolítás…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Eltávolítja a(z) "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " eszközt?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " eszköz eltávolítása a listáról"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39344,6 +39418,12 @@
     {
       "type": 0,
       "value": "Továbbiak megjelenítése"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Kijelentkezve"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

@@ -42080,6 +42080,12 @@
       "value": "אין מכשירים עם הורדות."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "אין מכשירים מנותקים עם הורדות."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -42304,6 +42310,78 @@
     {
       "type": 0,
       "value": "מקורית"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "הסרה…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "הסרה"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "הסרת המכשיר המנותק הזה מוחקת רק את הרשומות של השרת על ההורדות שלו. קבצים שעדיין נמצאים במכשיר נשארים בו, גם אחרי התחברות מחדש. זה כולל הורדות ששללת."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להסיר את המכשיר."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "המכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " הוסר"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "מתבצעת הסרה…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "להסיר את המכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "הסרת המכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " מהרשימה"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -43096,6 +43174,12 @@
     {
       "type": 0,
       "value": "הצגת עוד"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "מנותק"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

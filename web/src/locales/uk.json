@@ -46340,6 +46340,12 @@
       "value": "Жоден пристрій не містить завантажень."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Жоден пристрій, на якому виконано вихід, не містить завантажень."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -46600,6 +46606,78 @@
     {
       "type": 0,
       "value": "Оригінал"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Вилучити…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Вилучити"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Якщо вилучити цей пристрій, на якому виконано вихід, буде видалено лише записи сервера про його завантаження. Файли, які ще є на пристрої, залишаться там, навіть якщо хтось знову ввійде. Це стосується й завантажень, які ви відкликали."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Не вдалося вилучити пристрій."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " вилучено"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Вилучення…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Вилучити пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Вилучити пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " зі списку"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -47604,6 +47682,12 @@
     {
       "type": 0,
       "value": "Показати більше"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Вихід виконано"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

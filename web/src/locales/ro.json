@@ -42404,6 +42404,12 @@
       "value": "Niciun dispozitiv nu conține descărcări."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Niciun dispozitiv deconectat nu conține descărcări."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -42628,6 +42634,74 @@
     {
       "type": 0,
       "value": "Originală"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Eliminați…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Eliminați"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Eliminarea acestui dispozitiv deconectat șterge doar înregistrările serverului despre descărcările sale. Fișierele aflate încă pe dispozitiv rămân acolo, chiar și după ce cineva se conectează din nou. Asta include și descărcările pe care le-ați revocat."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut elimina dispozitivul."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "S-a eliminat dispozitivul "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Se elimină…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Eliminați dispozitivul "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Eliminați dispozitivul "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " din listă"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -43444,6 +43518,12 @@
     {
       "type": 0,
       "value": "Afișați mai multe"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Deconectat"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

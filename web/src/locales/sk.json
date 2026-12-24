@@ -46504,6 +46504,12 @@
       "value": "Žiadne zariadenie nemá stiahnuté súbory."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Žiadne odhlásené zariadenie nemá stiahnuté súbory."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -46764,6 +46770,78 @@
     {
       "type": 0,
       "value": "Originál"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Odobrať…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Odobrať"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Odobratím tohto odhláseného zariadenia sa odstránia iba záznamy servera o jeho stiahnutiach. Súbory, ktoré sú ešte v zariadení, v ňom zostanú, aj keď sa niekto znova prihlási. Týka sa to aj stiahnutí, ktoré ste odvolali."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Zariadenie sa nepodarilo odobrať."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Zariadenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " sa odobralo"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Odoberá sa…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Odobrať zariadenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Odobrať zariadenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " zo zoznamu"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -47752,6 +47830,12 @@
     {
       "type": 0,
       "value": "Zobraziť viac"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Odhlásené"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

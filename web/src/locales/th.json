@@ -35268,6 +35268,12 @@
       "value": "ไม่มีอุปกรณ์ที่มีดาวน์โหลด"
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่ออกจากระบบแล้วซึ่งมีดาวน์โหลด"
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -35432,6 +35438,78 @@
     {
       "type": 0,
       "value": "ต้นฉบับ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "นำออก…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "นำออก"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "การนำอุปกรณ์ที่ออกจากระบบแล้วเครื่องนี้ออกจะลบเฉพาะข้อมูลดาวน์โหลดของอุปกรณ์ที่เซิร์ฟเวอร์เก็บไว้เท่านั้น ไฟล์ที่ยังอยู่ในอุปกรณ์จะยังอยู่ที่เดิม แม้จะมีผู้ลงชื่อเข้าใช้อีกครั้งก็ตาม ซึ่งรวมถึงดาวน์โหลดที่คุณเพิกถอนแล้วด้วย"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ออกไม่ได้"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกแล้ว"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "กำลังนำออก…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกใช่ไหม"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกจากรายการ"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -35932,6 +36010,12 @@
     {
       "type": 0,
       "value": "แสดงเพิ่มเติม"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "ออกจากระบบแล้ว"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

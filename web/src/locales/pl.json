@@ -47090,6 +47090,12 @@
       "value": "Żadne urządzenie nie ma pobrań."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Żadne wylogowane urządzenie nie ma pobrań."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -47350,6 +47356,74 @@
     {
       "type": 0,
       "value": "Oryginalna"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Usuń…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Usuń"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Usunięcie tego wylogowanego urządzenia kasuje tylko zapisane na serwerze informacje o jego pobraniach. Pliki, które wciąż są na urządzeniu, pozostaną na nim, nawet po ponownym zalogowaniu. Dotyczy to także unieważnionych pobrań."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Nie udało się usunąć urządzenia."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Usunięto urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Usuwanie…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Usunąć urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Usuń urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " z listy"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -48338,6 +48412,12 @@
     {
       "type": 0,
       "value": "Pokaż więcej"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Wylogowane"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

@@ -38660,6 +38660,12 @@
       "value": "Καμία συσκευή δεν έχει λήψεις."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Καμία αποσυνδεδεμένη συσκευή δεν έχει λήψεις."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38848,6 +38854,74 @@
     {
       "type": 0,
       "value": "Αρχική"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Η αφαίρεση αυτής της αποσυνδεδεμένης συσκευής διαγράφει μόνο τις εγγραφές του διακομιστή για τις λήψεις της. Τα αρχεία που βρίσκονται ακόμη στη συσκευή παραμένουν εκεί, ακόμη και αν κάποιος συνδεθεί ξανά. Αυτό ισχύει και για τις λήψεις που ανακαλέσατε."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αφαίρεση της συσκευής."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Αφαιρέθηκε η συσκευή "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση της συσκευής "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": ";"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση της συσκευής "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " από τη λίστα"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39492,6 +39566,12 @@
     {
       "type": 0,
       "value": "Εμφάνιση περισσότερων"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Αποσυνδεδεμένη"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

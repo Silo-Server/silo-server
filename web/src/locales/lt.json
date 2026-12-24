@@ -46880,6 +46880,12 @@
       "value": "Jokiame įrenginyje nėra atsisiuntimų."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Jokiame atsijungusiame įrenginyje nėra atsisiuntimų."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -47160,6 +47166,78 @@
     {
       "type": 0,
       "value": "Originali"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Pašalinti…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Pašalinti"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Pašalinus šį atsijungusį įrenginį, ištrinami tik serverio įrašai apie jo atsisiuntimus. Visi failai, kurie dar yra įrenginyje, ten ir lieka, net kai kas nors vėl prisijungia. Tai taikoma ir jūsų panaikintiems atsisiuntimams."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Nepavyko pašalinti įrenginio."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Įrenginys „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“ pašalintas"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Šalinama…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Pašalinti įrenginį „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Pašalinti įrenginį „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“ iš sąrašo"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -48196,6 +48274,12 @@
     {
       "type": 0,
       "value": "Rodyti daugiau"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Atsijungta"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [

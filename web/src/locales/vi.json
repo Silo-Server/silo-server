@@ -38624,6 +38624,12 @@
       "value": "Không có thiết bị nào lưu bản tải xuống."
     }
   ],
+  "web.admin.downloads.deviceCopies.emptySignedOut": [
+    {
+      "type": 0,
+      "value": "Không có thiết bị đã đăng xuất nào lưu bản tải xuống."
+    }
+  ],
   "web.admin.downloads.deviceCopies.emptyStale": [
     {
       "type": 0,
@@ -38820,6 +38826,74 @@
     {
       "type": 0,
       "value": "Gốc"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.remove": [
+    {
+      "type": 0,
+      "value": "Gỡ…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Gỡ"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.description": [
+    {
+      "type": 0,
+      "value": "Việc gỡ thiết bị đã đăng xuất này chỉ xóa bản ghi của máy chủ về các bản tải xuống trên thiết bị đó. Mọi tệp vẫn còn trên thiết bị sẽ được giữ nguyên, kể cả sau khi có người đăng nhập lại. Điều này bao gồm cả các bản tải xuống bạn đã thu hồi."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.failed": [
+    {
+      "type": 0,
+      "value": "Không thể gỡ thiết bị."
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removed": [
+    {
+      "type": 0,
+      "value": "Đã gỡ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.removing": [
+    {
+      "type": 0,
+      "value": "Đang gỡ…"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeDialog.title": [
+    {
+      "type": 0,
+      "value": "Gỡ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.removeLabel": [
+    {
+      "type": 0,
+      "value": "Gỡ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " khỏi danh sách"
     }
   ],
   "web.admin.downloads.deviceCopies.revoke": [
@@ -39464,6 +39538,12 @@
     {
       "type": 0,
       "value": "Hiển thị thêm"
+    }
+  ],
+  "web.admin.downloads.deviceCopies.signedOut": [
+    {
+      "type": 0,
+      "value": "Đã đăng xuất"
     }
   ],
   "web.admin.downloads.deviceCopies.sort": [
