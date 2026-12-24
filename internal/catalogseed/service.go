@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -112,6 +113,25 @@ func (s *Service) WithBooks(fn EnsureBookFunc) *Service {
 	return s
 }
 
+// dropBooks removes the books of a bundle, which hold no links to their
+// editions, and what refers to them.
+func dropBooks(bundle *Bundle) {
+	books := make(map[string]bool)
+	bundle.Items = slices.DeleteFunc(bundle.Items, func(item ItemRecord) bool {
+		if item.Type == "book" {
+			books[item.ContentID] = true
+		}
+		return books[item.ContentID]
+	})
+	if len(books) == 0 {
+		return
+	}
+	bundle.People = slices.DeleteFunc(bundle.People, func(p PersonRecord) bool { return books[p.ContentID] })
+	bundle.Embeddings = slices.DeleteFunc(bundle.Embeddings, func(e EmbeddingRecord) bool { return books[e.MediaItemID] })
+	bundle.Files = slices.DeleteFunc(bundle.Files, func(f FileRecord) bool { return books[f.ContentID] })
+	bundle.LibraryLinks = slices.DeleteFunc(bundle.LibraryLinks, func(l LibraryLinkRecord) bool { return books[l.ContentID] })
+}
+
 // importedEditions returns the content IDs of the audiobooks and ebooks in
 // items.
 func importedEditions(items []ItemRecord) []string {
@@ -210,6 +230,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	if bundle.Manifest.FormatVersion != CurrentBundleVersion {
 		return nil, ErrUnsupportedBundleVersion
 	}
+	dropBooks(bundle)
 	for i := range bundle.Items {
 		bundle.Items[i].OriginalLanguage = lang.Canonical(bundle.Items[i].OriginalLanguage)
 		bundle.Items[i].Countries = lang.CanonicalCountries(bundle.Items[i].Countries)

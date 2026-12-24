@@ -10,6 +10,24 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// A bundle written by hand, or by a server that did export them, can hold
+// books. They arrive without their editions, so the import leaves them out
+// with everything that belongs to them.
+func TestDropBooksLeavesNothingOfThem(t *testing.T) {
+	bundle := &Bundle{
+		Items:        []ItemRecord{{ContentID: "w", Type: "book"}, {ContentID: "e", Type: "ebook"}},
+		People:       []PersonRecord{{ContentID: "w"}, {ContentID: "e"}},
+		Embeddings:   []EmbeddingRecord{{MediaItemID: "w"}, {MediaItemID: "e"}},
+		Files:        []FileRecord{{ContentID: "e"}},
+		LibraryLinks: []LibraryLinkRecord{{ContentID: "w"}, {ContentID: "e"}},
+	}
+	dropBooks(bundle)
+	if len(bundle.Items) != 1 || len(bundle.People) != 1 || len(bundle.Embeddings) != 1 || len(bundle.Files) != 1 || len(bundle.LibraryLinks) != 1 ||
+		bundle.Items[0].ContentID != "e" || bundle.People[0].ContentID != "e" || bundle.Embeddings[0].MediaItemID != "e" || bundle.LibraryLinks[0].ContentID != "e" {
+		t.Fatalf("bundle after dropping its books = %+v", bundle)
+	}
+}
+
 // A bundle carries editions but not the links to their books. Exporting the
 // books too would leave the receiving server with empty ones beside those it
 // makes itself, so they stay out and the import links the editions.
