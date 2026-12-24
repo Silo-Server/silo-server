@@ -62,8 +62,9 @@ Two editions are one book when one of these holds. The first that applies wins:
 An edition that matches none gets a work of its own.
 
 `decide` does not judge one edition against the links it finds. It takes the
-whole set of related editions, sorts their matches by rule and then by age, and
-joins two groups unless something between them forbids it:
+whole set of related editions and sorts their matches by rule. Of one rule, those
+between two editions of one book come first, and then the oldest. It joins two
+groups unless something between them forbids it:
 
 - a pair of editions an admin said are different books;
 - an edition linked by hand in each: such a link never moves;
@@ -73,11 +74,17 @@ joins two groups unless something between them forbids it:
 - for rules 5 and 6, any two editions with different series positions, a box set
   and one of its books, or two titles that differ only in a number.
 
-So every edition of the set gives the same answer, one pass settles it, and the
-order in which editions are processed does not change the groups. A changed or
-removed ID moves an automatic link at the next call. Two bounds are the
-exception: past 2,000 books with one title or series position, or 500 files in a
-folder, an edition may not find all the others.
+So every edition of the set gives the same answer. A changed or removed ID moves
+an automatic link at the next call. Two bounds are the exception: past 2,000 books
+with one title or series position, or 500 files in a folder, an edition may not
+find all the others.
+
+A newcomer never parts a book that the same rule or a stronger one holds together.
+Where the matches contradict each other, the groups therefore depend on which
+editions came first. Say A and C share an OpenLibrary ID, B gets it too, but A and
+B are different Hardcover books: C stays with the one that it was with. Without
+such a contradiction, the order in which files come, change and are processed does
+not change the groups, unless a provider drops an ID that it gave before.
 
 When no edition names a work's catalog ID any more, the work's editions count as
 naming it still. Otherwise a refresh that answers with another ID could empty the
@@ -116,9 +123,9 @@ book of the same type that has replaced it. Because of rule 1, a book that parts
 while files are away can leave its catalog ID with another edition than it would
 with all of them there, and that can decide what a later refresh joins.
 
-Two orders of processing give the same groups. They may give different local IDs,
-and may leave a different one of two rival works with a catalog ID.
-`TestDecideSettles` checks all of this on random libraries.
+Two orders of processing may give different local IDs, and may leave a different
+one of two rival works with a catalog ID. `TestDecideSettles` checks all of this on
+random libraries, and that order does not matter on those without contradictions.
 
 An edition linked by hand is tied to its work, and to the others linked to that
 work by hand. The work's automatic editions stay with it only while a rule holds

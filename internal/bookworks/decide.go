@@ -133,10 +133,11 @@ type group struct {
 
 // decide sorts the editions into books and gives each a work.
 //
-// The grouping is a function of the editions, the admin's decisions and the
-// works' catalog IDs, never of the edition being processed or of an automatic
-// link. So every edition of the set leads to the same answer, and once it is
-// applied, deciding again changes nothing.
+// The grouping is a function of the editions, the admin's decisions, the works'
+// catalog IDs and which editions are in one book now, never of the edition being
+// processed. So every edition of the set leads to the same answer, and once it is
+// applied, deciding again changes nothing, or rarely one more time. Only where the
+// rules contradict each other does it matter which editions came first.
 //
 // An edition in no library has files that were removed a short while ago, or
 // that its library hides. Once it has a work it counts as if they were here.
@@ -269,13 +270,15 @@ func (st *state) workIDs(editions []*edition) (names, holds, known []workNames) 
 }
 
 type edge struct {
-	rule rule
-	a, b int
+	rule   rule
+	joined bool // the two are in one book now
+	a, b   int
 }
 
 // group sorts the editions, oldest first, into books. It takes the pairs that
-// a rule holds for, the strongest rule first and then the oldest editions, and
-// joins their books unless something keeps those apart.
+// a rule holds for, the strongest rule first, and joins their books unless
+// something keeps those apart. Of one rule it takes the pairs that are in one
+// book now first, so that no newcomer parts them, and then the oldest editions.
 func (st *state) group(editions []*edition) []*group {
 	names, holds, known := st.workIDs(editions)
 	bookOf, members := make([]int, len(editions)), make([][]int, len(editions))
@@ -351,12 +354,15 @@ func (st *state) group(editions []*edition) []*group {
 	return groups
 }
 
-// edges returns the pairs of editions that a link rule holds for, the strongest
-// rule first and then the oldest editions. Editions are compared only with those
-// that share what a rule looks at.
+// edges returns the pairs of editions that a link rule holds for, in the order
+// in which group takes them. Editions are compared only with those that share
+// what a rule looks at.
 func (st *state) edges(editions []*edition, names []workNames) []edge {
 	var edges []edge
-	add := func(r rule, a, b int) { edges = append(edges, edge{r, min(a, b), max(a, b)}) }
+	add := func(r rule, a, b int) {
+		joined := editions[a].workID != "" && editions[a].workID == editions[b].workID
+		edges = append(edges, edge{r, joined, min(a, b), max(a, b)})
+	}
 	index := make(map[string]int, len(editions))
 	type key struct {
 		rule  rule
@@ -405,7 +411,7 @@ func (st *state) edges(editions []*edition, names []workNames) []edge {
 		between(p, ruleFolder, st.sharesTitleFolder)
 	}
 	slices.SortFunc(edges, func(x, y edge) int {
-		return cmp.Or(cmp.Compare(x.rule, y.rule), cmp.Compare(x.a, y.a), cmp.Compare(x.b, y.b))
+		return cmp.Or(cmp.Compare(x.rule, y.rule), trueFirst(x.joined, y.joined), cmp.Compare(x.a, y.a), cmp.Compare(x.b, y.b))
 	})
 	return edges
 }
@@ -461,6 +467,17 @@ func conflictingBooks(a, b []int, ours, theirs []workNames) bool {
 	return false
 }
 
+// trueFirst compares two values so that true comes before false.
+func trueFirst(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	}
+	return 1
+}
+
 // seeker is a work with the groups its editions are in, in the order in which it
 // would stay with them: one in a library before one in none, which may be
 // deleted soon, then one that names the work's catalog ID, then the earliest
@@ -505,17 +522,8 @@ func (st *state) assignWorks(groups []*group) {
 			}
 		}
 	}
-	first := func(a, b bool) int {
-		switch {
-		case a == b:
-			return 0
-		case a:
-			return -1
-		}
-		return 1
-	}
 	slices.SortFunc(members, func(a, b *edition) int {
-		return cmp.Or(first(a.inLibrary, b.inLibrary), first(a.names(a.workID), b.names(b.workID)), a.linkedAt.Compare(b.linkedAt), a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
+		return cmp.Or(trueFirst(a.inLibrary, b.inLibrary), trueFirst(a.names(a.workID), b.names(b.workID)), a.linkedAt.Compare(b.linkedAt), a.createdAt.Compare(b.createdAt), cmp.Compare(a.id, b.id))
 	})
 	for _, e := range members {
 		s := works[e.workID]

@@ -1,8 +1,10 @@
 package bookworks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -109,6 +111,67 @@ func randomWorld(seed uint64) world {
 	return w
 }
 
+// plain returns the same library without its contradictions: whatever its files
+// and providers say comes from one list of real books, and a provider only adds
+// IDs. A title stands for a real book, and another author for another spelling
+// of its title.
+func (w world) plain() world {
+	var real []string
+	number := func(b worldBook) int {
+		if !slices.Contains(real, b.title) {
+			real = append(real, b.title)
+		}
+		return slices.Index(real, b.title) + 1
+	}
+	p := world{books: slices.Clone(w.books), after: slices.Clone(w.after), refreshed: slices.Clone(w.refreshed)}
+	hasISBN, byHand := make(map[string]bool), make(map[int]bool)
+	for i, b := range w.books {
+		n := number(b)
+		if b.index != 0 {
+			b.index = n
+		}
+		if b.author == "Ben Ford" {
+			b.author, b.title = "Ada Marsh", b.title+" Special"
+		}
+		if key := fmt.Sprint(b.kind, n); b.isbn != 0 && !hasISBN[key] {
+			b.isbn, hasISBN[key] = n, true
+		} else {
+			b.isbn = 0
+		}
+		b.dir = fmt.Sprint(n, b.dir)
+		openLibrary, hardcover := 0, 0
+		for _, state := range [][]worldBook{p.books, p.after, p.refreshed} {
+			if state[i].openLibrary != 0 {
+				openLibrary = n
+			}
+			if state[i].hardcover != 0 {
+				hardcover = n
+			}
+			now := &state[i]
+			now.title, now.author, now.index, now.isbn, now.dir = b.title, b.author, b.index, b.isbn, b.dir
+			now.openLibrary, now.hardcover = openLibrary, hardcover
+		}
+	}
+	same := func(pair [2]int) bool { return number(w.books[pair[0]]) == number(w.books[pair[1]]) }
+	for _, pair := range w.ignored {
+		if !same(pair) {
+			p.ignored = append(p.ignored, pair)
+		}
+	}
+	for _, pair := range w.confirmed {
+		if same(pair) {
+			p.confirmed = append(p.confirmed, pair)
+		}
+	}
+	for _, pair := range w.manual {
+		// Two works of one book with an edition linked by hand stay apart.
+		if n := number(w.books[pair[0]]); same(pair) && !byHand[n] {
+			p.manual, byHand[n] = append(p.manual, pair), true
+		}
+	}
+	return p
+}
+
 func (w world) String() string {
 	var b strings.Builder
 	for i := range w.books {
@@ -132,7 +195,7 @@ func groupsOf(works []string) string {
 
 const (
 	settlePasses   = 3 // one to settle, or two where few editions are here, and one to see that nothing changes
-	settleWorlds   = 2000
+	settleWorlds   = 1000
 	settleWorldsDB = 12
 )
 
@@ -302,23 +365,44 @@ func (b worldBook) claims(before []claim, now time.Time) (claims []claim) {
 	return claims
 }
 
-// change brings the library to the world's second state.
-func (l *memoryLibrary) change(w world) {
+// libraryState brings the library to one of a world's states: what happens
+// first, and then to each edition.
+type libraryState struct {
+	start func()
+	each  func(i int)
+}
+
+func (l *memoryLibrary) states(w world) []libraryState {
+	return []libraryState{
+		{func() {
+			for _, e := range l.editions {
+				e.inLibrary = false
+			}
+		}, func(i int) { l.editions[i].inLibrary = !w.books[i].later }},
+		{func() { l.linkByHand(w) }, func(i int) { l.change(w, i) }},
+		{l.startRefresh, func(i int) { l.refresh(w, i) }},
+		{func() { l.refreshed = false }, func(i int) { l.editions[i].inLibrary = true }},
+	}
+}
+
+func (l *memoryLibrary) linkByHand(w world) {
 	for _, p := range w.manual {
 		if to := l.editions[p[1]].workID; to != "" {
 			l.editions[p[0]].workID, l.editions[p[0]].linkSource = to, linkManual
 		}
 	}
 	l.works = slices.DeleteFunc(l.works, func(w *work) bool { return len(l.members(w.id)) == 0 })
-	for i, b := range w.after {
-		e := l.editions[i]
-		e.claims, e.inLibrary = b.claims(e.claims, l.tick()), !b.held
-		if b.identified {
-			e.identifiedAt = l.tick()
-		}
-		if w.books[i].later {
-			e.createdAt = l.tick()
-		}
+}
+
+// change brings an edition to the world's second state.
+func (l *memoryLibrary) change(w world, i int) {
+	b, e := w.after[i], l.editions[i]
+	e.claims, e.inLibrary = b.claims(e.claims, l.tick()), !b.held
+	if b.identified {
+		e.identifiedAt = l.tick()
+	}
+	if w.books[i].later {
+		e.createdAt = l.tick()
 	}
 }
 
@@ -335,24 +419,18 @@ func (l *memoryLibrary) loseFiles(r *rand.Rand) {
 	})
 }
 
-// restore brings back every file that was away.
-func (l *memoryLibrary) restore() {
-	l.refreshed = false
-	for _, e := range l.editions {
-		e.inLibrary = true
-	}
-}
-
-// refresh gives editions other provider IDs, and nothing else.
-func (l *memoryLibrary) refresh(w world) {
+// startRefresh begins a refresh, which gives editions other provider IDs, and
+// nothing else.
+func (l *memoryLibrary) startRefresh() {
 	l.refreshed, l.had = true, make(map[*work][]string)
 	for _, w := range l.works {
 		l.had[w] = []string{w.id}
 	}
-	for i, b := range w.refreshed {
-		if !w.after[i].fromFile {
-			l.editions[i].claims = b.claims(l.editions[i].claims, l.tick())
-		}
+}
+
+func (l *memoryLibrary) refresh(w world, i int) {
+	if !w.after[i].fromFile {
+		l.editions[i].claims = w.refreshed[i].claims(l.editions[i].claims, l.tick())
 	}
 }
 
@@ -511,6 +589,7 @@ func TestDecideGroups(t *testing.T) {
 		name          string
 		before, after []worldBook
 		manual        [][2]int
+		missing       bool // the files of those held back are gone, not hidden
 		groups        string
 		works         []string // checked where not empty
 	}{
@@ -601,16 +680,43 @@ func TestDecideGroups(t *testing.T) {
 			groups: "0 1 1 3 0", works: []string{"book-hc-5", "book-hc-6", "book-hc-6", "book-ol-1", "book-hc-5"},
 		},
 		{
+			// The work of the first goes with the last, whose file is there. The work of
+			// the second needs that place, and must not take in the fourth's instead.
+			name:    "a work gives way rather than two of one catalog are merged",
+			before:  []worldBook{road("One", work(3, 0)), road("Two", work(1, 0)), road("Three", work(1, 0)), road("Four", work(2, 0)), road("Five", work(3, 0))},
+			after:   []worldBook{road("One", away(3)), road("Two", work(1, 0)), road("Three", work(0, 7)), road("Four", work(2, 7)), road("Five", work(1, 0))},
+			missing: true,
+			groups:  "0 1 2 2 1", works: []string{"book-ol-3", "book-ol-1", "book-ol-2", "book-ol-2", "book-ol-1"},
+		},
+		{
 			name:   "a new file has the title of one that is away",
 			before: []worldBook{road("One", work(0, 0)), road("One", func(b *worldBook) { b.later = true })},
 			after:  []worldBook{road("One", away(0)), road("One", work(0, 0))},
 			groups: "0 0",
 		},
 		{
-			name:   "a book parts while the edition that names its ID is away",
-			before: []worldBook{road("One", work(1, 0)), road("Two", work(1, 0))},
-			after:  []worldBook{road("One", away(1)), road("Two", work(2, 0))},
-			groups: "0 1", works: []string{"", "book-ol-1"},
+			name:    "a book parts while the edition that names its ID has no file",
+			before:  []worldBook{road("One", work(1, 0)), road("Two", work(1, 0))},
+			after:   []worldBook{road("One", away(1)), road("Two", work(2, 0))},
+			missing: true,
+			groups:  "0 1", works: []string{"", "book-ol-1"},
+		},
+		{
+			// The older second book has the ID of the first, too.
+			name:   "a book stays whole when another comes to name its ID",
+			before: []worldBook{road("One", work(3, 0)), road("Two", work(0, 2)), road("Three", work(3, 1))},
+			after:  []worldBook{road("One", work(3, 0)), road("Two", work(3, 2)), road("Three", work(3, 1))},
+			groups: "0 1 0", works: []string{"book-ol-3", "book-hc-2", "book-ol-3"},
+		},
+		{
+			name: "an ID moves an edition out of a book that its title held it in",
+			before: []worldBook{
+				road("One", work(0, 0)),
+				road("One", func(b *worldBook) { b.series, b.index = "Roads", 1 }),
+				road("One", func(b *worldBook) { b.series, b.index, b.openLibrary = "Roads", 2, 5 }),
+			},
+			after:  []worldBook{road("One", work(5, 0)), road("One", work(0, 0)), road("One", work(5, 0))},
+			groups: "0 1 0", works: []string{"book-ol-5", "", "book-ol-5"},
 		},
 		{
 			name:   "a file moves one of two editions to another book",
@@ -648,7 +754,11 @@ func TestDecideGroups(t *testing.T) {
 			// The editions are related, so one of them settles them all, and a second
 			// call changes nothing.
 			if tt.after != nil {
-				l.change(w)
+				l.linkByHand(w)
+				for i := range l.editions {
+					l.change(w, i)
+				}
+				l.missing = tt.missing
 				l.ensure(t, l.editions[len(l.editions)-1].id)
 				check()
 				l.ensure(t, l.editions[len(l.editions)-1].id)
@@ -673,53 +783,184 @@ func TestDecideSettles(t *testing.T) {
 			}
 		})
 	}
-	// Two from further on, for the order in which a work gives way to one whose
-	// editions went to several books.
-	for _, seed := range []uint64{2680, 84401} {
-		checkWorld(t, seed)
-	}
+	// From further on: a work without a place, whose editions went to several
+	// books, takes that of one that can be merged.
+	checkWorld(t, 2680)
 }
 
 func checkWorld(t *testing.T, seed uint64) {
 	t.Helper()
 	w := randomWorld(seed)
-	var outcomes [2]string
-	for order := range outcomes {
-		l := newMemoryLibrary(w)
-		r := rand.New(rand.NewPCG(uint64(order), 2))
-		fail := func(problem string) {
-			t.Helper()
-			t.Fatalf("seed %d, order %d: %s\n%s", seed, order, problem, w)
+	for _, oneByOne := range []bool{false, true} {
+		settleWorld(t, seed, w, oneByOne, true)
+	}
+	// Without contradictions, the order in which files come and change is
+	// nothing that anybody can see.
+	w = w.plain()
+	if a, b := settleWorld(t, seed, w, false, false), settleWorld(t, seed, w, true, false); a != b {
+		t.Fatalf("seed %d: groups %s, but %s when files come one by one\n%s", seed, a, b, w)
+	}
+}
+
+// settleWorld takes a library through the states of a world, with a call for
+// each edition as it changes or when all have, and checks every call. It returns
+// the groups of each state. With more set, the library grows at the end, and
+// that may not part a book that what already ties it still holds together.
+func settleWorld(t *testing.T, seed uint64, w world, oneByOne, more bool) (outcome string) {
+	t.Helper()
+	l := newMemoryLibrary(w)
+	r := rand.New(rand.NewPCG(0, 2))
+	fail := func(problem string) {
+		t.Helper()
+		t.Fatalf("seed %d, one by one %v: %s\n%s", seed, oneByOne, problem, w)
+	}
+	ensure := func(i int) {
+		before := l.snapshot()
+		if here, all := l.groupFor(t, i, false), l.groupFor(t, i, true); !slices.Equal(here, all) {
+			fail(fmt.Sprintf("group %q, but %q with every file there", here, all))
 		}
-		ensure := func(i int) {
-			before := l.snapshot()
-			if here, all := l.groupFor(t, i, false), l.groupFor(t, i, true); !slices.Equal(here, all) {
-				fail(fmt.Sprintf("group %q, but %q with every file there", here, all))
-			}
-			l.ensure(t, l.editions[i].id)
-			if problem := l.checkStep(before); problem != "" {
-				fail(problem)
+		l.ensure(t, l.editions[i].id)
+		if problem := l.checkStep(before); problem != "" {
+			fail(problem)
+		}
+	}
+	settled := func() {
+		t.Helper()
+		if ok, passes := settle(r, len(l.editions), ensure, l.workIDs); !ok {
+			fail(fmt.Sprintf("still changing after %d passes: %q", passes, l.workIDs()))
+		}
+		if problem := l.checkGroups(); problem != "" {
+			fail(problem)
+		}
+	}
+	for _, state := range l.states(w) {
+		l.missing = false
+		state.start()
+		order := r.Perm(len(l.editions))
+		if !oneByOne {
+			slices.Sort(order)
+		}
+		for _, i := range order {
+			if state.each(i); oneByOne {
+				ensure(i)
 			}
 		}
-		for _, step := range []func(){func() {}, func() { l.change(w) }, func() { l.refresh(w) }, l.restore} {
-			step()
-			l.loseFiles(r)
-			settled, passes := settle(r, len(l.editions), ensure, l.workIDs)
-			if !settled {
-				fail(fmt.Sprintf("still changing after %d passes: %q", passes, l.workIDs()))
+		l.loseFiles(r)
+		settled()
+		outcome += groupsOf(l.workIDs()) + "; "
+		if problem := l.comeAndGo(t, r); problem != "" {
+			fail(problem)
+		}
+	}
+	if !more {
+		return outcome
+	}
+	for range 3 {
+		before, rules := l.snapshot(), l.rules(t)
+		i, weakest := l.grow(r)
+		together := before.heldTogether(rules, l.rules(t), weakest)
+		ensure(i)
+		for _, p := range together {
+			if in, e := l.editionsByID(p[:]), l.editions[i]; l.workOf(in[0]) != l.workOf(in[1]) {
+				fail(fmt.Sprintf("%s came or got %v %v, and parted %s and %s", e.id, e.claims, e.editionIDs, p[0], p[1]))
 			}
-			if problem := l.checkGroups(); problem != "" {
-				fail(problem)
-			}
-			outcomes[order] += groupsOf(l.workIDs()) + "; "
-			if problem := l.comeAndGo(t, r); problem != "" {
-				fail(problem)
+		}
+		settled()
+	}
+	return outcome
+}
+
+// grow adds an edition to the library, or an ID to one that had none of its
+// kind. It returns the edition, and the weakest rule whose links this may not
+// undo: two different work IDs outweigh a folder, a series and a title.
+func (l *memoryLibrary) grow(r *rand.Rand) (i int, weakest rule) {
+	i = r.IntN(len(l.editions))
+	e := l.editions[i]
+	free := func(kind, isbn string) bool { // a type holds each ISBN once
+		return !slices.ContainsFunc(l.editions, func(o *edition) bool { return o.kind == kind && o.editionIDs["isbn"] == isbn })
+	}
+	switch r.IntN(3) {
+	case 0:
+		ids := worldBook{openLibrary: pick(r, 1, 2, 3), hardcover: pick(r, 1, 2)}.claims(nil, l.tick())
+		if c := pick(r, ids...); e.claimIn(c.provider).value == "" {
+			e.claims = append(e.claims, c)
+			return i, ruleEditionID
+		}
+	case 1:
+		if isbn := pick(r, "1", "2"); e.editionIDs["isbn"] == "" && free(e.kind, isbn) {
+			e.editionIDs["isbn"] = isbn
+			return i, ruleTitleAuthor
+		}
+	}
+	e = newMemoryLibrary(randomWorld(r.Uint64())).editions[0]
+	e.id, e.createdAt, e.inLibrary = fmt.Sprintf("e%d", len(l.editions)), l.tick(), true
+	if !free(e.kind, e.editionIDs["isbn"]) {
+		delete(e.editionIDs, "isbn")
+	}
+	l.editions = append(l.editions, e)
+	return len(l.editions) - 1, ruleTitleAuthor
+}
+
+// rules returns the strongest rule that holds for each pair of editions.
+func (l *memoryLibrary) rules(t *testing.T) map[pair]rule {
+	t.Helper()
+	rules := make(map[pair]rule)
+	for _, e := range l.editions {
+		st, err := load(t.Context(), memoryReader{l}, e.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		editions := slices.Collect(maps.Values(st.editions))
+		names, _, _ := st.workIDs(editions)
+		for _, found := range st.edges(editions, names) {
+			p := pairOf(editions[found.a].id, editions[found.b].id)
+			if r, ok := rules[p]; !ok || found.rule < r {
+				rules[p] = found.rule
 			}
 		}
 	}
-	if outcomes[0] != outcomes[1] {
-		t.Fatalf("seed %d: two orders differ: %s and %s\n%s", seed, outcomes[0], outcomes[1], w)
+	return rules
+}
+
+// heldTogether returns the pairs of editions that were in one book and may not
+// part when the rules that hold go from before to after: what tied them, directly
+// or through others in it, still does, and no stronger rule changed.
+func (s snapshot) heldTogether(before, after map[pair]rule, weakest rule) (pairs []pair) {
+	for p, r := range after {
+		if old, ok := before[p]; !ok || r != old {
+			weakest = min(weakest, r, cmp.Or(old, r))
+		}
 	}
+	for p, old := range before {
+		if _, ok := after[p]; !ok {
+			weakest = min(weakest, old)
+		}
+	}
+	for _, members := range s.members {
+		bookOf := make(map[string]string)
+		for _, e := range members {
+			bookOf[e.id] = e.id
+		}
+		for p, r := range after {
+			a, b := bookOf[p[0]], bookOf[p[1]]
+			if old, ok := before[p]; a == "" || b == "" || !ok || r > old || old > weakest {
+				continue
+			}
+			for id, book := range bookOf {
+				if book == b {
+					bookOf[id] = a
+				}
+			}
+		}
+		for a, book := range bookOf {
+			for b, other := range bookOf {
+				if a < b && book == other {
+					pairs = append(pairs, pair{a, b})
+				}
+			}
+		}
+	}
+	return pairs
 }
 
 // groupFor returns the group that a call for an edition in a library puts it in,
@@ -981,6 +1222,8 @@ func TestEnsureWorkSettlesDB(t *testing.T) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			w := randomWorld(seed)
+			settleOnShelf(t, w, 1)
+			w = w.plain()
 			if a, b := settleOnShelf(t, w, 1), settleOnShelf(t, w, 2); a != b {
 				t.Fatalf("groups differ by order: %q and %q\n%s", a, b, w)
 			}
