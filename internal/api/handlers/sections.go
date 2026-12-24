@@ -254,8 +254,10 @@ func validateSectionConfigFor(sectionType sections.SectionType, config json.RawM
 	// normalizes it; a structured media_scope is checked when the query
 	// definition parses below.
 	if rawLibraryConfig.FilterType != "" {
-		if ft := sections.ParseConfigFilters(config).FilterType; ft != itemTypeMovie && ft != itemTypeSeries && ft != itemTypeAudiobook {
-			return "filter_type must be 'movie', 'series', or 'audiobook'", false
+		switch sections.ParseConfigFilters(config).FilterType {
+		case itemTypeMovie, itemTypeSeries, itemTypeBook, itemTypeAudiobook, itemTypeEbook:
+		default:
+			return "filter_type must be 'movie', 'series', 'book', 'audiobook', or 'ebook'", false
 		}
 	}
 	if rawLibraryConfig.FilterLibraryID != nil && *rawLibraryConfig.FilterLibraryID <= 0 {
@@ -1236,6 +1238,9 @@ func (t *sectionBuildTimings) appendLogAttrs(attrs []slog.Attr) []slog.Attr {
 // duration.
 func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewerAccess catalog.AccessFilter, art imagesize.Request, knownUserStates map[string]*itemUserStateResponse, includeAvailability bool, timings *sectionBuildTimings) homeSectionsResponse {
 	deduplicateSectionItems(ctx, withItems)
+	// TODO(books): replace the title, cover and text of the books that show an
+	// edition viewerAccess may not see, with the catalog's step for finished pages.
+	// Every row passes here, cached ones too, before images and translations.
 	contentIDs := uniqueSectionContentIDs(withItems)
 
 	allItems := make([]*models.MediaItem, 0)

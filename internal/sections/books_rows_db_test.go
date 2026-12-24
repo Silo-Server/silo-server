@@ -10,6 +10,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/shelftest"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -52,6 +53,8 @@ func TestRowsShowBooksOnceDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		shelf.Exec(t, `INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, server, id)
+		// Each edition of a book is played once, and any other title.
+		shelf.Exec(t, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed) VALUES ($1, $2, $3, $1, true)`, id, shelf.UserID, shelf.ProfileID)
 	}
 	curated, err := json.Marshal(map[string][]string{"item_ids": shelf.Played()})
 	if err != nil {
@@ -78,6 +81,10 @@ func TestRowsShowBooksOnceDB(t *testing.T) {
 		{"curated list", SectionAdminCuratedList, "", string(curated), titles()},
 		{"favorites", SectionFavorites, "", `{}`, titles()},
 		{"favorites of one library", SectionFavorites, "a", `{}`, inA},
+		{"trending", SectionTrendingOnServer, "", `{}`, titles()},
+		{"trending of one library", SectionTrendingOnServer, "a", `{}`, inA},
+		{"most watched", SectionMostWatched, "", `{}`, titles()},
+		{"what others watched", SectionProfileActivityFeed, "", fmt.Sprintf(`{"profile_id":%q}`, shelf.ProfileID), titles()},
 		{"server collection", SectionCollection, "", fmt.Sprintf(`{"library_collection_id":%q}`, server), titles()},
 		{"personal collection", SectionCollection, "", fmt.Sprintf(`{"user_collection_id":%q}`, personal.ID), titles()},
 	}
@@ -98,6 +105,20 @@ func TestRowsShowBooksOnceDB(t *testing.T) {
 					t.Fatalf("%s: %v", row.name, err)
 				}
 				wantShelfIDs(t, shelf, row.name, sortedContentIDs(items), row.want(viewer))
+				if row.typ == SectionMostWatched && len(items) > 0 {
+					// The plays of a book's editions add up.
+					plays := func(id string) int {
+						for book, editions := range shelf.Books {
+							if shelf.ID(book) == id {
+								return len(editions)
+							}
+						}
+						return 1
+					}
+					if !slices.IsSortedFunc(items, func(a, b *models.MediaItem) int { return plays(b.ContentID) - plays(a.ContentID) }) {
+						t.Errorf("most watched = %q, want the books with two played editions first", contentIDs(items))
+					}
+				}
 			}
 			studios, err := f.topStudioCandidates(context.Background(), nil, libraries, filter)
 			if err != nil {

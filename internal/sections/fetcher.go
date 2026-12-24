@@ -1058,13 +1058,10 @@ func (f *Fetcher) fetchNextUpItems(ctx context.Context, userID int, profileID st
 	return orderedItems, meta, nil
 }
 
-// fetchNextInSeriesSection surfaces the next unstarted audiobook per series
-// the profile has finished a book of. Candidates come from AudiobookNextRepo
-// with library scoping pushed into the SQL — otherwise finished series whose
-// next book lives in another library would consume the candidate limit and
-// starve a library-scoped section. Content-rating access filtering happens
-// while resolving candidate IDs to items, so the candidate query still
-// over-fetches to compensate for that post-resolution trim.
+// fetchNextInSeriesSection surfaces the next unstarted book per series the
+// profile has finished a book of. Candidates come from AudiobookNextRepo, which applies
+// the row's libraries and the viewer's limits, so a series whose next book is out
+// of reach neither ends there nor takes a card from another.
 func (f *Fetcher) fetchNextInSeriesSection(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) (SectionWithItems, error) {
 	emptyResult := SectionWithItems{
 		ResolvedSection: resolved,
@@ -1081,18 +1078,12 @@ func (f *Fetcher) fetchNextInSeriesSection(ctx context.Context, resolved Resolve
 	if limit <= 0 {
 		limit = 20
 	}
-	candidateLimit := limit * 3
-	if candidateLimit > 100 {
-		candidateLimit = 100
-	}
 
 	results, err := f.AudiobookNextRepo.ListNextInSeries(ctx, catalog.NextInSeriesQuery{
-		UserID:             userID,
-		ProfileID:          profileID,
-		Limit:              candidateLimit,
-		LibraryID:          libraryID,
-		LibraryIDs:         effectiveFetchLibraryIDs(libraryIDs, filter),
-		DisabledLibraryIDs: filter.DisabledLibraryIDs,
+		UserID:    userID,
+		ProfileID: profileID,
+		Limit:     limit,
+		Access:    rowAccess(filter, libraryID, libraryIDs, nil),
 	})
 	if err != nil {
 		return SectionWithItems{}, err
@@ -1119,9 +1110,6 @@ func (f *Fetcher) fetchNextInSeriesSection(ctx context.Context, resolved Resolve
 	meta := make(map[string]SectionItemMeta, len(results))
 	ordered := make([]*models.MediaItem, 0, limit)
 	for _, res := range results {
-		if len(ordered) >= limit {
-			break
-		}
 		item, ok := itemByID[res.ContentID]
 		if !ok {
 			continue
@@ -2228,15 +2216,9 @@ func (f *Fetcher) fetchFormatShowcase(ctx context.Context, s ResolvedSection, li
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	items, err := f.queryTitles(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching format showcase: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -2277,15 +2259,9 @@ func (f *Fetcher) fetchAdminCuratedList(ctx context.Context, s ResolvedSection, 
 		itemColumns("mi"), whereClause,
 	)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	items, err := f.queryTitles(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching admin curated list: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -2616,13 +2592,7 @@ func (f *Fetcher) fetchRecentlyAdded(ctx context.Context, s ResolvedSection, lib
 		return items, total, err
 	}
 	query, args := buildRecentlyAddedQuery(s, libraryID, libraryIDs, filter)
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
+	items, err := f.queryTitles(ctx, query, args...)
 	return items, len(items), err
 }
 
@@ -2725,12 +2695,7 @@ func (f *Fetcher) fetchMixedRecentlyAdded(
 		otherSection := s
 		otherSection.ItemLimit = limit + 1
 		query, args := buildRecentlyAddedMultiLibraryQuery(otherSection, otherFilters, nil, libraryIDs, filter)
-		rows, err := f.pool.Query(ctx, query, args...)
-		if err != nil {
-			return nil, 0, true, err
-		}
-		otherItems, err = scanMediaItems(rows)
-		rows.Close()
+		otherItems, err = f.queryTitles(ctx, query, args...)
 		if err != nil {
 			return nil, 0, true, err
 		}
@@ -2983,13 +2948,7 @@ func (f *Fetcher) fetchRecentlyReleased(ctx context.Context, s ResolvedSection, 
 	}
 	query, args := buildRecentlyReleasedQuery(s, libraryID, libraryIDs, filter)
 
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
+	items, err := f.queryTitles(ctx, query, args...)
 	return items, len(items), err
 }
 
@@ -3207,13 +3166,7 @@ func (f *Fetcher) fetchItemsByContentIDsFiltered(ctx context.Context, contentIDs
 		itemColumns("mi"), strings.Join(conditions, " AND "),
 	)
 
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	return scanMediaItems(rows)
+	return f.queryTitles(ctx, query, args...)
 }
 
 // fetchItemsInListOrder returns the first limit items of contentIDs, in list
@@ -3235,13 +3188,7 @@ func (f *Fetcher) fetchItemsInListOrder(ctx context.Context, contentIDs []string
 		query += fmt.Sprintf(" LIMIT $%d", len(args))
 	}
 
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	return scanMediaItems(rows)
+	return f.queryTitles(ctx, query, args...)
 }
 
 // contentIDScopeConditions builds the section config, library scope and access
@@ -3633,6 +3580,16 @@ func mangaLatestVolumePosterExpr(alias, col string) string {
 		"NULLIF(" + alias + "." + col + ", ''), '') ELSE " + alias + "." + col + " END AS " + col
 }
 
+// queryTitles runs a query for itemColumns.
+func (f *Fetcher) queryTitles(ctx context.Context, query string, args ...any) ([]*models.MediaItem, error) {
+	rows, err := f.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanMediaItems(rows)
+}
+
 // scanMediaItems scans rows into MediaItem slices. Must match itemColumns order.
 func scanMediaItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 	var items []*models.MediaItem
@@ -3800,13 +3757,18 @@ func (f *Fetcher) fetchTrending(ctx context.Context, s ResolvedSection, libraryI
 		interval: interval,
 		rank:     rankByViewers,
 	})
-	return f.queryWatchActivity(ctx, "trending", query, args)
+	items, err := f.queryTitles(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("fetching trending: %w", err)
+	}
+	return items, len(items), nil
 }
 
 // watchActivityQuery ranks titles by watch history inside interval. Watch
 // history records an episode play against the episode, which has no
 // media_items row, so plays are rolled up to their series first: every episode
-// of a show counts toward the show. A series is in scope by its own library
+// of a show counts toward the show. A play of an edition counts toward its book in
+// the same way. A series is in scope by its own library
 // membership, as for episode access elsewhere, so every play of its episodes
 // counts. scope.rank picks the aggregate and its order; content ID breaks ties
 // so the order is stable.
@@ -3847,9 +3809,10 @@ func watchActivityQuery(s ResolvedSection, libraryID *int, libraryIDs []int, fil
 
 	query := fmt.Sprintf(
 		`WITH wa AS (
-			SELECT COALESCE(ep.series_id, uwh.media_item_id) AS title_id, %[1]s
+			SELECT COALESCE(ep.series_id, be.work_content_id, uwh.media_item_id) AS title_id, %[1]s
 			FROM user_watch_history uwh
 			LEFT JOIN episodes ep ON ep.content_id = uwh.media_item_id
+			LEFT JOIN book_editions be ON be.edition_content_id = uwh.media_item_id
 			WHERE %[2]s
 			GROUP BY 1
 			ORDER BY %[3]s, 1
@@ -3903,19 +3866,6 @@ func (r watchActivityRank) sql() (aggregate, orderBy string) {
 	}
 }
 
-func (f *Fetcher) queryWatchActivity(ctx context.Context, rail, query string, args []any) ([]*models.MediaItem, int, error) {
-	rows, err := f.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, 0, fmt.Errorf("fetching %s: %w", rail, err)
-	}
-	defer rows.Close()
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
-	}
-	return items, len(items), nil
-}
-
 // fetchProfileActivityFeed lists recent watches by every other profile on the
 // server (household mode) or by one pinned profile. The pinned profile_id is
 // saved section config, so it resolves only to a profile on the caller's
@@ -3944,7 +3894,11 @@ func (f *Fetcher) fetchProfileActivityFeed(ctx context.Context, s ResolvedSectio
 		scope = watchActivityScope{interval: "30 days", rank: rankByLatest, userID: userID, profileID: target}
 	}
 	query, args := watchActivityQuery(s, libraryID, libraryIDs, filter, scope)
-	return f.queryWatchActivity(ctx, "profile activity feed", query, args)
+	items, err := f.queryTitles(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("fetching profile activity feed: %w", err)
+	}
+	return items, len(items), nil
 }
 
 func (f *Fetcher) fetchNewToLibrary(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
@@ -3980,14 +3934,9 @@ func (f *Fetcher) fetchNewToLibrary(ctx context.Context, s ResolvedSection, libr
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	items, err := f.queryTitles(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching new to library: %w", err)
-	}
-	defer rows.Close()
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -4005,7 +3954,11 @@ func (f *Fetcher) fetchMostWatched(ctx context.Context, s ResolvedSection, libra
 		interval: interval,
 		rank:     rankByPlays,
 	})
-	return f.queryWatchActivity(ctx, "most watched", query, args)
+	items, err := f.queryTitles(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("fetching most watched: %w", err)
+	}
+	return items, len(items), nil
 }
 
 // rowAccess is the viewer's access within a row's libraries: the page's library,
@@ -4259,15 +4212,9 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 	)
 	args = append(args, limit)
 
-	rows, err := f.pool.Query(ctx, query, args...)
+	items, err := f.queryTitles(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching anniversaries: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }
@@ -4378,15 +4325,9 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 
 	// A cached statement's generic plan assumes the average history: it reads
 	// the whole catalog for a short one and probes every play of a long one.
-	rows, err := f.pool.Query(ctx, query, database.PlanPerRunArgs(f.pool, args)...)
+	items, err := f.queryTitles(ctx, query, database.PlanPerRunArgs(f.pool, args)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching returning shows: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }

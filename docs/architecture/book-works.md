@@ -235,6 +235,21 @@ The card has the edition's `content_id`, the book's `work_id`, and the book's ti
 cover, in the book's translation. When these come from an edition the viewer may not
 see, the card has the edition's own.
 
+### Other rows
+
+- Trending, Most Watched and What Others Watched add the plays of all editions up for
+  the book. Reading an ebook records no play, so only audiobooks count.
+- Next in Your Series shows the first book after the ones the profile finished that it
+  has not opened in any edition and may see.
+- A curated list saved with an edition's ID, or an ID that a book gave up, shows the
+  book.
+- The people and studios that editorial rows pick from are those of movies and series.
+  Books credit no director or actor, and a publisher belongs to an edition.
+
+A new books library gets a Continue row for each format it holds and one row of every
+other kind, since a book in both formats would be in both. Rows stored with the scope
+`audiobook` or `ebook` stay as they are.
+
 ## What a person keeps
 
 Favorites, the watchlist, ratings, Not Interested and membership of Silo's

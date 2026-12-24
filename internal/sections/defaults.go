@@ -87,8 +87,11 @@ func DefaultHomeSections(libraries []*models.MediaFolder) []*PageSection {
 	result := []*PageSection{
 		{ID: idContinueWatching, Scope: scopeHome, SectionType: SectionContinueWatching, Title: titleContinueWatching, ItemLimit: DefaultItemLimit, Config: ContinueTypeConfig(ContinueTypeWatching), Enabled: true},
 	}
-	if hasAudiobookLibrary(libraries) {
+	if slices.ContainsFunc(libraries, (*models.MediaFolder).HasAudiobooks) {
 		result = append(result, &PageSection{ID: idContinueListening, Scope: scopeHome, SectionType: SectionContinueWatching, Title: titleContinueListening, ItemLimit: betaLibraryItemLimit, Config: ContinueTypeConfig(ContinueTypeListening), Enabled: true})
+	}
+	if slices.ContainsFunc(libraries, (*models.MediaFolder).HasEbooks) {
+		result = append(result, &PageSection{ID: idContinueReading, Scope: scopeHome, SectionType: SectionContinueWatching, Title: titleContinueReading, ItemLimit: betaLibraryItemLimit, Config: ContinueTypeConfig(ContinueTypeReading), Enabled: true})
 	}
 	result = append(result,
 		&PageSection{ID: idTrendingDiscover, Scope: scopeHome, SectionType: SectionTrendingDiscover, Title: titleTrendingThisWeek, ItemLimit: DefaultItemLimit, Config: json.RawMessage(`{"source":"tmdb","window":"week"}`), Enabled: true},
@@ -133,15 +136,6 @@ func DefaultHomeSections(libraries []*models.MediaFolder) []*PageSection {
 // libraries the split home Recently Added rows cover.
 func IsVideoLibraryType(libraryType string) bool {
 	return librarykind.IsMovie(libraryType) || librarykind.IsTV(libraryType) || librarykind.IsMixed(libraryType)
-}
-
-func hasAudiobookLibrary(libraries []*models.MediaFolder) bool {
-	for _, library := range libraries {
-		if library.HasAudiobooks() {
-			return true
-		}
-	}
-	return false
 }
 
 func generatedHomeLibraryRecentID(section *PageSection, libraryID int) string {
@@ -246,18 +240,20 @@ func DefaultLibrarySectionsForType(libraryID *int, libraryType string, bookForma
 	return withDefaultTitleKeys(defaultLibrarySectionsForType(libraryID, libraryType, bookFormats))
 }
 
-// defaultBooksLibrarySections returns the rows of a books library: those of
-// its one format, or both formats' rows with the shared ones once.
+// defaultBooksLibrarySections returns the rows of a books library. A row for each
+// Continue format it holds, and one row of each other kind: a book in both formats
+// would be in both rows if there were one for each. A library of one format says so
+// in its titles, as it did before there were books.
 func defaultBooksLibrarySections(libraryID *int, bookFormats []string) []*PageSection {
 	audiobooks := slices.Contains(bookFormats, librarykind.FormatAudiobook)
 	ebooks := slices.Contains(bookFormats, librarykind.FormatEbook)
 	emptyCfg := json.RawMessage(`{}`)
-	random := &PageSection{ID: "default-random-books", SectionType: SectionRandom, Title: titleRandomPicks, Config: emptyCfg}
+	name, id, scoped := "Books", "books", emptyCfg
 	switch {
 	case !ebooks:
-		random.ID, random.Config = "default-random-audiobooks", defaultMediaScopeConfig(mediaScopeAudiobook)
+		name, id, scoped = "Audiobooks", "audiobooks", defaultMediaScopeConfig(mediaScopeAudiobook)
 	case !audiobooks:
-		random.ID, random.Config = "default-random-ebooks", defaultMediaScopeConfig(mediaScopeEbook)
+		name, id, scoped = "Ebooks", "ebooks", defaultMediaScopeConfig(mediaScopeEbook)
 	}
 	rows := []struct {
 		show    bool
@@ -267,13 +263,11 @@ func defaultBooksLibrarySections(libraryID *int, bookFormats []string) []*PageSe
 		// the "Now Listening" resume hero instead of a backdrop carousel.
 		{audiobooks, &PageSection{ID: idContinueListening, SectionType: SectionContinueWatching, Title: titleContinueListening, Featured: true, Config: ContinueTypeConfig(ContinueTypeListening)}},
 		{ebooks, &PageSection{ID: idContinueReading, SectionType: SectionContinueWatching, Title: titleContinueReading, Config: ContinueTypeConfig(ContinueTypeReading)}},
-		{audiobooks, &PageSection{ID: "default-next-in-series", SectionType: SectionNextInSeries, Title: "Next in Your Series", Config: emptyCfg}},
-		{audiobooks, &PageSection{ID: "default-recently-added-audiobooks", SectionType: SectionRecentlyAdded, Title: "Recently Added Audiobooks", Config: defaultMediaScopeConfig(mediaScopeAudiobook)}},
-		{ebooks, &PageSection{ID: "default-recently-added-ebooks", SectionType: SectionRecentlyAdded, Title: "Recently Added Ebooks", Config: defaultMediaScopeConfig(mediaScopeEbook)}},
-		{audiobooks, &PageSection{ID: "default-recently-released-audiobooks", SectionType: SectionRecentlyReleased, Title: "Recently Released Audiobooks", Config: defaultMediaScopeConfig(mediaScopeAudiobook)}},
-		{ebooks, &PageSection{ID: "default-recently-released-ebooks", SectionType: SectionRecentlyReleased, Title: "Recently Released Ebooks", Config: defaultMediaScopeConfig(mediaScopeEbook)}},
+		{true, &PageSection{ID: "default-next-in-series", SectionType: SectionNextInSeries, Title: "Next in Your Series", Config: emptyCfg}},
+		{true, &PageSection{ID: "default-recently-added-" + id, SectionType: SectionRecentlyAdded, Title: "Recently Added " + name, Config: scoped}},
+		{true, &PageSection{ID: "default-recently-released-" + id, SectionType: SectionRecentlyReleased, Title: "Recently Released " + name, Config: scoped}},
 		{true, &PageSection{ID: idRecommendedForYou, SectionType: SectionRecommendedForYou, Title: titleRecommendedForYou, Config: emptyCfg}},
-		{true, random},
+		{true, &PageSection{ID: "default-random-" + id, SectionType: SectionRandom, Title: titleRandomPicks, Config: scoped}},
 	}
 	var out []*PageSection
 	for _, row := range rows {

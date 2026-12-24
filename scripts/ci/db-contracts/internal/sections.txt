@@ -8,3 +8,5 @@
 # A row on Home or a library page shows a book to a viewer who may see none of its
 # editions, hides one from a viewer who may, or shows it once for each edition.
 ./internal/sections TestRowsShowBooksOnceDB
+# The first library with ebooks adds no row to Home, or a second library adds another.
+./internal/sections TestStoredHomeGetsContinueRowsOfBooksDB

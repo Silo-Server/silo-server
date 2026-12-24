@@ -188,10 +188,8 @@ func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models
 		if seedErr := h.SectionRepo.SeedDefaults(ctx, "library", &folder.ID, sections.DefaultLibrarySectionsForType(&folder.ID, folder.Type, folder.BookFormats)); seedErr != nil {
 			slog.WarnContext(ctx, "seed default sections for new library", "component", "api", "library_id", folder.ID, "error", seedErr)
 		}
-		if folder.HasAudiobooks() {
-			if _, seedErr := h.SectionRepo.EnsureHomeContinueListeningSection(ctx); seedErr != nil {
-				slog.WarnContext(ctx, "ensure home continue listening section", "component", "api", "library_id", folder.ID, "error", seedErr)
-			}
+		if seedErr := h.SectionRepo.EnsureHomeContinueSections(ctx, bookFormatsOf(folder)); seedErr != nil {
+			slog.WarnContext(ctx, "ensure home continue sections", "component", "api", "library_id", folder.ID, "error", seedErr)
 		}
 		if _, seedErr := h.SectionRepo.CreateGeneratedHomeLibraryRecentSections(ctx, folder.ID, folder.Name, folder.Type); seedErr != nil {
 			slog.WarnContext(ctx, "seed generated home sections for new library", "component", "api", "library_id", folder.ID, "error", seedErr)
@@ -514,9 +512,9 @@ func (h *LibraryHandler) afterBookFormatsChanged(ctx context.Context, before, af
 			slog.WarnContext(ctx, "seed provider chain for a new book format", "component", "api", "library_id", after.ID, "error", err)
 		}
 	}
-	if slices.Contains(levels, librarykind.FormatAudiobook) && h.SectionRepo != nil {
-		if _, err := h.SectionRepo.EnsureHomeContinueListeningSection(ctx); err != nil {
-			slog.WarnContext(ctx, "ensure home continue listening section", "component", "api", "library_id", after.ID, "error", err)
+	if h.SectionRepo != nil {
+		if err := h.SectionRepo.EnsureHomeContinueSections(ctx, levels); err != nil {
+			slog.WarnContext(ctx, "ensure home continue sections", "component", "api", "library_id", after.ID, "error", err)
 		}
 	}
 	if h.EventBus != nil {
