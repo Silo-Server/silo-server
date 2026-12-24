@@ -137,39 +137,24 @@ func (r *BookRatings) Delete(ctx context.Context, userID int, profileID, mediaIt
 	})
 }
 
-// PatchBatch rates a book once when set names several of its editions: the
-// last one counts.
-func (r *BookRatings) PatchBatch(ctx context.Context, userID int, profileID string, set []catalog.RatingBatchEntry, removeIDs []string) error {
-	ids := slices.Clone(removeIDs)
-	for _, entry := range set {
-		ids = append(ids, entry.MediaItemID)
-	}
-	return r.books.onBooks(ctx, ids, func(state userstore.BookState) error {
-		if len(state) == 0 {
-			return r.RatingsRepo.PatchBatch(ctx, userID, profileID, set, removeIDs)
-		}
-		scores := make(map[string]int, len(set))
-		for _, entry := range set {
-			scores[state.Of(entry.MediaItemID)] = entry.Score
-		}
-		entries := make([]catalog.RatingBatchEntry, 0, len(scores))
-		for id, score := range scores {
-			entries = append(entries, catalog.RatingBatchEntry{MediaItemID: id, Score: score})
-		}
-		return r.RatingsRepo.PatchBatch(ctx, userID, profileID, entries, state.All(removeIDs))
-	})
-}
-
-// bookTarget is a book in a watched-state operation, with the editions the
-// viewer may see. A book none of whose editions they may see is not found.
+// bookTarget is a book in a watched-state operation. A viewer who may see none
+// of its editions does not find it.
 type bookTarget struct {
 	item     *models.MediaItem
-	editions []*models.MediaItem
+	editions []bookEdition
 	// shown is the edition the book shows its text and cover from.
 	shown string
 	// changed are the editions that a mark writes, and played how; see choose.
-	changed []*models.MediaItem
+	changed []bookEdition
 	played  bool
+}
+
+// bookEdition is an edition of a book. One the viewer may not see counts for
+// whether they finished the book, which is their own history, but no answer or
+// event may name it.
+type bookEdition struct {
+	*models.MediaItem
+	visible bool
 }
 
 // loadBookTargets resolves the books among ids. Access is decided on each
@@ -205,12 +190,14 @@ func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter
 	targets := make(map[string]*bookTarget, len(editions))
 	for bookID, of := range editions {
 		target := &bookTarget{item: byID[bookID], shown: shown[bookID]}
+		seen := false
 		for _, edition := range of {
-			if item := byID[edition.ContentID]; item != nil && visible[edition.ContentID] {
-				target.editions = append(target.editions, item)
+			if item := byID[edition.ContentID]; item != nil {
+				target.editions = append(target.editions, bookEdition{item, visible[item.ContentID]})
+				seen = seen || visible[item.ContentID]
 			}
 		}
-		if target.item != nil && len(target.editions) > 0 {
+		if target.item != nil && seen {
 			targets[bookID] = target
 		}
 	}
@@ -281,14 +268,13 @@ func (h *ItemsHandler) readEditionProgress(ctx context.Context, userID int, prof
 	return progress, nil
 }
 
-// lastUsed returns which of editions the profile used last, "" when it used
-// none of them.
-func lastUsed(editions []catalog.BookEdition, progress map[string]editionProgress) string {
+// lastUsed returns which of ids the profile used last, "" when it used none.
+func lastUsed(ids []string, progress map[string]editionProgress) string {
 	last := ""
-	for _, edition := range editions {
-		p, used := progress[edition.ContentID]
+	for _, id := range ids {
+		p, used := progress[id]
 		if used && (last == "" || p.usedAt.After(progress[last].usedAt)) {
-			last = edition.ContentID
+			last = id
 		}
 	}
 	return last
@@ -297,23 +283,30 @@ func lastUsed(editions []catalog.BookEdition, progress map[string]editionProgres
 // playEdition is the edition a book's play button opens: the one the profile
 // used last, else the one the book shows its text and cover from, else its
 // first, among those the viewer may see.
-func (t *bookTarget) playEdition(progress map[string]editionProgress) *models.MediaItem {
-	for _, id := range []string{lastUsed(t.refs(), progress), t.shown} {
-		for _, edition := range t.editions {
-			if edition.ContentID == id {
-				return edition
-			}
+func (t *bookTarget) playEdition(progress map[string]editionProgress) bookEdition {
+	var visible []string
+	for _, edition := range t.editions {
+		if edition.visible {
+			visible = append(visible, edition.ContentID)
 		}
 	}
-	return t.editions[0]
+	play := visible[0]
+	if last := lastUsed(visible, progress); last != "" {
+		play = last
+	} else if slices.Contains(visible, t.shown) {
+		play = t.shown
+	}
+	return t.editions[slices.IndexFunc(t.editions, func(edition bookEdition) bool { return edition.ContentID == play })]
 }
 
 // choose sets the editions that marking the book writes: the one its play
-// button opens, or every finished one when unmarking.
+// button opens, or every finished one when unmarking, also those the viewer may
+// not see. Otherwise nobody could undo a book they finished in a library or
+// format that was switched off since.
 func (t *bookTarget) choose(played bool, progress map[string]editionProgress) {
 	t.played = played
 	if played {
-		t.changed = []*models.MediaItem{t.playEdition(progress)}
+		t.changed = []bookEdition{t.playEdition(progress)}
 		return
 	}
 	for _, edition := range t.editions {
@@ -321,6 +314,18 @@ func (t *bookTarget) choose(played bool, progress map[string]editionProgress) {
 			t.changed = append(t.changed, edition)
 		}
 	}
+}
+
+// named returns the IDs of the changed editions that an answer or event may
+// name.
+func (t *bookTarget) named() []string {
+	var ids []string
+	for _, edition := range t.changed {
+		if edition.visible {
+			ids = append(ids, edition.ContentID)
+		}
+	}
+	return ids
 }
 
 func (t *bookTarget) refs() []catalog.BookEdition {
@@ -363,21 +368,39 @@ func (h *ItemsHandler) setBookWatchedState(ctx context.Context, userID int, prof
 	return h.markLeafTargetsUnwatched(ctx, userID, profileID, audiobooks)
 }
 
-// bookUserData is the profile's progress on a book: finished when any edition
-// is, in progress when any is, and the position in the edition used last.
-func (h *ItemsHandler) bookUserData(ctx context.Context, userID int, profileID, bookID string) *catalog.SeasonUserData {
+// bookUserData is the profile's progress on a book. It is finished when any
+// edition is. Everything else comes from the editions the viewer may see: in
+// progress when any is, and the position in the one used last.
+func (h *ItemsHandler) bookUserData(ctx context.Context, v ItemViewer, bookID string) *catalog.SeasonUserData {
 	editions, err := h.books.editionsOf(ctx, []string{bookID})
 	if err != nil {
 		return nil
 	}
-	progress, err := h.readEditionProgress(ctx, userID, profileID, editions[bookID])
+	progress, err := h.readEditionProgress(ctx, v.accountID(ctx), v.ProfileID, editions[bookID])
 	if err != nil || len(progress) == 0 {
 		return nil
 	}
-	userData := *progress[lastUsed(editions[bookID], progress)].userData
-	for _, p := range progress {
-		userData.Played = userData.Played || p.userData.Played
-		userData.IsInProgress = userData.IsInProgress || p.userData.IsInProgress
+	visible, err := h.itemRepo.EnsureAccessibleIDs(ctx, slices.Sorted(maps.Keys(progress)), v.Access)
+	if err != nil {
+		return nil
 	}
+	var seen []string
+	finished, inProgress := false, false
+	for id, p := range progress {
+		finished = finished || p.userData.Played
+		if visible[id] {
+			seen = append(seen, id)
+			inProgress = inProgress || p.userData.IsInProgress
+		}
+	}
+	if len(seen) == 0 && !finished {
+		return nil
+	}
+	userData := catalog.SeasonUserData{}
+	if len(seen) > 0 {
+		slices.Sort(seen)
+		userData = *progress[lastUsed(seen, progress)].userData
+	}
+	userData.Played, userData.IsInProgress = finished, inProgress
 	return &userData
 }

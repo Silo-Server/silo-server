@@ -24,6 +24,30 @@ func BookIDSQL(idExpr string) string {
 	return "COALESCE((SELECT be.work_content_id FROM public.book_editions be WHERE be.edition_content_id = " + idExpr + "), " + idExpr + ")"
 }
 
+// BooksOfEditionsSQL returns a query of (id, state_id) for the IDs in the text[]
+// expression idsExpr that are editions, with the book of each. It is one index
+// scan, where BookIDSQL runs a lookup for each row; use it for a page of IDs.
+func BooksOfEditionsSQL(idsExpr string) string {
+	return "SELECT be.edition_content_id AS id, be.work_content_id AS state_id FROM public.book_editions be WHERE be.edition_content_id = ANY(" + idsExpr + ")"
+}
+
+// MissingStateSQL returns a query for the IDs of $3 whose state the profile $2
+// of account $1 does not have in table, a table of rows by media_item_id. An
+// edition stands for its book, and of several editions of one book it returns
+// one, as an import adds one row for them.
+func MissingStateSQL(table string) string {
+	return `
+		SELECT DISTINCT ON (x.state_id) x.item
+		FROM (SELECT u.item, ` + BookIDSQL("u.item") + ` AS state_id FROM unnest($3::text[]) AS u(item)) x
+		WHERE NOT EXISTS (SELECT 1 FROM ` + table + ` s WHERE s.user_id = $1 AND s.profile_id = $2 AND s.media_item_id = x.state_id)
+		ORDER BY x.state_id, x.item`
+}
+
+// BooksOfEditions is the package's BooksOfEditions on the repository's pool.
+func (r *ItemRepository) BooksOfEditions(ctx context.Context, ids []string) (map[string]string, error) {
+	return BooksOfEditions(ctx, r.pool, ids)
+}
+
 // BooksOfEditions returns the book of each edition in ids. IDs that belong to
 // no book, and books themselves, are left out.
 func BooksOfEditions(ctx context.Context, q rowQuerier, ids []string) (map[string]string, error) {
@@ -31,9 +55,7 @@ func BooksOfEditions(ctx context.Context, q rowQuerier, ids []string) (map[strin
 	if len(ids) == 0 {
 		return books, nil
 	}
-	rows, err := q.Query(ctx, `
-		SELECT edition_content_id, work_content_id FROM book_editions
-		WHERE edition_content_id = ANY($1::text[])`, ids)
+	rows, err := q.Query(ctx, BooksOfEditionsSQL("$1::text[]"), ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading the books of editions: %w", err)
 	}

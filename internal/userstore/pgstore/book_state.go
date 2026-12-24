@@ -3,11 +3,11 @@ package pgstore
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -20,9 +20,11 @@ import (
 //     the ID it was asked about.
 //   - An insert needs nothing. A trigger on each table maps the row and waits
 //     for a link in progress (keep_state_on_book).
-//   - A write that finds its rows by ID runs after lockBookState, in the same
+//   - A write that finds its rows by ID locks the book first, in the same
 //     transaction. Without the lock it could look for a row on the edition while
 //     a link moves that row to the book, and find neither.
+//   - A write of several entries locks all their books first, in one call, so it
+//     cannot deadlock with an item merge.
 //
 // See docs/architecture/book-works.md, "What a person keeps".
 
@@ -35,6 +37,7 @@ func stateOfSQL(p string) string {
 // booksOfSQL is a query of (id, state_id) for the IDs in the text[] parameter p
 // that are editions, with their books. stateOfSQL would run a lookup of its own
 // for each ID, which a page of movies pays for too; this is one index scan.
+// It is catalog.BooksOfEditionsSQL.
 func booksOfSQL(p string) string {
 	return "SELECT be.edition_content_id AS id, be.work_content_id AS state_id FROM public.book_editions be WHERE be.edition_content_id = ANY(" + p + "::text[])"
 }
@@ -109,56 +112,17 @@ func (s *PostgresUserStore) execOnState(ctx context.Context, sql string, args ..
 // follows an ID that a book no longer has.
 func lockedStateSQL(p string) string { return "(SELECT public.lock_book_state(" + p + "))" }
 
-// lockBookState locks the books and editions in ids until tx ends and returns
-// the item that keeps the state of each ID that is not its own. Statements that
-// follow in tx see what was linked before. It locks in ID order, as every
-// writer of several items does.
-func lockBookState(ctx context.Context, tx pgx.Tx, ids []string) (userstore.BookState, error) {
-	if len(ids) == 0 {
-		return nil, nil
+// lockListBatch takes the locks of a batch on one of the profile's lists: the
+// list's own, which keeps two batches with inverse changes apart, and those of
+// the books. It returns the item that keeps the state of each of ids.
+func (s *PostgresUserStore) lockListBatch(ctx context.Context, tx pgx.Tx, list, profileID string, ids []string) (state userstore.BookState, err error) {
+	var batch pgx.Batch
+	batch.Queue(`SELECT pg_advisory_xact_lock($1::integer, hashtext($2 || $3))`, s.userID, "personal-list-"+list+":", profileID)
+	reattribute.QueueLockBookState(&batch, ids, &state)
+	if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
+		return nil, fmt.Errorf("lock %s batch: %w", list, err)
 	}
-	rows, err := tx.Query(ctx, `
-		SELECT id, state_id FROM (
-			SELECT u.id, public.lock_book_state(u.id) AS state_id
-			FROM (
-				SELECT DISTINCT id FROM unnest($1::text[]) AS ids(id)
-				-- Most are movies and series, which need no lock.
-				WHERE NOT EXISTS (SELECT 1 FROM media_items mi
-				                  WHERE mi.content_id = ids.id AND mi.type NOT IN ('audiobook', 'ebook', 'book'))
-				ORDER BY id
-			) u
-		) locked WHERE state_id <> id`, ids)
-	if err != nil {
-		return nil, fmt.Errorf("finding the books of items: %w", err)
-	}
-	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stateRow])
-	if err != nil {
-		return nil, fmt.Errorf("finding the books of items: %w", err)
-	}
-	moved := userstore.BookState{}
-	for _, row := range found {
-		moved[row.ID] = row.StateID
-	}
-	return moved, nil
-}
-
-// namedInserts returns the IDs of requested that an insert added, from the IDs
-// it stored. They differ for an edition, whose row a trigger put on its book.
-func namedInserts(ctx context.Context, tx pgx.Tx, requested, stored []string) ([]string, error) {
-	named := make(map[string]struct{}, len(requested))
-	for _, id := range requested {
-		named[id] = struct{}{}
-	}
-	if !slices.ContainsFunc(stored, func(id string) bool { _, ok := named[id]; return !ok }) {
-		// Movies, and books named by their own ID, which an edition in the same
-		// request then did not add.
-		return stored, nil
-	}
-	state, err := lockBookState(ctx, tx, requested)
-	if err != nil {
-		return nil, err
-	}
-	return state.Named(requested, stored), nil
+	return state, nil
 }
 
 // isNativeCollectionSQL holds unless the collection is one of Audiobookshelf's
@@ -168,12 +132,12 @@ func isNativeCollectionSQL(user, id string) string {
 	return `NOT EXISTS (SELECT 1 FROM user_personal_collections c WHERE c.user_id = ` + user + ` AND c.id = ` + id + ` AND NOT c.native)`
 }
 
-// lockCollectionMembers is lockBookState for IDs about to be written to a
-// collection. It maps nothing for one of Audiobookshelf's. Call it before
+// lockCollectionMembers is reattribute.LockBookState for IDs about to be written
+// to a collection. It maps nothing for one of Audiobookshelf's. Call it before
 // locking the collection's row: a link holds a book while it changes the
 // collections that have it.
 func (s *PostgresUserStore) lockCollectionMembers(ctx context.Context, tx pgx.Tx, collectionID string, ids []string) (userstore.BookState, error) {
-	state, err := lockBookState(ctx, tx, ids)
+	state, err := reattribute.LockBookState(ctx, tx, ids)
 	if err != nil || len(state) == 0 {
 		return state, err
 	}

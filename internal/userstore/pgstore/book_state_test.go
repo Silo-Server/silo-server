@@ -13,10 +13,13 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// The store cannot import the catalog's expression, and must not drift from it.
+// The store cannot import the catalog's expressions, and must not drift from them.
 func TestStateOfSQLIsTheCatalogs(t *testing.T) {
 	if got, want := stateOfSQL("$3"), catalog.BookIDSQL("$3::text"); got != want {
 		t.Fatalf("stateOfSQL = %s, want catalog.BookIDSQL's %s", got, want)
+	}
+	if got, want := booksOfSQL("$3"), catalog.BooksOfEditionsSQL("$3::text[]"); got != want {
+		t.Fatalf("booksOfSQL = %s, want catalog.BooksOfEditionsSQL's %s", got, want)
 	}
 }
 

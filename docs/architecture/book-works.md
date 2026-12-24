@@ -166,16 +166,26 @@ Personal collections with `native = false` are Audiobookshelf's collections and
 playlists. Their members are always editions.
 
 **Writing.** A trigger on each of these tables replaces an edition's ID with its
-work's (`keep_state_on_book`), so an insert needs no code. `lock_book_state`, which
-it calls, takes a share lock on the edition or the work. `EnsureWork` locks the
-same rows before it moves state. A favorite set during a link is therefore either
-moved with the others or sees the link. A removal by ID has the same race: call
-`lock_book_state` in a statement of its own first, as `pgstore/book_state.go`
-does. Without that, the removal can look for a row on the edition while a link
-moves it to the work.
+work's (`keep_state_on_book`), so an insert of one row needs no code. It takes a
+share lock on the edition and the work. `EnsureWork` and item merges lock the same
+rows before they move state. A favorite set during a link is therefore either moved
+with the others or sees the link.
 
-An `INSERT ... ON CONFLICT DO UPDATE` with two editions of one work fails in
-PostgreSQL. Such a writer maps and deduplicates its IDs first.
+Two kinds of writer call `reattribute.LockBookState` (in SQL `lock_book_states`)
+first:
+
+- One that finds its row by ID, such as a removal. Without the lock it can look for
+  a row on the edition while a link moves it to the work.
+- One that writes several entries: a batch, an import, a replaced or reordered
+  collection. It passes all IDs at once, before its first write. Locks taken row by
+  row would deadlock with an item merge. The locks are part of the order under
+  [Concurrency](#concurrency). The answer also tells which IDs are one book, and
+  PostgreSQL refuses two editions of one in an `INSERT ... ON CONFLICT DO UPDATE`.
+
+**Old IDs.** A client can still name an ID that its book gave up.
+`book_state_moves` says where each went, and `book_state_item` follows it from move
+to move, also when another book has one of the IDs in between by now. An item merge
+notes the edition that goes away too.
 
 **Following the book.** A link, a rename and a merge move the state in their own
 transaction (`internal/catalog/reattribute/book_state.go`). A split moves nothing:
@@ -188,13 +198,18 @@ the work keeps it all. When both sides have state:
 | Rating | The one given last |
 | Collection entry | One entry, in the first place, with the earliest date |
 
-A favorite and a Not Interested mark can stand side by side, as on a movie.
+A favorite and a Not Interested mark can stand side by side, as on a movie. A work
+without custom badges takes those of the first edition that has some. Movies and
+series keep the rules of their own merges.
 
-**Finished and in progress.** A book is finished when any edition is, and in
-progress when any is. Marking it finished marks the edition its play button opens:
-the one the profile used last, else the one the book shows, else its first, among
-those the viewer may see. Unmarking clears every finished edition the viewer may
-see. Finishing an edition takes the book off the watchlist.
+**Finished and in progress.** A book is finished when any edition is. That is the
+person's own history, so an edition counts that they can no longer see, for example
+because its format was switched off, and unmarking clears every finished edition.
+No answer or event names a hidden one. Everything else comes from editions the
+viewer may see: whether the book is in progress, the position, and the edition that
+marking it finishes. That is the one its play button opens: the one the profile
+used last, else the one the book shows, else its first. Finishing an edition takes
+the book it then belongs to off the watchlist.
 
 ### User stores in files
 
@@ -213,7 +228,9 @@ resolved.
 Moves are applied in order, so an ID that one book gave up and another took does
 not mix the two. A transaction can commit after one with a higher number, so the
 file locks the table against writers for a moment and reads a log without gaps.
-The log is kept for good: an account may not sign in for a year.
+The log is kept for good: an account may not sign in for a year. Restore the
+database and these files from the same moment, or a file waits for moves that the
+older database does not have.
 
 ## What keeps works in step
 
@@ -265,7 +282,9 @@ Every other writer goes the other way:
 3. the works, by content ID.
 
 The triggers do this for a statement that changes an edition or a membership, and
-`catalog.MoveBookLinksTx` does it for an item merge. To rule out a deadlock with
+`catalog.MoveBookLinksTx` does it for an item merge. `lock_book_states` takes
+share locks on editions and then on works for whoever writes favorites, ratings or
+collection entries, and the entries come after those. To rule out a deadlock with
 them, `EnsureWork` waits at most 250 ms for any lock. That is well before
 PostgreSQL looks for deadlocks (1 second), so it is always `EnsureWork` that gives
 way and starts over, never a delete or a merge. Code that changes a link or

@@ -240,6 +240,24 @@ func TestFileStateKnowsWhichBookHadAnIDDB(t *testing.T) {
 			t.Fatalf("favorites = %q, %v; want %q", got, err, want)
 		}
 	}
+
+	// One book passes its catalog ID on to another, and the file learns of both
+	// moves at once. Each book keeps its own dates and places.
+	v = s.server(t.TempDir())
+	shelf := v.collection()
+	giver := s.add(book{title: "North", author: "Ida Lund", openLibrary: 4, source: claimSourceFile})
+	taker := s.add(book{title: "South", author: "Per Holm", openLibrary: 3, source: claimSourceFile})
+	passed, before := s.ensure(giver), s.ensure(taker)
+	v.says(shelf, passed, 4, 8)
+	v.says(shelf, before, 2, 6)
+	s.claim(giver, 5, claimSourceFile)
+	after := s.ensure(giver)
+	s.claim(taker, 4, claimSourceFile)
+	if got := s.ensure(taker); got != passed || before >= passed {
+		t.Fatalf("%s became %s, want the later ID %s", before, got, passed)
+	}
+	v.must(v.ListFavorites(t.Context(), fileProfile, 10, 0))
+	v.wantStored("after an ID was passed on", inFile(after, 4, 8), inFile(passed, 2, 6))
 }
 
 // lateMoves answers with what was true before then ran, once: the answer a

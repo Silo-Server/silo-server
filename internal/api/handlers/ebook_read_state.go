@@ -36,8 +36,8 @@ type EbookReaderProgressReadWriter interface {
 	EbookReadStateStore
 }
 
-// markEbookRead marks an ebook as finished by upserting its reader-progress
-// row with progress = 1.0 (>= models.EbookFinishedProgressThreshold). An
+// finishedEbookProgress is the reader-progress row that marks an ebook as
+// finished, with progress = 1.0 (>= models.EbookFinishedProgressThreshold). An
 // existing row keeps its file_id and location so the reader still reopens at
 // the user's last position even though the book is marked read; a missing row
 // references the item's preferred reader file (resolved lazily via
@@ -45,17 +45,17 @@ type EbookReaderProgressReadWriter interface {
 // empty location meaning "start at the beginning". A fresh updated_at also
 // resurfaces a previously hidden book, mirroring how re-watching resurfaces
 // hidden video history.
-func markEbookRead(
+func finishedEbookProgress(
 	ctx context.Context,
 	store EbookReadStateStore,
 	userID int,
 	profileID, contentID string,
 	now time.Time,
 	defaultFileID func(ctx context.Context) (int, error),
-) error {
+) (EbookReaderProgress, error) {
 	existing, err := store.Get(ctx, userID, profileID, contentID)
 	if err != nil {
-		return err
+		return EbookReaderProgress{}, err
 	}
 	progress := EbookReaderProgress{
 		UserID:    userID,
@@ -68,13 +68,18 @@ func markEbookRead(
 		progress.FileID = existing.FileID
 		progress.Location = existing.Location
 	} else {
-		fileID, err := defaultFileID(ctx)
-		if err != nil {
-			return err
+		if progress.FileID, err = defaultFileID(ctx); err != nil {
+			return EbookReaderProgress{}, err
 		}
-		progress.FileID = fileID
 	}
-	return store.Upsert(ctx, progress)
+	return progress, nil
+}
+
+// ebookMark is a checked change of an ebook's read state: the finished progress
+// to store, or nil to clear it.
+type ebookMark struct {
+	contentID string
+	finished  *EbookReaderProgress
 }
 
 // setEbookReadState applies the watched toggle for an ebook target resolved by
@@ -88,19 +93,38 @@ func (h *ItemsHandler) setEbookReadState(
 	read bool,
 	filter catalog.AccessFilter,
 ) error {
+	mark, err := h.prepareEbookMark(ctx, userID, profileID, contentID, read, filter)
+	if err != nil {
+		return err
+	}
+	return h.writeEbookMark(ctx, userID, profileID, mark)
+}
+
+// prepareEbookMark finds out all that can refuse a mark and writes nothing.
+func (h *ItemsHandler) prepareEbookMark(ctx context.Context, userID int, profileID, contentID string, read bool, filter catalog.AccessFilter) (ebookMark, error) {
+	mark := ebookMark{contentID: contentID}
 	if h.ebookReadStateStore == nil {
-		return fmt.Errorf("ebook reader progress store is not configured")
+		return mark, fmt.Errorf("ebook reader progress store is not configured")
 	}
 	if !read {
-		return h.ebookReadStateStore.Delete(ctx, userID, profileID, contentID)
+		return mark, nil
 	}
-	if err := markEbookRead(ctx, h.ebookReadStateStore, userID, profileID, contentID, time.Now().UTC(), func(ctx context.Context) (int, error) {
+	progress, err := finishedEbookProgress(ctx, h.ebookReadStateStore, userID, profileID, contentID, time.Now().UTC(), func(ctx context.Context) (int, error) {
 		return h.defaultEbookFileID(ctx, contentID, filter)
-	}); err != nil {
+	})
+	mark.finished = &progress
+	return mark, err
+}
+
+func (h *ItemsHandler) writeEbookMark(ctx context.Context, userID int, profileID string, mark ebookMark) error {
+	if mark.finished == nil {
+		return h.ebookReadStateStore.Delete(ctx, userID, profileID, mark.contentID)
+	}
+	if err := h.ebookReadStateStore.Upsert(ctx, *mark.finished); err != nil {
 		return err
 	}
 	if h.watchState != nil {
-		h.watchState.NotifyCompleted(ctx, userID, profileID, contentID)
+		h.watchState.NotifyCompleted(ctx, userID, profileID, mark.contentID)
 	}
 	return nil
 }

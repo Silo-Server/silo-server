@@ -226,6 +226,9 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 	if err := prepareImport(ctx, tx, r.preparedDocs(chosen)); err != nil {
 		return applied{}, err
 	}
+	if err := lockImportedBooks(ctx, tx, r.items); err != nil {
+		return applied{}, err
+	}
 	if err := r.importData(ctx, chosen); err != nil {
 		return applied{}, err
 	}

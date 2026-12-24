@@ -2600,7 +2600,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 			itemRepo,
 			nil,
 		)
-		libraryCollectionHandler.Books = bookEditions
 		libraryCollectionHandler.ArtworkStore = deps.Blobs.Assets
 		libraryCollectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 		libraryCollectionHandler.ArtworkResolver = deps.ArtworkResolver

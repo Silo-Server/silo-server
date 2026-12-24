@@ -70,11 +70,9 @@ func (s *PostgresUserStore) updateFavoritesBatchOnce(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx,
-		`SELECT pg_advisory_xact_lock($1::integer, hashtext('personal-list-favorites:' || $2))`,
-		s.userID, profileID,
-	); err != nil {
-		return nil, nil, fmt.Errorf("lock favorites batch: %w", err)
+	state, err := s.lockListBatch(ctx, tx, "favorites", profileID, slices.Concat(addIDs, removeIDs))
+	if err != nil {
+		return nil, nil, err
 	}
 
 	var added []string
@@ -86,7 +84,7 @@ func (s *PostgresUserStore) updateFavoritesBatchOnce(
 			ORDER BY id
 			ON CONFLICT (user_id, profile_id, media_item_id) DO NOTHING
 			RETURNING media_item_id`,
-			s.userID, profileID, addIDs, addedAt,
+			s.userID, profileID, state.All(addIDs), addedAt,
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("inserting favorites batch: %w", err)
@@ -95,17 +93,11 @@ func (s *PostgresUserStore) updateFavoritesBatchOnce(
 		if err != nil {
 			return nil, nil, fmt.Errorf("collecting inserted favorites: %w", err)
 		}
-		if added, err = namedInserts(ctx, tx, addIDs, added); err != nil {
-			return nil, nil, err
-		}
+		added = state.Named(addIDs, added)
 	}
 
 	var removed []string
 	if len(removeIDs) > 0 {
-		state, err := lockBookState(ctx, tx, removeIDs)
-		if err != nil {
-			return nil, nil, err
-		}
 		rows, err := tx.Query(ctx, `
 			DELETE FROM user_favorites
 			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])

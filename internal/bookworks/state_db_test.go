@@ -2,14 +2,18 @@ package bookworks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/backup/userdata"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/watchlist"
 )
 
 // person is someone with a profile, a collection of their own, a server
@@ -120,16 +124,29 @@ func TestStateFollowsTheBookDB(t *testing.T) {
 
 	// Linked: one edition alone, then two more at once.
 	r.says(audio, 7, 7)
+	var overlay int
+	s.scan(&overlay, `INSERT INTO custom_overlays (slug, name, source) VALUES ($1, $1, 'items') RETURNING id`, s.tag)
+	t.Cleanup(func() { s.exec(`DELETE FROM custom_overlays WHERE id = $1`, overlay) })
+	badges := func(want ...string) {
+		t.Helper()
+		if got := s.strings(`SELECT content_id || ' ' || value FROM custom_overlay_items WHERE overlay_id = $1 ORDER BY value`, overlay); !slices.Equal(got, want) {
+			t.Fatalf("badges = %q, want %q", got, want)
+		}
+	}
+	s.exec(`INSERT INTO custom_overlay_items (content_id, overlay_id, value) VALUES ($1, $2, 'A')`, audio, overlay)
 	first := s.ensure(audio)
+	badges(first + " A")
 	r.wantKept("with one edition linked", member, want(first, 7, 7, 7))
 	second := s.add(book{title: "The Long Road", author: "Ada Marsh"})
 	ebook := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh"})
 	r.says(second, 9, 2)
 	r.says(ebook, 5, 4)
+	s.exec(`INSERT INTO custom_overlay_items (content_id, overlay_id, value) VALUES ($1, $2, 'B')`, second, overlay)
 	if joined := s.ensure(ebook); joined != first || s.workOf(second) != first {
 		t.Fatalf("the ebook joined %s and the second recording %s, want %s", joined, s.workOf(second), first)
 	}
 	r.wantKept("with three editions linked", member, want(first, 5, 9, 2))
+	badges(first+" A", second+" B")
 
 	// Renamed, to an ID that still has the state of a book that was deleted.
 	named := s.openLibraryID(1)
@@ -272,8 +289,9 @@ func TestStateWritesRaceLinksDB(t *testing.T) {
 	}
 }
 
-// The same with a book that takes its catalog ID, or merges into another,
-// while a person names it by the ID they still see.
+// The same with a book that takes its catalog ID, or merges into another, and
+// with an edition whose item merges into another, while a person names it by the
+// ID they still see.
 func TestStateWritesRaceRenamesDB(t *testing.T) {
 	s := newShelf(t)
 	r := s.person()
@@ -282,9 +300,21 @@ func TestStateWritesRaceRenamesDB(t *testing.T) {
 	seen := make([]string, rounds)
 	for round := range rounds {
 		author := fmt.Sprintf("Author %d", round)
-		edition := s.add(book{title: fmt.Sprintf("Rename %d", round), author: author})
+		edition := s.add(book{title: fmt.Sprintf("Rename %d", round), author: author, path: fmt.Sprintf("%02d/a/b/x.m4b", round)})
 		seen[round] = s.ensure(edition)
-		if round%2 == 1 {
+		if round%3 == 2 {
+			// Match finds the same recording a second time.
+			twin := s.add(book{title: fmt.Sprintf("Twin %d", round), author: author, path: fmt.Sprintf("%02d/c/d/x.m4b", round), openLibrary: 10 + round, source: claimSourceFile})
+			s.ensure(twin)
+			seen[round] = edition
+			merge := s.begin()
+			acts = append(acts,
+				func() error { return errors.Join(merge.merge(edition, twin), merge.Commit(t.Context())) },
+				func() error { _, err := r.store.AddFavorite(t.Context(), r.profile, edition); return err },
+			)
+			continue
+		}
+		if round%3 == 1 {
 			// The ID is taken, so this one merges instead.
 			holder := s.add(book{title: fmt.Sprintf("Holder %d", round), author: author})
 			s.claim(holder, 10+round, claimSourceFile)
@@ -304,5 +334,72 @@ func TestStateWritesRaceRenamesDB(t *testing.T) {
 		if removed, err := r.store.RemoveFavorite(t.Context(), r.profile, old); err != nil || !removed {
 			t.Errorf("round %d: removing by the old ID: %v, %v", round, removed, err)
 		}
+	}
+}
+
+// ownItems resolves every item to itself, as a restore on the same server does.
+type ownItems struct{}
+
+func (ownItems) Resolve(_ context.Context, id string) (string, bool, error) { return id, true, nil }
+
+// An import names editions of one book. It adds one entry, with the newest
+// rating and the earliest date, says so beforehand, and does not deadlock with a
+// merge of the items it names.
+func TestImportKeepsStateOnBooksDB(t *testing.T) {
+	s := newShelf(t)
+	r := s.person()
+	ctx := t.Context()
+	audio := s.add(book{title: "The Long Road", author: "Ada Marsh", openLibrary: 1, source: claimSourceFile})
+	ebook := s.add(book{kind: kindEbook, title: "The Long Road", author: "Ada Marsh", openLibrary: 1, source: claimSourceFile})
+	work := s.ensure(audio)
+	target := userdata.Target{Owner: userdata.Owner{UserID: r.user, ProfileID: r.profile}, Items: ownItems{}, Now: time.Now()}
+	ratings := fmt.Sprintf(`{"ratings":[{"item":%q,"score":2,"rated_at":"2026-03-01T10:00:00Z"},{"item":%q,"score":10,"rated_at":"2026-08-01T10:00:00Z"}]}`, audio, ebook)
+	favorites := fmt.Sprintf(`{"favorites":[{"item":%q,"at":"2026-08-01T10:00:00Z"},{"item":%q,"at":"2026-03-01T10:00:00Z"}]}`, audio, ebook)
+	for _, each := range []struct {
+		kind userdata.Type
+		data string
+	}{{catalog.RatingsBackupData{}, ratings}, {watchlist.BackupData{}, favorites}} {
+		tx := s.begin()
+		before, err := each.kind.Pending(ctx, tx, target, []byte(each.data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := each.kind.Import(ctx, tx, target, []byte(each.data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := each.kind.Pending(ctx, tx, target, []byte(each.data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx.commit()
+		if before.Added != 1 || before.Unchanged != 1 || result.Added != 1 || result.Unchanged != 1 || after.Added != 0 || after.Unchanged != 2 {
+			t.Errorf("%s: preview %+v, import %+v, preview again %+v; want one entry for the book", each.kind.ID(), before, result, after)
+		}
+	}
+	if n := s.count(`SELECT count(*) FROM user_ratings JOIN user_favorites USING (user_id, media_item_id) WHERE user_id = $1 AND media_item_id = $2
+		AND rating = 10 AND added_at = '2026-03-01T10:00:00Z'`, r.user, work); n != 1 {
+		t.Errorf("the book does not have the newest rating and the earliest date: %q", r.kept())
+	}
+
+	// The import names the later of two editions first, and stops there until
+	// the merge of both waits for it.
+	first := s.add(book{title: "Harbor", author: "Tom Hale", path: "h/a/b/x.m4b"})
+	second := s.add(book{title: "Copper", author: "Una Reed", path: "c/a/b/x.m4b"})
+	s.ensure(first)
+	s.ensure(second)
+	gate, importing, merging := s.begin(), s.begin(), s.begin()
+	gate.run(`INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, r.user, r.profile, s.workOf(second))
+	imported := importing.blocks(func() error {
+		_, err := watchlist.BackupData{}.Import(ctx, importing, target, fmt.Appendf(nil, `{"favorites":[{"item":%q,"at":"2026-03-01T10:00:00Z"},{"item":%q,"at":"2026-08-01T10:00:00Z"}]}`, second, first))
+		return errors.Join(err, importing.Commit(ctx))
+	})
+	merged := merging.blocks(func() error { return errors.Join(merging.merge(first, second), merging.Commit(ctx)) })
+	gate.commit()
+	if err := errors.Join(merged(), imported()); err != nil {
+		t.Fatalf("an import and a merge: %v", err)
+	}
+	if got := s.strings(`SELECT media_item_id FROM user_favorites WHERE user_id = $1 AND media_item_id <> $2`, r.user, work); !slices.Equal(got, []string{s.workOf(second)}) {
+		t.Fatalf("favorites after the merge = %q, want the one book %s", got, s.workOf(second))
 	}
 }

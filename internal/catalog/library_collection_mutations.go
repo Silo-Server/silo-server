@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
 const libraryCollectionTypeManual = "manual"
@@ -323,7 +325,11 @@ func (r *LibraryCollectionRepository) RemoveManualItem(ctx context.Context, coll
 		if _, err := lockManualLibraryCollection(ctx, tx, collectionID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND media_item_id=$2`, collectionID, mediaItemID)
+		state, err := reattribute.LockBookState(ctx, tx, []string{mediaItemID})
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND media_item_id=$2`, collectionID, state.Of(mediaItemID))
 		return err
 	})
 }

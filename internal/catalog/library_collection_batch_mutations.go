@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 )
 
@@ -115,6 +116,11 @@ func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, co
 		if err != nil {
 			return err
 		}
+		state, err := reattribute.LockBookState(ctx, tx, orderedMediaItemIDs)
+		if err != nil {
+			return err
+		}
+		orderedMediaItemIDs = state.All(orderedMediaItemIDs)
 
 		// Lock existing member rows in sorted order before the first write to
 		// prevent lock-order inversions with concurrent item deletions.
@@ -215,6 +221,11 @@ func (r *LibraryCollectionRepository) PatchManualItems(ctx context.Context, coll
 		if err != nil {
 			return err
 		}
+		state, err := reattribute.LockBookState(ctx, tx, slices.Concat(addIDs, removeIDs))
+		if err != nil {
+			return err
+		}
+		addIDs, removeIDs = state.All(addIDs), state.All(removeIDs)
 
 		if err := lockPatchedMembers(ctx, tx, collectionID, slices.Concat(addIDs, removeIDs)); err != nil {
 			return err

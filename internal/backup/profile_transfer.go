@@ -480,6 +480,9 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 	if err != nil {
 		return nil, err
 	}
+	if err := lockImportedBooks(ctx, tx, items); err != nil {
+		return nil, err
+	}
 	// Library references survive only on the server that wrote them, and
 	// only for libraries the profile can see.
 	libraries := map[int]bool{}

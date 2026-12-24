@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -17,17 +18,23 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
-// The editions of a book. Only their books can be on a watchlist.
+// A book, and the editions that have none yet.
 const (
+	mediaTypeBook      = "book"
 	mediaTypeAudiobook = "audiobook"
 	mediaTypeEbook     = "ebook"
 )
+
+// bookLookupTimeout bounds how long a finished edition can hold up its caller.
+const bookLookupTimeout = 2 * time.Second
 
 type itemLookup interface {
 	// GetByIDs returns the catalog items for the given content IDs, silently
 	// omitting IDs that don't resolve (episode IDs live in their own table and
 	// are expected misses here).
 	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.MediaItem, error)
+	// BooksOfEditions returns the book of each audiobook or ebook in ids.
+	BooksOfEditions(ctx context.Context, ids []string) (map[string]string, error)
 }
 
 type listEventDispatcher interface {
@@ -75,12 +82,25 @@ func (m *Maintainer) WithListEventDispatcher(d listEventDispatcher) *Maintainer 
 }
 
 // HandleWatchedCompleted reacts to completed watches asynchronously so it never
-// blocks the caller's watch-recording path.
+// blocks the caller's watch-recording path. Only the book of a finished edition
+// is looked up at once: by the time the removal runs, the edition may belong to
+// another book, which the profile did not finish.
 func (m *Maintainer) HandleWatchedCompleted(ctx context.Context, userID int, profileID string, mediaItemIDs []string) {
 	if m == nil || m.storeFor == nil || userID == 0 || profileID == "" || len(mediaItemIDs) == 0 {
 		return
 	}
-	ids := append([]string(nil), mediaItemIDs...)
+	ids := slices.Clone(mediaItemIDs)
+	if m.items != nil {
+		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bookLookupTimeout)
+		books, err := m.items.BooksOfEditions(lookupCtx, ids)
+		cancel()
+		if err != nil {
+			slog.WarnContext(ctx, "finding the books of finished editions failed", "component", "watchlist", "user_id", userID, "profile_id", profileID, "error", err)
+		}
+		for i, id := range ids {
+			ids[i] = userstore.BookState(books).Of(id)
+		}
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -117,7 +137,7 @@ func (m *Maintainer) process(ctx context.Context, userID int, profileID string, 
 			continue
 		}
 		switch item.Type {
-		case mediaTypeMovie, mediaTypeAudiobook, mediaTypeEbook:
+		case mediaTypeMovie, mediaTypeBook, mediaTypeAudiobook, mediaTypeEbook:
 		default:
 			continue
 		}
@@ -129,7 +149,6 @@ func (m *Maintainer) process(ctx context.Context, userID int, profileID string, 
 }
 
 func (m *Maintainer) removeFromWatchlist(ctx context.Context, store maintainerStore, userID int, profileID string, item *models.MediaItem) error {
-	// The store removes the book of an audiobook or ebook.
 	removed, err := store.RemoveFromWatchlist(ctx, profileID, item.ContentID)
 	if err != nil || !removed || item.Type != mediaTypeMovie {
 		return err // Watch providers have no books.

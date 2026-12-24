@@ -796,20 +796,12 @@ func (h *LibraryCollectionHandler) RemoveAdminCollectionItem(ctx context.Context
 	if _, err := h.adminManualCollection(ctx, id); err != nil {
 		return err
 	}
-	return h.Books.onBooks(ctx, []string{itemID}, func(state userstore.BookState) error {
-		return h.repo.RemoveManualItem(ctx, id, state.Of(itemID))
-	})
+	return h.repo.RemoveManualItem(ctx, id, itemID)
 }
 func (h *LibraryCollectionHandler) ReorderAdminCollectionItems(ctx context.Context, id string, ids []string) error {
 	if _, err := h.adminManualCollection(ctx, id); err != nil {
 		return err
 	}
-	state, err := h.Books.stateOf(ctx, ids)
-	if err != nil {
-		return err
-	}
-	// A link that commits now changes the members, and the reorder is refused.
-	ids = state.All(ids)
 	if revision := adminCollectionExpectedRevision(ctx); revision != nil {
 		return h.repo.ReorderItemsIfRevision(ctx, id, ids, *revision)
 	}

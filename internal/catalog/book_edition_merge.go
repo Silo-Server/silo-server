@@ -63,10 +63,7 @@ func MoveBookLinksTx(ctx context.Context, tx pgx.Tx, fromID, toID string) error 
 		break
 	}
 	switch {
-	case fromBook == "" && toBook == "":
-		// The state waits on the edition that stays until that has a book.
-		return reattribute.MoveEditionsToBooks(ctx, tx, []string{fromID}, []string{toID})
-	case toBook == "":
+	case toBook == "" && fromBook != "":
 		if _, err := tx.Exec(ctx, `
 			UPDATE book_editions SET edition_content_id = $2, updated_at = now() WHERE edition_content_id = $1`,
 			fromID, toID); err != nil {
@@ -74,14 +71,9 @@ func MoveBookLinksTx(ctx context.Context, tx pgx.Tx, fromID, toID string) error 
 		}
 		toBook = fromBook
 	case fromBook != "" && fromBook != toBook && onlyEdition:
-		if _, err := reattribute.Run(ctx, tx, reattribute.Options{FromContentID: fromBook, ToContentID: toBook, WholeItem: true}); err != nil {
-			return fmt.Errorf("moving user state from book %s to %s: %w", fromBook, toBook, err)
-		}
-		if err := reattribute.NoteBookMove(ctx, tx, fromBook, toBook); err != nil {
+		if err := reattribute.MergeBooks(ctx, tx, fromBook, toBook); err != nil {
 			return err
 		}
 	}
-	// What a person kept on either item while it had no book, or what the merge
-	// just moved onto the one that stays.
-	return reattribute.MoveEditionsToBooks(ctx, tx, items, []string{toBook, toBook})
+	return reattribute.MoveMergedEdition(ctx, tx, fromID, toID, toBook)
 }

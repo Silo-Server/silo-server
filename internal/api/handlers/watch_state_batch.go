@@ -39,9 +39,10 @@ type watchedBatchEventTarget struct {
 // overlap between expanded watched and unwatched leaves fails atomically with
 // 422 before any write occurs.
 //
-// A book's ebook editions are written after that transaction, because reading
-// progress is not in the user store. If one of those fails the rest stands, and
-// the same request again completes it.
+// Reading progress is not in the user store, so the ebooks of books are written
+// before that transaction, once everything that can refuse the request has been
+// checked. Writing them again changes nothing, so a request that fails after
+// that can be sent again.
 func (h *ItemsHandler) ApplyWatchedBatch(
 	ctx context.Context,
 	userID int,
@@ -74,15 +75,12 @@ func (h *ItemsHandler) ApplyWatchedBatch(
 	if err != nil {
 		return err
 	}
-	result, err := h.watchState.ApplyManualWatchedBatch(ctx, userID, profileID, watchedLeaves, resolve, time.Now().UTC())
-	if err == nil {
-		err = h.markBookEbooks(ctx, userID, profileID, targetsByID, filter)
+	if err := h.markBookEbooks(ctx, userID, profileID, targetsByID, resolve, filter); err != nil {
+		return watchedBatchError(err)
 	}
+	result, err := h.watchState.ApplyManualWatchedBatch(ctx, userID, profileID, watchedLeaves, resolve, time.Now().UTC())
 	if err != nil {
-		if problem, ok := errors.AsType[*APIError](err); ok {
-			return problem
-		}
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to update watched state")
+		return watchedBatchError(err)
 	}
 
 	if len(result.Entries) > 0 {
@@ -101,8 +99,8 @@ func (h *ItemsHandler) ApplyWatchedBatch(
 		if target.Book == nil {
 			continue
 		}
-		for _, edition := range target.Book.changed {
-			events = append(events, watchedBatchEventTarget{ContentID: edition.ContentID, Played: boolPtr(target.Book.played)})
+		for _, id := range target.Book.named() {
+			events = append(events, watchedBatchEventTarget{ContentID: id, Played: boolPtr(target.Book.played)})
 		}
 	}
 	// The book of an edition shows its state too.
@@ -144,8 +142,10 @@ func (h *ItemsHandler) chooseBookEditions(ctx context.Context, userID int, profi
 }
 
 // markBookEbooks writes the read state of the ebooks that chooseBookEditions
-// chose.
-func (h *ItemsHandler) markBookEbooks(ctx context.Context, userID int, profileID string, targets map[string]watchedTarget, filter catalog.AccessFilter) error {
+// chose. Before the first write it finds the file of each, and asks resolve
+// whether the rest of the batch would be refused as things stand.
+func (h *ItemsHandler) markBookEbooks(ctx context.Context, userID int, profileID string, targets map[string]watchedTarget, resolve userstore.ResolveUnwatched, filter catalog.AccessFilter) error {
+	var marks []ebookMark
 	for _, target := range targets {
 		if target.Book == nil {
 			continue
@@ -154,12 +154,41 @@ func (h *ItemsHandler) markBookEbooks(ctx context.Context, userID int, profileID
 			if edition.Type != itemTypeEbook {
 				continue
 			}
-			if err := h.setEbookReadState(ctx, userID, profileID, edition.ContentID, target.Book.played, filter); err != nil {
+			mark, err := h.prepareEbookMark(ctx, userID, profileID, edition.ContentID, target.Book.played, filter)
+			if err != nil {
 				return err
 			}
+			marks = append(marks, mark)
+		}
+	}
+	if len(marks) == 0 {
+		return nil
+	}
+	if resolve != nil {
+		store, ok := h.userStoreFor(ctx, userID, profileID)
+		if !ok {
+			return errors.New("user store not found")
+		}
+		if _, err := resolve(store); err != nil {
+			return err
+		}
+	}
+	for _, mark := range marks {
+		if err := h.writeEbookMark(ctx, userID, profileID, mark); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func watchedBatchError(err error) error {
+	if problem, ok := errors.AsType[*APIError](err); ok {
+		return problem
+	}
+	if isNotFound(err) {
+		return apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	return apiError(http.StatusInternalServerError, "internal_error", "Failed to update watched state")
 }
 
 func (h *ItemsHandler) lookupWatchedTargetsBatch(
@@ -372,7 +401,7 @@ func (h *ItemsHandler) collectDirectWatchedLeaf(
 			if edition.Type == itemTypeEbook {
 				continue
 			}
-			if err := h.collectDirectWatchedLeaf(ctx, edition.ContentID, watchedTarget{Type: edition.Type, Item: edition}, nil, nil, filter, collector); err != nil {
+			if err := h.collectDirectWatchedLeaf(ctx, edition.ContentID, watchedTarget{Type: edition.Type, Item: edition.MediaItem}, nil, nil, filter, collector); err != nil {
 				return err
 			}
 		}

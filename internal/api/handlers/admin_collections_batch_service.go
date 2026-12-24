@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -259,25 +258,6 @@ func matchCollectionRef(ref AdminCollectionItemRef, contentFound map[string]bool
 	}
 }
 
-// refsOnBooks names the book of each edition in refs: a collection holds books.
-func (h *LibraryCollectionHandler) refsOnBooks(ctx context.Context, refs []AdminCollectionItemRef) ([]AdminCollectionItemRef, error) {
-	ids := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		if id := strings.TrimSpace(ref.ContentID); id != "" {
-			ids = append(ids, id)
-		}
-	}
-	state, err := h.Books.stateOf(ctx, ids)
-	if err != nil || len(state) == 0 {
-		return refs, err
-	}
-	refs = slices.Clone(refs)
-	for i := range refs {
-		refs[i].ContentID = state.Of(strings.TrimSpace(refs[i].ContentID))
-	}
-	return refs, nil
-}
-
 // ReplaceAdminCollectionItems replaces the complete manual membership of an
 // admin collection in requested order. Unmatched external references are
 // tolerated and reported, except when a non-empty list matches nothing (to
@@ -290,10 +270,6 @@ func (h *LibraryCollectionHandler) ReplaceAdminCollectionItems(ctx context.Conte
 			Code:     adminCollectionBatchCodeInvalid,
 			Detail:   fmt.Sprintf("at most %d items per replace request", AdminCollectionMaxReplaceItems),
 		}
-	}
-	refs, err := h.refsOnBooks(ctx, refs)
-	if err != nil {
-		return AdminCollectionItemsSyncResult{}, err
 	}
 	var unmatched int
 	var sample []AdminCollectionUnmatchedItem
@@ -344,13 +320,6 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 			Code:     adminCollectionBatchCodeInvalid,
 			Detail:   fmt.Sprintf("add and remove combined must contain between 1 and %d entries", AdminCollectionMaxPatchItems),
 		}
-	}
-	addRefs, err := h.refsOnBooks(ctx, addRefs)
-	if err != nil {
-		return AdminCollectionItemsSyncResult{}, err
-	}
-	if removeRefs, err = h.refsOnBooks(ctx, removeRefs); err != nil {
-		return AdminCollectionItemsSyncResult{}, err
 	}
 	var addUnmatched, removeUnmatched int
 	var addSample, removeSample []AdminCollectionUnmatchedItem

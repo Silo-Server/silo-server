@@ -329,7 +329,8 @@ type Prepared struct {
 //     the type's own fixed order over every profile of the import: the
 //     profiles' history locks by profile id, then every watchlist title
 //     the import names, created when missing, by media type and TMDB id;
-//  3. only then any data row.
+//  3. the books and editions the import names (reattribute.LockBookState);
+//  4. only then any data row.
 //
 // Ordinary writers take a subset of these in the same order, so an import
 // cannot wait on a lock a writer holds while that writer waits on a row the

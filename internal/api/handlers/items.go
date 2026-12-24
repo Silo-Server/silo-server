@@ -1807,17 +1807,17 @@ func (h *ItemsHandler) getLeafUserData(ctx context.Context, v ItemViewer, conten
 	if len(itemType) > 0 {
 		kind = itemType[0]
 	}
+	if kind == itemTypeBook {
+		return h.bookUserData(ctx, v, contentID)
+	}
 	return h.leafUserData(ctx, v.accountID(ctx), v.ProfileID, contentID, kind)
 }
 
 // leafUserData is getLeafUserData without the request: the viewer's progress
 // on one leaf item, nil when there is none or the store cannot be reached.
 func (h *ItemsHandler) leafUserData(ctx context.Context, userID int, profileID, contentID, itemType string) *catalog.SeasonUserData {
-	switch itemType {
-	case itemTypeEbook:
+	if itemType == itemTypeEbook {
 		return h.ebookLeafUserData(ctx, userID, profileID, contentID)
-	case itemTypeBook:
-		return h.bookUserData(ctx, userID, profileID, contentID)
 	}
 
 	store, ok := h.userStoreFor(ctx, userID, profileID)

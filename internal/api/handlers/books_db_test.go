@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
@@ -164,13 +167,18 @@ func (f *bookFixture) wantFinished(when string, want ...string) {
 	if !slices.Equal(got, want) || card != (len(want) > 0) {
 		f.t.Fatalf("%s, finished editions = %q and the book says %v; want %q", when, got, card, want)
 	}
-	if detail := f.items.bookUserData(context.Background(), f.user, f.profile, f.book); (detail != nil && detail.Played) != card {
+	if detail := f.page(); (detail != nil && detail.Played) != card {
 		f.t.Fatalf("%s, the book's page = %+v and its card says %v", when, detail, card)
 	}
 }
 
+// page is the profile's progress on the book's page.
+func (f *bookFixture) page() *catalog.SeasonUserData {
+	return f.items.getLeafUserData(context.Background(), ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, f.book, itemTypeBook)
+}
+
 // Marking a book marks the edition its play button opens. Unmarking it clears
-// each finished edition the viewer may see, and only those.
+// every finished edition, and names none that the viewer may not see.
 func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 	f := newBookFixture(t)
 	ctx := t.Context()
@@ -189,8 +197,13 @@ func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 	}
 	f.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
 		SELECT $1, $2, $3, id, 'here', 0.4, now() FROM media_files WHERE content_id = $3`, f.user, f.profile, f.ebook)
-	if detail := f.items.bookUserData(ctx, f.user, f.profile, f.book); detail == nil || !detail.IsInProgress || detail.PositionSeconds != 0.4 {
-		t.Fatalf("the book's page = %+v, want the position in the ebook, which was used last", detail)
+	// The recording out of reach was used after both, for another version.
+	if err := f.store.SetProgressAt(ctx, f.profile, f.away, 456, 1234, false, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`UPDATE user_watch_progress SET last_edition_key = 'hidden' WHERE user_id = $1 AND media_item_id = $2`, f.user, f.away)
+	if detail := f.page(); detail == nil || !detail.IsInProgress || detail.PositionSeconds != 0.4 || detail.LastEditionKey != nil {
+		t.Fatalf("the book's page = %+v, want the position in the ebook, the last visible edition used", detail)
 	}
 	f.mark(f.book, true)
 	f.wantFinished("with the ebook used last", f.ebook)
@@ -200,8 +213,30 @@ func TestMarkingABookMarksItsEditionsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.wantFinished("with every edition finished", f.audiobook, f.ebook, f.away)
+	var told []string
+	f.items.EventsHub = evt.NewHub("test", &cache.NoopEventBus{})
+	events, stop := f.items.EventsHub.Subscribe()
+	view, err := f.items.SetWatchedState(ctx, f.user, f.profile, f.book, false, false, f.viewer)
+	if err != nil || view.AffectedCount != 2 {
+		t.Fatalf("unmarking = %+v, %v; want the two visible editions counted", view, err)
+	}
+	stop()
+	for event := range events {
+		told = append(told, event.Data.String())
+	}
+	if len(told) != 3 || strings.Contains(strings.Join(told, ""), f.away) {
+		t.Fatalf("events = %q, want the book and its two visible editions", told)
+	}
+	f.wantFinished("after unmarking a book with an edition out of reach")
+	if err := f.store.MarkWatched(ctx, f.profile, f.away, 6000); err != nil {
+		t.Fatal(err)
+	}
+	f.wantFinished("with only an edition out of reach finished", f.away)
+	if detail := f.page(); detail.DurationSeconds != 0 || detail.IsInProgress {
+		t.Fatalf("the book's page = %+v, want nothing but that it is finished", detail)
+	}
 	f.mark(f.book, false)
-	f.wantFinished("after unmarking a book with an edition out of reach", f.away)
+	f.wantFinished("after unmarking that")
 }
 
 // The batch does the same beside other titles.
@@ -225,6 +260,18 @@ func TestWatchedBatchTakesBooksDB(t *testing.T) {
 	var refused *APIError
 	if err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, []string{f.movie, f.book}, nil, f.outsider); !errors.As(err, &refused) || refused.Status != http.StatusNotFound {
 		t.Fatalf("a batch with a book out of reach = %v, want 404", err)
+	}
+
+	// The ebook the book would mark has no file left, so nothing is written.
+	batch(nil, []string{f.book, f.movie})
+	f.exec(`DELETE FROM ebook_reader_progress WHERE user_id = $1`, f.user)
+	f.exec(`UPDATE book_works SET source_edition_id = $1 WHERE work_content_id = $2`, f.ebook, f.book)
+	f.exec(`DELETE FROM media_files WHERE content_id = $1`, f.ebook)
+	if err := f.items.ApplyWatchedBatch(t.Context(), f.user, f.profile, []string{f.movie, f.book}, nil, f.viewer); err == nil {
+		t.Fatal("a batch marked an ebook without a file")
+	}
+	if progress, err := f.store.GetProgress(t.Context(), f.profile, f.movie); err != nil || progress != nil {
+		t.Fatalf("the movie of a refused batch = %+v, %v; want it unmarked", progress, err)
 	}
 }
 
@@ -306,7 +353,6 @@ func TestServerCollectionsHoldBooksDB(t *testing.T) {
 	ctx := t.Context()
 	repo := catalog.NewLibraryCollectionRepository(f.pool)
 	h := NewLibraryCollectionHandler(repo, nil, catalog.NewItemRepository(f.pool), nil)
-	h.Books = NewBookEditions(f.pool)
 	id := f.profile + "-shelf"
 	f.exec(`INSERT INTO library_collections (id, slug, library_id, title, collection_type) VALUES ($1, $1, $2, 'Shelf', 'manual')`, id, f.viewer.AllowedLibraryIDs[0])
 	want := func(when string, members ...string) {

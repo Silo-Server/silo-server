@@ -3,10 +3,11 @@ package userdb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -206,19 +207,37 @@ var bookStateTables = []bookStateTable{
 	{"personal_collection_items", "collection_id", "position, added_at", []string{"position", "added_at"}},
 }
 
-func (t bookStateTable) move(ctx context.Context, tx preferenceSettingsExecutor, from, to string) error {
-	set := ""
-	for _, col := range t.least {
-		set += fmt.Sprintf("%[1]s = CASE WHEN excluded.%[1]s < %[2]s.%[1]s OR %[2]s.%[1]s IS NULL THEN excluded.%[1]s ELSE %[2]s.%[1]s END, ", col, t.name)
+// movingMark starts the ID of a row on its way. No content ID has a space.
+const movingMark = " "
+
+// move rewrites the table's rows for every ID in moved, a JSON object of old ID
+// to new. An ID can be both: one book gave it up and another has it now. So the
+// rows first leave all old IDs together, and only then arrive at the new ones,
+// where they join what is there.
+func (t bookStateTable) move(ctx context.Context, tx preferenceSettingsExecutor, moved string) error {
+	set := make([]string, len(t.least))
+	for i, col := range t.least {
+		set[i] = fmt.Sprintf("%[1]s = CASE WHEN excluded.%[1]s < %[2]s.%[1]s OR %[2]s.%[1]s IS NULL THEN excluded.%[1]s ELSE %[2]s.%[1]s END", col, t.name)
 	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO `+t.name+` (`+t.owner+`, media_item_id, `+t.columns+`)
-		SELECT `+t.owner+`, ?, `+t.columns+` FROM `+t.name+` WHERE media_item_id = ?
-		ON CONFLICT (`+t.owner+`, media_item_id) DO UPDATE SET `+set[:len(set)-2], to, from); err != nil {
-		return fmt.Errorf("moving %s of %s to %s: %w", t.name, from, to, err)
+	// insert copies rows under another ID and joins those that then share a key.
+	insert := func(item, from string) string {
+		return `INSERT INTO ` + t.name + ` (` + t.owner + `, media_item_id, ` + t.columns + `)
+			SELECT ` + t.owner + `, ` + item + `, ` + t.columns + ` FROM ` + t.name + ` ` + from + `
+			ON CONFLICT (` + t.owner + `, media_item_id) DO UPDATE SET ` + strings.Join(set, ", ")
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM `+t.name+` WHERE media_item_id = ?`, from); err != nil {
-		return fmt.Errorf("moving %s of %s to %s: %w", t.name, from, to, err)
+	const onTheWay = `WHERE media_item_id >= '` + movingMark + `' AND media_item_id < '!'`
+	for _, step := range []struct {
+		sql  string
+		args []any
+	}{
+		{insert(`'`+movingMark+`' || m.value`, `JOIN json_each(?) m ON m.key = media_item_id WHERE true`), []any{moved}},
+		{`DELETE FROM ` + t.name + ` WHERE media_item_id IN (SELECT key FROM json_each(?))`, []any{moved}},
+		{insert(`substr(media_item_id, 2)`, onTheWay), nil},
+		{`DELETE FROM ` + t.name + ` ` + onTheWay, nil},
+	} {
+		if _, err := tx.ExecContext(ctx, step.sql, step.args...); err != nil {
+			return fmt.Errorf("moving %s to their books: %w", t.name, err)
+		}
 	}
 	return nil
 }
@@ -249,9 +268,13 @@ func (s *SQLiteUserStore) applyBookMoves(ctx context.Context, cursor int64) erro
 				return errBooksMoved
 			}
 		}
-		for _, from := range slices.Sorted(maps.Keys(moved)) {
+		if len(moved) > 0 {
+			asJSON, err := json.Marshal(moved)
+			if err != nil {
+				return fmt.Errorf("encoding book moves: %w", err)
+			}
 			for _, table := range bookStateTables {
-				if err := table.move(ctx, tx, from, moved[from]); err != nil {
+				if err := table.move(ctx, tx, string(asJSON)); err != nil {
 					return err
 				}
 			}

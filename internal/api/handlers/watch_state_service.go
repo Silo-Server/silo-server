@@ -116,11 +116,10 @@ func (h *ItemsHandler) populateWatchMarkers(ctx context.Context, detail *catalog
 // series watched (played) or unwatched for the profile; a season or series
 // expands to its episodes and an ebook's read state lives in the
 // reader-progress store. Marking a book marks the edition its play button
-// opens, and unmarking it every finished edition the viewer may see. It is the
-// command behind v1 POST/DELETE /watched/{id} and the v2
-// operations. recordRewatch lets marking a watched movie, episode or
-// audiobook that has a resume position record another play; it never applies
-// to a season or series.
+// opens, and unmarking it every finished edition. It is the command behind v1
+// POST/DELETE /watched/{id} and the v2 operations. recordRewatch lets marking a
+// watched movie, episode or audiobook that has a resume position record another
+// play; it never applies to a season or series.
 func (h *ItemsHandler) SetWatchedState(ctx context.Context, userID int, profileID, contentID string, played, recordRewatch bool, filter catalog.AccessFilter) (WatchedStateView, error) {
 	target, err := h.lookupWatchedTarget(ctx, contentID, filter)
 	var targetType, seriesID string
@@ -150,10 +149,8 @@ func (h *ItemsHandler) SetWatchedState(ctx context.Context, userID int, profileI
 	case target.Book != nil && h.watchState != nil:
 		targetType = itemTypeBook
 		err = h.setBookWatchedState(ctx, userID, profileID, target.Book, played, recordRewatch, filter)
-		affected = len(target.Book.changed)
-		for _, edition := range target.Book.changed {
-			changed = append(changed, edition.ContentID)
-		}
+		affected = len(target.Book.named())
+		changed = append(changed, target.Book.named()...)
 	case targetType == itemTypeEbook:
 		// Ebook read state lives in ebook_reader_progress, not in
 		// user_watch_progress/user_watch_history; watch providers do not sync
