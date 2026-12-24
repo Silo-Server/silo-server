@@ -868,11 +868,11 @@ byte 0 starts a play in the activity log. It starts reading ranges from
 exactly that byte, which the browser does not report as HTTP/2 or HTTP/3 (the
 stream answers carry `Timing-Allow-Origin: *` for that). Until then, and when the answer is anything else or never comes, it
 reads every range from `stream.url` and starts playback without waiting for
-the answer; later responses are not checked. The player holds back speculative
-read-ahead until that answer settles (it comes, fails or times out) or the first
-bytes of `stream.url` end, whichever is first, then reads ahead over
-`parallel_range_url` when the answer qualifies. Reads playback is already
-waiting for may use `stream.url` meanwhile. When
+the answer; later responses are not checked. The player holds read-ahead back
+until playback can start, the viewer seeks, or more than 8 reads in one stretch
+of the file each need a range, which ends the hold for that stretch. After the
+opening range, it sends only ranges a waiting read needs. Once the hold ends, it
+reads ahead over `parallel_range_url` when the answer qualifies. When
 `parallel_range_url` is the same URL as `stream.url`, the player sends no such
 request and reads every range from that URL.
 A plan without `parallel_range_url` is read from `stream.url`.

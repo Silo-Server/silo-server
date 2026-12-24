@@ -6,7 +6,6 @@
 import { ReadableStream } from "node:stream/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  collect,
   disposeReaders,
   FakeServer,
   HEAD_URL,
@@ -38,13 +37,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const FIRST_STRIPE = 16 * MIB;
+const FIRST_STRIPE = 5 * MIB;
 
 describe("RangeReader failures", () => {
   // A server can reset the connection after the last byte of the file. The range already holds
   // every byte it will get, so the error is the end of the response, not a transport failure.
   it("completes a read past the end of the file whose body errors after its last byte", async () => {
-    const size = 5 * MIB + 100;
+    // Shorter than the open's range, which then reaches past the end.
+    const size = 512 * KIB + 100;
     const server = new FakeServer(pattern(size));
     server.fault = (request): Fault | undefined => {
       if (request.start >= size) return { kind: "status", status: 416 };
@@ -91,8 +91,8 @@ describe("RangeReader failures", () => {
     server.fault = (request): Fault | undefined => {
       if (request.url !== HEAD_URL || request.start >= FIRST_STRIPE || seen >= 8) return undefined;
       return seen++ % 2 === 0
-        ? { kind: "bodyError", afterBytes: MIB }
-        : { kind: "short", bytes: MIB };
+        ? { kind: "bodyError", afterBytes: 512 * KIB }
+        : { kind: "short", bytes: 512 * KIB };
     };
     const getRetryDelay = vi.fn((attempts: number) => (attempts < 4 ? 0 : null));
     const { reader } = await opened(server, { getRetryDelay });
@@ -235,6 +235,7 @@ describe("RangeReader open", () => {
 
       server.releaseHeld();
       await probeEnded(server);
+      reader.readAhead();
       await readBytes(reader, 40 * MIB, 40 * MIB + KIB);
       await vi.waitFor(() => expect(server.inFlight).toBe(0));
       expect(media(server).some((r) => r.url === STRIPE_URL)).toBe(true);
@@ -278,66 +279,72 @@ describe("RangeReader open", () => {
     }
   });
 
-  // With two URLs the head rides the plan URL's one connection. Read-ahead planned while the
-  // probe and the head are both in flight shares that connection with the head and fills its
-  // stretch's slots before the stripe connections open. The probe settling, or the head ending,
-  // whichever is first, lifts the hold.
-  describe("read-ahead hold", () => {
-    const HELD = "ranges started while the probe and the head are in flight";
-    const startsOn = (server: FakeServer, url: string) =>
-      media(server)
-        .filter((r) => r.url === url)
-        .map((r) => r.start);
-    const releaseAll = (server: FakeServer) => {
-      server.releaseHeld("head");
-      server.releaseHeld("probe");
+  // Another stretch covers the byte the failed range stopped at, but not the end of the read.
+  it("hands the whole of a read past a failed range to another stretch", async () => {
+    const server = new FakeServer(pattern(SIZE));
+    let failing = true;
+    server.fault = (request) => {
+      if (request.start !== 30 * MIB || !failing) return undefined;
+      failing = false;
+      return { kind: "bodyError", afterBytes: MIB };
     };
+    const { reader } = makeReader(server, { getRetryDelay: () => null }, HEAD_URL);
+    await reader.open();
+    reader.start();
+    // Longer than the 4 ranges in flight when its first one fails.
+    const [at, end] = [30 * MIB, 42 * MIB];
+    const reading = readBytes(reader, at, end);
+    await readBytes(reader, 27 * MIB, at);
+    expect(same(await reading, server.bytes.subarray(at, end))).toBe(true);
+  });
 
-    // Opens with the probe's answer and the head's body on gates, then reads the head's first
-    // 2 MiB: a read the head covers, which lifts the stretch's target and so would start
-    // read-ahead without the hold. The stream stays unread until the test needs its bytes. The fake
-    // server logs a request as `fetch` is called: the log is complete once `read()` returns.
-    async function openHeld(server: FakeServer, probe?: Fault) {
-      server.fault = (request) => {
-        if (isProbe(request)) {
-          return probe
-            ? { kind: "gated", gate: "probe", then: probe }
-            : { kind: "gated", gate: "probe" };
-        }
-        return request.start === 0 ? { kind: "holdBody", gate: "head" } : undefined;
-      };
-      const { reader } = makeReader(server);
-      expect(await reader.open()).toEqual({ mode: "ranged", size: SIZE });
-      const covered = reader.read(0, 2 * MIB);
-      expect(server.requests.filter(isProbe).length, "probe requests").toBe(1);
-      return { reader, covered };
+  // Without an index or cluster sizes, Mediabunny steps through the file to find the position. The
+  // page reports nothing until it has, so the reader has to notice.
+  it("reads ahead before it is playable once a start steps through the file", async () => {
+    const server = new FakeServer(pattern(SIZE));
+    const { reader } = makeReader(server, {}, HEAD_URL);
+    await reader.open();
+    for (let at = MIB; at < 9 * MIB; at += 256 * KIB) await readBytes(reader, at, at + 64 * KIB);
+    await vi.waitFor(() => expect(server.inFlight).toBe(0));
+    expect(Math.max(...media(server).map((r) => r.last))).toBeGreaterThan(30 * MIB);
+    expect(media(server).length).toBeLessThan(32);
+  });
+
+  // Read-ahead before playback can start takes the link from what the start needs: the file's
+  // index and, on a resume, the clusters at the position. After it, what the open read at the
+  // file's start is behind the playback.
+  it("reads only what reads ask for until it is playable, then ahead of the start position", async () => {
+    const server = new FakeServer(pattern(SIZE));
+    // The probe stays silent: it neither starts read-ahead nor keeps it from starting.
+    server.fault = (request) => (isProbe(request) ? { kind: "holdHeaders" } : undefined);
+    const { reader } = makeReader(server);
+    try {
+      await reader.open();
+      await readBytes(reader, 0, 2 * MIB);
+      // A read further on starts its own range, with nothing fetched in between.
+      await readBytes(reader, 30 * MIB, 30 * MIB + KIB);
+      await readBytes(reader, SIZE - KIB, SIZE);
+      reader.start();
+      const [at, end] = [40 * MIB, 45 * MIB];
+      expect(same(await readBytes(reader, at, end), server.bytes.subarray(at, end))).toBe(true);
+      // Only the probe is left in flight.
+      await vi.waitFor(() => expect(server.inFlight).toBe(1));
+      expect(media(server).map((r) => [r.start, r.last + 1])).toEqual([
+        [0, MIB],
+        [MIB, 2 * MIB + 128 * KIB],
+        [30 * MIB, 34 * MIB],
+        [SIZE - KIB, SIZE],
+        [at, 44 * MIB],
+        [44 * MIB, 46 * MIB],
+      ]);
+      const before = media(server).length;
+      reader.readAhead();
+      await vi.waitFor(() => expect(server.inFlight).toBe(1));
+      const ahead = media(server).slice(before);
+      expect(ahead.length).toBeGreaterThan(4);
+      expect(ahead.every((r) => r.start >= 46 * MIB)).toBe(true);
+    } finally {
+      server.releaseHeld();
     }
-
-    // The probe stays silent: only the head ending can wake the reader, and a probe that never
-    // answers must not keep read-ahead from the plan URL until its own 8 s deadline.
-    it("starts the read-ahead on the plan URL when the head ends first and the probe is silent", async () => {
-      const server = new FakeServer(pattern(SIZE));
-      try {
-        const { covered } = await openHeld(server);
-        expect(
-          media(server).map((r) => r.start),
-          HELD,
-        ).toEqual([0]);
-        server.releaseHeld("head");
-        expect(same(await collect(covered), server.bytes.subarray(0, 2 * MIB))).toBe(true);
-        await vi.waitFor(
-          () =>
-            expect(
-              startsOn(server, HEAD_URL)[1],
-              "read-ahead on the plan URL after the head ended first",
-            ).toBe(16 * MIB),
-          { interval: 1 },
-        );
-        expect(startsOn(server, STRIPE_URL)).toEqual([]);
-        expect(server.requests.find(isProbe)?.signal.aborted).toBe(false);
-      } finally {
-        releaseAll(server);
-      }
-    });
   });
 });
