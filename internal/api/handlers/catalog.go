@@ -169,6 +169,7 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 			v.accountID(ctx),
 			profileID,
 		)
+		h.itemsH.setBookSortMetrics(ctx, localizedItems, sortField, libraryIDs, accessFilter, userStates, sortMetrics)
 	}()
 	responseWG.Wait()
 

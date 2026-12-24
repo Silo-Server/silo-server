@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 
@@ -93,7 +94,11 @@ func (s *DetailService) relatedBooks(ctx context.Context, item *models.MediaItem
 	related.byAuthor, related.similar = pick(byAuthor), pick(similar)
 	if entries := pick(series.ids); len(entries) > 1 {
 		for i := range entries {
-			entries[i].SeriesIndex = series.positions[entries[i].ContentID]
+			position := series.positions[entries[i].ContentID]
+			entries[i].SeriesPosition = position
+			if position != nil && *position == math.Trunc(*position) {
+				entries[i].SeriesIndex = new(int(*position))
+			}
 		}
 		related.series = &AudiobookSeriesGroup{Name: series.name, Entries: entries}
 	}
@@ -189,20 +194,10 @@ func (s *DetailService) similarBooks(ctx context.Context, item *models.MediaItem
 
 // seriesBooks are the books of a series in its order.
 type seriesBooks struct {
-	name  string
-	index *float64
-	ids   []string
-	// positions holds the whole numbers among the books' positions.
-	positions map[string]*int
-}
-
-func (b *seriesBooks) setPosition(id string, position *float64) {
-	if position == nil {
-		return
-	}
-	if whole := int(*position); float64(whole) == *position {
-		b.positions[id] = &whole
-	}
+	name      string
+	index     *float64
+	ids       []string
+	positions map[string]*float64
 }
 
 // booksInSeries reads the series of item with all of its books, item among them.
@@ -232,12 +227,12 @@ func (s *DetailService) booksInSeries(ctx context.Context, item *models.MediaIte
 	if err != nil {
 		return series, err
 	}
-	series.positions = make(map[string]*int)
+	series.positions = make(map[string]*float64)
 	var id string
 	var position *float64
 	_, err = pgx.ForEachRow(rows, []any{&id, &position}, func() error {
 		series.ids = append(series.ids, id)
-		series.setPosition(id, position)
+		series.positions[id] = position
 		return nil
 	})
 	return series, err
@@ -267,7 +262,7 @@ func (s *DetailService) showSeriesPositions(ctx context.Context, series *seriesB
 	var edition string
 	var position *float64
 	_, err = pgx.ForEachRow(rows, []any{&edition, &position}, func() error {
-		series.setPosition(books[edition], position)
+		series.positions[books[edition]] = position
 		return nil
 	})
 	return err

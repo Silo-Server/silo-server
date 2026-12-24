@@ -443,13 +443,30 @@ func TestShownEditionIsBookworksNextChoiceDB(t *testing.T) {
 func TestBookPageEditionsDB(t *testing.T) {
 	b := newBookTable(t)
 	b.addBooks()
-	editions := func(t *testing.T, filter catalog.AccessFilter) []catalog.BookEditionDetail {
+	page := func(t *testing.T, filter catalog.AccessFilter) *catalog.BookDetailExtension {
 		t.Helper()
 		detail, err := b.details.GetItemDetail(t.Context(), b.id("book"), filter)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return detail.Book.Editions
+		return detail.Book
+	}
+	editions := func(t *testing.T, filter catalog.AccessFilter) []catalog.BookEditionDetail {
+		t.Helper()
+		return page(t, filter).Editions
+	}
+	// opens names what the main button of the page, and that of each format, opens.
+	opens := func(t *testing.T, filter catalog.AccessFilter) string {
+		t.Helper()
+		var names []string
+		for _, format := range []string{"", "audiobook", "ebook"} {
+			name := "none"
+			if edition := page(t, filter).PlayEdition(format); edition != nil {
+				name = strings.TrimPrefix(edition.ContentID, b.tag+"-")
+			}
+			names = append(names, name)
+		}
+		return strings.Join(names, ",")
 	}
 	names := func(editions []catalog.BookEditionDetail) string {
 		var names []string
@@ -475,27 +492,27 @@ func TestBookPageEditionsDB(t *testing.T) {
 	}
 	limited := b.hidingRecording()["rating"]
 
-	if got := names(editions(t, b.viewer(nil))); got != "print,secret,second" {
+	if got := names(editions(t, b.viewer(nil))); got != "secret,second,print" {
 		t.Errorf("without limits the editions are %s", got)
 	}
 	if got := names(editions(t, b.hidingRecording()["no audiobooks"])); got != "print" {
 		t.Errorf("without audiobooks the editions are %s", got)
 	}
 	seen := editions(t, limited)
-	if got := names(seen); got != "print,second" {
+	if got := names(seen); got != "second,print" {
 		t.Fatalf("a limited viewer's editions are %s", got)
 	}
-	second := seen[1]
-	if seen[0].Title != "" || second.Title != "second title" {
-		t.Errorf("titles %q and %q: want one only where it is not the book's", seen[0].Title, second.Title)
+	second, printed := seen[0], seen[1]
+	if printed.Title != "" || second.Title != "second title" {
+		t.Errorf("titles %q and %q: want one only where it is not the book's", printed.Title, second.Title)
 	}
 	if second.Format != "audiobook" || second.Publisher != "second publisher" || second.Language != "en" || second.Year == 0 || second.ISBN != b.id("second isbn") ||
 		second.PosterURL != "https://img.example/second.jpg" || len(second.Versions) != 1 || second.DurationSeconds != 100 || second.PageCount != 0 ||
 		len(second.Narrators) != 1 || second.Narrators[0].Name != "second narrator"+b.tag {
 		t.Errorf("the second recording is %+v", second)
 	}
-	if seen[0].PageCount != 100 || seen[0].DurationSeconds != 0 || len(seen[0].Narrators) != 0 {
-		t.Errorf("the print is %+v", seen[0])
+	if printed.PageCount != 100 || printed.DurationSeconds != 0 || len(printed.Narrators) != 0 {
+		t.Errorf("the print is %+v", printed)
 	}
 
 	if got := plays(t, b.viewer(nil)); got != "secret" {
@@ -504,18 +521,24 @@ func TestBookPageEditionsDB(t *testing.T) {
 	if got := plays(t, limited); got != "print" {
 		t.Errorf("an unused book plays %s, want the edition it shows to this viewer", got)
 	}
+	if everyone, few := opens(t, b.viewer(nil)), opens(t, limited); everyone != "secret,secret,print" || few != "print,second,print" {
+		t.Errorf("the buttons of an unused book open %s without limits, and %s", everyone, few)
+	}
 	b.exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES
 		($1, 'reader', $2, 25, 100, now() - interval '1 hour'), ($1, 'reader', $3, 50, 100, now())`, b.userID, b.id("second"), b.id("secret"))
 	if got := plays(t, limited); got != "second" {
 		t.Errorf("the book plays %s, want the edition this viewer may see and used last", got)
 	}
-	second = editions(t, limited)[1]
+	if everyone, few := opens(t, b.viewer(nil)), opens(t, limited); everyone != "secret,secret,print" || few != "second,second,print" {
+		t.Errorf("the buttons of a book someone listens to open %s without limits, and %s", everyone, few)
+	}
+	second = editions(t, limited)[0]
 	if second.Played || second.ProgressRatio == nil || *second.ProgressRatio != 0.25 || second.PositionSeconds != 25 || second.LastUsedAt == nil {
 		t.Errorf("the recording the profile is part way through is %+v", second)
 	}
 	b.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress, updated_at)
 		SELECT $1, 'reader', content_id, id, '', 1, now() + interval '1 minute' FROM media_files WHERE content_id = $2`, b.userID, b.id("print"))
-	if print := editions(t, limited)[0]; !print.Played || print.ProgressRatio != nil {
+	if print := editions(t, limited)[1]; !print.Played || print.ProgressRatio != nil {
 		t.Errorf("the ebook the profile read is %+v", print)
 	}
 	if got := plays(t, limited); got != "print" {
@@ -527,8 +550,28 @@ func TestBookPageEditionsDB(t *testing.T) {
 	if got := plays(t, limited); got != "second" {
 		t.Errorf("the book plays %s, want an edition with a file", got)
 	}
-	if got := names(editions(t, limited)); got != "print,second" {
+	if got := opens(t, limited); got != "second,second,none" {
+		t.Errorf("without the file of the ebook the buttons open %s", got)
+	}
+	if got := names(editions(t, limited)); got != "second,print" {
 		t.Errorf("without the file of one, the editions are %s", got)
+	}
+
+	// The chapters of a recording count on through its files, as the profile's
+	// position does.
+	b.exec(`UPDATE media_files SET chapters = '[{"index":0,"title":"One","start_seconds":0,"end_seconds":40},{"index":1,"title":"Two","start_seconds":40}]' WHERE content_id = $1`, b.id("second"))
+	b.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, duration, chapters) VALUES ($1, $2, '/' || $1 || ' part 2', 1, 50, '[{"index":0,"title":" ","start_seconds":10},{"index":1,"title":"Four","start_seconds":30}]')`,
+		b.id("second"), b.libraries["open"])
+	second = editions(t, limited)[0]
+	var chapters []string
+	for _, c := range second.Chapters {
+		if len(second.Versions) != 2 || c.FileID != second.Versions[0].FileID && c.FileID != second.Versions[1].FileID {
+			t.Fatalf("a chapter of file %d, and the files are %+v", c.FileID, second.Versions)
+		}
+		chapters = append(chapters, fmt.Sprintf("%s %v-%v", c.Title, c.StartSeconds, c.EndSeconds))
+	}
+	if got := strings.Join(chapters, ", "); second.DurationSeconds != 150 || got != "One 0-40, Two 40-100,  110-130, Four 130-150" {
+		t.Errorf("a recording of %d s has the chapters %s", second.DurationSeconds, got)
 	}
 }
 
@@ -541,32 +584,52 @@ func TestSortedCardsNameWhatTheyShowDB(t *testing.T) {
 	b.exec(`UPDATE media_items SET release_date = make_date(year, 1, 2) WHERE content_id LIKE $1 || '%'`, b.tag)
 	b.refresh("print")
 	browse, items := catalog.NewBrowseRepository(b.pool), catalog.NewItemRepository(b.pool)
-	lists := handlers.NewCatalogHandler(catalog.NewCatalogResolver(browse, items), handlers.NewItemsHandler(browse, items, catalog.NewEpisodeRepository(b.pool),
-		catalog.NewSeasonRepository(b.pool), nil, scanner.NewFileRepository(b.pool), nil, b.details, nil))
-	for viewer, want := range map[string]map[string]string{
-		"anyone":  {"author": `{"author":"secret author"}`, "narrator": `{"narrator":"a secret narrator"}`, "series": `{"series_name":"secret saga"}`, "release_date": `{"release_date":"1902-01-02"}`},
-		"limited": {"author": `{"author":"print author"}`, "narrator": `{"narrator":"second narrator"}`, "series": `{"series_name":"saga"}`, "release_date": `{"release_date":"1901-01-02"}`},
-	} {
+	stores := pgstore.NewPostgresProvider(b.pool)
+	lists := handlers.NewCatalogHandler(catalog.NewCatalogResolver(browse, items).WithUserStoreProvider(stores), handlers.NewItemsHandler(browse, items, catalog.NewEpisodeRepository(b.pool),
+		catalog.NewSeasonRepository(b.pool), nil, scanner.NewFileRepository(b.pool), stores, b.details, nil))
+	b.exec(`UPDATE media_items SET runtime = CASE content_id WHEN $1 THEN 600 ELSE 300 END WHERE content_id IN ($1, $2)`, b.id("secret"), b.id("second"))
+	b.exec(`UPDATE media_files SET bitrate = CASE content_id WHEN $1 THEN 320 ELSE 64 END WHERE content_id IN ($1, $2)`, b.id("secret"), b.id("second"))
+	b.exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES
+		($1, 'reader', $2, 25, 100, now() - interval '1 hour'), ($1, 'reader', $3, 50, 100, now())`, b.userID, b.id("second"), b.id("secret"))
+	told := func(viewer, field string) string {
+		t.Helper()
 		filter := b.viewer(nil)
 		if viewer == "limited" {
 			filter = b.hidingRecording()["rating"]
 		}
+		page, err := lists.Browse(t.Context(), handlers.ItemViewer{UserID: b.userID, ProfileID: "reader", Access: filter}, catalog.CatalogRequest{Source: catalog.CatalogSourceQuery, CursorPaging: true, Limit: 20,
+			Query: catalog.QueryDefinition{MediaScope: "book", LibraryIDs: []int{b.libraries["open"], b.libraries["closed"]}, Sort: catalog.QuerySort{Field: field, Order: "asc"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range page.Items {
+			if item.ContentID == b.id("book") {
+				metrics, _ := json.Marshal(item.SortMetrics)
+				return strings.ReplaceAll(string(metrics), b.tag, "")
+			}
+		}
+		return "no such book"
+	}
+	for viewer, want := range map[string]map[string]string{
+		"anyone": {"author": `{"author":"secret author"}`, "narrator": `{"narrator":"a secret narrator"}`, "series": `{"series_name":"secret saga"}`, "release_date": `{"release_date":"1902-01-02"}`,
+			"runtime": `{"runtime_minutes":600}`, "bitrate": `{"bitrate_kbps":320}`, "progress": `{"progress_ratio":0.5}`, "plays": `null`, "date_viewed": `null`},
+		"limited": {"author": `{"author":"print author"}`, "narrator": `{"narrator":"second narrator"}`, "series": `{"series_name":"saga"}`, "release_date": `{"release_date":"1901-01-02"}`,
+			"runtime": `{"runtime_minutes":300}`, "bitrate": `{"bitrate_kbps":64}`, "progress": `{"progress_ratio":0.25}`, "plays": `null`, "date_viewed": `null`},
+	} {
 		for field, metrics := range want {
-			page, err := lists.Browse(t.Context(), handlers.ItemViewer{Access: filter}, catalog.CatalogRequest{Source: catalog.CatalogSourceQuery, CursorPaging: true, Limit: 20,
-				Query: catalog.QueryDefinition{MediaScope: "book", LibraryIDs: []int{b.libraries["open"]}, Sort: catalog.QuerySort{Field: field, Order: "asc"}}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := "no such book"
-			for _, item := range page.Items {
-				if item.ContentID == b.id("book") {
-					told, _ := json.Marshal(item.SortMetrics)
-					got = strings.ReplaceAll(string(told), b.tag, "")
-				}
-			}
-			if got != metrics {
+			if got := told(viewer, field); got != metrics {
 				t.Errorf("%s, sorted by %s: the card of the book tells %s, want %s", viewer, field, got, metrics)
 			}
+		}
+	}
+
+	// What the profile finished counts for the book, in a hidden edition too.
+	b.exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed) VALUES
+		('1', $1, 'reader', $2, '2026-01-02T03:04:05Z', true), ('2', $1, 'reader', $2, '2026-02-03T04:05:06Z', true), ('3', $1, 'reader', $3, '2026-01-01T00:00:00Z', true)`, b.userID, b.id("secret"), b.id("second"))
+	b.exec(`UPDATE user_watch_progress SET completed = true, updated_at = '2026-01-01' WHERE user_id = $1 AND media_item_id = $2`, b.userID, b.id("second"))
+	for field, want := range map[string]string{"plays": `{"play_count":3}`, "date_viewed": `{"viewed_at":"2026-02-03T04:05:06Z"}`, "progress": `null`} {
+		if got := told("limited", field); got != want {
+			t.Errorf("a finished book, sorted by %s, tells %s, want %s", field, got, want)
 		}
 	}
 
@@ -740,6 +803,14 @@ func TestBooksBesideABookDB(t *testing.T) {
 		}
 		if got := row(related.Similar); got != "more alike, alike" {
 			t.Errorf("%s: similar: %s", page, got)
+		}
+	}
+
+	// Someone who wrote only ebooks is found among the authors of books.
+	for scope, want := range map[string]int{"book": 1, "ebook": 1, "audiobook": 0} {
+		found, err := catalog.NewPersonRepository(b.pool).SearchScoped(t.Context(), "other author"+b.tag, 20, scope, limited)
+		if err != nil || len(found) != want {
+			t.Errorf("people search in the scope %s finds %d, %v, want %d", scope, len(found), err, want)
 		}
 	}
 

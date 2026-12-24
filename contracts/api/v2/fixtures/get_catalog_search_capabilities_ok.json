@@ -1,5 +1,5 @@
 {
-  "revision": "c321c62e99d8f0a5321fdbb034dbdbf421ad5d10ee4cb07cc469dc794d48a713",
+  "revision": "09a0878de0cb96d14e4ad5e2ea10d607c2cbeeb3059633f306e77200b3bef842",
   "state": "available",
   "allowed": true,
   "people_media_scope": true,
@@ -12,6 +12,7 @@
   "letter_index": true,
   "item_collections": true,
   "items_batch": true,
+  "books": true,
   "provider": "meilisearch",
   "result_window_limit": 1000,
   "session_ttl_seconds": 900,

@@ -36,6 +36,10 @@ func (f *fakeCatalog) Browse(_ context.Context, v handlers.ItemViewer, req catal
 	f.lastReq, f.lastViewer = req, v
 	view := handlers.CatalogBrowseView{Total: 3, TotalExact: true, Snapshot: "2026-01-02T03:04:05.678Z",
 		EffectiveSort: &handlers.EffectiveSortView{Field: "title", Order: "asc"}}
+	if req.Query.MediaScope == "book" {
+		view.Items, view.Total = []handlers.CollectionItemView{fakeBookCard()}, 1
+		return view, nil
+	}
 	ids := []string{"movie:heat-1995", "movie:alien-1979", "movie:blade-runner-1982"}
 	for i := req.Offset; i < len(ids) && len(view.Items) < req.Limit; i++ {
 		view.Items = append(view.Items, fakeListingCard(ids[i]))
@@ -128,6 +132,9 @@ func (f *fakeCatalog) ItemDetail(_ context.Context, v handlers.ItemViewer, id st
 		return nil, f.err
 	}
 	f.lastViewer = v
+	if id == fakeBookID {
+		return fakeBookDetail(), nil
+	}
 	fileID := 120
 	imdbVotes := int64(673852)
 	return &catalogpkg.ItemDetail{ContentID: id, Type: "movie", Title: "Heat", Year: 1995, Genres: []string{"Crime"}, Tagline: "A Los Angeles crime saga",

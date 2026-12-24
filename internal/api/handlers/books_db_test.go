@@ -705,6 +705,8 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 	rows := NewSectionHandler(nil, sections.NewFetcher(f.pool))
 	rows.StoreProvider, rows.EbookProgress, rows.Books = pgstore.NewPostgresProvider(f.pool), f.items.ebookProgressStore, f.items.books
 	browse := &CatalogHandler{itemsH: f.items}
+	f.items.detailSvc = catalog.NewDetailService(catalog.NewItemRepository(f.pool), catalog.NewEpisodeRepository(f.pool), catalog.NewSeasonRepository(f.pool),
+		catalog.NewPersonRepository(f.pool), bookFiles{f.pool})
 	asProfile := apimw.SetProfileID(apimw.SetClaims(ctx, &auth.Claims{UserID: f.user}), f.profile)
 	check := func(when, want string) {
 		t.Helper()
@@ -738,7 +740,16 @@ func TestBookCardsDescribeTheEditionUsedLastDB(t *testing.T) {
 			t.Fatalf("%s, the list = %+v, %v", when, list, err)
 		}
 		got["list"] = describe(list[0].Book, list[0].PositionSeconds, list[0].DurationSeconds)
-		for _, where := range []string{"browse", "row", "list"} {
+		batch, err := NewCatalogResourceHandler(f.items).ItemCardsBatch(asProfile, ItemViewer{UserID: f.user, ProfileID: f.profile, Access: f.viewer}, []string{f.book})
+		if err != nil || len(batch.Items) != 1 {
+			t.Fatalf("%s, the batch = %+v, %v", when, batch, err)
+		}
+		card := batch.Items[0].Book
+		got["batch"] = describe(card, card.PositionSeconds, card.PositionOfSeconds)
+		if opens := map[string]string{itemTypeAudiobook: f.audiobook, itemTypeEbook: f.ebook}[card.Format]; batch.Items[0].Detail.PlayContentID != opens {
+			t.Errorf("%s, the batch card opens %q, want the %s it describes", when, batch.Items[0].Detail.PlayContentID, card.Format)
+		}
+		for _, where := range []string{"browse", "row", "list", "batch"} {
 			if got[where] != want {
 				t.Errorf("%s, the %s card says %q, want %q", when, where, got[where], want)
 			}

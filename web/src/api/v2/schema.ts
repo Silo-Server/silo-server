@@ -9849,15 +9849,15 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v2/catalog/audiobook-groups": {
+  "/api/v2/catalog/book-groups": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Page the authors, narrators, or series of an audiobook library with aggregate stats and cover stacks. */
-    get: operations["listAudiobookGroups"];
+    /** Page the authors, narrators, or series of a books library with aggregate stats and cover stacks. */
+    get: operations["listBookGroups"];
     put?: never;
     post?: never;
     delete?: never;
@@ -31571,8 +31571,8 @@ export interface components {
       kid: string;
     };
     AudiobookDetailExtension: {
-      authors: components["schemas"]["AudiobookPerson"][];
-      narrators: components["schemas"]["AudiobookPerson"][];
+      authors: components["schemas"]["BookPerson"][];
+      narrators: components["schemas"]["BookPerson"][];
       other_narrations: components["schemas"]["AudiobookNarration"][];
       publisher?: string;
       related: components["schemas"]["AudiobookRelatedContent"];
@@ -31580,55 +31580,12 @@ export interface components {
       /** Format: int64 */
       total_duration_seconds: number;
     };
-    AudiobookGroup: {
-      /** Format: int64 */
-      finished_count: number;
-      /**
-       * Format: int64
-       * @description The viewer's books in progress
-       */
-      in_progress_count: number;
-      /**
-       * Format: int64
-       * @example 6
-       */
-      item_count: number;
-      /** @example Frank Herbert */
-      name: string;
-      /** @description Up to four presigned covers for a stack; empty, never null */
-      poster_urls: string[];
-      /**
-       * Format: int64
-       * @example 302400
-       */
-      total_duration_seconds: number;
-    };
-    AudiobookGroupCollection: {
-      /** @description The page's items; empty, never null */
-      items: components["schemas"]["AudiobookGroup"][];
-      /** @description Cursor state; absent for bounded unpaginated collections */
-      page?: components["schemas"]["PageInfo"];
-      /**
-       * Format: int64
-       * @example 40
-       */
-      total: number;
-      /** @example true */
-      total_exact: boolean;
-    };
     AudiobookNarration: {
       content_id: string;
       narrators: string[];
       title: string;
       /** Format: int64 */
       year?: number;
-    };
-    AudiobookPerson: {
-      name: string;
-      person_id?: string;
-      photo_thumbhash?: string;
-      /** Format: uri-reference */
-      photo_url?: string;
     };
     AudiobookRelatedContent: {
       also_by_author: components["schemas"]["AudiobookRelatedItem"][];
@@ -31932,6 +31889,235 @@ export interface components {
        * @example /profile-avatars/farm-cow.png
        */
       url: string;
+    };
+    BookChapter: {
+      /**
+       * Format: double
+       * @example 16461
+       */
+      end_seconds: number;
+      /**
+       * @description The file it is in
+       * @example 120
+       */
+      file_id: string;
+      /**
+       * Format: int64
+       * @description Zero-based, over all files
+       * @example 11
+       */
+      index: number;
+      /**
+       * Format: double
+       * @example 15521
+       */
+      start_seconds: number;
+      /** @description Absent when the file does not name it: show its number, index + 1 */
+      title?: string;
+    };
+    BookDetail: {
+      /** @description In credit order; empty, never null */
+      authors: components["schemas"]["BookPerson"][];
+      /**
+       * Format: int64
+       * @description An audiobook's length. Absent when unknown
+       * @example 37440
+       */
+      duration_seconds?: number;
+      /** @description The audiobooks and ebooks of the book that the viewer may see: audiobooks first, and each format in the order the server found them. Name an audiobook by its narrators and an ebook by its publisher, else by title, else by its format */
+      editions: components["schemas"]["BookEdition"][];
+      /**
+       * @description Format of the edition that play_content_id names: the one the profile used last, else the one the book's text is from. The members below describe it
+       * @example audiobook
+       * @enum {string}
+       */
+      format: "audiobook" | "ebook";
+      /**
+       * @description The formats of the editions the viewer may see, audiobook first
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      formats: ("audiobook" | "ebook")[];
+      /** @description Everyone who reads one of the editions; the narrators of one recording are on its edition. Empty, never null */
+      narrators: components["schemas"]["BookPerson"][];
+      /**
+       * Format: int64
+       * @description An ebook's pages. Absent when unknown
+       * @example 307
+       */
+      page_count?: number;
+      /** @description The edition that a button for each format opens. The one that is also play_content_id belongs to the main button */
+      play_content_ids: components["schemas"]["BookPlayContentIDs"];
+      /**
+       * Format: double
+       * @description How far the profile is into that edition. Absent unless it is part way, and on a book finished in any edition
+       * @example 0.42
+       */
+      progress_ratio?: number;
+      /** @description Rows of other books */
+      related: components["schemas"]["RelatedBooks"];
+      /** @description Absent when the book is in no series */
+      series?: components["schemas"]["BookSeries"];
+    };
+    BookEdition: {
+      asin?: string;
+      /** @description An audiobook's chapters over all its files, in order; empty, never null, for an ebook or when the files name none */
+      chapters: components["schemas"]["BookChapter"][];
+      /** @description The edition's own catalog item, for getCatalogItem and to play, read or download it */
+      content_id: string;
+      /**
+       * Format: int64
+       * @description An audiobook's length over all its files. Absent when unknown
+       * @example 37440
+       */
+      duration_seconds?: number;
+      /** @description The files the viewer may have. An audiobook's play one after the other in this order; an ebook's are formats of one text. Empty, never null: such an edition cannot be opened */
+      files: components["schemas"]["BookEditionFile"][];
+      /**
+       * @example audiobook
+       * @enum {string}
+       */
+      format: "audiobook" | "ebook";
+      isbn?: string;
+      /**
+       * @description The language it is read or written in, normally ISO 639-1
+       * @example en
+       */
+      language?: string;
+      /**
+       * Format: date-time
+       * @description When the profile last played or read it. Absent when it never did
+       */
+      last_used_at?: string;
+      /** @description An audiobook's narrators; empty, never null */
+      narrators: components["schemas"]["BookPerson"][];
+      /**
+       * Format: int64
+       * @description An ebook's pages. Absent when unknown
+       * @example 307
+       */
+      page_count?: number;
+      /** @description The profile finished this edition */
+      played: boolean;
+      /**
+       * Format: double
+       * @description Where the profile is in an audiobook, on the timeline of chapters. Absent unless it is part way
+       * @example 15660
+       */
+      position_seconds?: number;
+      poster_thumbhash?: string;
+      /**
+       * Format: uri-reference
+       * @description Presigned, short-lived. The edition's own cover
+       */
+      poster_url?: string;
+      /**
+       * Format: double
+       * @description How far the profile is into it. Absent unless it is part way
+       * @example 0.42
+       */
+      progress_ratio?: number;
+      publisher?: string;
+      /** @description Only when it is not the book's title */
+      title?: string;
+      /**
+       * Format: int64
+       * @description The year this edition came out
+       */
+      year?: number;
+    };
+    BookEditionFile: {
+      /**
+       * @description An ebook's format, or the container of an audiobook
+       * @example epub
+       */
+      container: string;
+      /**
+       * Format: int64
+       * @description An audiobook file's length
+       */
+      duration_seconds?: number;
+      /**
+       * @description Opaque identifier
+       * @example 120
+       */
+      file_id: string;
+      file_name?: string;
+      /**
+       * Format: int64
+       * @description Bytes
+       */
+      file_size: number;
+      /**
+       * @description The library the file is in
+       * @example 3
+       */
+      library_id: string;
+    };
+    BookGroup: {
+      /** Format: int64 */
+      finished_count: number;
+      /**
+       * Format: int64
+       * @description The viewer's books in progress
+       */
+      in_progress_count: number;
+      /**
+       * Format: int64
+       * @description Books, each counted once
+       * @example 6
+       */
+      item_count: number;
+      /** @example Frank Herbert */
+      name: string;
+      /** @description Up to four presigned covers for a stack; empty, never null */
+      poster_urls: string[];
+      /**
+       * Format: int64
+       * @description Length of each book's longest audiobook, added up
+       * @example 302400
+       */
+      total_duration_seconds: number;
+    };
+    BookGroupCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["BookGroup"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @example 40
+       */
+      total: number;
+      /** @example true */
+      total_exact: boolean;
+    };
+    BookPerson: {
+      name: string;
+      person_id?: string;
+      photo_thumbhash?: string;
+      /** Format: uri-reference */
+      photo_url?: string;
+    };
+    BookPlayContentIDs: {
+      /** @description The audiobook the profile used last, else the one the book's text is from, else the first. Absent when the viewer can play none */
+      audiobook?: string;
+      /** @description The ebook, chosen likewise. Absent when the viewer can read none */
+      ebook?: string;
+    };
+    BookSeries: {
+      /** @description Up to 30 books of the series in its order, this one among them; empty, never null, when the viewer sees no other */
+      entries: components["schemas"]["RelatedBook"][];
+      /**
+       * Format: double
+       * @description The book's own place in the series, which can lie between two books. Absent when unknown
+       * @example 3
+       */
+      index?: number;
+      /** @example Sherlock Holmes */
+      name: string;
     };
     BrandingCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
@@ -32322,7 +32508,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -32340,6 +32526,8 @@ export interface components {
       backdrop_url?: string;
       /** @description Section-specific badges (new, returning, …) */
       badges?: string[];
+      /** @description On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books */
+      book?: components["schemas"]["CatalogItemBook"];
       /**
        * @description Deterministic catalog identifier
        * @example movie:heat-1995
@@ -32398,11 +32586,11 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have */
       play_content_id?: string;
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -32472,7 +32660,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -32493,7 +32681,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -32510,6 +32698,40 @@ export interface components {
        * @example 1995
        */
       year?: number;
+    };
+    CatalogItemBook: {
+      /**
+       * Format: int64
+       * @description An audiobook's length. Absent when unknown
+       * @example 37440
+       */
+      duration_seconds?: number;
+      /**
+       * @description Format of the edition that play_content_id names: the one the profile used last, else the one the book's text is from. The members below describe it
+       * @example audiobook
+       * @enum {string}
+       */
+      format: "audiobook" | "ebook";
+      /**
+       * @description The formats of the editions the viewer may see, audiobook first
+       * @example [
+       *       "audiobook",
+       *       "ebook"
+       *     ]
+       */
+      formats: ("audiobook" | "ebook")[];
+      /**
+       * Format: int64
+       * @description An ebook's pages. Absent when unknown
+       * @example 307
+       */
+      page_count?: number;
+      /**
+       * Format: double
+       * @description How far the profile is into that edition. Absent unless it is part way, and on a book finished in any edition
+       * @example 0.42
+       */
+      progress_ratio?: number;
     };
     CatalogItemBoxSet: {
       /** @description The movie's box set with its movies, as getCatalogBoxSet answers it; absent when the movie is in no box set the viewer sees */
@@ -32572,7 +32794,7 @@ export interface components {
       air_timezone?: string;
       audiobook?: components["schemas"]["AudiobookDetailExtension"];
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -32598,6 +32820,8 @@ export interface components {
        * @description Presigned, short-lived. A wide banner strip. Movies and series only; see getImageCapabilities extended_item_artwork
        */
       banner_url?: string;
+      /** @description A book's editions, and what else its page shows. The book itself has no versions */
+      book?: components["schemas"]["BookDetail"];
       /** @description Empty, never null */
       cast: components["schemas"]["CastCredit"][];
       /**
@@ -32705,7 +32929,7 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have */
       play_content_id?: string;
       /**
        * Format: int64
@@ -32716,7 +32940,7 @@ export interface components {
       playback_variants?: components["schemas"]["PlaybackVariant"][];
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -32794,7 +33018,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       sort_title?: string;
       /**
@@ -32826,7 +33050,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -33172,6 +33396,8 @@ export interface components {
     CatalogSearchCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description The catalog lists books: items of type book whose audiobooks and ebooks are editions. Cards and getCatalogItem carry book, an edition's work_id names its book, listCatalogItems, queryCatalogItems and listPeople accept the scope book, and listBookGroups replaces listAudiobookGroups */
+      books?: boolean;
       /** @description searchCatalogBoxSets, getCatalogBoxSet and getCatalogItemBoxSet answer; listUserLibraries reports which libraries have box sets on */
       box_sets?: boolean;
       /** @description Rule groups in catalog queries, sections, and Smart collections accept the title, decade, runtime, rating_tmdb, rating_rt_critic, rating_rt_audience, latest_episode_added, and last_air_date fields, the not_contains, begins_with, and ends_with operators on title, and not_in_last on date fields */
@@ -35881,7 +36107,7 @@ export interface components {
       updated_at?: string;
     };
     EbookDetailExtension: {
-      authors: components["schemas"]["AudiobookPerson"][];
+      authors: components["schemas"]["BookPerson"][];
       publisher?: string;
       related: components["schemas"]["AudiobookRelatedContent"];
       series?: components["schemas"]["AudiobookSeriesGroup"];
@@ -36690,7 +36916,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -36708,6 +36934,8 @@ export interface components {
       backdrop_url?: string;
       /** @description Section-specific badges (new, returning, …) */
       badges?: string[];
+      /** @description On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books */
+      book?: components["schemas"]["CatalogItemBook"];
       /**
        * @description Deterministic catalog identifier
        * @example movie:heat-1995
@@ -36766,11 +36994,11 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have */
       play_content_id?: string;
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -36840,7 +37068,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -36861,7 +37089,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -43812,6 +44040,43 @@ export interface components {
        */
       refresh_token: string;
     };
+    RelatedBook: {
+      /** @description A book, or an audiobook or ebook that is no edition of one */
+      content_id: string;
+      /**
+       * Format: int64
+       * @description Length of its longest audiobook. Absent without one
+       */
+      duration_seconds?: number;
+      /** @description The profile finished one of its editions */
+      played: boolean;
+      poster_thumbhash?: string;
+      /**
+       * Format: uri-reference
+       * @description Presigned, short-lived
+       */
+      poster_url?: string;
+      /**
+       * Format: double
+       * @description How far the profile is into the edition it used last. Absent unless that is part way, and on a finished book
+       */
+      progress_ratio?: number;
+      /**
+       * Format: double
+       * @description Its place in the series, which can lie between two books. Only on series.entries, and absent when unknown
+       * @example 2.5
+       */
+      series_index?: number;
+      title: string;
+      /** Format: int64 */
+      year?: number;
+    };
+    RelatedBooks: {
+      /** @description Up to 12 other books by its authors, newest first; empty, never null */
+      also_by_author: components["schemas"]["RelatedBook"][];
+      /** @description Up to 12 books by other authors that share genres with it; empty, never null */
+      similar: components["schemas"]["RelatedBook"][];
+    };
     RemoteCommand: {
       action: string;
       audio_track_id?: string;
@@ -47918,7 +48183,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -47936,6 +48201,8 @@ export interface components {
       backdrop_url?: string;
       /** @description Section-specific badges (new, returning, …) */
       badges?: string[];
+      /** @description On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books */
+      book?: components["schemas"]["CatalogItemBook"];
       /** @description Up to four cast members; empty, never null */
       cast: components["schemas"]["WatchTonightCastMember"][];
       /**
@@ -47996,11 +48263,11 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have */
       play_content_id?: string;
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -48070,7 +48337,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -48091,7 +48358,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -48169,7 +48436,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+       * @description On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
        * @example [
        *       "Frank Herbert"
        *     ]
@@ -48187,6 +48454,8 @@ export interface components {
       backdrop_url?: string;
       /** @description Section-specific badges (new, returning, …) */
       badges?: string[];
+      /** @description On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books */
+      book?: components["schemas"]["CatalogItemBook"];
       /**
        * @description Deterministic catalog identifier
        * @example movie:heat-1995
@@ -48245,11 +48514,11 @@ export interface components {
       overview?: string;
       /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
       pending_translation_language?: string;
-      /** @description The item to play when the card is a series or season; absent when the item plays itself */
+      /** @description The item to play when the card is a series, season or book: an episode, or the audiobook or ebook edition the profile used last, else the one the book's text is from. Absent when the item plays itself, and on a book without a file the viewer may have */
       play_content_id?: string;
       /**
        * Format: double
-       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+       * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. A book carries it when the edition its card describes is an audiobook. Series, seasons, and ebooks never carry it on a browse card
        */
       position_seconds?: number;
       /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -48319,7 +48588,7 @@ export interface components {
       series_title?: string;
       /** @description Airing state of a series */
       show_status?: string;
-      /** @description The values the listing was sorted by */
+      /** @description The values the listing was sorted by. A book's are of its editions that the viewer may see: the longest one's runtime_minutes, the highest bitrate_kbps, and progress_ratio in the one used last. play_count and viewed_at are of every edition the profile finished */
       sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
       /**
        * @description Metadata match state of the item
@@ -48340,7 +48609,7 @@ export interface components {
        */
       tvdb_id?: string;
       /**
-       * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+       * @description movie, series, season, episode, book, audiobook, ebook, podcast, podcast_episode
        * @example movie
        */
       type: string;
@@ -115678,7 +115947,7 @@ export interface operations {
         status?: string;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
+        /** @description Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
         type?: string;
         year_max?: number;
         year_min?: number;
@@ -133611,7 +133880,7 @@ export interface operations {
         status?: string;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
+        /** @description Media scope: movie, series, episode, book, audiobook, ebook, manga, or video (movies and series). book lists every book; audiobook and ebook list the books with an edition in that format. video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first */
         type?: string;
         year_max?: number;
         year_min?: number;
@@ -133728,7 +133997,7 @@ export interface operations {
       };
     };
   };
-  listAudiobookGroups: {
+  listBookGroups: {
     parameters: {
       query: {
         /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
@@ -133738,7 +134007,7 @@ export interface operations {
         group_by: "author" | "narrator" | "series";
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
-        /** @description The audiobook library */
+        /** @description The books library */
         library_id: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
@@ -133774,7 +134043,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AudiobookGroupCollection"];
+          "application/json": components["schemas"]["BookGroupCollection"];
         };
       };
       /** @description Bad Request */
@@ -136568,13 +136837,14 @@ export interface operations {
       query?: {
         /** @description Most people to answer */
         limit?: number;
-        /** @description Restrict people to accessible credits in this media scope; omitted searches all media scopes. video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first) */
+        /** @description Restrict people to accessible credits in this media scope; omitted searches all media scopes. book covers audiobooks and ebooks (check getCatalogSearchCapabilities.books first). video covers movies and series; video_with_episodes adds episodes (check getCatalogSearchCapabilities.video_with_episodes_scope first) */
         media_scope?:
           | "video"
           | "video_with_episodes"
           | "movie"
           | "series"
           | "episode"
+          | "book"
           | "audiobook"
           | "ebook"
           | "manga";

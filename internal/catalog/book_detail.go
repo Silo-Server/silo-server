@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -17,17 +18,60 @@ import (
 
 // BookDetailExtension is the part of a book's page that other items do not have.
 type BookDetailExtension struct {
-	Authors []AudiobookPerson
+	Authors []BookPerson
 	// Narrators are those of every edition the viewer may see.
-	Narrators []AudiobookPerson
+	Narrators []BookPerson
 	// SeriesName and SeriesIndex are the book's place in its series, "" and nil
 	// without one. Series also lists the other books.
 	SeriesName  string
 	SeriesIndex *float64
 	Series      *AudiobookSeriesGroup
 	Related     AudiobookRelatedContent
-	// Editions are the ones the viewer may see, in the book's order.
+	// Editions are the ones the viewer may see: audiobooks, then ebooks, each in
+	// the book's order.
 	Editions []BookEditionDetail
+	// shown is the edition the book shows its text and cover from.
+	shown string
+}
+
+// PlayEdition returns the edition that a button of the book opens (PlayEdition),
+// among those in format unless it is "". It is nil when none has a file.
+func (b *BookDetailExtension) PlayEdition(format string) *BookEditionDetail {
+	return b.playEdition(func(edition *BookEditionDetail) bool {
+		return len(edition.Versions) > 0 && (format == "" || edition.Format == format)
+	})
+}
+
+// Described returns the edition that the card of the book describes: the one its
+// play button opens, playID, else what that would be if every edition had a file.
+// It is nil when the viewer may see none.
+func (b *BookDetailExtension) Described(playID string) *BookEditionDetail {
+	if edition := b.edition(playID); edition != nil {
+		return edition
+	}
+	return b.playEdition(func(*BookEditionDetail) bool { return true })
+}
+
+func (b *BookDetailExtension) playEdition(among func(*BookEditionDetail) bool) *BookEditionDetail {
+	var ids []string
+	lastUse := make(map[string]time.Time)
+	for i := range b.Editions {
+		if edition := &b.Editions[i]; among(edition) {
+			ids = append(ids, edition.ContentID)
+			if edition.LastUsedAt != nil {
+				lastUse[edition.ContentID] = *edition.LastUsedAt
+			}
+		}
+	}
+	return b.edition(PlayEdition(ids, b.shown, lastUse))
+}
+
+func (b *BookDetailExtension) edition(id string) *BookEditionDetail {
+	i := slices.IndexFunc(b.Editions, func(edition BookEditionDetail) bool { return edition.ContentID == id })
+	if i < 0 {
+		return nil
+	}
+	return &b.Editions[i]
 }
 
 // BookEditionDetail is an audiobook or ebook on the page of its book.
@@ -38,7 +82,7 @@ type BookEditionDetail struct {
 	// Title is set only when it is not the book's.
 	Title string
 	// Narrators are an audiobook's.
-	Narrators []AudiobookPerson
+	Narrators []BookPerson
 	// Language is the one the edition is written or read in, as its files name
 	// it.
 	Language        string
@@ -50,6 +94,8 @@ type BookEditionDetail struct {
 	// Versions are the files the viewer may have. An edition stays on the page
 	// when there are none.
 	Versions []FileVersion
+	// Chapters are an audiobook's, across all its files.
+	Chapters []BookChapter
 	// DurationSeconds is an audiobook's listening time, and PageCount an ebook's
 	// length; 0 when no file reports it.
 	DurationSeconds, PageCount int
@@ -60,6 +106,15 @@ type BookEditionDetail struct {
 	ProgressRatio   *float64
 	PositionSeconds float64
 	LastUsedAt      *time.Time
+}
+
+// BookChapter is a chapter of an audiobook. Its times count from the start of the
+// first file, as the profile's position does.
+type BookChapter struct {
+	// Title is "" when the file does not name it.
+	Title                    string
+	StartSeconds, EndSeconds float64
+	FileID                   int
 }
 
 // booksOfItems returns the book of each audiobook and ebook among items that is
@@ -110,11 +165,27 @@ func (s *DetailService) attachBook(ctx context.Context, base, item *models.Media
 	if book.Editions, err = s.bookEditionDetails(ctx, base, item, editions, filter); err != nil {
 		return err
 	}
+	if book.shown, err = s.editionShown(ctx, item); err != nil {
+		return err
+	}
 	related := s.relatedBooks(ctx, base, "", filter)
 	book.SeriesName, book.SeriesIndex = related.seriesName, related.seriesIndex
 	book.Series, book.Related = related.series, related.content()
 	detail.Book = book
 	return nil
+}
+
+// editionShown returns the edition that a book shows its text and cover from.
+func (s *DetailService) editionShown(ctx context.Context, item *models.MediaItem) (string, error) {
+	if item.TextFrom != "" {
+		return item.TextFrom, nil
+	}
+	var source string
+	err := s.itemRepo.pool.QueryRow(ctx, `SELECT COALESCE(source_edition_id, '') FROM book_works WHERE work_content_id = $1`, item.ContentID).Scan(&source)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("reading the edition a book shows: %w", err)
+	}
+	return source, nil
 }
 
 // creditVisibleEditions leaves in the credits of a book the authors of the
@@ -184,7 +255,7 @@ func seriesID(item *models.MediaItem) string {
 	return textID(item)
 }
 
-// bookEditionDetails describes the editions of a book in their order. Each is
+// bookEditionDetails describes the editions of a book, audiobooks first. Each is
 // read as its own page reads it.
 func (s *DetailService) bookEditionDetails(ctx context.Context, base, item *models.MediaItem, editions []BookEdition, filter AccessFilter) ([]BookEditionDetail, error) {
 	result := make([]BookEditionDetail, 0, len(editions))
@@ -237,6 +308,7 @@ func (s *DetailService) bookEditionDetails(ctx context.Context, base, item *mode
 		if edition.Type == detailTypeAudiobook {
 			out.Narrators = audiobookPeopleFromCrew(d.Crew, models.PersonKindNarrator.String())
 			out.DurationSeconds = totalVersionDuration(d.Versions)
+			out.Chapters = bookChapters(d.Versions)
 		} else {
 			// The files of an ebook are formats of one text, and their duration is
 			// their page count.
@@ -255,7 +327,35 @@ func (s *DetailService) bookEditionDetails(ctx context.Context, base, item *mode
 		}
 		result = append(result, out)
 	}
+	slices.SortStableFunc(result, func(a, b BookEditionDetail) int {
+		return slices.Index(editionItemTypes, a.Format) - slices.Index(editionItemTypes, b.Format)
+	})
 	return result, nil
+}
+
+// bookChapters puts the chapters of an audiobook's files on one timeline, each
+// file after those before it. A chapter without an end lasts until the next one,
+// or the end of its file.
+func bookChapters(files []FileVersion) []BookChapter {
+	var chapters []BookChapter
+	begin := 0.0
+	for _, file := range files {
+		for i, chapter := range file.Chapters {
+			end := chapter.EndSeconds
+			if end <= chapter.StartSeconds {
+				end = float64(file.Duration)
+				if i+1 < len(file.Chapters) {
+					end = file.Chapters[i+1].StartSeconds
+				}
+			}
+			chapters = append(chapters, BookChapter{
+				Title: strings.TrimSpace(chapter.Title), FileID: file.FileID,
+				StartSeconds: begin + chapter.StartSeconds, EndSeconds: begin + max(end, chapter.StartSeconds),
+			})
+		}
+		begin += float64(max(file.Duration, 0))
+	}
+	return chapters
 }
 
 // bookIdentifiers returns the ISBN and ASIN of each edition in ids, by provider

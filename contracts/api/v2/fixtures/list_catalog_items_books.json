@@ -1,0 +1,42 @@
+{
+  "window_cursor": "mn1UlZgPJHwH06lUpNSaoe37tj_VfwUZVIfffkz_8O98pi3QXJp6SFtS1L2H8y5ffSQMkPnMZ-yQbOE8wZsyN8XHjoua6HJ27x3IjFZ_XvSxzYZpyrFb4TN44jV5Ls7l96swR9zTqnO2",
+  "items": [
+    {
+      "content_id": "book-ol-27448",
+      "play_content_id": "1840000000000000001",
+      "type": "book",
+      "title": "The Long Road",
+      "year": 2018,
+      "genres": [
+        "Adventure"
+      ],
+      "status": "matched",
+      "position_seconds": 9000,
+      "duration_seconds": 36000,
+      "sort_metrics": {
+        "runtime_minutes": 600
+      },
+      "book": {
+        "formats": [
+          "audiobook",
+          "ebook"
+        ],
+        "format": "audiobook",
+        "duration_seconds": 36000,
+        "progress_ratio": 0.25
+      },
+      "authors": [
+        "Iris Vale"
+      ]
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "total": 1,
+  "total_exact": true,
+  "effective_sort": {
+    "field": "title",
+    "order": "asc"
+  }
+}
