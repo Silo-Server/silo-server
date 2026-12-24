@@ -308,15 +308,15 @@ jobs:
           results=
           idle=0
           while [ -z "$results" ]; do
-            # A failed request prints its error, so its output never counts.
-            results="$(list_results)" || { results=; sleep 20; }
-            [ -z "$results" ] || break
             # Nothing is coming when the announcement failed, or when one binary
             # runs again after a failed frontend. GitHub lists the announcement a
-            # moment after the frontend ends, so give it a minute.
-            if frontend_unfinished; then
-              idle=0
-            elif (( ++idle == 6 )); then
+            # moment after the frontend ends, so give it a minute. Looking at the
+            # jobs before the results can't miss one published in between.
+            if frontend_unfinished; then idle=0; else idle=$((idle + 1)); fi
+            # A failed request prints its error, so its output never counts.
+            results="$(list_results)" || { results=; idle=0; sleep 20; }
+            [ -z "$results" ] || break
+            if (( idle == 6 )); then
               echo "::error::The frontend published no result. Re-run all jobs."
               exit 1
             fi
