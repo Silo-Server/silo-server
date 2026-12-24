@@ -130,7 +130,6 @@ func (r *CatalogResolver) resolvePersonCursor(ctx context.Context, req CatalogRe
 }
 
 func resolvePersonalExecutorCursor(ctx context.Context, executor *QueryExecutor, req CatalogRequest, access AccessFilter, snapshot time.Time) (*CatalogResult, error) {
-	executor.GroupByWork = req.GroupByWork
 	applyCollectionSearchPredicate(executor, req.SearchQuery)
 	access.NamePrefix = strings.TrimSpace(req.NamePrefix)
 	after := req.After

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 )
 
 const defaultSortField = "added_at"
@@ -255,12 +257,16 @@ const MediaScopeVideo = "video"
 // request to MediaScopeVideo.
 const MediaScopeVideoWithEpisodes = "video_with_episodes"
 
+// mediaScopeNames lists the scopes IsValidMediaScope accepts, for its callers'
+// errors.
+const mediaScopeNames = "'movie', 'series', 'episode', 'book', 'audiobook', 'ebook', 'manga', or 'video'"
+
 // IsValidMediaScope reports whether scope (already normalized to lowercase)
 // is an accepted media_scope value. Empty means unscoped and is valid. The
 // search-only MediaScopeVideoWithEpisodes is not a definition scope.
 func IsValidMediaScope(scope string) bool {
 	switch scope {
-	case "", "movie", "series", "episode", "audiobook", "ebook", "manga", MediaScopeVideo:
+	case "", "movie", "series", "episode", bookItemType, "audiobook", "ebook", "manga", MediaScopeVideo:
 		return true
 	default:
 		return false
@@ -270,6 +276,11 @@ func IsValidMediaScope(scope string) bool {
 // MediaScopeItemTypes expands a media scope into the media_items.type values
 // it covers. Single-type scopes map to themselves; the empty scope returns
 // nil (unscoped).
+//
+// The scopes audiobook and ebook mean the books that have an edition in that
+// format, and book means either. All three include audiobooks and ebooks that
+// have no book. A test of the type alone cannot say which books have the format;
+// ApplyItemAccess does, when the query passes these types as ItemRead.Types.
 func MediaScopeItemTypes(scope string) []string {
 	scope = strings.ToLower(strings.TrimSpace(scope))
 	switch scope {
@@ -279,6 +290,10 @@ func MediaScopeItemTypes(scope string) []string {
 		return []string{"movie", "series"}
 	case MediaScopeVideoWithEpisodes:
 		return []string{"movie", "series", "episode"}
+	case bookItemType:
+		return append([]string{bookItemType}, editionItemTypes...)
+	case librarykind.FormatAudiobook, librarykind.FormatEbook:
+		return []string{bookItemType, scope}
 	default:
 		return []string{scope}
 	}
@@ -530,7 +545,7 @@ func (q QueryDefinition) ValidateWithOptions(allowPersonalizedSorts, allowPerson
 	}
 
 	if !IsValidMediaScope(normalized.MediaScope) {
-		return fmt.Errorf("media_scope must be 'movie', 'series', 'episode', 'audiobook', 'ebook', 'manga', or 'video'")
+		return fmt.Errorf("media_scope must be %s", mediaScopeNames)
 	}
 
 	if normalized.Match != "all" && normalized.Match != "any" {

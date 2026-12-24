@@ -1122,7 +1122,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		detailSvc.SetFolderRepository(folderRepo)
 		detailSvc.SetRootClaimRepository(rootClaimRepo)
 		detailSvc.SetGroupClaimRepository(groupClaimRepo)
-		detailSvc.SetWorkSummaryProvider(literaryRepo)
 		detailSvc.SetLiteraryWorkLinker(bookworks.NewService(deps.DB))
 		detailSvc.SetProbeEnsurer(deps.ProbeEnsurer)
 		detailSvc.SetChapterThumbnailQueuer(deps.ChapterThumbnailQueuer)
@@ -1220,7 +1219,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 			WithRatingSources(deps.RatingSources)
 		catalogHandler = handlers.NewCatalogHandler(catalogResolver, itemsHandler)
 		shuffleService = shuffle.NewService(deps.DB, catalogResolver)
-		catalogHandler.SetWorkSummaryProvider(literaryRepo)
 		catalogHandler.SetBoxSetRepository(catalog.NewBoxSetRepository(deps.DB))
 
 		requestsRepo := mediarequests.NewRepository(deps.DB, deps.SecretCipher)

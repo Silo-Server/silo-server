@@ -377,11 +377,12 @@ func buildPersonalCollectionCollageSourcesSQL(userID int, collectionIDs []string
 	for _, condition := range listedItemAccessConditions(access, &args, &argIdx) {
 		memberWhere.WriteString("\n\t\t\t  AND " + condition)
 	}
+	poster := shownPosterSQL("mi", access, &args, &argIdx)
 	return `
 		SELECT c.id, src.poster_path
 		FROM unnest($2::text[]) WITH ORDINALITY AS c(id, ord)
 		CROSS JOIN LATERAL (
-			SELECT mi.poster_path, upci.position, upci.media_item_id
+			SELECT ` + poster + ` AS poster_path, upci.position, upci.media_item_id
 			FROM user_personal_collection_items upci
 			JOIN media_items mi ON mi.content_id = upci.media_item_id
 			WHERE upci.user_id = $1
@@ -392,6 +393,7 @@ func buildPersonalCollectionCollageSourcesSQL(userID int, collectionIDs []string
 			ORDER BY COALESCE(upci.position, 0), upci.media_item_id
 			LIMIT $3
 		) src
+		WHERE src.poster_path <> ''
 		ORDER BY c.ord, src.position, src.media_item_id`, args
 }
 
@@ -413,7 +415,7 @@ func (p *PersonalCollectionCollages) smartSources(ctx context.Context, queryDefi
 	if err != nil {
 		return nil, fmt.Errorf("reading smart collection matches: %w", err)
 	}
-	return firstPosters(items), nil
+	return firstPosters(ctx, p.pool, items, access)
 }
 
 // personalCollageStore keeps account userID's personal collection collages

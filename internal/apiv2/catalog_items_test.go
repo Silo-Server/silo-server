@@ -18,7 +18,6 @@ type fakeCatalog struct {
 	err        error
 	lastReq    catalogpkg.CatalogRequest
 	lastViewer handlers.ItemViewer
-	lastGroup  bool
 	lastGroups catalogpkg.AudiobookGroupsQuery
 }
 
@@ -30,11 +29,11 @@ func fakeListingCard(id string) handlers.CollectionItemView {
 	return handlers.CollectionItemView{ContentID: id, Type: "movie", Title: "Heat", Year: 1995, Genres: []string{"Crime"}, Status: "matched"}
 }
 
-func (f *fakeCatalog) Browse(_ context.Context, v handlers.ItemViewer, req catalogpkg.CatalogRequest, grouped bool) (handlers.CatalogBrowseView, error) {
+func (f *fakeCatalog) Browse(_ context.Context, v handlers.ItemViewer, req catalogpkg.CatalogRequest) (handlers.CatalogBrowseView, error) {
 	if f.err != nil {
 		return handlers.CatalogBrowseView{}, f.err
 	}
-	f.lastReq, f.lastViewer, f.lastGroup = req, v, grouped
+	f.lastReq, f.lastViewer = req, v
 	view := handlers.CatalogBrowseView{Total: 3, TotalExact: true, Snapshot: "2026-01-02T03:04:05.678Z",
 		EffectiveSort: &handlers.EffectiveSortView{Field: "title", Order: "asc"}}
 	ids := []string{"movie:heat-1995", "movie:alien-1979", "movie:blade-runner-1982"}

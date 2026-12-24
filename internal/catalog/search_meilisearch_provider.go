@@ -504,7 +504,7 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 			position[id] = i
 			ids = append(ids, id)
 		}
-		hydrated, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, ids, req.Access)
+		hydrated, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, ids, req.hitAccess())
 		if err != nil {
 			return nil, err
 		}
@@ -1680,10 +1680,11 @@ func (p *MeilisearchSearchProvider) dropHiddenHits(ctx context.Context, req Cata
 		responses[i].Fetched = len(responses[i].Hits)
 		hits = append(hits, responses[i].Hits...)
 	}
-	if len(hits) == 0 || !req.Access.NarrowsCatalog() {
+	hitAccess := req.hitAccess()
+	if len(hits) == 0 || !hitAccess.NarrowsCatalog() {
 		return nil
 	}
-	visible, err := p.itemRepo.FilterAccessibleSearchIDs(ctx, meilisearchHitIDs(hits), req.Access)
+	visible, err := p.itemRepo.FilterAccessibleSearchIDs(ctx, meilisearchHitIDs(hits), hitAccess)
 	if err != nil {
 		return err
 	}

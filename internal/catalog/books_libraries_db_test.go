@@ -41,7 +41,7 @@ func TestReadsOfLibrariesWithoutBooksSkipThemDB(t *testing.T) {
 		t.Error("a process that does not track the libraries skipped books")
 	}
 	t.Cleanup(func() {
-		booksLibraries.pool.Store(nil)
+		catalogFactsPool.Store(nil)
 		booksLibraries.known.Store(nil)
 	})
 	TrackBooksLibraries(ctx, pool)
@@ -57,7 +57,7 @@ func TestReadsOfLibrariesWithoutBooksSkipThemDB(t *testing.T) {
 
 	TrackBooksLibraries(ctx, pool)
 	old := *booksLibraries.known.Load()
-	old.loadedAt = old.loadedAt.Add(-booksLibrariesMaxAge)
+	old.readAt = old.readAt.Add(-booksLibraries.maxAge)
 	booksLibraries.loading.Store(true) // no read in the background
 	booksLibraries.known.Store(&old)
 	if !judgesBooks(movies) {

@@ -61,6 +61,9 @@ type ItemDetailBatchOptions struct {
 	SkipAudioPreferences bool
 	// SkipRatingSources leaves RatingSources unset, skipping item_rating_sources.
 	SkipRatingSources bool
+	// skipRelatedBooks leaves an audiobook's and an ebook's series and related
+	// rows empty, for the editions of a book's page, which has its own.
+	skipRelatedBooks bool
 }
 
 func (o ItemDetailBatchOptions) fileProjection() DetailFileProjection {

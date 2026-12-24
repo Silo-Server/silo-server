@@ -22,7 +22,6 @@ const (
 )
 
 type QueryExecutor struct {
-	GroupByWork bool
 	// SourceWhere and SourceArgs are trusted internal source predicates. The
 	// predicate numbers its parameters from $1; the executor rebinds them.
 	SourceWhere string
@@ -60,11 +59,17 @@ type QueryExecutor struct {
 	// without the SQL functions of the index migration, for a schema older than
 	// it. Only a restore reading an old backup sets it; it runs those rules
 	// unindexed.
-	InlineRulePredicates  bool
+	InlineRulePredicates bool
+	// EditionAccess is the viewer's access for a query whose BaseRelationSQL
+	// already applied it, so that the access passed along has no limits. A sort
+	// looks through books only to the editions it allows, and without it to none.
+	EditionAccess         *AccessFilter
 	allowDateViewedStream bool
 	// joinsSource says that the caller joins a list of items to the plan it
 	// builds, which then finds its items by key (ItemRead.ByKey).
 	joinsSource bool
+	// countsOnly says that the plan it builds is only counted.
+	countsOnly bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -108,6 +113,11 @@ func (e *QueryExecutor) MatchTitleIDsWith(ctx context.Context, q rowQuerier, def
 	effectiveLimit := limit
 	if def.Limit != nil && *def.Limit > 0 && *def.Limit < effectiveLimit {
 		effectiveLimit = *def.Limit
+	}
+	// Books are not titles. They only take up places under an explicit limit,
+	// and an old backup has no tables for them.
+	if !explicitLimit || e.InlineRulePredicates {
+		access.ExcludedMediaTypes = append(slices.Clone(access.ExcludedMediaTypes), bookItemType)
 	}
 	plan, err := e.buildPreviewPagePlan(def, access, effectiveLimit, 0)
 	if err != nil {
@@ -161,11 +171,13 @@ func (e *QueryExecutor) buildCountQuery(def QueryDefinition, access AccessFilter
 	if countSQL, countArgs, ok, err := e.episodeCatalogCountQuery(def, access); ok || err != nil {
 		return countSQL, countArgs, err
 	}
-	plan, err := e.buildPreviewPagePlan(def, access, 1, 0)
+	counting := *e
+	counting.countsOnly = true
+	plan, err := counting.buildPreviewPagePlan(def, access, 1, 0)
 	if err != nil {
 		return "", nil, err
 	}
-	if def.Limit != nil && !e.GroupByWork {
+	if def.Limit != nil {
 		plan.maxResults = *def.Limit
 	}
 	countSQL, countArgs := plan.countSQL()
@@ -272,6 +284,10 @@ func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previe
 // PreviewPage (to execute) and by tests (to inspect the emitted SQL without a
 // database).
 type previewPagePlan struct {
+	// parts, when set, are the plans of the parts that the definition is read in
+	// (queryPart). The other fields then read the rows of all parts together,
+	// and a page or a count reads the parts one by one.
+	parts       []previewPagePlan
 	cursorTerms []queryCursorTerm
 	// ctes holds optional CTE definitions (without the leading "WITH "
 	// keyword) prepended to the paged SELECT. cteArgs are bound at the
@@ -318,6 +334,9 @@ type previewPagePlan struct {
 // Bind cteArgs + args only. Sort-only joins and their args are intentionally
 // excluded because ordering does not affect the filtered row count.
 func (p previewPagePlan) countSQL() (string, []any) {
+	if len(p.parts) > 0 {
+		return p.countPartsSQL()
+	}
 	args := append([]any{}, p.cteArgs...)
 	args = append(args, p.args...)
 	withClause := ""
@@ -380,6 +399,10 @@ func (p previewPagePlan) pagedSQL(includeTotal bool) (string, []any) {
 	if !includeTotal && (p.maxResults <= 0 || p.offset+p.limit < p.maxResults) {
 		queryLimit++
 	}
+	if len(p.parts) > 0 {
+		p.fromClausePaged, p.args, _ = p.partsRelation(nil, p.offset+queryLimit)
+		p.limitArgIdx = len(p.args) + 1
+	}
 	args := append([]any{}, p.cteArgs...)
 	args = append(args, p.args...)
 	args = append(args, p.sortArgs...)
@@ -425,6 +448,21 @@ func (p previewPagePlan) pagedSQL(includeTotal bool) (string, []any) {
 	return sql, args
 }
 
+// editionViewer returns the filter that decides which editions the rules and
+// sorts may read, or nil for none. access decides it for a query of media_items,
+// and for any other relation of items only EditionAccess, since that relation has
+// applied the viewer's limits and access may lack them.
+func (e *QueryExecutor) editionViewer(scope string, access AccessFilter) *AccessFilter {
+	switch relation := strings.TrimSpace(e.BaseRelationSQL); {
+	case isEpisodeCatalogScope(scope):
+		return nil
+	case relation == "" || relation == mediaItemsBaseRelation:
+		return &access
+	default:
+		return e.EditionAccess
+	}
+}
+
 // buildPreviewPagePlan assembles the WHERE clause, FROM clause, args, and sort
 // plan for a preview-page query. It performs no I/O. PreviewPage uses it to
 // run the actual queries; tests use it (via buildPreviewPageSQL) to assert the
@@ -441,7 +479,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		return previewPagePlan{}, err
 	}
 
-	libraryIDs, libraryScopeEmpty := access.LibraryScope(def.LibraryIDs)
+	if e.Scope == "" {
+		def, _ = def.scopedByType()
+	}
 
 	// Scope can be set externally (e.g. catalog resolver pre-fills it from
 	// the request) or implied by the query definition's MediaScope (e.g.
@@ -453,6 +493,29 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	if effectiveScope == "" {
 		effectiveScope = def.MediaScope
 	}
+
+	parts := queryParts(def, effectiveScope, e.editionViewer(effectiveScope, access))
+	plans := make([]previewPagePlan, len(parts))
+	for i, part := range parts {
+		var err error
+		if plans[i], err = e.buildPartPlan(def, access, limit, offset, effectiveScope, part); err != nil {
+			return previewPagePlan{}, err
+		}
+	}
+	return joinQueryParts(plans), nil
+}
+
+// buildPartPlan is buildPreviewPagePlan for one part of the definition's rows.
+func (e *QueryExecutor) buildPartPlan(
+	def QueryDefinition,
+	access AccessFilter,
+	limit int,
+	offset int,
+	effectiveScope string,
+	part queryPart,
+) (previewPagePlan, error) {
+	libraryIDs, libraryScopeEmpty := access.LibraryScope(def.LibraryIDs)
+	scopeTypes := MediaScopeItemTypes(def.MediaScope)
 
 	baseRelation := e.BaseRelationSQL
 	baseArgs := []any(nil)
@@ -471,7 +534,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	builder := NewQueryBuilder("mi").
 		WithArgIdx(len(baseArgs)+1).
 		WithUserScope(access.UserID, access.ProfileID).
-		WithMediaScope(effectiveScope).
+		WithMediaScope(part.scope(effectiveScope)).
 		WithLibraryScope(libraryIDs)
 	if baseRelation == mediaItemsBaseRelation {
 		builder.WithMediaItemsRelation()
@@ -487,6 +550,15 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// The stream already selects visible completed plays. Its gate
 		// guarantees the watched rule is the entire filter.
 		def.Groups = nil
+	}
+	if part == partBooks {
+		visible := *e.editionViewer(effectiveScope, access)
+		listed := visible.inFormatOf(MediaScopeItemTypes(effectiveScope))
+		if len(libraryIDs) > 0 {
+			listed.AllowedLibraryIDs = libraryIDs
+		}
+		builder.WithBooks(visible, listed)
+		builder.books.counted = e.countsOnly
 	}
 	filterWhere, filterArgs, err := builder.Build(def)
 	if err != nil {
@@ -521,15 +593,14 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		conditions = append(conditions, filterWhere)
 	}
 	var typeTest *scopeTypeTest
-	if def.MediaScope != "" && !isEpisodeCatalogScope(def.MediaScope) {
-		scopeTypes := MediaScopeItemTypes(def.MediaScope)
-		if len(scopeTypes) == 1 {
+	if types := part.types(scopeTypes); len(types) > 0 && !isEpisodeCatalogScope(def.MediaScope) {
+		if len(types) == 1 {
 			conditions = append(conditions, fmt.Sprintf("mi.type = $%d", argIdx))
-			args = append(args, scopeTypes[0])
+			args = append(args, types[0])
 		} else {
-			typeTest = &scopeTypeTest{position: len(conditions), argIdx: argIdx, types: len(scopeTypes)}
+			typeTest = &scopeTypeTest{position: len(conditions), argIdx: argIdx, types: len(types)}
 			conditions = append(conditions, fmt.Sprintf("mi.type = ANY($%d)", argIdx))
-			args = append(args, scopeTypes)
+			args = append(args, types)
 		}
 		argIdx++
 	}
@@ -542,11 +613,11 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// one. Other relations (the search cursor's pre-filtered union) carry
 		// their own membership.
 		listed := baseRelation == mediaItemsBaseRelation
-		ApplyItemAccess("mi", ItemRead{
+		read, viewer := part.access(ItemRead{
 			Listed: listed, InLibrary: !listed && viewer.seesEveryLibrary(), OnePerBook: listed,
 			ByKey: e.joinsSource || e.limitsCandidates(access),
-			Types: MediaScopeItemTypes(def.MediaScope),
-		}, viewer, &conditions, &args, &argIdx)
+		}, viewer, scopeTypes, &conditions)
+		ApplyItemAccess("mi", read, viewer, &conditions, &args, &argIdx)
 	}
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")
@@ -628,17 +699,15 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	if sourceCTE != "" {
 		ctes = append(ctes, sourceCTE)
 	}
-	// When the filter clause references last_watched, the QueryBuilder flips
-	// requireUserHistoryCTE so we splice in the user_last_watched CTE and a
-	// LEFT JOIN aliased uhist (audit 2026-05-01 §3.1 Pattern B). The CTE
-	// args are bound at $1, $2 — every other placeholder shifts by 2.
-	if builder.RequiresUserHistoryCTE() {
-		const cteShift = 2
-		cteArgs = builder.UserHistoryCTEArgs()
-		for i := range ctes {
-			ctes[i] = rebindSQLPlaceholders(ctes[i], cteShift)
-		}
-		ctes = append([]string{UserHistoryCTESQL(1)}, ctes...)
+	// Rules and sorts may refer to CTEs of the builder: the user_last_watched
+	// aggregate behind last_watched (audit 2026-05-01 §3.1 Pattern B) and the
+	// editions of books. Their args are bound first, so every other placeholder
+	// shifts by as many.
+	if definitions, definitionArgs := builder.leadingCTEs(); len(definitions) > 0 {
+		cteArgs = definitionArgs
+		cteShift := len(cteArgs)
+		rebindEachSQLPlaceholders(ctes, cteShift)
+		ctes = append(definitions, ctes...)
 
 		fromClausePaged = rebindSQLPlaceholders(fromClausePaged, cteShift)
 		fromClauseCount = rebindSQLPlaceholders(fromClauseCount, cteShift)
@@ -648,8 +717,10 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		for i := range sortPlan.terms {
 			sortPlan.terms[i].expression = rebindSQLPlaceholders(sortPlan.terms[i].expression, cteShift)
 		}
-		fromClausePaged += " LEFT JOIN user_last_watched uhist ON uhist.media_item_id = mi.content_id"
-		fromClauseCount += " LEFT JOIN user_last_watched uhist ON uhist.media_item_id = mi.content_id"
+		if builder.RequiresUserHistoryCTE() {
+			fromClausePaged += " LEFT JOIN user_last_watched uhist ON uhist.media_item_id = mi.content_id"
+			fromClauseCount += " LEFT JOIN user_last_watched uhist ON uhist.media_item_id = mi.content_id"
+		}
 		limitArgIdx += cteShift
 	}
 
@@ -679,9 +750,6 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// by deferred hydration.
 		deferEpisodeHydration: isEpisodeCatalogScope(effectiveScope) && offset > 0 &&
 			titleOrder && len(sortPlan.Joins) == 0 && len(ctes) == 0 && e.SourceJoin == "",
-	}
-	if e.GroupByWork {
-		return plan.groupedByWork(), nil
 	}
 	return plan, nil
 }
@@ -796,7 +864,7 @@ type scopeTypeTest struct {
 // and merges them. The merge rejoins media_items, so only a plan whose order
 // reads media_items alone qualifies.
 func (e *QueryExecutor) perTypeWheres(test *scopeTypeTest, conditions []string, baseRelation, sourceJoin string, sortPlan QuerySortPlan) []string {
-	if test == nil || e.GroupByWork || baseRelation != mediaItemsBaseRelation || sourceJoin != "" ||
+	if test == nil || baseRelation != mediaItemsBaseRelation || sourceJoin != "" ||
 		len(e.SourceOrder) > 0 || len(sortPlan.Joins) > 0 || len(sortPlan.terms) == 0 ||
 		sortPlan.terms[0].expression != "mi.created_at" {
 		return nil

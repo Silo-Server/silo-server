@@ -35,6 +35,8 @@ type ItemRead struct {
 	// Types are the item types the query keeps to by a condition of its own,
 	// empty when it can return any. Without "book" among them, the conditions are
 	// the ones for items with a rating of their own, and cost no more than that.
+	// With "book" and one of its formats, a book needs a visible edition in that
+	// format (see MediaScopeItemTypes).
 	Types []string
 	// ByKey says that the query finds its items by a key of its own, such as
 	// IDs, a person or a profile's list, rather than by reading a library. The
@@ -69,7 +71,7 @@ func (r ItemRead) inLibrary(libraryID int, filter AccessFilter) (ItemRead, Acces
 // limit stays hidden unless one of the two is both. An edition is judged by its
 // own row, like a movie.
 func ApplyItemAccess(alias string, read ItemRead, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	binds := accessBinds{filter: filter.withoutAbsentBooks(read.Types), args: args, argIdx: argIdx}
+	binds := accessBinds{filter: filter.withoutAbsentBooks(read.Types).inFormatOf(read.Types), args: args, argIdx: argIdx}
 	*conditions = append(*conditions, binds.itemConditions(alias, read)...)
 }
 

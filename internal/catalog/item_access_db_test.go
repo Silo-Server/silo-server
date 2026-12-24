@@ -315,10 +315,27 @@ func TestViewerSeesBookThroughOneEditionDB(t *testing.T) {
 					}
 				}
 			}
-			// The tabs of an audiobook library hold audiobooks alone.
+			// The tabs of a library, for a viewer who may use it: what they may see
+			// of it by an edition there.
+			if viewer.allowed != nil && !slices.Contains(viewer.allowed, "a") || slices.Contains(viewer.disabled, "a") {
+				return
+			}
+			inside := viewer
+			inside.allowed = []string{"a"}
 			groups, err := ListAudiobookGroups(t.Context(), shelf.pool, AudiobookGroupsQuery{LibraryID: shelf.folders["a"], GroupBy: AudiobookGroupByAuthor, Limit: 100}, filter)
-			if err != nil || viewer.without == "audiobook" && len(groups.Groups) > 0 {
-				t.Errorf("audiobook authors for a client without audiobooks: %d, %v", len(groups.Groups), err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]string, 0, len(groups.Groups))
+			for _, group := range groups.Groups {
+				got = append(got, group.Name)
+			}
+			slices.Sort(got)
+			expected := slices.DeleteFunc(shelf.visible(inside, true, false), func(contentID string) bool {
+				return strings.Contains(contentID, "-movie-") || strings.Contains(contentID, "-series-")
+			})
+			if !slices.Equal(got, expected) {
+				t.Errorf("authors tab: %v, want %v", got, expected)
 			}
 		})
 	}

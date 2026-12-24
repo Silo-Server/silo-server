@@ -76,7 +76,7 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 	}
 	if req.Seek != nil {
 		var err error
-		position, err = p.visibleRankingBoundary(ctx, session.IDs, req.Access, *req.Seek)
+		position, err = p.visibleRankingBoundary(ctx, session.IDs, req.hitAccess(), *req.Seek)
 		if err != nil {
 			return nil, err
 		}
@@ -92,7 +92,7 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 	batchSize := req.Limit
 	for position < len(session.IDs) && len(items) < req.Limit {
 		end := min(position+batchSize, len(session.IDs))
-		batch, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, session.IDs[position:end], req.Access)
+		batch, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, session.IDs[position:end], req.hitAccess())
 		if err != nil {
 			return nil, err
 		}
@@ -268,7 +268,6 @@ func (p *MeilisearchSearchProvider) rankingWindowExecutor(req CatalogSearchReque
 	if err != nil {
 		return nil, QueryDefinition{}, AccessFilter{}, err
 	}
-	executor.GroupByWork = req.GroupByWork
 	if relevance {
 		executor.SourceOrder = []queryCursorTerm{
 			{expression: "array_position($1::text[],mi.content_id)", kind: cursorKindNumber, nullsLast: true},

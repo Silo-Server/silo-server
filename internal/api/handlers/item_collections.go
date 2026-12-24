@@ -31,7 +31,7 @@ type ItemCollections struct {
 
 // CollectionBrowser reads one page of the catalog, as *CatalogHandler does.
 type CollectionBrowser interface {
-	Browse(ctx context.Context, v ItemViewer, req catalog.CatalogRequest, groupedByWork bool) (CatalogBrowseView, error)
+	Browse(ctx context.Context, v ItemViewer, req catalog.CatalogRequest) (CatalogBrowseView, error)
 }
 
 // ItemCollectionsView is what a title's page shows of its collections: the
@@ -279,7 +279,7 @@ func (s *ItemCollections) preview(ctx context.Context, v ItemViewer, contentID s
 			req.Query.LibraryIDs = []int{*card.LibraryID}
 		}
 	}
-	page, err := s.Browser.Browse(ctx, v, req, false)
+	page, err := s.Browser.Browse(ctx, v, req)
 	if err != nil {
 		if apiErr, ok := errors.AsType[*APIError](err); ok && apiErr.Status == http.StatusNotFound {
 			return nil, nil

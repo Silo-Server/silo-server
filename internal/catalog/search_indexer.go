@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -392,6 +393,17 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 	return ids, compactNonEmptyStrings(titles), nil
 }
 
+// withBooksOfTitles is titles and the book of each edition among them. A book's
+// document holds the titles of its editions, and an edition that has a book has
+// no document of its own.
+func (i *CatalogSearchIndexer) withBooksOfTitles(ctx context.Context, titles []string) ([]string, error) {
+	books, err := BooksOfEditions(ctx, i.pool, titles)
+	if err != nil {
+		return nil, err
+	}
+	return compactNonEmptyStrings(slices.AppendSeq(slices.Clone(titles), maps.Values(books))), nil
+}
+
 // reconcileTitles loads titles from PostgreSQL, compares them with what the
 // active index holds, writes the titles that differ (a title with no document
 // is deleted, the rest are upserted), and returns the index's document count. It
@@ -402,6 +414,10 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 // Silo has not seen finish is always sent in full (planSearchWrites).
 func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, titles []string, stats *CatalogSearchIndexSyncStats) (int, error) {
 	reportSearchIndexProgress(progress, 20, "Building changed catalog search documents")
+	titles, err := i.withBooksOfTitles(ctx, titles)
+	if err != nil {
+		return 0, err
+	}
 	docs, err := i.LoadDocumentsByIDs(ctx, titles, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
 	if err != nil {
 		return 0, err
@@ -1392,10 +1408,18 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				COALESCE(popularity.votes, 0)
 			FROM candidates c
 			JOIN media_items mi ON c.type <> 'episode' AND mi.content_id = c.content_id
+			-- A book is found by the titles of its editions too. A change of an
+			-- edition reindexes its book (withBooksOfTitles).
 			LEFT JOIN LATERAL (
-				SELECT array_agg(DISTINCT mia.title ORDER BY mia.title) FILTER (WHERE btrim(mia.title) <> '') AS titles
-				FROM media_item_aliases mia
-				WHERE mia.content_id = mi.content_id
+				SELECT array_agg(DISTINCT named.title ORDER BY named.title) FILTER (WHERE btrim(named.title) <> '') AS titles
+				FROM (
+					SELECT mia.title FROM media_item_aliases mia
+					WHERE mia.content_id = mi.content_id
+					UNION ALL
+					SELECT edition.title FROM book_editions be
+					JOIN media_items edition ON edition.content_id = be.edition_content_id
+					WHERE be.work_content_id = mi.content_id AND mi.type = 'book'
+				) named
 			) aliases ON true
 			-- People are listed in billing order: each person's best credit
 			-- position, with the lead actor, director and writer of an item

@@ -1560,7 +1560,7 @@ func (r *ItemRepository) searchWithFuzzyFallback(
 		fuzzySQL, _, fuzzyArgs := r.buildFuzzySearchFromParsed(parsed, itemTypes, fuzzyCandidatePool+1, 0, filter, false, contentIDsFromMediaItems(ftsBlock), minSimilarity)
 		if fuzzySQL != "" {
 			var err error
-			fuzzyBlock, fuzzyTruncated, err = r.execFuzzyBlock(ctx, searchTextFromParsed(parsed), fuzzySQL, fuzzyArgs, fuzzyLimit, len(ftsBlock) > 0)
+			fuzzyBlock, fuzzyTruncated, err = r.execFuzzyBlock(ctx, searchTextFromParsed(parsed), filter, fuzzySQL, fuzzyArgs, fuzzyLimit, len(ftsBlock) > 0)
 			if err != nil {
 				return nil, 0, false, includeTotal, err
 			}
@@ -1628,7 +1628,7 @@ func searchBlockHasExactTitle(items []*models.MediaItem, normalizedTitle string)
 // ordinary typos outright). The query was built with LIMIT fuzzyCandidatePool+1;
 // the extra row only signals truncation. The admitted candidates are trimmed to
 // fuzzyLimit. exactHits reports whether the FTS block found any results.
-func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL string, args []any, fuzzyLimit int, exactHits bool) ([]*models.MediaItem, bool, error) {
+func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText string, filter AccessFilter, dataSQL string, args []any, fuzzyLimit int, exactHits bool) ([]*models.MediaItem, bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, false, fmt.Errorf("beginning fuzzy search tx: %w", err)
@@ -1646,7 +1646,7 @@ func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL
 	if err != nil {
 		return nil, false, err
 	}
-	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchText, block)
+	aliases, err := loadFuzzyRerankAliases(ctx, tx, searchText, block, filter)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1673,11 +1673,13 @@ func (r *ItemRepository) execFuzzyBlock(ctx context.Context, searchText, dataSQL
 // order nor extra words lower. Similarity alone ranked "Harbor" and three
 // other short aliases above "Tales from the Lantern Keeper's Distant Northern
 // Harbor" for "lantrn harbor".
-func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText string, items []*models.MediaItem) (map[string][]string, error) {
+func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText string, items []*models.MediaItem, filter AccessFilter) (map[string][]string, error) {
 	contentIDs := contentIDsFromMediaItems(items)
 	if len(contentIDs) == 0 {
 		return nil, nil
 	}
+	args := []any{contentIDs, fuzzyCandidateText(searchText), fuzzyRerankAliasesPerOrder}
+	argIdx := len(args) + 1
 	rows, err := q.Query(ctx, `
 		WITH matched AS (
 			SELECT
@@ -1694,17 +1696,26 @@ func loadFuzzyRerankAliases(ctx context.Context, q searchQuerier, searchText str
 					PARTITION BY mia.content_id
 					ORDER BY coverage.score DESC, mia.normalized_title ASC
 				) AS coverage_rank
-			FROM media_item_aliases mia
+			FROM (
+				SELECT content_id, normalized_title FROM media_item_aliases WHERE content_id = ANY($1)
+				UNION
+				-- A book is found by the titles of its editions too, those the viewer
+				-- may see.
+				SELECT be.work_content_id, edition.title_normalized
+				FROM book_editions be
+				JOIN media_items edition ON edition.content_id = be.edition_content_id
+				WHERE be.work_content_id = ANY($1)
+				  AND `+editionConditions(filter, true, &args, &argIdx)+`
+			) mia
 			CROSS JOIN LATERAL (
 				SELECT sum(strict_word_similarity(word, mia.normalized_title)) AS score
 				FROM unnest(string_to_array($2, ' ')) AS word
 			) coverage
-			WHERE mia.content_id = ANY($1)
-			  AND $2 <<% mia.normalized_title
+			WHERE $2 <<% mia.normalized_title
 		)
 		SELECT content_id, normalized_title
 		FROM matched
-		WHERE similarity_rank <= $3 OR coverage_rank <= $3`, contentIDs, fuzzyCandidateText(searchText), fuzzyRerankAliasesPerOrder)
+		WHERE similarity_rank <= $3 OR coverage_rank <= $3`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("loading bounded fuzzy aliases: %w", err)
 	}
@@ -2448,6 +2459,22 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 	// prefers a Harry Potter title over "Miss Potter"). The whole-title score
 	// remains the deterministic first tie-break. Both signals are computed only
 	// over the indexed candidate set, never the full catalog.
+	//
+	// The title of an edition is one more candidate for its book.
+	editionCandidates := ""
+	if searchesEditionTitles(compactNonEmptyStrings(itemTypes), filter) {
+		editionCandidates = `
+			UNION ALL
+			SELECT
+				be.work_content_id,
+				0.65 * similarity($2, edition.title_normalized)
+					+ 0.35 * strict_word_similarity($2, edition.title_normalized),
+				similarity(public.normalize_search_text($1), edition.title_normalized)
+			FROM media_items edition
+			JOIN book_editions be ON be.edition_content_id = edition.content_id
+			WHERE $2 <<% edition.title_normalized
+			  AND ` + editionConditions(filter, true, &args, &argIdx)
+	}
 	scoredCTE := fmt.Sprintf(`
 		WITH alias_candidates AS MATERIALIZED (
 			SELECT
@@ -2470,7 +2497,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			WHERE $2 <<%% mi.title_normalized
 			UNION ALL
 			SELECT content_id, fuzzy_rank, fuzzy_full_rank
-			FROM alias_candidates
+			FROM alias_candidates%s
 		), candidate_scores AS (
 			SELECT content_id, MAX(fuzzy_rank) AS fuzzy_rank, MAX(fuzzy_full_rank) AS fuzzy_full_rank
 			FROM candidates
@@ -2484,7 +2511,7 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 			JOIN candidate_scores cs ON cs.content_id = mi.content_id
 			%s
 		)
-	`, qualifiedCols, fromClause, whereClause)
+	`, editionCandidates, qualifiedCols, fromClause, whereClause)
 
 	totalColumn := ""
 	if includeTotal {
@@ -2716,6 +2743,35 @@ func (r *ItemRepository) GetItemsInLibrary(ctx context.Context, contentIDs []str
 	}
 
 	return result, nil
+}
+
+// booksShownInLibrary returns which of the books the viewer sees in the library:
+// those with an edition there that they may see.
+func (r *ItemRepository) booksShownInLibrary(ctx context.Context, bookIDs []string, libraryID int, filter AccessFilter) (map[string]bool, error) {
+	if len(bookIDs) == 0 {
+		return nil, nil
+	}
+	conditions := []string{
+		"mi.content_id = ANY($1)", "mi.type = '" + bookItemType + "'",
+		"EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $2)",
+	}
+	args := []any{bookIDs, libraryID}
+	argIdx := 3
+	read, viewer := ItemRead{ByKey: true, Types: []string{bookItemType}}.inLibrary(libraryID, filter)
+	ApplyItemAccess("mi", read, viewer, &conditions, &args, &argIdx)
+	rows, err := r.pool.Query(ctx, "SELECT mi.content_id FROM media_items mi WHERE "+strings.Join(conditions, " AND "), args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading the books a library shows: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading the books a library shows: %w", err)
+	}
+	shown := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		shown[id] = true
+	}
+	return shown, nil
 }
 
 // ReplacePeople replaces all item_people rows for the given content_id with

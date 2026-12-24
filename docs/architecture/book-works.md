@@ -155,6 +155,33 @@ edition. An edition in no library is used only when all are.
   empty, so no artwork job downloads or repairs the cover a second time.
 - `status` is `matched`, which keeps works off the lists of unmatched titles.
 
+A viewer may see the book and not the edition it is described by. Everything that
+comes from that edition is then replaced by the next one in the same order that they
+may see: title, overview, genres, dates, cover, authors and series. An admin's
+edits of the book itself stay. `DetailService.ShowBooksTo` does this for a finished page of
+items, in one step for the page, and costs a viewer without limits nothing.
+`LocalizeItemModels`, `LocalizeSectionItems` and the reads of detail pages and cards call
+it. **Code that turns items into cards, or resolves their covers, without them must call
+it itself.** A query that reads only covers uses
+`shownPosterSQL`, and `ListBookAuthors` reads the authors of the shown edition.
+
+Lists still filter and sort by the book's own row. So a book can be found by a genre, or
+stand at a place in the alphabet, that its page does not explain to that viewer. The names
+in the Authors, Narrators and Series tabs, facets and person pages come from the row too.
+
+## The page of a book
+
+The page lists the editions that the viewer may see, each with its own details, files and
+progress. A book is finished when one of these editions is.
+
+`catalog.PlayEdition` chooses the edition that the play button opens: the one the
+profile used last, else the one the book is described by, else the first. Only
+editions with a file the viewer may play count. Every surface with a play button
+uses it, so that they all open the same edition.
+
+The rows beside a book hold books: the others of its series and of its authors, and similar
+ones, which share the most genres. The page of an edition has the same rows.
+
 ## Who may see a book
 
 A viewer sees a book when they may see one of its editions. That one edition must
@@ -216,8 +243,54 @@ editions, and leave both out. History shows a play of an edition as its book, as
 shows an episode as its series.
 
 A book holds its own people, genres and dates, so facets and counts read them from
-its row and count books. The search index has a document for the book and none for
-its editions.
+its row and count books.
+
+A search returns the book, and finds it by the title of any edition as well as its
+own. PostgreSQL searches the titles of the editions that the viewer may see beside the
+aliases. The Meilisearch index has a document for the book and none for its editions; it holds
+their titles among `title_variants` and the book's own people, who include every
+narrator. An edition that gets a book loses its document, and a change of an edition
+reindexes its book. As for other items, PostgreSQL search finds people in their own
+results only.
+
+The Authors, Narrators and Series tabs count books. A viewer without limits reads them
+from the materialized view `audiobook_group_stats`, and everyone else from a live query
+that must keep matching it. The view is as old as its last refresh, which follows a scan
+within about a minute and any other change within about ten. After an admin switches a
+format on or off, the live query answers until then. A book is as long there as its longest
+audiobook.
+
+### Scopes, rules and sorts
+
+The media scopes and `type` values `audiobook` and `ebook` mean the books with an
+edition in that format, and `book` means either. That edition must be one the viewer
+may see: a viewer who sees only the ebook of a book does not find it under
+`audiobook`. Smart collections and rows stored before there were books keep working,
+and list books.
+
+A book has no files, length or progress of its own. Rules and sorts on these read its
+editions:
+
+| Rule or sort | A book |
+| --- | --- |
+| `resolution`, `hdr`, `dolby_vision`, `bitrate`, `audio_language`, `subtitle_language`, `runtime` | matches when one edition does, and sorts by the highest value of any |
+| `watched`, `last_watched`, `date_viewed` | is finished when any edition is, at the latest date of any |
+| `in_progress`, `progress` | is in progress when any edition is, and sorts by the one used last |
+| `plays` | has the plays of all its editions |
+| `author`, `narrator`, `series`, `favorited`, `in_watchlist` | has these itself |
+
+Rules on files and length read the editions that the list shows the book for: under
+`audiobook`, its audiobooks. Rules on what a profile did read every edition the viewer
+may see, because a book finished as an ebook is finished.
+
+PostgreSQL cannot use a join for "a file of this item, or of one of its editions". So a
+definition that needs editions is read in parts (`query_parts.go`): the books, by
+rules that look at editions, and everything else, by the query as it was before there
+were books. A page merges the first rows of each part, and a count adds them up.
+
+A scope that names books also has to find the audiobooks and ebooks that have no book
+yet. That takes a pass over all of them, so each node notes for a minute whether there
+are any, and leaves the search out when there are none.
 
 ### Continue rows
 

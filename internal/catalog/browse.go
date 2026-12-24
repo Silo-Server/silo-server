@@ -762,6 +762,25 @@ func filterWhereClause(filters BrowseFilters) (fromClause, whereClause string, a
 	return filterWhereClauseForSource(filters, "media_items mi", "")
 }
 
+// facetViewer is the viewer's access in the libraries whose items
+// filterWhereClauseForSource keeps to.
+func (f BrowseFilters) facetViewer() AccessFilter {
+	viewer := AccessFilter{
+		AllowedLibraryIDs: f.LibraryIDs, DisabledLibraryIDs: f.DisabledLibraryIDs,
+		MaturityLimits: f.MaturityLimits, ExcludedMediaTypes: f.ExcludedMediaTypes,
+	}
+	if f.LibraryID > 0 {
+		viewer.AllowedLibraryIDs = []int{f.LibraryID}
+	}
+	return viewer
+}
+
+// returnsBooks reports whether books can be among the items that a facet reads.
+func (f BrowseFilters) returnsBooks(mediaScope string) bool {
+	types := splitTypes(f.Type)
+	return !isEpisodeCatalogScope(mediaScope) && rowsJudgedAmong(types, f.facetViewer().withoutAbsentBooks(types)) != everyRow
+}
+
 func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, mediaScope string) (fromClause, whereClause string, args []any, earlyEmpty bool) {
 	var conditions []string
 	argIdx := 1
@@ -867,14 +886,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 	} else {
 		// The conditions above keep the item itself to these libraries; a book
 		// also needs an edition the viewer may see in one of them.
-		viewer := AccessFilter{
-			AllowedLibraryIDs: filters.LibraryIDs, DisabledLibraryIDs: filters.DisabledLibraryIDs,
-			MaturityLimits: filters.MaturityLimits, ExcludedMediaTypes: filters.ExcludedMediaTypes,
-		}
-		if filters.LibraryID > 0 {
-			viewer.AllowedLibraryIDs = []int{filters.LibraryID}
-		}
-		ApplyItemAccess("mi", ItemRead{InLibrary: true, OnePerBook: true, ByKey: filters.namesItems(), Types: types}, viewer, &conditions, &args, &argIdx)
+		ApplyItemAccess("mi", ItemRead{InLibrary: true, OnePerBook: true, ByKey: filters.namesItems(), Types: types}, filters.facetViewer(), &conditions, &args, &argIdx)
 	}
 
 	fromClause = baseRelation
@@ -1276,7 +1288,7 @@ func listDistinctAudiobookSeriesWithSource(
 		) names
 		ORDER BY LOWER(name) ASC
 		LIMIT %d
-	`, fromClause, bookSeriesTableForMediaScope(mediaScope), browseFilterPrefix(whereClause), catalogFacetMaxValues)
+	`, fromClause, bookSeriesSQL(mediaScope, filters.returnsBooks(mediaScope)), browseFilterPrefix(whereClause), catalogFacetMaxValues)
 	return queryDistinctStrings(ctx, pool, query, args)
 }
 
@@ -1357,15 +1369,8 @@ func searchDistinctAudiobookSeriesWithSource(
 		) names
 		ORDER BY LOWER(name), name
 		LIMIT %d
-	`, fromClause, bookSeriesTableForMediaScope(mediaScope), browseFilterPrefix(whereClause), patternIdx, limit+1)
+	`, fromClause, bookSeriesSQL(mediaScope, filters.returnsBooks(mediaScope)), browseFilterPrefix(whereClause), patternIdx, limit+1)
 	return searchFacetValues(ctx, pool, query, args, limit)
-}
-
-func bookSeriesTableForMediaScope(mediaScope string) string {
-	if mediaScope == "ebook" {
-		return "ebook_series"
-	}
-	return "audiobook_series"
 }
 
 func listDistinctJSONBLanguageWithSource(
@@ -1390,18 +1395,29 @@ func listDistinctJSONBLanguageWithSource(
 	// (audit 2026-05-01 §2.5b).
 	arrayColumn := generatedLanguageColumnFor(column)
 	if arrayColumn != "" {
-		query := fmt.Sprintf(`
+		languagesOf := func(fileJoins string) string {
+			return fmt.Sprintf(`
 			SELECT DISTINCT lang AS value
 			FROM %s
-			JOIN media_files mf ON %s
+			%s
 			CROSS JOIN LATERAL UNNEST(mf.%s) AS lang
 			%s
 			  AND mf.missing_since IS NULL%s
 			  AND lang IS NOT NULL
-			  AND lang <> ''
+			  AND lang <> ''`, fromClause, fileJoins, arrayColumn, browseFilterPrefix(whereClause), fileAccess)
+		}
+		query := languagesOf("JOIN media_files mf ON " + mediaFileJoin)
+		if column == "audio_tracks" && filters.returnsBooks(mediaScope) {
+			// A book has the languages of its editions' files.
+			argIdx := len(args) + 1
+			viewer := filters.facetViewer().inFormatOf(splitTypes(filters.Type))
+			query += "\n\t\t\tUNION" + languagesOf("JOIN ("+editionsSQL(viewer, &args, &argIdx)+
+				") le ON le.work_content_id = mi.content_id JOIN media_files mf ON mf.content_id = le.edition_content_id")
+		}
+		query += fmt.Sprintf(`
 			ORDER BY value ASC
 			LIMIT %d
-		`, fromClause, mediaFileJoin, arrayColumn, browseFilterPrefix(whereClause), fileAccess, catalogFacetMaxValues)
+		`, catalogFacetMaxValues)
 		return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 			return queryDistinctStrings(ctx, pool, query, args)
 		})
