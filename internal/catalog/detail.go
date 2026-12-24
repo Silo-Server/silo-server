@@ -1299,7 +1299,7 @@ func pendingTranslationLanguageWith(item *models.MediaItem, language string, loc
 	if item == nil || strings.TrimSpace(item.Overview) == "" || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) {
 		return ""
 	}
-	if loc != nil && loc.Overview != "" {
+	if loc != nil && loc.Overview != "" && overviewApplies(item.LockedFields, loc.OverviewSource) {
 		return ""
 	}
 	return language
@@ -1867,6 +1867,9 @@ type ItemVersionsOptions struct {
 	// HideFileIdentity strips file identity for a viewer who may not see it
 	// (see HideFileIdentity).
 	HideFileIdentity bool
+	// RefuseType, when set, answers ErrItemNotFound for an item whose stored
+	// type it accepts.
+	RefuseType func(itemType string) bool
 }
 
 // GetItemVersionsWithOptions is GetItemVersions shaped by opts.
@@ -1874,6 +1877,9 @@ func (s *DetailService) GetItemVersionsWithOptions(ctx context.Context, contentI
 	target, err := s.resolveDetailTarget(ctx, contentID, filter)
 	if err != nil {
 		return nil, err
+	}
+	if target.item != nil && opts.RefuseType != nil && opts.RefuseType(target.item.Type) {
+		return nil, ErrItemNotFound
 	}
 	var files []*models.MediaFile
 	audioPreferenceContentID := contentID
@@ -3600,14 +3606,6 @@ func seriesFolderPathsFromFiles(files []*models.MediaFile) []string {
 	return out
 }
 
-// clearSentinel returns "" for the no-photo sentinel, passing through real values.
-func clearSentinel(s string) string {
-	if s == "-" {
-		return ""
-	}
-	return s
-}
-
 func (s *DetailService) buildSeasonDetail(ctx context.Context, season *models.Season, filter AccessFilter) (*ItemDetail, error) {
 	series, err := s.itemRepo.GetByID(ctx, season.SeriesID)
 	if err != nil {
@@ -4506,15 +4504,6 @@ func (s *DetailService) effectiveAudioSelectionWith(
 		Index:    index,
 		Language: resolveSelectedAudioLanguage(file, index, preferredLang, usesOriginal),
 	}
-}
-
-func (s *DetailService) effectiveAudioTrackIndex(
-	ctx context.Context,
-	filter AccessFilter,
-	audioPreferenceContentID string,
-	file *models.MediaFile,
-) int {
-	return s.effectiveAudioSelection(ctx, filter, audioPreferenceContentID, file).Index
 }
 
 func stringPtr(value string) *string {

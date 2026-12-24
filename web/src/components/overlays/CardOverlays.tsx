@@ -54,7 +54,7 @@ interface CardOverlaysProps {
   variant?: CardOverlayVariant;
   /**
    * Set by hosts that draw a watch-progress bar along the bottom of the
-   * artwork (ContinueWatchingCard, EpisodeRow, EpisodeCard). The bar
+   * artwork (ContinueWatchingCard, EpisodeCard). The bar
    * occupies the same edge strip as the bottom badge row, so the row rises
    * just clear of it; with no bar the badges stay flush in the corners.
    */

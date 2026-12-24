@@ -103,7 +103,7 @@ func registerDirectConnectionsSignaling(reg *Registry) {
 
 	netmap := humaOp(http.MethodGet, Prefix+"/direct-connections/netmap", "getDirectConnectionNetmap", "direct-connections", "Read the hosts this device can reach, holding the call while the netmap is unchanged. Authenticated by the enrollment ticket.")
 	netmap.Errors = []int{http.StatusUnauthorized, http.StatusRequestTimeout, http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable}
-	Register(reg, Operation{Operation: netmap, Class: ClassPublic, ServiceBacked: true, RateLimitBucket: directSignalingBucket}, reg.getDirectConnectionNetmap)
+	Register(reg, Operation{Operation: netmap, Class: ClassPublic, ServiceBacked: true, RateLimitBucket: directSignalingBucket, Untimed: true}, reg.getDirectConnectionNetmap)
 
 	registerDirectConnectionSignal(reg)
 }

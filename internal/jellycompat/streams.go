@@ -1574,9 +1574,10 @@ func (h *PlaybackHandler) proxyRemoteCompatSegment(w http.ResponseWriter, r *htt
 		return nil
 	}
 	if generation != "" && r.Method == http.MethodGet && sw.CompletedFullResponse(transcodeproxy.FullRepresentationSize(resp)) {
-		if err := transcodeproxy.Acknowledge(r.Context(), transcodeproxy.NodeClient(), nodepool.NodeEndpoint(nodeURL, ""), path, h.NodeKeys, generation); err != nil {
-			slog.WarnContext(r.Context(), "acknowledge Jellyfin-compatible transcode segment", "component", "jellycompat", "error", err, "playback_session_id", upstreamSessionID)
-		}
+		_ = http.NewResponseController(w).Flush()
+		transcodeproxy.AcknowledgeAsync(r.Context(), transcodeproxy.NodeClient(), nodepool.NodeEndpoint(nodeURL, ""), path, h.NodeKeys, generation, func(err error) {
+			slog.WarnContext(context.WithoutCancel(r.Context()), "acknowledge Jellyfin-compatible transcode segment", "component", "jellycompat", "error", err, "playback_session_id", upstreamSessionID)
+		})
 	}
 	return nil
 }
@@ -2908,7 +2909,7 @@ func (h *PlaybackHandler) upstreamRecipeCard(ps *PlaybackSession, cs *Session, s
 	var card playback.RecipeCard
 	if ps != nil && ps.Recipe != nil {
 		card = *ps.Recipe
-	} else if method == "remux" {
+	} else if compatSessionMethod(method, source) == playback.PlayRemux {
 		card = playback.NewRemuxRecipeCard(ps.UpstreamSessionID, cs.StreamAppUserID, cs.ProfileID, source.FileID, source.TranscodeAudio, compatAudioTrackIndexOrDefault(source))
 		if source.TranscodeAudio {
 			card.SourceAudioChannels = compatSourceAudioChannels(source)
@@ -3073,7 +3074,7 @@ func (h *PlaybackHandler) ensureUpstream(
 	}
 
 	// Refuse a new encode before retiring the stream it would replace.
-	if compatPlayMethod(method) == playback.PlayTranscode && !compatHLSCopiesVideo(source) && !h.videoTranscodingEnabled() {
+	if compatSessionMethod(method, source) == playback.PlayTranscode && !h.videoTranscodingEnabled() {
 		return nil, errServerVideoTranscodingDisabled
 	}
 
@@ -3097,7 +3098,11 @@ func (h *PlaybackHandler) ensureUpstream(
 	}
 	defer finishReplaced()
 
-	session, err := h.startCompatUpstream(ctx, compatSession, source, method)
+	startCtx := ctx
+	if replaced != nil {
+		startCtx = playback.WithReplacedSession(ctx, replaced.ID)
+	}
+	session, err := h.startCompatUpstream(startCtx, compatSession, source, method)
 	if err != nil {
 		return nil, err
 	}
@@ -3171,7 +3176,7 @@ func (h *PlaybackHandler) ensureUpstream(
 
 // startCompatUpstream starts a native session streaming source with method.
 func (h *PlaybackHandler) startCompatUpstream(ctx context.Context, compatSession *Session, source PlaybackMediaSource, method string) (*playback.Session, error) {
-	playMethod := compatPlayMethod(method)
+	playMethod := compatSessionMethod(method, source)
 	// Only a remux transcodes audio on its own; a transcode encodes it anyway.
 	transcodeAudio := playMethod == playback.PlayRemux && source.TranscodeAudio
 	var session *playback.Session
@@ -4264,7 +4269,7 @@ func (h *PlaybackHandler) syncUpstreamAudioSelection(playSession *PlaybackSessio
 	return h.sessionMgr.UpdateAudioTrack(
 		playSession.UpstreamSessionID,
 		audioTrackIndex,
-		compatPlayMethod(playSession.UpstreamPlayMethod),
+		compatSessionMethod(playSession.UpstreamPlayMethod, source),
 	)
 }
 
@@ -4508,7 +4513,7 @@ func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *S
 	// lookup below may still find the session cached, and only when it doesn't
 	// is the request answered as unreadable rather than absent.
 	var readErr error
-	// A request authorized by a play's PlaySessionId or per-play tag is
+	// A request authorized by a play (see compatPlaybackGrantKey) is
 	// served as that play, whatever PlaySessionId it also carries: a tag
 	// request carries none, and the ID-less fallback below would pick
 	// whichever started play matches. A play that can't be read answers as
@@ -4703,6 +4708,16 @@ func findMediaSource(session *PlaybackSession, mediaSourceID string) *PlaybackMe
 		}
 	}
 	return nil
+}
+
+// HLS keeps the transcode route for manifests and segments. Admission and
+// audio-track updates must count only actual video encodes as transcodes.
+func compatSessionMethod(method string, source PlaybackMediaSource) playback.PlayMethod {
+	m := compatPlayMethod(method)
+	if m == playback.PlayTranscode && compatHLSCopiesVideo(source) {
+		return playback.PlayRemux
+	}
+	return m
 }
 
 func compatPlayMethod(method string) playback.PlayMethod {
@@ -5098,16 +5113,6 @@ func compatMasterSupplementalCodec(video models.VideoTrack) string {
 		return ""
 	}
 	return fmt.Sprintf("dvh1.%02d.%02d/%s", video.DVProfile, video.DVLevel, rangeID)
-}
-
-func copyProxyResponse(w http.ResponseWriter, resp *http.Response) {
-	for key, values := range resp.Header {
-		for _, value := range values {
-			w.Header().Add(key, value)
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
 }
 
 func chiURLParam(r *http.Request, key string) string {

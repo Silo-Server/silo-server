@@ -2,6 +2,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,6 +83,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
@@ -962,7 +964,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if accessGroupStore != nil {
 			libraryHandler.AccessGroups = accessGroupStore
 		}
-		libraryHandler.EventBus = deps.EventBus
 		libraryHandler.EventsHub = deps.EventsHub
 		libraryHandler.RealtimeHub = deps.RealtimeHub
 		libraryHandler.ScanRegistry = deps.ScanRegistry
@@ -1641,6 +1642,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	// Build playback handler if session manager is available.
 	var playbackHandler *handlers.PlaybackHandler
+	var remotePlayback apiv2.RemotePlaybackService
 	var adminPlaybackControlHandler *handlers.AdminPlaybackControlHandler
 	var playbackCommandDispatcher *playback.CommandDispatcher
 	var streamHandler *handlers.StreamHandler
@@ -1690,6 +1692,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// replica. Nil-safe: without Redis a stopped session serves from a valid
 		// token until the token expires, as before.
 		playbackHandler.StreamDeny = deps.streamDeny()
+		if deps.DB != nil && playbackHandler.InstallationID != "" && playbackHandler.StreamDeny != nil {
+			playbackHandler.RemoteHistoryEnabled = true
+			devices := remote.New(deps.DB, deps.SessionMgr)
+			if deps.EventBus != nil {
+				busCtx := deps.AppContext
+				if busCtx == nil {
+					busCtx = context.Background()
+				}
+				if err := devices.UseEventBus(busCtx, deps.EventBus); err != nil {
+					slog.Warn("remote playback devices on other nodes will notice changes more slowly", "component", "api", "error", err)
+				}
+			}
+			remotePlayback = devices
+		}
 		// Maintenance also bounds the in-memory fallback store: without it a
 		// DB-less deployment accumulates attempts and replans forever.
 		playbackHandler.StartV3Maintenance(deps.AppContext)
@@ -1769,11 +1785,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// transcodes from after a restart. Same nil-safety: without Redis such a
 		// session replans instead of recovering, as it did before.
 		playbackHandler.NodeRecipeStore = noderecipe.NewStore(deps.RedisClient, 0)
-		// Keep the recipe of a header-authenticated session server-side, the only
-		// place it exists, so a restarted or different API process can rebuild the
-		// playback session. Same nil-safety: without Redis such a session answers
-		// 404 after a restart and the client starts a new attempt.
-		playbackHandler.SessionRecipeStore = noderecipe.NewSessionRecipeStore(deps.RedisClient, 0)
+		// Keep every native session's recipe server-side, so a restarted or
+		// different API process can rebuild the playback session from a request
+		// that carries no stream token. Same nil-safety: without Redis a
+		// header-authenticated session answers 404 after a restart and the client
+		// starts a new attempt. Every start waits for this write, so it uses the
+		// client whose sockets honor the write's deadline.
+		playbackHandler.SessionRecipeStore = noderecipe.NewSessionRecipeStore(cmp.Or(deps.PlaybackControlRedisClient, deps.RedisClient), 0)
 		if streamHandler != nil {
 			streamHandler.SessionRecipeStore = playbackHandler.SessionRecipeStore
 		}
@@ -1917,6 +1935,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				relayCtx = context.Background()
 			}
 			adminPlaybackControlHandler.UseControlRelay(relay)
+			if playbackSessionsLoader != nil {
+				playbackSessionsLoader.ConnectedPlayers = relay.ConnectedPlayers
+			}
 			if err := relay.Start(relayCtx, publish, subscribe); err != nil {
 				slog.Warn("playback control relay unavailable; retrying subscription; administrator commands reach only sessions on this replica", "component", "api", "error", err)
 			}
@@ -3147,6 +3168,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if playbackHandler != nil {
 		v2deps.Playback = playbackHandler
+		v2deps.PlaybackRemote = remotePlayback
 		if sessionRepo != nil && userRepo != nil {
 			v2deps.PlaybackControlSocket = handlers.NewPlaybackControlSocketV2(playbackHandler, deps.RedisClient, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		}
@@ -3246,6 +3268,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.AdminNodeSessions = &handlers.AdminNodeSessionsService{Redis: deps.RedisClient, Nodes: deps.NodeRepo}
 		}
 		v2deps.AdminSettingRead = adminHandler
+		if deps.DB != nil {
+			v2deps.ProfileMetadataLanguages = func(ctx context.Context) ([]string, error) {
+				return pgstore.ListMetadataLanguages(ctx, deps.DB)
+			}
+		}
 
 		v2deps.AdminJellyfinCompatStatus = adminHandler
 		v2deps.AdminJellyfinCompatSettings = adminHandler
@@ -4016,7 +4043,8 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 
 	// A handler's panic becomes its 500 here, inside the request metrics and
 	// the activity log, so both record it like any other server error
-	// (#3735), an upgrade request included.
+	// (#3735), an upgrade request included, unless the response has started and
+	// can only be broken.
 	r.Use(apimw.Recoverer)
 }
 

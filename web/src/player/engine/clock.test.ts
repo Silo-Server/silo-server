@@ -46,6 +46,67 @@ describe("EngineClock with audio", () => {
   });
 });
 
+// Playing at 1x with 200 ms of output latency: context time 10 is rendered,
+// 9.8 is audible, and media time runs 60 s ahead of context time.
+describe("EngineClock stopping with output latency", () => {
+  let audible = 0;
+  let clock: EngineClock;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    audible = 9.8;
+    clock = new EngineClock(() => audible, 69);
+    clock.onAnchor({ contextTime: 9, mediaTime: 69, advancing: true, rate: 1 });
+    clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  function play(seconds: number) {
+    audible += seconds;
+    vi.advanceTimersByTime(seconds * 1000);
+  }
+
+  it("runs on until the stop is audible, then holds there", () => {
+    expect(clock.now()).toBeCloseTo(69.8, 6);
+    play(0.1);
+    expect(clock.now()).toBeCloseTo(69.9, 6);
+    play(0.1);
+    expect(clock.now()).toBeCloseTo(70, 6);
+    play(5);
+    expect(clock.now()).toBe(70);
+  });
+
+  it("plays out the stop and the pause when resumed before the stop is audible", () => {
+    play(0.1);
+    clock.onAnchor({ contextTime: 10.1, mediaTime: 70, advancing: true, rate: 1 });
+    expect(clock.now()).toBeCloseTo(69.9, 6);
+    play(0.15);
+    expect(clock.now()).toBe(70);
+    play(0.15);
+    expect(clock.now()).toBeCloseTo(70.1, 6);
+  });
+
+  it("returns to a stop it ran past while the page was too busy to hear of it", () => {
+    clock.reset(69);
+    clock.onAnchor({ contextTime: 9, mediaTime: 69, advancing: true, rate: 1 });
+    play(1.2);
+    expect(clock.now()).toBeCloseTo(71, 6);
+    clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false });
+    clock.onAnchor({ contextTime: 11, mediaTime: 70, advancing: true, rate: 1 });
+    expect(clock.now()).toBeCloseTo(70, 6);
+  });
+
+  it("still reaches the stop when the context is suspended before it is audible", () => {
+    vi.advanceTimersByTime(100);
+    expect(clock.now()).toBeCloseTo(69.9, 6);
+    // A speed change while paused reports the stop again.
+    clock.onAnchor({ contextTime: 10, mediaTime: 70, advancing: false, rate: 2 });
+    expect(clock.now()).toBeCloseTo(69.9, 6);
+    vi.advanceTimersByTime(150);
+    expect(clock.now()).toBe(70);
+  });
+});
+
 describe("EngineClock without audio", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());

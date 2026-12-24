@@ -266,14 +266,6 @@ func UserHistoryCTESQL(argIdx int) string {
 )`, argIdx, argIdx+1, argIdx, argIdx+1, argIdx, argIdx+1, EbookFinishedProgressThresholdSQL, argIdx, argIdx+1)
 }
 
-func (qb *QueryBuilder) BuildSortClause(sortConfig QuerySort) (string, []any, error) {
-	plan, err := qb.BuildSortPlan(sortConfig)
-	if err != nil {
-		return "", nil, err
-	}
-	return plan.OrderBy, plan.Args, nil
-}
-
 func (qb *QueryBuilder) BuildSortPlan(sortConfig QuerySort) (result QuerySortPlan, err error) {
 	qb.cursorTerms = nil
 	defer func() {
@@ -739,20 +731,23 @@ const (
 	dolbyVisionTracksFunc        = "public.jsonb_tracks_have_dolby_vision"
 )
 
+// maxIndexedLanguageBytes is the longest code the sidecar index function keeps.
+const maxIndexedLanguageBytes = 512
+
 // subtitleLanguagePredicate binds the language and checks both embedded and
 // sidecar subtitles on the same file. The first arm is the
 // expression of idx_media_files_subtitle_lang_gin and the second that of
 // idx_media_files_subtitle_lang_all_gin. The embedded arm comes first so a
 // check on a common language stops before it builds the combined array.
 //
-// The index function skips codes over 512 bytes to keep GIN keys small.
+// The index function skips codes over maxIndexedLanguageBytes to keep GIN keys small.
 // Compare longer values directly, just as we do when reading an old backup.
 func (qb *QueryBuilder) subtitleLanguagePredicate(alias, value string) string {
 	code := strings.ToLower(value)
 	argIdx := qb.argIdx
 	qb.args = append(qb.args, code)
 	qb.argIdx++
-	if qb.inlineRulePredicates || len(code) > 512 {
+	if qb.inlineRulePredicates || len(code) > maxIndexedLanguageBytes {
 		return fmt.Sprintf(`(
 				%[1]s.subtitle_language_codes @> ARRAY[$%[2]d]::text[]
 				OR EXISTS (

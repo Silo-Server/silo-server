@@ -4815,7 +4815,8 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 // A session with a subtitle rendition answers its multivariant playlist, or
 // the media playlist rawQuery selects (see buildSubtitleRenditionPlaylist).
 //
-// A rawQuery longer than maxManifestQueryBytes is ErrManifestQueryTooLong.
+// A rawQuery longer than maxManifestQueryBytes, or one that would make the
+// playlist larger than maxManifestBytes, is ErrManifestQueryTooLong.
 func (s *TranscodeSession) BuildPlaybackManifest(segPrefix, rawQuery string) ([]byte, error) {
 	return s.BuildPlaybackManifestContext(context.Background(), segPrefix, rawQuery)
 }
@@ -4846,7 +4847,7 @@ func (s *TranscodeSession) buildVideoPlaylist(ctx context.Context, segPrefix, ra
 		if s.copyGroups != nil && s.copyGroups.refused() {
 			return nil, ErrTranscodeFailed
 		}
-		return s.copyPlan.manifest(opts, segPrefix, rawQuery), nil
+		return s.copyPlan.manifest(opts, segPrefix, rawQuery)
 	}
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") ||
 		!CanGenerateSyntheticManifest(opts.TotalDuration, opts.SegmentDuration) {
@@ -4863,7 +4864,7 @@ func (s *TranscodeSession) buildVideoPlaylist(ctx context.Context, segPrefix, ra
 		return RewriteManifestPaths(manifest, segPrefix, rawQuery)
 	}
 
-	return s.GenerateFullManifest(segPrefix, rawQuery), nil
+	return s.GenerateFullManifest(segPrefix, rawQuery)
 }
 
 // stabilizeCopyHLSRemountTimeline marks a bounded copy-HLS playlist as an
@@ -5086,6 +5087,10 @@ func AlignRealManifestToSourceTimeline(manifest []byte, opts TranscodeOpts, gapU
 		targetDuration = requiredTargetDuration
 	}
 	mediaSequence := max(0, firstSegment-gapCount)
+	if _, err := manifestSize(len(manifest), gapCount, manifestSegmentBytes+len(gapURI)); err != nil {
+		return nil, err
+	}
+	gapLine := []byte(gapURI)
 
 	result := make([][]byte, 0, len(lines)+gapCount*3)
 	insertedGap := false
@@ -5122,7 +5127,7 @@ func AlignRealManifestToSourceTimeline(manifest []byte, opts TranscodeOpts, gapU
 				result = append(result,
 					[]byte("#EXT-X-GAP"),
 					[]byte(fmt.Sprintf("#EXTINF:%.6f,", gapSegmentDuration)),
-					[]byte(gapURI),
+					gapLine,
 				)
 			}
 			insertedGap = true
@@ -5691,8 +5696,9 @@ func (s *TranscodeSession) LearnedStreamEnd() (StreamEnd, bool) {
 // segments on demand when they are requested via HandleGetTranscodeSegment.
 //
 // segPrefix is prepended to each segment filename (e.g. "segment/") and
-// rawQuery is appended as a query string (e.g. auth tokens).
-func (s *TranscodeSession) GenerateFullManifest(segPrefix, rawQuery string) []byte {
+// rawQuery is appended as a query string (e.g. auth tokens). One that would
+// make the playlist larger than maxManifestBytes is ErrManifestQueryTooLong.
+func (s *TranscodeSession) GenerateFullManifest(segPrefix, rawQuery string) ([]byte, error) {
 	segExt := hlsSegmentExtension(s.Opts())
 	return s.generateSyntheticPlaylist(segPrefix, rawQuery, "seg_", segExt, segExt == ".m4s")
 }
@@ -5712,7 +5718,7 @@ func syntheticSegmentCount(totalDuration float64, segmentDuration int) int {
 // generateSyntheticPlaylist lists every fixed-duration segment of the media
 // under namePrefix%05d+ext. The video playlist and the subtitle rendition
 // playlist share it, so both carry exactly the same segment timeline.
-func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePrefix, segExt string, initMap bool) []byte {
+func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePrefix, segExt string, initMap bool) ([]byte, error) {
 	opts := s.Opts()
 	totalDur := opts.TotalDuration
 	segDur := opts.SegmentDuration
@@ -5724,7 +5730,10 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 	}
 	segCount := syntheticSegmentCount(totalDur, segDur)
 
-	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery, opts.HLSVariableSubstitution)
+	queryDefinition, suffix, queryVersion, err := syntheticManifestQuery(segCount, rawQuery, opts.HLSVariableSubstitution)
+	if err != nil {
+		return nil, err
+	}
 
 	hlsVersion := 3
 	if initMap {
@@ -5735,6 +5744,7 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 	}
 
 	var buf bytes.Buffer
+	buf.Grow(segCount * (manifestSegmentBytes + len(suffix)))
 	buf.WriteString("#EXTM3U\n")
 	buf.WriteString(fmt.Sprintf("#EXT-X-VERSION:%d\n", hlsVersion))
 	buf.WriteString(queryDefinition)
@@ -5760,7 +5770,7 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 	}
 
 	buf.WriteString("#EXT-X-ENDLIST\n")
-	return buf.Bytes()
+	return buf.Bytes(), nil
 }
 
 // GetSegment returns the file path of a named segment if it exists.
@@ -6853,35 +6863,40 @@ func rewriteManifestPaths(manifest []byte, segPrefix, rawQuery string, substitut
 			suffix = "?" + reference
 		}
 	}
-
-	for i, line := range lines {
-		trimmed := bytes.TrimSpace(line)
-		if len(trimmed) == 0 {
-			continue
-		}
-
-		// Rewrite #EXT-X-MAP:URI="filename"
-		if bytes.HasPrefix(trimmed, []byte("#EXT-X-MAP:")) {
-			rewritten, err := rewriteMapURI(trimmed, segPrefix, suffix)
-			if err != nil {
-				return nil, err
-			}
-			lines[i] = rewritten
-			continue
-		}
-
-		// Skip other tags/comments.
-		if trimmed[0] == '#' {
-			continue
-		}
-
-		// Segment filename line.
-		lines[i] = []byte(segPrefix + string(trimmed) + suffix)
+	size, err := manifestSize(len(manifest), countManifestURIs(lines), len(segPrefix)+len(suffix))
+	if err != nil {
+		return nil, err
 	}
 	if definition != "" {
 		lines = insertManifestDefinition(lines, definition)
 	}
-	return bytes.Join(lines, []byte("\n")), nil
+
+	// One buffer of the final size: a line of its own per URI would hold a
+	// large playlist twice.
+	var out bytes.Buffer
+	out.Grow(size + len(definition))
+	for i, line := range lines {
+		if i > 0 {
+			out.WriteByte('\n')
+		}
+		trimmed := bytes.TrimSpace(line)
+		switch {
+		case bytes.HasPrefix(trimmed, []byte("#EXT-X-MAP:")):
+			rewritten, err := rewriteMapURI(trimmed, segPrefix, suffix)
+			if err != nil {
+				return nil, err
+			}
+			out.Write(rewritten)
+		case len(trimmed) == 0 || trimmed[0] == '#':
+			out.Write(line)
+		default:
+			// Segment filename line.
+			out.WriteString(segPrefix)
+			out.Write(trimmed)
+			out.WriteString(suffix)
+		}
+	}
+	return out.Bytes(), nil
 }
 
 // rewriteMapURI rewrites the URI value inside an #EXT-X-MAP tag.
@@ -6920,7 +6935,10 @@ func rewriteMapURI(line []byte, segPrefix, suffix string) ([]byte, error) {
 // node-built segment URIs token-less, so a later segment fetch after a node/API
 // restart cannot reconstruct the session. Re-injecting the client-facing token
 // here keeps reconstruction working without ever exposing it to the node.
-func AppendManifestQueryParam(manifest []byte, key, value string) []byte {
+//
+// A value that would make the playlist larger than maxManifestBytes is
+// ErrManifestQueryTooLong.
+func AppendManifestQueryParam(manifest []byte, key, value string) ([]byte, error) {
 	return appendManifestQueryParam(manifest, key, value, false)
 }
 
@@ -6930,13 +6948,13 @@ func AppendManifestQueryParam(manifest []byte, key, value string) []byte {
 // "silo_<key>" EXT-X-DEFINE) under the same rule as
 // RewriteManifestPathsWithSubstitution. A multivariant playlist keeps the
 // literal value.
-func AppendManifestQueryParamWithSubstitution(manifest []byte, key, value string) []byte {
+func AppendManifestQueryParamWithSubstitution(manifest []byte, key, value string) ([]byte, error) {
 	return appendManifestQueryParam(manifest, key, value, true)
 }
 
-func appendManifestQueryParam(manifest []byte, key, value string, substitute bool) []byte {
-	if key == "" || validateManifestHeader(manifest) != nil {
-		return manifest
+func appendManifestQueryParam(manifest []byte, key, value string, substitute bool) ([]byte, error) {
+	if key == "" || !bytes.Equal(firstNonEmptyManifestLine(manifest), []byte("#EXTM3U")) {
+		return manifest, nil
 	}
 	param := key + "=" + value
 	lines := bytes.Split(manifest, []byte("\n"))
@@ -6949,39 +6967,38 @@ func appendManifestQueryParam(manifest []byte, key, value string, substitute boo
 			param = key + "=" + reference
 		}
 	}
-	for i, line := range lines {
-		trimmed := bytes.TrimSpace(line)
-		if len(trimmed) == 0 {
-			continue
-		}
-		// A multivariant playlist's subtitle rendition carries its playlist
-		// URI as an attribute, exactly like an init segment.
-		if bytes.HasPrefix(trimmed, []byte("#EXT-X-MAP:")) || bytes.HasPrefix(trimmed, []byte("#EXT-X-MEDIA:")) {
-			lines[i] = appendMapURIQueryParam(trimmed, param)
-			continue
-		}
-		if trimmed[0] == '#' {
-			continue
-		}
-		lines[i] = appendURIQueryParam(trimmed, param)
+	size, err := manifestSize(len(manifest), countManifestURIs(lines), len("&")+len(param))
+	if err != nil {
+		return nil, err
 	}
 	if definition != "" {
 		lines = insertManifestDefinition(lines, definition)
 	}
-	return bytes.Join(lines, []byte("\n"))
-}
-
-// appendURIQueryParam appends a "key=value" param to a bare URI line.
-func appendURIQueryParam(uri []byte, param string) []byte {
-	sep := []byte("?")
-	if bytes.IndexByte(uri, '?') >= 0 {
-		sep = []byte("&")
+	var out bytes.Buffer
+	out.Grow(size + len(definition))
+	for i, line := range lines {
+		if i > 0 {
+			out.WriteByte('\n')
+		}
+		trimmed := bytes.TrimSpace(line)
+		switch {
+		case bytes.HasPrefix(trimmed, []byte("#EXT-X-MAP:")), bytes.HasPrefix(trimmed, []byte("#EXT-X-MEDIA:")):
+			// A multivariant playlist's subtitle rendition carries its
+			// playlist URI as an attribute, exactly like an init segment.
+			out.Write(appendMapURIQueryParam(trimmed, param))
+		case len(trimmed) == 0 || trimmed[0] == '#':
+			out.Write(line)
+		default:
+			out.Write(trimmed)
+			if bytes.IndexByte(trimmed, '?') >= 0 {
+				out.WriteByte('&')
+			} else {
+				out.WriteByte('?')
+			}
+			out.WriteString(param)
+		}
 	}
-	out := make([]byte, 0, len(uri)+len(sep)+len(param))
-	out = append(out, uri...)
-	out = append(out, sep...)
-	out = append(out, param...)
-	return out
+	return out.Bytes(), nil
 }
 
 // appendMapURIQueryParam appends a "key=value" param to the URI inside an
