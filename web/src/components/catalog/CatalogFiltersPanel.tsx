@@ -1,12 +1,8 @@
 import type { PersonalizedSorts } from "@/lib/querySortOptions";
+import { withoutNarratorRules } from "@/lib/narratorRules";
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import {
-  createEmptyQueryDefinition,
-  type QueryDefinition,
-  type QueryGroup,
-  type QuerySort,
-} from "@/api/types";
+import { createEmptyQueryDefinition, type QueryDefinition, type QuerySort } from "@/api/types";
 import {
   queryDefinitionToGuidedState,
   guidedStateToQueryDefinition,
@@ -237,13 +233,6 @@ export default function CatalogFiltersPanel({
       ) : null}
     </div>
   );
-}
-
-/** The server refuses narrator rules for ebooks. */
-export function withoutNarratorRules(groups: QueryGroup[]): QueryGroup[] {
-  return groups
-    .map((group) => ({ ...group, rules: group.rules.filter((rule) => rule.field !== "narrator") }))
-    .filter((group) => group.rules.length > 0);
 }
 
 export function CatalogFilterSheetContainer({

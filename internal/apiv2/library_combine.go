@@ -65,7 +65,7 @@ type LibraryCombineConsequence struct {
 	Count    int      `json:"count" doc:"How many accounts, books, rows and so on, always 1 or more" example:"3"`
 	Library  string   `json:"library,omitempty" enum:"source,target" doc:"The one of the two libraries that it concerns. For a loss of access, the one they can see now, and for profiles_hide_library the one they hid" example:"source"`
 	Format   string   `json:"format,omitempty" doc:"The book format that it concerns: audiobook or ebook" example:"ebook"`
-	Reason   string   `json:"reason,omitempty" doc:"Why books become visible or hidden: format_switched_on (the library hides the format, and the other one shows it) or library_disabled (one of the libraries is switched off). Open vocabulary" example:"format_switched_on"`
+	Reason   string   `json:"reason,omitempty" doc:"Why books become visible or hidden, or stay hidden: format_switched_on (the library hides the format, and the other one shows it) or library_disabled (one of the libraries is switched off). Absent on books_stay_hidden when both libraries hide the format. Open vocabulary" example:"format_switched_on"`
 	Settings []string `json:"settings,omitempty" doc:"For library_settings_removed, the settings of the source that differ from the target's: metadata_language, auto_translate_metadata, realtime_monitoring or poster. Open vocabulary" example:"[\"metadata_language\"]"`
 }
 

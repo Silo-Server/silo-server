@@ -14,7 +14,12 @@ import { formatListeningTimeLeft } from "@/lib/audiobooks/duration";
 import { upcomingBadgeClass, upcomingBadgeLabel } from "@/lib/upcomingEventPresentation";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { parseWatchHref } from "@/pages/watchRouteHelpers";
-import { buildItemHref, buildMediaPlayHref, isVideoWatchHref } from "@/lib/mediaNavigation";
+import {
+  buildItemHref,
+  buildMediaPlayHref,
+  cardTarget,
+  isVideoWatchHref,
+} from "@/lib/mediaNavigation";
 import { type EpisodeSpoilerPrefs, useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { carouselCardWidthClasses, WIDE_CAROUSEL_CARD_WIDTH_CLASSES } from "@/lib/uiCustomization";
@@ -84,12 +89,11 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
             type: props.sectionItem.type,
             libraryId: props.libraryId,
           }),
-          // An edition's card carries its book's title and cover, and opens the book.
           itemHref: buildItemHref({
-            contentId: props.sectionItem.work_id ?? props.sectionItem.content_id,
+            contentId: cardTarget(props.sectionItem).contentId,
             libraryId: props.libraryId,
           }),
-          itemType: props.sectionItem.work_id ? ("book" as const) : props.sectionItem.type,
+          itemType: cardTarget(props.sectionItem).type,
           title: props.sectionItem.title,
           seriesId: props.sectionItem.series_id,
           seriesTitle: props.sectionItem.series_title,

@@ -462,9 +462,12 @@ func (p *planner) countBooks(ctx context.Context) error {
 		}
 		for _, library := range []*Library{source, target} {
 			c := Consequence{Type: BooksStayHidden, Library: side(library == source), Format: format, Count: hidden[library][format].count}
-			if shown && target.Enabled {
+			switch {
+			case shown && target.Enabled:
 				c.Type, c.Reason = BooksBecomeVisible, ReasonFormatOn
 				p.seen = append(p.seen, fmt.Sprint(hidden[library][format].ids))
+			case shown:
+				c.Reason = ReasonLibraryDisabled
 			}
 			p.add(c)
 		}

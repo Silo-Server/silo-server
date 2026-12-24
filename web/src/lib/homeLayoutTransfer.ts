@@ -346,8 +346,18 @@ export interface HomeLayoutImportPlan {
 const LIBRARY_ID_KEYS = ["filter_library_id", "generated_library_id", "library_id"] as const;
 const LIBRARY_ID_LIST_KEYS = ["filter_library", "filter_library_ids", "library_ids"] as const;
 
-// The library types that `books` replaced, which a file from an older server still names.
-const RETIRED_BOOK_TYPES: ReadonlySet<string> = new Set(["audiobooks", "ebooks"]);
+// The library types that `books` replaced, which a file from an older server still names. The
+// server took any of these spellings, in any case (internal/librarykind).
+const RETIRED_BOOK_TYPES: ReadonlySet<string> = new Set([
+  "audiobook",
+  "audiobooks",
+  "ebook",
+  "ebooks",
+]);
+
+function currentLibraryType(type: string): string {
+  return RETIRED_BOOK_TYPES.has(type.trim().toLowerCase()) ? "books" : type;
+}
 
 function normalizeLibraryName(name: string): string {
   return name.trim().toLocaleLowerCase();
@@ -367,7 +377,7 @@ function buildLibraryMap(
     return map;
   }
   const key = (library: HomeLayoutLibrary) =>
-    `${RETIRED_BOOK_TYPES.has(library.type) ? "books" : library.type}\u0000${normalizeLibraryName(library.name)}`;
+    `${currentLibraryType(library.type)}\u0000${normalizeLibraryName(library.name)}`;
   const count = (libraries: HomeLayoutLibrary[]) => {
     const counts = new Map<string, number>();
     for (const library of libraries) counts.set(key(library), (counts.get(key(library)) ?? 0) + 1);

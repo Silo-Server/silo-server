@@ -51388,7 +51388,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "Why books become visible or hidden: format_switched_on (the library hides the format, and the other one shows it) or library_disabled (one of the libraries is switched off). Open vocabulary",
+            "description": "Why books become visible or hidden, or stay hidden: format_switched_on (the library hides the format, and the other one shows it) or library_disabled (one of the libraries is switched off). Absent on books_stay_hidden when both libraries hide the format. Open vocabulary",
             "examples": [
               "format_switched_on"
             ],

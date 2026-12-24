@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Headphones, type LucideIcon } from "lucide-react";
+import { RadioGroup } from "radix-ui";
 
 import { normalizeQueryDefinition, type QueryDefinition } from "@/api/types";
 import AudiobookGroupsView from "@/components/audiobooks/AudiobookGroupsView";
-import CatalogFiltersPanel, {
-  withoutNarratorRules,
-} from "@/components/catalog/CatalogFiltersPanel";
+import CatalogFiltersPanel from "@/components/catalog/CatalogFiltersPanel";
 import LetterBar from "@/components/catalog/LetterBar";
 import { useLetterBarColumns } from "@/components/catalog/letterBarLayout";
 import { letterAtIndex } from "@/components/catalog/letterIndex";
@@ -25,6 +24,7 @@ import { useCatalogVisibleRange } from "@/hooks/useCatalogVisibleRange";
 import type { AudiobookGroupBy } from "@/hooks/queries/audiobookGroups";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
+import { withoutNarratorRules } from "@/lib/narratorRules";
 import { isBooksLibraryType } from "@/lib/bookFormats";
 import { cn } from "@/lib/utils";
 import { normalizeQuerySortForScope } from "@/lib/querySortOptions";
@@ -87,36 +87,31 @@ function BookAxisTabs({
 }) {
   const t = useT();
   return (
-    <div
-      role="radiogroup"
+    <RadioGroup.Root
+      value={value}
+      onValueChange={(axis) => onChange(axis as BookBrowseAxis)}
+      orientation="horizontal"
       aria-label={t("web.library.browse.axisLabel")}
       className="surface-panel inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {axes.map((axis) => {
         const isActive = axis === value;
         return (
-          <button
+          <RadioGroup.Item
             key={axis}
-            type="button"
-            role="radio"
-            aria-checked={isActive}
-            onClick={() => {
-              if (!isActive) {
-                onChange(axis);
-              }
-            }}
+            value={axis}
             className={cn(
-              "shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+              "shrink-0 rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:px-4",
               isActive
                 ? "bg-foreground/15 text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             {t(AXIS_LABELS[axis])}
-          </button>
+          </RadioGroup.Item>
         );
       })}
-    </div>
+    </RadioGroup.Root>
   );
 }
 
@@ -142,22 +137,19 @@ function BookFormatFilter({
 }) {
   const t = useT();
   return (
-    <div
-      role="radiogroup"
+    <RadioGroup.Root
+      value={value}
+      onValueChange={(scope) => onChange(scope as BookFormatScope)}
+      orientation="horizontal"
       aria-label={t("web.library.browse.formatLabel")}
       className="surface-panel inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {FORMAT_OPTIONS.map(({ scope, label, icon: Icon }) => {
         const isActive = scope === value;
         return (
-          <button
+          <RadioGroup.Item
             key={scope}
-            type="button"
-            role="radio"
-            aria-checked={isActive}
-            onClick={() => {
-              if (!isActive) onChange(scope);
-            }}
+            value={scope}
             className={cn(
               "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:px-4",
               isActive
@@ -167,10 +159,10 @@ function BookFormatFilter({
           >
             {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
             {t(label)}
-          </button>
+          </RadioGroup.Item>
         );
       })}
-    </div>
+    </RadioGroup.Root>
   );
 }
 
@@ -427,15 +419,23 @@ export default function LibraryBrowse({
     refreshFailedMessage = t("web.library.browse.lettersRefreshFailed");
   }
 
+  const besideLetterBar = reservesLetterBar
+    ? letterBarColumns === 1
+      ? "pe-6 sm:pe-9"
+      : "pe-14"
+    : undefined;
+
   if (isGroupedAxis) {
     const groupedAxis = bookAxis as Exclude<BookBrowseAxis, "books">;
     return (
       <div className="space-y-5 py-2 sm:space-y-6">
-        <BookAxisTabs
-          axes={bookAxes}
-          value={groupedAxis}
-          onChange={(axis) => onBrowseTypeChange(axis)}
-        />
+        <div key="axes">
+          <BookAxisTabs
+            axes={bookAxes}
+            value={groupedAxis}
+            onChange={(axis) => onBrowseTypeChange(axis)}
+          />
+        </div>
         <AudiobookGroupsView
           key={groupedAxis}
           libraryId={libraryId}
@@ -486,46 +486,51 @@ export default function LibraryBrowse({
         </div>
       ) : null}
       {bookAxis != null && (
-        <BookAxisTabs
-          axes={bookAxes}
-          value={bookAxis}
-          onChange={(axis) => onBrowseTypeChange(axis)}
-        />
+        // The same key as above the groups, so that arrow keys keep their focus from tab to tab.
+        <div key="axes" className={besideLetterBar}>
+          <BookAxisTabs
+            axes={bookAxes}
+            value={bookAxis}
+            onChange={(axis) => onBrowseTypeChange(axis)}
+          />
+        </div>
       )}
-      <CatalogFiltersPanel
-        state={state}
-        onStateChange={(nextState) =>
-          onQueryDefinitionChange({
-            ...nextState.query_definition,
-            library_ids: [],
-          })
-        }
-        allowLibrarySelection={false}
-        showMediaScopeSelector={showMediaScopeSelector}
-        allowPersonalizedFilters
-        allowPersonalizedSorts
-        sortRelevanceScope={sortRelevanceScope}
-        libraryType={libraryType}
-        leading={
-          isBooksLibraryType(libraryType) ? (
-            <BookFormatFilter
-              value={(scopedQueryDefinition.media_scope ?? "book") as BookFormatScope}
-              onChange={(scope) =>
-                onQueryDefinitionChange({
-                  ...queryDefinition,
-                  media_scope: scope,
-                  groups:
-                    scope === "ebook"
-                      ? withoutNarratorRules(queryDefinition.groups)
-                      : queryDefinition.groups,
-                })
-              }
-            />
-          ) : undefined
-        }
-        resultCountLabel={resultCountLabel}
-        resultCountLoading={resultCountLoading}
-      />
+      <div className={bookAxis != null ? besideLetterBar : undefined}>
+        <CatalogFiltersPanel
+          state={state}
+          onStateChange={(nextState) =>
+            onQueryDefinitionChange({
+              ...nextState.query_definition,
+              library_ids: [],
+            })
+          }
+          allowLibrarySelection={false}
+          showMediaScopeSelector={showMediaScopeSelector}
+          allowPersonalizedFilters
+          allowPersonalizedSorts
+          sortRelevanceScope={sortRelevanceScope}
+          libraryType={libraryType}
+          leading={
+            isBooksLibraryType(libraryType) ? (
+              <BookFormatFilter
+                value={(scopedQueryDefinition.media_scope ?? "book") as BookFormatScope}
+                onChange={(scope) =>
+                  onQueryDefinitionChange({
+                    ...queryDefinition,
+                    media_scope: scope,
+                    groups:
+                      scope === "ebook"
+                        ? withoutNarratorRules(queryDefinition.groups)
+                        : queryDefinition.groups,
+                  })
+                }
+              />
+            ) : undefined
+          }
+          resultCountLabel={resultCountLabel}
+          resultCountLoading={resultCountLoading}
+        />
+      </div>
       {refreshFailedMessage ? (
         <RefreshFailedNotice
           message={refreshFailedMessage}
@@ -557,9 +562,7 @@ export default function LibraryBrowse({
         <div
           // The library header reserves the same 3.5rem for the two-column
           // rail at the end of its tab strip (app.css, .library-marquee-header).
-          className={
-            reservesLetterBar ? (letterBarColumns === 1 ? "pe-6 sm:pe-9" : "pe-14") : undefined
-          }
+          className={besideLetterBar}
         >
           <ItemGrid
             gridRef={gridRef}

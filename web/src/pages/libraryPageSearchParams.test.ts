@@ -21,6 +21,19 @@ describe("the address of a books library's page", () => {
     expect(parse(search, kind)).toEqual(expected);
   });
 
+  // The server refuses the rule for ebooks, so the page would only show an error.
+  it("drops a saved narrator filter once the library shows no audiobooks", () => {
+    const rule = (index: number, field: string) =>
+      `groups[0][rules][${index}][field]=${field}&groups[0][rules][${index}][op]=is&groups[0][rules][${index}][value]=Kim`;
+    const search = `tab=library&${rule(0, "narrator")}&${rule(1, "author")}`;
+    const fields = (kind: string) =>
+      parseLibraryPageState(new URLSearchParams(search), kind).queryDefinition.groups.flatMap(
+        ({ rules }) => rules.map(({ field }) => field),
+      );
+    expect(fields("books")).toEqual(["narrator", "author"]);
+    expect(fields("ebook")).toEqual(["author"]);
+  });
+
   it("keeps the format apart from the tab", () => {
     const state = parseLibraryPageState(
       new URLSearchParams("tab=library&format=audiobook"),

@@ -12,6 +12,66 @@ export interface LibraryCombinePair {
   sourceId: number;
 }
 
+/** The two libraries as texts name them. */
+export type LibraryCombineNames = {
+  target: string;
+  source: string;
+};
+
+interface NamedLibrary {
+  name: string;
+  paths: readonly string[];
+}
+
+/** A library's name, with its first folder when one of `others` has the same name. */
+function libraryLabel(
+  t: Translate,
+  library: NamedLibrary,
+  others: readonly NamedLibrary[],
+): string {
+  const key = (name: string) => name.trim().toLocaleLowerCase();
+  const folder = library.paths[0];
+  return folder && others.some((other) => key(other.name) === key(library.name))
+    ? t("web.admin.libraries.combine.sameName", { library: library.name, folder })
+    : library.name;
+}
+
+/** How a library is named on the page, going by its list of libraries. */
+export function knownLabel(
+  t: Translate,
+  id: number,
+  libraries: readonly (NamedLibrary & { id: number })[],
+): string {
+  const library = libraries.find((candidate) => candidate.id === id);
+  const others = libraries.filter((candidate) => candidate.id !== id);
+  return library ? libraryLabel(t, library, others) : "";
+}
+
+/** The names of a pair as the page's list of libraries has them. */
+export function knownNames(
+  t: Translate,
+  pair: LibraryCombinePair,
+  libraries: readonly (NamedLibrary & { id: number })[],
+): LibraryCombineNames {
+  return {
+    target: knownLabel(t, pair.targetId, libraries),
+    source: knownLabel(t, pair.sourceId, libraries),
+  };
+}
+
+/** The names of the libraries that the preview is about, which `libraries` may have outdated. */
+export function previewNames(
+  t: Translate,
+  { target, source }: LibraryCombinePreview,
+  libraries: readonly (NamedLibrary & { id: number })[],
+): LibraryCombineNames {
+  const rest = libraries.filter(({ id }) => ![target.id, source.id].includes(String(id)));
+  return {
+    target: libraryLabel(t, target, [source, ...rest]),
+    source: libraryLabel(t, source, [target, ...rest]),
+  };
+}
+
 /** The groups of the preview, in the order an admin should read them. */
 export const COMBINE_GROUPS = ["access", "visibility", "removed", "kept", "review"] as const;
 export type CombineGroup = (typeof COMBINE_GROUPS)[number];
@@ -45,9 +105,17 @@ const CONSEQUENCES: Readonly<Record<string, [CombineGroup, MessageKey]>> = {
   policies_to_review: ["review", change("policies")],
 };
 
-const SHOWN_BECAUSE: Readonly<Record<string, MessageKey>> = {
-  format_switched_on: change("booksShownFormat"),
-  library_disabled: change("booksShownDisabled"),
+/** Words for the kinds that can have a reason; one this version does not know gets the plain ones. */
+const REASONS: Readonly<Record<string, Readonly<Record<string, MessageKey>>>> = {
+  books_become_visible: {
+    format_switched_on: change("booksShownFormat"),
+    library_disabled: change("booksShownDisabled"),
+  },
+  books_become_hidden: { library_disabled: change("booksHiddenDisabled") },
+  books_stay_hidden: {
+    "": change("booksStayHiddenBoth"),
+    library_disabled: change("booksStayHiddenDisabled"),
+  },
 };
 
 const SETTING_NAMES: Readonly<Record<string, MessageKey>> = {
@@ -58,15 +126,14 @@ const SETTING_NAMES: Readonly<Record<string, MessageKey>> = {
 };
 
 /** One consequence in words. A kind this version does not know shows its count. */
-function consequenceText(t: Translate, preview: LibraryCombinePreview, consequence: Consequence) {
-  const { type, reason, library, format, settings, count } = consequence;
-  const known = CONSEQUENCES[type]?.[1] ?? change("unknown");
-  const key = type === "books_become_visible" ? (SHOWN_BECAUSE[reason ?? ""] ?? known) : known;
-  const names = { source: preview.source.name, target: preview.target.name };
+function consequenceText(t: Translate, names: LibraryCombineNames, consequence: Consequence) {
+  const { type, reason = "", library = "source", format, settings, count } = consequence;
+  const key = REASONS[type]?.[reason] ?? CONSEQUENCES[type]?.[1] ?? change("unknown");
   return t(key, {
     ...names,
     count,
-    library: names[library ?? "source"],
+    library: names[library],
+    other: names[library === "source" ? "target" : "source"],
     format: format ?? "",
     settings: joinList(
       (settings ?? []).map((name) => (SETTING_NAMES[name] ? t(SETTING_NAMES[name]) : name)),
@@ -74,10 +141,11 @@ function consequenceText(t: Translate, preview: LibraryCombinePreview, consequen
   });
 }
 
-/** The preview's consequences in words, by group and in each group's order. */
+/** The consequences in words, by group and in each group's order. */
 export function combineConsequences(
   t: Translate,
-  preview: LibraryCombinePreview,
+  consequences: readonly Consequence[],
+  names: LibraryCombineNames,
 ): Record<CombineGroup, string[]> {
   const order = Object.keys(CONSEQUENCES);
   const rank = ({ type }: Consequence) =>
@@ -89,10 +157,10 @@ export function combineConsequences(
     kept: [],
     review: [],
   };
-  for (const consequence of [...preview.consequences].sort((a, b) => rank(a) - rank(b))) {
+  for (const consequence of [...consequences].sort((a, b) => rank(a) - rank(b))) {
     if (consequence.count <= 0) continue;
     const group = CONSEQUENCES[consequence.type]?.[0] ?? "review";
-    groups[group].push(consequenceText(t, preview, consequence));
+    groups[group].push(consequenceText(t, names, consequence));
   }
   return groups;
 }
@@ -115,7 +183,7 @@ const REFUSALS: Readonly<Record<string, MessageKey>> = {
 export function combineRefusalText(
   t: Translate,
   error: unknown,
-  names: { source: string; target: string },
+  names: LibraryCombineNames,
 ): string | null {
   const refusal = libraryCombineRefusal(error);
   const key = refusal ? REFUSALS[refusal.code] : undefined;

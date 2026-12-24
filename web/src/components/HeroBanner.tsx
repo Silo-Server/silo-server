@@ -22,7 +22,7 @@ import { joinList } from "@/lib/appLocale";
 import { hasArabicScript } from "@/lib/direction";
 import { cn } from "@/lib/utils";
 import type { SectionItem } from "@/api/types";
-import { buildItemHref, buildMediaPlayHref } from "@/lib/mediaNavigation";
+import { buildItemHref, buildMediaPlayHref, cardTarget } from "@/lib/mediaNavigation";
 import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiobookPlaybackContext";
 import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import { markPlaybackIntent } from "@/player/first-frame";
@@ -374,6 +374,8 @@ export default function HeroBanner({
     libraryId,
   });
 
+  const moreInfo = cardTarget(current);
+
   // Previous, play/pause and next share one dark pill, in the order media
   // players use. Each button is 44px wide and its hit area 44px tall. Below
   // lg, the scroll margin brings a focused button out from under the sticky
@@ -560,8 +562,8 @@ export default function HeroBanner({
                 {playLabel}
               </Link>
               <ViewTransitionLink
-                to={buildItemHref({ contentId: current.content_id, libraryId })}
-                itemType={current.type}
+                to={buildItemHref({ contentId: moreInfo.contentId, libraryId })}
+                itemType={moreInfo.type}
                 className="pill pill-glass transition-colors duration-(--duration-fast)"
               >
                 <Info className="h-4 w-4" />
