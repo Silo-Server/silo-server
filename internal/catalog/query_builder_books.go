@@ -80,12 +80,20 @@ func (qb *QueryBuilder) listedFiles() string {
 }
 
 // inScopeFormat is the condition, preceded by AND, that keeps to the format of the
-// media scope. column holds the format of an edition.
+// media scope. column holds the format of an edition. A page excludes the other
+// format instead: for one format the planner expects few matches, and would find
+// them all before the first.
 func (qb *QueryBuilder) inScopeFormat(column string) string {
-	if qb.books.format == "" {
-		return ""
+	for i, format := range editionItemTypes {
+		if format != qb.books.format {
+			continue
+		}
+		if qb.books.counted {
+			return " AND " + column + " = '" + format + "'"
+		}
+		return " AND " + column + " <> '" + editionItemTypes[1-i] + "'"
 	}
-	return " AND " + column + " = '" + qb.books.format + "'"
+	return ""
 }
 
 // leadingCTEs returns the definitions that the clauses and joins built so far
@@ -195,21 +203,44 @@ func (qb *QueryBuilder) bookWith(editions, alias, condition string) string {
 	)`, editions, alias, condition, qb.alias)
 }
 
-// countBooksSQL is the relation of the books that match def, for counting them, and
-// its arguments. Reading the editions alone spares looking up every book and each of
-// its editions again. ok is false for a definition with more than one rule, or one
-// that editions do not decide: another shape can then start from few books.
-func (qb *QueryBuilder) countBooksSQL(def QueryDefinition) (relation string, args []any, ok bool, err error) {
+// countBooksSQL is the FROM and WHERE clause of the books that match def, for
+// counting them, and their arguments. Reading the editions alone spares looking up
+// every book and each of its editions again. It is "" where another shape can start
+// from fewer books, or where most books have two editions to read: for all books of
+// either format, and for rules other than one that editions decide or one that most
+// books pass.
+func (qb *QueryBuilder) countBooksSQL(def QueryDefinition) (matching string, args []any, err error) {
 	qb.books.takeRule = true
 	where, args, err := qb.Build(def)
-	if err != nil || where != "" && where != "("+cursorTruePredicate+")" {
-		return "", nil, false, err
+	if err != nil {
+		return "", nil, err
 	}
 	from := qb.books.taken
 	if from == "" {
+		if qb.books.format == "" {
+			return "", nil, nil
+		}
 		from = "SELECT le.work_content_id FROM " + qb.listedEditions() + " le WHERE TRUE" + qb.inScopeFormat("le.format")
 	}
-	return "(SELECT DISTINCT counted.work_content_id AS content_id FROM (" + from + ") counted) mi", args, true, nil
+	matching = "FROM (SELECT DISTINCT counted.work_content_id AS content_id FROM (" + from + ") counted) mi"
+	switch {
+	case where == "", where == "("+cursorTruePredicate+")":
+		return matching, args, nil
+	case def.asksForUnread():
+		return matching + " WHERE " + where, args, nil
+	default:
+		return "", nil, nil
+	}
+}
+
+// asksForUnread reports whether the one rule of the definition is that the profile
+// has not finished, or not started, an item.
+func (q QueryDefinition) asksForUnread() bool {
+	if len(q.Groups) != 1 || len(q.Groups[0].Rules) != 1 {
+		return false
+	}
+	rule := q.Groups[0].Rules[0]
+	return (rule.Field == "watched" || rule.Field == "in_progress") && rule.Value == false
 }
 
 // bookTypeClause is the type rule for the values that name books. audiobook and

@@ -70,19 +70,6 @@ type QueryExecutor struct {
 	joinsSource bool
 	// countsOnly says that the plan it builds is only counted.
 	countsOnly bool
-	// readsWhole says that the plan it builds reads the whole result (ItemRead.Whole).
-	readsWhole bool
-}
-
-// wholeReadOffset is how far down its order a page must be for reading the whole
-// result to cost less than passing by the rows before the page.
-const wholeReadOffset = 10_000
-
-// readingWhole is e for a plan that reads the whole result.
-func (e *QueryExecutor) readingWhole() *QueryExecutor {
-	whole := *e
-	whole.readsWhole = true
-	return &whole
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -185,7 +172,7 @@ func (e *QueryExecutor) buildCountQuery(def QueryDefinition, access AccessFilter
 		return countSQL, countArgs, err
 	}
 	counting := *e
-	counting.countsOnly, counting.readsWhole = true, true
+	counting.countsOnly = true
 	plan, err := counting.buildPreviewPagePlan(def, access, 1, 0)
 	if err != nil {
 		return "", nil, err
@@ -234,9 +221,6 @@ func (e *QueryExecutor) PreviewPage(
 
 	}
 
-	if offset >= wholeReadOffset {
-		e = e.readingWhole()
-	}
 	build, err := e.buildPreviewPagePlan(def, access, limit, offset)
 	if err != nil {
 		return nil, 0, false, err
@@ -482,12 +466,12 @@ func (e *QueryExecutor) countBooksPlan(def QueryDefinition, access AccessFilter,
 		builder.WithInlineRulePredicates()
 	}
 	builder.books = &books
-	relation, args, ok, err := builder.countBooksSQL(def)
-	if err != nil || !ok {
+	matching, args, err := builder.countBooksSQL(def)
+	if err != nil || matching == "" {
 		return nil, err
 	}
 	ctes, cteArgs := builder.leadingCTEs()
-	return &previewPagePlan{ctes: ctes, cteArgs: cteArgs, args: args, fromClauseCount: rebindSQLPlaceholders("FROM "+relation, len(cteArgs))}, nil
+	return &previewPagePlan{ctes: ctes, cteArgs: cteArgs, args: args, fromClauseCount: rebindSQLPlaceholders(matching, len(cteArgs))}, nil
 }
 
 // countsPlainBooks reports whether the editions alone decide which books the plan
@@ -686,7 +670,7 @@ func (e *QueryExecutor) buildPartPlan(
 		listed := baseRelation == mediaItemsBaseRelation
 		read, viewer := part.access(ItemRead{
 			Listed: listed, InLibrary: !listed && viewer.seesEveryLibrary(), OnePerBook: listed,
-			ByKey: e.joinsSource || e.limitsCandidates(access), Whole: e.readsWhole,
+			ByKey: e.joinsSource || e.limitsCandidates(access),
 		}, viewer, scopeTypes, &conditions)
 		ApplyItemAccess("mi", read, viewer, &conditions, &args, &argIdx)
 	}

@@ -46,15 +46,11 @@ func newSeekAnchorCache() *seekAnchorCache {
 // anchoredSeek reads the sort tuple at position target, starting from the
 // nearest anchor. anchored is false when anchors don't apply (see
 // canAnchorSeek) or their pass failed; the caller then seeks with OFFSET.
-func (e *QueryExecutor) anchoredSeek(ctx context.Context, def QueryDefinition, access AccessFilter, plan previewPagePlan, target int) (key *QueryCursor, anchored bool, err error) {
+func (e *QueryExecutor) anchoredSeek(ctx context.Context, plan previewPagePlan, target int) (key *QueryCursor, anchored bool, err error) {
 	if !e.canAnchorSeek(plan, target) {
 		return nil, false, nil
 	}
-	whole, err := e.readingWhole().buildPreviewPagePlan(def, access, 1, 0)
-	if err != nil {
-		return nil, false, err
-	}
-	sql, args := whole.seekAnchorSQL()
+	sql, args := plan.seekAnchorSQL()
 	cacheKey, ok := queryCacheKey(sql, args)
 	if !ok {
 		return nil, false, nil

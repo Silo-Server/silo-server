@@ -213,14 +213,11 @@ what the query already guarantees:
 - `InLibrary`, when the query joins a library. The filter must then name that
   library, so a book appears there only for an edition the viewer may see in it.
 - `ByKey`, when the query finds its items by ID, person or search term.
-- `Whole`, when the query reads every item it can return, to count them or to find a
-  place far down the list.
 
 A read by key tests each book it finds with a subquery. A read of a library uses an
 anti-join on the books that have no visible edition instead: PostgreSQL cannot join
 a subquery under `OR`, so it would run it for every row of a count, or build the set
-of all visible books for one page. A read of everything does build that set: it judges
-each edition once, by the same conditions, and lists the book in its place.
+of all visible books for one page.
 
 Either join would double the time to count a movies library that is read without an
 item type, as the web app's library page does. Only a books library holds books, so

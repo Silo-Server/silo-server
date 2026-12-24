@@ -512,13 +512,8 @@ func (e *QueryExecutor) SeekCursor(ctx context.Context, def QueryDefinition, acc
 	key, ok, err := e.episodeCatalogSeek(ctx, def, access, plan, index-1)
 	if !ok {
 		var anchored bool
-		key, anchored, err = e.anchoredSeek(ctx, def, access, plan, index-1)
-		if !anchored && err == nil {
-			if index >= wholeReadOffset {
-				if plan, err = e.readingWhole().buildPreviewPagePlan(def, access, 1, 0); err != nil {
-					return nil, err
-				}
-			}
+		key, anchored, err = e.anchoredSeek(ctx, plan, index-1)
+		if !anchored {
 			key, err = e.queryTuple(ctx, plan, nil, index-1)
 		}
 	}

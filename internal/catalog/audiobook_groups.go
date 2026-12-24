@@ -231,14 +231,11 @@ func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q Audiobook
 	}, nil
 }
 
-// audiobookGroupRead describes the reads of the books that groups list: works, and
-// the audiobooks and ebooks that belong to none.
-var audiobookGroupRead = ItemRead{Listed: true, OnePerBook: true, Types: MediaScopeItemTypes(bookItemType)}
-
 // appendAudiobookGroupAccess applies the viewer's access to the books mi of a
-// query joined to their memberships in libraryID.
+// query joined to their memberships in libraryID: works, and the audiobooks and
+// ebooks that belong to none.
 func appendAudiobookGroupAccess(libraryID int, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	read, viewer := audiobookGroupRead.inLibrary(libraryID, filter)
+	read, viewer := ItemRead{Listed: true, OnePerBook: true, Types: MediaScopeItemTypes(bookItemType)}.inLibrary(libraryID, filter)
 	ApplyItemAccess("mi", read, viewer, conditions, args, argIdx)
 }
 
@@ -249,10 +246,14 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 
 	limit, fetchLimit, offset := audiobookGroupsPageSize(q, maxLimit)
 
-	args := []any{MediaScopeItemTypes(bookItemType)}
-	argIdx := 2
+	args := []any{q.LibraryID, MediaScopeItemTypes(bookItemType)}
+	argIdx := 3
 
-	conditions := []string{"mi.type = ANY($1)", MangaChapterExclusionWhere("mi")}
+	conditions := []string{
+		"mi.type = ANY($2)",
+		"mil.media_folder_id = $1",
+		MangaChapterExclusionWhere("mi"),
+	}
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
 		return audiobookGroupsSQLPlan{
 			Limit:        limit,
@@ -261,16 +262,7 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 			IncludeTotal: q.IncludeTotal,
 		}, nil
 	}
-	books := "media_items mi"
-	if read, inLibrary := audiobookGroupRead.inLibrary(q.LibraryID, filter); filter.NarrowsCatalog() && read.InLibrary {
-		read.InLibrary, read.Whole = false, true
-		ApplyItemAccess("mi", read, inLibrary, &conditions, &args, &argIdx)
-	} else {
-		books += fmt.Sprintf(" JOIN media_item_libraries mil ON mil.content_id = mi.content_id AND mil.media_folder_id = $%d", argIdx)
-		args = append(args, q.LibraryID)
-		argIdx++
-		appendAudiobookGroupAccess(q.LibraryID, filter, &conditions, &args, &argIdx)
-	}
+	appendAudiobookGroupAccess(q.LibraryID, filter, &conditions, &args, &argIdx)
 
 	// nameColumn is the raw group name. Its LOWER(BTRIM) form is the group
 	// identity that cursors and the author/narrator/series filters round-trip.
@@ -373,7 +365,8 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 				mi.content_id,
 				NULLIF(mi.poster_path, '') IS NOT NULL AS has_poster,
 				COALESCE(NULLIF(mi.sort_title, ''), mi.title) AS sort_title
-			FROM %s
+			FROM media_items mi
+			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
 			WHERE %s
 		),
 		members AS MATERIALIZED (
@@ -387,7 +380,7 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 			%s
 			%s
 			%s
-		)`, books, strings.Join(conditions, " AND "), groupExpr, memberName, memberColumns, joinClause, memberWhereClause, memberGroups)
+		)`, strings.Join(conditions, " AND "), groupExpr, memberName, memberColumns, joinClause, memberWhereClause, memberGroups)
 	hasPoster := "m.has_poster"
 	if filter.NarrowsCatalog() {
 		// The book's own cover is its source edition's. Another edition can have one.
@@ -466,9 +459,6 @@ func buildAudiobookGroupsSQLWithLimit(q AudiobookGroupsQuery, filter AccessFilte
 // library. An audiobook without a book stands for itself.
 func audiobookGroupLengthsSQL(books string, libraryID int, filter AccessFilter, args *[]any, argIdx *int) string {
 	_, inLibrary := ItemRead{}.inLibrary(libraryID, filter)
-	libraryArg := *argIdx
-	*args = append(*args, libraryID)
-	*argIdx++
 	return fmt.Sprintf(`
 			SELECT edition.content_id, MAX(afs.duration_seconds) AS duration_seconds
 			FROM (
@@ -482,9 +472,9 @@ func audiobookGroupLengthsSQL(books string, libraryID int, filter AccessFilter, 
 				WHERE %[2]s
 			) edition
 			JOIN audiobook_item_file_stats afs
-			  ON afs.media_folder_id = $%[3]d AND afs.content_id = edition.edition_id
+			  ON afs.media_folder_id = $1 AND afs.content_id = edition.edition_id
 			GROUP BY 1
-		`, books, editionConditions(inLibrary, true, args, argIdx), libraryArg)
+		`, books, editionConditions(inLibrary, true, args, argIdx))
 }
 
 // audiobookGroupProgressSQL selects those of page_books the viewer started or
@@ -498,12 +488,13 @@ func audiobookGroupProgressSQL(filter AccessFilter, args *[]any, argIdx *int) st
 	return fmt.Sprintf(`
 			SELECT edition.content_id, bool_or(used.completed) AS completed
 			FROM (
-				SELECT book.content_id, book.content_id AS edition_id
+				SELECT book.content_id, book.content_id AS edition_id, TRUE AS visible
 				FROM page_books book
 				UNION ALL
-				SELECT be.work_content_id, be.edition_content_id
+				SELECT be.work_content_id, be.edition_content_id, %[1]s
 				FROM page_books book
 				JOIN book_editions be ON be.work_content_id = book.content_id
+				LEFT JOIN media_items edition ON edition.content_id = be.edition_content_id
 			) edition
 			JOIN (
 				SELECT uwp.media_item_id AS edition_id, uwp.completed
@@ -515,11 +506,7 @@ func audiobookGroupProgressSQL(filter AccessFilter, args *[]any, argIdx *int) st
 				WHERE erp.user_id = $%[2]d AND erp.profile_id = $%[3]d AND erp.progress > 0
 				  AND %[5]s
 			) used USING (edition_id)
-			WHERE used.completed OR edition.edition_id = edition.content_id OR EXISTS (
-				SELECT 1
-				FROM book_editions be JOIN media_items edition ON edition.content_id = be.edition_content_id
-				WHERE be.edition_content_id = used.edition_id AND %[1]s
-			)
+			WHERE used.completed OR edition.visible
 			GROUP BY 1
 		`, editionConditions(filter, false, args, argIdx), userArg, profileArg,
 		EbookFinishedProgressThresholdSQL, notHiddenProgressSQL("erp", "content_id"))

@@ -78,6 +78,8 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 		{stored: rule("audio_language", "is", `"en"`), want: "both film guarded loose-audio", childSees: "both film loose-audio"},
 		{stored: rule("audio_language", "is_not", `"en"`), want: "heard loose-ebook read", childSees: "guarded heard loose-ebook read"},
 		{stored: scoped("audiobook", "audio_language", "is", `"de"`), want: "heard"},
+		{stored: scoped("ebook", "audio_language", "is", `"en"`), want: "none"},
+		{stored: scoped("ebook", "runtime", "gte", `1`), want: "none"},
 		{stored: scoped("audiobook", "bitrate", "gte", `100`), want: "both guarded loose-audio", childSees: "both loose-audio"},
 		{stored: scoped("audiobook", "bitrate", "between", `[50,130]`), want: "both guarded heard", childSees: "both heard"},
 		{stored: `{"media_scope":"audiobook","groups":[{"match":"all","rules":[{"field":"audio_language","op":"is","value":"en"},{"field":"bitrate","op":"gt","value":200}]}]}`, want: "loose-audio"},
