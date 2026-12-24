@@ -144,12 +144,6 @@ type LiteraryWorkLinker interface {
 	EnsureWork(ctx context.Context, editionContentID string) (string, error)
 }
 
-type WorkFormatSummary struct {
-	Type      string `json:"type"`
-	ContentID string `json:"content_id"`
-	LibraryID int    `json:"library_id,omitempty"`
-}
-
 // ProbedDurationsByContentIDs resolves first-file probed durations when the
 // configured file fetcher supports the optional batch extension.
 func (s *DetailService) ProbedDurationsByContentIDs(ctx context.Context, ids []string) map[string]int {
@@ -295,9 +289,7 @@ type ItemDetail struct {
 	UpdatedAt    time.Time `json:"-"`
 
 	// WorkID is the book that an audiobook or ebook is an edition of.
-	WorkID      string              `json:"work_id,omitempty"`
-	WorkTitle   string              `json:"work_title,omitempty"`
-	WorkFormats []WorkFormatSummary `json:"work_formats,omitempty"`
+	WorkID string `json:"work_id,omitempty"`
 
 	// Series-specific.
 	SeasonCount *int `json:"season_count,omitempty"`
@@ -441,7 +433,6 @@ type AudiobookDetailExtension struct {
 	Publisher            string                  `json:"publisher,omitempty"`
 	TotalDurationSeconds int                     `json:"total_duration_seconds"`
 	Series               *AudiobookSeriesGroup   `json:"series,omitempty"`
-	OtherNarrations      []AudiobookNarration    `json:"other_narrations"`
 	Related              AudiobookRelatedContent `json:"related"`
 }
 
@@ -468,21 +459,14 @@ type AudiobookRelatedItem struct {
 	// SeriesPosition is SeriesIndex with the positions between two books, such as
 	// 2.5. Only the page of a book has them.
 	SeriesPosition  *float64 `json:"-"`
-	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"Audiobooks only: total listening time, summed over the book's files the viewer can play, as the book's own total_duration_seconds is. Absent for ebooks and when no file reports a duration" example:"41520"`
-	Played          bool     `json:"played,omitempty" doc:"The profile finished this book, by the rule a catalog card's user_state.played follows: an audiobook's visible progress or a visible completed history row, an ebook's reading progress. Absent when false and without a profile" example:"true"`
-	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into the book, 0-1: listening position over the progress row's duration for an audiobook, reading progress for an ebook. Present only while the book is started and not played" example:"0.42"`
+	DurationSeconds int      `json:"duration_seconds,omitempty" doc:"Listening time of the book's longest audiobook, summed over its files that the viewer can play. Absent without an audiobook and when no file reports a duration" example:"41520"`
+	Played          bool     `json:"played,omitempty" doc:"The profile finished one of the book's audiobooks and ebooks, as on a catalog card's user_state.played. Absent when false and without a profile" example:"true"`
+	ProgressRatio   *float64 `json:"progress_ratio,omitempty" minimum:"0" maximum:"1" doc:"How far the profile is into the audiobook or ebook of the book that it used last, 0-1. Present only while that is started and the book is not played" example:"0.42"`
 }
 
 type AudiobookSeriesGroup struct {
 	Name    string                 `json:"name,omitempty"`
 	Entries []AudiobookRelatedItem `json:"entries"`
-}
-
-type AudiobookNarration struct {
-	ContentID string   `json:"content_id"`
-	Title     string   `json:"title"`
-	Year      int      `json:"year,omitempty"`
-	Narrators []string `json:"narrators"`
 }
 
 type EbookDetailExtension struct {
@@ -2895,9 +2879,7 @@ func buildAudiobookExtension(item *models.MediaItem, detail *ItemDetail, related
 		Publisher:            firstNonEmptyString(item.Studios),
 		TotalDurationSeconds: totalVersionDuration(detail.Versions),
 		Series:               related.series,
-		// The other recordings are editions of the same book.
-		OtherNarrations: []AudiobookNarration{},
-		Related:         related.content(),
+		Related:              related.content(),
 	}
 }
 

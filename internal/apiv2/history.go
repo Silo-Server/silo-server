@@ -15,7 +15,7 @@ import (
 
 // HistoryWatch is the most recent watch record behind a history card.
 type HistoryWatch struct {
-	MediaItemID     ID      `json:"media_item_id" doc:"The item that was watched; an episode when the card is its series" example:"episode:heat-s01e01"`
+	MediaItemID     ID      `json:"media_item_id" doc:"The item that was watched: an episode when the card is its series, an audiobook or ebook when the card is its book. The book itself when the viewer may not see that edition" example:"episode:heat-s01e01"`
 	WatchedAt       Instant `json:"watched_at" doc:"When the watch was recorded" example:"2026-01-02T03:04:05.000Z"`
 	DurationSeconds float64 `json:"duration_seconds" doc:"Known runtime at the time; 0 when unknown" example:"5400"`
 	Completed       bool    `json:"completed" doc:"Whether the watch counted as finished" example:"true"`
@@ -23,7 +23,8 @@ type HistoryWatch struct {
 }
 
 // HistoryCard is a catalog card with the watch it stands for. An episode
-// watch is shown as its series card, as v1 does.
+// watch is shown as its series card, as v1 does, and one of an edition as its
+// book.
 type HistoryCard struct {
 	CatalogItem
 	Watch HistoryWatch `json:"watch" doc:"The most recent watch of the card's item"`
@@ -48,8 +49,8 @@ type HistoryCollectionOutput struct {
 
 // HistoryRemovalTarget is one thing to remove from history.
 type HistoryRemovalTarget struct {
-	ContentID string `json:"content_id" minLength:"1" doc:"A movie, ebook, series, season or episode" example:"episode:heat-s01e01"`
-	Scope     string `json:"scope,omitempty" enum:"item,show" doc:"item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series" example:"item"`
+	ContentID string `json:"content_id" minLength:"1" doc:"A movie, book, audiobook, ebook, series, season or episode" example:"episode:heat-s01e01"`
+	Scope     string `json:"scope,omitempty" enum:"item,show" doc:"item (default) removes the target itself, a series or season expanding to its episodes and a book to its editions that the viewer may see; show widens a season or episode to its whole series" example:"item"`
 }
 
 // HistoryRemoveInput is the removeHistoryEntries command.

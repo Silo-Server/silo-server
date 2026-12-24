@@ -19,7 +19,7 @@ import (
 // WatchDetailInput is the getWatchState request.
 type WatchDetailInput struct {
 	DeviceID  string `header:"X-Silo-Device-Id" maxLength:"128" doc:"The stable device identifier used to resolve playback preferences" example:"tv-1"`
-	ID        ID     `path:"id" doc:"A movie, episode, audiobook or ebook; a series is not directly playable" example:"movie:heat-1995"`
+	ID        ID     `path:"id" doc:"A movie, episode, audiobook or ebook. A series or book is not directly playable: name its play_content_id" example:"movie:heat-1995"`
 	FileID    ID     `query:"file_id" doc:"Prefer this file when the item has several versions" example:"42"`
 	LibraryID ID     `query:"library_id" doc:"Present the item as a member of this library" example:"1"`
 	ArtworkQuery
@@ -263,15 +263,15 @@ const (
 
 // WatchedInput names the item to mark.
 type WatchedInput struct {
-	ID ID `path:"id" doc:"A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes" example:"movie:heat-1995"`
+	ID ID `path:"id" doc:"A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition" example:"movie:heat-1995"`
 }
 
 // PatchWatchedInput updates watched and unwatched state for up to 100 targets
 // in one atomic request.
 type PatchWatchedInput struct {
 	Body struct {
-		Watched   []ID `json:"watched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected."`
-		Unwatched []ID `json:"unwatched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected."`
+		Watched   []ID `json:"watched,omitempty" maxItems:"100" doc:"Movies, books, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched), and a book marks the edition that its play button opens. Ebooks are rejected: name their book."`
+		Unwatched []ID `json:"unwatched,omitempty" maxItems:"100" doc:"Movies, books, episodes, audiobooks, seasons or series to mark unwatched; a book clears every edition that the profile finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected: name their book."`
 	}
 }
 
@@ -291,21 +291,21 @@ func registerWatch(reg *Registry) {
 	}, reg.getWatchState)
 
 	mark := humaOp(http.MethodPost, Prefix+"/watched/{id}", "markWatched", "watch",
-		"Mark an item watched for the acting profile; a season or series marks every episode. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone.")
+		"Mark an item watched for the acting profile; a season or series marks every episode, and a book the edition that its play button opens. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone.")
 	mark.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: mark, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, func(ctx context.Context, in *WatchedInput) (*struct{}, error) {
 		return reg.setWatched(ctx, in, true)
 	})
 
 	unmark := humaOp(http.MethodDelete, Prefix+"/watched/{id}", "unmarkWatched", "watch",
-		"Mark an item unwatched for the acting profile; a season or series clears every episode. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched.")
+		"Mark an item unwatched for the acting profile; a season or series clears every episode, and a book every edition that the profile finished. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched.")
 	unmark.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: unmark, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, func(ctx context.Context, in *WatchedInput) (*struct{}, error) {
 		return reg.setWatched(ctx, in, false)
 	})
 
 	patch := humaOp(http.MethodPatch, Prefix+"/watched", "patchWatched", "watch",
-		"Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write.")
+		"Atomically mark up to 100 movies, books, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. The reading state of a book's ebook is written just before it. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write.")
 	patch.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: patch, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, reg.patchWatched)
 }

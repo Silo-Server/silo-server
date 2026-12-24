@@ -524,20 +524,12 @@ export interface AudiobookSeriesGroup {
   entries: AudiobookRelatedItem[];
 }
 
-export interface AudiobookNarration {
-  content_id: string;
-  title: string;
-  year?: number;
-  narrators: string[];
-}
-
 export interface AudiobookDetailExtension {
   authors: AudiobookPerson[];
   narrators: AudiobookPerson[];
   publisher?: string;
   total_duration_seconds: number;
   series?: AudiobookSeriesGroup;
-  other_narrations: AudiobookNarration[];
   related: {
     also_by_author: AudiobookRelatedItem[];
     similar: AudiobookRelatedItem[];

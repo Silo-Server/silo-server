@@ -73,13 +73,11 @@ type CatalogItem struct {
 	// PendingTranslationLanguage and MachineTranslatedFields are set on
 	// detail documents, the cards built from them, and section cards; other
 	// listings leave them absent.
-	PendingTranslationLanguage string              `json:"pending_translation_language,omitempty" doc:"The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language."`
-	MachineTranslatedFields    []string            `json:"machine_translated_fields,omitempty" enum:"overview,tagline" doc:"Localized fields whose text was machine-translated by AI rather than supplied by a metadata provider or a person; absent when none were. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards. A card shows no tagline, so a card's overview label depends on overview alone."`
-	WorkID                     string              `json:"work_id,omitempty" doc:"The work (book) an audiobook or ebook edition belongs to"`
-	WorkTitle                  string              `json:"work_title,omitempty"`
-	Book                       *CatalogItemBook    `json:"book,omitempty" doc:"On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"`
-	WorkFormats                []CatalogWorkFormat `json:"work_formats,omitempty" doc:"Sibling editions of the same work"`
-	Authors                    []string            `json:"authors,omitempty" maxItems:"3" doc:"On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author" example:"[\"Frank Herbert\"]"`
+	PendingTranslationLanguage string           `json:"pending_translation_language,omitempty" doc:"The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language."`
+	MachineTranslatedFields    []string         `json:"machine_translated_fields,omitempty" enum:"overview,tagline" doc:"Localized fields whose text was machine-translated by AI rather than supplied by a metadata provider or a person; absent when none were. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards. A card shows no tagline, so a card's overview label depends on overview alone."`
+	WorkID                     string           `json:"work_id,omitempty" doc:"The book that an audiobook or ebook is an edition of"`
+	Book                       *CatalogItemBook `json:"book,omitempty" doc:"On a book's card: its formats and the edition its play button opens. Absent for other types, and when the listing does not describe books"`
+	Authors                    []string         `json:"authors,omitempty" maxItems:"3" doc:"On the card of a book, audiobook or ebook in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author" example:"[\"Frank Herbert\"]"`
 	// An episode card's parent artwork, so a client can draw a hero from the
 	// series backdrop without fetching the episode's detail. There is no
 	// season backdrop member; Continue Watching and Next Up rows carry it as
@@ -155,13 +153,6 @@ type CatalogItemSortMetrics struct {
 	Author         string   `json:"author,omitempty"`
 	Narrator       string   `json:"narrator,omitempty"`
 	SeriesName     string   `json:"series_name,omitempty"`
-}
-
-// CatalogWorkFormat is one edition of a work.
-type CatalogWorkFormat struct {
-	Type      string `json:"type" example:"audiobook"`
-	ContentID string `json:"content_id" example:"audiobook:dune"`
-	LibraryID ID     `json:"library_id,omitempty" doc:"Absent when the edition is not in a library"`
 }
 
 func catalogAvailabilityOf(a *catalogpkg.Availability) *CatalogAvailability {
@@ -291,7 +282,7 @@ func catalogItemOfListing(v handlers.CollectionItemView, sel ratingsources.Selec
 		SeasonPosterURL: v.ParentArtwork.SeasonPosterURL, SeasonPosterThumbhash: v.ParentArtwork.SeasonPosterThumbhash,
 		MangaChapterCount: v.MangaChapterCount, MangaVolumeCount: v.MangaVolumeCount,
 		OverlaySummary: catalogOverlayOf(v.OverlaySummary), Availability: catalogAvailabilityOf(v.Availability), UserState: catalogUserStateOf(v.UserState),
-		WorkID: v.WorkID, WorkTitle: v.WorkTitle, Book: catalogItemBookOf(v.Book), Authors: v.Authors,
+		WorkID: v.WorkID, Book: catalogItemBookOf(v.Book), Authors: v.Authors,
 		PositionSeconds: v.PositionSeconds, DurationSeconds: v.DurationSeconds,
 		ProgressUpdatedAt: instantOfRFC3339(v.ProgressUpdatedAt), ItemSource: v.ItemSource,
 	}
@@ -303,13 +294,6 @@ func catalogItemOfListing(v handlers.CollectionItemView, sel ratingsources.Selec
 		if metrics != (CatalogItemSortMetrics{}) {
 			item.SortMetrics = &metrics
 		}
-	}
-	for _, f := range v.WorkFormats {
-		wf := CatalogWorkFormat{Type: f.Type, ContentID: f.ContentID}
-		if f.LibraryID > 0 {
-			wf.LibraryID = IDFromInt(int64(f.LibraryID))
-		}
-		item.WorkFormats = append(item.WorkFormats, wf)
 	}
 	return withShownRatings(item, sel)
 }

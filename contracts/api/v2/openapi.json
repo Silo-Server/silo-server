@@ -36322,12 +36322,6 @@
             },
             "type": "array"
           },
-          "other_narrations": {
-            "items": {
-              "$ref": "#/components/schemas/AudiobookNarration"
-            },
-            "type": "array"
-          },
           "publisher": {
             "type": "string"
           },
@@ -36346,35 +36340,7 @@
           "authors",
           "narrators",
           "total_duration_seconds",
-          "other_narrations",
           "related"
-        ],
-        "type": "object"
-      },
-      "AudiobookNarration": {
-        "additionalProperties": false,
-        "properties": {
-          "content_id": {
-            "type": "string"
-          },
-          "narrators": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "title": {
-            "type": "string"
-          },
-          "year": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "content_id",
-          "title",
-          "narrators"
         ],
         "type": "object"
       },
@@ -36407,7 +36373,7 @@
             "type": "string"
           },
           "duration_seconds": {
-            "description": "Audiobooks only: total listening time, summed over the book's files the viewer can play, as the book's own total_duration_seconds is. Absent for ebooks and when no file reports a duration",
+            "description": "Listening time of the book's longest audiobook, summed over its files that the viewer can play. Absent without an audiobook and when no file reports a duration",
             "examples": [
               41520
             ],
@@ -36415,7 +36381,7 @@
             "type": "integer"
           },
           "played": {
-            "description": "The profile finished this book, by the rule a catalog card's user_state.played follows: an audiobook's visible progress or a visible completed history row, an ebook's reading progress. Absent when false and without a profile",
+            "description": "The profile finished one of the book's audiobooks and ebooks, as on a catalog card's user_state.played. Absent when false and without a profile",
             "examples": [
               true
             ],
@@ -36430,7 +36396,7 @@
             "type": "string"
           },
           "progress_ratio": {
-            "description": "How far the profile is into the book, 0-1: listening position over the progress row's duration for an audiobook, reading progress for an ebook. Present only while the book is started and not played",
+            "description": "How far the profile is into the audiobook or ebook of the book that it used last, 0-1. Present only while that is started and the book is not played",
             "examples": [
               0.42
             ],
@@ -38487,18 +38453,8 @@
             "$ref": "#/components/schemas/CatalogItemUserState",
             "description": "The viewer's flags; absent without a profile"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -39233,18 +39189,8 @@
             },
             "type": "array"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -39540,7 +39486,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
-            "description": "Unique catalog item identifiers (movies, series, seasons, episodes, audiobooks, ebooks, manga) to fetch in request order",
+            "description": "Unique catalog item identifiers (movies, series, seasons, episodes, books, audiobooks, ebooks, manga) to fetch in request order",
             "items": {
               "description": "Opaque identifier",
               "examples": [
@@ -39741,12 +39687,6 @@
           "cursor": {
             "type": "string"
           },
-          "group": {
-            "enum": [
-              "work"
-            ],
-            "type": "string"
-          },
           "groups": {
             "description": "Rule groups; empty matches everything",
             "items": {
@@ -39781,7 +39721,7 @@
             "type": "string"
           },
           "name_prefix": {
-            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
             "type": "string"
           },
           "order": {
@@ -40147,36 +40087,6 @@
           "resolutions",
           "audio_languages",
           "subtitle_languages"
-        ],
-        "type": "object"
-      },
-      "CatalogWorkFormat": {
-        "additionalProperties": false,
-        "properties": {
-          "content_id": {
-            "examples": [
-              "audiobook:dune"
-            ],
-            "type": "string"
-          },
-          "library_id": {
-            "description": "Absent when the edition is not in a library",
-            "examples": [
-              "1"
-            ],
-            "minLength": 1,
-            "type": "string"
-          },
-          "type": {
-            "examples": [
-              "audiobook"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "content_id"
         ],
         "type": "object"
       },
@@ -49342,18 +49252,8 @@
             "$ref": "#/components/schemas/HistoryWatch",
             "description": "The most recent watch of the card's item"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -49928,7 +49828,7 @@
         "additionalProperties": false,
         "properties": {
           "content_id": {
-            "description": "A movie, ebook, series, season or episode",
+            "description": "A movie, book, audiobook, ebook, series, season or episode",
             "examples": [
               "episode:heat-s01e01"
             ],
@@ -49936,7 +49836,7 @@
             "type": "string"
           },
           "scope": {
-            "description": "item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series",
+            "description": "item (default) removes the target itself, a series or season expanding to its episodes and a book to its editions that the viewer may see; show widens a season or episode to its whole series",
             "enum": [
               "item",
               "show"
@@ -49988,7 +49888,7 @@
             "type": "number"
           },
           "media_item_id": {
-            "description": "The item that was watched; an episode when the card is its series",
+            "description": "The item that was watched: an episode when the card is its series, an audiobook or ebook when the card is its book. The book itself when the viewer may not see that edition",
             "examples": [
               "episode:heat-s01e01"
             ],
@@ -58317,7 +58217,7 @@
         "additionalProperties": false,
         "properties": {
           "unwatched": {
-            "description": "Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected.",
+            "description": "Movies, books, episodes, audiobooks, seasons or series to mark unwatched; a book clears every edition that the profile finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected: name their book.",
             "items": {
               "description": "Opaque identifier",
               "examples": [
@@ -58330,7 +58230,7 @@
             "type": "array"
           },
           "watched": {
-            "description": "Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected.",
+            "description": "Movies, books, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched), and a book marks the edition that its play button opens. Ebooks are rejected: name their book.",
             "items": {
               "description": "Opaque identifier",
               "examples": [
@@ -64224,7 +64124,7 @@
             "type": "boolean"
           },
           "mark_watched_records_rewatch": {
-            "description": "Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress) records another play and clears the position; otherwise that mark is a no-op",
+            "description": "Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress), or on a book whose play button opens such an audiobook, records another play and clears the position; otherwise that mark is a no-op",
             "examples": [
               true
             ],
@@ -64293,7 +64193,7 @@
             "type": "number"
           },
           "media_item_id": {
-            "description": "The catalog item",
+            "description": "The catalog item. A book has no progress itself: its editions have",
             "examples": [
               "movie-8f2c1a"
             ],
@@ -64542,7 +64442,7 @@
             "type": "boolean"
           },
           "media_item_id": {
-            "description": "The catalog item",
+            "description": "The catalog item. For a book, the edition that was played",
             "examples": [
               "movie-8f2c1a"
             ],
@@ -75463,18 +75363,8 @@
             ],
             "type": "string"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -75913,18 +75803,8 @@
             ],
             "type": "string"
           },
-          "work_formats": {
-            "description": "Sibling editions of the same work",
-            "items": {
-              "$ref": "#/components/schemas/CatalogWorkFormat"
-            },
-            "type": "array"
-          },
           "work_id": {
-            "description": "The work (book) an audiobook or ebook edition belongs to",
-            "type": "string"
-          },
-          "work_title": {
+            "description": "The book that an audiobook or ebook is an edition of",
             "type": "string"
           },
           "year": {
@@ -176702,12 +176582,12 @@
             }
           },
           {
-            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
               "type": "string"
             }
           },
@@ -176815,19 +176695,6 @@
               "description": "sort=field or -field; one term. Fields: title, year, release_date, added_at, rating, runtime, random, … (see the filters document); absent applies the source's saved or default order",
               "examples": [
                 "-release_date"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "group=work collapses editions of one book into one card",
-            "explode": false,
-            "in": "query",
-            "name": "group",
-            "schema": {
-              "description": "group=work collapses editions of one book into one card",
-              "enum": [
-                "work"
               ],
               "type": "string"
             }
@@ -204149,12 +204016,12 @@
             }
           },
           {
-            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits.",
               "type": "string"
             }
           },
@@ -204262,19 +204129,6 @@
               "description": "sort=field or -field; one term. Fields: title, year, release_date, added_at, rating, runtime, random, … (see the filters document); absent applies the source's saved or default order",
               "examples": [
                 "-release_date"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "group=work collapses editions of one book into one card",
-            "explode": false,
-            "in": "query",
-            "name": "group",
-            "schema": {
-              "description": "group=work collapses editions of one book into one card",
-              "enum": [
-                "work"
               ],
               "type": "string"
             }
@@ -303213,12 +303067,12 @@
             }
           },
           {
-            "description": "A movie, episode, audiobook or ebook; a series is not directly playable",
+            "description": "A movie, episode, audiobook or ebook. A series or book is not directly playable: name its play_content_id",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "A movie, episode, audiobook or ebook; a series is not directly playable",
+              "description": "A movie, episode, audiobook or ebook. A series or book is not directly playable: name its play_content_id",
               "examples": [
                 "movie:heat-1995"
               ],
@@ -303833,7 +303687,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write.",
+        "summary": "Atomically mark up to 100 movies, books, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. The reading state of a book's ebook is written just before it. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write.",
         "tags": [
           "watch"
         ],
@@ -303876,12 +303730,12 @@
             }
           },
           {
-            "description": "A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes",
+            "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes",
+              "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
               "examples": [
                 "movie:heat-1995"
               ],
@@ -303990,7 +303844,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Mark an item unwatched for the acting profile; a season or series clears every episode. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched.",
+        "summary": "Mark an item unwatched for the acting profile; a season or series clears every episode, and a book every edition that the profile finished. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched.",
         "tags": [
           "watch"
         ],
@@ -304031,12 +303885,12 @@
             }
           },
           {
-            "description": "A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes",
+            "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes",
+              "description": "A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition",
               "examples": [
                 "movie:heat-1995"
               ],
@@ -304145,7 +303999,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Mark an item watched for the acting profile; a season or series marks every episode. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone.",
+        "summary": "Mark an item watched for the acting profile; a season or series marks every episode, and a book the edition that its play button opens. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone.",
         "tags": [
           "watch"
         ],

@@ -20,7 +20,7 @@ import (
 )
 
 // Seams of the catalog-items section's actions and lookups: trailer refresh,
-// on-view description translation, people, and literary works. The v1
+// on-view description translation, and people. The v1
 // handlers and the v2 operations both call these; each returns *APIError for
 // a decision the transport renders in its own shape.
 

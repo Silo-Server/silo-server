@@ -16760,7 +16760,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write. */
+    /** Atomically mark up to 100 movies, books, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. The reading state of a book's ebook is written just before it. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write. */
     patch: operations["patchWatched"];
     trace?: never;
   };
@@ -16773,9 +16773,9 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Mark an item watched for the acting profile; a season or series marks every episode. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone. */
+    /** Mark an item watched for the acting profile; a season or series marks every episode, and a book the edition that its play button opens. Marking an already watched item is a no-op, except a movie, episode or audiobook with a resume position from a rewatch: that records another play and clears the position. A season or series mark leaves such episodes alone. */
     post: operations["markWatched"];
-    /** Mark an item unwatched for the acting profile; a season or series clears every episode. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched. */
+    /** Mark an item unwatched for the acting profile; a season or series clears every episode, and a book every edition that the profile finished. Clears the watched state and resume position and keeps watch history. Plays at or before the cutoff the server chooses when this request runs no longer count as watched. */
     delete: operations["unmarkWatched"];
     options?: never;
     head?: never;
@@ -31573,19 +31573,11 @@ export interface components {
     AudiobookDetailExtension: {
       authors: components["schemas"]["BookPerson"][];
       narrators: components["schemas"]["BookPerson"][];
-      other_narrations: components["schemas"]["AudiobookNarration"][];
       publisher?: string;
       related: components["schemas"]["AudiobookRelatedContent"];
       series?: components["schemas"]["AudiobookSeriesGroup"];
       /** Format: int64 */
       total_duration_seconds: number;
-    };
-    AudiobookNarration: {
-      content_id: string;
-      narrators: string[];
-      title: string;
-      /** Format: int64 */
-      year?: number;
     };
     AudiobookRelatedContent: {
       also_by_author: components["schemas"]["AudiobookRelatedItem"][];
@@ -31595,12 +31587,12 @@ export interface components {
       content_id: string;
       /**
        * Format: int64
-       * @description Audiobooks only: total listening time, summed over the book's files the viewer can play, as the book's own total_duration_seconds is. Absent for ebooks and when no file reports a duration
+       * @description Listening time of the book's longest audiobook, summed over its files that the viewer can play. Absent without an audiobook and when no file reports a duration
        * @example 41520
        */
       duration_seconds?: number;
       /**
-       * @description The profile finished this book, by the rule a catalog card's user_state.played follows: an audiobook's visible progress or a visible completed history row, an ebook's reading progress. Absent when false and without a profile
+       * @description The profile finished one of the book's audiobooks and ebooks, as on a catalog card's user_state.played. Absent when false and without a profile
        * @example true
        */
       played?: boolean;
@@ -31610,7 +31602,7 @@ export interface components {
       poster_url?: string;
       /**
        * Format: double
-       * @description How far the profile is into the book, 0-1: listening position over the progress row's duration for an audiobook, reading progress for an ebook. Present only while the book is started and not played
+       * @description How far the profile is into the audiobook or ebook of the book that it used last, 0-1. Present only while that is started and the book is not played
        * @example 0.42
        */
       progress_ratio?: number;
@@ -32688,11 +32680,8 @@ export interface components {
       upcoming_event?: components["schemas"]["CatalogItemUpcomingEvent"];
       /** @description The viewer's flags; absent without a profile */
       user_state?: components["schemas"]["CatalogItemUserState"];
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -33067,11 +33056,8 @@ export interface components {
       versions: components["schemas"]["FileVersion"][];
       /** @description Trailers and clips */
       videos?: components["schemas"]["ItemVideoInfo"][];
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -33134,7 +33120,7 @@ export interface components {
       tmdb_id?: number;
     };
     CatalogItemsBatchBody: {
-      /** @description Unique catalog item identifiers (movies, series, seasons, episodes, audiobooks, ebooks, manga) to fetch in request order */
+      /** @description Unique catalog item identifiers (movies, series, seasons, episodes, books, audiobooks, ebooks, manga) to fetch in request order */
       ids: string[];
       /**
        * @description Presentation library when items exist in several libraries
@@ -33287,8 +33273,6 @@ export interface components {
     CatalogQuery: {
       collection_id?: string;
       cursor?: string;
-      /** @enum {string} */
-      group?: "work";
       /** @description Rule groups; empty matches everything */
       groups?: components["schemas"]["CatalogQueryGroup"][];
       /**
@@ -33307,7 +33291,7 @@ export interface components {
        * @enum {string}
        */
       match?: "all" | "any";
-      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
+      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits. */
       name_prefix?: string;
       /** @enum {string} */
       order?: "asc" | "desc";
@@ -33476,17 +33460,6 @@ export interface components {
       resolutions: string[];
       /** @description Distinct subtitle languages in scope as BCP 47 tags; a stored value that is not a recognizable language passes through */
       subtitle_languages: string[];
-    };
-    CatalogWorkFormat: {
-      /** @example audiobook:dune */
-      content_id: string;
-      /**
-       * @description Absent when the edition is not in a library
-       * @example 1
-       */
-      library_id?: string;
-      /** @example audiobook */
-      type: string;
     };
     CategoryGroup: {
       category: string;
@@ -37098,11 +37071,8 @@ export interface components {
       user_state?: components["schemas"]["CatalogItemUserState"];
       /** @description The most recent watch of the card's item */
       watch: components["schemas"]["HistoryWatch"];
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -37390,12 +37360,12 @@ export interface components {
     };
     HistoryRemovalTarget: {
       /**
-       * @description A movie, ebook, series, season or episode
+       * @description A movie, book, audiobook, ebook, series, season or episode
        * @example episode:heat-s01e01
        */
       content_id: string;
       /**
-       * @description item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series
+       * @description item (default) removes the target itself, a series or season expanding to its episodes and a book to its editions that the viewer may see; show widens a season or episode to its whole series
        * @example item
        * @enum {string}
        */
@@ -37418,7 +37388,7 @@ export interface components {
        */
       duration_seconds: number;
       /**
-       * @description The item that was watched; an episode when the card is its series
+       * @description The item that was watched: an episode when the card is its series, an audiobook or ebook when the card is its book. The book itself when the viewer may not see that edition
        * @example episode:heat-s01e01
        */
       media_item_id: string;
@@ -40875,9 +40845,9 @@ export interface components {
       unignored: number;
     };
     PatchWatchedInputBody: {
-      /** @description Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected. */
+      /** @description Movies, books, episodes, audiobooks, seasons or series to mark unwatched; a book clears every edition that the profile finished. Seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected: name their book. */
       unwatched?: string[];
-      /** @description Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected. */
+      /** @description Movies, books, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched), and a book marks the edition that its play button opens. Ebooks are rejected: name their book. */
       watched?: string[];
     };
     PatchWatchlistInputBody: {
@@ -43546,7 +43516,7 @@ export interface components {
        */
       clear_resume_position: boolean;
       /**
-       * @description Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress) records another play and clears the position; otherwise that mark is a no-op
+       * @description Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress), or on a book whose play button opens such an audiobook, records another play and clears the position; otherwise that mark is a no-op
        * @example true
        */
       mark_watched_records_rewatch: boolean;
@@ -43577,7 +43547,7 @@ export interface components {
        */
       duration_seconds: number;
       /**
-       * @description The catalog item
+       * @description The catalog item. A book has no progress itself: its editions have
        * @example movie-8f2c1a
        */
       media_item_id: string;
@@ -43675,7 +43645,7 @@ export interface components {
        */
       force_overwrite?: boolean;
       /**
-       * @description The catalog item
+       * @description The catalog item. For a book, the edition that was played
        * @example movie-8f2c1a
        */
       media_item_id: string;
@@ -48371,11 +48341,8 @@ export interface components {
        * @enum {string}
        */
       watch_tonight_source: "continue_watching" | "next_up" | "recommendation";
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -48622,11 +48589,8 @@ export interface components {
        * @enum {string}
        */
       watch_tonight_source: "continue_watching" | "next_up" | "recommendation";
-      /** @description Sibling editions of the same work */
-      work_formats?: components["schemas"]["CatalogWorkFormat"][];
-      /** @description The work (book) an audiobook or ebook edition belongs to */
+      /** @description The book that an audiobook or ebook is an edition of */
       work_id?: string;
-      work_title?: string;
       /**
        * Format: int64
        * @example 1995
@@ -115897,8 +115861,6 @@ export interface operations {
         /** @description Opaque cursor from page.next_cursor */
         cursor?: string;
         genre?: string;
-        /** @description group=work collapses editions of one book into one card */
-        group?: "work";
         /** @description JSON array of structured rule groups; use POST catalog/query for larger queries */
         groups?: string;
         /** @description Artwork size for every image in the response; absent picks each surface's default */
@@ -115911,7 +115873,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -133830,8 +133792,6 @@ export interface operations {
         /** @description Opaque cursor from page.next_cursor */
         cursor?: string;
         genre?: string;
-        /** @description group=work collapses editions of one book into one card */
-        group?: "work";
         /** @description JSON array of structured rule groups; use POST catalog/query for larger queries */
         groups?: string;
         /** @description Artwork size for every image in the response; absent picks each surface's default */
@@ -133844,7 +133804,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit applies. Results can include titles a capped unprefixed search omits. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -194669,7 +194629,7 @@ export interface operations {
         "X-Silo-Device-Id"?: string;
       };
       path: {
-        /** @description A movie, episode, audiobook or ebook; a series is not directly playable */
+        /** @description A movie, episode, audiobook or ebook. A series or book is not directly playable: name its play_content_id */
         id: string;
       };
       cookie?: never;
@@ -195027,7 +194987,7 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
-        /** @description A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes */
+        /** @description A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition */
         id: string;
       };
       cookie?: never;
@@ -195134,7 +195094,7 @@ export interface operations {
         "X-Profile-Token"?: string;
       };
       path: {
-        /** @description A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes */
+        /** @description A movie, book, audiobook, ebook, episode, season or series; a season or series expands to its episodes, and a book to an edition */
         id: string;
       };
       cookie?: never;

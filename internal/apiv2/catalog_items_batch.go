@@ -15,7 +15,7 @@ type catalogItemBatchService interface {
 
 // CatalogItemsBatchBody is the getCatalogItemsBatch request body.
 type CatalogItemsBatchBody struct {
-	IDs       []ID `json:"ids" required:"true" minItems:"1" maxItems:"100" doc:"Unique catalog item identifiers (movies, series, seasons, episodes, audiobooks, ebooks, manga) to fetch in request order"`
+	IDs       []ID `json:"ids" required:"true" minItems:"1" maxItems:"100" doc:"Unique catalog item identifiers (movies, series, seasons, episodes, books, audiobooks, ebooks, manga) to fetch in request order"`
 	LibraryID ID   `json:"library_id,omitempty" doc:"Presentation library when items exist in several libraries" example:"1"`
 }
 

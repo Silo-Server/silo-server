@@ -17,7 +17,7 @@ import (
 
 // ProgressEntry is one item's watch position for the acting profile.
 type ProgressEntry struct {
-	MediaItemID     ID      `json:"media_item_id" doc:"The catalog item" example:"movie-8f2c1a"`
+	MediaItemID     ID      `json:"media_item_id" doc:"The catalog item. A book has no progress itself: its editions have" example:"movie-8f2c1a"`
 	PositionSeconds float64 `json:"position_seconds" doc:"Playback position" example:"1325.5"`
 	DurationSeconds float64 `json:"duration_seconds" doc:"Known runtime; 0 when unknown" example:"5400"`
 	Completed       bool    `json:"completed" doc:"Whether the item counts as watched" example:"false"`
@@ -56,7 +56,7 @@ type ProgressCollection struct {
 // ProgressSyncItem is one progress write of a sync batch.
 type ProgressSyncItem struct {
 	ClientRef      *string  `json:"client_ref,omitempty" minLength:"1" maxLength:"128"`
-	MediaItemID    ID       `json:"media_item_id" minLength:"1" doc:"The catalog item" example:"movie-8f2c1a"`
+	MediaItemID    ID       `json:"media_item_id" minLength:"1" doc:"The catalog item. For a book, the edition that was played" example:"movie-8f2c1a"`
 	PositionMs     int64    `json:"position_ms" minimum:"0" doc:"Playback position in milliseconds" example:"1325500"`
 	DurationMs     int64    `json:"duration_ms" minimum:"0" doc:"Known runtime in milliseconds; 0 when unknown" example:"5400000"`
 	ForceOverwrite bool     `json:"force_overwrite,omitempty" doc:"Write the position as given instead of merging it with the stored one" example:"false"`
@@ -116,7 +116,7 @@ type ResumePositionInput struct {
 type ProgressCapabilities struct {
 	Capability
 	ClearResumePosition       bool `json:"clear_resume_position" doc:"Whether clearResumePosition is served: it clears a movie or episode's resume position and keeps its watched state and watch history" example:"true"`
-	MarkWatchedRecordsRewatch bool `json:"mark_watched_records_rewatch" doc:"Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress) records another play and clears the position; otherwise that mark is a no-op" example:"true"`
+	MarkWatchedRecordsRewatch bool `json:"mark_watched_records_rewatch" doc:"Whether markWatched on a watched movie, episode or audiobook that has a resume position (a rewatch in progress), or on a book whose play button opens such an audiobook, records another play and clears the position; otherwise that mark is a no-op" example:"true"`
 	BatchWatched              bool `json:"batch_watched,omitempty" required:"false" doc:"Whether patchWatched (PATCH /api/v2/watched) is served to atomically mark up to 100 targets watched and/or unwatched in one request" example:"true"`
 }
 

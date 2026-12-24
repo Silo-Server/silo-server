@@ -23,7 +23,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { canCurateMetadata as canCurateMetadataForUser } from "@/lib/permissions";
 import { ChaptersSection } from "@/pages/audiobooks/components/ChaptersSection";
-import { NarratorPicker } from "@/pages/audiobooks/components/NarratorPicker";
 import { RelatedRail } from "@/pages/audiobooks/components/RelatedRail";
 import DetailOverview from "@/pages/ItemDetail/components/DetailOverview";
 import type { AudiobookFile } from "@/lib/audiobooks/types";
@@ -277,7 +276,6 @@ export default function AudiobookContent({
   const thisSeriesEntry = seriesEntries.find((entry) => entry.content_id === item.content_id);
   const seriesIndex = thisSeriesEntry?.series_index;
   const publisher = item.audiobook?.publisher || item.studios?.[0] || undefined;
-  const otherNarrations = item.audiobook?.other_narrations ?? [];
   const alsoByAuthor = item.audiobook?.related.also_by_author ?? [];
   const similar = item.audiobook?.related.similar ?? [];
 
@@ -463,16 +461,7 @@ export default function AudiobookContent({
             <p className="text-foreground/80 text-sm sm:text-base">
               {t("web.detail.books.narratedBy", {
                 label: (chunks) => <span>{chunks}</span>,
-                name: (chunks) =>
-                  otherNarrations.length > 0 ? (
-                    <NarratorPicker
-                      currentNarrator={narrator}
-                      currentContentId={item.content_id}
-                      others={otherNarrations}
-                    />
-                  ) : (
-                    <span className="text-foreground font-semibold">{chunks}</span>
-                  ),
+                name: (chunks) => <span className="text-foreground font-semibold">{chunks}</span>,
                 narrator,
               })}
             </p>
