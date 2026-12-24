@@ -1934,15 +1934,22 @@ checked against the binary in the verification step instead. An encrypted
 backup needs the key it was taken with. An unencrypted backup taken with
 another key needs `--accept-lost-credentials`: its encrypted settings and credentials cannot be
 read with this key. Silo refuses to start on a setting it cannot decrypt, so
-after verification such a restore deletes, in the restored database, every
-encrypted `server_settings` row this key cannot open and prints their key
-names (never values) for the admin to enter again. It leaves out the web push
-key pair, which Silo generates again on first use, a staged storage change,
-which the restore drops, and, on a replace, the
-server-specific ones: the replace then gives them the live server's value or
-none (below). Of those, it names only the outside services they belonged to,
-such as the search engine, as kept or to set up again (below). An AI
-provider list alone names no service: every server stores one, usually empty.
+after verification such a restore deletes, from the restored database, every
+encrypted `server_settings` row this key cannot open. It then prints the key
+names (never values) of the settings the admin has to enter again. That list
+leaves out:
+
+- The web push key pair. Silo generates a new one when it next needs it. A
+  browser that subscribed with the old pair gets no more notifications, even
+  after the web app registers it again at sign-in, until its owner turns them
+  off and on again in Settings.
+- A staged storage change, which the restore drops.
+- On a replace, every server-specific setting: the replace gives it the live
+  server's value or none (below). The command names only the outside services
+  these settings belonged to, such as the search engine, as kept or to set up
+  again (below). An AI provider list alone names no service: every server
+  stores one, usually empty.
+
 Rows are only deleted, never renamed: a value is bound to its key name.
 
 ### Connections to outside services
