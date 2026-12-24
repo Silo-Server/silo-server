@@ -2,7 +2,7 @@ import type { AdminSession } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { useT } from "@/i18n";
-import { classifyActivityMethod } from "@/pages/adminActivityPresentation";
+import { classifyActivityMethod, getSessionClientLabel } from "@/pages/adminActivityPresentation";
 
 import { formatPlayMethod } from "../format";
 import { DetailCard, ListRow, ProgressBar } from "../ui";
@@ -45,7 +45,7 @@ function WatchingNowRow({ session }: { session: AdminSession }) {
     session.profile_name
       ? t("web.admin.users.detail.overview.watching.profile", { name: session.profile_name })
       : "",
-    session.client_label || session.client_name || "",
+    getSessionClientLabel(session),
     session.client_ip ?? "",
   ]
     .filter(Boolean)

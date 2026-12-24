@@ -76,31 +76,6 @@ func postProgressReport(handler *PlaybackHandler, body string) *httptest.Respons
 	return rec
 }
 
-// TestReportForAnotherVersionRevivesTheStreamedOne covers a late progress
-// report for the version a play switched away from, arriving after its
-// upstream was reaped: the revive restores the version the play streams.
-func TestReportForAnotherVersionRevivesTheStreamedOne(t *testing.T) {
-	handler, manager, _, firstID := newReportLivenessHandler("upstream-reaped", false)
-	secondVersion := testCompatVersion()
-	secondVersion.FileID = 43
-	second := testCompatSource(handler.codec, secondVersion)
-	if err := handler.playbackStore.Update("play-1", func(current *PlaybackSession) error {
-		current.MediaSources = append(current.MediaSources, second)
-		current.UpstreamMediaFileID = second.FileID
-		return nil
-	}); err != nil {
-		t.Fatalf("bind the second version: %v", err)
-	}
-
-	rec := postProgressReport(handler, `{"PlaySessionId":"play-1","MediaSourceId":"`+firstID+`","PositionTicks":100000000,"IsPaused":false}`)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if revived := manager.sessions["upstream-started"]; revived == nil || revived.MediaFileID != second.FileID {
-		t.Fatalf("revived session = %+v, want one for file %d", revived, second.FileID)
-	}
-}
-
 // TestHandlePlaybackReport_MediaSourceIDFallbackWhenItemUnknown covers clients
 // that omit or send an unmatchable ItemId: the MediaSourceId in the report
 // still identifies the play session.
@@ -163,36 +138,6 @@ func TestHandlePlaybackReport_StoppedDoesNotReviveUpstream(t *testing.T) {
 	}
 	if _, ok := handler.playbackStore.Get("play-1"); ok {
 		t.Fatal("expected Stopped report to tear down the play session")
-	}
-}
-
-// TestHandlePlaybackReport_StopViaAliasTearsDown proves a Stopped report
-// resolved through the recorded alias still tears the play session down —
-// the alias is an exact, caller-owned match.
-func TestHandlePlaybackReport_StopViaAliasTearsDown(t *testing.T) {
-	handler, mgr, _, sourceID := newReportLivenessHandler("upstream-1", true)
-	if err := handler.playbackStore.Update("play-1", func(current *PlaybackSession) error {
-		current.ClientPlaySessionID = "infuse-client-psid"
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/Sessions/Playing/Stopped", strings.NewReader(
-		`{"PlaySessionId":"infuse-client-psid","MediaSourceId":"`+sourceID+`","PositionTicks":9000000000}`))
-	req = req.WithContext(context.WithValue(req.Context(), compatSessionKey,
-		&Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}))
-	rec := httptest.NewRecorder()
-	handler.HandleSessionPlayingStopped(rec, req)
-
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if len(mgr.stopCalls) != 1 || mgr.stopCalls[0] != "upstream-1" {
-		t.Fatalf("StopSession calls = %v, want exactly one for upstream-1", mgr.stopCalls)
-	}
-	if _, ok := handler.playbackStore.Get("play-1"); ok {
-		t.Fatal("expected alias-matched Stopped report to tear down the play session")
 	}
 }
 

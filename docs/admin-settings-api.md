@@ -16,6 +16,11 @@ no-store responses:
   whose changes need a server restart (`internal/config/restart_keys.go`).
   `GET /api/v2/admin/server/status` reports whether such a change is pending
   (see [server status and restarts](admin-api.md#server-status-and-restarts)).
+- `GET /api/v2/admin/settings/profile-metadata-languages`: `languages`, a sorted
+  list of metadata languages set on the server's profiles, to suggest a value
+  for `metadata.saved_languages`. Profiles that follow the library or each
+  title's original language add none. The list is empty when no profile sets a
+  metadata language, and on servers that keep user data in SQLite.
 - `GET /api/v2/admin/settings/sensitive-status`: configured secret key names,
   `managed_by_env` names, and `managed_by_env_vars`. Values are never returned.
   `configured` and `managed_by_env` are arrays and `managed_by_env_vars` is an
@@ -95,9 +100,9 @@ Batch validation considers the prospective combined values. Single-key
 validation keeps the paired-setting repair behavior. Empty values follow the
 clear/default rules of each key. A validation failure is `422 validation_failed`,
 with an `errors[]` entry at `body.<field>` when the failure names a field.
-Machine-managed keys, including the `auth.jwt_secret` and
-`audiobooks.abs.jwt_secret` signing keys the server generates itself, are
-refused with `422 validation_failed` and the detail
+Machine-managed keys, including the `auth.jwt_secret`,
+`audiobooks.abs.jwt_secret` and `auth.stream_signing_keys` signing keys the
+server generates itself, are refused with `422 validation_failed` and the detail
 `<key> is managed internally`, and nothing is written. The batch PUT checks `If-Match` before the
 keys, so a stale validator still answers 412. Turning
 `auth.local_password_login` off while no enabled break-glass administrator can
@@ -536,7 +541,8 @@ after 10 seconds, even for a URL that turns the socket timeouts off.
 - Connecting selects the database number, so a number the Redis server does
   not have (16 or more on a Redis with the default 16 databases) fails the
   same way an unreachable host does. So does a Redis user whose ACL does not
-  grant the channels (the pattern `&silo:*`).
+  grant the channels (the pattern `&silo:*`; a list by name has to include
+  every channel in [Redis event bus](architecture/redis-event-bus.md)).
 - A failed connection answers a `422` validation problem. The detail says whether Redis refused
   the connection, refused the channels, or could not be reached, or that
   `redis.url` is not a URL the Redis clients can read (a bare `host:port` an

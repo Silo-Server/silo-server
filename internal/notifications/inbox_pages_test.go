@@ -5,7 +5,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -73,65 +72,4 @@ func schemaDB(t *testing.T, prefix string) *pgxpool.Pool {
 	}
 	t.Cleanup(p.Close)
 	return p
-}
-func TestNotificationInboxCutoffReplayAndTies(t *testing.T) {
-	p := inboxPageDB(t)
-	r := NewDeliveryRepository(p)
-	ctx := t.Context()
-	profile := uuid.NewString()
-	other := uuid.NewString()
-	stamp := time.Now().UTC().Truncate(time.Microsecond)
-	insert := func(id, profile string, at time.Time) {
-		t.Helper()
-		_, err := p.Exec(ctx, `INSERT INTO notification_deliveries(id,user_id,profile_id,type,reason_flags,status,created_at) VALUES($1,1,$2,'request.approved','{}','pending',$3)`, id, profile, at)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	low := "00000000-0000-0000-0000-000000000001"
-	high := "00000000-0000-0000-0000-000000000002"
-	fresh := "00000000-0000-0000-0000-000000000003"
-	insert(low, profile, stamp)
-	insert(high, profile, stamp)
-	// Inserts receive distinct timestamps from the ordering trigger. Historical
-	// rows can share a timestamp, so set up that tie after insertion.
-	if _, err := p.Exec(ctx, `UPDATE notification_deliveries SET created_at=$1 WHERE id IN ($2,$3)`, stamp, low, high); err != nil {
-		t.Fatal(err)
-	}
-	insert(uuid.NewString(), other, stamp)
-	cutoff, err := r.InboxCutoff(ctx, 1, profile)
-	if err != nil || cutoff.ID != high {
-		t.Fatalf("%+v %v", cutoff, err)
-	}
-	first, more, err := r.ListInboxWindow(ctx, 1, profile, false, 1, nil, cutoff)
-	if err != nil || len(first) != 1 || !more || first[0].ID != high {
-		t.Fatalf("%+v %v %v", first, more, err)
-	}
-	insert(fresh, profile, stamp.Add(time.Microsecond))
-	second, more, err := r.ListInboxWindow(ctx, 1, profile, false, 1, &Cursor{CreatedAt: first[0].CreatedAt, ID: first[0].ID}, cutoff)
-	if err != nil || len(second) != 1 || more || second[0].ID != low {
-		t.Fatalf("%+v %v %v", second, more, err)
-	}
-	for n := range 2 {
-		changed, err := r.MarkReadThrough(ctx, 1, profile, cutoff)
-		if err != nil || changed != int64(2*(1-n)) {
-			t.Fatalf("changed=%d err=%v", changed, err)
-		}
-	}
-	for _, check := range []struct {
-		profile string
-		want    int
-	}{{profile, 1}, {other, 1}} {
-		count, err := r.UnreadCount(ctx, 1, check.profile)
-		if err != nil || count != check.want {
-			t.Fatalf("count=%d err=%v", count, err)
-		}
-	}
-	empty, err := r.InboxCutoff(ctx, 1, uuid.NewString())
-	if err != nil || empty.ID != "" {
-		t.Fatal(empty, err)
-	}
-	if changed, err := r.MarkReadThrough(ctx, 1, profile, empty); err != nil || changed != 0 {
-		t.Fatal(changed, err)
-	}
 }

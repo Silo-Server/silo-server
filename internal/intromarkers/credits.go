@@ -4,8 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
@@ -154,6 +155,30 @@ func creditsTailSettledHashes() []string {
 	return hashes
 }
 
+// creditsSettledHashes keys the season states that keep a credits run off a
+// group while they stand, the run's own first. A run without tail passes also
+// keeps off a group a tail-capable run settled, under any behavior version:
+// its audio-only result could replace the audio and video credits written
+// there, and that run would not come back.
+func creditsSettledHashes(creditsTail bool) []string {
+	hashes := []string{CreditsAnalysisConfigHash(creditsTail)}
+	if !creditsTail {
+		hashes = append(hashes, creditsTailSettledHashes()...)
+	}
+	return hashes
+}
+
+// creditsStateStands reports whether existing, a state stored under one of
+// creditsSettledHashes, still stands for a group whose inputs have signature.
+// own is whether that is the run's own hash. Changed chapters alone don't
+// reopen a group another hash settled (creditsSignatureWithoutChapters).
+func creditsStateStands(existing *SeasonState, own bool, signature string, now time.Time) bool {
+	if existing == nil || own {
+		return existing.standsFor(signature, now)
+	}
+	return creditsSignatureWithoutChapters(existing.InputSignature) == creditsSignatureWithoutChapters(signature) && existing.settled(now)
+}
+
 // creditsInputSignature is creditsFileSignature plus, for a group with
 // chapters, their titles and bounds: placed credits start on a nearby chapter
 // boundary (snapCreditsStartToChapter), so a rescan that changes them analyzes
@@ -182,12 +207,13 @@ func creditsSignatureWithoutChapters(signature string) string {
 // metadata rules out its tail pass. A probe repair that fills in a missing
 // or misread video codec changes it, so a settled group is analyzed again.
 func creditsFileSignature(candidates []Candidate) string {
-	parts := make([]string, 0, len(candidates)+1)
+	parts := signatureParts{buf: make([]byte, 0, 24*len(candidates)), spans: make([]signatureSpan, 0, len(candidates))}
 	for _, c := range candidates {
-		parts = append(parts, fmt.Sprintf("%d:%s", c.FileID, tailUnusableBeforeSampling(c)))
+		buf := strconv.AppendInt(parts.buf, int64(c.FileID), 10)
+		buf = append(buf, ':')
+		parts.buf = append(buf, tailUnusableBeforeSampling(c)...)
+		parts.end()
 	}
-	sort.Strings(parts)
-	parts = append(parts, InputSignature(candidates))
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+	sum := parts.digest('\n', InputSignature(candidates))
 	return hex.EncodeToString(sum[:])
 }

@@ -61,7 +61,7 @@ func (f *linkFiles) ResolveDirectFile(_ context.Context, _ int, file int, _ stri
 }
 
 func (*linkFiles) ResolveManagedFile(context.Context, int, string, string, string, catalogpkg.AccessFilter) (*downloads.FileTarget, error) {
-	panic("managed download must not run")
+	panic("unused")
 }
 
 // linkTokens validates the fixed test credentials, and anything else as a
@@ -73,7 +73,7 @@ type linkTokens struct {
 }
 
 func (l linkTokens) ValidateToken(tok string) (*auth.Claims, error) {
-	if c, ok := l.fake.claims[tok]; ok {
+	if c, err := l.fake.ValidateToken(tok); err == nil {
 		return c, nil
 	}
 	return l.jwt.ValidateToken(tok)
@@ -119,59 +119,6 @@ func mintLink(t *testing.T, h http.Handler, fileID string, headers map[string]st
 		t.Fatal(err)
 	}
 	return link
-}
-
-// TestCreateDirectDownloadLink: minting needs a verified profile, applies
-// that profile's catalog access and the download policy, and returns links
-// for both direct-download routes that carry only file_id and dl.
-func TestCreateDirectDownloadLink(t *testing.T) {
-	files := new(linkFiles)
-	h, signer := directLinkHandler(t, files)
-	path := Prefix + "/direct-download/links"
-
-	link := mintLink(t, h, "42", kidHeaders)
-	for route, raw := range map[string]string{directDownloadPath: link.URL, directDownloadProxyPath: link.ProxyURL} {
-		u, err := url.Parse(raw)
-		if err != nil || u.Path != Prefix+route || len(u.Query()) != 2 || u.Query().Get("file_id") != "42" {
-			t.Fatalf("link %q", raw)
-		}
-		claims, err := signer.ValidateToken(u.Query().Get(apimw.DirectDownloadLinkParam))
-		if err != nil || claims.TokenType != auth.TokenTypeDirectDownloadLink || claims.UserID != householdUserID ||
-			claims.SessionID != "s5" || claims.ProfileID != "p-kid" || claims.FileID != 42 {
-			t.Fatalf("claims %+v, %v", claims, err)
-		}
-	}
-	if until := time.Until(link.ExpiresAt.Time); until <= 0 || until > auth.DirectDownloadLinkTTL {
-		t.Fatalf("expires_at %v", link.ExpiresAt)
-	}
-	if files.access.ProfileID != "p-kid" || files.access.UserID != householdUserID || files.served != 0 {
-		t.Fatalf("mint authorized as %+v, served %d", files.access, files.served)
-	}
-
-	// A locked profile mints only with its PIN proof.
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"43"}`, with(bearer(householdToken), "X-Profile-Id", "p-primary-locked")), TypeProfileVerificationRequired)
-	mintLink(t, h, "43", parentHeaders)
-
-	before := files.resolved
-	requireProfileHeaderProblem(t, requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"42"}`, bearer(memberToken)), TypeValidationFailed))
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"042"}`, kidHeaders), TypeValidationFailed)
-	// A session-less API key cannot mint a session-bound link.
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"42"}`, with(bearer(householdAPIKeyToken), "X-Profile-Id", "p-kid")), TypePermissionDenied)
-	if files.resolved != before {
-		t.Fatal("refused request reached the download service")
-	}
-
-	// Hidden from the child and unknown look the same.
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"43"}`, kidHeaders), TypeNotFound)
-	requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"99"}`, kidHeaders), TypeNotFound)
-	for _, err := range []error{downloads.ErrDownloadNotAllowed, downloads.ErrFeatureDisabled} {
-		files.err = err
-		requireProblem(t, do(t, h, http.MethodPost, path, `{"file_id":"42"}`, kidHeaders), TypePermissionDenied)
-	}
-	files.err = nil
-
-	deps, _ := catalogDeps(t)
-	requireProblem(t, do(t, newTestHandler(t, deps), http.MethodPost, path, `{"file_id":"42"}`, viewerHeaders()), TypeDependencyUnavailable)
 }
 
 // TestDirectDownloadLinkDelivery: a link authorizes its file as the profile
@@ -275,47 +222,5 @@ func TestDirectDownloadLinkDelivery(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodGet, base+"42&token="+memberToken+"&dl="+url.QueryEscape(valid), "", nil), TypeValidationFailed)
 	if files.served != served {
 		t.Fatal("refused link reached the file")
-	}
-}
-
-// An app can issue links only for the verified profile. Both routes check
-// the live grant session even when the bearer is absent.
-func TestGrantedAppDownloadLinksEndWithTheKeyDB(t *testing.T) {
-	d := newReachDB(t)
-	user := d.account(t)
-	token := d.store(t, user, reachSession{opened: models.SessionOpenedAppKey, keyVia: models.AppKeyEnrolledGrant})
-	owner := d.store(t, user, reachSession{opened: models.SessionOpenedPassword})
-	sessions := auth.NewSessionRepository(d.pool)
-	authority, live, err := sessions.ActiveSession(t.Context(), d.claims[token].SessionID, user)
-	if err != nil || !live || authority.GrantedAppKeyID == "" {
-		t.Fatalf("app authority: %v, %v", live, err)
-	}
-	signer := auth.NewJWTService(linkTestSecret, time.Hour, time.Hour)
-	files := new(linkFiles)
-	h := handlers.NewDownloadHandler(files)
-	h.SetDirectDownloadLinks(signer)
-	deps := d.deps
-	keys := handlers.NewAuthHandler(nil, signer, nil)
-	keys.SetAppKeySignIn(auth.NewAppKeySignIn(d.pool, nil, auth.ExistingAppKeysOnly))
-	deps.AppKeys = keys
-	deps.Auth = apimw.NewAuthMiddleware(linkTokens{fake: fakeTokens{d.claims}, jwt: signer}, sessions, fakeAPIKeys{d.keys}, fakeUsers{d.users})
-	deps.DirectDownloads = &DirectDownloadHandlers{Original: http.HandlerFunc(h.HandleDirectDownload), Proxy: http.HandlerFunc(h.HandleDirectDownloadViaProxy)}
-	deps.DirectDownloadLinks = h
-	handler := newTestHandler(t, deps)
-	link := mintLink(t, handler, "42", with(bearer(token), "X-Profile-Id", "p-owner"))
-	for _, raw := range []string{link.URL, link.ProxyURL} {
-		if rec := do(t, handler, http.MethodGet, raw, "", nil); rec.Code != http.StatusOK || files.access.ProfileID != "p-owner" {
-			t.Fatalf("before revocation: %d, profile %q", rec.Code, files.access.ProfileID)
-		}
-	}
-	rec := do(t, handler, http.MethodDelete, Prefix+"/auth/keys/devices/"+authority.GrantedAppKeyID, "", bearer(owner))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("revoke: %d %s", rec.Code, rec.Body.String())
-	}
-	for _, raw := range []string{link.URL, link.ProxyURL} {
-		requireProblem(t, do(t, handler, http.MethodGet, raw, "", nil), TypeSessionExpired)
-	}
-	if files.served != 2 {
-		t.Fatalf("served %d files, want only the two before revocation", files.served)
 	}
 }

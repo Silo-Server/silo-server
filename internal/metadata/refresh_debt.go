@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/titleutil"
 )
 
 const (
@@ -194,6 +195,38 @@ func nextRefreshAtForEpisodeDebt(reasonMask int64, attemptCount int, now time.Ti
 		windowEnd := ep.AirDate.Add(EpisodeRecentStillWindow + time.Minute)
 		if windowEnd.After(now) && windowEnd.Before(next) {
 			next = windowEnd
+		}
+	}
+	return next
+}
+
+// provisionalTitleChecks are how long after its air date an episode with
+// parked debt that is still titled TBA/TBD is looked up again.
+//
+// Air dates are stored as midnight UTC with no time or time zone, and an
+// evening show in the Americas airs after the following midnight UTC, so the
+// first check waits two days. The later ones avoid the days a weekly show's
+// next file arrives, because linking it re-syncs this row.
+var provisionalTitleChecks = [...]time.Duration{2 * 24 * time.Hour, 4 * 24 * time.Hour, 11 * 24 * time.Hour, 18 * 24 * time.Hour}
+
+// nextRefreshAtForEpisode is nextRefreshAtForEpisodeDebt for an episode's own
+// row. Once parked, a TBA/TBD title is also due at its next
+// provisionalTitleChecks time instead of only when the recent window closes.
+// Season and series rows don't need these checks: a series sweep gives every
+// episode with debt a row of its own.
+//
+// Only a check still ahead counts, so one that ran is not due again. A re-sync
+// that comes after a check is due but before the scheduled refresh claims it
+// moves the row to the next check.
+func nextRefreshAtForEpisode(reasonMask int64, attemptCount int, now time.Time, episode *models.Episode) time.Time {
+	next := nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now, episode)
+	if !isParkedEpisodeDebt(reasonMask, attemptCount) || episode == nil || episode.AirDate == nil ||
+		!titleutil.IsProvisionalEpisodeTitle(episode.Title) {
+		return next
+	}
+	for _, wait := range provisionalTitleChecks {
+		if check := episode.AirDate.Add(wait); check.After(now) && check.Before(next) {
+			return check
 		}
 	}
 	return next
