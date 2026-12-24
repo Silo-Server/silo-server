@@ -582,6 +582,54 @@ func TestBookRefreshRunsOnItsEditionsDB(t *testing.T) {
 		t.Fatalf("after a complete refresh, the book is %q with locks %v, want its edition's title", got, locks)
 	}
 
+	// The other edition is in a library that this curator has no right to.
+	exec(`UPDATE media_items SET locked_fields = '{0}' WHERE content_id = $1`, bookID)
+	reset, err := resolver.ResolveScope(ctx, bookID, 0, ItemRefreshModeReset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reset.CurationScope = &access.MetadataCurationScope{LibraryIDs: []int{f.folderID}}
+	if _, err := f.executor.Execute(ctx, *reset, nil); !errors.Is(err, access.ErrMetadataCurationScope) {
+		t.Fatalf("a curator reset a book of another library, too: %v", err)
+	}
+	if _, locks := title(); len(locks) != 1 {
+		t.Fatal("a curator dropped the locks of a book outside their libraries")
+	}
+	reset.CurationScope = nil
+
+	// A book whose editions another book takes over does not unlock that one, but
+	// keeps its reset when it only gets another ID.
+	emptied, survivor, renamed := bookID, bookID+"-survivor", bookID+"-renamed"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{emptied, survivor, renamed})
+	})
+	exec(`INSERT INTO media_items (content_id, type, title, status, locked_fields) VALUES ($1, 'book', 'Kept', 'matched', '{0}')`, survivor)
+	exec(`INSERT INTO book_works (work_content_id, created_at) VALUES ($1, now() - interval '1 day')`, survivor)
+	evict := f.executor.evictRails
+	during := func(sql string, args ...any) {
+		f.executor.evictRails = func(ids ...string) {
+			f.executor.evictRails = evict
+			exec(sql, args...)
+		}
+	}
+	during(`UPDATE book_editions SET work_content_id = $2 WHERE work_content_id = $1`, bookID, survivor)
+	if _, err := f.executor.Execute(ctx, *reset, nil); err != nil {
+		t.Fatal(err)
+	}
+	bookID = survivor
+	if got, locks := title(); got != "Kept" || len(locks) != 1 {
+		t.Fatalf("the book that took over the editions is %q with locks %v, want it left alone", got, locks)
+	}
+	during(`UPDATE media_items SET content_id = $2 WHERE content_id = $1`, survivor, renamed)
+	reset.RequestedContentID, reset.RefreshContentID = survivor, survivor
+	if _, err := f.executor.Execute(ctx, *reset, nil); err != nil {
+		t.Fatal(err)
+	}
+	bookID = renamed
+	if got, locks := title(); got != "Dune" || len(locks) != 0 {
+		t.Fatalf("a book that got another ID during its reset is %q with locks %v, want it reset", got, locks)
+	}
+
 	req, err := resolver.ResolveScope(ctx, bookID, 0, ItemRefreshModeQuick)
 	if err != nil {
 		t.Fatal(err)

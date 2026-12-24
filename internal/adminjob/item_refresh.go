@@ -522,7 +522,8 @@ var errRebuiltItemMatching = errors.New("rebuilt series is still being matched")
 // (catalog.ItemRepository).
 type itemRefreshBookRepo interface {
 	BooksOfEditions(ctx context.Context, ids []string) (map[string]string, error)
-	UpdateMetadata(ctx context.Context, contentID string, upd *catalog.MetadataUpdate) error
+	BookCreatedAt(ctx context.Context, bookID string) (time.Time, error)
+	UnlockBook(ctx context.Context, bookID string, created time.Time) (bool, error)
 }
 
 // itemRefreshItemStatusReader reads catalog item statuses.
@@ -850,9 +851,18 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 // executeBook refreshes the editions of a book one after another. One that fails
 // does not stop the others, but it fails the job. Each of them passes its new
 // values on to the book. A reset also drops the book's own locks, once every
-// edition was reset, so the book shows its edition's values again.
+// edition was reset, so the book shows its edition's values again. A book that
+// this one was merged into meanwhile keeps its locks: nobody asked to reset it.
 func (e *ItemRefreshExecutor) executeBook(ctx context.Context, req ItemRefreshRequest, progress func(current, total int, message string)) (*ItemRefreshResult, error) {
 	result := &ItemRefreshResult{RequestedContentID: req.RequestedContentID, ScanResult: &scanner.ScanResult{}}
+	reset := req.Mode == ItemRefreshModeReset && e.books != nil && e.bookWorks != nil
+	var created time.Time
+	if reset {
+		var err error
+		if created, err = e.books.BookCreatedAt(ctx, req.RequestedContentID); err != nil {
+			return nil, fmt.Errorf("refresh metadata: %w", err)
+		}
+	}
 	var editions []string
 	var failed []error
 	var warnings []string
@@ -897,8 +907,8 @@ func (e *ItemRefreshExecutor) executeBook(ctx context.Context, req ItemRefreshRe
 			bookID, edition = books[id], id
 		}
 	}
-	if req.Mode == ItemRefreshModeReset && edition != "" && e.bookWorks != nil {
-		if err := e.unlockBook(ctx, req, bookID, edition); err != nil {
+	if reset && edition != "" {
+		if err := e.unlockBook(ctx, req, bookID, created, edition); err != nil {
 			return nil, fmt.Errorf("refresh metadata: %w", err)
 		}
 	}
@@ -907,14 +917,19 @@ func (e *ItemRefreshExecutor) executeBook(ctx context.Context, req ItemRefreshRe
 	return result, nil
 }
 
-// unlockBook drops the locks of a book and gives it the values of its editions,
-// of which edition is one.
-func (e *ItemRefreshExecutor) unlockBook(ctx context.Context, req ItemRefreshRequest, bookID, edition string) error {
+// unlockBook drops the locks of the book created at the given time and gives it
+// the values of its editions, of which edition is one. It leaves another book
+// alone.
+func (e *ItemRefreshExecutor) unlockBook(ctx context.Context, req ItemRefreshRequest, bookID string, created time.Time, edition string) error {
 	if req.CurationScope != nil {
 		ctx = access.WithMetadataCurationAuthorizer(ctx, req.CurationScope.Authorizer())
 	}
-	if err := e.books.UpdateMetadata(ctx, bookID, &catalog.MetadataUpdate{LockedFields: &[]int{}}); err != nil {
+	unlocked, err := e.books.UnlockBook(ctx, bookID, created)
+	if err != nil {
 		return fmt.Errorf("dropping the locks of book %s: %w", bookID, err)
+	}
+	if !unlocked {
+		return nil
 	}
 	if _, err := e.bookWorks.EnsureWork(ctx, edition); err != nil {
 		return fmt.Errorf("resetting book %s to its editions: %w", bookID, err)

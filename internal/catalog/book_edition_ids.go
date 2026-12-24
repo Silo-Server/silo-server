@@ -2,7 +2,11 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -111,6 +115,45 @@ func BooksOfEditions(ctx context.Context, q rowQuerier, ids []string) (map[strin
 		return nil, fmt.Errorf("reading the books of editions: %w", err)
 	}
 	return books, nil
+}
+
+// BookCreatedAt returns when a book was created, the zero time when there is none
+// with this ID. A book that takes another ID keeps the time, so it tells the book
+// from another one that it was merged into.
+func (r *ItemRepository) BookCreatedAt(ctx context.Context, bookID string) (created time.Time, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT created_at FROM book_works WHERE work_content_id = $1`, bookID).Scan(&created)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, fmt.Errorf("reading the age of book %s: %w", bookID, err)
+	}
+	return created, nil
+}
+
+// UnlockBook drops an admin's locks on the book that was created at the given
+// time, if bookID is still that one, and reports whether it is. A curator needs
+// access to every library of the book.
+func (r *ItemRepository) UnlockBook(ctx context.Context, bookID string, created time.Time) (bool, error) {
+	tx, err := r.pool.BeginTx(ctx, MetadataCurationTxOptions(ctx))
+	if err != nil {
+		return false, fmt.Errorf("unlocking book %s: %w", bookID, err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op once committed
+	tag, err := tx.Exec(ctx, `
+		SELECT 1 FROM media_items mi JOIN book_works bw ON bw.work_content_id = mi.content_id
+		WHERE mi.content_id = $1 AND bw.created_at = $2
+		FOR UPDATE OF mi`, bookID, created)
+	if err != nil {
+		return false, fmt.Errorf("unlocking book %s: %w", bookID, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	if err := GuardMetadataCurationItems(ctx, tx, bookID); err != nil {
+		return false, err
+	}
+	if err := r.UpdateMetadataTx(ctx, tx, bookID, &MetadataUpdate{LockedFields: &[]int{}}); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }
 
 // EditionsOfBooks is the package's EditionsOfBooks on the repository's pool.
