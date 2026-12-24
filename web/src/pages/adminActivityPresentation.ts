@@ -202,24 +202,6 @@ export function isJellyfinSession(session: Pick<AdminSession, "is_jellyfin_clien
   return session.is_jellyfin_client === true;
 }
 
-export function formatPlaybackDecisionSummary(session: AdminSession): string {
-  const videoDecision = normalizeStreamDecision(session.video_decision || session.play_method);
-  const audioDecision = normalizeStreamDecision(
-    session.audio_decision || (session.transcode_audio ? "transcode" : session.play_method),
-  );
-
-  if (videoDecision && videoDecision === audioDecision) {
-    return videoDecision;
-  }
-  if (videoDecision === "transcode" || audioDecision === "transcode") {
-    return "transcode";
-  }
-  if (videoDecision === "copy" || audioDecision === "copy") {
-    return "copy";
-  }
-  return videoDecision || audioDecision || session.play_method || "";
-}
-
 export function formatTranscodeModeSummary(session: AdminSession): string | null {
   const videoDecision = normalizeStreamDecision(session.video_decision || session.play_method);
   const audioDecision = normalizeStreamDecision(

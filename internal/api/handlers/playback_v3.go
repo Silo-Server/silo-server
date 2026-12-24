@@ -9404,15 +9404,6 @@ func sanitizeDiagnosticsV3(values map[string]string) map[string]string {
 	return result
 }
 
-func containsStringFoldV3(values []string, wanted string) bool {
-	for _, value := range values {
-		if strings.EqualFold(value, wanted) {
-			return true
-		}
-	}
-	return false
-}
-
 // containsStringExactV3 compares attempt keys byte-for-byte: they are
 // case-sensitive FNV hex digests, so case-folding would treat distinct keys
 // as equal.
