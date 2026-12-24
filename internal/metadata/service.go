@@ -4627,6 +4627,11 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 		return s.refreshItemTarget(ctx, contentID, folderID, mode, incrementDebtAttempt, reset)
 	case RefreshTargetSeason:
 		seriesID, err := s.refreshSeasonTarget(ctx, contentID, folderID, mode, reset)
+		if errors.Is(err, errSeasonListUnread) && mode != ModeScheduledRefresh {
+			// A manual refresh is done with what the other providers sent, but a
+			// season queued for this list stays queued.
+			return nil
+		}
 		if err != nil {
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
@@ -5770,7 +5775,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	var ownAnswer *targetAnswer
 	resetApplied := false
 	seasonQueued := false
-	// listUnread reports that the provider that numbers the series didn't answer.
+	// listUnread reports that the provider that numbers the series didn't answer
+	// in the series' own language.
 	listUnread := false
 	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
@@ -5797,7 +5803,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			}
 		}
 		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
-		if i, ok := answer.structures.index[scoped.preferred]; ok && answer.structures.list[i].failed {
+		if i, ok := answer.structures.index[scoped.preferred]; canonical && ok && answer.structures.list[i].failed {
 			listUnread = true
 		}
 		if episodeNumber > 0 && reset == nil && !seasonQueued {
@@ -5875,10 +5881,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if !updated {
 		return ErrMetadataNotFound
 	}
-	if listUnread && episodeNumber == 0 && mode == ModeScheduledRefresh {
-		// Another provider's answer is stored, but the season was queued for this
-		// one's list: the failure keeps its retry.
-		return fmt.Errorf("season %d: %s did not return its episodes", seasonNumber, scoped.preferred)
+	if listUnread && episodeNumber == 0 && reset == nil {
+		return fmt.Errorf("season %d: %w from %s", seasonNumber, errSeasonListUnread, scoped.preferred)
 	}
 	// The providers listed nothing in the series' own language or the row's, but
 	// did in another, whose write leaves the base row alone: the target was not

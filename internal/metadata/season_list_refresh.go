@@ -22,6 +22,11 @@ import (
 // queueSeasonsForArrivedEpisodes clears it when the file arrives.
 const episodeSourceAwaitingFile = "provider_awaiting_file"
 
+// errSeasonListUnread reports a season refresh that stored other providers'
+// answers without one from the provider that numbers the series. A scheduled
+// refresh fails with it, which keeps its retry.
+var errSeasonListUnread = errors.New("no episode list")
+
 // awaitsFile reports whether the row about to be written keeps or gets
 // episodeSourceAwaitingFile. A row a provider creates usually has no file yet.
 // When it does, on a first import or for a by-date file, its season is queued

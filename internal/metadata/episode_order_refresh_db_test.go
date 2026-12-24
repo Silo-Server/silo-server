@@ -509,6 +509,9 @@ func TestEpisodeRefreshQueuesSeasonForNewEpisodesDB(t *testing.T) {
 	}
 	// An outage must not use up the only refresh that reads the list.
 	tvdb.failIn = "en"
+	if err := f.service.RefreshTargetForLibrary(ctx, RefreshTargetSeason, season.ContentID, 0); err != nil || !queued() {
+		t.Fatalf("manual season refresh during an outage = %v, want no error and the season still queued", err)
+	}
 	if err := f.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetSeason, season.ContentID, 0, ""); err == nil || !queued() {
 		t.Fatalf("season refresh during an outage = %v, want an error and the season still queued", err)
 	}
