@@ -203,34 +203,32 @@ func (qb *QueryBuilder) bookWith(editions, alias, condition string) string {
 	)`, editions, alias, condition, qb.alias)
 }
 
-// countBooksSQL is the FROM and WHERE clause of the books that match def, for
+// countBooksSQL is the FROM clause and the condition of the books that match def, for
 // counting them, and their arguments. Reading the editions alone spares looking up
 // every book and each of its editions again. It is "" where another shape can start
 // from fewer books, or where most books have two editions to read: for all books of
 // either format, and for rules other than one that editions decide or one that most
 // books pass.
-func (qb *QueryBuilder) countBooksSQL(def QueryDefinition) (matching string, args []any, err error) {
+func (qb *QueryBuilder) countBooksSQL(def QueryDefinition) (books, where string, args []any, err error) {
 	qb.books.takeRule = true
-	where, args, err := qb.Build(def)
+	where, args, err = qb.Build(def)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
+	}
+	switch {
+	case where == "":
+		where = cursorTruePredicate
+	case where != "("+cursorTruePredicate+")" && !def.asksForUnread():
+		return "", "", nil, nil
 	}
 	from := qb.books.taken
 	if from == "" {
 		if qb.books.format == "" {
-			return "", nil, nil
+			return "", "", nil, nil
 		}
 		from = "SELECT le.work_content_id FROM " + qb.listedEditions() + " le WHERE TRUE" + qb.inScopeFormat("le.format")
 	}
-	matching = "FROM (SELECT DISTINCT counted.work_content_id AS content_id FROM (" + from + ") counted) mi"
-	switch {
-	case where == "", where == "("+cursorTruePredicate+")":
-		return matching, args, nil
-	case def.asksForUnread():
-		return matching + " WHERE " + where, args, nil
-	default:
-		return "", nil, nil
-	}
+	return "FROM (SELECT DISTINCT counted.work_content_id AS content_id FROM (" + from + ") counted) mi", where, args, nil
 }
 
 // asksForUnread reports whether the one rule of the definition is that the profile

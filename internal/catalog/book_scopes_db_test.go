@@ -151,6 +151,13 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 					}
 				}
 				check("as stored", "", def)
+				// A list keeps to the items there were when it was opened: the first
+				// two books, here.
+				early := time.Date(2026, 1, 1, 2, 30, 0, 0, time.UTC)
+				listed, total := walkCatalogRequest(t, resolver, CatalogRequest{Source: CatalogSourceQuery, Query: def, SnapshotAt: &early, CursorPaging: true, Limit: 3}, filter)
+				if total != len(listed) || total > 2 {
+					t.Errorf("%s, opened early: listed %v, counted %d", name, listed, total)
+				}
 				// Every title has the marker, so a search for it lists the same.
 				check("in a search", marker, def)
 				if len(def.Groups) == 1 && len(def.Groups[0].Rules) == 1 {
@@ -200,9 +207,13 @@ func parseStoredDefinition(t *testing.T, stored string) QueryDefinition {
 // search for search when set, and returns what it listed and the total it gave.
 func walkStoredDefinition(t *testing.T, resolver *CatalogResolver, search string, def QueryDefinition, filter AccessFilter) ([]string, int) {
 	t.Helper()
+	return walkCatalogRequest(t, resolver, CatalogRequest{Source: CatalogSourceQuery, SearchQuery: search, Query: def, CursorPaging: true, Limit: 3}, filter)
+}
+
+func walkCatalogRequest(t *testing.T, resolver *CatalogResolver, req CatalogRequest, filter AccessFilter) ([]string, int) {
+	t.Helper()
 	var ids []string
 	total := 0
-	req := CatalogRequest{Source: CatalogSourceQuery, SearchQuery: search, Query: def, CursorPaging: true, Limit: 3}
 	for first := true; first || req.After != nil; first = false {
 		page, err := resolver.Resolve(t.Context(), req, filter)
 		if err != nil {

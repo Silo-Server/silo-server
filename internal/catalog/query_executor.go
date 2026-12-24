@@ -466,12 +466,21 @@ func (e *QueryExecutor) countBooksPlan(def QueryDefinition, access AccessFilter,
 		builder.WithInlineRulePredicates()
 	}
 	builder.books = &books
-	matching, args, err := builder.countBooksSQL(def)
-	if err != nil || matching == "" {
+	from, where, args, err := builder.countBooksSQL(def)
+	if err != nil || from == "" {
 		return nil, err
 	}
+	if e.SnapshotAt != nil {
+		// Few books are newer, and an index on type and created_at finds them.
+		args = append(args, *e.SnapshotAt)
+		where += fmt.Sprintf(" AND NOT EXISTS (SELECT 1 FROM media_items newer WHERE newer.content_id = mi.content_id AND newer.type = '%s' AND newer.created_at > $%d)",
+			bookItemType, len(args))
+	}
 	ctes, cteArgs := builder.leadingCTEs()
-	return &previewPagePlan{ctes: ctes, cteArgs: cteArgs, args: args, fromClauseCount: rebindSQLPlaceholders(matching, len(cteArgs))}, nil
+	return &previewPagePlan{
+		ctes: ctes, cteArgs: cteArgs, args: args,
+		fromClauseCount: rebindSQLPlaceholders(from, len(cteArgs)), whereClause: rebindSQLPlaceholders("WHERE "+where, len(cteArgs)),
+	}, nil
 }
 
 // countsPlainBooks reports whether the editions alone decide which books the plan
@@ -481,7 +490,7 @@ func (e *QueryExecutor) countsPlainBooks(access AccessFilter, scopeTypes []strin
 	if relation := strings.TrimSpace(e.BaseRelationSQL); relation != "" && relation != mediaItemsBaseRelation {
 		return false
 	}
-	if e.SnapshotAt != nil || e.joinsSource || e.limitsCandidates(access) || len(access.ExcludedTags) > 0 {
+	if e.joinsSource || e.limitsCandidates(access) || len(access.ExcludedTags) > 0 {
 		return false
 	}
 	viewer := accessBinds{filter: access.inFormatOf(scopeTypes)}
