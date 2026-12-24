@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func chainBuiltinTestPool(t *testing.T) *pgxpool.Pool {
@@ -145,9 +147,18 @@ func newProvidersOffFixture(t *testing.T) providersOffFixture {
 // library adds a library whose list holds the provider, on or off, at each level.
 func (f providersOffFixture) library(t *testing.T, enabled bool, levels ...string) int {
 	t.Helper()
+	entries := make(map[string]bool, len(levels))
+	for _, level := range levels {
+		entries[level] = enabled
+	}
+	return f.libraryWith(t, entries)
+}
+
+func (f providersOffFixture) libraryWith(t *testing.T, levels map[string]bool) int {
+	t.Helper()
 	id := insertTestFolder(t, f.pool, "movies")
 	var entries []ChainEntry
-	for _, level := range levels {
+	for level, enabled := range levels {
 		entries = append(entries, ChainEntry{PluginInstallationID: f.installation, CapabilityID: f.capability, ContentLevel: level, Enabled: enabled})
 	}
 	if err := NewChainRepository(f.pool).SetChain(t.Context(), id, entries); err != nil {
@@ -253,17 +264,30 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	}
 
 	offItem := queue(priority+1, off)
-	want := []string{queue(priority, on), queue(priority, unset), queue(priority, off, on)}
+	// Another level's entries say nothing about this one: movie entries switched
+	// off leave a series on the defaults, and a series provider can't answer for
+	// a movie.
+	movieOff := queue(priority+1, f.libraryWith(t, map[string]bool{"movie": false, "series": true}))
+	seriesUnset := f.item(t, "series", off)
+	// A saved match is refreshed by its own library alone.
+	matched := queue(priority+1, off, on)
+	if _, err := f.pool.Exec(ctx, `UPDATE metadata_refresh_debt SET match_folder_id = $2, match_request_id = gen_random_uuid() WHERE content_id = $1`, matched, off); err != nil {
+		t.Fatal(err)
+	}
+	if err := debts.RequestDue(ctx, RefreshTargetItem, seriesUnset, priority, RefreshDebtReasonCoreMetadataIncomplete, time.Now().Add(-time.Minute), 0); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{queue(priority, on), queue(priority, unset), queue(priority, off, on), seriesUnset}
 	slices.Sort(want)
 	metrics, err := debts.GetMetrics(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(metrics.DueSamples) != 1 || metrics.DueSamples[0].ContentID == offItem {
+	if len(metrics.DueSamples) != 1 || !slices.Contains(want, metrics.DueSamples[0].ContentID) {
 		t.Errorf("due sample = %+v, want one the task would claim", metrics.DueSamples)
 	}
 	if got := claim(len(want)); !slices.Equal(got, want) {
-		t.Fatalf("claimed %v, want %v without %s", got, want, offItem)
+		t.Fatalf("claimed %v, want %v without %v", got, want, []string{offItem, movieOff, matched})
 	}
 
 	if err := NewChainRepository(f.pool).SetChain(ctx, off, []ChainEntry{
@@ -271,7 +295,30 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := claim(1); !slices.Equal(got, []string{offItem}) {
-		t.Fatalf("claimed %v after switching the provider on, want %s", got, offItem)
+	want = []string{matched, offItem}
+	slices.Sort(want)
+	if got := claim(2); !slices.Equal(got, want) {
+		t.Fatalf("claimed %v after switching the provider on, want %v", got, want)
+	}
+}
+
+// Refreshing an item by hand with every provider off finds nothing, which is
+// not a failure to count or retry. A provider that ran and found nothing is.
+func TestRefreshWithEveryProviderOffRecordsNoFailure(t *testing.T) {
+	f := newProvidersOffFixture(t)
+	for _, enabled := range []bool{false, true} {
+		h := newTestHarness()
+		h.service.chainRepo = NewChainRepository(f.pool)
+		h.service.chainCache = map[string]chainCacheEntry{}
+		debts := newFakeRefreshDebtRepo()
+		h.service.refreshDebtRepo = debts
+		h.itemRepo.items["movie"] = &models.MediaItem{ContentID: "movie", Type: "movie", Title: "Movie", Status: "matched"}
+		err := h.service.RefreshTargetForLibrary(t.Context(), RefreshTargetItem, "movie", f.library(t, enabled, "movie"))
+		if !errors.Is(err, ErrMetadataNotFound) {
+			t.Fatalf("enabled=%t: err = %v, want %v", enabled, err, ErrMetadataNotFound)
+		}
+		if recorded := len(debts.debts) > 0; recorded != enabled {
+			t.Errorf("enabled=%t: failure recorded = %t", enabled, recorded)
+		}
 	}
 }

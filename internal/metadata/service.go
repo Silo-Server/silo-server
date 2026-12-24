@@ -4447,7 +4447,11 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 		return nil
 	}
 	if result == nil || !result.Updated {
-		s.recordRefreshFailure(ctx, contentID, ErrMetadataNotFound, incrementDebtAttempt)
+		item, itemErr := s.itemRepo.GetByID(ctx, contentID)
+		if itemErr != nil || item == nil ||
+			!s.refreshAskedNobody(ctx, RefreshTargetItem, contentID, contentID, parseProcessFolderID(req.FolderID), item.Type) {
+			s.recordRefreshFailure(ctx, contentID, ErrMetadataNotFound, incrementDebtAttempt)
+		}
 		return ErrMetadataNotFound
 	}
 	return nil
@@ -4574,14 +4578,14 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 	case RefreshTargetSeason:
 		seriesID, err := s.refreshSeasonTarget(ctx, contentID, folderID, mode, reset)
 		if err != nil {
-			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
+			s.recordChildRefreshFailure(ctx, targetType, contentID, seriesID, folderID, err, incrementDebtAttempt)
 			return err
 		}
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
 	case RefreshTargetEpisode:
 		seriesID, err := s.refreshEpisodeTarget(ctx, contentID, folderID, mode, reset)
 		if err != nil {
-			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
+			s.recordChildRefreshFailure(ctx, targetType, contentID, seriesID, folderID, err, incrementDebtAttempt)
 			return err
 		}
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
@@ -5175,6 +5179,34 @@ func refreshTargetKey(targetType, contentID string) string {
 func refreshFailureLeavesNoDebt(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
 		errors.Is(err, access.ErrMetadataCurationScope)
+}
+
+// refreshAskedNobody reports that a refresh found nothing because no provider is
+// on at any of levels for the item (the series, for a season or episode). That
+// is not a failure to record. A refresh serving a claimed attempt still records
+// it, or the queue would hand the row out again when its claim expires.
+func (s *MetadataService) refreshAskedNobody(ctx context.Context, targetType, contentID, itemID string, folderID int, levels ...string) bool {
+	if s.chainRepo == nil || refreshAttemptCounted(ctx, targetType, contentID) {
+		return false
+	}
+	ctx, err := s.withItemChainScope(ctx, itemID, folderID)
+	if err != nil {
+		return false
+	}
+	for _, level := range levels {
+		if chain, err := s.resolveChainCached(ctx, folderID, level); err != nil || len(chain) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *MetadataService) recordChildRefreshFailure(ctx context.Context, targetType, contentID, seriesID string, folderID int, refreshErr error, incrementDebtAttempt bool) {
+	if errors.Is(refreshErr, ErrMetadataNotFound) && seriesID != "" &&
+		s.refreshAskedNobody(ctx, targetType, contentID, seriesID, folderID, "season", "episode") {
+		return
+	}
+	s.recordRefreshTargetFailure(ctx, targetType, contentID, refreshErr, incrementDebtAttempt)
 }
 
 func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {

@@ -74,18 +74,57 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 		))
 	)`
 
-// metadataRefreshDebtProvidersPredicate leaves out a target when every library
-// that could refresh it has a provider list with every entry switched off: its
-// refresh would ask nobody and only record a failure. The row stays, so the
-// target is due again once a provider is switched on. A library without a list
-// uses the default providers (see ResolveChain).
-var metadataRefreshDebtProvidersPredicate = strings.ReplaceAll(metadataRefreshDebtEnabledAccessPredicate,
-	"folders.enabled = TRUE", `folders.enabled = TRUE
-			  AND (EXISTS (
-				SELECT 1 FROM library_provider_chains c WHERE c.media_folder_id = folders.id AND c.enabled
-			  ) OR NOT EXISTS (
-				SELECT 1 FROM library_provider_chains c WHERE c.media_folder_id = folders.id
-			  ))`)
+// libraryAsksProviderSQL reports whether the library folders asks a provider at
+// a content level, by the rule ResolveChain follows: the level's own entries
+// decide, else the legacy unlevelled ones, else the default providers apply.
+func libraryAsksProviderSQL(level string) string {
+	return `(EXISTS (
+				SELECT 1 FROM library_provider_chains c
+				WHERE c.media_folder_id = folders.id AND c.enabled
+				  AND c.content_level = CASE WHEN EXISTS (
+					SELECT 1 FROM library_provider_chains l
+					WHERE l.media_folder_id = folders.id AND l.content_level = ` + level + `
+				  ) THEN ` + level + ` ELSE '' END
+			) OR NOT EXISTS (
+				SELECT 1 FROM library_provider_chains c
+				WHERE c.media_folder_id = folders.id AND c.content_level IN (` + level + `, '')
+			))`
+}
+
+// metadataRefreshDebtProvidersPredicate leaves out a target when no library
+// that could refresh it asks a provider: its refresh would ask nobody and only
+// record a failure. The row stays, so the target is due again once a provider
+// is switched on. A saved match is refreshed by its own library alone. A season
+// or episode refresh asks the providers of both levels.
+var metadataRefreshDebtProvidersPredicate = `(
+		(d.target_type = 'item' AND EXISTS (
+			SELECT 1
+			FROM media_item_libraries mil
+			JOIN media_folders folders ON folders.id = mil.media_folder_id
+			JOIN media_items mi ON mi.content_id = mil.content_id
+			WHERE mil.content_id = d.content_id
+			  AND folders.enabled = TRUE
+			  AND (d.match_folder_id IS NULL OR folders.id = d.match_folder_id)
+			  AND ` + libraryAsksProviderSQL("mi.type") + `
+		))
+		OR (d.target_type = 'season' AND EXISTS (
+			SELECT 1
+			FROM seasons s
+			JOIN media_item_libraries mil ON mil.content_id = s.series_id
+			JOIN media_folders folders ON folders.id = mil.media_folder_id
+			WHERE s.content_id = d.content_id
+			  AND folders.enabled = TRUE
+			  AND (` + libraryAsksProviderSQL("'season'") + ` OR ` + libraryAsksProviderSQL("'episode'") + `)
+		))
+		OR (d.target_type = 'episode' AND EXISTS (
+			SELECT 1
+			FROM episode_libraries el
+			JOIN media_folders folders ON folders.id = el.media_folder_id
+			WHERE el.episode_id = d.content_id
+			  AND folders.enabled = TRUE
+			  AND (` + libraryAsksProviderSQL("'season'") + ` OR ` + libraryAsksProviderSQL("'episode'") + `)
+		))
+	)`
 
 const matchFolderAvailable = `(d.match_folder_id IS NULL OR EXISTS (
 	SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id
