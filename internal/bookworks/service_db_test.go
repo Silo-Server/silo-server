@@ -689,6 +689,20 @@ func (x *txn) run(sql string, args ...any) {
 	}
 }
 
+// ensure is EnsureWork inside this transaction. Like that one, it starts over
+// when another writer is in the way: a test of the file store can hold
+// book_state_moves for a moment.
+func (x *txn) ensure(id string) (workID string, err error) {
+	ctx := context.Background()
+	err = retrying(ctx, func() error {
+		return pgx.BeginFunc(ctx, x, func(tx pgx.Tx) (err error) {
+			workID, err = x.s.service.ensureTx(ctx, tx, id)
+			return err
+		})
+	})
+	return workID, err
+}
+
 func (x *txn) commit() {
 	x.s.t.Helper()
 	if err := x.Commit(context.Background()); err != nil {
@@ -756,7 +770,7 @@ func TestNewWorkSeesRacingLibrariesDB(t *testing.T) {
 		first.run(tt.sql, id, elsewhere)
 		var workID string
 		wait := second.blocks(func() (err error) {
-			workID, err = s.service.ensureTx(ctx, second, id)
+			workID, err = second.ensure(id)
 			return err
 		})
 		first.commit()
@@ -771,7 +785,7 @@ func TestNewWorkSeesRacingLibrariesDB(t *testing.T) {
 		// The work is created first.
 		id = add()
 		first, second = s.begin(), s.begin()
-		workID, err := s.service.ensureTx(ctx, first, id)
+		workID, err := first.ensure(id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -813,6 +827,7 @@ func TestEnsureWorkGivesWayToOtherWritersDB(t *testing.T) {
 		// The writer looks for a deadlock first, and would be stopped by it.
 		writer.run(`SET LOCAL deadlock_timeout = '500ms'`)
 		writer.run(tt.holds, fresh)
+		// It gets no further than that row, so nothing else can stop it.
 		ensured := ensure.blocks(func() error {
 			_, err := s.service.ensureTx(ctx, ensure, linked)
 			_ = ensure.Rollback(ctx)
@@ -1060,7 +1075,7 @@ func TestSearchIndexHearsOfLinkedEditionsDB(t *testing.T) {
 	}
 	ensure := func() (workID string) {
 		t.Helper()
-		workID, err := s.service.ensureTx(t.Context(), tx, first)
+		workID, err := tx.ensure(first)
 		if err != nil {
 			t.Fatal(err)
 		}

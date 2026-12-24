@@ -160,22 +160,31 @@ use:
 
 1. `Begin` applies the stricter reading, in the transaction that creates the job. It
    locks the access tables and both libraries, makes the plan again, and refuses when
-   its revision is not the one the administrator agreed to. The revision covers the
-   identity of everyone and everything the preview counts.
-2. The target gets the formats, the metadata providers of a new format, and the
+   its revision is not the one the administrator agreed to. The revision covers whose
+   access changes, which hidden books appear, and which rows and collections change. A
+   detail that leaves a consequence the same, such as another poster of the source,
+   needs no new preview.
+2. The job waits a minute before the first book moves. A server can still act on
+   access that it read before the start: in a request that is under way, or on a
+   socket, which reads it again every 30 seconds at most. A job that stops while it
+   waits starts the minute again.
+3. The target gets the formats, the metadata providers of a new format, and the
    record of which books were announced.
-3. Books move in batches of up to 100 editions and 300 files. One transaction moves
+4. Books move in batches of up to 100 editions and 300 files. One transaction moves
    an edition's files, memberships, root claims and info file record, so every
    edition is in exactly one library. A book with editions in both libraries is in
    both until then, and lists show it once.
-4. Files without a book, and what scans remember, move.
-5. What profiles chose moves.
-6. One transaction moves the folders, rows and collections and deletes the source. It
-   locks the source first and starts over when something was added to it. Rules and
-   choices that were written meanwhile are mapped once more after it.
+5. Files without a book, and what scans remember, move.
+6. One transaction does the rest. It locks the access tables, the tables of rows and
+   collections, and those of what people chose, and waits for whoever has written to
+   them. Then it applies the access rule once more, moves the choices, rows,
+   collections and folders, and deletes the source. It starts over when something was
+   added to the source. A save that comes later finds the library gone, as after a
+   deletion.
 
 Every step works on what is still in the source, so a run needs no other record of its
-progress. `library_combines` holds the plan, which step 2 needs.
+progress. `library_combines` holds the plan, which step 3 needs, and `moving_since`,
+which says that the wait is over.
 
 **The database guards both libraries** while `library_combines` has their row without
 `finished_at`, so no code path can forget to:
@@ -188,7 +197,8 @@ progress. `library_combines` holds the plan, which step 2 needs.
   changes with the code `SL409`, which `catalog.IsLibraryCombining` recognizes and the
   API answers with `409`. The job names its row in `silo.combining` and is let through.
   What scans note about a library and its place in the order may change. New providers
-  may be added to a chain, because every start of the server does that.
+  may be added to a chain, because every start of the server does that. `SetChain`
+  therefore looks for a combine itself, once it has the lock on the library.
 
 A later migration that changes one of the guarded columns must expect a combine that was
 interrupted.
