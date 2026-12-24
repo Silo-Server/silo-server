@@ -2259,10 +2259,8 @@ func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reconstructedClientTimeout)
 	defer cancel()
 	var attempt *playback.AttemptRecordV3
-	attemptRead := true
 	if h.PlanStoreV3 != nil {
 		record, err := h.PlanStoreV3.GetAttempt(ctx, card.SessionID)
-		attemptRead = err == nil || errors.Is(err, playback.ErrSessionNotFound)
 		if err == nil && record != nil && record.UserID == card.UserID && record.ProfileID == card.ProfileID {
 			attempt = record
 			card.PreparingParty = record.PartyPreparationRevision != 0
@@ -2308,8 +2306,9 @@ func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *
 		card.Subtitle = live.Subtitle
 	}
 	// A replan can have moved the transcode to another encoder since the row
-	// was written, and an unknown encoder is better than the wrong one.
-	rowCurrent := attemptRead && (attempt == nil || !rowPredatesPlan(live.PlanID, attempt, fromLiveRow))
+	// was written. Without the attempt that can't be told, and an unknown
+	// encoder is better than the wrong one.
+	rowCurrent := attempt != nil && !rowPredatesPlan(live.PlanID, attempt, fromLiveRow)
 	if rowCurrent && card.EffectiveEncoderHWAccel() == "" && live.PlayMethod == playback.PlayTranscode && card.IsTranscodeRecipe() && !card.VideoStreamCopy() {
 		card.EncoderHWAccel = live.TranscodeHWAccel
 	}

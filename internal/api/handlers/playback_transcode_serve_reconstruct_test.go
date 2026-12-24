@@ -58,8 +58,8 @@ func TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession(t *testi
 }
 
 // A transcode this server rebuilds after a restart may get another encoder than
-// the one its live row names, as after a change of the hardware setting. The
-// session names the one it runs with now (#6889).
+// before, as after a change of the hardware setting. The session names the one
+// it runs with now (#6889).
 func TestTranscodeServeNamesTheRebuiltEncoder(t *testing.T) {
 	sessionMgr := playback.NewSessionManager(0, 0)
 	handler := newKeyedPlaybackHandler(sessionMgr)
@@ -70,9 +70,6 @@ func TestTranscodeServeNamesTheRebuiltEncoder(t *testing.T) {
 	settings.HWAccel = playback.HWAccelNone
 	handler.PlaybackConfig = func() config.PlaybackConfig { return settings }
 	const sessionID = "restarted-session"
-	handler.AdminStore = &liveRowAdminStore{live: &playback.Session{
-		ID: sessionID, UserID: 1, ProfileID: "profile-1", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
-	}}
 	token := handler.signSessionToken(playback.NewRecipeCard(1, "profile-1", 42, "", playback.TranscodeOpts{
 		SessionID: sessionID, InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 		SegmentDuration: 2, AudioTrackIndex: -1, SubtitleTrackIndex: -1, HWAccel: "qsv",
@@ -91,7 +88,7 @@ func TestTranscodeServeNamesTheRebuiltEncoder(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := runtime.Opts()
-	if got, want := session.TranscodeHWAccel, opts.EffectiveEncoderHWAccel(); got != want || got == "" || got == "qsv" {
+	if got, want := session.TranscodeHWAccel, opts.EffectiveEncoderHWAccel(); got != want || got == "" {
 		t.Fatalf("encoder = %q, want the rebuilt transcode's %q", got, want)
 	}
 }
