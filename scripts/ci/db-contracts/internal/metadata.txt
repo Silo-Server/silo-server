@@ -7,6 +7,9 @@
 # Refreshing one episode leaves a show's next episodes off the calendar, or moves
 # a provider ID away from an episode that already has it.
 ./internal/metadata TestEpisodeRefreshAddsNewSiblingsDB
+# Two refreshes of one season at once put older titles or provider IDs back on
+# episodes the other one just stored.
+./internal/metadata TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB

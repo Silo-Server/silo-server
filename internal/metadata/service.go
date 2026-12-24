@@ -193,6 +193,7 @@ type metadataEpisodeRepo interface {
 	ListBySeasonID(ctx context.Context, seasonID string) ([]*models.Episode, error)
 	Upsert(ctx context.Context, ep *models.Episode) error
 	BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error
+	InsertMissing(ctx context.Context, seriesID string, episodes []*models.Episode) ([]string, error)
 	ResetEdits(ctx context.Context, contentID string, keepText bool) error
 }
 
@@ -5848,7 +5849,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if scoped.ok && !canonical {
 			persistCtx = withEpisodeStructure(persistCtx, scoped.localizationStructure(answer.structures))
 		}
-		_, written, persistErr := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
+		created, written, persistErr := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
 		if !written {
 			if persistErr != nil {
 				// The refresh did not write: the series' artwork lock was taken,
@@ -5864,6 +5865,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			// caller records the failure and the admin sees it.
 			return persistErr
 		}
+		siblings.keepStored(created)
 		if canonical {
 			if err := s.listScoped(ctx, seriesID, scoped, answer.structures); err != nil {
 				slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
@@ -8058,12 +8060,16 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 
 		created := false
-		var artworkEpisodes []preparedEpisodeWrite
+		var artworkEpisodes, siblings []preparedEpisodeWrite
 		if hasDuplicateEpisode {
 			for _, ep := range episodes {
 				if write, ok := prepareEpisode(ep, true); ok {
 					if write.artworkOnly {
 						artworkEpisodes = append(artworkEpisodes, write)
+						continue
+					}
+					if write.provider.sibling != siblingNone {
+						siblings = append(siblings, write)
 						continue
 					}
 					s.freeTakenEpisodeIDs(ctx, []*models.Episode{write.model})
@@ -8085,6 +8091,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				if write, ok := prepareEpisode(ep, false); ok {
 					if write.artworkOnly {
 						artworkEpisodes = append(artworkEpisodes, write)
+						continue
+					}
+					if write.provider.sibling != siblingNone {
+						siblings = append(siblings, write)
 						continue
 					}
 					writes = append(writes, write)
@@ -8119,6 +8129,34 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 						createdChildren.addEpisode(write.model.SeasonNumber, write.model.EpisodeNumber, write.model.ContentID)
 					}
 				}
+			}
+		}
+		// A sibling comes after the target and changes no stored row: a new
+		// one is inserted unless a row took its number or a provider ID since
+		// it was prepared, and an earlier language's gets only its translation.
+		var missing []*models.Episode
+		for _, write := range siblings {
+			if write.created {
+				missing = append(missing, write.model)
+			}
+		}
+		if len(missing) > 0 {
+			s.freeTakenEpisodeIDs(ctx, missing)
+			inserted, err := s.episodeRepo.InsertMissing(ctx, seriesID, missing)
+			if err != nil {
+				slog.WarnContext(ctx, "metadata: adding a season's new episodes failed", "component", "metadata",
+					"series_id", seriesID, "count", len(missing), "error", err)
+			}
+			siblings = slices.DeleteFunc(siblings, func(write preparedEpisodeWrite) bool {
+				return write.created && !slices.Contains(inserted, write.model.ContentID)
+			})
+		}
+		finishEpisodes(siblings)
+		for _, write := range siblings {
+			if write.created {
+				created = true
+				createdIDs = append(createdIDs, write.model.ContentID)
+				createdChildren.addEpisode(write.model.SeasonNumber, write.model.EpisodeNumber, write.model.ContentID)
 			}
 		}
 		writeArtworkOnlyEpisodes(artworkEpisodes)

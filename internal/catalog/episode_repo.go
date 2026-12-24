@@ -686,6 +686,15 @@ func (r *EpisodeRepository) BulkUpsert(ctx context.Context, seriesID string, epi
 	if len(episodes) == 0 {
 		return nil
 	}
+	if err := checkEpisodeBatch(seriesID, episodes); err != nil {
+		return err
+	}
+
+	return retryArtworkUpsert(func() error { return r.bulkUpsertOnce(ctx, seriesID, episodes) })
+}
+
+// checkEpisodeBatch refuses a batch that isn't seriesID's or doesn't fit the columns.
+func checkEpisodeBatch(seriesID string, episodes []*models.Episode) error {
 	for i, ep := range episodes {
 		if ep == nil {
 			return fmt.Errorf("bulk upserting episodes: episode %d is nil", i)
@@ -701,8 +710,37 @@ func (r *EpisodeRepository) BulkUpsert(ctx context.Context, seriesID string, epi
 			return fmt.Errorf("bulk upserting episodes: episode %d runtime %d is outside PostgreSQL integer range", i, ep.Runtime)
 		}
 	}
+	return nil
+}
 
-	return retryArtworkUpsert(func() error { return r.bulkUpsertOnce(ctx, seriesID, episodes) })
+// InsertMissing inserts the episodes of a series that conflict with no stored
+// row and returns the content IDs it stored. An episode whose number, content
+// ID or provider ID a row already holds is left out, also when another
+// transaction is storing that row right now: PostgreSQL waits for it to end.
+// Unlike BulkUpsert, it changes no stored episode.
+func (r *EpisodeRepository) InsertMissing(ctx context.Context, seriesID string, episodes []*models.Episode) ([]string, error) {
+	if len(episodes) == 0 {
+		return nil, nil
+	}
+	if err := checkEpisodeBatch(seriesID, episodes); err != nil {
+		return nil, err
+	}
+	var inserted []string
+	err := pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, func(tx pgx.Tx) error {
+		query, args := episodeBatchInsert(episodes, "ON CONFLICT DO NOTHING RETURNING content_id")
+		rows, err := tx.Query(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		if inserted, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || len(inserted) == 0 {
+			return err
+		}
+		return refreshSeriesAirDates(ctx, tx, []string{seriesID})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("inserting missing episodes: %w", err)
+	}
+	return inserted, nil
 }
 
 // bulkUpsertOnce runs one BulkUpsert transaction.
@@ -746,6 +784,72 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	}
 
 	// Step 2: Multi-row upsert.
+	seasonNums := make([]int, len(episodes))
+	episodeNums := make([]int, len(episodes))
+	for i, ep := range episodes {
+		seasonNums[i], episodeNums[i] = ep.SeasonNumber, ep.EpisodeNumber
+	}
+	locked, err := lockArtworkRowsForUpsert(ctx, tx, `
+	SELECT episodes.content_id FROM episodes
+	JOIN UNNEST($2::int[], $3::int[]) AS target(season_number, episode_number) USING (season_number, episode_number)
+	WHERE episodes.series_id = $1
+	ORDER BY episodes.content_id
+	FOR NO KEY UPDATE OF episodes`, seriesID, seasonNums, episodeNums)
+	if err != nil {
+		return err
+	}
+	query, args := episodeBatchInsert(episodes, `ON CONFLICT (series_id, season_number, episode_number) `+episodeConflictUpdate+`
+	RETURNING content_id, season_number, episode_number, xmax = 0`)
+	rows, err := tx.Query(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("bulk upserting episodes: %w", err)
+	}
+
+	// Build a map to write back content IDs by (season_number, episode_number).
+	returnedIDs := make(map[episodeKey]string, len(episodes))
+	for rows.Next() {
+		var cid string
+		var sn, en int32
+		var inserted bool
+		if err := rows.Scan(&cid, &sn, &en, &inserted); err != nil {
+			rows.Close()
+			return fmt.Errorf("scanning bulk upsert episode result: %w", err)
+		}
+		if err := checkArtworkRowLocked(locked, cid, inserted); err != nil {
+			rows.Close()
+			return err
+		}
+		returnedIDs[episodeKey{int(sn), int(en)}] = cid
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating bulk upsert episode results: %w", err)
+	}
+	if err := fillSkippedEpisodeIDs(ctx, tx, seriesID, episodes, returnedIDs, locked); err != nil {
+		return err
+	}
+
+	for _, ep := range episodes {
+		if cid, ok := returnedIDs[episodeKey{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
+			ep.ContentID = cid
+		}
+	}
+
+	// Maintain the denormalized media_items air-date columns for the parent
+	// series (audit 2026-05-01 §2.1 hot path #1).
+	if err := refreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
+		return fmt.Errorf("batch update series air dates: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit bulk episode upsert: %w", err)
+	}
+
+	return nil
+}
+
+// episodeBatchInsert returns one multi-row episode insert and its arguments.
+// onConflict is its ON CONFLICT and RETURNING clauses.
+func episodeBatchInsert(episodes []*models.Episode, onConflict string) (query string, args []any) {
 	contentIDs := make([]string, len(episodes))
 	epSeriesIDs := make([]string, len(episodes))
 	seasonIDs := make([]*string, len(episodes))
@@ -794,7 +898,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		metaSources[i] = ep.MetadataSource
 	}
 
-	query := `
+	query = `
 	INSERT INTO episodes (
 		content_id, series_id, season_id, season_number, episode_number,
 		title, default_metadata_language, overview, air_date, runtime,
@@ -811,70 +915,15 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		$16::text[], $17::text[], $18::text[],
 		$19::text[], $20::text[], $21::text[]
 	)
-	ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
-	RETURNING content_id, season_number, episode_number, xmax = 0`
-
-	locked, err := lockArtworkRowsForUpsert(ctx, tx, `
-	SELECT episodes.content_id FROM episodes
-	JOIN UNNEST($2::int[], $3::int[]) AS target(season_number, episode_number) USING (season_number, episode_number)
-	WHERE episodes.series_id = $1
-	ORDER BY episodes.content_id
-	FOR NO KEY UPDATE OF episodes`, seriesID, seasonNums, episodeNums)
-	if err != nil {
-		return err
-	}
-	rows, err := tx.Query(ctx, query,
+	` + onConflict
+	return query, []any{
 		contentIDs, epSeriesIDs, seasonIDs, seasonNums, episodeNums,
 		titles, defaultMetadataLanguages, overviews, airDates, runtimes,
 		ratingsIMDB, ratingsTMDB,
 		epImdbIDs, epTmdbIDs, epTvdbIDs,
 		stillPaths, stillSourcePaths, stillThumbs,
 		metaS3Paths, metaEtags, metaSources,
-	)
-	if err != nil {
-		return fmt.Errorf("bulk upserting episodes: %w", err)
 	}
-
-	// Build a map to write back content IDs by (season_number, episode_number).
-	returnedIDs := make(map[episodeKey]string, len(episodes))
-	for rows.Next() {
-		var cid string
-		var sn, en int32
-		var inserted bool
-		if err := rows.Scan(&cid, &sn, &en, &inserted); err != nil {
-			rows.Close()
-			return fmt.Errorf("scanning bulk upsert episode result: %w", err)
-		}
-		if err := checkArtworkRowLocked(locked, cid, inserted); err != nil {
-			rows.Close()
-			return err
-		}
-		returnedIDs[episodeKey{int(sn), int(en)}] = cid
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterating bulk upsert episode results: %w", err)
-	}
-	if err := fillSkippedEpisodeIDs(ctx, tx, seriesID, episodes, returnedIDs, locked); err != nil {
-		return err
-	}
-
-	for _, ep := range episodes {
-		if cid, ok := returnedIDs[episodeKey{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
-			ep.ContentID = cid
-		}
-	}
-
-	// Maintain the denormalized media_items air-date columns for the parent
-	// series (audit 2026-05-01 §2.1 hot path #1).
-	if err := refreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
-		return fmt.Errorf("batch update series air dates: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit bulk episode upsert: %w", err)
-	}
-
-	return nil
 }
 
 // GetBySeriesAndNumber retrieves a specific episode by series ID, season, and

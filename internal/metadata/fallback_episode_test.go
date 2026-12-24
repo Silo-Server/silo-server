@@ -195,6 +195,19 @@ func (r *fakeEpisodeRepo) applyUpsertLocked(ep *models.Episode) {
 	}
 }
 
+func (r *fakeEpisodeRepo) InsertMissing(_ context.Context, _ string, episodes []*models.Episode) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var inserted []string
+	for _, ep := range episodes {
+		if _, ok := r.episodes[episodeKey(ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber)]; !ok {
+			r.applyUpsertLocked(ep)
+			inserted = append(inserted, ep.ContentID)
+		}
+	}
+	return inserted, nil
+}
+
 func (r *fakeEpisodeRepo) BulkUpsert(_ context.Context, seriesID string, episodes []*models.Episode) error {
 	r.runWriteHook()
 	r.mu.Lock()

@@ -1,9 +1,13 @@
 package metadata
 
 import (
+	"context"
 	"strconv"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -116,5 +120,105 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 	}
 	if tvdbKept != "t21"+fx.tvdbID || tmdbKept != "m3"+fx.tvdbID {
 		t.Errorf("S2E1 TVDB ID = %q, S1E3 TMDB ID = %q; want both kept", tvdbKept, tmdbKept)
+	}
+}
+
+// afterPrefetchEpisodeRepo runs a hook once, after a refresh's child write has
+// read the stored rows and before it writes.
+type afterPrefetchEpisodeRepo struct {
+	*catalog.EpisodeRepository
+	lists int
+	hook  func()
+}
+
+func (r *afterPrefetchEpisodeRepo) ListBySeriesAndNumbers(ctx context.Context, seriesID string, seasons, numbers []int32) ([]*models.Episode, error) {
+	rows, err := r.EpisodeRepository.ListBySeriesAndNumbers(ctx, seriesID, seasons, numbers)
+	// The first read is the check for missing episodes.
+	if r.lists++; r.lists == 2 {
+		r.hook()
+	}
+	return rows, err
+}
+
+// Another refresh of the season can store an episode, or give its provider ID
+// to another number, after an episode refresh found it missing. The refresh
+// that writes last leaves the stored rows alone and adds no translation to them.
+func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		number int // the number the other refresh stores S1E5's provider ID at
+	}{
+		{"same number", 5},
+		{"provider ID at another number", 6},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pool := chainBuiltinTestPool(t)
+			f := newIdentifyLockFixture(pool)
+			ctx := t.Context()
+			fx := seedDefaultOrderAnimeSeries(t, pool, f)
+			if _, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = 'fr'
+				WHERE id IN (SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1)`, fx.series); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `UPDATE media_items SET default_metadata_language = 'en' WHERE content_id = $1`, fx.series); err != nil {
+				t.Fatal(err)
+			}
+			english := insertTestFolder(t, pool, "series")
+			if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, fx.series, english); err != nil {
+				t.Fatal(err)
+			}
+			target := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}}
+			sibling := func(number int, title string) EpisodeResult {
+				return EpisodeResult{SeasonNumber: 1, EpisodeNumber: number, Title: title, AirDate: "2099-01-05",
+					ProviderIDs: map[string]string{"tvdb": "t5" + fx.tvdbID}}
+			}
+			older := map[string][]EpisodeResult{
+				"en": {target, sibling(5, "Older answer")},
+				"fr": {target, sibling(5, "Ancienne réponse")},
+			}
+			tvdb := &languageTextProvider{
+				slug: "tvdb", types: []string{"series"},
+				seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+				episodes: older,
+			}
+			cacheSeriesChains(t, pool, f, fx.series, tvdb)
+			for _, kind := range []string{"series", "season", "episode"} {
+				f.service.chainCache[strconv.Itoa(english)+":"+kind] = f.service.chainCache["0:"+kind]
+			}
+			refresh := func() {
+				t.Helper()
+				if err := f.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetEpisode, fx.epS1E1, 0, ""); err != nil {
+					t.Fatalf("episode refresh: %v", err)
+				}
+			}
+			repo := &afterPrefetchEpisodeRepo{EpisodeRepository: f.episodes}
+			repo.hook = func() {
+				tvdb.episodes = map[string][]EpisodeResult{"en": {target, sibling(tt.number, "Newer answer")}}
+				refresh()
+				tvdb.episodes = older
+			}
+			f.service.episodeRepo = repo
+			refresh()
+
+			rows, err := pool.Query(ctx, `
+				SELECT e.episode_number, e.title, e.tvdb_id, COALESCE(l.title, '')
+				FROM episodes e LEFT JOIN episode_localizations l ON l.episode_content_id = e.content_id AND l.language = 'fr'
+				WHERE e.series_id = $1 AND e.season_number = 1 AND e.episode_number > 3`, fx.series)
+			if err != nil {
+				t.Fatal(err)
+			}
+			type stored struct {
+				Number              int
+				Title, TVDB, French string
+			}
+			got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stored])
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := stored{Number: tt.number, Title: "Newer answer", TVDB: "t5" + fx.tvdbID}
+			if len(got) != 1 || got[0] != want {
+				t.Errorf("added episodes = %+v, want only %+v", got, want)
+			}
+		})
 	}
 }

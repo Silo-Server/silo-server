@@ -59,6 +59,23 @@ func newSiblingsFor(seriesID, preferred string) *newSiblings {
 	return &newSiblings{seriesID: seriesID, preferred: preferred, added: make(map[int]siblingWrite)}
 }
 
+// keepStored drops the episodes the last write did not add after all, because
+// another writer stored theirs first: a later language must not translate those.
+func (n *newSiblings) keepStored(created seriesChildWrites) {
+	if n == nil {
+		return
+	}
+	stored := make(map[int]bool, len(created.episodes))
+	for key := range created.episodes {
+		stored[key.episodeNumber] = true
+	}
+	for number, write := range n.added {
+		if write == siblingAdd && !stored[number] {
+			delete(n.added, number)
+		}
+	}
+}
+
 // retainTarget returns the target and the siblings to add from a season's
 // episodes. A sibling must be listed by the series' numbering provider
 // (defaultOrderListingFor), since another provider may number it differently.
