@@ -130,9 +130,10 @@ taste-match section shows a new profile (`home.section.popularOnServer`,
 comma-separated genre names, `home.section.pickedFromYourHistory`,
 `home.section.profilesLikeYouEnjoyed`). A home row that still
 holds the older default "Trending on Server" carries `home.section.trendingOnServer`.
-A row whose title equals the English name of a gallery preset for its section type carries that
-preset's `display_name_key`, such as `home.recipe.watchlistDefault.name`. Some gallery presets use
-a `home.section.*` key, so look up the whole key regardless of prefix. A seasonal
+An administrator's row whose stored title equals the English name of a gallery preset for its
+section type carries that preset's `display_name_key`, such as `home.recipe.watchlistDefault.name`.
+A row a profile adds itself has no key. Some gallery presets use a `home.section.*` key, so look up
+the whole key regardless of prefix. A seasonal
 row's in-season title carries `home.section.seasonal.<theme>.<vibe>` while it is a built-in
 vibe's own title; a title an admin set for the theme or a custom holiday has none. The built-in
 rows of the Requests Discover page (`row_order` and the rows of `listDiscoverSections`,
@@ -151,7 +152,7 @@ row's custom title or an editorial subject). That replacement happens when the r
 section settings keep the stored title and its key, so a client heads a loaded row with the
 fetched `Section`'s title fields. For a stored section, the server saves the key with the row.
 Updating the title without setting a new key clears the stored key, so keeping it never depends on
-comparing text. When a row has no stored key, the server compares its title with the English
+comparing text. When an administrator's row has no stored key, the server compares its title with the English
 gallery preset names for its section type on each read. It doesn't matter whether the row was
 added from the gallery, switched to another preset, or typed by an administrator. A library rename re-keys the generated rows that
 still carry their own key, with the new name in `title_args`; a generated row without a key

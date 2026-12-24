@@ -49,7 +49,8 @@ func PresetTextKeys(p GalleryPreset) PresetText {
 
 // PresetTitleKey returns the catalog key of the name of a sectionType
 // preset whose English name is title, or "" when no preset of that type has
-// it. The section builder saves the preset's English name as the row's title.
+// it. The section builder saves most presets' English name as the row's
+// title; a row of collections is saved as "Collections" and has no key.
 func PresetTitleKey(sectionType, title string) string {
 	rec, ok := Get(sectionType)
 	if !ok || title == "" {

@@ -3,7 +3,8 @@ package sections
 // A section title the server wrote carries the key of its message in the
 // shared translation catalog (silo-translations), and the values of the
 // message's placeholders, so a client can show the title in its own
-// language. A title an admin or profile typed carries no key.
+// language. A title an admin or profile typed carries no key, unless an
+// admin's row has a gallery preset's name (see below).
 //
 // page_sections stores the key beside the title. The default rows get it
 // when they are built here, and a database trigger clears it when an update
