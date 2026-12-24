@@ -12,6 +12,9 @@ unavailable store is `503`.
 | Operation | Method and path | Success |
 | --- | --- | --- |
 | `getPlaybackCapabilities` | GET `/api/v2/playback/capabilities` | 200 capability state |
+| `syncRemotePlayback` | POST `/api/v2/playback/remote/sync` | 200 device snapshot |
+| `requestRemotePlayback` | POST `/api/v2/playback/remote/operations` | 200 operation snapshot |
+| `respondRemotePlayback` | POST `/api/v2/playback/remote/responses` | 200 acknowledgement snapshot |
 | `startPlayback` | POST `/api/v2/playback/start` | 201 v3 decision |
 | `updatePlaybackProgress` | POST `/api/v2/playback/{session_id}/progress` | 200 mutation receipt |
 | `stopPlayback` | DELETE `/api/v2/playback/{session_id}` | 200 mutation receipt |
@@ -64,6 +67,209 @@ membership, command-aware readiness, and ready/buffering/syncing member status.
 `deliveries` lists `original_http`, `server_remux_progressive`,
 `server_remux_hls` and, when transcoding is enabled, `server_transcode_hls`.
 `revision` is a digest of the rest.
+
+## Remote devices
+
+A server with Remote enabled advertises `remote_devices_v1`,
+`remote_sample_time_v1`, `playback_move_v1`, `playback_group_v1` and
+`playback_launch_v1` in the
+playback capability response for eligible viewers. Check for these features
+before polling. The
+existing local Remote protocol still controls a single TV independently.
+The server feature defaults to off. Set `SILO_REMOTE_PLAYBACK=1` on every
+API node together after applying the migrations. The feature requires the
+shared playback store and stream revocation markers. Mixing admission policies
+across nodes can admit competing starts.
+
+The directory belongs to one signed in account and one verified profile.
+Each device uses its own ordinary login, bearer credential and profile
+headers. API keys, impersonation, temporary playback sessions, sessions
+opened by another app, and demo visitors cannot participate. A controller
+does not consume a stream. Only native online movie and episode attempts
+with a server resume timeline can move. Keep Watch Party, offline playback,
+and multipart timelines out of this directory.
+
+### Presence and delivery
+
+Send `name`, `platform` and, while playing, `session_id` and the current
+original file position in seconds to `syncRemotePlayback`. Include the pause
+state and chosen track identities, including `subtitles_off` for an explicit
+choice. The server checks the login and resolves the content and file from
+the active v3 session. Omit playback fields while idle.
+
+The snapshot contains `self_id`, `revision`, `server_ms`, live devices,
+saved groups, the caller's operations and commands addressed to this login.
+A device ID is opaque and specific to this profile. Never send playback
+URLs, bearer tokens or login IDs between devices. A saved group remembers
+device IDs across temporary absences. A device disappears from the live
+list after 45 seconds without a report.
+
+While the app is visible, including Picture in Picture, send the last
+revision with `wait_ms` up to 15000. Keep one wait per login and profile.
+Each API node returns the current snapshot immediately for overlapping
+waits from the same login. Only accept new playback in the foreground.
+Interrupt the wait to report a player change. Refresh after an operation or
+response, ignore older snapshots and stop polling on sign out or profile
+change. Use bounded backoff on transport errors. The server only exposes
+committed revisions and uses the database clock for deadlines.
+
+With `remote_sample_time_v1`, send `sampled_at_ms` with every `position`, in a
+sync and in a response. It is the moment the position was read, in server time
+estimated from `server_ms`. Without it a position counts from when the server
+handles the request, so the delay of the network ends up in the leader's
+timeline. A time more than five seconds old, or in the future, is limited to
+that range. A repeated response keeps its original value.
+
+### Moving and sharing playback
+
+Send a fresh UUID in `id` to `requestRemotePlayback`. Include the selected
+`source_id` and its current `session_id`. Retry the same request body on a
+lost reply. A 200 response can still mean pending. Follow the matching
+operation to completion or failure. A 409 means the selection changed or
+an ID was reused with different inputs. Refresh on 404 or 409.
+
+| Action | Inputs and effect |
+| --- | --- |
+| `launch` | Start a title on one idle target that only has the app open. Send `content_id`, `file_id`, and optionally `position`, `audio_track_id`, `subtitle_track_id` or `subtitles_off`. There is no source, so omit `source_id` and `session_id`. Requires `playback_launch_v1`. |
+| `move` | One idle target. The source yields only after the target accepts. |
+| `add` | One or more idle targets. The current player continues. Each new player needs a stream and any encoder its own plan requires. Screens start one by one as they accept. |
+| `play`, `pause`, `seek` | Apply to the current group, also while other screens are joining it. Seek requires an absolute position, including zero. |
+| `remove` | Name the participants to stop, including any still joining. One screen must keep playing. |
+| `only` | Name the one participant to keep. |
+| `stop_all` | Stop every participant and cancel screens still joining. Closing a controller does not stop playback. |
+| `save_group`, `delete_group` | Save a name with `target_ids`, update by `group_id`, or delete by `group_id`. A member can be asleep. These actions need no player. |
+
+A receiving device answers `respondRemotePlayback` with the exact
+`command_id` and result. Deduplicate commands through reconnects. Check
+`expires_at_ms` and the mounted session before acting. Retries must carry
+the same response. Only the receiver can acknowledge its commands.
+
+1. For an `offer`, check eligibility. A phone needs consent unless its
+   viewer explicitly requested the pull. Report `ready` or `declined`. A
+   phone reports `declined` only when its viewer says no. When it is busy or
+   nobody answers in time, it reports `failed`.
+2. On `yield` or `stop`, close the matching player with the normal v3 stop
+   and its final sample. Wait for the durable stop before reporting `ended`.
+3. On `start` or `restore`, use the command's new `playback_attempt_id`,
+   exact file, `allow_alternate_versions=false`, explicit start position,
+   pause and track choices. Report `started` only after presenting the
+   matching player. Stop any failed attempt before reporting `failed`.
+   A confirmed failed move can restore the original screen with a fresh
+   attempt. A missing acknowledgement alone never starts another copy.
+4. Apply shared transport commands at `execute_at_ms` and report `applied`.
+   Followers use the leader's projected file position to correct drift.
+   Each output keeps its own playback and admin lifecycle. The leader
+   writes profile progress and the final stop closes the shared history.
+
+Every command names the device whose viewer asked for it in `requested_by` and
+`requested_by_name`. That ID stays the same until the device signs out. It is not
+the device's ID in the roster, which changes when the app was closed for a while. A
+phone can offer to always or never allow that device, and must keep the choice on the
+phone. Always answers `ready` at once, but only while the phone could play.
+Never answers `declined`. Both are missing from commands nobody asked for, such
+as a change to the next episode.
+
+A `launch` gets an `offer` and then a `start` with no other screen to match. The
+target plays the exact file or fails with `version_unsupported`. A newer
+`launch` from the same device replaces one that no target has answered. The
+request gets a 409 if the target already plays something, or if the file is an
+extra, comes in several parts or belongs to another title.
+
+A phone has 30 seconds to answer an offer and a TV has 8. Starts and
+restores get 90 seconds. Other commands expire after 15 seconds. Read the
+actual deadline from `expires_at_ms`. The account stream check covers every
+selected screen before inviting and each screen again as it accepts. A
+failed capacity check reports `stream_limit_reached`.
+
+Several `add` and `remove` operations can be pending in one group. A 409
+means a named device is still busy with another change. Send it again once
+that change settles. `move` and `only` need the group to have none pending.
+
+A TV that sends `direct_start` in `features` with every sync gets no offer
+for an `add`. Its first command is the `start`, and it answers `declined` if
+it cannot play now. Phones always get the offer.
+
+Follow the device the snapshot marks as `leader`. A device can become leader
+or follower with any snapshot. The server prefers a TV, because a phone can
+change its speed by amounts nobody hears and most TVs cannot. A TV takes over
+from a phone once it plays the same title within two seconds of it, so report
+the real position after every correction.
+
+A `remove` or `stop_all` can arrive while a screen is still starting. If the
+screen has not taken its stream, its `start` disappears and it must not play.
+If it has, the `start` is replaced by a `stop` for the session it just
+created. It stops that player and answers `ended`, even though it never
+answered `started`, or `failed` if its player never opened. A late `started`
+gets a 404. Sync and follow the snapshot.
+
+A screen that has not answered its `stop` does not hold up shared controls or
+Stop Everywhere for the others.
+
+A screen that misses a shared control loses the lead to one that carried it
+out. If a `move` is pending, its destination carries out the controls the
+source had not answered yet.
+
+Once a screen has a `yield` or `stop`, its reports for that session no longer
+change the snapshot, so a pause on the way out does not reach the others.
+
+A group holds 16 screens, including those still joining.
+
+An `add` completes when at least one screen starts. `skipped` names the
+screens that declined, did not answer or failed. A `move` that does not
+reach its destination names it there too. When none starts, `reason`
+`version_unsupported` means a screen cannot play the version the source plays.
+All screens play the same version, so tell the viewer to pick another one.
+`declined` means the viewer of a phone said no. A TV that declines because it
+is busy counts as `failed`.
+
+A shared control completes when at least one screen carries it out. A newer seek replaces an unanswered seek,
+and a newer Play or Pause replaces an unanswered Play or Pause. The two
+kinds wait for each other, so a screen has one command at a time.
+
+Until a screen answers a shared control, the snapshot shows it where the
+control puts it. A follower that acts first must not be corrected to what
+the leader did before.
+
+Between two reports the server moves a screen that is not paused on as if it
+played. It cannot see that a leader still loads after a seek, so clients keep
+to these rules to start together. Two reports agree if their positions, each
+minus the time it was read, are within 50 ms.
+
+- A leader that loads, with or without a picture, reports its real position
+  at least every 500 ms. It never sends two different reports that agree
+  within 200 ms, and repeats the first one instead.
+- A follower takes a leader for playing once two different reports agree that
+  are at least 200 ms apart, or after one second without a new one. The
+  position the server planned for the control does not count as a report.
+
+A waiting sync returns once a screen is half a second or more away from where
+the last snapshot put it, also when several small steps add up to that.
+
+If the destination of a move goes away before it takes the stream, the
+source gets a `restore`. A destination that took the stream may still be
+playing, so the server never starts a second copy.
+
+### Changing episode in a group
+
+A group stays together when one of its screens starts another episode of the
+same series, by autoplay or Next. That screen becomes the leader. Screens
+that reach the same episode by themselves within 20 seconds stay in the
+group. The others get a command with `operation_action` `next`:
+
+1. A `yield` for the episode they still play. `execute_at_ms` is half a
+   second ahead, or four seconds near the end of an episode so autoplay can
+   finish first. If the screen advances by itself, the command disappears.
+2. A `restore` with the new file and position. Pressing Next again replaces
+   it with another `restore` under the same `operation_id`. Accept each one
+   until the operation has no more commands.
+
+While screens are on different episodes, do not correct drift. Starting an
+unrelated title leaves the group.
+
+A screen stays in its group when a quality change plays another version of
+the same title. Compare `file_id` before correcting drift, because versions
+can have different timelines. A screen whose player restarts on the same
+title within 20 seconds returns as a follower.
 
 ## Bandwidth probe
 
@@ -247,6 +453,16 @@ replay answers `503 dependency_unavailable` with `Retry-After`. Local direct and
 HLS media URLs in the plan are projected into the `/api/v2` namespace; the signed
 `st` reference they carry (a query parameter, or a path segment on HLS URLs) is
 unchanged.
+
+A start that loses the database while it looks up the attempt, reserves the
+stream, or saves the decision answers `503 dependency_unavailable` with
+`Retry-After` and stores no failure. Send the same body again. If the save had
+reached the database after all, that request replays the stored decision; for a
+playable one that is the `session_expired` terminal above.
+When a start holds a 90-second stream reservation that runs out before the
+decision is saved, the server usually stores and returns a `201` terminal
+instead, such as `route_preparation_failed`. When `terminal.retryable` is `true`,
+start a new attempt with a fresh ID.
 
 A start that returns a playable decision registers the device the client
 declares in `X-Silo-Device-Id` (with the optional `X-Silo-Device-Name` and

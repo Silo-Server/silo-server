@@ -28257,6 +28257,36 @@
       "value": "กำลังทำงาน"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "การค้นหามาร์กเกอร์ออนไลน์ปิดอยู่ เปลี่ยน “แหล่งที่มาของมาร์กเกอร์” เพื่อเปิดใช้"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "ไม่มีผู้ให้บริการมาร์กเกอร์ที่เปิดใช้การดึงมาร์กเกอร์ เปลี่ยนได้ในส่วน “ผู้ให้บริการมาร์กเกอร์”"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "“บันทึกมาร์กเกอร์ออนไลน์” ไม่ได้ตั้งเป็น “บันทึกลงในคลัง” ระบบยังคงดึงมาร์กเกอร์เมื่อจำเป็น"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "การค้นหามาร์กเกอร์ออนไลน์หยุดไว้ชั่วคราวจนกว่าคุณจะตั้งค่าที่ /setup ให้เสร็จ"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "ข้ามแล้ว"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -66948,6 +66978,66 @@
       "value": "ทั่วไป"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "ทุกภาษา"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "ใช้พื้นที่ฐานข้อมูลประมาณ 10 MB ต่อ 1,000 รายการ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "บันทึกชื่อเรื่องและคำอธิบายจากผู้ให้บริการในภาษาที่คุณเลือก เพื่อให้แต่ละโปรไฟล์เห็นและค้นหาชื่อเรื่องในภาษาของตนเองได้ การแปลด้วย AI จะเติมเฉพาะคำอธิบายที่ขาดไปเท่านั้น รายการที่มีอยู่จะอัปเดตเมื่อรีเฟรชครั้งถัดไป"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "ชื่อเรื่องและคำอธิบายในภาษาอื่น"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "แต่ละภาษาใช้พื้นที่ฐานข้อมูลประมาณ 0.5 MB ต่อ 1,000 รายการ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "เลือกอย่างน้อยหนึ่งภาษา การตั้งค่านี้จะปิดอยู่จนกว่าคุณจะเลือก"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "ภาษาที่จะบันทึก"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "เลือกภาษา"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "ภาษาที่เลือก"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
@@ -84644,6 +84734,12 @@
     {
       "type": 0,
       "value": "ประวัติการเรียกใช้"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "รายละเอียด"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -131375,6 +131471,18 @@
       "value": "ระยะไกล"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "สื่อส่งผ่านการเชื่อมต่อโดยตรงระหว่างอุปกรณ์กับเซิร์ฟเวอร์นี้"
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -133053,6 +133161,12 @@
     {
       "type": 0,
       "value": "กำหนดค่าพื้นที่จัดเก็บอวตารแบบส่วนตัวใน S3 เพื่อเปิดใช้อวตารโปรไฟล์ที่อัปโหลด"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "ใช้อักษรย่อ"
     }
   ],
   "web.profiles.excludedTags.hint": [

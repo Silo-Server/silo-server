@@ -2,7 +2,9 @@ package subsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -242,5 +244,106 @@ func TestExecuteUnchangedOutcomeAfterRetimeMeanwhile(t *testing.T) {
 				t.Fatalf("outcome %+v applied %v", outcome, f.jobs.applied)
 			}
 		})
+	}
+}
+
+// runDubbed syncs a subtitle against a file of two untagged audio tracks:
+// stream 0 a dub the subtitle does not follow, stream 1 the original it does.
+// Reading the original fails with originalErr when set. It returns the outcome
+// and the streams decoded, in order. Its tests can take over a second each:
+// aligning a two-hour film against a stream is the work under test.
+func runDubbed(t *testing.T, f *fixture, dubDefault bool, originalErr error) (Outcome, []int) {
+	t.Helper()
+	f.svc.files.(fakeFiles).file.AudioTracks = []models.AudioTrack{
+		{Codec: "ac3", Layout: "stereo", Default: dubDefault},
+		{Codec: "ac3", Layout: "stereo", Default: !dubDefault},
+	}
+	dub, original := dialogCues(77, 7200), f.svc.sampler.local
+	var streams []int
+	f.svc.sampler.local = func(ctx context.Context, req mediasample.Request) (mediasample.Result, error) {
+		stream := req.Audio.Speech.AudioStream
+		if !slices.Contains(streams, stream) {
+			streams = append(streams, stream)
+		}
+		if stream == 1 {
+			if originalErr != nil {
+				return mediasample.Result{}, originalErr
+			}
+			return original(ctx, req)
+		}
+		w := speechFor(dub, subtitles.Timing{Scale: 1}, []float64{req.Window.StartSeconds}, req.Window.DurationSeconds, uint64(req.Window.StartSeconds)+1)[0]
+		return mediasample.Result{Speech: &w}, nil
+	}
+	job, _, err := f.jobs.Create(context.Background(), f.svc.rows.(*fakeSubtitles).sub, TriggerManual, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.execute(context.Background(), job)
+	return f.jobs.finished[job.ID], streams
+}
+
+// A subtitle that does not follow the planned stream syncs against the file's
+// other stream; one that does costs no second decode.
+func TestExecuteTriesOtherStreamsOnlyWhenThePlannedOneMisses(t *testing.T) {
+	truth := subtitles.Timing{Scale: 1, OffsetMS: 2400}
+	for _, tc := range []struct {
+		name       string
+		dubDefault bool
+		streams    []int
+	}{
+		{"default is a dub", true, []int{0, 1}},
+		{"default is the original", false, []int{1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, truth, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
+			outcome, streams := runDubbed(t, f, tc.dubDefault, nil)
+			if outcome.Status != string(StatusSynced) || !slices.Equal(streams, tc.streams) {
+				t.Fatalf("outcome %+v from streams %v, want synced from %v", outcome, streams, tc.streams)
+			}
+			assertTiming(t, f.jobs.applied[1], truth, 7200)
+		})
+	}
+}
+
+// A fallback stream that could not be read fails the job, which would
+// otherwise end no_match on audio nobody heard. One the file itself can't
+// decode is skipped, and no_match stands.
+func TestExecuteFailsWhenAFallbackStreamWasNotHeard(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		err             error
+		status, failure string
+	}{
+		{"storage error", errors.New("load speech artifact: connection refused"), JobFailed, FailureError},
+		{"undecodable track", &mediasample.Error{Reason: mediasample.ReasonExit, Attempts: []mediasample.AttemptError{{
+			Reason: mediasample.ReasonExit, Err: errors.New("exit status 1"), StderrTail: "Stream map '0:a:1' matches no streams."}}},
+			string(StatusNoMatch), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, subtitles.Timing{Scale: 1, OffsetMS: 2400}, settingsMap{SettingExecution: ExecutionLocal}, "stereo")
+			outcome, _ := runDubbed(t, f, true, tc.err)
+			if outcome.Status != tc.status || outcome.Failure != tc.failure || len(f.jobs.applied) != 0 {
+				t.Fatalf("outcome %+v applied %v, want status %s failure %q", outcome, f.jobs.applied, tc.status, tc.failure)
+			}
+		})
+	}
+}
+
+// The planned English track is a commentary and the original sits behind
+// dubs: the default track comes first, then the other main tracks, and neither
+// audio description nor an undecodable track takes one of the three tries.
+func TestFallbackAudioStreamsTryTheMainTracksFirst(t *testing.T) {
+	tracks := []models.AudioTrack{
+		{Codec: "aac", Language: "eng", Title: "Commentary by the director"},
+		{Codec: "aac", Language: "ita"},
+		{Codec: "unknown", Language: "deu"},
+		{Codec: "aac", Language: "eng", Title: "Audio Description"},
+		{Codec: "aac", Language: "spa"},
+		{Codec: "aac", Language: "fra", Default: true},
+		{Codec: "aac", Language: "jpn"},
+	}
+	planned := audioStreamFor(tracks, "en")
+	if got, want := fallbackAudioStreams(tracks, "en", planned), []int{5, 1, 4}; planned != 0 || !slices.Equal(got, want) {
+		t.Fatalf("planned %d, fallback streams %v; want 0 then %v", planned, got, want)
 	}
 }

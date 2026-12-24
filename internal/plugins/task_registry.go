@@ -413,10 +413,6 @@ func pluginTaskPresentation(pluginID string, capability *Capability) (string, st
 	return name, description
 }
 
-func taskBindingKey(installationID int, capabilityID string) string {
-	return fmt.Sprintf("%d/%s", installationID, capabilityID)
-}
-
 func pluginTaskKey(installationID int, capabilityID string) string {
 	return fmt.Sprintf("plugin:%d:%s", installationID, capabilityID)
 }

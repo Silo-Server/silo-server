@@ -27781,6 +27781,36 @@
       "value": "berjalan"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Pencarian penanda online nonaktif. Ubah Sumber penanda untuk mengaktifkannya."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Tidak ada penyedia penanda yang diaktifkan untuk mengambil penanda. Ubah ini di Penyedia penanda."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Simpan penanda online tidak diatur ke Simpan ke perpustakaan. Penanda tetap diambil saat diperlukan."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Pencarian penanda online dijeda sampai Anda menyelesaikan penyiapan di /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "dilewati"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -65848,6 +65878,66 @@
       "value": "Umum"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Semua bahasa"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Menggunakan sekitar 10 MB ruang database per 1,000 item."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Menyimpan judul dan deskripsi dari penyedia dalam bahasa yang Anda pilih, sehingga profil dapat melihatnya dan mencari judul dalam bahasa mereka sendiri. Terjemahan AI hanya mengisi deskripsi yang belum ada. Item yang sudah ada diperbarui pada penyegaran berikutnya."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Judul dan deskripsi dalam bahasa lain"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Setiap bahasa menggunakan sekitar 0.5 MB ruang database per 1,000 item."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Pilih setidaknya satu bahasa. Sebelum Anda memilih, pengaturan ini tetap nonaktif."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Bahasa yang disimpan"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Nonaktif"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Bahasa yang dipilih"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
@@ -83456,6 +83546,12 @@
     {
       "type": 0,
       "value": "Riwayat eksekusi"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detail"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -129871,6 +129967,18 @@
       "value": "Jarak jauh"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media dikirim melalui koneksi langsung antara perangkat dan server ini."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -131521,6 +131629,12 @@
     {
       "type": 0,
       "value": "Konfigurasikan penyimpanan avatar S3 privat untuk mengaktifkan avatar profil yang diunggah."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Gunakan inisial"
     }
   ],
   "web.profiles.excludedTags.hint": [

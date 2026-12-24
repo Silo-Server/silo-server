@@ -148,11 +148,6 @@ export function usePrefetchAdminServerSettings() {
 }
 
 export type StorageTransitionPolicy = "start_fresh" | "preserve_uploads" | "migrate_all";
-export type StorageTransitionCapabilities =
-  V2Result<"GET /api/v2/admin/storage-transitions/capabilities">;
-export type StorageTransitionSourceHealth =
-  V2Result<"GET /api/v2/admin/storage-transitions/source-health">;
-
 export function useStorageTransitionCapabilities() {
   return useQuery({
     queryKey: [...adminKeys.serverStatus(), "storage-transition-capabilities"] as const,
@@ -219,6 +214,15 @@ export function useAdminRestartKeys() {
     queryKey: adminKeys.restartKeys(),
     queryFn: () => v2("GET /api/v2/admin/settings/restart-keys"),
     staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+/** The metadata languages the server's profiles use, which the picker starts from. */
+export function useAdminProfileMetadataLanguages() {
+  return useQuery({
+    queryKey: adminKeys.profileMetadataLanguages(),
+    queryFn: () => v2("GET /api/v2/admin/settings/profile-metadata-languages"),
     retry: false,
   });
 }

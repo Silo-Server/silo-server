@@ -1,3 +1,6 @@
 # A series root job that stops or fails after it gives a file its series still
 # links the file's episode later, and leaves no queue row behind.
 ./internal/metadata TestUnfinishedSeriesRootJobLinksLaterDB
+# A TV file whose first match moves it to another ID and then fails to save
+# gets no episode, and one that joined a matched show stays hidden.
+./internal/metadata TestFailedSaveAfterMoveKeepsFileVisibleDB
