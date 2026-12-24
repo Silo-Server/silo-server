@@ -533,10 +533,12 @@ func (h *PlaybackHandler) forgetProgressSideEffectLock(sessionID string) {
 	// second mutex for the same session and run side effects concurrently.
 }
 
-// playEnded reports whether any server ended the play. An end stops the attempt
-// and writes the deny marker, in either order, before it tells the watch
-// provider. Either can fail to be written or read, so one of them is enough. A
-// play nothing can be read about counts as ended.
+// playEnded reports whether any server ended a play this one holds a copy of. The
+// end of a native play stops the attempt and writes the deny marker, in either
+// order, before it tells the watch provider. Either can fail to be written or
+// read, so one of them is enough. A play nothing can be read about counts as
+// ended. So does one whose copy is gone, which needs neither store: this server
+// removes its copy before it tells the provider of its own end.
 func (h *PlaybackHandler) playEnded(ctx context.Context, sessionID string) bool {
 	attempt, attemptErr := h.realtimeProgressAttempt(ctx, sessionID)
 	if attempt != nil && attempt.StoppedAt != nil {
@@ -548,7 +550,11 @@ func (h *PlaybackHandler) playEnded(ctx context.Context, sessionID string) bool 
 			"session", sessionID, "playback_session_id", sessionID, "error", errors.Join(attemptErr, denyErr))
 		return true
 	}
-	return denied
+	if denied {
+		return true
+	}
+	_, err := playback.ControllableSession(h.sessionMgr, sessionID)
+	return errors.Is(err, playback.ErrSessionNotFound)
 }
 
 // scrobblePauseTransitionV2 tells the watch provider about a pause or resume.

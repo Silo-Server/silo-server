@@ -1135,6 +1135,69 @@ func TestLateResumeAnswerLeavesAnEndedPlayStopped(t *testing.T) {
 	}
 }
 
+// A player reports its new state as it resumes, often before it answers the
+// command. A control-only copy takes that report without telling the watch
+// provider, so the answer must still tell it.
+func TestResumeReportedBeforeItsAnswerReachesTheProvider(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	f.saveSample(t, playback.ProgressSampleV3{Position: 100, Sequence: 1, IsPaused: true})
+	restarted, _ := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
+	close(scrobbler.release)
+	h.WatchScrobbler = scrobbler
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	resume := uuid.NewString()
+	h.rememberRealtimeCommand(resume, f.sessionID, playback.CommandUnpause)
+	reported := playback.ProgressSampleV3{Position: 100, Sequence: 2}
+	f.saveSample(t, reported)
+	h.updateControlOnly(f.sessionID, reported)
+	if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, resume, playback.RealtimeResultStatusCompleted)); err != nil {
+		t.Fatal(err)
+	}
+	waitConfirmedPauseStates(t, h, f.sessionID)
+	scrobbler.mu.Lock()
+	defer scrobbler.mu.Unlock()
+	if !reflect.DeepEqual(scrobbler.actions, []string{"start"}) {
+		t.Fatalf("the provider was told %v, want the resume once", scrobbler.actions)
+	}
+}
+
+// Without Redis nothing marks a play as revoked. A server that ended the play
+// itself no longer holds it, which is enough to keep it stopped at the provider.
+func TestResumeAfterALocalStopWithoutRedisStaysStopped(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	h := f.handler
+	files := testPlaybackFileResolver{file: &models.MediaFile{ID: f.session.MediaFileID, ContentID: "movie-1", Duration: 3600}}
+	if err := f.manager.UpdateProgress(f.session.ID, 100, true); err != nil {
+		t.Fatal(err)
+	}
+	memory, ok := h.PlanStoreV3.(*playback.MemoryPlanStoreV3)
+	if !ok {
+		t.Fatalf("plan store is %T", h.PlanStoreV3)
+	}
+	store := &interruptedAttemptStore{MemoryPlanStoreV3: memory}
+	h.PlanStoreV3 = store
+	scrobbler := &blockingPauseScrobbler{release: make(chan struct{})}
+	close(scrobbler.release)
+	h.WatchScrobbler = scrobbler
+	h.fileResolver = endingFileResolver{FilePathResolver: files, end: func() {
+		h.fileResolver = files // the stop looks the file up too
+		if err := h.endSessionAsAdmin(t.Context(), f.session.ID); err != nil {
+			t.Error(err)
+		}
+		store.down.Store(true)
+	}}
+	h.setConfirmedPauseState(f.session.ID, false, 0)
+	scrobbler.mu.Lock()
+	defer scrobbler.mu.Unlock()
+	if !reflect.DeepEqual(scrobbler.actions, []string{"stop"}) {
+		t.Fatalf("the provider was told %v, want only the stop", scrobbler.actions)
+	}
+}
+
 // syncerFunc is a session sync that runs the function.
 type syncerFunc func()
 

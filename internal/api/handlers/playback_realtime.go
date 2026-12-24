@@ -554,14 +554,19 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 	// row is synced too: SetPaused adopted that sample's position above, and
 	// the sync announces sessions.replaced when the snapshot it writes changed.
 	rowChanged := h.sessionPauseConfirmed(context.Background(), sessionID, paused, receivedSequence)
-	if !changed && !rowChanged {
-		return
+	if changed || rowChanged {
+		syncCtx, cancelSync := context.WithTimeout(context.Background(), 10*time.Second)
+		h.syncSessionsNow(syncCtx, "realtime_pause")
+		cancelSync()
 	}
-	syncCtx, cancelSync := context.WithTimeout(context.Background(), 10*time.Second)
-	h.syncSessionsNow(syncCtx, "realtime_pause")
-	cancelSync()
 	if !changed {
-		return // this copy already had the state, so there is no transition to scrobble
+		// This copy already had the state. The report that changed a session this
+		// server plays scrobbled it. One that changed a control-only copy did not
+		// (writeProgressSideEffectsV2), and players report before they answer.
+		held, err := playback.ControllableSession(h.sessionMgr, sessionID)
+		if err != nil || held == nil || !held.ControlOnly {
+			return
+		}
 	}
 	// A start scrobble still queued behind busy start workers must reach the
 	// provider first, or it would land after this pause and leave the
