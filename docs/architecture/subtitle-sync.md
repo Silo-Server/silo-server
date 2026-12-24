@@ -71,10 +71,10 @@ and the sync job's change check hash the same bytes.
 1. **Speech levels.** For each sampled window, ffmpeg decodes one audio
    stream, band-limits it to the speech band, and the runner reduces it to one
    level per 10 ms (`mediasample` speech output). The stream is the first one
-   in the subtitle's language, else the default. When it gives no speech or no
-   match, up to three more are tried, since that track is often a dub or
-   commentary that a translated subtitle does not follow, and untagged tracks
-   can't be told apart. The same happens when the file can't decode it. They are ranked: main tracks (not commentary or audio
+   in the subtitle's language, else the default. When the file can't
+   decode it, or it gives no speech or no match, up to three more are tried:
+   that track is often a dub or commentary that a translated subtitle does not
+   follow, and untagged tracks can't be told apart. The extra tracks are ranked: main tracks (not commentary or audio
    description, by title) in the subtitle's language, then the default track
    when it is a main track, then the other main tracks, then the other tracks
    in the subtitle's language, then the rest. The first that matches wins. A stream the file
@@ -190,9 +190,10 @@ stale-job reaping. A job reaped after a crash ends `failed`; it is not resumed.
   the job row, which never touches the subtitle's revision. Decoding speech
   takes almost all of a job's time, so each decoded window advances progress;
   speech already cached skips straight to matching. A job that tries another
-  stream goes back to `analyzing`, then `matching`, for that stream.
+  stream goes back to `analyzing`, then `matching` once that stream is read.
 - **Failures.** A failed job names why in `failure`: `subtitle_changed`,
-  `no_audio` (no audio track the job tried can be decoded), `unavailable`
+  `no_audio` (no audio track the job tried can be decoded, or the file's
+  duration is unknown), `unavailable`
   (no node or server could decode it now, it backed off, or it was
   interrupted; a later attempt can pass), or `error`.
 - **Notification.** Each step of a job (queued, every progress update, the

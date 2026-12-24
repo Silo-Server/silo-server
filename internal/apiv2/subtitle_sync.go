@@ -47,8 +47,9 @@ type SubtitleSyncJobState struct {
 	Progress *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
 	// Failure says why a failed job failed: subtitle_changed (the subtitle,
 	// its file on disk, or its timing changed meanwhile), no_audio (no audio
-	// track the job tried can be decoded), unavailable (no server could
-	// analyze the audio now; try again later), or error.
+	// track the job tried can be decoded, or the file's duration is unknown),
+	// unavailable (no server could analyze the audio now; try again later),
+	// or error.
 	Failure string `json:"failure,omitempty" enum:"subtitle_changed,no_audio,unavailable,error"`
 	// Confidence is the share of sampled audio windows that agree with the
 	// result, 0..1; null until the alignment finished.
