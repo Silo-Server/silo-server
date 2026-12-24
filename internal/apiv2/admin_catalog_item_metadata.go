@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ type AdminItemMetadataService interface {
 	ResolveItemMetadataRefresh(context.Context, string, int, adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error)
 	QueueItemMetadataRefresh(context.Context, *adminjob.ItemRefreshRequest, int) (*models.AdminJob, error)
 	UpdateCatalogItemMetadata(context.Context, string, handlers.UpdateItemMetadataRequest, []string) (*catalogsvc.ItemDetail, error)
+	PatchAdminItemsCustomTags(context.Context, []string, []string, []string) (handlers.AdminCustomTagsBatchResult, error)
 }
 type AdminItemMetadataUpdate struct {
 	Title            *string   `json:"title,omitempty" nullable:"true"`
@@ -38,7 +40,7 @@ type AdminItemMetadataUpdate struct {
 	Genres           *[]string `json:"genres,omitempty" nullable:"true"`
 	Studios          *[]string `json:"studios,omitempty" nullable:"true"`
 	Networks         *[]string `json:"networks,omitempty" nullable:"true"`
-	Countries        *[]string `json:"countries,omitempty" nullable:"true" doc:"Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears"`
+	Countries        *[]string `json:"countries,omitempty" nullable:"true" doc:"Country codes, stored as ISO 3166-1 alpha-2 (usa saves as US) without blanks or repeats; a value that isn't a country code is stored in uppercase. An empty array clears them; null leaves them unchanged"`
 	ReleaseDate      *string   `json:"release_date,omitempty" nullable:"true" doc:"Null clears the stored date"`
 	FirstAirDate     *string   `json:"first_air_date,omitempty" nullable:"true" doc:"Null clears the stored date"`
 	LastAirDate      *string   `json:"last_air_date,omitempty" nullable:"true" doc:"Null clears the stored date"`
@@ -73,6 +75,27 @@ type AdminItemMetadataRefreshInput struct {
 	}
 }
 
+// AdminItemsCustomTagsPatchInput applies an atomic custom-tag delta across up
+// to 100 movies or series.
+type AdminItemsCustomTagsPatchInput struct {
+	Body struct {
+		ItemIDs []ID     `json:"item_ids" minItems:"1" maxItems:"100" doc:"Unique movie or series content IDs to update (1..100)"`
+		Add     []string `json:"add,omitempty" maxItems:"50" doc:"Custom tags to add (at most 50 tags, normalized via trim, whitespace collapse, lowercase, and NFC)"`
+		Remove  []string `json:"remove,omitempty" maxItems:"50" doc:"Custom tags to remove (at most 50 tags, normalized via trim, whitespace collapse, lowercase, and NFC)"`
+	}
+}
+
+// AdminItemsCustomTagsPatchResult reports how many items changed.
+type AdminItemsCustomTagsPatchResult struct {
+	Updated   int `json:"updated" doc:"Items whose stored custom_tags changed"`
+	Unchanged int `json:"unchanged" doc:"Items that already held the resulting custom_tags"`
+}
+
+// AdminItemsCustomTagsPatchOutput is the patchAdminItemsCustomTags response.
+type AdminItemsCustomTagsPatchOutput struct {
+	Body AdminItemsCustomTagsPatchResult
+}
+
 func registerAdminCatalogItemMetadata(reg *Registry) {
 	op := func(method, suffix, id, summary string) Operation {
 		return Operation{Operation: humaOp(method, Prefix+"/admin/items/{id}"+suffix, id, "admin-catalog", summary), Class: ClassPermissionGated, Permission: policy.PermissionMetadataCuration, ServiceBacked: true, DemoRestricted: isMutatingMethod(method), RetrySafety: RetrySafetyNonRetryable}
@@ -81,6 +104,17 @@ func registerAdminCatalogItemMetadata(reg *Registry) {
 	refresh.DefaultStatus = http.StatusAccepted
 	Register(reg, withOrigins(refresh, grantedRefusedCatalogEdit), reg.refreshAdminItemMetadata)
 	Register(reg, withOrigins(op(http.MethodPatch, "/metadata", "updateAdminItemMetadata", "Apply partial metadata edits and return refreshed catalog detail."), grantedRefusedCatalogEdit), reg.updateAdminItemMetadata)
+
+	batchTags := Operation{
+		Operation:      humaOp(http.MethodPatch, Prefix+"/admin/items/custom-tags", "patchAdminItemsCustomTags", "admin-catalog", "Atomically add and/or remove normalized custom tags across up to 100 authorized movies or series in one transaction."),
+		Class:          ClassPermissionGated,
+		Permission:     policy.PermissionMetadataCuration,
+		LibraryScoped:  true,
+		ServiceBacked:  true,
+		DemoRestricted: true,
+		RetrySafety:    RetrySafetyNaturalIdempotent,
+	}
+	Register(reg, withOrigins(batchTags, grantedRefusedCatalogEdit), reg.patchAdminItemsCustomTags)
 }
 func (reg *Registry) refreshAdminItemMetadata(ctx context.Context, in *AdminItemMetadataRefreshInput) (*AdminCatalogJobAcceptedOutput, error) {
 	if reg.deps.AdminItemMetadata == nil {
@@ -135,6 +169,58 @@ func (reg *Registry) updateAdminItemMetadata(ctx context.Context, in *AdminItemM
 	// stored rating back.
 	detail.ViewerCurates = true
 	return &CatalogItemDetailOutput{Body: catalogItemDetailOf(detail, reg.ratingSelection(ctx))}, nil
+}
+
+func (reg *Registry) patchAdminItemsCustomTags(ctx context.Context, in *AdminItemsCustomTagsPatchInput) (*AdminItemsCustomTagsPatchOutput, error) {
+	if reg.deps.AdminItemMetadata == nil {
+		return nil, unavailable("item metadata")
+	}
+	itemIDs, valErr := validateUniqueAdminItemIDs(in.Body.ItemIDs)
+	if valErr != nil {
+		return nil, valErr
+	}
+	if len(in.Body.Add) == 0 && len(in.Body.Remove) == 0 {
+		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Provide at least one tag in add or remove."})
+	}
+	result, err := reg.deps.AdminItemMetadata.PatchAdminItemsCustomTags(ctx, itemIDs, in.Body.Add, in.Body.Remove)
+	if err != nil {
+		return nil, collectionProblem(err)
+	}
+	return &AdminItemsCustomTagsPatchOutput{Body: AdminItemsCustomTagsPatchResult{
+		Updated:   result.Updated,
+		Unchanged: result.Unchanged,
+	}}, nil
+}
+
+const customTagsBatchErrEmptyID = "Item ID must not be empty."
+
+func validateUniqueAdminItemIDs(rawIDs []ID) ([]string, *Problem) {
+	if len(rawIDs) == 0 || len(rawIDs) > handlers.MaxAdminCustomTagsBatchItems {
+		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: "body.item_ids", Code: codeInvalid, Detail: "Provide between 1 and 100 item_ids."})
+	}
+	var errs []ProblemError
+	seen := make(map[string]struct{}, len(rawIDs))
+	out := make([]string, 0, len(rawIDs))
+	for i, raw := range rawIDs {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.item_ids[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: customTagsBatchErrEmptyID})
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate item ID."})
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	if len(errs) > 0 {
+		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return out, nil
 }
 
 // The item metadata members that hold a calendar date.

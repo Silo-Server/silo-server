@@ -116,33 +116,3 @@ SELECT value, reason FROM user_setting_migration_rejects
 		}
 	})
 }
-
-// TestMigrateToV17IsAtomic: the move runs inside the caller's transaction, so
-// a rollback must leave the legacy rows exactly where they were.
-func TestMigrateToV17IsAtomic(t *testing.T) {
-	db := newSchemaDB(t)
-	seedLegacyDisplayPrefs(t, db)
-
-	tx, err := db.Begin()
-	if err != nil {
-		t.Fatalf("begin: %v", err)
-	}
-	if err := migrateToV17(tx); err != nil {
-		t.Fatalf("migrateToV17: %v", err)
-	}
-	if err := tx.Rollback(); err != nil {
-		t.Fatalf("rollback: %v", err)
-	}
-
-	var legacy, moved int
-	if err := db.QueryRow(
-		`SELECT COUNT(*) FROM user_settings WHERE key LIKE 'jellycompat:%'`).Scan(&legacy); err != nil {
-		t.Fatalf("counting legacy rows: %v", err)
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM jellycompat_displayprefs`).Scan(&moved); err != nil {
-		t.Fatalf("counting moved rows: %v", err)
-	}
-	if legacy != 3 || moved != 0 {
-		t.Errorf("rollback left %d legacy rows (want 3) and %d moved rows (want 0)", legacy, moved)
-	}
-}

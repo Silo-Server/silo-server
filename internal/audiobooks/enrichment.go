@@ -18,9 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/bookenrich"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -68,28 +67,26 @@ const (
 
 // audiobookEnrichBatchSize returns the configured maximum sweep size.
 func audiobookEnrichBatchSize() int {
-	if v := os.Getenv("SILO_AUDIOBOOK_ENRICH_BATCH_SIZE"); v != "" {
-		if parsed, err := strconv.Atoi(v); err == nil && parsed > 0 {
-			return parsed
-		}
-	}
-	return defaultEnrichBatchSize
+	return bookenrich.PositiveEnv("SILO_AUDIOBOOK_ENRICH_BATCH_SIZE", defaultEnrichBatchSize)
 }
 
 // audiobookEnrichWorkers returns the configured number of parallel enrichment
 // workers, capped to the active batch size so workers never outnumber the batch
 // they drain.
 func audiobookEnrichWorkers(batchSize int) int {
-	n := defaultEnrichWorkers
-	if v := os.Getenv("SILO_AUDIOBOOK_ENRICH_WORKERS"); v != "" {
-		if parsed, err := strconv.Atoi(v); err == nil && parsed > 0 {
-			n = parsed
-		}
+	workers := bookenrich.PositiveEnv("SILO_AUDIOBOOK_ENRICH_WORKERS", defaultEnrichWorkers)
+	if batchSize > 0 {
+		workers = min(workers, batchSize)
 	}
-	if batchSize > 0 && n > batchSize {
-		n = batchSize
-	}
-	return n
+	return workers
+}
+
+// audiobookKind has no ContentType: audiobooks look providers up with their own
+// matcher, which relies on the ASINs bookenrich leaves out.
+var audiobookKind = bookenrich.Kind{
+	Component:          "audiobooks",
+	ArtworkProviderID:  audiobookMetadataImageProviderID,
+	ArtworkContentType: "audiobooks",
 }
 
 // enrichmentItemRow is a minimal projection of media_items joined to
@@ -140,16 +137,12 @@ type Enricher struct {
 	state            *enrichmentStateStore
 	imageCacher      audiobookCoverCacher
 	imageCacheJobs   metadata.ImageCacheJobEnqueuer
-	workLinker       literaryWorkLinker
+	workLinker       bookenrich.WorkLinker
 	resolveProviders func(context.Context, int, string) ([]metadata.Provider, error)
 	gate             providerGate
 	ffmpegPath       string
 	batchSize        int
 	workers          int
-}
-
-type literaryWorkLinker interface {
-	AutoLinkContent(ctx context.Context, contentID string) (workID string, linked bool, err error)
 }
 
 // NewEnricher constructs an Enricher.  All fields are required; a nil pool or
@@ -194,7 +187,7 @@ func (e *Enricher) SetImageCacheJobEnqueuer(enqueuer metadata.ImageCacheJobEnque
 	e.imageCacheJobs = enqueuer
 }
 
-func (e *Enricher) SetLiteraryWorkLinker(linker literaryWorkLinker) {
+func (e *Enricher) SetLiteraryWorkLinker(linker bookenrich.WorkLinker) {
 	if e == nil {
 		return
 	}
@@ -627,8 +620,8 @@ func (e *Enricher) enrichItem(ctx context.Context, item enrichmentItemRow) error
 		e.recordFailure(ctx, item, classifyProviderError(persistErr), persistErr.Error(), time.Time{})
 		return persistErr
 	}
-	e.enqueueRemoteArtwork(ctx, item.ContentID, accumulator)
-	e.autoLinkLiteraryWork(ctx, item.ContentID)
+	audiobookKind.EnqueueArtwork(ctx, e.imageCacheJobs, item.ContentID, accumulator)
+	audiobookKind.LinkWork(ctx, e.workLinker, item.ContentID)
 
 	slog.InfoContext(ctx, "audiobook enrichment: enriched", "component", "audiobooks",
 		"content_id", item.ContentID,
@@ -649,20 +642,6 @@ func (e *Enricher) resolveChain(ctx context.Context, folderID int) ([]metadata.P
 	return metadata.ResolveChain(ctx, folderID, audiobookItemType, e.chainRepo, e.resolver)
 }
 
-func (e *Enricher) autoLinkLiteraryWork(ctx context.Context, contentID string) {
-	if e == nil || e.workLinker == nil || strings.TrimSpace(contentID) == "" {
-		return
-	}
-	workID, linked, err := e.workLinker.AutoLinkContent(ctx, contentID)
-	if err != nil {
-		slog.WarnContext(ctx, "audiobook enrichment: literary work auto-link failed", "component", "audiobooks", "content_id", contentID, "error", err)
-		return
-	}
-	if linked {
-		slog.InfoContext(ctx, "audiobook enrichment: literary work auto-linked", "component", "audiobooks", "content_id", contentID, "work_id", workID)
-	}
-}
-
 // maybeApplyCoverFallback wraps applyLocalCoverFallback with the nil-guards
 // and warn-logging, suitable for `defer` at the top of enrichItem so every
 // exit path (success and early returns alike) gets a fallback attempt.
@@ -676,46 +655,6 @@ func (e *Enricher) maybeApplyCoverFallback(ctx context.Context, contentID string
 			"content_id", contentID,
 			"error", err,
 		)
-	}
-}
-
-// cacheRemotePoster stores provider-hosted audiobook posters in the same S3
-// image cache used by movie/TV metadata. Failures are non-fatal: keeping the
-// provider URL is better than dropping the poster.
-func (e *Enricher) cacheRemotePoster(ctx context.Context, contentID string, result *metadata.MetadataResult) {
-	if e == nil || result == nil || result.PosterPath == "" {
-		return
-	}
-	if !strings.HasPrefix(result.PosterPath, "http://") && !strings.HasPrefix(result.PosterPath, "https://") {
-		return
-	}
-
-	imageCacher, ok := e.imageCacher.(metadata.ImageCacher)
-	if !ok || imageCacher == nil {
-		return
-	}
-
-	cached, err := imageCacher.CacheImage(ctx, metadata.CacheImageRequest{
-		SourceURL:   result.PosterPath,
-		ProviderID:  audiobookMetadataImageProviderID,
-		ContentType: "audiobooks",
-		ContentID:   contentID,
-		ImageType:   metadata.ImagePoster,
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "audiobook enrichment: poster cache failed, keeping provider URL", "component", "audiobooks",
-			"content_id", contentID,
-			"url", result.PosterPath,
-			"error", err,
-		)
-		return
-	}
-
-	if storedPath := metadata.CachedImageOriginalPath(cached); storedPath != "" {
-		result.PosterPath = storedPath
-	}
-	if cached.Thumbhash != "" {
-		result.PosterThumbhash = cached.Thumbhash
 	}
 }
 
@@ -771,57 +710,16 @@ func clearLockedAudiobookFields(result *metadata.MetadataResult, locked []int) {
 // audiobookMetadataUpdate builds the update for the fields the provider
 // returned.
 func audiobookMetadataUpdate(result *metadata.MetadataResult) *catalog.MetadataUpdate {
-	upd := &catalog.MetadataUpdate{}
-
-	if result.PosterPath != "" {
-		upd.PosterPath = &result.PosterPath
-		if isRemoteHTTPImage(result.PosterPath) {
-			upd.PosterSourcePath = &result.PosterPath
-		}
-		// Written even when empty, so a thumbhash never describes a cover
-		// that is no longer stored. Image caching fills it in later.
+	upd := bookenrich.MetadataUpdate(result)
+	// Written with every cover, even when empty, so a thumbhash never describes
+	// a cover that is no longer stored. Image caching fills it in later.
+	upd.PosterThumbhash = nil
+	if upd.PosterPath != nil {
 		upd.PosterThumbhash = &result.PosterThumbhash
 	}
-	if result.BackdropPath != "" {
-		upd.BackdropPath = &result.BackdropPath
-		if isRemoteHTTPImage(result.BackdropPath) {
-			upd.BackdropSourcePath = &result.BackdropPath
-		}
-	}
-	if result.BackdropThumbhash != "" {
-		upd.BackdropThumbhash = &result.BackdropThumbhash
-	}
-	if result.LogoPath != "" {
-		upd.LogoPath = &result.LogoPath
-		if isRemoteHTTPImage(result.LogoPath) {
-			upd.LogoSourcePath = &result.LogoPath
-		}
-	}
-	if result.Overview != "" {
-		upd.Overview = &result.Overview
-	}
-	if result.Tagline != "" {
-		upd.Tagline = &result.Tagline
-	}
-	if result.ReleaseDate != "" {
-		upd.ReleaseDate = &result.ReleaseDate
-	}
-	if len(result.Genres) > 0 {
-		genres := append([]string(nil), result.Genres...)
-		upd.Genres = &genres
-	}
-	if len(result.Studios) > 0 {
-		studios := append([]string(nil), result.Studios...)
-		upd.Studios = &studios
-	}
-	if result.ContentRating != "" {
-		upd.ContentRating = &result.ContentRating
-	}
-	// result.Runtime is left out on purpose: it describes whichever edition
-	// the provider matched. Active audio files determine the book's runtime.
-	if result.Year > 0 {
-		upd.Year = &result.Year
-	}
+	// The provider's runtime describes whichever edition it matched. Active
+	// audio files determine the book's runtime.
+	upd.Runtime = nil
 	return upd
 }
 
@@ -926,7 +824,7 @@ func (e *Enricher) persistMetadataAndProviderIDsTx(
 func (e *Enricher) completeWithoutMetadata(ctx context.Context, item enrichmentItemRow, outcome EnrichmentOutcome) error {
 	if e.pool == nil || e.state == nil || item.ClaimToken == "" {
 		e.recordOutcome(ctx, item, outcome)
-		return e.stampLastRefreshed(ctx, item.ContentID)
+		return bookenrich.StampRefreshed(ctx, e.pool, item.ContentID)
 	}
 	tx, err := e.pool.Begin(ctx)
 	if err != nil {
@@ -959,47 +857,6 @@ func (e *Enricher) completeWithoutMetadata(ctx context.Context, item enrichmentI
 	return nil
 }
 
-func (e *Enricher) enqueueRemoteArtwork(ctx context.Context, contentID string, result *metadata.MetadataResult) {
-	if e == nil || e.imageCacheJobs == nil || result == nil || contentID == "" {
-		return
-	}
-	inputs := make([]metadata.EnqueueImageCacheJobInput, 0, 3)
-	add := func(sourcePath string, imageType metadata.ImageType) {
-		if !isRemoteHTTPImage(sourcePath) {
-			return
-		}
-		inputs = append(inputs, metadata.EnqueueImageCacheJobInput{
-			TargetType:        metadata.ImageCacheTargetItem,
-			TargetContentID:   contentID,
-			SeriesID:          contentID,
-			SourcePath:        sourcePath,
-			ProviderID:        audiobookMetadataImageProviderID,
-			ProviderContentID: contentID,
-			ContentType:       "audiobooks",
-			ImageType:         metadata.ImageTypeToString(imageType),
-		})
-	}
-	add(result.PosterPath, metadata.ImagePoster)
-	add(result.BackdropPath, metadata.ImageBackdrop)
-	add(result.LogoPath, metadata.ImageLogo)
-	if len(inputs) == 0 {
-		return
-	}
-	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	defer cancel()
-	if _, err := e.imageCacheJobs.EnqueueBatch(enqueueCtx, inputs); err != nil {
-		slog.WarnContext(ctx, "audiobook enrichment: failed to enqueue image cache jobs", "component", "audiobooks",
-			"content_id", contentID,
-			"count", len(inputs),
-			"error", err,
-		)
-	}
-}
-
-func isRemoteHTTPImage(path string) bool {
-	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://")
-}
-
 // updateMetadataAndTimestamps runs UpdateMetadata and also stamps
 // last_refreshed and matched_at so the item is skipped on future sweeps.
 func (e *Enricher) updateMetadataAndTimestamps(ctx context.Context, contentID string, upd *catalog.MetadataUpdate) error {
@@ -1009,24 +866,7 @@ func (e *Enricher) updateMetadataAndTimestamps(ctx context.Context, contentID st
 	if err := e.itemRepo.UpdateMetadata(ctx, contentID, upd); err != nil {
 		return fmt.Errorf("UpdateMetadata: %w", err)
 	}
-	return e.stampLastRefreshed(ctx, contentID)
-}
-
-// stampLastRefreshed updates last_refreshed (and matched_at when still NULL)
-// so the sweep won't re-process this item.
-func (e *Enricher) stampLastRefreshed(ctx context.Context, contentID string) error {
-	if e.pool == nil {
-		return nil
-	}
-	now := time.Now().UTC()
-	_, err := e.pool.Exec(ctx, `
-		UPDATE media_items
-		SET last_refreshed = $1,
-		    matched_at     = COALESCE(matched_at, $1),
-		    status         = CASE WHEN status = 'pending' THEN 'matched' ELSE status END
-		WHERE content_id = $2
-	`, now, contentID)
-	return err
+	return bookenrich.StampRefreshed(ctx, e.pool, contentID)
 }
 
 // resolvePeople finds or creates the provider's people and returns their

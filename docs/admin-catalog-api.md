@@ -34,6 +34,21 @@ concurrent additions and removals may change later pages. A missing configured
 local seed directory returns an empty listing; a missing explicitly browsed
 directory returns not found.
 
+## Catalog item lookup
+
+`POST /api/v2/admin/catalog/items/lookup` (`lookupAdminCatalogItems`) resolves
+up to 200 internal or external references (`content_id`, `imdb_id`, `tvdb_id`,
+or `tmdb_id` with `type` `movie` or `series`) in request order, optionally
+scoped to `library_id`. Each title appears once, at its first match. If several
+references identify the same title, the result positions can differ from the
+request positions. Unresolved or ambiguous references are returned in
+`unmatched` correlated by zero-based request `index`. `include_people` and
+`include_file_paths` follow the same rules as `listAdminCatalogItems`
+(`include_file_paths` requires a login session, an unscoped key, or
+`admin:catalog:paths`). Admitted to `admin:monitor:read` and
+`admin:catalog:paths`, and advertised by `item_lookup` and
+`item_lookup_max_items` on `GET /api/v2/admin/catalog/capabilities`.
+
 ## Catalog item listing
 
 `GET /api/v2/admin/catalog/items` (`listAdminCatalogItems`) lets an administrator,
@@ -458,8 +473,9 @@ so a `complete` refresh of a movie or series ends like `reset` does: every
 unlocked field other than the title and artwork, the credits and the rating
 sources get the providers' values, empty when no provider has one. Unlike
 `reset`, it keeps `locked_fields` and the values they hold. It clears only the
-base row: the localization rows keep their text in other languages, including
-text the removed match wrote, and a library whose metadata language isn't the
+base row: the localization rows keep their descriptions in other languages,
+including text the removed match wrote, and update only the titles the providers
+send. A library whose metadata language isn't the
 item's own keeps the base row's overview and tagline, as `reset` does. When a
 provider in the chain fails to answer (the failures that fail a reset, and also an
 enrichment provider whose key is rejected), it ends with a quick refresh instead
@@ -475,11 +491,18 @@ value the provider lacks from one it failed to send; a reset clears it. So a
 reset fails, and the target keeps its values and locks, when a provider in the
 chain fails to answer, including a search and a fallback-language lookup. A
 not-found answer, or an enrichment provider whose key is missing or rejected, doesn't fail
-it. A reset of an item pinned unmatched fails too, since no provider describes
+it, nor does a lookup in another metadata language that only refreshes a season's or
+episode's localization row after the reset. A reset of an item pinned unmatched fails too, since no provider describes
 it, and a reset whose write merges the item onto another existing item leaves
 that item's edits and locks alone. A reset through a library whose metadata language
 isn't the item's own writes that language's text to the localization rows, as
-any refresh does, and keeps the base row's title, overview and tagline. When
+any refresh does, and keeps the base row's title, overview and tagline. Any
+refresh of a movie or series also writes the titles its providers send for other
+languages into those rows, unless the item's title is locked: a scheduled refresh
+fills missing titles, and a manual refresh replaces them. A season
+or episode is rewritten instead when its base text is in that language, or is
+only a numbered title and either no library uses the series' own language or
+the library's language is `metadata.fallback_language`. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send
@@ -504,7 +527,9 @@ dates. `null` on any other field preserves its value. Explicit empty strings,
 zeroes, and empty arrays remain edits. An air timezone must be empty or a valid
 IANA timezone. A date must be a `YYYY-MM-DD` calendar date; any other string,
 an empty one included, is `422 validation_failed` at that member and nothing is
-written. `custom_tags` replaces a movie's or series' custom tags
+written. `countries` is stored as a refresh stores it: two-letter ISO 3166-1
+codes without repeats, and a value that isn't a country code in uppercase.
+`custom_tags` replaces a movie's or series' custom tags
 ([catalog-api.md](catalog-api.md#custom-tags)); for a season, an episode or
 another item type it is `422 validation_failed` at `body.custom_tags`, and
 nothing is written. `imdb_id`, `tmdb_id` and `tvdb_id` are stored trimmed, an IMDb ID in
@@ -533,8 +558,9 @@ episode stores the same text fields and IDs, plus `sort_title`,
 metadata provider writes a season's or episode's original title or tagline, an
 episode's sort title, or a season's IDs, so a refresh keeps them without a lock.
 A refresh does write an episode's IDs. Reset to Provider empties them, except
-that a reset in another language than the series' own keeps the sort title,
-original title and tagline, as it keeps the title and overview.
+that a reset in a language that is neither the series' own nor the one the
+row's text is in keeps the sort title, original title and tagline, as it keeps
+the title and overview.
 
 `locked_fields` holds the `MetadataField` numbers a refresh, library scan or
 seed import must keep. Artwork locks one image at a time: `14` the poster,

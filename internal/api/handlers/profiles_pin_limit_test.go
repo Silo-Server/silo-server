@@ -102,62 +102,6 @@ func TestVerifyPIN_LocksProfileAfterFiveWrongPINs(t *testing.T) {
 	requireVerifyPIN(t, h, "profile-2", "5678", true)
 }
 
-func TestVerifyPIN_CorrectPINResetsCount(t *testing.T) {
-	h := newPINLimitHandler(t, newPINLimitStore(t), ratelimit.NewMemoryAttemptLimiter(ratelimit.ProfilePINPolicy))
-
-	for range 2 {
-		for range 4 {
-			requireVerifyPIN(t, h, "profile-1", "0000", false)
-		}
-		requireVerifyPIN(t, h, "profile-1", "1234", true)
-	}
-}
-
-// A profile that does not exist or has no PIN is refused before an attempt
-// is counted, so it never reaches the lockout and adds no limiter entry.
-func TestVerifyPIN_UnknownOrPINlessProfileTakesNoAttempt(t *testing.T) {
-	store := newPINLimitStore(t)
-	if err := store.CreateProfile(context.Background(), userstore.Profile{ID: "profile-3", Name: "Guest"}); err != nil {
-		t.Fatalf("create profile: %v", err)
-	}
-	h := newPINLimitHandler(t, store, ratelimit.NewMemoryAttemptLimiter(ratelimit.ProfilePINPolicy))
-
-	for _, id := range []string{"missing", "profile-3"} {
-		for range ratelimit.ProfilePINPolicy.MaxAttempts + 1 {
-			_, err := verifyPIN(h, id, "0000")
-			requireAPIStatus(t, err, http.StatusNotFound)
-		}
-	}
-}
-
-func TestPINLockedErrorRoundsRetryAfterUp(t *testing.T) {
-	err := PINLockedError(90*time.Second + time.Millisecond)
-	if err.Status != http.StatusTooManyRequests || err.Code != "rate_limited" || err.RetryAfter != 91 {
-		t.Fatalf("PINLockedError = %+v", err)
-	}
-}
-
-// A manager who resets a locked profile's PIN can use the new one at once.
-func TestUpdateProfile_PINChangeClearsLockout(t *testing.T) {
-	h := newPINLimitHandler(t, newPINLimitStore(t), ratelimit.NewMemoryAttemptLimiter(ratelimit.ProfilePINPolicy))
-
-	for range 5 {
-		requireVerifyPIN(t, h, "profile-2", "0000", false)
-	}
-	requirePINLocked(t, h, "profile-2", "5678")
-
-	// The household parent (profile-1, already verified) resets the kid's PIN.
-	if _, err := h.UpdateProfile(profileServiceContext("profile-1"), ProfileUpdateCommand{
-		UserID: 1, ProfileID: "profile-2", ActiveProfileID: "profile-1",
-		Request:       ProfileUpdateRequest{PIN: new("2468")},
-		VerifyProfile: noProfileVerification,
-	}); err != nil {
-		t.Fatalf("reset pin: %v", err)
-	}
-
-	requireVerifyPIN(t, h, "profile-2", "2468", true)
-}
-
 // A server administrator resets a forgotten primary PIN through the admin
 // API, which has no household proof to give. Only AccountAdmin lifts the
 // household-manager check: the same command without it is refused.

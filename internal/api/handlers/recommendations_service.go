@@ -175,7 +175,7 @@ func (h *RecommendationsHandler) Discover(ctx context.Context, userID int, profi
 	}
 	// The rows and the airings blend both leave out what the profile watched;
 	// read that once.
-	ctx = recommendations.WithWatchedSetMemo(ctx)
+	ctx = recommendations.WithSignalMemo(ctx)
 	rows, err := h.reader.GetDiscoverRows(ctx, userID, profileID, recommendationsDefaultLimit, filter)
 	if err != nil {
 		slog.ErrorContext(ctx, "Discover failed", "component", "api", "user_id", userID, "profile_id", profileID, "error", err)
