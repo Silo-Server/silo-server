@@ -302,17 +302,6 @@ func qualifiedItemColumns(alias string) string {
 	return joinItemColumns(alias)
 }
 
-// qualifiedItemColumnRefs renders plain alias-qualified column references
-// without COALESCE or AS aliases, for contexts like GROUP BY where output
-// aliases are invalid.
-func qualifiedItemColumnRefs(alias string) string {
-	refs := make([]string, len(itemColumnNames))
-	for i, col := range itemColumnNames {
-		refs[i] = alias + "." + col
-	}
-	return strings.Join(refs, ", ")
-}
-
 func qualifiedListItemColumns(alias string) string {
 	exprs := make([]string, len(itemColumnNames))
 	for i, col := range itemColumnNames {
