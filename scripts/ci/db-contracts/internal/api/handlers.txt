@@ -1,3 +1,5 @@
+# A library that hides a book's format offers none of its files, though another library shows the book.
+./internal/api/handlers TestFilesOfHiddenBooksDB
 # Saving providers while a book format is off keeps that format's chain.
 ./internal/api/handlers TestHiddenBookFormatKeepsProviderChainDB
 # A curator gains no rights over a book because another library hides it.

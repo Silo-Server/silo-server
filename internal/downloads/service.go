@@ -1645,7 +1645,7 @@ func (s *Service) resolveFile(ctx context.Context, userID int, req CreateRequest
 		if err != nil {
 			return nil, translateFileLookupError(err)
 		}
-		if file == nil || file.MissingSince != nil {
+		if file == nil || file.MissingSince != nil || file.HiddenByFormat {
 			return nil, catalog.ErrItemNotFound
 		}
 		return file, nil

@@ -468,15 +468,21 @@ func sqlArgAdder(args *[]any, argIdx *int) func(any) string {
 	}
 }
 
+// showsAudiobooksSQL is false for a media_folder_id column naming a library
+// that hides audiobooks: its files are not among a book's files.
+func showsAudiobooksSQL(col string) string {
+	return `NOT (` + col + ` = ANY (ARRAY(SELECT hiding.id FROM media_folders hiding WHERE ` + catalog.HidesFormatSQL("hiding", "'audiobook'") + `)))`
+}
+
 // absFolderScope limits a media_folder_id column to the route library or,
-// without one, to the libraries the viewer may see, as hydrateListing scopes
-// the added date and duration it reports.
+// without one, to the libraries that show audiobooks and the viewer may see,
+// as hydrateListing scopes the added date and duration it reports.
 func absFolderScope(col string, libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
 	if libraryID != 0 {
 		return col + ` = ` + nextArg(int(libraryID))
 	}
 	return `(` + nextArg(access.AllowedLibraryIDs) + `::int[] IS NULL OR ` + col + ` = ANY(` + nextArg(access.AllowedLibraryIDs) + `))` +
-		` AND NOT (` + col + ` = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}')))`
+		` AND NOT (` + col + ` = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}'))) AND ` + showsAudiobooksSQL(col)
 }
 
 // audiobookItemsOrder renders the ORDER BY (and any join it needs) for an ABS
@@ -728,6 +734,7 @@ func (s *ABSMediaStore) hydrateAudiobookRuntime(ctx context.Context, items []*mo
 			WHERE content_id = ANY($1) AND missing_since IS NULL
 			  AND ($2::int[] IS NULL OR media_folder_id = ANY($2))
 			  AND (COALESCE(cardinality($3::int[]), 0) = 0 OR NOT (media_folder_id = ANY($3)))
+			  AND `+showsAudiobooksSQL("media_folder_id")+`
 		), presentations AS (
 			SELECT content_id, media_folder_id, presentation_key,
 			       SUM(duration_seconds) AS duration_seconds,

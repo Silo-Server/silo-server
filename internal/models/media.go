@@ -69,6 +69,7 @@ type MediaFile struct {
 	SeasonNumber                 int    // parsed from filename (nullable)
 	EpisodeNumber                int    // parsed from filename (nullable)
 	MediaFolderID                int
+	HiddenByFormat               bool // its books library does not show books of this item's type (catalog.FileHiddenByFormatSQL)
 	CanonicalRootPath            string
 	ObservedRootPath             string
 	ContentGroupKey              string

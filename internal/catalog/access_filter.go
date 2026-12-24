@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -415,7 +416,7 @@ func ApplySectionAccessFilter(alias string, filter AccessFilter, conditions *[]s
 // FileAllowedByAccess reports whether a media file fits within the viewer's
 // effective access policy.
 func FileAllowedByAccess(file *models.MediaFile, filter AccessFilter) bool {
-	if file == nil {
+	if file == nil || file.HiddenByFormat {
 		return false
 	}
 	if filter.AllowedLibraryIDs != nil && !intInSlice(file.MediaFolderID, filter.AllowedLibraryIDs) {
@@ -446,7 +447,8 @@ func FilterMediaFilesByAccess(files []*models.MediaFile, filter AccessFilter) []
 	unrestricted := filter.AllowedLibraryIDs == nil &&
 		!scopeLibrary &&
 		len(filter.DisabledLibraryIDs) == 0 &&
-		strings.TrimSpace(filter.MaxPlaybackQuality) == ""
+		strings.TrimSpace(filter.MaxPlaybackQuality) == "" &&
+		!slices.ContainsFunc(files, func(file *models.MediaFile) bool { return file != nil && file.HiddenByFormat })
 	if len(files) == 0 || unrestricted {
 		return files
 	}
@@ -538,7 +540,10 @@ func MediaFileAccessSQL(alias string, filter AccessFilter, args []any) ([]string
 // mediaFileAccessConditions is MediaFileAccessSQL for callers that number
 // placeholders themselves: bind records a value and returns its position.
 func mediaFileAccessConditions(alias string, filter AccessFilter, bind func(any) int) []string {
-	conditions := make([]string, 0, 3)
+	// This is NOT FileHiddenByFormatSQL. The planner takes a plain NOT here to
+	// drop half the files and then sorts files an index already holds in order;
+	// it takes IS NOT NULL to keep nearly all of them, as this does.
+	conditions := []string{"NULLIF(" + FileHiddenByFormatSQL(alias) + ", true) IS NOT NULL"}
 	if filter.AllowedLibraryIDs != nil {
 		conditions = append(conditions, fmt.Sprintf("%s.media_folder_id = ANY($%d)", alias, bind(filter.AllowedLibraryIDs)))
 	}

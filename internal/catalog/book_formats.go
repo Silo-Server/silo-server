@@ -34,6 +34,19 @@ func HidesFormatSQL(library, itemType string) string {
 		AND %[2]s = CASE %[1]s.book_formats[1] WHEN 'audiobook' THEN 'ebook' ELSE 'audiobook' END)`, library, itemType)
 }
 
+// FileHiddenByFormatSQL is true for a media_files row, aliased file, whose own
+// library hides books of its item's type. Such a file is not offered, played,
+// read or downloaded, though another library may show the same book with files
+// of its own. The one-format libraries are read once per query, so the files
+// of every other library cost no lookup.
+func FileHiddenByFormatSQL(file string) string {
+	return `(` + file + `.media_folder_id = ANY (ARRAY(
+			SELECT id FROM media_folders WHERE type = 'books' AND cardinality(book_formats) = 1))
+		AND EXISTS (SELECT 1 FROM media_folders file_library, media_items file_item
+			WHERE file_library.id = ` + file + `.media_folder_id AND file_item.content_id = ` + file + `.content_id
+			  AND ` + HidesFormatSQL("file_library", "file_item.type") + `))`
+}
+
 // LockShownFormatTx reports whether the library still shows books of the
 // format, and keeps it so until the transaction ends: a change of formats
 // locks the row FOR UPDATE, which this waits for and then blocks. A scan calls

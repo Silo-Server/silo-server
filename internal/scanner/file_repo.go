@@ -70,7 +70,7 @@ func NewFileRepository(pool *pgxpool.Pool) *FileRepository {
 }
 
 // fileColumns is the list of columns returned by all SELECT queries.
-const fileColumns = `id, content_id, episode_id, extra_id, season_number, episode_number,
+var fileColumns = `id, content_id, episode_id, extra_id, season_number, episode_number,
 	media_folder_id, canonical_root_path, observed_root_path, content_group_key, group_key_version,
 	base_title, base_year, base_type, identity_confidence, identity_json,
 	file_path, file_size, file_modified_at, file_hash,
@@ -87,28 +87,28 @@ const fileColumns = `id, content_id, episode_id, extra_id, season_number, episod
 	multi_episode_start, multi_episode_end,
 	multiple_pps, multiple_pps_scan_size, multiple_pps_scan_mtime,
 	probe_source, probe_updated_at, probe_failed_at, match_attempted_at, missing_since,
-	first_seen_scan_run_id, created_at, updated_at`
+	first_seen_scan_run_id, created_at, updated_at, ` + catalog.FileHiddenByFormatSQL("media_files")
 
-const overlayFileColumns = `content_id, episode_id, media_folder_id, file_path,
+var overlayFileColumns = `content_id, episode_id, media_folder_id, file_path,
 	codec_video, codec_audio, resolution, audio_channels, hdr, container,
-	video_tracks, audio_tracks, subtitle_tracks, external_subtitles, edition_key`
+	video_tracks, audio_tracks, subtitle_tracks, external_subtitles, edition_key, ` + catalog.FileHiddenByFormatSQL("media_files")
 
 // mfOverlayFileColumns is overlayFileColumns qualified with the "mf" alias.
-const mfOverlayFileColumns = `mf.content_id, mf.episode_id, mf.media_folder_id, mf.file_path,
+var mfOverlayFileColumns = `mf.content_id, mf.episode_id, mf.media_folder_id, mf.file_path,
 	mf.codec_video, mf.codec_audio, mf.resolution, mf.audio_channels, mf.hdr, mf.container,
-	mf.video_tracks, mf.audio_tracks, mf.subtitle_tracks, mf.external_subtitles, mf.edition_key`
+	mf.video_tracks, mf.audio_tracks, mf.subtitle_tracks, mf.external_subtitles, mf.edition_key, ` + catalog.FileHiddenByFormatSQL("mf")
 
 // mfEpisodeListFileColumns adds what a season's episode list shows for each
 // version beyond its overlay badges: the file ID, the size, the probe
 // timestamps MediaFile.ProbeRejected reads, and the episode range that folds
 // a multi-episode file's later episodes into its row.
-const mfEpisodeListFileColumns = mfOverlayFileColumns + `,
+var mfEpisodeListFileColumns = mfOverlayFileColumns + `,
 	mf.id, mf.file_size, mf.probe_updated_at, mf.probe_failed_at,
 	COALESCE(mf.multi_episode_start, 0), COALESCE(mf.multi_episode_end, 0)`
 
 // mfFileColumns qualifies every column with the "mf" alias for use in JOIN queries
 // where unqualified "id" would be ambiguous.
-const mfFileColumns = `mf.id, mf.content_id, mf.episode_id, mf.extra_id, mf.season_number, mf.episode_number,
+var mfFileColumns = `mf.id, mf.content_id, mf.episode_id, mf.extra_id, mf.season_number, mf.episode_number,
 	mf.media_folder_id, mf.canonical_root_path, mf.observed_root_path, mf.content_group_key, mf.group_key_version,
 	mf.base_title, mf.base_year, mf.base_type, mf.identity_confidence, mf.identity_json,
 	mf.file_path, mf.file_size, mf.file_modified_at, mf.file_hash,
@@ -125,7 +125,7 @@ const mfFileColumns = `mf.id, mf.content_id, mf.episode_id, mf.extra_id, mf.seas
 	mf.multi_episode_start, mf.multi_episode_end,
 	mf.multiple_pps, mf.multiple_pps_scan_size, mf.multiple_pps_scan_mtime,
 	mf.probe_source, mf.probe_updated_at, mf.probe_failed_at, mf.match_attempted_at, mf.missing_since,
-	mf.first_seen_scan_run_id, mf.created_at, mf.updated_at`
+	mf.first_seen_scan_run_id, mf.created_at, mf.updated_at, ` + catalog.FileHiddenByFormatSQL("mf")
 
 func derefVal[T any](p *T) T {
 	if p == nil {
@@ -181,7 +181,7 @@ func (s *mediaFileRowScan) dests(f *models.MediaFile) []any {
 		&s.multiEpisodeStart, &s.multiEpisodeEnd,
 		&f.MultiplePPS, &f.MultiplePPSScanSize, &f.MultiplePPSScanMtime,
 		&s.probeSource, &f.ProbeUpdatedAt, &f.ProbeFailedAt, &f.MatchAttemptedAt, &f.MissingSince,
-		&s.firstSeenScanRunID, &f.CreatedAt, &f.UpdatedAt,
+		&s.firstSeenScanRunID, &f.CreatedAt, &f.UpdatedAt, &f.HiddenByFormat,
 	}
 }
 
@@ -359,6 +359,7 @@ func scanOverlayMediaFilesWith(rows pgx.Rows, extra func(*models.MediaFile) []an
 			&subtitleTracksJSON,
 			&externalSubtitlesJSON,
 			&editionKey,
+			&f.HiddenByFormat,
 		}
 		if extra != nil {
 			dest = append(dest, extra(&f)...)

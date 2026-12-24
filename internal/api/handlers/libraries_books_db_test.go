@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +18,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/downloads"
+	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 type bookScanQueue struct {
@@ -213,5 +221,115 @@ func TestHiddenBookFormatKeepsProviderChainDB(t *testing.T) {
 	setFormats("audiobook", "ebook")
 	if got := providers(); len(got["audiobook"]) != 1 || len(got["ebook"]) != 1 || !got["ebook"][0].Enabled {
 		t.Fatalf("providers with ebooks back on %v, want both levels and the saved ebook chain", got)
+	}
+}
+
+// TestFilesOfHiddenBooksDB asks every native place that hands out a book's
+// file for a book whose files lie in two libraries, one of which hides its
+// format: only the other library's file may be offered, streamed, read or
+// downloaded.
+func TestFilesOfHiddenBooksDB(t *testing.T) {
+	h, pool, _ := newBookLibraryHandler(t)
+	ctx := t.Context()
+	files, items := scanner.NewFileRepository(pool), catalog.NewItemRepository(pool)
+	authorizer := &MediaFileAuthorizer{FileResolver: files, ItemAccess: items}
+	playback := &PlaybackHandler{fileResolver: files, ItemAccess: items}
+	allowed := true
+	direct := downloads.NewService(nil, nil, nil, files, items, nil,
+		singleUserRepo{user: &models.User{ID: 7, Enabled: true, DownloadAllowed: &allowed}}, items, nil, &config.DownloadConfig{Enabled: true})
+	works := literaryworks.NewRepository(pool)
+
+	for _, tc := range []struct{ format, other, extension string }{
+		{"audiobook", "ebook", ".m4b"},
+		{"ebook", "audiobook", ".epub"},
+	} {
+		t.Run(tc.format, func(t *testing.T) {
+			id := fmt.Sprintf("hidden-files-%s-%d", tc.format, time.Now().UnixNano())
+			if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, $2, 'Shared')`, id, tc.format); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id) })
+			addFile := func() (library, file int) {
+				view, err := createTestLibrary(t, h, pool, "books", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, view.ID); err != nil {
+					t.Fatal(err)
+				}
+				if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path, file_size) VALUES ($1, $2, $3, 1) RETURNING id`,
+					view.ID, id, filepath.Join(view.Paths[0], "Shared"+tc.extension)).Scan(&file); err != nil {
+					t.Fatal(err)
+				}
+				return view.ID, file
+			}
+			hiding, hidden := addFile()
+			_, shown := addFile()
+			if _, err := h.UpdateLibrary(ctx, hiding, 0, LibraryUpdateRequest{BookFormats: &[]string{tc.other}}); err != nil {
+				t.Fatal(err)
+			}
+
+			var all catalog.AccessFilter
+			hands := map[string]func(file int) error{
+				"stream": func(file int) error {
+					_, err := playback.loadAuthorizedFile(httptest.NewRequest(http.MethodGet, "/", nil), file)
+					return err
+				},
+				"read": func(file int) error {
+					_, err := authorizer.AuthorizeContext(ctx, file, all)
+					return err
+				},
+				"download": func(file int) error {
+					_, err := direct.ResolveDirectFile(ctx, 7, file, "", all)
+					return err
+				},
+			}
+			for place, hand := range hands {
+				if err := hand(shown); err != nil {
+					t.Errorf("%s of the shown file: %v", place, err)
+				}
+				if err := hand(hidden); !errors.Is(err, catalog.ErrItemNotFound) {
+					t.Errorf("%s of the hidden file: %v, want ErrItemNotFound", place, err)
+				}
+			}
+			if _, err := direct.Create(ctx, 7, downloads.CreateRequest{ContentID: id, FileID: hidden}, all); !errors.Is(err, catalog.ErrItemNotFound) {
+				t.Errorf("a new download of the hidden file: %v, want ErrItemNotFound", err)
+			}
+
+			byItem, err := files.GetByContentID(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			overlay, err := files.ListOverlayFilesByContentIDs(ctx, []string{id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			detail, err := files.ListDetailFilesByContentIDs(ctx, []string{id}, catalog.DetailFileProjection{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			formats, err := works.ListFiles(ctx, id, all)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conditions, args := catalog.MediaFileAccessSQL("mf", all, []any{id})
+			var inSQL int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files mf WHERE mf.content_id = $1 AND `+
+				strings.Join(conditions, " AND "), args...).Scan(&inSQL); err != nil {
+				t.Fatal(err)
+			}
+			offered := map[string]int{
+				"versions":       len(catalog.FilterMediaFilesByAccess(byItem, all)),
+				"overlay files":  len(catalog.FilterMediaFilesByAccess(overlay[id], all)),
+				"detail files":   len(catalog.FilterMediaFilesByAccess(detail[id], all)),
+				"formats' files": len(formats),
+				"files in SQL":   inSQL,
+			}
+			for place, n := range offered {
+				if n != 1 {
+					t.Errorf("%s offer %d files, want only the shown one", place, n)
+				}
+			}
+		})
 	}
 }
