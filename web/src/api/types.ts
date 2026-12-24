@@ -737,7 +737,16 @@ export interface CustomOverlayCardEntry {
 export interface BrowseItem {
   content_id: string;
   play_content_id?: string;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga" | "podcast";
+  type:
+    | "movie"
+    | "series"
+    | "season"
+    | "episode"
+    | "book"
+    | "audiobook"
+    | "ebook"
+    | "manga"
+    | "podcast";
   title: string;
   /** On a Continue Watching or Next Up row's card: in_progress or next_up. */
   item_source?: string;
@@ -1118,7 +1127,16 @@ export interface ItemDetail {
   play_content_id?: string;
   /** The season of `play_content_id` when it is an episode. */
   play_season_number?: number;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga" | "podcast";
+  type:
+    | "movie"
+    | "series"
+    | "season"
+    | "episode"
+    | "book"
+    | "audiobook"
+    | "ebook"
+    | "manga"
+    | "podcast";
   status?: "pending" | "matched" | "unmatched" | "ambiguous";
 
   // Metadata (served inline from Postgres).
@@ -1459,7 +1477,7 @@ export interface QuerySort {
 
 export interface QueryDefinition {
   library_ids: number[];
-  media_scope?: "movie" | "series" | "episode" | "audiobook" | "ebook" | "manga" | "video";
+  media_scope?: "movie" | "series" | "episode" | "book" | "audiobook" | "ebook" | "manga" | "video";
   match: "all" | "any";
   groups: QueryGroup[];
   sort: QuerySort;
@@ -3313,12 +3331,24 @@ export interface AdminDeviceDetail {
 /** A format a books library can hold; also the item type of its editions. */
 export type BookFormat = NonNullable<V2Components["schemas"]["Library"]["book_formats"]>[number];
 
+/** Two books libraries that are being combined into one. */
+export interface LibraryCombining {
+  /** The library that stays. */
+  target_library_id: number;
+  /** The library that goes. */
+  source_library_id: number;
+  /** The job stopped before it was done; starting it again goes on from there. */
+  interrupted: boolean;
+}
+
 export interface Library {
   id: number;
   paths: string[];
   type: string;
   /** The formats a books library holds; absent on other types. */
   book_formats?: BookFormat[];
+  /** Set while the library is being combined with another; it can't be changed until then. */
+  combining?: LibraryCombining;
   name: string;
   enabled: boolean;
   metadata_language: string;
@@ -4434,7 +4464,9 @@ export interface SectionItemUpcomingEvent {
 export interface SectionItem {
   content_id: string;
   play_content_id?: string;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook";
+  type: "movie" | "series" | "season" | "episode" | "book" | "audiobook" | "ebook";
+  /** The book of an audiobook or ebook on a Continue card. */
+  work_id?: string;
   title: string;
   series_id?: string;
   series_title?: string;
@@ -4625,6 +4657,7 @@ export function normalizeQueryDefinition(value?: QueryDefinitionInput | null): Q
       value?.media_scope === "movie" ||
       value?.media_scope === "series" ||
       value?.media_scope === "episode" ||
+      value?.media_scope === "book" ||
       value?.media_scope === "audiobook" ||
       value?.media_scope === "ebook" ||
       value?.media_scope === "manga" ||
@@ -4688,15 +4721,17 @@ export function queryDefinitionFromSectionConfig(
         ? "series"
         : config.media_scope === "episode" || config.filter_type === "episode"
           ? "episode"
-          : config.media_scope === "audiobook" || config.filter_type === "audiobook"
-            ? "audiobook"
-            : config.media_scope === "ebook" || config.filter_type === "ebook"
-              ? "ebook"
-              : config.media_scope === "manga" || config.filter_type === "manga"
-                ? "manga"
-                : config.media_scope === "video"
-                  ? "video"
-                  : undefined;
+          : config.media_scope === "book" || config.filter_type === "book"
+            ? "book"
+            : config.media_scope === "audiobook" || config.filter_type === "audiobook"
+              ? "audiobook"
+              : config.media_scope === "ebook" || config.filter_type === "ebook"
+                ? "ebook"
+                : config.media_scope === "manga" || config.filter_type === "manga"
+                  ? "manga"
+                  : config.media_scope === "video"
+                    ? "video"
+                    : undefined;
 
   const legacySortField = typeof config.sort === "string" ? config.sort : undefined;
   const legacySortOrder = typeof config.order === "string" ? config.order : undefined;

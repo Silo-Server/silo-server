@@ -257,7 +257,10 @@ export function AccessGroupEditor({
     const groupChanged = !sameGroupBody(body, storedGroupBody(group));
     if (groupChanged) {
       try {
-        setEditor(await updateGroup.mutateAsync({ editor, body }));
+        const saved = await updateGroup.mutateAsync({ editor, body });
+        setEditor(saved);
+        // The server leaves out a library that is being combined unless both are allowed.
+        setLibraryIds(saved.group.library_ids);
       } catch (err) {
         failed(err);
         busy.current = false;

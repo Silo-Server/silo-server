@@ -414,7 +414,9 @@ function handleJobSideEffects(
   eventName: string,
   allowDashboardRefetch: boolean,
 ) {
-  if (job.job_type === "delete_library") {
+  // Combining two libraries deletes one of them. Its progress events change no list.
+  const removesLibrary = job.job_type === "delete_library" || job.job_type === "combine_libraries";
+  if (removesLibrary && eventName !== "job.progress") {
     void queryClient.invalidateQueries({
       queryKey: adminKeys.libraries(),
       refetchType: allowDashboardRefetch ? "active" : "none",
@@ -428,7 +430,7 @@ function handleJobSideEffects(
     invalidateCatalogState(queryClient, { allowDashboardRefetch });
   }
 
-  if (eventName === "job.completed" && job.job_type === "delete_library") {
+  if (eventName === "job.completed" && removesLibrary) {
     invalidateCatalogState(queryClient, { allowDashboardRefetch });
   }
 }

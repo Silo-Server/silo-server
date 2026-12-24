@@ -92,7 +92,7 @@ function scopedRowKind(scope: unknown, page: LibraryPage | undefined): string | 
 function rowLibraryKind(row: {
   sectionType: string;
   config: Record<string, unknown>;
-}): "page" | "movie" | "tv" | BookFormat | undefined {
+}): "page" | "movie" | "tv" | "books" | BookFormat | undefined {
   const { config } = row;
   if (typeof config.media_scope === "string" && config.media_scope !== "") return "page";
   if (row.sectionType === "trending_discover") {
@@ -100,7 +100,7 @@ function rowLibraryKind(row: {
     if (config.filter_type === "series") return "tv";
     return undefined;
   }
-  if (row.sectionType === "next_in_series") return "audiobook";
+  if (row.sectionType === "next_in_series") return "books";
   if (row.sectionType !== "continue_watching") return undefined;
   const lower = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : "");
   const continueType = lower(config.continue_type);
