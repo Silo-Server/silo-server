@@ -513,9 +513,9 @@ type keyRetryV3 struct {
 	// conversionRefusal is why the conversion itself could not start.
 	conversionRefusal *transportErrorV3
 	// budgetKbps is the lowest bandwidth budget the request planned under. A
-	// search after that refusal keeps to it when its own plan has none: a plan
-	// under no key (see planUnderKeysV3) can serve a version that was found
-	// under the proxy's budget.
+	// search after that refusal keeps to it, even when the client's cap or
+	// estimate allows more: a plan under no key (see planUnderKeysV3) can serve
+	// a version that was found under the proxy's budget.
 	budgetKbps int
 	// A lost proxy can change the route, but the same source is still
 	// unavailable on workers that refused it during the pinned commit.
@@ -565,6 +565,7 @@ func (k *keyRetryV3) planLowerVersions(p *planningV3) {
 	}
 	p.sameTracksAs = k.replacedConversion
 	p.lastResort = k.conversionRefusal != nil
+	p.lowestBudget = p.lastResort
 	p.otherAudioLanguage = p.lastResort && p.serverAudio && k.conversionRefusal.reason != audioTranscodingDisabledReasonV3
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // connectionDeviceV3 is the X-Silo-Device-Id a connection observation is kept
@@ -321,7 +322,9 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		return base, req, audio
 	}
 	budget, retry := bufferedVersionBudgetV3(req), keyRetryFromContext(r.Context())
-	if budget <= 0 && p.lastResort && retry != nil {
+	if p.lastResort && retry != nil && (budget <= 0 || p.lowestBudget && retry.budgetKbps < budget) {
+		// Only the search is narrowed. The plan keeps the request's own cap
+		// and estimate.
 		budget = retry.budgetKbps
 	}
 	if budget <= 0 {
@@ -349,7 +352,7 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 	checkCtx := r.Context()
 	if p.sameTracksAs != nil {
 		var cancel context.CancelFunc
-		checkCtx, cancel = missingFileCheckContext(checkCtx)
+		checkCtx, cancel = missingFileCheckContext(scanner.WithRepairStartLimit(checkCtx))
 		defer cancel()
 	}
 	type fittingVersion struct {

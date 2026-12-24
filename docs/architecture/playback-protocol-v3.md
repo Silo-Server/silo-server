@@ -2621,8 +2621,9 @@ sibling must:
 
 When a version chosen this way can't start, the conversion is tried next. If
 the conversion is refused too, for example at the account's transcode limit, the
-server searches the lower originals within the route's budget once more. It takes
-the first of these that is left:
+server searches the lower originals once more. This search keeps to the lowest
+budget the start has planned under, such as a proxy's, even if the client's own
+cap or estimate is higher. It takes the first of these that is left:
 
 1. a version that keeps the tracks as above;
 2. a version that keeps the selected audio track and subtitle but lacks an
@@ -2662,7 +2663,8 @@ budget triggers another search. The sidecar is checked after the server cap,
 direct-play support, audio channels, tracks and route have passed. The searches
 for a lower original above end with the same deadline, whether the selected
 subtitle is a sidecar, embedded or off. They can repair a version's metadata, but
-only until then.
+only until then. A repair they left queued doesn't start after that, unless
+another request waits for the same file.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before

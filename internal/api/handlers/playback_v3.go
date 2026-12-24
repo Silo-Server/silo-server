@@ -2154,6 +2154,9 @@ type planningV3 struct {
 	// settles for a version that only keeps the selected tracks.
 	// otherAudioLanguage lets it change even the audio, when nothing else is left.
 	lastResort, otherAudioLanguage bool
+	// lowestBudget holds that last search to the lowest budget the request
+	// planned under (keyRetryV3.budgetKbps), whatever its own pass allows.
+	lowestBudget bool
 }
 
 // plannerInputV3 assembles the planner input for one pass of file. The HLS
@@ -3138,6 +3141,8 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		// the same version, or nothing plays without it, the limit lowered
 		// nothing.
 		readingErr := h.applyConnectionReading(r, &unlimitedReq, pass.read)
+		// The lowest budget may be the limit's own.
+		planning.lowestBudget = false
 		var unlimited alternateCandidateV3
 		if pass.replacedConversion != nil {
 			conversion := *pass.replacedConversion

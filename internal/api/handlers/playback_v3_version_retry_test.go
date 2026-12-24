@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 type routePlannerFuncV3 func(nodepool.RouteRequest) nodepool.Plan
@@ -201,6 +202,9 @@ func TestLowerBufferedVersionEndsRepairWithFileChecks(t *testing.T) {
 			repairs := 0
 			handler.ProbeEnsurer = probeEnsurerFuncV3(func(ctx context.Context, _ *models.MediaFile) (*models.MediaFile, error) {
 				repairs++
+				if !scanner.RepairStartLimited(ctx) {
+					t.Error("a queued repair could start after the deadline")
+				}
 				if _, bounded := ctx.Deadline(); tc.hangs && bounded {
 					<-ctx.Done()
 				} else if tc.hangs {
@@ -264,6 +268,11 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 		atLimit     bool
 		workerFails bool
 		pickedAudio bool
+		// capKbps and estimateKbps are the client's own.
+		capKbps, estimateKbps *int
+		convertOnAPI          bool
+		// limited wants the plan to name the proxy's learned limit.
+		limited bool
 		// apiRemux has the API host run remuxes, which these audio codecs suit.
 		apiRemux []string
 		// directEgress and remuxEgress replace proxy_only.
@@ -286,6 +295,13 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 		{name: "same track from the API host before another language", failGrants: []int{85, 85}, workerFails: true, directEgress: config.PlaybackEgressPreferProxy, change: func(_, _, low *models.MediaFile) {
 			french(low)
 		}, fileID: 85, workerStarts: 1},
+		// The cap fits file 42, but the search keeps to the proxy's budget.
+		{name: "the API host under a client cap above the proxy's budget", failGrants: []int{85, 85}, atLimit: true, directEgress: config.PlaybackEgressPreferProxy, capKbps: new(32_000), change: func(_, _, low *models.MediaFile) {
+			french(low)
+		}, fileID: 85},
+		{name: "lower version under a client estimate above the proxy's budget", atLimit: true, convertOnAPI: true, estimateKbps: new(100_000), change: func(_, _, low *models.MediaFile) {
+			french(low)
+		}, fileID: 85, limited: true},
 		{name: "remux relayed by the API host before another language", failGrants: []int{85}, atLimit: true, remuxEgress: config.PlaybackEgressPreferProxy, change: func(_, _, low *models.MediaFile) {
 			french(low)
 		}, fileID: 85, delivery: playback.DeliveryRemuxHLSV3, workerStarts: 2},
@@ -408,7 +424,10 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 			req.Capabilities.VideoDecode = append(req.Capabilities.VideoDecode, hevc)
 			req.Capabilities.CodecsVideo = append(req.Capabilities.CodecsVideo, "hevc")
 			req.Capabilities.CodecsVideoHardware = append(req.Capabilities.CodecsVideoHardware, "hevc")
-			req.SubtitleTrackIndex = new(0)
+			req.SubtitleTrackIndex, req.BandwidthCapKbps = new(0), tc.capKbps
+			if tc.estimateKbps != nil {
+				req.BandwidthEstimateKbps, req.BandwidthEstimateSource = tc.estimateKbps, playback.BandwidthEstimateProbeV3
+			}
 			if tc.apiRemux != nil {
 				req.Capabilities.CodecsAudio = append(req.Capabilities.CodecsAudio, "ac3")
 				req.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{
@@ -422,6 +441,9 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 				cfg := workerConfig()
 				cfg.Routing.DirectPlayEgress = cmp.Or(tc.directEgress, config.PlaybackEgressProxyOnly)
 				cfg.Routing.RemuxEgress = cmp.Or(tc.remuxEgress, config.PlaybackEgressProxyOnly)
+				if tc.convertOnAPI {
+					cfg.Routing.VideoTranscodeEgress = config.PlaybackEgressAPIOnly
+				}
 				if tc.apiRemux != nil {
 					cfg.Routing.RemuxExecution, cfg.Routing.RemuxEgress = config.PlaybackExecutionAPIOnly, config.PlaybackEgressAPIOnly
 				}
@@ -469,6 +491,9 @@ func TestStartPlaybackV2OrdersVersionsAfterFailuresDB(t *testing.T) {
 			plan := started.PlaybackPlan
 			if plan.EffectiveMediaFileID != tc.fileID || plan.Delivery != delivery {
 				t.Fatalf("played file %d by %s, want file %d by %s", plan.EffectiveMediaFileID, plan.Delivery, tc.fileID, delivery)
+			}
+			if tc.limited && plan.BandwidthLimit == nil {
+				t.Fatal("the plan does not name the learned limit that lowered it")
 			}
 			if track := plan.SelectedTracks.Audio; track == nil || track.ID != playback.TrackIDV3(tc.fileID, "audio", tc.audio) {
 				t.Fatalf("selected audio %+v, want track %d of file %d", track, tc.audio, tc.fileID)

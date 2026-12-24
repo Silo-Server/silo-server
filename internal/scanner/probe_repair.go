@@ -462,6 +462,27 @@ func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *mode
 	return current, nil
 }
 
+type repairStartLimitKey struct{}
+
+// errRepairNotStarted ends a repair whose leader stopped waiting before ffprobe
+// ran.
+var errRepairNotStarted = errors.New("probe repair not started: its caller stopped waiting")
+
+// WithRepairStartLimit returns a context under which a queued probe repair may
+// not start ffprobe once the context has ended. A repair that is already
+// running still finishes and is stored. Without it a queued repair starts
+// whether or not its caller still waits, which callers that look again later
+// rely on, such as the watch page and Watch Together's next-episode lookup.
+func WithRepairStartLimit(ctx context.Context) context.Context {
+	return context.WithValue(ctx, repairStartLimitKey{}, true)
+}
+
+// RepairStartLimited reports whether ctx descends from WithRepairStartLimit.
+func RepairStartLimited(ctx context.Context) bool {
+	limited, _ := ctx.Value(repairStartLimitKey{}).(bool)
+	return limited
+}
+
 // ensureCriticalProbe reprobes one source revision at a time, shared across
 // every caller looking at the same bytes.
 //
@@ -474,6 +495,10 @@ func (e *PlaybackProbeEnsurer) ensureProbeRepair(ctx context.Context, file *mode
 // cancellation while waiting. Inside the flight the row is re-read first, so a
 // caller holding a stale snapshot of an already-repaired file spawns no ffprobe
 // at all.
+//
+// A repair led by a caller under WithRepairStartLimit gives up its place in the
+// queue once that caller has stopped waiting. Any other caller waiting on it
+// then starts the repair again on its own terms.
 func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *models.MediaFile, ffprobePath string) (*models.MediaFile, error) {
 	sharedCtx := context.WithoutCancel(ctx)
 	revisionKey := tonemap.RevisionForFile(file).Fingerprint()
@@ -500,13 +525,22 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		}
 		probeCtx, cancel := context.WithTimeout(sharedCtx, timeout)
 		defer cancel()
+		var leaderGone <-chan struct{} // nil when the repair outlives its leader
+		if RepairStartLimited(ctx) {
+			leaderGone = ctx.Done()
+		}
 		if e.probeSlots != nil {
 			select {
 			case e.probeSlots <- struct{}{}:
 				defer func() { <-e.probeSlots }()
+			case <-leaderGone:
 			case <-probeCtx.Done():
 				return nil, probeCtx.Err()
 			}
+		}
+		// Checked again here: a slot can come free as the leader gives up.
+		if leaderGone != nil && ctx.Err() != nil {
+			return nil, errRepairNotStarted
 		}
 		probeFile := e.probeFile
 		if probeFile == nil {
@@ -550,6 +584,12 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 	case <-ctx.Done():
 		return file, ctx.Err()
 	case result := <-resultCh:
+		if errors.Is(result.Err, errRepairNotStarted) {
+			if err := ctx.Err(); err != nil {
+				return file, err
+			}
+			return e.ensureCriticalProbe(ctx, file, ffprobePath)
+		}
 		if result.Err != nil {
 			return file, result.Err
 		}
