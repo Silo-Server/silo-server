@@ -184,31 +184,9 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 		}
 	}
 
-	if len(access.AllowedLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM media_item_libraries mil
-			WHERE mil.content_id = mi.content_id
-			  AND mil.media_folder_id = ANY($%d)
-		)`, argIdx))
-		args = append(args, access.AllowedLibraryIDs)
-		argIdx++
-	} else if access.AllowedLibraryIDs != nil {
-		conditions = append(conditions, "1 = 0")
-	}
-
-	if len(access.DisabledLibraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf(`NOT EXISTS (
-			SELECT 1
-			FROM media_item_libraries mil_disabled
-			WHERE mil_disabled.content_id = mi.content_id
-			  AND mil_disabled.media_folder_id = ANY($%d)
-		)`, argIdx))
-		args = append(args, access.DisabledLibraryIDs)
-		argIdx++
-	}
-
-	ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
+	// The listing this feeds requires a library of every item it shows, so a
+	// viewer without library limits needs no such check here.
+	ApplyItemAccess("mi", ItemRead{InLibrary: access.seesEveryLibrary(), ByKey: true}, access, &conditions, &args, &argIdx)
 
 	// display_id resolves a history row (which may be an episode) to its shown
 	// item (the series, for episodes). For provider-anchored episode ids the

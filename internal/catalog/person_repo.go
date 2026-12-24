@@ -834,13 +834,18 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	}
 	// Episode access follows the parent series, while scope and excluded
 	// media types describe the credited item itself.
-	if scope.Listed {
-		appendListedLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
-	} else {
-		appendLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
+	viewer := filter
+	viewer.ExcludedMediaTypes = nil
+	read := ItemRead{Listed: scope.Listed, ByKey: true, Types: types} // an episode's series is no book either
+	if scope.LibraryID > 0 {
+		read, viewer = read.inLibrary(scope.LibraryID, viewer) // the condition below
 	}
-	applyAccessFilter("access_item", AccessFilter{MaturityLimits: filter.MaturityLimits}, &conditions, args, argIdx)
-	applyAccessFilter("mi", AccessFilter{ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, args, argIdx)
+	ApplyItemAccess("access_item", read, viewer, &conditions, args, argIdx)
+	if len(filter.ExcludedMediaTypes) > 0 {
+		conditions = append(conditions, fmt.Sprintf("NOT (mi.type = ANY($%d))", *argIdx))
+		*args = append(*args, filter.ExcludedMediaTypes)
+		*argIdx = *argIdx + 1
+	}
 	if scope.LibraryID > 0 {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries scope_mil WHERE scope_mil.content_id = access_item.content_id AND scope_mil.media_folder_id = $%d)", *argIdx))
 		*args = append(*args, scope.LibraryID)

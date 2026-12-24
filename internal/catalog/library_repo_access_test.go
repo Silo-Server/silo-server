@@ -35,9 +35,9 @@ func TestBuildFilterAccessibleContentIDsSQL_AllowedDisabledAndRatingPlaceholders
 			t.Errorf("expected SQL to contain %q; got %s", want, sql)
 		}
 	}
-	// Both the allowed and disabled predicates apply to both branches, so each
-	// folder placeholder appears once per branch (item + episode).
-	if got := strings.Count(sql, "mil.media_folder_id = ANY($2)"); got != 2 {
-		t.Errorf("expected allowed predicate in both branches; found %d occurrences", got)
+	// The allowed predicate applies to both branches (item + episode), and to
+	// the edition that opens a book, all with the one placeholder.
+	if got := strings.Count(sql, "mil.media_folder_id = ANY($2)"); got != 3 {
+		t.Errorf("expected allowed predicate in both branches and on a book's edition; found %d occurrences", got)
 	}
 }

@@ -73,7 +73,8 @@ func audiobookGroupStatsServe(libraryID int, filter AccessFilter) bool {
 	var conditions []string
 	var args []any
 	argIdx := 1
-	return appendLibraryAudiobookAccessConditions("mi", libraryID, filter, &conditions, &args, &argIdx) && len(conditions) == 0
+	appendAudiobookGroupAccess(libraryID, filter, &conditions, &args, &argIdx)
+	return len(conditions) == 0
 }
 
 // audiobookGroupProgressHashRows is the most progress rows a viewer may have

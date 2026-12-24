@@ -1673,7 +1673,13 @@ func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
 		if access.AllowedLibraryIDs == nil {
 			parts = append(parts, "library_ids IS NOT EMPTY")
 		}
-		parts = append(parts, "library_ids NOT IN ["+joinMeilisearchIntFilterValues(access.DisabledLibraryIDs)+"]")
+		// A book in a disabled library may have an edition in another one, so the
+		// hydration decides (ApplyItemAccess), as it does for the rating limits.
+		outside := "library_ids NOT IN [" + joinMeilisearchIntFilterValues(access.DisabledLibraryIDs) + "]"
+		if rowsJudgedAmong(compactNonEmptyStrings(itemTypes), access) != everyRow {
+			outside = "(" + outside + ` OR type = "` + bookItemType + `")`
+		}
+		parts = append(parts, outside)
 	}
 	return strings.Join(parts, " AND ")
 }

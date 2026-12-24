@@ -238,13 +238,13 @@ func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentID
 // FilterAccessibleContentIDs returns the subset of contentIDs that pass the
 // viewer's access scope, checking library membership and the content-rating
 // ceiling. It is the batched, set-oriented mirror of the per-item predicate the
-// detail/watch path enforces (ItemRepository.EnsureAccessible +
-// applyAccessFilter), so list endpoints (e.g. continue-watching) can drop
-// out-of-scope items in one query instead of letting the client discover them
-// via per-item 404s.
+// detail/watch path enforces (ItemRepository.EnsureAccessible), so list
+// endpoints (e.g. continue-watching) can drop out-of-scope items in one query
+// instead of letting the client discover them via per-item 404s.
 //
 // Semantics match EnsureAccessible exactly:
-//   - A media item (movie/series) is accessible when its media_items row
+//   - A book is accessible when one of its editions is (ApplyItemAccess).
+//   - Any other media item is accessible when its media_items row
 //     satisfies the rating ceiling and — when the viewer is library-restricted
 //     — it has a media_item_libraries membership in a permitted folder (within
 //     allowedFolderIDs when that slice is non-nil, and not in disabledFolderIDs).
@@ -327,47 +327,25 @@ func filterAccessibleContentIDs(ctx context.Context, db interface {
 
 // buildFilterAccessibleContentIDsSQL builds the membership/rating query used by
 // FilterAccessibleContentIDs. It is a pure function (no DB access) so the query
-// shape can be unit-tested. The maturity predicates come from
-// ApplyMaturityLimits; the caller handles the "permits nothing" early-outs.
+// shape can be unit-tested. The caller handles the "permits nothing" early-outs.
 //
 // The structure mirrors ItemRepository.EnsureAccessible: select FROM the owning
-// media_items row, gate library membership through the shared per-item
-// EXISTS / NOT EXISTS predicates (libraryAccessConditions), and resolve
+// media_items row, apply the rule of ApplyItemAccess to it, and resolve
 // episodes through their parent series so an episode is gated on
-// EnsureAccessible(series_id)-equivalent membership.
+// EnsureAccessible(series_id)-equivalent access.
 func buildFilterAccessibleContentIDsSQL(contentIDs []string, allowedFolderIDs, disabledFolderIDs []int, limits access.MaturityLimits) (string, []any) {
 	args := []any{contentIDs}
-	var allowedIdx, disabledIdx int
-	if allowedFolderIDs != nil {
-		args = append(args, allowedFolderIDs)
-		allowedIdx = len(args)
-	}
-	if len(disabledFolderIDs) > 0 {
-		args = append(args, disabledFolderIDs)
-		disabledIdx = len(args)
-	}
-	// Both branches alias the gating media_items row as "mi" (the item itself,
-	// or the episode's parent series), so one set of maturity predicates and
-	// placeholders serves both.
-	var maturityConds []string
-	argIdx := len(args) + 1
-	ApplyMaturityLimits("mi", AccessFilter{MaturityLimits: limits}, &maturityConds, &args, &argIdx)
+	argIdx := 2
+	filter := AccessFilter{AllowedLibraryIDs: allowedFolderIDs, DisabledLibraryIDs: disabledFolderIDs, MaturityLimits: limits}
 
 	// Item branch gates the media item directly; episode branch resolves the
 	// parent series and gates on it (mirroring EnsureAccessible(series_id)).
-	// Both branches share the same placeholder indexes.
+	// Both alias the gating media_items row as "mi" and share the bound limits.
+	binds := accessBinds{filter: filter, args: &args, argIdx: &argIdx}
 	itemFrom := "media_items mi"
 	episodeFrom := "episodes e JOIN media_items mi ON mi.content_id = e.series_id"
-	itemConds := []string{"mi.content_id = req.content_id"}
-	episodeConds := []string{"e.content_id = req.content_id"}
-
-	itemConds = append(itemConds, libraryAccessConditions("mi.content_id", allowedIdx, disabledIdx)...)
-	if allowedIdx == 0 && disabledIdx == 0 {
-		itemConds = append(itemConds, notHiddenByBookFormatSQL("mi.content_id"))
-	}
-	episodeConds = append(episodeConds, libraryAccessConditions("e.series_id", allowedIdx, disabledIdx)...)
-	itemConds = append(itemConds, maturityConds...)
-	episodeConds = append(episodeConds, maturityConds...)
+	itemConds := append([]string{"mi.content_id = req.content_id"}, binds.itemConditions("mi", ItemRead{ByKey: true})...)
+	episodeConds := append([]string{"e.content_id = req.content_id"}, binds.itemConditions("mi", ItemRead{Types: []string{playableTypeSeries}})...)
 
 	query := fmt.Sprintf(`
 		SELECT req.content_id

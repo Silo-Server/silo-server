@@ -253,6 +253,10 @@ func (r *CatalogResolver) LetterIndex(ctx context.Context, req CatalogRequest, a
 	if err := r.requireQueryStore(ctx, req.Query, access); err != nil {
 		return LetterIndex{}, err
 	}
+	access, err := r.excludeAbsentBooks(ctx, req, access)
+	if err != nil {
+		return LetterIndex{}, err
+	}
 	// No snapshot: the index covers the live list, and a stable query is what
 	// lets it be cached.
 	executor := r.queryExecutorForScope(req.Query.MediaScope, nil)

@@ -332,6 +332,10 @@ func (r *CatalogResolver) Resolve(ctx context.Context, req CatalogRequest, acces
 		if err := validateCatalogQueryRequest(req, strings.TrimSpace(access.ProfileID) != ""); err != nil {
 			return nil, err
 		}
+		access, err := r.excludeAbsentBooks(ctx, req, access)
+		if err != nil {
+			return nil, err
+		}
 		return r.resolveQuerySource(ctx, req, access)
 	case CatalogSourceSection:
 		if err := validateCatalogSectionRequest(req); err != nil {
@@ -361,6 +365,17 @@ func (r *CatalogResolver) Resolve(ctx context.Context, req CatalogRequest, acces
 	default:
 		return nil, fmt.Errorf("%w: unsupported catalog source %q", ErrInvalidCatalogRequest, req.Source)
 	}
+}
+
+// excludeAbsentBooks is ExcludeAbsentBooks for the libraries of a query request.
+// A library page sends no media scope unless the library mixes types, so a
+// movies library is read without one.
+func (r *CatalogResolver) excludeAbsentBooks(ctx context.Context, req CatalogRequest, access AccessFilter) (AccessFilter, error) {
+	if req.Query.MediaScope != "" || r.browseRepo == nil {
+		return access, nil
+	}
+	libraryIDs, _ := access.LibraryScope(req.Query.LibraryIDs)
+	return ExcludeAbsentBooks(ctx, r.browseRepo.pool, access, libraryIDs)
 }
 
 func (r *CatalogResolver) resolveQuerySource(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
@@ -1362,6 +1377,9 @@ func (r *CatalogResolver) ListFiltersWithOptions(ctx context.Context, req Catalo
 		if err := validateCatalogQueryRequest(req, strings.TrimSpace(access.ProfileID) != ""); err != nil {
 			return nil, err
 		}
+		if access, err = r.excludeAbsentBooks(ctx, req, access); err != nil {
+			return nil, err
+		}
 		filters, earlyEmpty, err = catalogBrowseFilters(req, access)
 		if err != nil {
 			return nil, err
@@ -1542,6 +1560,9 @@ func (r *CatalogResolver) facetSearchScope(ctx context.Context, req CatalogReque
 	switch req.Source {
 	case CatalogSourceQuery:
 		if err := validateCatalogQueryRequest(req, strings.TrimSpace(access.ProfileID) != ""); err != nil {
+			return facetScope{}, err
+		}
+		if access, err = r.excludeAbsentBooks(ctx, req, access); err != nil {
 			return facetScope{}, err
 		}
 		filters, earlyEmpty, err = catalogBrowseFilters(req, access)
@@ -2680,6 +2701,7 @@ func catalogSearchAccess(req CatalogRequest, access AccessFilter) (AccessFilter,
 		AllowedLibraryIDs:  allowedLibraryIDs,
 		DisabledLibraryIDs: slices.Clone(access.DisabledLibraryIDs),
 		MaturityLimits:     access.MaturityLimits,
+		ExcludedMediaTypes: access.ExcludedMediaTypes,
 		UserID:             access.UserID,
 		ProfileID:          access.ProfileID,
 	}
@@ -2706,7 +2728,8 @@ func catalogBrowseFilters(req CatalogRequest, access AccessFilter) (BrowseFilter
 		// The ceiling string and the unrated-content policy are one boundary:
 		// carrying the string without the flag silently ignores
 		// access.unrated_content on every browse, facet and filter read.
-		MaturityLimits: access.MaturityLimits,
+		MaturityLimits:     access.MaturityLimits,
+		ExcludedMediaTypes: access.ExcludedMediaTypes,
 	}
 	applyCatalogBrowseOverlayRules(&filters, req.Query)
 

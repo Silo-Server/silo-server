@@ -22,7 +22,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/lang"
-	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
@@ -962,12 +961,10 @@ func (r *ItemRepository) buildGetByIDsWithAccessSQL(contentIDs []string, access 
 }
 
 // itemAccessConditions are the predicates over media_items mi that decide
-// whether the viewer may see an item addressed by ID: library access, the
-// maturity limits, and excluded media types.
+// whether the viewer may see an item addressed by ID (ApplyItemAccess).
 func itemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
 	var conditions []string
-	appendLibraryAccessConditions("mi.content_id", access, &conditions, args, argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: access.MaturityLimits, ExcludedMediaTypes: access.ExcludedMediaTypes}, &conditions, args, argIdx)
+	ApplyItemAccess("mi", ItemRead{ByKey: true}, access, &conditions, args, argIdx)
 	return conditions
 }
 
@@ -976,10 +973,8 @@ func itemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []strin
 // library, so an item held only by the scanner's file removal grace is left
 // out (see InSomeLibraryWhere).
 func listedItemAccessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
-	conditions := itemAccessConditions(access, args, argIdx)
-	if access.AllowedLibraryIDs == nil && len(access.DisabledLibraryIDs) == 0 {
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
-	}
+	var conditions []string
+	ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true}, access, &conditions, args, argIdx)
 	return conditions
 }
 
@@ -2327,14 +2322,16 @@ func (r *ItemRepository) buildSearchSQLFromParsed(parsed parsedSearchQuery, item
 func appendSearchScopeFilters(itemTypes []string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) (fromClause string) {
 	fromClause = "media_items mi"
 
+	var typed []string // the types the condition below keeps to
 	if len(itemTypes) > 0 {
 		placeholders := make([]string, 0, len(itemTypes))
 		for _, itemType := range itemTypes {
 			if strings.TrimSpace(itemType) == "" {
 				continue
 			}
+			typed = append(typed, strings.ToLower(strings.TrimSpace(itemType)))
 			placeholders = append(placeholders, fmt.Sprintf("$%d", *argIdx))
-			*args = append(*args, strings.ToLower(strings.TrimSpace(itemType)))
+			*args = append(*args, typed[len(typed)-1])
 			*argIdx++
 		}
 		if len(placeholders) > 0 {
@@ -2342,16 +2339,7 @@ func appendSearchScopeFilters(itemTypes []string, filter AccessFilter, condition
 		}
 	}
 
-	// Library allow/deny via the shared leak-safe helper: an item linked to both a
-	// passing and a disabled library must not slip through. The old JOIN +
-	// NOT(mil.media_folder_id = ANY(...)) form let the passing membership row
-	// satisfy the deny check (audit 2026-05-01 §3.3), so both the FTS search and
-	// the fuzzy fallback that share this helper used it. The helper emits
-	// independent EXISTS/NOT EXISTS subqueries keyed on mi.content_id and needs
-	// no JOIN, and as a listing it leaves out an item in no library.
-	appendListedLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
-
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: true, ByKey: true, Types: typed}, filter, conditions, args, argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone search results.
@@ -2580,10 +2568,7 @@ func (r *ItemRepository) ListUnmatchedByFolderAndPathPrefix(ctx context.Context,
 
 // EnsureAccessible returns ErrItemNotFound when the item falls outside the effective scope.
 //
-// Library restrictions are enforced with the same independent EXISTS /
-// NOT EXISTS predicates as GetByIDsWithAccess (see libraryAccessConditions):
-// an item linked to both a passing and a disabled library must not leak
-// through the passing link.
+// ApplyItemAccess is the rule, as it is for GetByIDsWithAccess.
 func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string, filter AccessFilter) error {
 	// An empty (non-nil) allowlist means "no libraries allowed".
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
@@ -2601,26 +2586,15 @@ func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string,
 	return nil
 }
 
-// appendItemAccessConditions adds what a viewer's access demands of item mi.
-func appendItemAccessConditions(filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	appendLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
-}
-
 // EnsureLoadedAccessible is EnsureAccessible for an item the caller has just
 // read, whose existence needs no second read: a viewer who may see every item
-// costs no query. A book costs one even then, since its library can hide its
-// format.
+// costs no query. A book and an edition cost one even then, since a library can
+// hide their format.
 func (r *ItemRepository) EnsureLoadedAccessible(ctx context.Context, item *models.MediaItem, filter AccessFilter) error {
-	book := item.Type == librarykind.FormatAudiobook || item.Type == librarykind.FormatEbook
-	if filter.seesEveryLibrary() && !book {
-		var conditions []string
-		var args []any
-		argIdx := 1
-		applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
-		if len(conditions) == 0 {
-			return nil
-		}
+	hideable := item.Type == bookItemType || slices.Contains(editionItemTypes, item.Type)
+	limited := filter.Active() || len(filter.ExcludedMediaTypes) > 0 || !filter.seesEveryLibrary()
+	if !hideable && !limited {
+		return nil
 	}
 	return r.EnsureAccessible(ctx, item.ContentID, filter)
 }
@@ -2634,15 +2608,14 @@ func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []
 	args = append(args, contentID)
 	argIdx++
 
-	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{ByKey: true}, filter, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT 1 FROM media_items mi WHERE %s LIMIT 1", strings.Join(conditions, " AND ")), args
 }
 
 // EnsureAccessibleIDs is the batch form of EnsureAccessible: it returns the set
 // of content IDs from the input that the viewer may access, applying the exact
-// same predicates (per-item library allow/deny via EXISTS / NOT EXISTS, max
-// content rating, excluded media types). IDs absent from the returned map are
+// same predicates (ApplyItemAccess). IDs absent from the returned map are
 // not accessible (mirrors EnsureAccessible returning ErrItemNotFound). Used by
 // GetItemDetailsByIDs to avoid a per-item EnsureAccessible fan-out.
 func (r *ItemRepository) EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]bool, error) {
@@ -2695,12 +2668,7 @@ func buildEnsureAccessibleIDsSQL(contentIDs []string, filter AccessFilter, liste
 	args = append(args, contentIDs)
 	argIdx++
 
-	if listed {
-		appendListedLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	} else {
-		appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	}
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	ApplyItemAccess("mi", ItemRead{Listed: listed, ByKey: true}, filter, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT mi.content_id FROM media_items mi WHERE %s", strings.Join(conditions, " AND ")), args
 }

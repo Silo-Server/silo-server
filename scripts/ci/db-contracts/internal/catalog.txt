@@ -4,9 +4,15 @@
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
+# A Home row, recommendation or Jellyfin list shows a book the viewer's limits
+# hide.
+./internal/catalog TestSectionAccessNeverShowsAHiddenBookDB
 # Semantic search turns on while most titles have no embedding, so results miss
 # them.
 ./internal/catalog TestSemanticCoverageKeepsTitlesWithoutEmbeddingDB
 # Viewers see a title from a wrong match, lose a translated description, or
 # can't search for a title they see.
 ./internal/catalog TestUpsertTitlesForIdentityDB
+# A child profile sees a book because one edition fits its age and another is in
+# its library, or an administrator opens a book whose format is switched off.
+./internal/catalog TestViewerSeesBookThroughOneEditionDB
