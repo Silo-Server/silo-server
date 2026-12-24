@@ -16,9 +16,10 @@ func (e *ItemRefreshExecutor) SetSeriesRootWaker(waker itemRefreshSeriesRootWake
 	e.seriesRoots = waker
 }
 
-// wakeSeriesRoots makes the refresh's own scan match its series roots. A
-// backed-off root would otherwise stay unlinked, and so hidden from both the
-// library and Unmatched Items, until its back-off ended (#5337).
+// wakeSeriesRoots makes the refresh's own scan match its series roots. The
+// files of a backed-off root would otherwise stay unlinked, missing from both
+// the show and Unmatched Items, until its back-off ended or an admin retried
+// it (#5337).
 //
 // Call it after the scope's links are cleared: a worker that claimed the root
 // while its files were still linked could back it off again. A failed wake

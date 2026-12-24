@@ -342,7 +342,7 @@ func (r *SeriesRootMatchQueueRepository) WakeInScope(ctx context.Context, folder
 	_, err := r.exec(ctx, "waking the roots of a scope in", `
 		UPDATE series_root_match_queue q
 		SET `+matchQueueWakeSQL+`,
-			attempt_count = CASE WHEN q.lease_token = '' THEN 0 ELSE q.attempt_count END,
+			attempt_count = 0,
 			rerun_requested = q.rerun_requested OR q.lease_token <> ''
 		WHERE q.media_folder_id = $1
 		  AND `+seriesRootInScopeSQL+`

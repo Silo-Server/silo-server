@@ -461,21 +461,26 @@ func TestCompleteRefreshKeepsHandMatchedFolderVisibleDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	scanned := func() {
+		t.Helper()
+		if err := queue.SyncInScope(ctx, folder.ID, req.ScanPath); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := queue.FlushQuietWindow(ctx, folder.ID, req.ScanPath); err != nil {
+			t.Fatal(err)
+		}
+	}
 	wake()
-	if err := queue.SyncInScope(ctx, folder.ID, req.ScanPath); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := queue.FlushQuietWindow(ctx, folder.ID, req.ScanPath); err != nil {
-		t.Fatal(err)
-	}
+	scanned()
 	held := claim()
 	if len(held) != 1 {
 		t.Fatalf("claimed %d woken roots after the scan queued them again, want 1", len(held))
 	}
 
-	// A worker that already holds the root when a refresh wakes it must not
+	// A worker that holds the root while a refresh wakes and scans it must not
 	// put it back into back-off.
 	wake()
+	scanned()
 	if err := queue.UpdateFailure(ctx, folder.ID, held[0].ObservedRootPath, held[0].LeaseToken, metadata.MatchFailure{Kind: metadata.MatchOutcomeNoCandidates}); err != nil {
 		t.Fatal(err)
 	}
