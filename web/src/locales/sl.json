@@ -36684,6 +36684,36 @@
       "value": "v teku"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Spletno iskanje oznak je izklopljeno. Vklopite ga tako, da spremenite nastavitev „Vir oznak“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Noben ponudnik oznak nima omogočenega pridobivanja oznak. To spremenite v razdelku „Ponudniki oznak“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Nastavitev „Shranjevanje spletnih oznak“ ni nastavljena na „Shrani v knjižnico“. Oznake se še vedno pridobijo, ko so potrebne."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Spletno iskanje oznak je začasno ustavljeno, dokler ne dokončate nastavitve na /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "preskočeno"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -87917,6 +87947,66 @@
       "value": "Splošno"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Vsi jeziki"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Porabi približno 10 MB prostora v zbirki podatkov na 1000 elementov."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Naslove in opise ponudnikov shrani v jezikih, ki jih izberete, da jih profili lahko vidijo in iščejo naslove v svojem jeziku. Prevajanje z UI dopolni samo manjkajoče opise. Obstoječi elementi se posodobijo ob naslednji osvežitvi."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Naslovi in opisi v drugih jezikih"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Vsak jezik porabi približno 0,5 MB prostora v zbirki podatkov na 1000 elementov."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Izberite vsaj en jezik. Dokler tega ne storite, nastavitev ostane izklopljena."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Jeziki za shranjevanje"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Izberite jezike"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Izklopljeno"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Izbrani jeziki"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
@@ -107116,6 +107206,12 @@
     {
       "type": 0,
       "value": "Zgodovina izvajanja"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Podrobnosti"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -168235,6 +168331,12 @@
     {
       "type": 0,
       "value": "Za nalaganje avatarjev profilov konfigurirajte zasebno shrambo avatarjev S3."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Uporabi začetnice"
     }
   ],
   "web.profiles.excludedTags.hint": [

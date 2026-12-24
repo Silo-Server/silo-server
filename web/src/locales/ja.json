@@ -27913,6 +27913,36 @@
       "value": "実行中"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "オンラインマーカーの検索はオフです。オンにするには「マーカーのソース」を変更してください。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "マーカーの取得が有効なマーカープロバイダーがありません。「マーカープロバイダー」で変更してください。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "「オンラインマーカーの保存」が「ライブラリに保存」に設定されていません。マーカーは引き続き必要に応じて取得されます。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "/setupでセットアップを完了するまで、オンラインマーカーの検索は一時停止されます。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "スキップ"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -65984,6 +66014,66 @@
       "value": "一般"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "すべての言語"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "1,000項目あたり約10MBのデータベース容量を使用します。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "選択した言語でプロバイダーのタイトルと説明を保存し、各プロフィールが自分の言語でタイトルを表示・検索できるようにします。AI翻訳は不足している説明のみを補います。既存の項目は次回の更新時に反映されます。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "他の言語のタイトルと説明"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "1言語につき、1,000項目あたり約0.5MBのデータベース容量を使用します。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "言語を1つ以上選択してください。選択するまで、この設定はオフのままです。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "保存する言語"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "言語を選択"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "選択した言語"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
@@ -83608,6 +83698,12 @@
     {
       "type": 0,
       "value": "実行履歴"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "詳細"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -131093,6 +131189,12 @@
     {
       "type": 0,
       "value": "プロフィールのアバターをアップロードするには、非公開のS3アバターストレージを設定してください。"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "イニシャルを使用"
     }
   ],
   "web.profiles.excludedTags.hint": [

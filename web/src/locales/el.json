@@ -30782,6 +30782,36 @@
       "value": "εκτελείται"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Η αναζήτηση δεικτών στο διαδίκτυο είναι απενεργοποιημένη. Αλλάξτε τη ρύθμιση «Πηγή δεικτών» για να την ενεργοποιήσετε."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Κανένας πάροχος δεικτών δεν έχει ενεργοποιημένη την ανάκτηση δεικτών. Αλλάξτε το στην ενότητα «Πάροχοι δεικτών»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Η ρύθμιση «Αποθήκευση δεικτών από το διαδίκτυο» δεν έχει οριστεί σε «Αποθήκευση στη βιβλιοθήκη». Οι δείκτες εξακολουθούν να ανακτώνται όταν χρειάζεται."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Οι αναζητήσεις δεικτών στο διαδίκτυο έχουν τεθεί σε παύση μέχρι να ολοκληρώσετε τη ρύθμιση στο /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "παραλείφθηκε"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -73374,6 +73404,66 @@
       "value": "Γενικά"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Όλες οι γλώσσες"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιεί περίπου 10 MB χώρου στη βάση δεδομένων ανά 1.000 στοιχεία."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Αποθηκεύει τίτλους και περιγραφές από τους παρόχους στις γλώσσες που επιλέγετε, ώστε τα προφίλ να τους βλέπουν και να αναζητούν τίτλους στη δική τους γλώσσα. Η μετάφραση με AI συμπληρώνει μόνο τις περιγραφές που λείπουν. Τα υπάρχοντα στοιχεία ενημερώνονται στην επόμενη ανανέωσή τους."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Τίτλοι και περιγραφές σε άλλες γλώσσες"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Κάθε γλώσσα χρησιμοποιεί περίπου 0,5 MB χώρου στη βάση δεδομένων ανά 1.000 στοιχεία."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε τουλάχιστον μία γλώσσα. Μέχρι τότε, η ρύθμιση παραμένει ανενεργή."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Γλώσσες για αποθήκευση"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε γλώσσες"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Ανενεργό"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Επιλεγμένες γλώσσες"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
@@ -91582,6 +91672,12 @@
     {
       "type": 0,
       "value": "Ιστορικό εκτελέσεων"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Λεπτομέρειες"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -144303,6 +144399,12 @@
     {
       "type": 0,
       "value": "Ρυθμίστε ιδιωτικό χώρο αποθήκευσης S3 για εικόνες προφίλ, ώστε να ενεργοποιηθεί η μεταφόρτωση εικόνων προφίλ."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Χρήση αρχικών"
     }
   ],
   "web.profiles.excludedTags.hint": [

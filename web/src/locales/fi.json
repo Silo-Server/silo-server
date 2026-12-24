@@ -30738,6 +30738,36 @@
       "value": "käynnissä"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Merkkien haku verkosta on poistettu käytöstä. Ota se käyttöön muuttamalla asetusta Merkkien lähde."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Yhdelläkään merkkipalvelulla ei ole merkkien hakua käytössä. Muuta tätä kohdassa Merkkipalvelut."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Asetuksen Verkkomerkkien tallennus arvo ei ole Tallenna kirjastoon. Merkit haetaan silti tarvittaessa."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Merkkien haku verkosta on keskeytetty, kunnes viimeistelet käyttöönoton osoitteessa /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "ohitettu"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -73130,6 +73160,66 @@
       "value": "Yleiset"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Kaikki kielet"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Käyttää noin 10 MB tietokantatilaa 1 000 kohdetta kohden."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Tallentaa palveluista saatavat nimet ja kuvaukset valitsemillasi kielillä, jotta profiilit näkevät ne ja voivat hakea nimiä omalla kielellään. Tekoälykäännös täydentää vain puuttuvat kuvaukset. Olemassa olevat kohteet päivittyvät, kun ne seuraavan kerran päivitetään."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Nimet ja kuvaukset muilla kielillä"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Kukin kieli käyttää noin 0,5 MB tietokantatilaa 1 000 kohdetta kohden."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Valitse vähintään yksi kieli. Siihen asti asetus pysyy pois päältä."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Tallennettavat kielet"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Valitse kielet"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Pois"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valitut kielet"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
@@ -91294,6 +91384,12 @@
     {
       "type": 0,
       "value": "Suoritushistoria"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Tiedot"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -143873,6 +143969,12 @@
     {
       "type": 0,
       "value": "Ota ladatut profiilikuvat käyttöön määrittämällä avatareille yksityinen S3-tallennustila."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Käytä nimikirjaimia"
     }
   ],
   "web.profiles.excludedTags.hint": [

@@ -437,7 +437,7 @@ func (s *MetadataService) canonicalizeProviderIDDuplicate(
 	return canonicalizeProviderIDDuplicate(ctx, s.dbPool, s.recsStaler, leftContentID, rightContentID, allowMatchedSource, merge)
 }
 
-// clearProvisionalProviderIDsLocked removes provider ID rows and work id claims
+// clearProvisionalProviderIDsLocked removes provider ID rows and their work id claims
 // for an item only after re-confirming, under a row-level lock, that the item is
 // still in a provisional ownership status. Without the lock, a parallel goroutine could
 // promote the item to matched between the caller's status check and our
@@ -476,7 +476,7 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 	if _, err := tx.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, contentID); err != nil {
 		return fmt.Errorf("clearing provisional provider IDs from %s: %w", contentID, err)
 	}
-	// A book's work id claims came with the provider IDs and go with them.
+	// The work id claims that came with a book's provider IDs go with them.
 	if err := catalog.DeleteWorkClaimsTx(ctx, tx, contentID); err != nil {
 		return err
 	}
@@ -503,7 +503,7 @@ type conflictMerge struct {
 // canonicalizeMediaItemReferencesTx copies them onto the item kept.
 func (m conflictMerge) clearSource(ctx context.Context, tx pgx.Tx, sourceID string) error {
 	if lc := m.clearSourceLocalizations; lc != nil {
-		return catalog.ClearLocalizedMatchTx(ctx, tx, sourceID, lc.keepTitle, lc.keepText)
+		return catalog.ClearLocalizedMatchTx(ctx, tx, sourceID, lc.keepText)
 	}
 	return nil
 }
@@ -802,7 +802,9 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			  AND provider NOT IN (SELECT provider FROM media_item_provider_ids WHERE content_id = $2)`},
 	{"drop source provider ids", `DELETE FROM media_item_provider_ids WHERE content_id = $1`},
 	// Work id claims are not unique across items; move those for works the
-	// canonical item claims nothing for, as with provider IDs.
+	// canonical item claims nothing for, as with provider IDs. A claim read
+	// from the source's files comes with those files and replaces a provider's.
+	{"drop provider work ids a source file names", catalog.DeleteOutrankedWorkClaimsSQL},
 	{"merge work ids", `
 			UPDATE media_item_work_ids
 			SET content_id = $2, updated_at = NOW()
@@ -820,6 +822,7 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			FROM media_items src
 			WHERE dest.content_id = $2 AND src.content_id = $1`},
 	{"move media files", `UPDATE media_files SET content_id = $2, updated_at = NOW() WHERE content_id = $1`},
+	{"move book info files", `UPDATE book_info_files SET content_id = $2 WHERE content_id = $1`},
 	{"move seasons", `UPDATE seasons SET series_id = $2, updated_at = NOW() WHERE series_id = $1`},
 	{"move episodes", `UPDATE episodes SET series_id = $2, updated_at = NOW() WHERE series_id = $1`},
 	{"merge library memberships", `
@@ -1011,13 +1014,41 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 	{"merge item localizations", `
 			INSERT INTO media_item_localizations (
 				content_id, language, title, sort_title, overview, overview_source, tagline, tagline_source,
-				poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path, created_at, updated_at
+				poster_path, poster_source_path, poster_thumbhash,
+				backdrop_path, backdrop_source_path, backdrop_thumbhash,
+				logo_path, logo_source_path, created_at, updated_at
 			)
 			SELECT $2, language, title, sort_title, overview, overview_source, tagline, tagline_source,
-			       poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path, created_at, NOW()
+			       poster_path, poster_source_path, poster_thumbhash,
+				backdrop_path, backdrop_source_path, backdrop_thumbhash,
+				logo_path, logo_source_path, created_at, NOW()
 			FROM media_item_localizations
 			WHERE content_id = $1
-			ON CONFLICT (content_id, language) DO NOTHING`},
+			-- A refresh stores titles in every language, so the target usually has
+			-- a row that holds nothing else. It takes what it lacks from the source.
+			ON CONFLICT (content_id, language) DO UPDATE SET
+				title = COALESCE(NULLIF(media_item_localizations.title, ''), EXCLUDED.title),
+				sort_title = CASE WHEN COALESCE(media_item_localizations.title, '') = ''
+					THEN EXCLUDED.sort_title ELSE media_item_localizations.sort_title END,
+				overview = COALESCE(NULLIF(media_item_localizations.overview, ''), EXCLUDED.overview),
+				overview_source = CASE WHEN COALESCE(media_item_localizations.overview, '') = ''
+					THEN EXCLUDED.overview_source ELSE media_item_localizations.overview_source END,
+				tagline = COALESCE(NULLIF(media_item_localizations.tagline, ''), EXCLUDED.tagline),
+				tagline_source = CASE WHEN COALESCE(media_item_localizations.tagline, '') = ''
+					THEN EXCLUDED.tagline_source ELSE media_item_localizations.tagline_source END,
+				poster_path = COALESCE(NULLIF(media_item_localizations.poster_path, ''), EXCLUDED.poster_path),
+				poster_source_path = CASE WHEN COALESCE(media_item_localizations.poster_path, '') = ''
+					THEN EXCLUDED.poster_source_path ELSE media_item_localizations.poster_source_path END,
+				poster_thumbhash = CASE WHEN COALESCE(media_item_localizations.poster_path, '') = ''
+					THEN EXCLUDED.poster_thumbhash ELSE media_item_localizations.poster_thumbhash END,
+				backdrop_path = COALESCE(NULLIF(media_item_localizations.backdrop_path, ''), EXCLUDED.backdrop_path),
+				backdrop_source_path = CASE WHEN COALESCE(media_item_localizations.backdrop_path, '') = ''
+					THEN EXCLUDED.backdrop_source_path ELSE media_item_localizations.backdrop_source_path END,
+				backdrop_thumbhash = CASE WHEN COALESCE(media_item_localizations.backdrop_path, '') = ''
+					THEN EXCLUDED.backdrop_thumbhash ELSE media_item_localizations.backdrop_thumbhash END,
+				logo_path = COALESCE(NULLIF(media_item_localizations.logo_path, ''), EXCLUDED.logo_path),
+				logo_source_path = CASE WHEN COALESCE(media_item_localizations.logo_path, '') = ''
+					THEN EXCLUDED.logo_source_path ELSE media_item_localizations.logo_source_path END`},
 	{"delete source localizations", `DELETE FROM media_item_localizations WHERE content_id = $1`},
 	{"dedupe people", `
 			DELETE FROM item_people src

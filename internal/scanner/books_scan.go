@@ -206,16 +206,6 @@ func isOtherBookFormatFile(folder *models.MediaFolder, format, path string) bool
 	return librarykind.IsBooks(folder.Type) && other != "" && other != format
 }
 
-// IsBookInfoFile reports whether path names a file that describes a book
-// beside it: an OPF document (<book name>.opf or Calibre's metadata.opf) or
-// Audiobookshelf's metadata.json. No other JSON file is one.
-func IsBookInfoFile(path string) bool {
-	if SkippedFileName(path) {
-		return false
-	}
-	return strings.EqualFold(filepath.Ext(path), ".opf") || strings.EqualFold(filepath.Base(path), "metadata.json")
-}
-
 type sharedBookScanKey struct{}
 
 // sharedBookScan is what the two pipelines of one scan decide together. Alone,
@@ -526,17 +516,15 @@ func (s *Scanner) companionEbooks(ctx context.Context, folder *models.MediaFolde
 		_, files, err := s.splitCatalogedPDFs(ctx, folder.ID, others)
 		return files, err
 	})
-	probes := new(ebookMoveProbes)
+	probes := new(bookProbes)
 	for _, source := range sources {
 		same := source.sameFiles(unknown)
 		if len(same) == 0 {
 			continue
 		}
-		gone, _, err := probes.findSource(ctx, s, folder, []ebookMoveCandidate{source.ebookMoveCandidate})
-		if err != nil {
+		if gone, err := probes.gone(ctx, s, folder, source.path, source.createdAt); err != nil {
 			return nil, err
-		}
-		if gone.id == 0 {
+		} else if !gone {
 			continue
 		}
 		if files, err := outside(); err != nil {
@@ -551,7 +539,7 @@ func (s *Scanner) companionEbooks(ctx context.Context, folder *models.MediaFolde
 			continue
 		}
 		path := same[0].path
-		moved, err := s.fileRepo.moveEbookPDF(ctx, folder.ID, source.ebookMoveCandidate, path)
+		moved, err := s.fileRepo.moveEbookPDF(ctx, folder.ID, source, path)
 		if err != nil {
 			return nil, err
 		}
@@ -570,7 +558,9 @@ type pdfFile struct {
 
 // ebookPDF is a cataloged PDF with what identifies its file.
 type ebookPDF struct {
-	ebookMoveCandidate
+	id         int
+	path       string
+	createdAt  time.Time
 	size       int64
 	modifiedAt *time.Time
 }
@@ -624,7 +614,7 @@ func (s *Scanner) splitCatalogedPDFs(ctx context.Context, folderID int, paths []
 // oldest first.
 func (r *FileRepository) ebookPDFsBySize(ctx context.Context, folderID int, sizes []int64) ([]ebookPDF, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT mf.id, mf.content_id, mf.file_path, mf.created_at, mf.file_size, mf.file_modified_at
+		SELECT mf.id, mf.file_path, mf.created_at, mf.file_size, mf.file_modified_at
 		FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
 		WHERE mf.file_size = ANY($2) AND mf.base_type = 'ebook'
 		  AND mf.media_folder_id = $1 AND lower(mf.container) = 'pdf' AND mi.type = 'ebook'
@@ -633,7 +623,7 @@ func (r *FileRepository) ebookPDFsBySize(ctx context.Context, folderID int, size
 		return nil, fmt.Errorf("finding cataloged PDFs by size: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (e ebookPDF, err error) {
-		err = row.Scan(&e.id, &e.contentID, &e.path, &e.createdAt, &e.size, &e.modifiedAt)
+		err = row.Scan(&e.id, &e.path, &e.createdAt, &e.size, &e.modifiedAt)
 		return e, err
 	})
 }
@@ -641,7 +631,7 @@ func (r *FileRepository) ebookPDFsBySize(ctx context.Context, folderID int, size
 // moveEbookPDF gives the cataloged PDF its new path. It keeps its row, which
 // reading progress refers to. It reports false when another scan moved the
 // row or cataloged the path first, or the library shows no ebooks any more.
-func (r *FileRepository) moveEbookPDF(ctx context.Context, folderID int, source ebookMoveCandidate, path string) (moved bool, err error) {
+func (r *FileRepository) moveEbookPDF(ctx context.Context, folderID int, source ebookPDF, path string) (moved bool, err error) {
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if err := catalog.LockShownFormatTx(ctx, tx, folderID, librarykind.FormatEbook); err != nil {
 			return err

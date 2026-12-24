@@ -1164,13 +1164,6 @@ func (s *Service) ensureManagedDecisions(ctx context.Context, userID int, req Cr
 	return results, nil
 }
 
-// buildManagedOriginal constructs a ready managed original entry for one item
-// with a fresh ID. Shared by the interactive series flow and subscription
-// backfill so every original row is built the same.
-func buildManagedOriginal(userID int, profileID, deviceID string, it managedItem, decision QualityDecision, batchID string) (*Download, error) {
-	return buildManagedEntry(userID, profileID, deviceID, it, decision, batchID, StatusReady, it.file.FileSize, "")
-}
-
 // buildManagedEntry constructs a new managed entry with a fresh ID, linked to
 // artifactID when the decision prepared one.
 func buildManagedEntry(userID int, profileID, deviceID string, it managedItem, decision QualityDecision, batchID, status string, fileSize int64, artifactID string) (*Download, error) {

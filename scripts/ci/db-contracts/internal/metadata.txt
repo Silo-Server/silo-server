@@ -1,0 +1,3 @@
+# Merging two books keeps the work id the moved files name over the one a
+# provider gave the surviving book.
+./internal/metadata TestMergeKeepsFileWorkIDDB
