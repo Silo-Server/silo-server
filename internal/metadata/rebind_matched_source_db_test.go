@@ -96,7 +96,8 @@ func TestRebindDeletesSourceMatchedMeanwhileDB(t *testing.T) {
 // over a second because Postgres waits that long before it looks for a deadlock.
 func TestRebindRetriesDeadlockWithEpisodeWriteDB(t *testing.T) {
 	f := newIdentifyLockFixture(chainBuiltinTestPool(t))
-	ctx := t.Context()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
 	suffix := strconv.FormatInt(time.Now().UnixNano()%1_000_000_000, 10)
 	source, target := "rebind-deadlock-source-"+suffix, "rebind-deadlock-target-"+suffix
 	t.Cleanup(func() {
@@ -118,7 +119,12 @@ func TestRebindRetriesDeadlockWithEpisodeWriteDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = writer.Rollback(context.Background()) }()
+	var writing sync.WaitGroup
+	defer func() {
+		cancel()
+		writing.Wait()
+		_ = writer.Rollback(context.Background())
+	}()
 	if _, err := writer.Exec(ctx, `SET LOCAL deadlock_timeout = '1min'`); err != nil {
 		t.Fatal(err)
 	}
@@ -136,13 +142,13 @@ func TestRebindRetriesDeadlockWithEpisodeWriteDB(t *testing.T) {
 		if deletes++; deletes > 1 {
 			return
 		}
-		go func() {
+		writing.Go(func() {
 			_, err := writer.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR KEY SHARE`, source)
 			if err == nil {
 				err = writer.Commit(ctx)
 			}
 			written <- err
-		}()
+		})
 		for waiting := false; !waiting; {
 			if err := f.pool.QueryRow(ctx, `SELECT cardinality(pg_blocking_pids($1)) > 0`, writerPID).Scan(&waiting); err != nil {
 				t.Errorf("waiting for the episode writer to block: %v", err)
@@ -153,11 +159,11 @@ func TestRebindRetriesDeadlockWithEpisodeWriteDB(t *testing.T) {
 	if err := rebinder.service.rebindItemOnto(ctx, source, target, false); err != nil {
 		t.Fatalf("rebind: %v", err)
 	}
+	if deletes != 2 {
+		t.Fatalf("rebind reached its delete %d times, want 2: one aborted by the deadlock and one retry", deletes)
+	}
 	if err := <-written; err != nil {
 		t.Fatalf("episode writer: %v", err)
-	}
-	if deletes != 2 {
-		t.Errorf("rebind reached its delete %d times, want 2: one aborted by the deadlock and one retry", deletes)
 	}
 	if _, err := f.items.GetByID(ctx, source); !errors.Is(err, catalog.ErrItemNotFound) {
 		t.Errorf("reading the source after the rebind: %v, want it deleted", err)
