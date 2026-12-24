@@ -249,8 +249,8 @@ config change applies to reconstructed sessions too. The admin pages still name
 an encoder. The session takes the encoder from its live row (or, after a clean
 shutdown, its start row) if no replan has replaced that row's plan. The name
 holds for a transcode that kept running on a node. A rebuild on this server
-replaces that name with the chosen encoder. A session that was replanned and
-then rebuilt twice shows no encoder. A node that also restarts and picks
+replaces that name with the chosen encoder. A node transcode that was replanned
+and then rebuilt twice shows no encoder. A node that also restarts and picks
 another encoder does not report the change, so the old name stays. Under
 `hw_accel=auto` a
 reconstruct walks the same fallback as a fresh start (GPU decode and encode, CPU
