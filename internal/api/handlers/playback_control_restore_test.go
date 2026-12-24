@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -323,9 +325,10 @@ func testStoppedPlayIsNotAdmitted(t *testing.T, rebuilt bool) {
 	}
 }
 
-// hlsRestartFixture is a started header-authenticated HLS play the API encodes
-// itself, and a restarted server that can rebuild and replan it.
-func hlsRestartFixture(t *testing.T) (*controlRestartFixture, *PlaybackControlSocketV2, *playback.SessionManager, playback.StartRequestV3, playback.DecisionResponseV3) {
+// hlsRestartFixture is a started header-authenticated play, and a restarted
+// server that can rebuild and replan it. The API encodes it as HLS, unless
+// directFirst starts it as direct play that a replan can move to HLS.
+func hlsRestartFixture(t *testing.T, directFirst ...bool) (*controlRestartFixture, *PlaybackControlSocketV2, *playback.SessionManager, playback.StartRequestV3, playback.DecisionResponseV3) {
 	t.Helper()
 	file := v3HandlerFixtureFile(t)
 	ffmpeg := writePlaybackTestFFmpegSleep(t, "30")
@@ -348,10 +351,13 @@ func hlsRestartFixture(t *testing.T) (*controlRestartFixture, *PlaybackControlSo
 	f.configure(first)
 	start := v3HandlerStartRequest()
 	start.ClientFeatures = append(start.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3)
-	start.ClientPlaybackContext.Deliveries = map[string]playback.DeliveryCapabilityV3{playback.DeliveryClassHLSV3: {
+	if len(directFirst) == 0 {
+		start.ClientPlaybackContext.Deliveries = map[string]playback.DeliveryCapabilityV3{}
+	}
+	start.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
 		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
 		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"}, Features: []string{playback.FeatureHLSTransportMarkerV3},
-	}}
+	}
 	started := startPlayableDecisionV2(t, first, marshalV3StartRequest(t, start))
 	first.tm.CloseTranscodeSession(started.SessionID, "")
 	f.sessionID = started.SessionID
@@ -497,36 +503,76 @@ func TestControlCopyDoesNotServeMedia(t *testing.T) {
 }
 
 // The server that ends a play may hold only a control copy of it, which missed
-// the replan and the reports another server handled. The history must be the
-// play's, not the copy's.
+// the replan and the reports another server handled. It must record the play as a
+// server that holds no copy does.
 func TestStopThroughAControlCopyRecordsThePlay(t *testing.T) {
-	f, stopping, _, start, started := hlsRestartFixture(t)
-	if _, _, err := stopping.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, serviceInstallation, nil); err != nil {
-		t.Fatal(err)
+	ends := map[string]func(*testing.T, *PlaybackHandler, *playback.SessionManager, string){
+		"administrator": func(t *testing.T, h *PlaybackHandler, _ *playback.SessionManager, id string) {
+			if err := h.endSessionAsAdmin(t.Context(), id); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"no progress": func(t *testing.T, h *PlaybackHandler, manager *playback.SessionManager, id string) {
+			copied, err := manager.GetSession(id)
+			if err != nil {
+				copied = &playback.Session{ID: id, UserID: 1, ProfileID: "profile-1", ControlOnly: true}
+			} else if err := manager.StopSession(id); err != nil {
+				t.Fatal(err)
+			}
+			copied.ExpiredStalled = true
+			h.expireSessionCopy(t.Context(), copied)
+		},
 	}
-	playing, manager := f.server(NewPlaybackControlTicketStore(nil))
-	t.Cleanup(func() { playing.Playback.tm.CloseTranscodeSession(f.sessionID, "") })
-	f.requestManifest(t, playing.Playback)
-	f.lowerQuality(t, playing.Playback, start, started)
-	play, err := manager.GetSession(f.sessionID)
-	if err != nil || play.TargetResolution == "" {
-		t.Fatalf("replanned play = %+v (err %v), want a target resolution", play, err)
+	record := func(t *testing.T, direct, holdsCopy bool, end func(*testing.T, *PlaybackHandler, *playback.SessionManager, string)) AdminPlaybackHistoryEntry {
+		t.Helper()
+		var directFirst []bool
+		if direct {
+			directFirst = []bool{true}
+		}
+		f, stopping, held, start, started := hlsRestartFixture(t, directFirst...)
+		if holdsCopy {
+			if _, _, err := stopping.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, serviceInstallation, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		playing, manager := f.server(NewPlaybackControlTicketStore(nil))
+		t.Cleanup(func() { playing.Playback.tm.CloseTranscodeSession(f.sessionID, "") })
+		card := f.recipes.cards[f.sessionID]
+		if _, status := playing.Playback.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, &card); status != playback.SessionLoaded {
+			t.Fatalf("media rebuild = status %v", status)
+		}
+		f.lowerQuality(t, playing.Playback, start, started)
+		now := time.Now()
+		f.saveSample(t, playback.ProgressSampleV3{Sequence: 5, Position: 640})
+		admin := &savedWatchAdminStore{watch: playback.WatchTime{Measured: true, PlayedSeconds: 610, Since: now.Add(-12 * time.Minute), Until: now}}
+		stopping.Playback.AdminStore = admin
+		end(t, stopping.Playback, held, f.sessionID)
+		if len(admin.history) != 1 {
+			t.Fatalf("history rows = %d, want one", len(admin.history))
+		}
+		return admin.history[0]
 	}
-	now := time.Now()
-	admin := &savedWatchAdminStore{watch: playback.WatchTime{Measured: true, PlayedSeconds: 610, Since: now.Add(-12 * time.Minute), Until: now}}
-	stopping.Playback.AdminStore = admin
-
-	if err := stopping.Playback.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
-		t.Fatal(err)
-	}
-	if len(admin.history) != 1 {
-		t.Fatalf("history rows = %d, want one", len(admin.history))
-	}
-	entry := admin.history[0]
-	if entry.TargetResolution != play.TargetResolution || entry.TargetBitrateKbps != play.TargetBitrateKbps {
-		t.Errorf("history target = %s at %d kbps, want the replan's %s at %d kbps", entry.TargetResolution, entry.TargetBitrateKbps, play.TargetResolution, play.TargetBitrateKbps)
-	}
-	if entry.Watch.PlayedSeconds != 610 {
-		t.Errorf("history watch time = %v s, want the 610 s the playing server saved", entry.Watch.PlayedSeconds)
+	for name, end := range ends {
+		for _, direct := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, direct play first %v", name, direct), func(t *testing.T) {
+				want, got := record(t, direct, false, end), record(t, direct, true, end)
+				if want.TargetResolution != "720p" || want.PlayMethod != string(playback.PlayTranscode) || want.Watch.PlayedSeconds < 610 {
+					t.Fatalf("history without a copy = %+v, want the replanned play", want)
+				}
+				type facts struct {
+					method, video, audio, resolution, codec, container, protocol string
+					kbps, position                                               int
+					reasons                                                      []string
+					played                                                       bool
+				}
+				of := func(e AdminPlaybackHistoryEntry) facts {
+					return facts{e.PlayMethod, e.VideoDecision, e.AudioDecision, e.TargetResolution, e.TargetVideoCodec, e.OutputContainer, e.OutputProtocol,
+						e.TargetBitrateKbps, int(e.EndPositionSeconds), e.AdaptationReasons, e.Watch.PlayedSeconds >= 610}
+				}
+				if !reflect.DeepEqual(of(got), of(want)) {
+					t.Errorf("history through the control copy = %+v, want %+v", of(got), of(want))
+				}
+			})
+		}
 	}
 }

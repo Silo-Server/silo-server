@@ -1951,7 +1951,8 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		h.closeTranscodeForSession(session)
 		return
 	}
-	if !claim.ownEnd(stopID) {
+	if !claim.ownEnd(stopID) || session.ControlOnly {
+		// A control-only copy's end is recorded from the attempt too.
 		h.FinishOtherEnd(withEndWatch(ctx, session), claim, session.ID)
 		h.closeTranscodeForSession(session)
 		return

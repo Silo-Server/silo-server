@@ -706,7 +706,18 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	if accepted != nil {
 		position, paused = accepted.Position, accepted.IsPaused
 	}
-	if session, err := h.sessionMgr.GetSession(sessionID); err == nil && session != nil {
+	session, err := h.sessionMgr.GetSession(sessionID)
+	switch {
+	case err != nil || session == nil:
+	case session.ControlOnly:
+		// The copy can have missed replans and reports that reached the server
+		// playing the session, so the play is recorded from its attempt, as
+		// where no copy is held. Only the copy's measurement goes along.
+		if err := h.dropLiveSession(ctx, sessionID, reason.userInitiated()); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+			return "", err
+		}
+		ctx = withEndWatch(ctx, session)
+	default:
 		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
 		if err == nil {
 			return result.HistoryID, result.WatchStateErr
@@ -732,7 +743,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	if accepted == nil {
 		position = playback.PositionUnknown
 	}
-	session, err := h.attemptSessionV2(ctx, record, position, paused)
+	session, err = h.attemptSessionV2(ctx, record, position, paused)
 	if err != nil {
 		// Retried like a failed history write.
 		return "", err
