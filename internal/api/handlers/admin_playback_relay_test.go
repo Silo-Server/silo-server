@@ -67,6 +67,16 @@ func (o *relayTestOwners) Owner(_ context.Context, sessionID string) (string, er
 	return o.owners[sessionID], nil
 }
 
+func (o *relayTestOwners) Owned(ctx context.Context, sessionIDs []string) (map[string]bool, error) {
+	owned := map[string]bool{}
+	for _, id := range sessionIDs {
+		if owner, _ := o.Owner(ctx, id); owner != "" {
+			owned[id] = true
+		}
+	}
+	return owned, nil
+}
+
 // relayTestConn is a lane connection safe to read while the owner writes.
 type relayTestConn struct {
 	mu       sync.Mutex

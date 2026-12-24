@@ -76,12 +76,13 @@ func ControllableSession(sessions interface {
 	return sessions.GetSession(sessionID)
 }
 
-// ControlOnlySessions returns copies of the control-only copies.
-func (m *SessionManager) ControlOnlySessions() []*Session {
+// ControllableSessions is AllSessions with the control-only copies, all read at
+// once, so a session is listed exactly once while a media request rebuilds it.
+func (m *SessionManager) ControllableSessions() []*Session {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	copies := make([]*Session, 0, len(m.controls))
-	for _, s := range m.controls {
+	copies := make([]*Session, 0, len(m.sessions)+len(m.controls))
+	for _, s := range m.copiesLocked() {
 		cp := *s
 		copies = append(copies, &cp)
 	}
@@ -141,13 +142,15 @@ func (m *SessionManager) returnControlOnlyLocked(s *Session) {
 	m.controls[s.ID] = control
 }
 
-// takeProgress makes from's position, pause state and watch time s's own. A
-// measurement s holds that reaches further is kept: another server can have
-// saved it since.
+// takeProgress makes from's position and pause state s's own, and its watch time
+// when it counted more. Both measurements continue the same saved one, and either
+// can have missed reports another server handled, so a later sample alone does
+// not make one the better.
 func (s *Session) takeProgress(from *Session) {
 	s.Position, s.PositionAt, s.IsPaused = from.Position, from.PositionAt, from.IsPaused
 	s.positionSequence, s.confirmedPauseSequence = from.positionSequence, from.confirmedPauseSequence
-	if from.Watch.Measured && (!s.Watch.Measured || !s.Watch.Until.After(from.Watch.Until)) {
+	if from.Watch.Measured && (!s.Watch.Measured || from.Watch.PlayedSeconds > s.Watch.PlayedSeconds ||
+		from.Watch.PlayedSeconds == s.Watch.PlayedSeconds && from.Watch.Until.After(s.Watch.Until)) {
 		s.Watch = from.Watch
 	}
 }

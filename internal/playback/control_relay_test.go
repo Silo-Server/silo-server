@@ -87,6 +87,16 @@ func (o *relayTestOwners) Owner(_ context.Context, sessionID string) (string, er
 	return o.owners[sessionID].owner, nil
 }
 
+func (o *relayTestOwners) Owned(_ context.Context, sessionIDs []string) (map[string]bool, error) {
+	owned := map[string]bool{}
+	for _, id := range sessionIDs {
+		if o.get(id) != "" {
+			owned[id] = true
+		}
+	}
+	return owned, nil
+}
+
 func (o *relayTestOwners) get(sessionID string) string {
 	owner, _ := o.Owner(context.Background(), sessionID)
 	return owner

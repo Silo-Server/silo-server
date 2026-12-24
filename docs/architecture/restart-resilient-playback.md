@@ -294,6 +294,9 @@ reports. The server keeps it apart from the sessions it plays
 - A stop on another server does not remove the copy immediately, so every control
   ticket and handshake admitted through a control-only copy checks the durable
   attempt last, and the sweep drops the copy once the attempt has stopped.
+- The administrator session lists look up its control connection in Redis, where
+  servers record which server holds each connection. Pause, resume and message stay
+  available.
 - A play that ends on a server holding only a copy is recorded in play history from
   its durable attempt, never from the copy, which may have missed a replan or
   progress handled by another server.

@@ -60,7 +60,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 			return playback.ErrInvalidRealtimePayload
 		}
 		if h.setRealtimeConnectionState(sessionID, true) {
-			h.syncSessionsNow(context.Background(), "realtime_hello")
+			h.syncControlConnection(context.Background(), sessionID, "realtime_hello")
 		}
 		h.touchSessionActivity(sessionID)
 		return nil
@@ -143,11 +143,9 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(sessionID string, data []b
 				return session, err
 			}()
 			if err != nil {
-				// A control-only copy, or one a media request has replaced since
-				// the lookup: the player has stopped either way.
-				if _, held := playback.ControllableSession(h.sessionMgr, sessionID); errors.Is(err, playback.ErrSessionNotFound) && held == nil {
-					h.runRealtimeResult(sessionID, false, func() { h.endControlOnlyAsAdmin(ctx, sessionID) })
-				} else if !errors.Is(err, playback.ErrSessionNotFound) {
+				if errors.Is(err, playback.ErrSessionNotFound) {
+					h.endUnplayedHereAsAdmin(ctx, sessionID)
+				} else {
 					slog.Error("failed to stop playback after realtime completion", "session", sessionID, "playback_session_id", sessionID, "error", err)
 				}
 				return nil

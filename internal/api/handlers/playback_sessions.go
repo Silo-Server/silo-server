@@ -228,6 +228,8 @@ type PlaybackSessionsLoader struct {
 	// Posters mints poster_url under the admin poster rule: always a URL
 	// this server issued, empty only when the title has no poster.
 	Posters *artworkurl.ItemPosters
+	// OpenLanes, if set, returns the sessions with an open control connection.
+	OpenLanes func(ctx context.Context, sessionIDs []string) map[string]bool
 }
 
 func NewPlaybackSessionsLoader(
@@ -493,6 +495,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
+	l.fillPlaybackControl(ctx, sessions)
 	if !summary {
 		l.populateProfileNames(ctx, sessions)
 	}

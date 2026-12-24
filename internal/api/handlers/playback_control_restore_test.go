@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -498,24 +500,143 @@ func TestAdminEndWithoutTheAttemptRecordsNothingFromTheControlCopy(t *testing.T)
 }
 
 // An administrator's stop the player confirms on a control copy's connection
-// ends the play, and later progress is told so.
+// ends the play, and later progress is told so. The confirmation cancels the
+// command's fallback, so it counts even if the idle copy was dropped meanwhile.
 func TestConfirmedAdminStopEndsThePlayThroughItsControlCopy(t *testing.T) {
+	for _, dropped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("copy dropped %v", dropped), func(t *testing.T) {
+			f := newControlRestartFixture(t, true)
+			f.saveSample(t, playback.ProgressSampleV3{Sequence: 3, Position: 60})
+			restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+			h := restarted.Playback
+			admin := &recordingPlaybackAdminStore{}
+			h.AdminStore = admin
+			if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+				t.Fatal(err)
+			}
+			if dropped {
+				manager.CleanInactive(0, 0)
+				if _, err := manager.ControllableSession(f.sessionID); err == nil {
+					t.Fatal("the idle copy is still held")
+				}
+			}
+			confirmAdminStop(t, h, f.sessionID)
+			attempt, err := f.attempts.GetAttempt(t.Context(), f.sessionID)
+			if err != nil || attempt.StoppedAt == nil || attempt.StopID != adminStopID(f.sessionID) {
+				t.Fatalf("attempt after the confirmed stop = %+v (err %v), want it ended by the administrator", attempt, err)
+			}
+			if _, err := manager.ControllableSession(f.sessionID); err == nil || len(admin.history) != 1 {
+				t.Fatalf("control copy kept %v, history rows %d; want it gone and one row", err == nil, len(admin.history))
+			}
+		})
+	}
+}
+
+// A confirmed stop takes effect at once: a slow provider call for an earlier
+// pause delays only its history.
+func TestConfirmedAdminStopThroughACopyDoesNotWaitForAPause(t *testing.T) {
 	f := newControlRestartFixture(t, true)
-	f.saveSample(t, playback.ProgressSampleV3{Sequence: 3, Position: 60})
-	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	restarted, _ := f.server(NewPlaybackControlTicketStore(nil))
 	h := restarted.Playback
+	h.StreamDeny = relayStreamDeny(t)
 	admin := &recordingPlaybackAdminStore{}
 	h.AdminStore = admin
 	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
 		t.Fatal(err)
 	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	h.runRealtimeResult(f.sessionID, true, func() { close(entered); <-release })
+	<-entered
 	confirmAdminStop(t, h, f.sessionID)
 	attempt, err := f.attempts.GetAttempt(t.Context(), f.sessionID)
-	if err != nil || attempt.StoppedAt == nil || attempt.StopID != adminStopID(f.sessionID) {
-		t.Fatalf("attempt after the confirmed stop = %+v (err %v), want it ended by the administrator", attempt, err)
+	denied, written := h.StreamDeny.Denied(t.Context(), f.sessionID), len(admin.history)
+	close(release)
+	waitConfirmedPauseStates(t, h, f.sessionID)
+	if err != nil || attempt.StoppedAt == nil || !denied || written != 0 {
+		t.Fatalf("while the pause ran: attempt %+v (err %v), denied %v, %d history rows; want it stopped, denied and not yet recorded", attempt, err, denied, written)
 	}
-	if _, err := manager.ControllableSession(f.sessionID); err == nil || len(admin.history) != 1 {
-		t.Fatalf("control copy kept %v, history rows %d; want it gone and one row", err == nil, len(admin.history))
+	if len(admin.history) != 1 {
+		t.Fatalf("history rows after the pause = %d, want one", len(admin.history))
+	}
+}
+
+// A copy can outlast a stop on another server until the next sweep. It takes no
+// further commands.
+func TestAdminCommandIsRefusedOnACopyOfAnEndedPlay(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	h.StreamDeny = relayStreamDeny(t)
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.CommandDispatcher = playback.NewCommandDispatcher(manager, h.RealtimeHub, nil)
+	conn := &relayTestConn{}
+	h.RealtimeHub.Register(f.sessionID, conn)
+	h.setRealtimeConnectionState(f.sessionID, true)
+	h.StreamDeny.Deny(t.Context(), f.sessionID)
+	_, err := NewAdminPlaybackControlHandler(h).Command(t.Context(), AdminPlaybackCommandInput{SessionID: f.sessionID, CommandID: uuid.NewString(), Sequence: 1, ActorID: 1, Name: playback.CommandPause})
+	if !errors.Is(err, playback.ErrSessionNotFound) || len(conn.sent()) != 0 {
+		t.Fatalf("command = %v, %d sent; want the session not found and nothing sent", err, len(conn.sent()))
+	}
+}
+
+// No live row shows the control connection of a control-only play, or one held by
+// a server other than the one playing the session. The administrator views hide
+// pause, resume and message without it, and an open page has to learn of it.
+func TestAdminViewsShowARestoredControlConnection(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	restarted, _ := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	h.EventsHub = evt.NewHub("test", nil)
+	events, cancel := h.EventsHub.Subscribe()
+	defer cancel()
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	bus := &relayTestBus{}
+	here, elsewhere := playback.NewControlRelay(h.RealtimeHub, client), playback.NewControlRelay(playback.NewRealtimeHub(), client)
+	for _, relay := range []*playback.ControlRelay{here, elsewhere} {
+		if err := relay.Start(t.Context(), bus.publish, bus.subscribe); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shown := func(relay *playback.ControlRelay) bool {
+		rows := []playbackSessionRow{{SessionID: "other"}, {SessionID: f.sessionID}}
+		(&PlaybackSessionsLoader{OpenLanes: relay.OpenLanes}).fillPlaybackControl(t.Context(), rows)
+		if rows[0].HasPlaybackControl {
+			t.Fatal("a session without a control connection is shown with one")
+		}
+		return rows[1].HasPlaybackControl
+	}
+	if shown(here) || shown(elsewhere) {
+		t.Fatal("shown before the player connected")
+	}
+	h.RealtimeHub.Register(f.sessionID, &relayTestConn{})
+	hello, err := json.Marshal(playback.HelloEnvelope{Type: playback.RealtimeMessageTypeHello, SessionID: f.sessionID, Client: playback.HelloClientInfo{Name: "silo-test", Version: "1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.handleRealtimeClientMessage(f.sessionID, hello); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case event := <-events:
+		if event.Channel != evt.ChannelSessions || event.Event != "sessions.replaced" {
+			t.Fatalf("event = %+v, want sessions.replaced", event)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("open administrator views were not told")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !shown(here) || !shown(elsewhere) {
+		if time.Now().After(deadline) {
+			t.Fatal("the control connection is not shown on both servers")
+		}
+		//nolint:forbidigo // Polls observable state: the relay claims lanes on its own goroutine.
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -619,11 +740,14 @@ func TestMediaRebuildKeepsNewerSavedWatchTime(t *testing.T) {
 	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
 		t.Fatal(err)
 	}
+	// Another server handles the reports up to 90 s; the copy sees only the seek
+	// after them, which makes its poorer measurement the later one.
 	admin.watch.Observe(90, false, now.Add(-10*time.Second))
-	token := f.recipes.cards[f.sessionID]
-	rebuilt, status := h.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, &token)
-	if status != playback.SessionLoaded || rebuilt.Watch.PlayedSeconds != 90 {
-		t.Fatalf("rebuilt session = status %v, %v s watched; want the saved 90 s", status, rebuilt.Watch.PlayedSeconds)
+	h.updateControlOnly(f.sessionID, playback.ProgressSampleV3{Sequence: 9, Position: 600})
+	card := f.recipes.cards[f.sessionID]
+	rebuilt, status := h.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, &card)
+	if status != playback.SessionLoaded || rebuilt.Watch.PlayedSeconds != 90 || rebuilt.Position != 600 {
+		t.Fatalf("rebuilt session = status %v, %v s watched at %v; want the saved 90 s at 600", status, rebuilt.Watch.PlayedSeconds, rebuilt.Position)
 	}
 }
 

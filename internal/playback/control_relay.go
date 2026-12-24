@@ -120,6 +120,8 @@ type ControlRelayOwners interface {
 	Release(ctx context.Context, sessionID, owner string) error
 	// Owner returns the replica holding the lane, or "" when none does.
 	Owner(ctx context.Context, sessionID string) (string, error)
+	// Owned returns which of sessionIDs have a lane on any replica.
+	Owned(ctx context.Context, sessionIDs []string) (map[string]bool, error)
 }
 
 type controlRelayMessage struct {
@@ -256,6 +258,30 @@ func (r *ControlRelay) startSubscribed(ctx context.Context, publish func(context
 	r.mu.Unlock()
 	r.hub.SetLaneObserver(r.observeLane)
 	go r.run(ctx)
+}
+
+// OpenLanes returns which of sessionIDs have an open control lane, on this
+// replica or another. While the ownership store does not answer, only this
+// replica's lanes are known.
+func (r *ControlRelay) OpenLanes(ctx context.Context, sessionIDs []string) map[string]bool {
+	if r == nil || len(sessionIDs) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, controlRelayRedisTimeout)
+	defer cancel()
+	open, err := r.owners.Owned(ctx, sessionIDs)
+	if err != nil {
+		slog.WarnContext(ctx, "playback control relay: lane lookup failed", "component", "playback", "error", err)
+	}
+	if open == nil {
+		open = make(map[string]bool)
+	}
+	for _, id := range sessionIDs {
+		if r.hub.HasLane(id) {
+			open[id] = true
+		}
+	}
+	return open
 }
 
 // Forward runs op for sessionID on the replica holding the session's newest
@@ -586,4 +612,22 @@ func (o *redisControlRelayOwners) Owner(ctx context.Context, sessionID string) (
 		return "", errors.New("playback control relay: malformed lane claim")
 	}
 	return owner, nil
+}
+
+func (o *redisControlRelayOwners) Owned(ctx context.Context, sessionIDs []string) (map[string]bool, error) {
+	keys := make([]string, len(sessionIDs))
+	for i, id := range sessionIDs {
+		keys[i] = controlRelayLaneKey(id)
+	}
+	claims, err := o.client.MGet(ctx, keys...).Result()
+	if err != nil {
+		return nil, err
+	}
+	owned := make(map[string]bool, len(claims))
+	for i, claim := range claims {
+		if claim != nil {
+			owned[sessionIDs[i]] = true
+		}
+	}
+	return owned, nil
 }

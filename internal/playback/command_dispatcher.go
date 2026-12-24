@@ -109,9 +109,11 @@ func (d *CommandDispatcher) DispatchToAll(
 		return nil
 	}
 
-	sessions := d.sessions.AllSessions()
-	if m, ok := d.sessions.(interface{ ControlOnlySessions() []*Session }); ok {
-		sessions = append(sessions, m.ControlOnlySessions()...)
+	var sessions []*Session
+	if m, ok := d.sessions.(interface{ ControllableSessions() []*Session }); ok {
+		sessions = m.ControllableSessions()
+	} else {
+		sessions = d.sessions.AllSessions()
 	}
 	results := make([]CommandDispatchResult, 0, len(sessions))
 	for _, session := range sessions {

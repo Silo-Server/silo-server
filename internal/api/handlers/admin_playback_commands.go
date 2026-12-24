@@ -225,6 +225,8 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 
 	receipt := adminPlaybackCommandReceipt{sequence: in.Sequence, name: in.Name, actorID: in.ActorID, payload: string(payload) + "\x00" + in.Reason}
 
+	h.playback.dropEndedControlOnly(ctx, in.SessionID)
+
 	// Session lookup, admission, dispatch and recording all happen under the
 	// ledger lock. The lane is already serialized per session and the
 	// dispatcher only performs one bounded lane write, so holding the lock

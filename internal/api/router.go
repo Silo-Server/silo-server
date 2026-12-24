@@ -1936,6 +1936,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				relayCtx = context.Background()
 			}
 			adminPlaybackControlHandler.UseControlRelay(relay)
+			if playbackSessionsLoader != nil {
+				playbackSessionsLoader.OpenLanes = relay.OpenLanes
+			}
 			if err := relay.Start(relayCtx, publish, subscribe); err != nil {
 				slog.Warn("playback control relay unavailable; retrying subscription; administrator commands reach only sessions on this replica", "component", "api", "error", err)
 			}

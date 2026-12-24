@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
+	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -30,13 +32,15 @@ func (h *PlaybackHandler) restoreForControlV3(ctx context.Context, sessionID str
 
 // controlOnlyIDs is the ids of this server's control-only copies.
 func (h *PlaybackHandler) controlOnlyIDs() []string {
-	m, ok := h.sessionMgr.(interface{ ControlOnlySessions() []*playback.Session })
+	m, ok := h.sessionMgr.(interface{ ControllableSessions() []*playback.Session })
 	if !ok {
 		return nil
 	}
 	var ids []string
-	for _, s := range m.ControlOnlySessions() {
-		ids = append(ids, s.ID)
+	for _, s := range m.ControllableSessions() {
+		if s.ControlOnly {
+			ids = append(ids, s.ID)
+		}
 	}
 	return ids
 }
@@ -58,12 +62,72 @@ func (h *PlaybackHandler) updateControlOnly(sessionID string, sample playback.Pr
 	}
 }
 
-// endControlOnlyAsAdmin ends the play after its player confirmed an
-// administrator's stop on the control connection of a control-only copy.
-func (h *PlaybackHandler) endControlOnlyAsAdmin(ctx context.Context, sessionID string) {
-	if err := h.endSessionAsAdmin(ctx, sessionID); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-		slog.ErrorContext(ctx, "failed to stop playback after realtime completion", "component", "api",
+// dropEndedControlOnly forgets this server's control-only copy of a play that
+// another server ended, before the lifecycle sweep would.
+func (h *PlaybackHandler) dropEndedControlOnly(ctx context.Context, sessionID string) {
+	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
+	if err == nil && session != nil && session.ControlOnly && h.StreamDeny.Denied(ctx, sessionID) {
+		h.dropControlOnly(sessionID)
+	}
+}
+
+// syncControlConnection syncs the live sessions after the session's control
+// connection opened or closed. A control-only copy is not among them, so the
+// administrator views are told to read the session list again.
+func (h *PlaybackHandler) syncControlConnection(ctx context.Context, sessionID, reason string) {
+	h.syncSessionsNow(ctx, reason)
+	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
+	if err != nil || session == nil || !session.ControlOnly || h.EventsHub == nil {
+		return
+	}
+	if err := h.EventsHub.PublishJSON(ctx, evt.ChannelSessions, "sessions.replaced", nil, evt.PublishOptions{AdminOnly: true}); err != nil {
+		slog.WarnContext(ctx, "failed to publish a control connection change", "component", "api",
 			"session", sessionID, "playback_session_id", sessionID, "error", err)
 	}
-	h.syncSessionsNow(ctx, "stop")
+}
+
+// endUnplayedHereAsAdmin ends a play whose player confirmed an administrator's
+// stop on a server that does not play it. The confirmation canceled the command's
+// fallback, so the play ends whatever became of the control-only copy since: an
+// idle one is dropped, and a media request replaces it. The end takes effect at
+// once; only its history waits for an earlier pause or resume.
+func (h *PlaybackHandler) endUnplayedHereAsAdmin(ctx context.Context, sessionID string) {
+	h.StreamDeny.Deny(ctx, sessionID)
+	h.dropControlOnly(sessionID)
+	if store, ok := h.PlanStoreV3.(playback.ProgressStoreV3); ok {
+		stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		_, _, err := store.StopAttempt(stopCtx, sessionID, adminStopID(sessionID), nil)
+		cancel()
+		if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+			// endSessionAsAdmin tries again.
+			slog.WarnContext(ctx, "failed to stop playback attempt after realtime completion", "component", "api",
+				"session", sessionID, "playback_session_id", sessionID, "error", err)
+		}
+	}
+	h.runRealtimeResult(sessionID, false, func() {
+		if err := h.endSessionAsAdmin(ctx, sessionID); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+			slog.ErrorContext(ctx, "failed to stop playback after realtime completion", "component", "api",
+				"session", sessionID, "playback_session_id", sessionID, "error", err)
+		}
+		h.syncSessionsNow(ctx, "stop")
+	})
+}
+
+// fillPlaybackControl marks the sessions whose control connection the live rows
+// do not show: a row knows only the connection of the server that plays its
+// session, and a play no server holds has no live row.
+func (l *PlaybackSessionsLoader) fillPlaybackControl(ctx context.Context, sessions []playbackSessionRow) {
+	var ids []string
+	for i := range sessions {
+		if !sessions[i].HasPlaybackControl {
+			ids = append(ids, sessions[i].SessionID)
+		}
+	}
+	if l.OpenLanes == nil || len(ids) == 0 {
+		return
+	}
+	open := l.OpenLanes(ctx, ids)
+	for i := range sessions {
+		sessions[i].HasPlaybackControl = sessions[i].HasPlaybackControl || open[sessions[i].SessionID]
+	}
 }

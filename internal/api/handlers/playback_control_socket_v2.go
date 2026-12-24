@@ -519,7 +519,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		}
 		h.laneMu.Unlock()
 		if h.Playback.RealtimeHub.Unregister(registration) && h.Playback.setRealtimeConnectionState(sessionID, false) {
-			h.Playback.syncSessionsNow(context.Background(), "realtime_disconnect")
+			h.Playback.syncControlConnection(context.Background(), sessionID, "realtime_disconnect")
 		}
 		closer.close(context.Cause(ctx))
 	}()
