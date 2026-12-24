@@ -57,7 +57,7 @@ func mediaTransferKind(route string) string {
 	switch {
 	case strings.HasPrefix(route, Prefix+"/direct-download"):
 		return "direct_download"
-	case strings.HasPrefix(route, Prefix+"/downloads/"):
+	case strings.HasPrefix(route, Prefix+"/downloads/{id}/file"):
 		return "managed_download"
 	case route == "/Items/{id}/Download":
 		return "jellyfin_download"
