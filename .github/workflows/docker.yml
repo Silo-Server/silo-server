@@ -45,6 +45,7 @@ jobs:
     outputs:
       build_number: ${{ steps.identity.outputs.build_number }}
       built_at: ${{ steps.identity.outputs.built_at }}
+      attempt: ${{ steps.identity.outputs.attempt }}
     steps:
       - name: Resolve build identity
         id: identity
@@ -58,6 +59,9 @@ jobs:
           {
             echo "build_number=${build_number}"
             echo "built_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            # Re-running only failed jobs keeps this output, so it names the
+            # attempt that last started every job.
+            echo "attempt=$GITHUB_RUN_ATTEMPT"
           } >> "$GITHUB_OUTPUT"
 
   # The jobs below hand files to each other as artifacts. Every job in this run
@@ -144,21 +148,14 @@ jobs:
     permissions:
       statuses: write
     steps:
-      # Re-running only the binaries keeps the success of an earlier attempt. A
-      # failure counts for its own attempt, because a failed frontend always runs
-      # again with them.
       - name: Publish the result
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.frontend.result }}
+          STATE: ${{ needs.frontend.result == 'success' && 'success' || 'failure' }}
           SHA256: ${{ needs.frontend.outputs.sha256 }}
         run: |
-          publish() { gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" --silent "$@"; }
-          if [ "$RESULT" = success ]; then
-            publish -f state=success -f context="image-frontend/$GITHUB_RUN_ID" -f description="$SHA256"
-          else
-            publish -f state=failure -f context="image-frontend/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
-          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" --silent -f state="$STATE" \
+            -f context="image-frontend/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" -f description="$SHA256"
 
   # The binary is compiled in the Dockerfile's toolchain image but outside the
   # image build, so Go's build cache survives between runs.
@@ -169,7 +166,7 @@ jobs:
       matrix:
         arch: [amd64, arm64]
     runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: read
@@ -277,22 +274,35 @@ jobs:
           in_toolchain --network none silo-toolchain sh -ec 'xargs go build < dependencies'
           rm packages dependencies
 
+      # Long enough for the frontend and its announcement to queue and to use
+      # their own time limits.
       - name: Wait for the frontend bundle
         id: frontend
-        timeout-minutes: 15
+        timeout-minutes: 25
         env:
           GH_TOKEN: ${{ github.token }}
+          STARTED_ATTEMPT: ${{ needs.identity.outputs.attempt }}
         run: |
-          context="image-frontend/$GITHUB_RUN_ID"
-          # Prints "<state> <sha256>" of the newest matching status.
-          newest() {
+          # Prints "<state> <sha256>" for each result that counts, newest first. A
+          # success counts from the attempt that last started every job, because
+          # re-running only the binaries doesn't build the frontend again. A
+          # failure counts for this attempt only: a failed frontend always runs
+          # again together with the binaries.
+          list_results() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" --jq ".[]
               | select(.creator.login == \"github-actions[bot]\")
-              | select(.context == \"$context\" or .context == \"$context/$GITHUB_RUN_ATTEMPT\")
-              | \"\(.state) \(.description)\"" | head -n 1
+              | select(.context | startswith(\"image-frontend/$GITHUB_RUN_ID/\"))
+              | (.context | split(\"/\") | last | tonumber) as \$attempt
+              | select(\$attempt == $GITHUB_RUN_ATTEMPT or (.state == \"success\" and \$attempt >= $STARTED_ATTEMPT))
+              | \"\(.state) \(.description)\""
           }
-          until status="$(newest)" && [ -n "$status" ]; do sleep 3; done
-          read -r state sha256 <<< "$status"
+          results=
+          while [ -z "$results" ]; do
+            # A failed request prints its error, so its output never counts.
+            results="$(list_results)" || { results=; sleep 25; }
+            [ -n "$results" ] || sleep 5
+          done
+          read -r state sha256 <<< "$results"
           [ "$state" = success ] || { echo "::error::The frontend build failed."; exit 1; }
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
