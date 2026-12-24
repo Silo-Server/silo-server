@@ -69,6 +69,8 @@ func TestRefreshSeriesEpisodeMetadataStateDebtQueries(t *testing.T) {
 				}
 				if mixed {
 					episodes.episodes["incomplete"] = &models.Episode{ContentID: "incomplete", SeriesID: "series", Title: "TBA", TmdbID: "124", AirDate: &now}
+					aired := now.Add(-36 * time.Hour)
+					episodes.episodes["new"] = &models.Episode{ContentID: "new", SeriesID: "series", Title: "TBA", TmdbID: "125", AirDate: &aired}
 				}
 				_, err := pool.Exec(ctx, `INSERT INTO metadata_refresh_debt (target_type, content_id, next_refresh_at)
 					SELECT 'episode', 'episode-' || n, NOW() FROM generate_series(0, $1::int - 1) n;
@@ -105,10 +107,15 @@ func TestRefreshSeriesEpisodeMetadataStateDebtQueries(t *testing.T) {
 				}
 				wantRemaining := 2
 				if mixed {
-					wantRemaining++
+					wantRemaining += 2
 					debt, err := service.refreshDebtRepo.GetTarget(ctx, RefreshTargetEpisode, "incomplete")
 					if err != nil || debt.ReasonMask != RefreshDebtReasonEpisodeIncomplete || !debt.NextRefreshAt.Equal(now.Add(48*time.Hour)) {
 						t.Fatalf("incomplete debt = %#v, error = %v", debt, err)
+					}
+					// A row that is not parked keeps its ordinary first wait.
+					debt, err = service.refreshDebtRepo.GetTarget(ctx, RefreshTargetEpisode, "new")
+					if err != nil || !debt.NextRefreshAt.Equal(now.Add(24*time.Hour)) {
+						t.Fatalf("new debt = %#v, error = %v", debt, err)
 					}
 				}
 				if remaining != wantRemaining || items.items["series"].EpisodeMetadataIncomplete != mixed {
