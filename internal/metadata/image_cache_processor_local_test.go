@@ -2,16 +2,12 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync/atomic"
-	"syscall"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -109,16 +105,6 @@ func TestProcessLocalImageRejectsUnreadableSources(t *testing.T) {
 			}
 			return "file://" + link
 		}},
-		{name: "fingerprinted, outside root", stable: true, source: func(t *testing.T, _, outside string) string {
-			return fingerprintedSource(t, writeLocalPoster(t, outside))
-		}},
-		{name: "fingerprinted, dot-dot", stable: true, source: func(t *testing.T, root, outside string) string {
-			rel, err := filepath.Rel(root, writeLocalPoster(t, outside))
-			if err != nil {
-				t.Fatalf("rel: %v", err)
-			}
-			return "file://" + root + string(filepath.Separator) + rel + "?v=12-1"
-		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -161,26 +147,6 @@ func TestProcessLocalImageAcceptsLogicalPathUnderSymlinkedRoot(t *testing.T) {
 	}
 	if len(cacher.bytesReq) != 1 {
 		t.Fatal("expected the logical path to be read and cached")
-	}
-}
-
-func TestProcessLocalImageFailsWithoutRootResolver(t *testing.T) {
-	root := t.TempDir()
-	posterPath := writeLocalPoster(t, root)
-	job := localArtworkJob("file://" + posterPath)
-	jobs := &fakeImageCacheJobs{claimed: []*models.MetadataImageCacheJob{job}}
-	cacher := &fakeByteImageCacher{thumbhash: "th"}
-	p := NewImageCacheProcessorWithTargets(jobs, cacher, nil, ImageCacheProcessorTargets{Items: &fakeItemArtworkUpdater{updated: true}})
-
-	stats, err := p.RunOnce(context.Background(), "w1", 10, 1)
-	if err != nil {
-		t.Fatalf("RunOnce: %v", err)
-	}
-	if stats.Failed != 1 {
-		t.Fatalf("stats = %+v, want failure without a library root resolver", stats)
-	}
-	if len(cacher.bytesReq) != 0 {
-		t.Fatal("must not cache without confinement roots")
 	}
 }
 
@@ -355,213 +321,4 @@ func TestReadConfinedLocalImageRefusesRootSwappedAfterOpening(t *testing.T) {
 			t.Fatalf("read %q (err %v) after the root was swapped, want an error", data, err)
 		}
 	})
-}
-
-// A root the process cannot open is a read failure, not a path outside the
-// library, so it never gets the stable out-of-roots classification.
-func TestReadConfinedLocalImageReportsUnopenableRoot(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
-	root := filepath.Join(t.TempDir(), "library")
-	showDir := filepath.Join(root, "Show")
-	if err := os.MkdirAll(showDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	posterPath := writeLocalPoster(t, showDir)
-	// Traverse-only: the poster is reachable, but the root cannot be opened.
-	if err := os.Chmod(root, 0o111); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
-
-	_, err := readConfinedLocalImageContext(t.Context(), posterPath, []string{root})
-	if err == nil || !strings.Contains(err.Error(), "local image forbidden") {
-		t.Fatalf("err = %v, want the forbidden failure", err)
-	}
-}
-
-// A library root that cannot be stat'ed after the path resolved says nothing
-// about confinement, so it is a retryable read failure, not the stable
-// out-of-roots one; a resolved root that is none of the opened roots is.
-func TestOpenedLibraryRootForSeparatesStatFailuresFromEscapes(t *testing.T) {
-	root := t.TempDir()
-	opened := openLibraryRoots([]string{root})
-	defer closeLibraryRoots(opened)
-
-	if handle, err := openedLibraryRootFor(opened, filepath.Join(root, "gone")); handle != nil || err == nil {
-		t.Fatalf("missing resolved root = (%v, %v), want an error", handle, err)
-	}
-	if handle, err := openedLibraryRootFor(opened, t.TempDir()); handle != nil || err != nil {
-		t.Fatalf("other directory = (%v, %v), want no root and no error", handle, err)
-	}
-	if handle, err := openedLibraryRootFor(opened, root); handle == nil || err != nil {
-		t.Fatalf("the root itself = (%v, %v), want its handle", handle, err)
-	}
-}
-
-// A network file system can give a file a new inode number between the Lstat
-// and the open while nothing changed, and that must not refuse the artwork.
-// A leaf that is really another file still is refused, as a failure that
-// retries rather than parks, and the open never waits on a pipe.
-func TestReadLocalImageFileSurvivesInodeOnlyChange(t *testing.T) {
-	setup := func(t *testing.T) (dir, path string, root *os.Root, mtime time.Time) {
-		t.Helper()
-		dir = t.TempDir()
-		path = writeLocalPoster(t, dir)
-		info, err := os.Lstat(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		root, err = os.OpenRoot(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = root.Close() })
-		t.Cleanup(func() { testHookBeforeLocalImageOpen = nil })
-		return dir, path, root, info.ModTime()
-	}
-
-	t.Run("same bytes under a new inode", func(t *testing.T) {
-		dir, path, root, mtime := setup(t)
-		testHookBeforeLocalImageOpen = func(string) {
-			copyPath := filepath.Join(dir, "poster.copy")
-			if err := os.WriteFile(copyPath, []byte("poster-bytes"), 0o644); err != nil {
-				t.Error(err)
-				return
-			}
-			if err := os.Chtimes(copyPath, mtime, mtime); err != nil {
-				t.Error(err)
-			}
-			if err := os.Rename(copyPath, path); err != nil {
-				t.Error(err)
-			}
-		}
-		data, err := readLocalImageFileContext(t.Context(), path, root, "poster.jpg")
-		if err != nil || string(data) != "poster-bytes" {
-			t.Fatalf("read %q, %v; want the poster after an inode-only change", data, err)
-		}
-	})
-
-	for _, tc := range []struct {
-		name string
-		swap func(t *testing.T, dir, path string)
-	}{
-		{"link to a file of another size", func(t *testing.T, dir, path string) {
-			other := filepath.Join(dir, "other.jpg")
-			if err := os.WriteFile(other, []byte("a different, longer body"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink("other.jpg", path); err != nil {
-				t.Skipf("symlinks unavailable: %v", err)
-			}
-		}},
-		{"pipe", func(t *testing.T, _, path string) {
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-			if err := syscall.Mkfifo(path, 0o644); err != nil {
-				t.Skipf("pipes unavailable: %v", err)
-			}
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir, path, root, _ := setup(t)
-			testHookBeforeLocalImageOpen = func(string) { tc.swap(t, dir, path) }
-			// An open that waits on a pipe never returns by itself: after a
-			// bound, a writer opens the pipe so the read ends and the test can
-			// say what went wrong.
-			var waited atomic.Bool
-			release := time.AfterFunc(10*time.Second, func() {
-				waited.Store(true)
-				if f, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
-					_ = f.Close()
-				}
-			})
-			data, err := readLocalImageFileContext(t.Context(), path, root, "poster.jpg")
-			release.Stop()
-			if waited.Load() {
-				t.Fatal("the open waited on the swapped-in leaf")
-			}
-			if err == nil || len(data) != 0 {
-				t.Fatalf("read %q, %v; want a refusal", data, err)
-			}
-			if !strings.Contains(err.Error(), "local image read failed: file changed while it was opened") {
-				t.Fatalf("err = %v, want the changed-file failure", err)
-			}
-			if isStableProviderImageFailure(err.Error()) {
-				t.Fatalf("%q parks the job for good; a swapped leaf must retry", err)
-			}
-		})
-	}
-}
-
-// replayingJobs is a job store that also replays refused local artwork: it
-// answers each call from replays, then reports done.
-type replayingJobs struct {
-	fakeImageCacheJobs
-	replays []replayResult
-	calls   int
-}
-
-type replayResult struct {
-	done bool
-	err  error
-}
-
-func (r *replayingJobs) ReplayRefusedLocalArtwork(context.Context) (bool, error) {
-	r.calls++
-	if r.calls > len(r.replays) {
-		return true, nil
-	}
-	got := r.replays[r.calls-1]
-	return got.done, got.err
-}
-
-// A drain asks for the one-time replay before it claims, keeps asking until
-// the store says it ran, and goes on draining when the replay fails.
-func TestDrainUntilIdleReplaysRefusedLocalArtworkUntilDone(t *testing.T) {
-	jobs := &replayingJobs{replays: []replayResult{
-		{err: errors.New("database unavailable")},
-		{done: false},
-		{done: true},
-	}}
-	p := NewImageCacheProcessorWithTargets(jobs, &fakeByteImageCacher{}, nil, ImageCacheProcessorTargets{})
-	for drain, wantCalls := range []int{1, 2, 3, 3, 3} {
-		if _, err := p.DrainUntilIdle(context.Background(), "w1", 10, 1, 0, nil); err != nil {
-			t.Fatalf("drain %d: %v", drain+1, err)
-		}
-		if jobs.calls != wantCalls {
-			t.Fatalf("after drain %d the replay was asked %d times, want %d", drain+1, jobs.calls, wantCalls)
-		}
-	}
-}
-
-// dueJobs always has a due job, and has replayed.
-type dueJobs struct{ replayingJobs }
-
-func (*dueJobs) HasDrainWork(context.Context, time.Time) (bool, error) { return true, nil }
-
-// A job left in the queue when caching was turned off is no reason to run: a
-// drain leaves it there, and would record an empty run every minute. The replay
-// of refused artwork still has to run.
-func TestHasDrainWorkWithCachingOff(t *testing.T) {
-	p := NewImageCacheProcessorWithTargets(&dueJobs{}, &fakeByteImageCacher{}, nil, ImageCacheProcessorTargets{})
-	p.SetEnabled(false)
-	expect := func(step string, want bool) {
-		t.Helper()
-		if got, err := p.HasDrainWork(t.Context()); err != nil || got != want {
-			t.Fatalf("%s: HasDrainWork = %v, %v; want %v", step, got, err, want)
-		}
-	}
-	expect("caching off, replay not done", true)
-	if _, err := p.DrainUntilIdle(t.Context(), "w1", 10, 1, 0, nil); err != nil {
-		t.Fatal(err)
-	}
-	expect("caching off, replay done", false)
-	p.SetEnabled(true)
-	expect("caching on again", true)
 }

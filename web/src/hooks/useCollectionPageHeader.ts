@@ -19,8 +19,8 @@ export type CollectionPageHeader =
       description?: string;
       backdropUrl?: string;
       backdropThumbhash?: string;
-      /** The default sort the creator set; absent when the collection couldn't be read. */
-      sortConfig?: Record<string, unknown>;
+      /** The field of the default sort its creator set, if any. */
+      defaultSortField?: unknown;
     };
 
 const PENDING: CollectionPageHeader = { status: "pending" };
@@ -76,12 +76,11 @@ export function useCollectionPageHeader(target: CollectionPageTarget | null): Co
   if (!target) return EMPTY;
   if (target.scope === "personal") {
     if (personal.isPending) return PENDING;
-    if (!personal.data) return EMPTY;
-    const { description, raw } = personal.data.view;
+    const view = personal.data?.view;
     return {
       status: "ready",
-      description: description.trim() || undefined,
-      sortConfig: raw.sort_config ?? {},
+      description: view?.description.trim() || undefined,
+      defaultSortField: view?.raw.sort_config?.field,
     };
   }
   if (!libraryIds) return PENDING;
@@ -93,7 +92,7 @@ export function useCollectionPageHeader(target: CollectionPageTarget | null): Co
         description: found.description?.trim() || undefined,
         backdropUrl: found.backdrop_url || undefined,
         backdropThumbhash: found.backdrop_thumbhash || undefined,
-        sortConfig: found.sort_config,
+        defaultSortField: found.sort_config?.field,
       };
     }
   }

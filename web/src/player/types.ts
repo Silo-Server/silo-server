@@ -318,6 +318,8 @@ export interface WatchPageProps {
   /** Shown dimmed behind the loading spinner. */
   backdrop?: PlayerBackdrop;
   fileId?: number;
+  /** The file the page's watch-detail read is keyed by. It can differ from the file to start. */
+  detailFileId?: number;
   /** The viewer chose fileId, so Auto must not swap in another version. */
   versionPicked?: boolean;
   libraryId?: number;

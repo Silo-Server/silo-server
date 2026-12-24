@@ -64,7 +64,6 @@ export const itemKeys = {
 
 export const catalogKeys = {
   all: ["catalog"] as const,
-  allLists: ["catalog", "list"] as const,
   list: (params: CatalogParams) => ["catalog", "list", params] as const,
   filters: (params: Omit<CatalogParams, "limit">) => ["catalog", "filters", params] as const,
   allLetters: ["catalog", "letters"] as const,
@@ -483,6 +482,7 @@ export const adminKeys = {
   apiClientEndpoints: (sessionId: string, hours: number) =>
     ["admin", "dashboard", "api-clients", "endpoints", sessionId, hours] as const,
   restartKeys: () => ["admin", "restartKeys"] as const,
+  profileMetadataLanguages: () => ["admin", "profileMetadataLanguages"] as const,
   catalogSearchStatus: () => ["admin", "catalogSearchStatus"] as const,
   jellyfinCompatStatus: () => ["admin", "jellyfinCompatStatus"] as const,
   networkAccessCapabilities: () => ["admin", "networkAccess", "capabilities"] as const,

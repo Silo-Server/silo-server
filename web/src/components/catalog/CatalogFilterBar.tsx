@@ -40,15 +40,14 @@ interface CatalogFilterBarProps {
   allowEpisodeMediaScope?: boolean;
 }
 
-/** The sort menu's Default choice on a collection page. */
+/** A collection's default sort, for the menu's choice that goes back to it. */
 export interface CollectionDefaultSort {
-  /** The collection's sort_config, which names the default; absent while unknown. */
-  sortConfig?: Record<string, unknown>;
+  field: unknown;
   onSelect: () => void;
 }
 
 export const CATALOG_SOURCE_ORDER_SORT_FIELD = "__source_order";
-// An action, never the selected value: the menu keeps showing the sort applied.
+// An action, never the selected value: the menu shows the sort that applies.
 const COLLECTION_DEFAULT_SORT = "__collection_default";
 
 const CATALOG_MEDIA_SCOPE_OPTIONS = [
@@ -100,14 +99,11 @@ export default function CatalogFilterBar({
           shownRatingSources,
         },
       );
-
-  // A default this menu doesn't offer (none set, or a rating the server hides)
-  // leaves the collection in its own order.
-  const defaultSortConfig = collectionDefaultSort?.sortConfig;
-  const defaultSortName =
-    defaultSortConfig &&
-    (sortOptions.find((option) => option.value === defaultSortConfig.field)?.label ??
-      sourceOrderLabel);
+  // Without a default, or with one this menu can't offer (a rating the server
+  // hides), the collection keeps its own order, which the menu already lists.
+  const defaultSortOption = sortOptions.find(
+    (option) => option.value === collectionDefaultSort?.field,
+  );
 
   return (
     <div data-nav-group="toolbar" className="flex flex-wrap items-center gap-3">
@@ -196,11 +192,9 @@ export default function CatalogFilterBar({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {collectionDefaultSort ? (
+          {defaultSortOption ? (
             <SelectItem value={COLLECTION_DEFAULT_SORT}>
-              {defaultSortName
-                ? t("web.catalog.sort.defaultNamed", { sort: defaultSortName })
-                : t("web.catalog.sort.default")}
+              {t("web.catalog.sort.defaultNamed", { sort: defaultSortOption.label })}
             </SelectItem>
           ) : null}
           {sourceOrderLabel ? (

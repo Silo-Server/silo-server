@@ -103,7 +103,7 @@ func TestClearResumePositionTargetsDB(t *testing.T) {
 		EventsHub:   hub,
 	}
 	for _, id := range []string{movie, episode} {
-		if _, err := h.watchState.RecordPlaybackStop(ctx, userID, profileID, id, 3600, 1200, time.Now().UTC().Add(-time.Hour), userstore.VersionHints{}, userstore.ProgressThresholds{}); err != nil {
+		if _, err := h.watchState.RecordPlaybackStop(ctx, userID, profileID, id, 3600, 1200, time.Now().UTC().Add(-time.Hour), nil, userstore.VersionHints{}, userstore.ProgressThresholds{}); err != nil {
 			t.Fatal(err)
 		}
 	}

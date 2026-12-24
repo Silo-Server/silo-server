@@ -48,7 +48,6 @@ export interface CatalogFiltersPanelProps {
    * viewer picks another, and picking it again sends `sort=relevance`.
    */
   relevanceSort?: boolean;
-  /** Offers the way back to a collection's default sort. */
   collectionDefaultSort?: CollectionDefaultSort;
 }
 

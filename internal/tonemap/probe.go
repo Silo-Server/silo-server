@@ -92,12 +92,9 @@ func ProbeAvailable(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDe
 	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, probeOptions{checkDeviceAccess: true, servePartial: true})
 }
 
-// probeCached coalesces identical probes without allowing one caller's
-// cancellation to abort the shared work needed by other playback requests.
-func probeCached(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string, run CommandRunner, now func() time.Time) (ProbeResult, error) {
-	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, now, probeOptions{})
-}
-
+// probeCachedWithAccess coalesces identical probes without allowing one
+// caller's cancellation to abort the shared work needed by other playback
+// requests.
 func probeCachedWithAccess(
 	ctx context.Context,
 	ffmpegPath, hardwareBackend, hardwareDevice string,
