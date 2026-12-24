@@ -1972,6 +1972,9 @@ func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playback
 			updated_at = now()
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
 			AND last_action NOT IN (`+reservedScrobbleActions+`)
+			-- The failure of an event says nothing about a later one, which
+			-- may be a finished play's stop.
+			AND ($6 = '' OR last_action = $3)
 	`, playbackSessionID, connectionID, action, progress, historyID, lastError, stopSentAt, completed)
 	if err != nil {
 		return fmt.Errorf("update scrobble session: %w", err)

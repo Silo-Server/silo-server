@@ -142,6 +142,10 @@ func TestListEndedScrobblesDB(t *testing.T) {
 	f.addPlay(t, "started-again", "start", "stopped", 2*recent)
 	f.addPlay(t, "started-again", "start", "playing", 0)
 	f.addPlay(t, "still-playing", "start", "playing", recent)
+	// The viewer went back to the play they had left for a second one.
+	resumed := f.addPlay(t, "resumed-the-first", "start", "playing", 0)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET started_at=started_at-interval '1 day' WHERE playback_session_id=$1`, resumed)
+	f.addPlay(t, "resumed-the-first", "stop", "stopped", recent)
 	f.addPlay(t, "start-not-recorded", "start", "", recent)
 	f.addPlay(t, "just-ended", "start", "stopped", time.Second)
 	f.addPlay(t, "stop-confirming", "stop_confirming", "stopped", recent)
@@ -308,6 +312,10 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 			}
 			<-sent
 			waitForScrobbleQueues(t, service)
+			// An earlier event can fail after the stop was recorded.
+			if err := f.repo.UpdateScrobbleSession(ctx, finished, f.conn.ID, "start", 10, false, "", "rate limited", nil); !errors.Is(err, errScrobbleSuperseded) {
+				t.Fatalf("late failure of the start: %v", err)
+			}
 			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=now()-interval '5 hours' WHERE playback_session_id=$1`, finished)
 			// The viewer then watched ten minutes of it again.
 			f.addPlay(t, testMovieMediaID, "stop", "stopped", 20*time.Minute)
@@ -475,24 +483,33 @@ func TestScrobbleSweepFollowsAMovedViewingDB(t *testing.T) {
 // has kept that play from the provider. Its position must not reach the
 // provider with the end of the earlier play.
 func TestScrobbleSweepKeepsAPrivatePlayPrivateDB(t *testing.T) {
+	privatePlay := func(*testing.T, sweepDBFixture, string) string { return uuid.NewString() }
 	for _, tt := range []struct {
-		name    string
-		mirror  bool
-		private bool
+		name   string
+		mirror bool
+		// savedBy returns the play that saved the position, given the swept one.
+		savedBy func(t *testing.T, f sweepDBFixture, id string) string
 		want    []float64
 	}{
-		{name: "provider that mirrors sessions", mirror: true, private: true, want: []float64{1000}},
-		{name: "provider that keeps the pause", private: true},
-		{name: "position of the play itself", mirror: true, want: []float64{5000}},
+		{name: "provider that mirrors sessions", mirror: true, savedBy: privatePlay, want: []float64{1000}},
+		{name: "provider that keeps the pause", savedBy: privatePlay},
+		{name: "position of the play itself", mirror: true, savedBy: func(_ *testing.T, _ sweepDBFixture, id string) string { return id }, want: []float64{5000}},
+		{name: "position of a Jellyfin client's play", savedBy: func(t *testing.T, f sweepDBFixture, id string) string {
+			play := uuid.NewString()
+			f.exec(t, `INSERT INTO jellycompat_playback_sessions(id,data,expires_at) VALUES($1,jsonb_build_object('UpstreamSessionID',$2::text),now()+interval '1 hour')`, play, id)
+			return play
+		}, want: []float64{5000}},
+		{name: "party play of an account linked in between", mirror: true, savedBy: func(t *testing.T, f sweepDBFixture, _ string) string {
+			party := f.addPlay(t, testMovieMediaID, "stop", "stopped", 5*time.Minute)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=updated_at,started_at=now()-interval '9 minutes',party_provider_account_id='other' WHERE playback_session_id=$1`, party)
+			return party
+		}, want: []float64{1000}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newSweepDBFixture(t)
-			resumeOwner := f.addPlay(t, testMovieMediaID, "start", "stopped", 10*time.Minute)
-			if tt.private {
-				resumeOwner = uuid.NewString()
-			}
+			id := f.addPlay(t, testMovieMediaID, "start", "stopped", 10*time.Minute)
 			store := userdb.NewSQLiteUserStore(openUserDB(t))
-			f.saveProgress(t, store, resumeOwner, 5000, 7200)
+			f.saveProgress(t, store, tt.savedBy(t, f, id), 5000, 7200)
 			var sent []float64
 			onEvent := func(event ScrobbleEvent) error {
 				sent = append(sent, event.PositionSeconds)

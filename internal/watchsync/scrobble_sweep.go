@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -46,8 +48,8 @@ type scrobbleSweepStore interface {
 	// lifecycle row that holds the end is pruned after a day.
 	listEndedScrobbles(ctx context.Context, keepers, mirrors []string) ([]ScrobbleSession, error)
 	// canSweepScrobble reports whether session, listed earlier, may still be
-	// sent to conn. A newer play of the title that began since the listing
-	// rules it out: the event would report the wrong position.
+	// sent to conn. A play of the title that began or resumed since the
+	// listing rules it out: the event would report the wrong position.
 	canSweepScrobble(ctx context.Context, session ScrobbleSession, conn Connection) (bool, error)
 	// latestReport returns what the connection's newest play of session's title
 	// last reported, and whether the connection was told about the play
@@ -75,30 +77,41 @@ func lifecycleIDSQL(alias string) string {
 		THEN ` + alias + `.playback_session_id::uuid END`
 }
 
-// ViewingPlaysSQL selects the playback sessions m of every viewing that moved
-// between screens. Such a viewing keeps one scrobble session, under the ID of
-// its first screen's play, whose own lifecycle ends when it hands over.
-const ViewingPlaysSQL = `
+// viewingPlaysSQL selects each viewing that moved between screens, once per
+// screen: a is the screen's attempt and m its lifecycle row. Such a viewing
+// keeps one scrobble session, under the ID of its first screen's play, whose
+// own lifecycle ends when it hands over.
+const viewingPlaysSQL = `
 	SELECT h.viewing_id::text FROM playback_remote_history h
 	JOIN playback_v3_attempts a USING (user_id, profile_id, playback_attempt_id)
-	JOIN playback_session_lifecycle m ON m.session_id = a.session_id`
+	LEFT JOIN playback_session_lifecycle m ON m.session_id = a.session_id`
+
+// LiveViewingsSQL selects the viewings with a screen that is still playing. A
+// screen whose start was not recorded goes by its attempt.
+const LiveViewingsSQL = viewingPlaysSQL + `
+	WHERE (m.state <> 'stopped' OR (m.session_id IS NULL AND a.stopped_at IS NULL AND a.expires_at > now()))`
 
 // unsettledViewingsSQL selects the viewings with a screen that is still
 // playing, or that ended so recently that its end may still be on its way.
 // $1 is confirmedStopLease.
-const unsettledViewingsSQL = ViewingPlaysSQL + `
-	WHERE m.state <> 'stopped' OR m.updated_at >= now() - $1::interval`
+const unsettledViewingsSQL = LiveViewingsSQL + ` OR m.updated_at >= now() - $1::interval`
 
-// newerPlaySQL selects the later plays of session s's title on its connection.
-var newerPlaySQL = `
+// otherPlaySQL selects the other plays of session s's title on its connection.
+var otherPlaySQL = `
 	SELECT 1 FROM watch_provider_scrobble_sessions n
 	LEFT JOIN playback_session_lifecycle nl ON nl.session_id = ` + lifecycleIDSQL("n") + `
-	WHERE n.connection_id = s.connection_id AND n.media_item_id = s.media_item_id AND n.started_at > s.started_at`
+	WHERE n.connection_id = s.connection_id AND n.media_item_id = s.media_item_id
+		AND n.playback_session_id <> s.playback_session_id`
 
-// unsettledNewerPlaySQL narrows newerPlaySQL to plays that are live, or that
-// ended so recently that their own end may still be on its way. $1 is
-// confirmedStopLease and $2 endedLifecycleRetention.
-var unsettledNewerPlaySQL = newerPlaySQL + `
+// newerPlaySQL narrows otherPlaySQL to plays that started later.
+var newerPlaySQL = otherPlaySQL + ` AND n.started_at > s.started_at`
+
+// unsettledPlaySQL selects the other plays of session s's title on its
+// connection that are live, or that ended so recently that their own end may
+// still be on its way. One that started earlier counts too: the viewer can
+// resume it after s ended. $1 is confirmedStopLease and $2
+// endedLifecycleRetention.
+var unsettledPlaySQL = otherPlaySQL + `
 		AND (n.playback_session_id IN (` + unsettledViewingsSQL + `)
 			OR NOT CASE WHEN nl.session_id IS NULL
 				THEN n.stop_sent_at IS NOT NULL OR n.updated_at < now() - $2::interval
@@ -134,7 +147,7 @@ func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mi
 			-- the few sessions that ended.
 			SELECT s.playback_session_id, s.connection_id, s.ended_at, EXISTS (`+newerPlaySQL+`) AS superseded
 			FROM ended s
-			WHERE NOT EXISTS (`+unsettledNewerPlaySQL+`)
+			WHERE NOT EXISTS (`+unsettledPlaySQL+`)
 				AND (s.after_newer OR (s.ended_at >= now() - $5::interval AND NOT EXISTS (`+newerPlaySQL+`)))
 		), dated AS (
 			UPDATE watch_provider_scrobble_sessions s
@@ -200,7 +213,7 @@ func (r *PostgresRepository) canSweepScrobble(ctx context.Context, session Scrob
 		SELECT 1 FROM watch_provider_scrobble_sessions s
 		WHERE s.playback_session_id = $3 AND s.connection_id = $4::uuid AND s.stop_sent_at IS NULL
 			AND s.playback_session_id NOT IN (`+unsettledViewingsSQL+`)
-			AND NOT EXISTS (`+unsettledNewerPlaySQL+`)
+			AND NOT EXISTS (`+unsettledPlaySQL+`)
 			AND ($5 OR NOT EXISTS (`+newerPlaySQL+`))
 	)`, confirmedStopLease, endedLifecycleRetention, session.PlaybackSessionID, session.ConnectionID, session.Superseded).Scan(&open); err != nil {
 		return false, fmt.Errorf("check ended scrobble session: %w", err)
@@ -213,15 +226,27 @@ func (r *PostgresRepository) canSweepScrobble(ctx context.Context, session Scrob
 
 func (r *PostgresRepository) latestReport(ctx context.Context, session ScrobbleSession, resumeSessionID string) (latest ScrobbleSession, told bool, err error) {
 	latest = session
-	if err := r.pool.QueryRow(ctx, `
+	// A Watch Party play belongs to the account it started with, which never
+	// heard of it when its start was abandoned. A Jellyfin client's position is
+	// saved under its own play ID.
+	err = r.pool.QueryRow(ctx, `
+		WITH plays AS (
+			SELECT p.* FROM watch_provider_scrobble_sessions p JOIN watch_provider_connections c ON c.id = p.connection_id
+			WHERE p.connection_id = $1::uuid AND p.media_item_id = $2
+				AND (p.party_provider_account_id IS NULL OR p.party_provider_account_id = c.provider_account_id)
+				AND p.last_action NOT IN ('party_start_pending', 'party_stop_abandoned')
+		)
 		SELECT n.last_progress, n.duration_seconds, n.completed, EXISTS (
-			SELECT 1 FROM watch_provider_scrobble_sessions t
-			WHERE t.connection_id = n.connection_id AND t.media_item_id = n.media_item_id
-				AND (t.playback_session_id = $3 OR t.playback_session_id IN (`+ViewingPlaysSQL+` WHERE m.session_id::text = $3)))
-		FROM watch_provider_scrobble_sessions n
-		WHERE n.connection_id = $1::uuid AND n.media_item_id = $2
+			SELECT 1 FROM plays t WHERE t.playback_session_id = $3
+				OR t.playback_session_id IN (`+viewingPlaysSQL+` WHERE a.session_id::text = $3)
+				OR t.playback_session_id = (SELECT j.data->>'UpstreamSessionID' FROM jellycompat_playback_sessions j WHERE j.id = $3))
+		FROM plays n
 		ORDER BY n.started_at DESC LIMIT 1
-	`, session.ConnectionID, session.MediaItemID, resumeSessionID).Scan(&latest.LastProgress, &latest.DurationSeconds, &latest.Completed, &told); err != nil {
+	`, session.ConnectionID, session.MediaItemID, resumeSessionID).Scan(&latest.LastProgress, &latest.DurationSeconds, &latest.Completed, &told)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return session, false, nil
+	}
+	if err != nil {
 		return session, false, fmt.Errorf("read the latest report of a title: %w", err)
 	}
 	return latest, told, nil
