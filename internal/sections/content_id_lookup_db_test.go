@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -73,7 +74,7 @@ func TestEpisodeCardsSkipEpisodesAboveQualityCeilingPostgres(t *testing.T) {
 }
 
 // A row over a list much longer than itself picks its cards by ID before it
-// reads them. It must still leave out a title the viewer cannot open, from the
+// reads them. It must still leave out titles the viewer cannot open, from the
 // cards and the total, and keep list order. Rows that sort by a title's own
 // fields, list episodes or hide watched titles have to look at the whole list.
 func TestRowsOverLongListsKeepOrderAndAccessPostgres(t *testing.T) {
@@ -87,8 +88,12 @@ func TestRowsOverLongListsKeepOrderAndAccessPostgres(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
 
-	listed := []string{"closed", "d", "a", "series", "c", "b", "e", "f", "g", "episode"}
-	for _, id := range listed[:9] {
+	// Added to the lists in this order and to the catalog in reverse.
+	titles := []string{"closed", "tagged", "d", "a", "series", "c", "b"}
+	for i := range 11 {
+		titles = append(titles, fmt.Sprintf("other-%02d", i))
+	}
+	for _, id := range slices.Backward(titles) {
 		kind, in := "movie", library
 		switch id {
 		case "closed":
@@ -99,51 +104,63 @@ func TestRowsOverLongListsKeepOrderAndAccessPostgres(t *testing.T) {
 		exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, $2, $1, 'matched')`, prefix+id, kind)
 		exec(scopeMembershipSQL, prefix+id, in)
 	}
+	exec(`UPDATE media_items SET custom_tags = '{hidden}' WHERE content_id = $1`, prefix+"tagged")
 	seedScopeEpisodes(t, pool, prefix+"series", library, 1, prefix+"episode")
 
 	// Favorites list the last one added first.
 	profileID := prefix + "profile"
-	newestLast := slices.Clone(listed)
-	slices.Reverse(newestLast)
-	provider := seedFavorites(t, pool, userID, profileID, prefix, newestLast...)
+	oldestFirst := append(slices.Clone(titles), "episode")
+	slices.Reverse(oldestFirst)
+	provider := seedFavorites(t, pool, userID, profileID, prefix, oldestFirst...)
 	store, err := provider.ForUser(ctx, userID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	unwatched, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{
-		CreatorProfileID: profileID, Name: "Unwatched", CollectionType: "manual",
-		DisplayQueryDefinition: `{"match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}]}`,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, id := range listed[:9] {
-		if err := store.AddCollectionItem(ctx, unwatched.ID, prefix+id, i); err != nil {
+	collection := func(displayQuery string) string {
+		created, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{
+			CreatorProfileID: profileID, Name: "Manual", CollectionType: "manual", DisplayQueryDefinition: displayQuery,
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
+		for i, id := range titles {
+			if err := store.AddCollectionItem(ctx, created.ID, prefix+id, i); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return fmt.Sprintf(`{"user_collection_id":%q}`, created.ID)
 	}
+	manual := collection("")
+	unwatched := collection(`{"match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}]}`)
 	exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed) VALUES ($1, $2, $3, TRUE)`, userID, profileID, prefix+"d")
 
 	fetcher := NewFetcher(pool)
 	fetcher.StoreProvider = provider
-	access := catalog.AccessFilter{UserID: userID, ProfileID: profileID, AllowedLibraryIDs: []int{library}}
+	viewer := catalog.AccessFilter{UserID: userID, ProfileID: profileID, AllowedLibraryIDs: []int{library}}
+	viewer.ExcludedTags = []string{"hidden"}
 	for _, tc := range []struct {
-		kind         SectionType
-		config, want string
-		total        int
+		kind   SectionType
+		config string
+		want   []string
+		total  int
 	}{
-		{SectionFavorites, `{}`, "d", 8},
-		{SectionFavorites, `{"filter_type":"series"}`, "series", 1},
-		{SectionFavorites, `{"sort":"title","order":"asc"}`, "a", 8},
-		{SectionFavorites, `{"media_scope":"episode"}`, "episode", 1},
-		{SectionCollection, fmt.Sprintf(`{"user_collection_id":%q}`, unwatched.ID), "a", 7},
+		{SectionFavorites, `{}`, []string{"d", "a"}, 16},
+		{SectionFavorites, `{"filter_type":"series"}`, []string{"series"}, 1},
+		{SectionFavorites, `{"sort":"title","order":"asc"}`, []string{"a", "b"}, 16},
+		{SectionFavorites, `{"media_scope":"episode"}`, []string{"episode"}, 1},
+		{SectionCollection, manual, []string{"d", "a"}, 16},
+		{SectionCollection, unwatched, []string{"a", "series"}, 15},
 	} {
-		row, err := fetcher.FetchOne(ctx, ResolvedSection{SectionType: tc.kind, ItemLimit: 1, Config: []byte(tc.config)}, nil, nil, userID, profileID, access)
+		row, err := fetcher.FetchOne(ctx, ResolvedSection{SectionType: tc.kind, ItemLimit: 2, Config: []byte(tc.config)}, nil, nil, userID, profileID, viewer)
 		if err != nil {
 			t.Fatalf("%s %s: %v", tc.kind, tc.config, err)
 		}
-		if got := contentIDs(row.Items); !slices.Equal(got, []string{prefix + tc.want}) || row.TotalCount != tc.total {
-			t.Errorf("%s %s: row = %v of %d, want %s of %d", tc.kind, tc.config, got, row.TotalCount, tc.want, tc.total)
+		got := contentIDs(row.Items)
+		for i := range got {
+			got[i] = strings.TrimPrefix(got[i], prefix)
+		}
+		if !slices.Equal(got, tc.want) || row.TotalCount != tc.total {
+			t.Errorf("%s %s: row = %v of %d, want %v of %d", tc.kind, tc.config, got, row.TotalCount, tc.want, tc.total)
 		}
 	}
 }
