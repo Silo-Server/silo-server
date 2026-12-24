@@ -569,14 +569,12 @@ describe("RealtimeEventsProvider", () => {
       };
       return <Observe queryKey={queryKey} queryFn={queryFn} />;
     };
+    const openList = catalogKeys.list({ source: "query", library_id: 7, limit: 60, offset: 0 });
     const closedList = catalogKeys.list({ source: "query", library_id: 8, limit: 60, offset: 0 });
     await renderProvider(
       queryClient,
       <>
-        {observe(
-          "list",
-          catalogKeys.list({ source: "query", library_id: 7, limit: 60, offset: 0 }),
-        )}
+        {observe("list", openList)}
         {observe("book", catalogKeys.itemDetail("book-1"))}
       </>,
     );
@@ -598,6 +596,8 @@ describe("RealtimeEventsProvider", () => {
     expect(await save(10_000)).toEqual(["book", "list"]);
     queryClient.setQueryData(closedList, {});
     expect(await save(10_000)).toEqual(["book"]);
+    // Both reload when next opened, the one on screen too if left and reopened.
+    expect(queryClient.getQueryState(openList)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(closedList)?.isInvalidated).toBe(true);
     expect(await save(9_000)).toEqual(["book"]);
     // The saves held back since the first one share a refresh at 30 seconds.

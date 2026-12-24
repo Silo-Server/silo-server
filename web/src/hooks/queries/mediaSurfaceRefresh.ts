@@ -50,7 +50,8 @@ interface InvalidateMediaSurfaceOptions {
   skipSimilarItems?: boolean;
   // Progress has a separate Home refresh and does not change favorites.
   progressOnly?: boolean;
-  // Leave lists on screen for a later refresh (scheduleProgressInvalidation).
+  // Mark lists on screen stale but leave their refetch for later
+  // (scheduleProgressInvalidation).
   skipOpenLists?: boolean;
   // Items already found related to itemId, such as through a watch detail
   // dropped since (dropInactiveWatchDetail), which was the only link from an
@@ -539,10 +540,19 @@ export async function invalidateMediaSurfaceQueries(
     !cacheHasItemDetail(queryClient, options.itemId)
       ? { ...options, refreshItemKeyedLists: true, listOwnerIds: itemKeyedListOwners(queryClient) }
       : options;
+  const isWaitingList = (query: Query) =>
+    Boolean(options.skipOpenLists) && query.isActive() && !getQueryKeyItemId(query.queryKey);
   const matches = (query: Query) =>
-    shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds) &&
-    // Marking a closed list stale costs no request, and it opens up to date.
-    !(options.skipOpenLists && query.isActive() && !getQueryKeyItemId(query.queryKey));
+    shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds) && !isWaitingList(query);
+  if (options.skipOpenLists) {
+    // Stale without a request, so a list left and reopened meanwhile reloads.
+    void queryClient.invalidateQueries({
+      predicate: (query) =>
+        isWaitingList(query) &&
+        shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds),
+      refetchType: "none",
+    });
+  }
   const runningLetterIndexes = refetchLetterIndexesWhenDone(queryClient, matches);
   const holdsCatalogLists =
     !options.skipFirstReadHold && holdCatalogListsForFirstReads(queryClient, matches);
