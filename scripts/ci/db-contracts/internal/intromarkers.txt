@@ -1,0 +1,2 @@
+# A whole episode with a part in its file name is compared with its season; one part of a real split is not.
+./internal/intromarkers TestPartNamedEpisodeIsComparedWithItsSeasonPostgres

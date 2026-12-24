@@ -7,6 +7,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// TrashError reports the removals already committed before emptying trash
+// failed. Some scans (including single files) can only return an error.
+type TrashError struct {
+	Err                error
+	MembershipsRemoved int
+	ItemsDeleted       int
+}
+
+func (e *TrashError) Error() string { return e.Err.Error() }
+func (e *TrashError) Unwrap() error { return e.Err }
+
 // ScanResult contains the outcome of scanning a media folder. Missing counts the
 // files this scan marked missing that were not yet marked when it loaded the
 // folder's files; files an earlier scan already marked, still inside the
@@ -115,6 +126,9 @@ type VideoTrackInfo struct {
 	BitDepth        int
 	PixelFormat     string
 	ReferenceFrames int
+	// MaxDecPicBuffering is the HEVC stream's declared picture buffer; see
+	// models.VideoTrack.MaxDecPicBuffering.
+	MaxDecPicBuffering *int
 	// HDR10PlusUnchecked marks a PQ track whose first frame was not read;
 	// see models.VideoTrack.HDR10PlusUnchecked.
 	HDR10PlusUnchecked bool

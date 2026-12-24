@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
 // Run lease timing: a lease that misses five renewals is stale.
@@ -676,11 +678,6 @@ func (m *TaskManager) executeAndRecord(w *taskWorker, execCtx context.Context, c
 	stopRenewing := m.renewRunLease(writeCtx, key, leaseID)
 	result := *w.executeReserved(execCtx, cancel)
 	stopRenewing()
-
-	if result.Status == ExecutionStatusFailed && m.shuttingDown() {
-		// Shutdown canceled the run; the task didn't fail on its own.
-		result.ErrorMessage = InterruptedExecutionMessage
-	}
 	m.recordRun(writeCtx, leaseID, result)
 }
 
@@ -755,7 +752,7 @@ func (m *TaskManager) recordRun(ctx context.Context, leaseID int64, result Execu
 }
 
 func (m *TaskManager) reconcileLoop(ctx context.Context) {
-	ticker := time.NewTicker(m.reconcileInterval)
+	ticker := pace.NewTicker(m.reconcileInterval)
 	defer ticker.Stop()
 	for {
 		select {

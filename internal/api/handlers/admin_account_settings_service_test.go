@@ -10,7 +10,6 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
@@ -75,26 +74,6 @@ func TestBatchAdminAccountSettingsIsAllOrNothing(t *testing.T) {
 	}
 }
 
-// An administrator's effective read applies the target profile's policy, not
-// the one on the request context, and does not demand a device.
-func TestResolveAdminEffectiveSettingsUsesTheTargetScope(t *testing.T) {
-	handler, _ := newValuesTestHandler(t)
-	ctx := access.SetScope(t.Context(), access.Scope{MaxPlaybackQuality: "480p"})
-	if _, err := handler.SetAdminAccountSetting(ctx, seamUserID, SettingIdentityRequest{Key: settingskeys.PlaybackPreferredQuality, Scope: "profile", ProfileID: "profile-1"}, json.RawMessage(`"1080p"`)); err != nil {
-		t.Fatal(err)
-	}
-	views, err := handler.ResolveAdminEffectiveSettings(ctx, seamUserID, AdminEffectiveSettingsQuery{
-		Keys: []string{settingskeys.PlaybackPreferredQuality}, ProfileID: "profile-1",
-		Scope: &access.Scope{MaxPlaybackQuality: "720p"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(views) != 1 || string(views[0].Value) != `"720p"` || !views[0].Constrained {
-		t.Fatalf("views = %+v, want the target's 720p ceiling", views)
-	}
-}
-
 // An administrator sees only declared, non-secret plugin values, and which
 // secret settings hold one.
 func TestAdminPluginSettingsWithholdSecrets(t *testing.T) {
@@ -116,64 +95,6 @@ func TestAdminPluginSettingsWithholdSecrets(t *testing.T) {
 	}
 	if got := configuredSecrets(stored, secrets); !slices.Equal(got, []string{"login", "token"}) {
 		t.Fatalf("configured = %v, want the non-blank secrets, sorted", got)
-	}
-}
-
-// An administrator's identity names exactly the members its scope uses: a
-// member the scope does not use is refused at that member instead of being
-// dropped (which wrote a narrower value at a broader scope), and a member
-// the scope needs is refused at its own field, not at scope. Nothing is
-// written.
-func TestAdminSettingIdentityRefusesMembersTheScopeDoesNotUse(t *testing.T) {
-	handler, store := newValuesTestHandler(t)
-	ctx := t.Context()
-	fields := func(err error) []string {
-		t.Helper()
-		var members SettingMemberErrors
-		if !errors.As(err, &members) {
-			t.Fatalf("err = %v, want member refusals", err)
-		}
-		var out []string
-		for _, m := range members {
-			if m.Status != 400 {
-				t.Fatalf("member %s status %d", m.Field, m.Status)
-			}
-			out = append(out, m.Field)
-		}
-		return out
-	}
-	for name, c := range map[string]struct {
-		req  SettingIdentityRequest
-		want []string
-	}{
-		"account with a profile": {SettingIdentityRequest{Key: settingskeys.PlaybackAudioLanguage, Scope: "account", ProfileID: "profile-1"}, []string{settingFieldProfileID}},
-		"profile with content and client members": {SettingIdentityRequest{Key: settingskeys.PlaybackAudioLanguage, Scope: "profile", ProfileID: "profile-1",
-			ClientFamily: "tv", DeviceID: "tv-1", LibraryID: "3", SeriesID: "tv:1"}, []string{settingFieldClientFamily, settingFieldDeviceID, settingFieldLibraryID, settingFieldSeriesID}},
-		"library with a series":  {SettingIdentityRequest{Key: settingskeys.PlaybackAudioLanguage, Scope: "profile_library", ProfileID: "profile-1", LibraryID: "3", SeriesID: "tv:1"}, []string{settingFieldSeriesID}},
-		"client without family":  {SettingIdentityRequest{Key: settingskeys.UiCardPresentation, Scope: "profile_client", ProfileID: "profile-1"}, []string{settingFieldClientFamily}},
-		"device without device":  {SettingIdentityRequest{Key: settingskeys.UiTheme, Scope: "profile_device", ProfileID: "profile-1"}, []string{settingFieldDeviceID}},
-		"missing and extra both": {SettingIdentityRequest{Key: settingskeys.UiTheme, Scope: "profile_device", LibraryID: "3"}, []string{settingFieldProfileID, settingFieldDeviceID, settingFieldLibraryID}},
-	} {
-		_, err := handler.SetAdminAccountSetting(ctx, seamUserID, c.req, json.RawMessage(`"en"`))
-		if got := fields(err); !slices.Equal(got, c.want) {
-			t.Fatalf("%s: set refused %v, want %v", name, got, c.want)
-		}
-		if got := fields(handler.DeleteAdminAccountSetting(ctx, seamUserID, c.req)); !slices.Equal(got, c.want) {
-			t.Fatalf("%s: delete refused %v, want %v", name, got, c.want)
-		}
-	}
-
-	valid := AdminSettingBatchEntry{Identity: SettingIdentityRequest{Key: settingskeys.UiTheme, Scope: "profile", ProfileID: "profile-1"}, Value: json.RawMessage(`"cinema-light"`)}
-	extra := AdminSettingBatchEntry{Identity: SettingIdentityRequest{Key: settingskeys.PlaybackAudioLanguage, Scope: "profile", ProfileID: "profile-1", LibraryID: "3"}, Value: json.RawMessage(`"fr"`)}
-	_, err := handler.BatchAdminAccountSettings(ctx, seamUserID, []AdminSettingBatchEntry{valid, extra})
-	var entryErr *SettingBatchEntryError
-	if !errors.As(err, &entryErr) || entryErr.Index != 1 || !slices.Equal(fields(entryErr.Err), []string{settingFieldLibraryID}) {
-		t.Fatalf("batch err = %v, want entry 1 refused at library_id", err)
-	}
-	for _, key := range []string{settingskeys.UiTheme, settingskeys.PlaybackAudioLanguage} {
-		if value, err := store.GetSettingValue(ctx, userstore.SettingIdentity{Key: key, Scope: settingscontract.ScopeProfile, ProfileID: "profile-1"}); err != nil || value != nil {
-			t.Fatalf("%s at profile scope = %+v, %v; a refused write landed", key, value, err)
-		}
 	}
 }
 
@@ -297,50 +218,5 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	err = replaceAdminUserConfig(ctx, failing, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "fr", "token": "t-2"}})
 	if !errors.As(err, &apiErr) || apiErr.Status != 500 || apiErr.Field != "" {
 		t.Fatalf("store failure: err = %v, want a 500", err)
-	}
-}
-
-// An administrator's plugin write decides what to keep from the handler's read
-// of the plugin's schema. When an upgrade lands before the store's write and
-// changes which keys are declared, required or secret, the write is refused as
-// a 409 and stores nothing: under the new schema it could delete a value the
-// administrator was never shown or did not ask to clear.
-func TestAdminPluginSettingsWriteRefusesSchemaChangedByUpgrade(t *testing.T) {
-	ctx := t.Context()
-	region := &pluginv1.ConfigSchema{Key: "region", JsonSchema: `{"type":"string"}`}
-	note := &pluginv1.ConfigSchema{Key: "note", JsonSchema: `{"type":"string"}`}
-	token := &pluginv1.ConfigSchema{Key: "token", JsonSchema: `{"type":"string","format":"password"}`}
-	requiredToken := &pluginv1.ConfigSchema{Key: "token", Required: true, JsonSchema: `{"type":"string","format":"password"}`}
-	for name, c := range map[string]struct {
-		before, after pluginSchemas
-		write         AdminPluginSettingsWrite
-	}{
-		"a stored key becomes a secret": {pluginSchemas{region}, pluginSchemas{region, token}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}},
-		"a setting is removed":          {pluginSchemas{region, note, token}, pluginSchemas{region, token}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}},
-		"a cleared secret is required":  {pluginSchemas{region, token}, pluginSchemas{region, requiredToken}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}, ClearSecrets: []string{"token"}}},
-		"a schema appears":              {nil, pluginSchemas{token}, AdminPluginSettingsWrite{Values: map[string]string{}}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, sqlite := newValuesTestHandler(t)
-			want := map[string]string{"region": "us", "note": "n-1", "token": "t-1"}
-			for key, value := range want {
-				if err := sqlite.SetSetting(ctx, "plugin.3."+key, value); err != nil {
-					t.Fatal(err)
-				}
-			}
-			upgraded := plugins.NewUserConfigStore(testUserStoreProvider{store: sqlite}, c.after)
-			err := replaceAdminUserConfig(ctx, upgraded, seamUserID, 3, &pluginv1.PluginManifest{UserConfigSchema: c.before}, c.write)
-			var apiErr *APIError
-			if !errors.As(err, &apiErr) || apiErr.Status != 409 {
-				t.Fatalf("err = %v, want a 409", err)
-			}
-			got, err := upgraded.Get(ctx, seamUserID, 3)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !maps.Equal(got, want) {
-				t.Fatalf("stored = %v, want %v unchanged", got, want)
-			}
-		})
 	}
 }

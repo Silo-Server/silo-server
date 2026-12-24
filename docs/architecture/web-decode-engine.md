@@ -2,7 +2,7 @@
 
 The web player can decode an original file itself when the browser's media
 element cannot: Dolby TrueHD, DTS (including DTS-HD MA), AC-3 and E-AC-3 audio,
-HDR10, HLG and Dolby Vision base layers on SDR screens, Matroska in Firefox, and
+HDR10, HLG and compatible Dolby Vision base layers, Matroska in Firefox, and
 a non-default audio track. The server then sends the untouched file
 (`original_http`) instead of converting it. Paths are repository-relative.
 
@@ -21,16 +21,20 @@ The engine adds to the existing `declared`-tier capability block
   (whatever WebCodecs reports for H.264, HEVC, AV1, VP9, VP8), and audio codecs
   (WebCodecs AAC, Opus, MP3, FLAC; the bundled FFmpeg decoders for `ac3`,
   `eac3`, `dts`, `truehd`, `mlp`; uncompressed PCM).
-- `original_http` gains the validated claims `client_selected_audio_track_v1`
-  and, when the WebGPU presenter passes the probe and the display is SDR,
-  `client_managed_dynamic_range_v1`
-  (see [playback-protocol-v3.md](playback-protocol-v3.md) §3 and §4). The
-  engine presents only SDR, so on an HDR display (`dynamic-range: high`) the
-  claim stays off and HDR sources keep the routes that preserve HDR.
+- The engine claims `client_selected_audio_track_v1` on `original_http`.
+  It also names the codecs for which it can present HDR originals, using
+  `client_managed_dynamic_range_<codec>_v1` for each tested ten-bit decoder.
+  A positive media-element or MSE probe alone cannot earn this claim.
+  The player probes each of those paths separately. A delivery that sends
+  `explicit_codec_lists_v1` accepts only the video and audio codecs it lists.
 - The device-level `client_capabilities` lists carry the same additions,
   because the planner reads them before narrowing each route by its delivery
-  class. `progressive` and `hls` keep the media element's own lists, so remux
-  and transcode routes are unchanged.
+  class. Progressive MP4 and native HLS use the media element's probes.
+  HLS through hls.js uses MediaSource's probes.
+- H.264 High 10 requires a separate decoder probe even on SDR. The player
+  marks each H.264 delivery that supports only 8 bits with
+  `h264_8bit_only_v1`. An original can use either the media element or
+  WebCodecs. The player checks the selected decoder's depth before loading it.
 
 The probe (`web/src/player/engine/capabilities.ts`) asks WebCodecs
 `isConfigSupported` and checks the HDR presenter: a hardware (non-fallback)
@@ -50,8 +54,12 @@ decoded or presented fails with a typed classification, and the normal
 `failure_recovery` replan excludes the plan's attempt key, so the server falls
 through to a packaged route.
 
-The server needs no change: the planner already honours both claims on
-`original_http`.
+The native HDR10 and size queries run concurrently with bounded deadlines.
+If only the 60 fps query stalls, the player retains the proven 24 fps limit.
+The graphics and video media queries identify the current output for this
+cache. A new output supersedes older queries, including a prewarm from the
+app shell. Firefox on an SDR output cannot establish native tone mapping
+through a successful decode query alone.
 
 ## Routing an `original_http` plan
 
@@ -62,10 +70,13 @@ The server needs no change: the planner already honours both claims on
    `claims.video` validated for this display, and the selected audio track is the container
    default (the first track flagged default, else the first, as the server
    computes it). Hardware decode and the browser's own A/V sync win whenever
-   they can.
+   they can. A plan marked `client_managed_dynamic_range` always uses the
+   engine. If a plan requires native Dolby Vision and the media element cannot
+   play the selected tracks together, the player requests a new route.
 2. The engine, when it covers the container, both codecs and the dynamic range.
-   Dolby Vision plays its standards-compatible base layer: Profile 8.1 and
-   Profile 7 as HDR10, 8.4 as HLG, 8.2 as SDR.
+   The scanner must have verified the HEVC base layer and its compatibility
+   ID. Profile 7 with ID 6 and single-layer Profile 8.1 use PQ, 8.4 uses HLG
+   and 8.2 uses SDR. Native support for a profile is a separate decision.
 3. Otherwise neither, and the player reports
    `browser_engine_unsupported_source` before loading any bytes. Profile 5
    (no compatible base layer) and HDR without WebGPU land here.
@@ -87,8 +98,7 @@ VideoPlayer (page)
     │                     unless the server ignores Range: then the stock
     │                     UrlSource reads
     ├─ audio.worklet.ts — PCM ring and master clock, fed by the worker directly
-    └─ renderers.ts     — 2D canvas (SDR), or for HDR a WebGPU tone map plus a 2D canvas layer
-                          for frames only the browser can map
+    └─ renderers.ts     — SDR canvas, WebGPU tone mapping or extended HDR canvas
 ```
 
 - **Facade.** `engine/facade.ts` installs instance-level overrides on the
@@ -133,7 +143,7 @@ VideoPlayer (page)
   starts cold. A range from before the seek that fails for good fails a waiting
   read only when no current stretch will fetch the bytes again.
 - **Audio.** The AudioContext opens at the track's sample rate. Surround
-  passes through when `destination.maxChannelCount` allows it; otherwise the
+  PCM uses six or eight channels when `destination.maxChannelCount` allows it. Otherwise the
   worker downmixes with ATSC A/52 Lo/Ro coefficients and soft-limits
   overs. At a playback rate other than 1 the worklet's read head still steps
   through the queue at that rate, which keeps the clock and the credits as at
@@ -143,6 +153,12 @@ VideoPlayer (page)
   only from PCM already queued (gaps in the timestamps count as silence), so
   running short is an underrun rather than silence played as audio. Watch
   Together still corrects the engine by seeking rather than by rate nudges.
+  The Player section of Playback info shows the PCM layout once a picture
+  has been submitted. The stream section still describes the compressed
+  tracks. The browser never attests HDMI passthrough. Native playback may
+  preserve an encoded E-AC-3 track, but the browser and OS control output.
+  A processor error, sustained decode failure or stalled audio clock triggers
+  recovery. A new play attempt retries a refused unmute.
 - **Picture.** Each session draws on canvases it creates inside a box under the
   `<video>`: one for SDR, and for HDR a WebGPU canvas plus a 2D canvas added
   when needed, because a canvas keeps the first context type it hands out. The
@@ -160,14 +176,29 @@ VideoPlayer (page)
 
 ## HDR presentation
 
-`engine/hdrShader.ts` mirrors the reference in `engine/colorMath.ts`: PQ or HLG
-decode, BT.2390 EETF from a 1000-nit source peak to SDR white at 100 nits, the
-source gamut to BT.709, sRGB encode. These match the server's tone-map recipes in
-`internal/tonemap`, so a picture looks the same whichever side tone-maps it.
+The SDR path in `engine/hdrShader.ts` decodes PQ or HLG, applies a BT.2390
+shoulder bounded at the assumed 1,000-nit peak, converts to BT.709 and
+encodes sRGB for a 100-nit target. The CPU reference is in `engine/colorMath.ts`.
+
+Extended output requires `(dynamic-range: high)` on the graphics plane.
+A high-range video plane alone does not qualify. On each eligible output
+the player configures an `rgba16float` canvas with extended tone mapping,
+checks the accepted configuration and reads back reference white and a
+highlight from a PQ draw. The probe must finish successfully before the
+engine claims extended output. The renderer converts to linear Display P3
+relative to 203-nit white, using the extended sRGB transfer when only
+encoded Display P3 is available. The compositor maps highlights to the
+display. Neither canvas readback nor the HDR label measures panel luminance.
+
+The first successful presentation selects the subtitle brightness and
+the range shown in Playback info. Dolby Vision base layers use HDR or SDR
+brightness. A failed draw or a draw deferred by device loss cannot release
+the readiness gate. A decoder that returns packed RGB or retains the PQ or
+HLG tag on an extended route triggers a replan.
 
 - **Planes.** Software-decoded 10/12-bit frames (`I420P10`, `I420P12` and their
   4:2:2/4:4:4 forms) are copied out with `VideoFrame.copyTo`, uploaded as
-  `r16uint` textures and converted in the shader at full precision.
+  `r16uint` textures and converted in the shader using their full or limited range.
 - **External textures.** The worker re-tags HDR decoder configurations as
   BT.709/sRGB so the browser applies only the Y'CbCr matrix when a GPU-backed
   frame is imported with `importExternalTexture`, leaving the PQ/HLG codes for
@@ -175,11 +206,12 @@ source gamut to BT.709, sRGB encode. These match the server's tone-map recipes i
   quantizes before tone mapping. WebKit imports 10-bit hardware-decoded frames
   wrongly (the samples come out as if read at 8 bits), so each presenter draws
   a frame both ways, imported and copied with `copyExternalImageToTexture` into
-  a half-float texture, at 8x8 and compares them. Where they agree it imports
+  a half-float texture, at 8×8 and compares the two SDR results. A sparse
+  title card or nearly uniform color cannot establish agreement. Where they agree it imports
   from then on; where they differ (WebKit's 10-bit frames) it copies every
   frame, at the cost of one GPU copy per frame. A dark or flat frame looks alike
-  both ways even when the import is wrong, so such a check decides nothing and
-  a later frame is tried. It copies until there is an answer, and imports where
+  both ways even when the import is wrong, so the player retries later.
+  Agreement does not prove that the browser retained all ten bits. It copies until there is an answer, and imports where
   the browser cannot copy a VideoFrame (Firefox).
 - **Routing.** Each picture goes to the path its kind and tag call for
   (`routePicture` in `engine/renderers.ts`):
@@ -192,7 +224,7 @@ source gamut to BT.709, sRGB encode. These match the server's tone-map recipes i
   | Anything else | `browser_engine_presentation_failed` |
 
   Chromium's WebGPU import of a PQ/HLG-tagged frame is desaturated, so those
-  frames go to the 2D canvas. `canvasMapsHDR` checks, once per page and
+  frames go to the 2D canvas only for SDR presentation. `canvasMapsHDR` checks, once per page and
   transfer and only when a session first needs it, that a canvas set up like
   the presenter's maps a dark code, reference white and a highlight
   differently from sRGB and below clipping: Chromium and Safari do, Firefox
@@ -217,7 +249,7 @@ source gamut to BT.709, sRGB encode. These match the server's tone-map recipes i
   while audio plays.
 - **Device.** The presenter uses the default adapter, the one the browser
   composites with, and treats a software adapter as none. The page keeps one
-  presenter device: the probe offers its device as soon as the presenter
+  presenter device per format. The SDR probe offers its device as soon as the presenter
   compiles (its test draw can take seconds to report on some Linux drivers),
   and each playback hands it on when it ends unless it was lost or reported an
   error. The device subscribes to its loss and uncaptured errors once and
@@ -257,6 +289,10 @@ source gamut to BT.709, sRGB encode. These match the server's tone-map recipes i
   lookup.
 - **Dolby Vision.** RPU (NAL 62) and enhancement-layer (NAL 63 or
   `nuh_layer_id > 0`) units are removed before decode (`engine/hevc.ts`).
+  The pinned Mediabunny patch exposes the HEVC configuration for a single
+  unencrypted `dvh1` or `dvhe` sample entry. The worker rejects these entries
+  unless the plan already established a compatible base layer. Check both
+  sample entries before removing the patch on a dependency upgrade.
 
 ## Limits
 
@@ -266,7 +302,35 @@ source gamut to BT.709, sRGB encode. These match the server's tone-map recipes i
   and macOS; usually absent on Linux). MPEG-2 and VC-1 are not decoded.
 - Picture-in-picture is unavailable while the engine plays (the picture is a
   canvas); the player hides the control.
-- Dolby Vision Profile 5 is refused; the server's own routes take it.
+- Profile 5 requires native Dolby Vision or server conversion. A missing
+  decoder configuration triggers recovery onto another available route.
+
+## Distributing the browser decoders
+
+The Vite build emits `/licenses/player.txt` and `/licenses/player-source.zip`
+alongside the worker. The server embeds both in the same binary as the
+player. The archive contains the complete FFmpeg source release, relinking
+scripts, Silo bridges, patches, modified Mediabunny sources and license
+texts. These files download only on request. The archive uses ZIP since
+the web server reserves `.gz` and `.br` for compressed sidecars.
+
+Each build from the archive writes a `SHA256SUMS` file beside its script.
+It covers the upstream archive, build scripts, bridge, patches, generated
+JavaScript and WebAssembly. Vite checks the files against that record
+before publishing the notice. The release check also compares the
+notice and emitted modules with the recorded build, including the
+Brotli and gzip copies when present.
+
+Use `FFMPEG_SOURCE_DIR` for local experiments. For a modified distribution,
+put the changes in `ffmpeg.patch` beside each affected build script, unset
+`FFMPEG_SOURCE_DIR` and rebuild. The archive includes the patch. Check
+for stale files with `pnpm run budget:check` after the web build.
+
+On a decoder update, verify the [upstream signature](https://ffmpeg.org/download.html),
+update the archive, commit pins, notices and checksums together, and
+[rebuild the affected modules](../../web/wasm/README.txt). Verify a clean
+rebuild from the resulting ZIP against the hashes in the notice.
+Review patent and trademark permissions separately for each distribution.
 
 ## FFmpeg audio decoders
 
@@ -274,7 +338,7 @@ source gamut to BT.709, sRGB encode. These match the server's tone-map recipes i
 pinned FFmpeg release with only the `ac3`, `eac3`, `dca`, `truehd` and `mlp`
 decoders enabled, plus `web/wasm/audio-decoders/bridge.c`. They are committed
 so the web build never needs Emscripten. Rebuild them with
-`web/wasm/audio-decoders/build.sh` (Docker) after changing the FFmpeg tag, the
+`web/wasm/audio-decoders/build.sh` (Docker) after changing the FFmpeg release, the
 decoder set, or the bridge; the FFmpeg commit is recorded in
 `silo-audio-decoders.ffmpeg-revision`. FFmpeg is LGPL-2.1-or-later; see
 `THIRD_PARTY_NOTICES.md`.

@@ -384,12 +384,14 @@ type PlaybackHandler struct {
 	playbackStore  CompatPlaybackStore
 	sessionMgr     SessionManagerInterface
 	fileResolver   FilePathResolver
-	downloads      DownloadServer       // nil refuses /Items/{id}/Download
-	accessFilter   AccessFilterResolver // the viewer's scope for downloads
-	storeProvider  userstore.UserStoreProvider
-	ScopeResolver  ScopeResolver
-	NodePlanner    nodepool.SessionPlanner
-	JWTSecret      string
+	// itemFiles lists an item's files, to place a part on the whole item.
+	itemFiles     catalog.FileVersionFetcher
+	downloads     DownloadServer       // nil refuses /Items/{id}/Download
+	accessFilter  AccessFilterResolver // the viewer's scope for downloads
+	storeProvider userstore.UserStoreProvider
+	ScopeResolver ScopeResolver
+	NodePlanner   nodepool.SessionPlanner
+	JWTSecret     string
 	// StreamTokens mints proxy stream tokens in the format the proxy
 	// verifies; nil keeps every token HS256 under JWTSecret.
 	StreamTokens *auth.StreamTokens
@@ -456,6 +458,9 @@ type PlaybackHandler struct {
 	compatAudioRegistry      *playback.TransformationRegistryV3
 	compatAudioRegistryPath  string
 	compatAudioRegistryProbe func(context.Context, string, tonemap.Capabilities) (*playback.TransformationRegistryV3, error)
+	// compatLocalStarts maps each upstream ID to a channel that closes once
+	// the owner of its local start publishes the winning recipe or fails.
+	compatLocalStarts sync.Map
 	// compatLocalTranscodeReady is a test seam invoked after manifest readiness
 	// and before lifecycle-locked publication. Production leaves it nil.
 	compatLocalTranscodeReady func(*playback.TranscodeSession)
@@ -1014,12 +1019,6 @@ func (h *PlaybackHandler) compatToneMapCapabilityInventoryWithPolicy(
 	return available, byNode, probeErr
 }
 
-// applyCompatToneMapAvailability suppresses unsafe HDR video transcodes from a
-// media source when no enabled validated executor can run them.
-func (h *PlaybackHandler) applyCompatToneMapAvailability(ctx context.Context, source PlaybackMediaSource, capabilities tonemap.ProbeResult) PlaybackMediaSource {
-	return applyCompatToneMapAvailabilityWithPolicy(source, capabilities, h.toneMapPolicy(ctx))
-}
-
 func applyCompatToneMapAvailabilityWithPolicy(source PlaybackMediaSource, capabilities tonemap.ProbeResult, policy tonemap.Policy) PlaybackMediaSource {
 	if !source.SupportsTranscoding || compatHLSCopiesVideo(source) {
 		return source
@@ -1165,6 +1164,12 @@ func (h *PlaybackHandler) resolveCompatHLSRouteOnNodeWithPolicy(
 	request, err := h.compatHLSResolveRequest(
 		ctx, session, file, source, requiredToneMapMode, requiredTranscodeURL, excludedNodes, excludedShapes, policy,
 	)
+	// A canceled capability request can leave only part of the node
+	// inventory. Resolving that inventory can move a running worker or
+	// release its reservation before the handler notices the cancellation.
+	if ctx.Err() != nil {
+		return noderouting.Decision{}, fmt.Errorf("%w: %w", playback.ErrManifestNotReady, ctx.Err())
+	}
 	if err != nil {
 		return noderouting.Decision{}, err
 	}
@@ -1330,6 +1335,12 @@ func compatTargetResolutionForBitrate(kbps int64, track models.VideoTrack) strin
 	}
 }
 
+// itemFilesOf is the file repository's listing by item, when resolver has one.
+func itemFilesOf(resolver any) catalog.FileVersionFetcher {
+	fetcher, _ := resolver.(catalog.FileVersionFetcher)
+	return fetcher
+}
+
 // NewPlaybackHandler creates a playback handler.
 func NewPlaybackHandler(
 	cfg *config.Config,
@@ -1362,6 +1373,7 @@ func NewPlaybackHandler(
 		playbackStore:           playbackStore,
 		sessionMgr:              sessionMgr,
 		fileResolver:            fileResolver,
+		itemFiles:               itemFilesOf(fileResolver),
 		storeProvider:           storeProvider,
 		FFmpegPath:              ffmpegPath,
 		HWAccel:                 hwAccel,
@@ -1430,41 +1442,14 @@ func (h *PlaybackHandler) handleExpiredSession(session *playback.Session) {
 	if h == nil || session == nil {
 		return
 	}
-	h.retireExpiredPlay(session.ID)
+	if h.playbackStore != nil {
+		h.playbackStore.ExpireUpstreamSession(session.ID)
+	}
 	if h.tm == nil {
 		return
 	}
 	sessionCopy := *session
 	go h.tm.CloseTranscodeSession(sessionCopy.ID, sessionCopy.TranscodeNodeURL)
-}
-
-// retireExpiredPlay hides the play still attached to an upstream session
-// that expired, so the client's next request finds no play and starts a new
-// one under a new upstream session.
-//
-// The expiry also denies the upstream session, and the stream paths refuse a
-// play whose upstream session is denied. That refusal is for a play an
-// administrator ended, which keeps its row on purpose. An expired play must
-// not inherit it: a client that was only silent for a while would be refused
-// for as long as the row lives, and a Static=true client that names no play
-// is matched to the same row at every new attempt.
-//
-// With a database the shared store's expiry claim has already retired the
-// row (ClaimNativeSessionExpiry), and this finds nothing. It is what does the
-// same for a store without one. It runs before the hook returns, ahead of
-// the deny the native expiry writes off the session manager's goroutine.
-func (h *PlaybackHandler) retireExpiredPlay(upstreamSessionID string) {
-	if h.playbackStore == nil {
-		return
-	}
-	play, ok := h.playbackStore.FindByUpstreamSessionID(upstreamSessionID)
-	if !ok {
-		return
-	}
-	if err := h.playbackStore.HideFromRouting(play.ID, play.CompatToken); err != nil && !errors.Is(err, ErrSessionNotFound) {
-		slog.Warn("jellycompat could not retire the play of an expired session; its next request is refused until the play expires",
-			"component", "jellycompat", "upstream_session_id", upstreamSessionID, "error", err)
-	}
 }
 
 // endUpstreamSessionAsAdmin ends the play attached to an upstream session an
@@ -2689,7 +2674,11 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 	// The bitrate-cap check below finishes each version again without the cap,
 	// with the downloaded subtitles this loop looked up.
 	downloadedByFile := make(map[int][]subtitles.DownloadedSubtitle, len(detail.Versions))
-	for _, version := range detail.Versions {
+	offered := detail.Versions
+	if req.MediaSourceID == "" {
+		offered = playbackVersions(offered, detail.UserData, req.StartTimeTicks > 0)
+	}
+	for _, version := range offered {
 		source := h.buildPlaybackSource(routeItemID, playSessionID, version, profile, req, allow4KTranscode, allowHEVCEncoding)
 		if req.MediaSourceID != "" && !mediaSourceIDsEqual(source.ID, req.MediaSourceID) {
 			continue

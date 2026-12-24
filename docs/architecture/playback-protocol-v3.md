@@ -143,7 +143,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `hls_subtitle_renditions_v1` | An opted-in client receives a `server_transcode_hls` plan's embedded text subtitle as a WebVTT `SUBTITLES` rendition of the plan's HLS stream (`subtitle.hls_rendition`) instead of a sidecar artifact (§8) |
 | `hls_remux_subtitle_renditions_v1` | Only with `hls_subtitle_renditions_v1`. The client also receives a `server_remux_hls` plan's embedded text subtitle as `subtitle.hls_rendition`, on a subtitle playlist that follows the remux's keyframe-cut segments; without it a remux keeps its sidecar (§8) |
 | `hls_copy_mpegts_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client's `server_remux_hls` plans that copy H.264 or HEVC are packaged as MPEG-TS instead of fragmented MP4, marked by `effective_recipe.segment_container: "mpegts"` (§5) |
-| `hls_variable_substitution_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. Playlists the server rewrites may then carry a repeated media credential once through HLS variable substitution (`EXT-X-DEFINE`); without it they keep literal URIs (§4.2) |
+| `hls_variable_substitution_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. HLS media playlists may then carry a repeated media credential once through HLS variable substitution (`EXT-X-DEFINE`); without it every playlist keeps literal URIs (§4.2) |
 | `codec_channel_ceilings_v1` | The server honors a delivery's `max_channels_by_codec` (§3). A client that needs a ceiling for one codec only (stereo AAC beside E-AC-3 5.1) sends it there instead of narrowing `max_channels` for every codec |
 | `native_embedded_limitations_v1` | The server honors `limitations` on a `native_embedded` entry and keeps the tracks that player would show wrongly off the native route (§8). A client whose native route needs a limitation must not send that entry to a server without this feature: an older server rejects the field or ignores it and plans those tracks native |
 | `hls_subtitle_renditions_all_v1` | Only with `hls_subtitle_renditions_v1` (and `hls_remux_subtitle_renditions_v1` for a remux). Every embedded text track the source's index can read, up to 64, becomes a WebVTT rendition of the HLS plan's stream, read on demand; those inventory rows carry `hls_rendition`, and switching among them keeps the stream (§8) |
@@ -153,6 +153,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
 | `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it does not honor the list, and one whose delivery schema is closed rejects it as an unknown field, so a client sends the list only when this is advertised |
+| `multipart_item_timeline_v1` | The client sends it in `client_features` and omits `start_position` to resume a multipart movie or split episode, so the server opens the part the saved position is in. The server then saves that attempt's progress, stop and history for a part on the item's whole timeline, where only the last part can mark it watched ([progress API](../progress-api.md#multipart-video)). An attempt without it saves nothing for a part. Attempt-sticky |
 
 `plan_source_duration_v1` is the reason feature detection is a list and not a version
 number: without it, a client cannot tell a server that never sends the runtime
@@ -234,7 +235,7 @@ constant:
 
 | Field | Omitted | Present |
 | --- | --- | --- |
-| `start_position` | The profile's saved resume point for this item, or `0` when there is none, it is already complete, or the file is one part of a multipart item (every part shares the item's resume point, so a part-local seek to it would land somewhere arbitrary). It is required when `progress_persistence` is `client` | Exactly that position. `0` means *start over* |
+| `start_position` | The profile's saved resume point, or `0` when absent or complete. For multipart video, the server opens the part the saved point is in ([progress API](../progress-api.md#multipart-video)). With `multipart_item_timeline_v1`, a positive rewatch position still resumes while the watched flag stays set. It is required when `progress_persistence` is `client` | Exactly that position. `0` means *start over*. From a client without `multipart_item_timeline_v1`, a part's saved whole-item position is converted to the position inside the right part |
 | `audio_track_id` / `audio_track_index` | The profile's preferred audio track, resolved from the series preference, then the profile's audio-language setting, then the library override. Only tracks FFmpeg can decode are candidates while the file has one, so a track ffprobe names no codec for (AVS3 audio, for example) is passed over. Unless the series preference names the track, the request's capabilities then refine it: when the plan for the preferred track converts its audio (or does not plan) and the plan for another main track in the same language plays it unconverted with at least as many channels, that track plays. Commentary and audio-description tracks are never substituted in, and among several candidates the most channels, then Atmos, then the codec wins. A file with TrueHD 7.1 and E-AC-3 5.1 tracks plays the E-AC-3 track on a client without TrueHD and keeps TrueHD on one that decodes it. A client therefore omits the track when the viewer has not picked one, rather than echoing `effective_audio_track_index` | Exactly that track. When the file has no track at that index (a selection carried over from another episode or version), the file's default track plays and the plan carries `audio_track_unavailable`. A track FFmpeg cannot decode ends in the non-retryable `audio_conversion_unsupported` terminal |
 
 `progress_persistence` separates the live session clock from durable resume
@@ -479,7 +480,8 @@ defines their sequenced bodies, their `200` receipts, and their replay rules.
 Progress `position` is the source position: the player position plus
 `timeline_offset_seconds` (§5). The position also feeds resume and history
 unless the session was started with `progress_persistence: "client"` (§2.2) or
-plays one part of a multipart item. Every later `DELETE` for a session answers
+plays one part of a multipart item without listing `multipart_item_timeline_v1`
+(a multipart audiobook never saves a part's position). Every later `DELETE` for a session answers
 `200` with `outcome: "replayed"` and the stored receipt.
 
 Both can answer these errors:
@@ -641,7 +643,9 @@ codec's overall frame-rate range, which the entry does not carry. On
 `platform_attested` and `declared`, the entry is a tested envelope and its rate
 is an absolute limit. On every tier the sizes always bind, and so does the rate
 without both sizes. Choosing the size of an H.264 playback encode applies the
-macroblock-rate rule, without the 60 fps stop, on both detailed tiers.
+macroblock-rate rule, without the 60 fps stop, on both detailed tiers. It also
+applies the frame, macroblock-rate and bitrate limits of the entry's highest
+`levels` value, and prefers entries that list the High profile.
 
 The three list bounds are also not matched the same way, which matters when
 populating them:
@@ -649,7 +653,7 @@ populating them:
 | Field | Match |
 | --- | --- |
 | `profiles` | Case-insensitive profile identity against the source profile. H.264 ignores presentation separators, and a decoder reporting Baseline also accepts the narrower Constrained Baseline source profile; the reverse is not inferred |
-| `levels` | **At-least**: any listed level ≥ the source level passes. An `exact` hardware HEVC entry also passes a source tagged above its highest level when both levels share a picture-size family (4–4.1, 5–5.2, 6–6.2) and the source's luma sample rate and bitrate fit the entry's level, with bitrate held to the Main-tier limit and the sample rate taken at no less than 60 fps, since the stored frame rate is an average |
+| `levels` | **At-least**: any listed level ≥ the source level passes. An `exact` hardware HEVC entry also passes a source tagged above its highest level when both levels share a picture-size family (4–4.1, 5–5.2, 6–6.2) and the source's luma sample rate and bitrate fit the entry's level, with bitrate held to the Main-tier limit and the sample rate taken at no less than 60 fps, since the stored frame rate is an average. A tag in a larger family (6.x on a 5.x decoder, for example) passes on the same terms only when the source's coded picture size and the decoded picture buffer its SPS declares fit the entry's level (H.265 A.4.1, A.4.2); an unknown buffer fails |
 | `bit_depths` | Exact integer equality |
 
 So a decoder that tops out at H.264 level 4.1 may report `[41]` and still
@@ -659,6 +663,19 @@ list both — `[10]` alone rejects an 8-bit source. Levels use the integer form
 value FFmpeg probes. The HEVC family rule exists because encoders also choose
 the level from their declared buffer and peak bitrate: x265 tags a 4K24 encode
 with a 180 Mb/s VBV ceiling as 5.2, though a 5.1 decoder handles its pictures.
+A larger family allows a larger picture buffer (16 pictures at 4K in level 6
+against 6 in level 5), so a cross-family tag needs the stream's own buffer: the
+scanner reads `sps_max_dec_pic_buffering` for HEVC tracks tagged level 6 or
+higher into the track's `max_dec_pic_buffering`, and playback's probe repair
+(at playback start and on detail views; library scans skip unchanged files)
+reads it for files scanned before that. The planner takes the coded picture as
+each stored display dimension rounded up to 64 samples. The scanner records 0,
+which fails like an unknown buffer, when the SPS codes a larger picture (a
+conformance window that crops more than block padding), the PPS enables tiles
+(level 6 allows more of them than level 5) or the parameter sets can't be
+parsed, so a completed repair is not repeated. A read that storage failed or
+that timed out records nothing and is retried. The value is stored probe
+state. API responses leave it out.
 
 **Every validated video route requires complete routing metadata.** Before any
 tier logic runs, the server requires video codec, bit depth, width, height,
@@ -750,7 +767,7 @@ always send `output.hdr_details` too, because a server without
 `client_capabilities.hdr_details`; the feature token tells the client whether
 the evidence tier is being honored.
 
-There are two delivery-scoped exceptions. An `original_http` capability
+There are three delivery-scoped exceptions. An `original_http` capability
 carrying the validated claim `client_managed_dynamic_range_v1` asserts that its
 executor accepts the declared source range and resolves presentation against
 the live output after receiving the original bytes. The planner may therefore
@@ -788,35 +805,54 @@ DV-capable output) the base-layer route is used instead. The executor reports
 promise, and the plan's attempt key (which includes the effective range) keeps
 the native and base-layer plans distinct in the replan ladder.
 
-Neither exception applies to `progressive` or `hls`: those server-packaged
+`client_dv10_base_layer_fallback_v1` is the same promise for AV1: the
+executor decodes a single-layer Dolby Vision Profile 10 stream through an
+ordinary AV1 decoder. It is a separate claim because the Profile 8 claim
+promises an HEVC decoder, and neither claim covers the other profile. The
+server applies the same gates to an AV1 source tagged Profile 10, with the
+same compatibility ids (`1`, `4`, and `2`; Profile 10.0 has no compatible
+base layer and fails closed), and the AV1 stream must fit the client's decode
+bounds. `dv8_base_layer_compatibility_ids` narrows the Profile 8 claim only.
+The plan carries `decision_reason: client_dv10_base_layer`,
+`dolby_vision_reason: base_layer_compatible_av1`, and the same
+`dolby_vision_base_layer_only` warning, and the executor reports
+`dv10_base_layer_decoder_unavailable`, `dv10_base_layer_output_mismatch`, or
+`dv10_base_layer_metadata_mismatch` when it cannot honour the promise.
+
+None of these exceptions applies to `progressive` or `hls`: those server-packaged
 streams remain output-gated. The output snapshot is still retained for plan
 identity, diagnostics, output-change replans, explicit Dolby Vision
 transformation selection, and future server tone-map targeting.
 
-The web client does not promote the generic high-dynamic-range media query to a
-format claim, and it does not gate format claims on it either. Decoder capability
-and active-output HDR are separate facts — browsers tone-map HDR content onto SDR
-outputs, and Safari 26 reports `dynamic-range: standard` even on an XDR display —
-so the media query survives only as the best-effort `hdr` output boolean. Format
-claims come from exact shape probes matched to the bytes the remux delivers:
-HDR10 requires Media Capabilities support for Silo's progressive 2160p HEVC
-Main10, Rec. 2020, PQ, SMPTE ST 2086 shape, probed under exactly the `hvc1`
-sample entry because the explicit v3 HDR10 strip remux labels its output `hvc1`
-(legacy and automatic strip paths retain FFmpeg's default `hev1`). Dolby Vision
-requires a definitive media-element answer for exactly `dvh1.05.06` or
-`dvh1.08.06`, because the preserve remux tags its output `dvh1`. An answer only
-for the other spelling (`hev1`/`dvhe`) is evidence for a file Silo never sends
-and earns no claim. When native HLS is available, these media-element `dvh1` and
-`hvc1` claims are scoped to `hls`, and `progressive` does not inherit them. When
-native HLS is unavailable, they remain scoped to `progressive`; the hls.js MSE
-path does not inherit evidence from a different playback engine.
-`original_http` never receives normalized-remux evidence. An HDR10 claim can
-carry `hdr10_max_width`, `hdr10_max_height`, `hdr10_max_frame_rate`, and
-`hdr10_max_bitrate_kbps`; these ceilings keep a successful format probe from
-admitting an untested stream class. When the viewer turns on the web player's
-browser decode engine, `original_http` instead carries
-`client_managed_dynamic_range_v1` (when its WebGPU presenter passes the probe and the display is SDR) and the engine tone-maps the
-original itself; see [web-decode-engine.md](web-decode-engine.md).
+The web client probes native HEVC Main 10 HDR10 using the `hvc1` PQ,
+Rec. 2020 and SMPTE ST 2086 configuration at 2160p24 and 2160p60.
+A deadline bounds both queries. Firefox on an SDR output also needs a
+tone-mapping route because a positive decode result alone can leave PQ
+codes unmapped. Native Dolby Vision requires a definitive media-element
+answer for `dvh1.05.06` or `dvh1.08.06`. The latter covers Profile 8.1 only.
+Safari uses this evidence for native HLS and declares `native_hls_playback_v1`.
+Other browsers use the evidence for progressive playback. An MSE answer
+cannot by itself authorize a media-element original. The HEVC probe says
+nothing about AV1 or VP9, so a native HDR10 remux of those codecs is offered
+only when the client makes no `client_managed_dynamic_range_<codec>_v1` claim.
+
+A server advertising `codec_managed_dynamic_range_v1` accepts
+`client_managed_dynamic_range_<codec>_v1` on `original_http`, with
+`hevc`, `av1`, `vp9` or `h264` as the codec. The web player sends these
+claims only for tested ten-bit decoders with a suitable presenter.
+Older servers ignore them and may choose a packaged route. The generic
+`client_managed_dynamic_range_v1` remains valid and covers all codecs
+the delivery advertises. A managed original carries no native HDR or
+Dolby Vision claim. Only that candidate can bypass the delivery's native
+range checks. On web, Dolby Vision base playback requires scan-proven
+HEVC Profile 7 with compatibility ID 6 or single-layer Profile 8 with
+ID 1, 2 or 4.
+
+The planner prefers a remux preserving native Dolby Vision over a web
+base layer. It also prefers a native HEVC HDR10 remux that copies both
+tracks on an HDR display or preserves E-AC-3 on native HLS. The managed
+route can then handle a compatible original before a conversion that
+would remove metadata. See [browser presentation](web-decode-engine.md).
 
 ---
 
@@ -876,15 +912,33 @@ Each `deliveries` entry describes one class:
 | `validated_claims` | Claims the client asserts it has verified for this class |
 | `transformations` | Client-executed transformations offered for this class (§11) |
 
+The delivery feature `explicit_codec_lists_v1` makes an empty video or audio
+codec list authoritative. Without it, empty lists keep the legacy fallback
+to device-wide support. This matters when only MSE accepts a codec.
+
+The web player lists the H.264 bit depths available across its decoders
+in `video_decode`. On a delivery with `h264_8bit_only_v1`, it accepts only
+8-bit H.264 copies. An 8-bit H.264 transcode remains eligible even when the
+source is High 10. Servers advertise support for this restriction under the
+same feature name. When only the native player accepts High 10, the web
+client adds `native_only_h264_high10_v1` to the original's validated claims.
+It adds `native_only_hevc_v1` when the media element decodes HEVC and
+WebCodecs does not, as in Firefox. Such an original must use a native
+container, native audio and the default audio track. Otherwise the planner
+starts with a remux that copies the video. Servers that do not know the
+HEVC claim offer the original first, and the player rejects it. With older servers the web player retains a native High 10
+claim. Otherwise it limits all paths to 8 bits when any active H.264
+delivery requires it. Older servers cannot express both limits at once.
+
 Both booleans must be true for the class to be eligible; they are separate
 because "the user turned HLS off" and "this device has no HLS player" call for
 different degradation warnings and different diagnostics. A class the client
 omits entirely is unavailable — the server will not guess.
 
-`client_managed_dynamic_range_v1` and `client_dv8_base_layer_fallback_v1` are
-valid only as `validated_claims` entries on `original_http`. Neither is a
-selectable transformation: the server supplies the source and the client
-executor probes and routes it internally. If that
+`client_managed_dynamic_range_v1`, `client_dv8_base_layer_fallback_v1`, and
+`client_dv10_base_layer_fallback_v1` are valid only as `validated_claims`
+entries on `original_http`. None is a selectable transformation: the server
+supplies the source and the client executor probes and routes it internally. If that
 executor later reports a typed load failure, normal attempted-plan-key
 exclusion applies. Until a server tone-map recipe exists, an exhausted HDR
 original route terminates honestly rather than pretending an ordinary video
@@ -1190,30 +1244,51 @@ A media playlist whose segment URIs would repeat a credential-sized query (a
 HLS variable substitution: an `EXT-X-DEFINE` at `EXT-X-VERSION:8`, referenced
 as `{$name}` in each URI. The resolved URIs are byte-identical to the literal
 form. Without it a long title's playlist exceeds 4 MiB, which some players
-(Roku) refuse.
+(Roku) refuse. Every playlist uses it only when the start listed
+`hls_variable_substitution_v1` in
+`client_playback_context.deliveries.hls.features`. Without the feature every
+playlist stays literal, for players without `EXT-X-DEFINE` support: clients
+that parse playlists themselves, and native TV players such as webOS's and
+Tizen AVPlay. A transcode node older than its API server can still substitute
+without the feature (see [playlist variable
+substitution](../transcode-node-api.md#playlist-variable-substitution)).
 
 - The playlists the server builds itself (the synthetic VOD playlist of an
-  encoded transcode, the complete keyframe playlist of a copy remux, and the
-  subtitle-rendition media playlists) use `silo_query` for every client once
-  the saving reaches 64 KiB.
-- The playlists it rewrites use it only when the start listed
-  `hls_variable_substitution_v1` in
-  `client_playback_context.deliveries.hls.features`: FFmpeg's real copy or
-  sliding playlist (`silo_query`), and a transcode node's playlist relayed by
-  the API (`silo_st`, the token the API adds). There the decision depends only
-  on the value (each URI must save at least 64 bytes), never on how many
-  segments the playlist lists yet, so a still-growing EVENT playlist keeps one
-  form from its first fetch even when its final length is unknown. Without the
-  feature these stay literal, for clients that parse playlists themselves
-  without `EXT-X-DEFINE` support. The capabilities `features` list it. Like the
-  attempt-sticky client features, it is fixed at start: a replan's hls
-  delivery features can neither add nor drop it, because a reused HLS
-  transport keeps serving the form it was built with. It changes playlist text
-  only, so it is not part of plan identity. It rides the stream token and
-  recipe card (the `hvs` claim), so the relay and a restarted server keep the
-  negotiated form.
+  encoded transcode and the complete keyframe playlist of a copy remux) use
+  `silo_query` only when the saving is at least 64 bytes per URI and the
+  per-URI saving multiplied by the segment count is at least 64 KiB.
+- The playlists it rewrites, FFmpeg's real copy or sliding playlist
+  (`silo_query`) and a transcode node's playlist relayed by the API
+  (`silo_st`, the token the API adds), decide by the value alone (each URI
+  must save at least 64 bytes), never by how many segments the playlist lists
+  yet, so a still-growing EVENT playlist keeps one form from its first fetch
+  even when its final length is unknown.
+- A subtitle-rendition media playlist takes the form of the video playlist it
+  follows.
+
+The capabilities `features` list `hls_variable_substitution_v1`. Like the
+attempt-sticky client features, it is fixed at start: a replan's hls delivery
+features can neither add nor drop it, because a reused HLS transport keeps
+serving the form it was built with. It changes playlist text only, so it is
+not part of plan identity. It rides the stream token and recipe card (the
+`hvs` claim), so the relay and a restarted server keep the negotiated form. A
+start on a transcode node carries it as `hls_variable_substitution`, since the
+node builds its playlists before it reads a recipe.
 
 A playlist served larger than 3.5 MiB is logged with its session id.
+
+Silo refuses a playlist request instead of building a playlist larger than
+128 MiB, and refuses a query longer than 16 KiB whatever the title's length.
+Only the literal form can reach the size limit, since a playlist without a
+query stays under 10 MB. The limit leaves room for a 2.6 KB query on every URI
+of the longest complete playlist, 50,000 segments or about 27.8 hours. A stream
+token with every claim set and a 400-byte media path is 2.5 KB. The API server
+and a transcode node work the size out before they build the playlist. An API
+server or media proxy that rewrites or re-encodes a node's playlist stops
+reading at the same limit, which covers a node from before it. The answer is
+`400`: a client should not retry it, and it neither restarts the transcode nor
+moves it to another node. FFmpeg's own playlist grows while it is produced, so
+an oversized query can succeed at first and be refused later in the title.
 
 The synthetic VOD playlist of an encoded transcode lists two-second segments
 up to the file's stored duration, which the scanner takes from the video and
@@ -1227,8 +1302,7 @@ log `Error during demuxing` (FFmpeg exits 0 after a read fails mid-file, such
 as a relayed source that closes early, but logs that error first). A run whose
 own playlist lists a segment with media sets the end to the last such segment;
 the media then ends at the run's seek position plus the length of the segments it
-wrote, since a seek (an audio-track switch, for one) need not fall on a segment
-boundary.
+wrote, since a seek need not fall on a segment boundary.
 A run that wrote no media started past the end: FFmpeg then writes no playlist,
 or one listing a single empty segment (`EXTINF:0`, no bytes). The end lies
 before that run's first segment; such a run only ever lowers a known end, and
@@ -1530,6 +1604,7 @@ and a replan can neither add nor drop them:
 | `subrip_sidecar_v1` | It picks the representation of every SRT sidecar URL. A mid-attempt switch would publish one track under two URLs (§8) |
 | `marker_thumbnails_v1` | It decides whether the session's realtime connection receives `marker_thumbnail_ready` events, which go only to attempts that opted in at start |
 | `paused_timeout_v1` | It picks the problem type the attempt's end answers when it stayed paused too long. The server reads it from the durable request, which a replan rewrites, so a replan that dropped it would turn the client's notice into the legacy answer (§6.3) |
+| `multipart_item_timeline_v1` | It decides whether a multipart video attempt saves progress on the whole item. Another replica uses the stored choice when it processes progress or stop |
 | `hls_subtitle_renditions_v1`, `hls_remux_subtitle_renditions_v1`, `hls_subtitle_renditions_all_v1` | They decide whether a transcode's or a copy remux's stream URL is a multivariant playlist carrying the subtitle, or every embedded text track, or a media playlist beside a sidecar. A reused HLS transport keeps the shape it was built with (§8) |
 
 The server silently restores the negotiated state of each, whatever the replan
@@ -1846,7 +1921,8 @@ must not branch on an unrecognized value.
 `validated_original_playback`, `container_normalization`, `audio_adaptation`,
 `hls_audio_adaptation`, `hls_packaging_required`, `subtitle_burn_in_required`,
 `client_dv7_to_dv81`, `client_dv7_to_hdr10`, `client_managed_dynamic_range`,
-`client_dv8_base_layer`, `evidence_insufficient_for_direct`,
+`client_dv8_base_layer`, `client_dv10_base_layer`,
+`evidence_insufficient_for_direct`,
 `surround_bitstream_conversion` (§11; advertised on `/api/v2` as the
 `surround_bitstream_conversion_v1` server feature),
 and the quality reasons `quality_auto_source`, `quality_fixed_rung`,
@@ -1864,7 +1940,7 @@ The plan will play, but something the user might notice was given up.
 | `dolby_vision_removed` | DV metadata stripped |
 | `dolby_vision_strip_unsupported_by_source` | DV could not be stripped |
 | `dolby_vision_enhancement_layer_discarded` | FEL/MEL dropped, base layer kept |
-| `dolby_vision_base_layer_only` | Profile 8 played unchanged through an HEVC decoder as its HDR10/HLG/SDR base layer; DV metadata not presented |
+| `dolby_vision_base_layer_only` | Profile 8 (HEVC) or Profile 10 (AV1) played unchanged through an ordinary decoder as its HDR10/HLG/SDR base layer; DV metadata not presented |
 | `hdr_tone_mapped` | HDR video converted to limited-range BT.709 SDR |
 | `audio_converted` | Audio re-encoded rather than copied |
 | `subtitle_burn_in` | Subtitles rendered into the video |
@@ -2130,8 +2206,10 @@ subtitle selection changed, which the client applies in place. Inventory URLs
 stay published on native-selectable entries as the fallback; a bitmap track
 delivered only by burn-in has none.
 
-A `track_change` that only switches a subtitle the client draws over an
-`original_http` plan keeps the stream the same way: the answer carries the
+For a subtitle drawn by the client over an `original_http` stream, the
+same reuse rules apply to both `track_change` and `failure_recovery`
+classified as `subtitle_track_changed`. When only the subtitle changes
+and the stream remains eligible, the answer carries the
 playing `stream.url` unchanged, including a proxy URL whose stream token is in
 its path, and keeps the plan's `expires_at`. These get a new stream instead:
 a change to the audio track, the file or the delivery; a burn-in on either
@@ -2406,7 +2484,8 @@ sliding window may explicitly supply `position` (nonnegative source seconds)
 and `duration` (positive seconds, at most 3600). They must request subsequent
 windows themselves; HTTP EOF ends only the requested window. ASS remains a
 complete script. PGS windows require `windowed=1` in addition to the window
-parameters. External and downloaded sidecars are always returned whole, with
+parameters, and can begin with display sets from before `position` that the
+screen at `position` needs. External and downloaded sidecars are always returned whole, with
 their timing correction applied before any conversion (an `original=1` SRT
 included) and `Cache-Control: private, no-cache`, since a correction changes
 the bytes behind the same URL.

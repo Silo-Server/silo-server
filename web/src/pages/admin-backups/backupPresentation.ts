@@ -13,11 +13,18 @@ import { formatLocale } from "@/lib/appLocale";
 import { t, type MessageKey, type Translate } from "@/i18n";
 
 export const BACKUP_ENABLED_KEY = "backup.enabled";
+/** The database backup a server takes before startup migrations. */
+export const BACKUP_BEFORE_UPGRADE_KEY = "backup.before_upgrade";
 export const BACKUP_TIME_KEY = "backup.time";
 export const BACKUP_KEEP_KEY = "backup.keep";
 export const BACKUP_INTRO_KEY = "backup.include_intro_fingerprints";
 export const BACKUP_SUBTITLES_KEY = "backup.include_subtitles";
-export const BACKUP_SCHEDULE_KEYS = [BACKUP_ENABLED_KEY, BACKUP_TIME_KEY, BACKUP_KEEP_KEY];
+export const BACKUP_SCHEDULE_KEYS = [
+  BACKUP_ENABLED_KEY,
+  BACKUP_TIME_KEY,
+  BACKUP_KEEP_KEY,
+  BACKUP_BEFORE_UPGRADE_KEY,
+];
 export const BACKUP_CONTENT_KEYS = [BACKUP_INTRO_KEY, BACKUP_SUBTITLES_KEY];
 /** "default" (the server's own storage) or "s3" (a bucket used only for backups). */
 export const BACKUP_DESTINATION_KEY = "backup.destination";

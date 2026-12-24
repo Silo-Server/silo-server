@@ -148,8 +148,7 @@ func readProfileScopeSettings(ctx context.Context, tx pgx.Tx, userID int) (map[s
 // Every writer that does not take that lock takes the account row before any
 // profile row, the set's order: approving a device sign-in for a profile
 // locks the account row and then, through the request's foreign key, the
-// profile row; an allowance change locks the account row and then the acting
-// profile; creating an API key share-locks the account row and then the
+// profile row. Creating an API key share-locks the account row and then the
 // profile. Recording an avatar hash writes one profile row and no account
 // row.
 func (s *PostgresUserStore) WithProfileSetTransaction(ctx context.Context, deleteIDs []string, fn func(userstore.ProfileSetWriter) error) error {

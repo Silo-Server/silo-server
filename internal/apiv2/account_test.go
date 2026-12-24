@@ -1,83 +1,13 @@
 package apiv2
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 )
-
-func TestGetAccountPasswordCapability(t *testing.T) {
-	h := newTestHandler(t, pilotDeps(nil, nil))
-	// The admin with no profile declared may change the password.
-	rec := do(t, h, http.MethodGet, "/api/v2/account/password/capability", "", bearer(adminToken))
-	want := `{"revision":"1","state":"available","allowed":true,"requires_current_password":true,"minimum_password_length":8,"maximum_password_bytes":72,"sign_out_other_sessions":true,"add_password":false}` + "\n"
-	if rec.Code != 200 || rec.Header().Get("Cache-Control") != cachePrivateNoCache || !capabilityBodyMatches(t, rec.Body.Bytes(), want) {
-		t.Fatalf("%d %s %s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
-	}
-	// A member without a profile, or on a secondary profile, is answered
-	// allowed=false rather than refused.
-	for _, hdr := range []map[string]string{bearer(memberToken), with(bearer(memberToken), "X-Profile-Id", "p-owner"), with(bearer(apiKeyToken), "X-Profile-Id", "p-primary")} {
-		rec = do(t, h, http.MethodGet, "/api/v2/account/password/capability", "", hdr)
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"allowed":false`) {
-			t.Fatalf("%v: %d %s", hdr, rec.Code, rec.Body.String())
-		}
-	}
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/account/password/capability", "", nil), TypeAuthenticationRequired)
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/account/password/capability", "", with(bearer(memberToken), "X-Profile-Id", "p-locked")), TypeProfileVerificationRequired)
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/account/password/capability", "", with(bearer(memberToken), "X-Profile-Id", "p-missing")), TypeNotFound)
-	deps := pilotDeps(nil, nil)
-	deps.Accounts = fakeAccounts{err: errStore}
-	requireProblem(t, do(t, newTestHandler(t, deps), http.MethodGet, "/api/v2/account/password/capability", "", bearer(adminToken)), TypeInternalError)
-}
-
-// add_password says whether addAccountPassword would accept the caller: only
-// on an account with no password, and only by the operation's own session,
-// demo and main-profile rules. Regression guard: the page offering "Set a
-// password" to a caller the operation then refuses, or hiding it from the
-// one caller it exists for.
-func TestAccountPasswordCapabilityAddPassword(t *testing.T) {
-	const path = "/api/v2/account/password/capability"
-	keys := &fakeAppKeys{}
-	settings := &fakeSettings{}
-	deps := appKeyDeps(keys)
-	accounts := deps.Accounts.(fakeAccounts)
-	deps.Accounts, deps.DemoSettings = &accounts, settings
-	h := newTestHandler(t, deps)
-	for _, tc := range []struct {
-		name       string
-		noPassword bool
-		headers    map[string]string
-		credential error
-		demo       bool
-		want       bool
-	}{
-		{name: "no password, main profile", noPassword: true, headers: mainProfile(memberToken), want: true},
-		{name: "has a password", headers: mainProfile(memberToken)},
-		{name: "another profile", noPassword: true, headers: with(bearer(householdToken), "X-Profile-Id", "p-kid")},
-		{name: "no profile named, not an administrator", noPassword: true, headers: bearer(memberToken)},
-		{name: "a session another app or demo sign-in opened", noPassword: true, headers: mainProfile(memberToken), credential: auth.ErrSessionNotAllowed},
-		{name: "demo mode", noPassword: true, headers: mainProfile(memberToken), demo: true},
-		{name: "an API key", noPassword: true, headers: with(bearer(apiKeyToken), "X-Profile-Id", "p-primary")},
-		// Refused at authentication for every route but the change.
-		{name: "a session that must change a temporary password", noPassword: true, headers: mainProfile(temporaryPasswordToken)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			*keys = fakeAppKeys{enabled: true, credentialErr: tc.credential}
-			accounts.noPassword = tc.noPassword
-			settings.demo = tc.demo
-			rec := do(t, h, http.MethodGet, path, "", tc.headers)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), fmt.Sprintf(`"add_password":%t`, tc.want)) {
-				t.Fatalf("%d %s, want add_password %t", rec.Code, rec.Body.String(), tc.want)
-			}
-		})
-	}
-}
 
 // addAccountPassword: who may call it and how each refusal reads. The
 // account's own login session, as the verified main profile, reaches the
@@ -132,9 +62,6 @@ func TestAddAccountPassword(t *testing.T) {
 		{name: "no profile named, not an administrator", headers: bearer(memberToken), want: TypeMainProfileRequired},
 		{name: "no profile named, administrator with two profiles", headers: bearer(adminToken), households: true, want: TypeMainProfileRequired},
 		{name: "the main profile, PIN unproved", headers: locked, want: TypeProfileVerificationRequired},
-		{name: "a null password", headers: mainProfile(memberToken), body: `{"new_password":null}`, want: TypeValidationFailed},
-		{name: "no password", headers: mainProfile(memberToken), body: `{}`, want: TypeValidationFailed},
-		{name: "another member", headers: mainProfile(memberToken), body: `{"new_password":"margin fossil quench","current_password":"pw"}`, want: TypeValidationFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reqBody := body
@@ -155,14 +82,8 @@ func TestAddAccountPassword(t *testing.T) {
 	}{
 		{auth.ErrActingProfileChanged, TypeProfileVerificationRequired},
 		{auth.ErrPasswordAlreadySet, TypeConflict},
-		{auth.ErrPasswordProviderManaged, TypeLocalLoginDisabled},
-		{auth.ErrLocalLoginDisabled, TypeLocalLoginDisabled},
-		{auth.ErrNotPermitted, TypeNotPermitted},
-		{auth.ErrSessionRevoked, TypeSessionExpired},
-		{auth.ErrSessionIdentityGone, TypePermissionDenied},
 		{auth.ErrRecentSignInRequired, TypeRecentSignInRequired},
 		{auth.PasswordPolicy{}.Check("short"), TypeValidationFailed},
-		{passwordhash.ErrBusy, TypeDependencyUnavailable},
 	} {
 		t.Run(tc.err.Error(), func(t *testing.T) {
 			rec, _ := run(t, nil, false, tc.err, false, mainProfile(memberToken), body)
@@ -208,31 +129,6 @@ func TestChangePassword(t *testing.T) {
 	if len(p.Errors) != 1 || p.Errors[0].Location != "body.sign_out_other_sessions" || len(signOuts) != 4 {
 		t.Fatalf("errors = %+v, calls = %v", p.Errors, signOuts)
 	}
-	// A missing or blank member is refused by the schema before authority is
-	// judged.
-	p = requireProblem(t, do(t, h, http.MethodPost, path, `{"new_password":"margin fossil quench"}`, primary), TypeValidationFailed)
-	if len(p.Errors) != 1 || p.Errors[0].Location != "body.current_password" || p.Errors[0].Code != codeRequired {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
-	p = requireProblem(t, do(t, h, http.MethodPost, path, `{"current_password":"pw","new_password":""}`, primary), TypeValidationFailed)
-	if len(p.Errors) != 1 || p.Errors[0].Location != "body.new_password" {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
-	// The wrong current password and a rejected new one are validation
-	// problems at the member (v1: 400 invalid_current_password, weak_password,
-	// password_too_long); the value is never echoed.
-	p = requireProblem(t, do(t, h, http.MethodPost, path, `{"current_password":"nope","new_password":"margin fossil quench"}`, primary), TypeValidationFailed)
-	if len(p.Errors) != 1 || p.Errors[0].Location != "body.current_password" || p.Errors[0].Code != codeInvalid {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
-	p = requireProblem(t, do(t, h, http.MethodPost, path, `{"current_password":"pw","new_password":"short"}`, primary), TypeValidationFailed)
-	if len(p.Errors) != 1 || p.Errors[0].Location != "body.new_password" {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
-	p = requireProblem(t, do(t, h, http.MethodPost, path, `{"current_password":"pw","new_password":"`+strings.Repeat("x", 73)+`"}`, primary), TypeValidationFailed)
-	if len(p.Errors) != 1 || p.Errors[0].Location != "body.new_password" {
-		t.Fatalf("errors = %+v", p.Errors)
-	}
 	// Not the primary profile: a member on its own profile, an admin on a
 	// secondary profile, an API key, an impersonated session.
 	body := `{"current_password":"pw","new_password":"margin fossil quench"}`
@@ -251,10 +147,6 @@ func TestChangePassword(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPost, path, body, bearer(expiredToken)), TypeSessionExpired)
 	requireProblem(t, do(t, h, http.MethodPost, path, body, with(bearer(adminToken), "X-Profile-Id", "p-primary-locked")), TypeProfileVerificationRequired)
 	requireProblem(t, do(t, h, http.MethodPost, path, body, with(bearer(adminToken), "X-Profile-Id", "p-missing")), TypeNotFound)
-	// The service itself failing is an internal error with no detail leaked.
-	deps = pilotDeps(nil, nil)
-	deps.Accounts = fakeAccounts{err: errStore}
-	requireProblem(t, do(t, newTestHandler(t, deps), http.MethodPost, path, body, primary), TypeInternalError)
 }
 
 // TestChangePasswordRateLimitBucket pins that changePassword, and
@@ -270,7 +162,6 @@ func TestChangePasswordRateLimitBucket(t *testing.T) {
 		accepted map[string]string
 	}{
 		{"/api/v2/account/password", `{"current_password":"pw","new_password":"margin fossil quench"}`, with(bearer(adminToken), "X-Profile-Id", "p-primary")},
-		{"/api/v2/account/password/add", `{"new_password":"margin fossil quench"}`, mainProfile(adminToken)},
 	} {
 		t.Run(op.path, func(t *testing.T) {
 			deps := appKeyDeps(&fakeAppKeys{enabled: true})

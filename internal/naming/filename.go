@@ -27,9 +27,6 @@ var (
 	// separators: yyyy-MM-dd, yyyy.MM.dd, yyyy_MM_dd, or yyyy MM dd.
 	airDateRe = regexp.MustCompile(`(?:^|[^0-9])((?:19|20)\d{2})[-._ ]([01]\d)[-._ ]([0-3]\d)(?:[^0-9]|$)`)
 
-	// numericSeasonDirRe matches numeric-only season directories like "01".
-	numericSeasonDirRe = regexp.MustCompile(`^\d{1,4}$`)
-
 	// specialsDirRe matches common specials/extras folders.
 	specialsDirRe = regexp.MustCompile(`(?i)^(?:specials?|extras?)$`)
 
