@@ -125,6 +125,18 @@ func (w *compatImageProxyTagResponseWriter) Flush() {
 	}
 }
 
+// AbandonResponse implements httpstream.Abandoner: a handler that panics after
+// writing part of a JSON body is answered with the recoverer's own response,
+// not with that part under its status (#5674).
+func (w *compatImageProxyTagResponseWriter) AbandonResponse() {
+	if w.passthrough {
+		return
+	}
+	w.status = 0
+	w.body.Reset()
+	httpstream.DropRepresentation(w.Header())
+}
+
 func (w *compatImageProxyTagResponseWriter) finish() {
 	if w.passthrough {
 		return

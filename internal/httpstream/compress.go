@@ -479,18 +479,31 @@ func (w *compressWriter) release() {
 		return
 	}
 	if w.holding() {
-		h := w.Header()
-		for _, k := range abandonedFields {
-			h.Del(k)
-		}
-		for k := range h {
-			if strings.HasPrefix(k, http.TrailerPrefix) {
-				delete(h, k)
-			}
-		}
+		DropRepresentation(w.Header())
 	}
 	w.held, w.header = nil, nil
 	releaseHeldBody(b)
+}
+
+// DropRepresentation removes the fields that describe a body from the header of
+// a response a panic abandoned before any of it was sent.
+func DropRepresentation(h http.Header) {
+	for _, k := range abandonedFields {
+		h.Del(k)
+	}
+	for k := range h {
+		if strings.HasPrefix(k, http.TrailerPrefix) {
+			delete(h, k)
+		}
+	}
+}
+
+// Abandoner is a response writer that holds a body, mounted between the
+// compressor and the recoverer. AbandonOnPanic calls AbandonResponse, which
+// drops what is held and starts over for the recoverer's response. It does
+// nothing once the response has gone to the writer below.
+type Abandoner interface {
+	AbandonResponse()
 }
 
 // AbandonOnPanic is for a recoverer mounted inside the compressor, as both
@@ -516,13 +529,16 @@ func AbandonOnPanic(next http.Handler) http.Handler {
 	})
 }
 
-// abandonResponse abandons the compressor's writer found through w's Unwrap
-// chain, if there is one.
+// abandonResponse abandons the writers that hold a response in w's Unwrap
+// chain: each Abandoner, then the compressor's.
 func abandonResponse(w http.ResponseWriter) {
 	for w != nil {
 		if cw, ok := w.(*compressWriter); ok {
 			cw.abandon()
 			return
+		}
+		if a, ok := w.(Abandoner); ok {
+			a.AbandonResponse()
 		}
 		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
 		if !ok {
@@ -555,8 +571,7 @@ func (w *compressWriter) abandon() {
 	}
 }
 
-// abandonedFields are the header fields release removes from a held response
-// that a panic abandoned.
+// abandonedFields are the header fields DropRepresentation removes.
 var abandonedFields = [...]string{
 	"Cache-Control", "Content-Disposition", "Content-Encoding", "Content-Language",
 	"Content-Length", "Content-Location", "Content-Type", "ETag", "Expires",

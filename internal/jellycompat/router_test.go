@@ -81,3 +81,46 @@ func TestCompatPanicDropsHeldCompressedResponse(t *testing.T) {
 		t.Fatalf("%d bytes of the held body were sent", rec.Body.Len())
 	}
 }
+
+// An image-proxy client's JSON answer is held for its tag rewrite, inside the
+// compressor. A handler that panics after writing part of it is answered with
+// the recoverer's empty 500 here too, with or without compression (#5674).
+func TestCompatPanicDropsHeldImageProxyResponse(t *testing.T) {
+	cfg, err := config.LoadFromDB(map[string]string{})
+	if err != nil {
+		t.Fatalf("LoadFromDB: %v", err)
+	}
+	router := NewRouter(Dependencies{
+		Config:       cfg,
+		SessionStore: NewSessionStore(time.Hour, nil),
+		IDCodec:      NewResourceIDCodec(),
+		SessionMgr:   &testCompatSessionManager{},
+	})
+	partial := strings.Repeat(`{"Item":1},`, 30)
+	router.Get("/silopanicproxytest", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(2*len(partial)))
+		w.Header().Set("ETag", `"partial"`)
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, partial)
+		panic("boom")
+	})
+
+	for _, coding := range []string{"gzip", ""} {
+		req := httptest.NewRequest(http.MethodGet, "/silopanicproxytest", nil)
+		req.Header.Set("User-Agent", "Infuse-Direct/8.0")
+		if coding != "" {
+			req.Header.Set("Accept-Encoding", coding)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusInternalServerError || rec.Body.Len() != 0 {
+			t.Errorf("Accept-Encoding %q: status %d with %d body bytes, want an empty 500", coding, rec.Code, rec.Body.Len())
+		}
+		for _, name := range []string{"Content-Type", "Content-Length", "Content-Encoding", "ETag"} {
+			if value := rec.Header().Get(name); value != "" {
+				t.Errorf("Accept-Encoding %q: the 500 carries the handler's %s %q", coding, name, value)
+			}
+		}
+	}
+}
