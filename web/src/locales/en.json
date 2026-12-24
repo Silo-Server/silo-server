@@ -30774,6 +30774,36 @@
       "value": "running"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Online marker lookup is off. Change Marker source to turn it on."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "No marker provider is enabled to get markers. Change this under Marker providers."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Save online markers isn’t set to Save to library. Markers are still fetched when needed."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Online marker lookups are paused until you finish setup at /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "skipped"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -68983,13 +69013,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Eligible text AI requests in Silo use your ChatGPT plan. You can manage Silo’s access and usage limits in ChatGPT settings."
+      "value": "To use your plan for eligible text AI requests, select ChatGPT plan as the Text model provider, choose a model, and save. You can manage Silo’s access and usage limits in ChatGPT settings."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "You’re using your ChatGPT plan"
+      "value": "Your ChatGPT plan is connected"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69826,6 +69856,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Connect or manage your ChatGPT account under Providers."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73244,6 +73280,66 @@
     {
       "type": 0,
       "value": "General"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "All languages"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Uses about 10 MB of database space per 1,000 items."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Saves titles and descriptions from providers in the languages you choose, so profiles can see them and search titles in their own language. AI translation only fills in missing descriptions. Existing items update on their next refresh."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titles and descriptions in other languages"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Each language uses about 0.5 MB of database space per 1,000 items."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Choose at least one language. Until you do, the setting stays off."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Languages to save"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Choose languages"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Selected languages"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -91332,6 +91428,12 @@
       "value": "Execution history"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Details"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -106541,6 +106643,20 @@
       "value": "Collection Order"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Default ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117167,6 +117283,12 @@
     {
       "type": 0,
       "value": "Failed to reorder items"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't switch to the default sort"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -143747,6 +143869,12 @@
     {
       "type": 0,
       "value": "Configure private S3 avatar storage to enable uploaded profile avatars."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Use initials"
     }
   ],
   "web.profiles.excludedTags.hint": [

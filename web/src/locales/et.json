@@ -31078,6 +31078,36 @@
       "value": "käimas"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Veebimarkerite otsing on väljas. Selle sisselülitamiseks muutke seadistust „Markerite allikas“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ühelgi markerite teenusepakkujal pole markerite hankimine lubatud. Muutke seda jaotises „Markerite teenusepakkujad“."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Seadistuse „Veebimarkerite salvestamine“ väärtus pole „Salvesta meediakogusse“. Markereid hangitakse vajaduse korral siiski."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Veebimarkerite päringud on peatatud, kuni lõpetate seadistamise aadressil /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "vahele jäetud"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -69407,13 +69437,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Sobivad tekstipõhised AI-päringud kasutavad Silos teie ChatGPT paketti. Silo juurdepääsu ja kasutuslimiite saate hallata ChatGPT seadetes."
+      "value": "Kui soovite kasutada oma paketti sobivate tekstipõhiste AI-päringute jaoks, valige jaotises „Tekstimudel“ teenusepakkujaks „ChatGPT pakett“, valige mudel ja salvestage. Silo juurdepääsu ja kasutuslimiite saate hallata ChatGPT seadetes."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Kasutate oma ChatGPT paketti"
+      "value": "Teie ChatGPT pakett on ühendatud"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -70266,6 +70296,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Ühendage või hallake oma ChatGPT kontot jaotises „Teenusepakkujad“."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73688,6 +73724,66 @@
     {
       "type": 0,
       "value": "Üldine"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Kõik keeled"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Kasutab andmebaasis umbes 10 MB ruumi 1000 üksuse kohta."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Salvestab teenusepakkujatelt saadud pealkirjad ja kirjeldused teie valitud keeltes, et profiilid saaksid neid näha ja pealkirju oma keeles otsida. AI-tõlge täidab ainult puuduvad kirjeldused. Olemasolevaid üksusi uuendatakse nende järgmisel värskendamisel."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Pealkirjad ja kirjeldused teistes keeltes"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Iga keel kasutab andmebaasis umbes 0,5 MB ruumi 1000 üksuse kohta."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Valige vähemalt üks keel. Kuni te seda ei tee, jääb see seadistus väljalülitatuks."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Salvestatavad keeled"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Vali keeled"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Väljas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valitud keeled"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -91932,6 +92028,12 @@
       "value": "Käivitamiste ajalugu"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Üksikasjad"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -107183,6 +107285,20 @@
       "value": "Kollektsiooni järjestus"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Vaikimisi ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117763,6 +117879,12 @@
     {
       "type": 0,
       "value": "Üksuste järjestuse muutmine ebaõnnestus"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Vaikimisi sortimisele lülitumine ebaõnnestus"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -144575,6 +144697,12 @@
     {
       "type": 0,
       "value": "Üleslaaditud profiiliavataride lubamiseks seadistage avataride jaoks privaatne S3-salvestusruum."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Kasuta initsiaale"
     }
   ],
   "web.profiles.excludedTags.hint": [

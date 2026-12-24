@@ -30770,6 +30770,36 @@
       "value": "đang chạy"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Tra cứu điểm đánh dấu trực tuyến đang tắt. Thay đổi “Nguồn điểm đánh dấu” để bật."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Chưa bật nhà cung cấp điểm đánh dấu nào để lấy điểm đánh dấu. Thay đổi trong “Nhà cung cấp điểm đánh dấu”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "“Lưu điểm đánh dấu trực tuyến” chưa được đặt thành “Lưu vào thư viện”. Điểm đánh dấu vẫn được tải khi cần."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Tra cứu điểm đánh dấu trực tuyến đang tạm dừng cho đến khi bạn hoàn tất thiết lập tại /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "đã bỏ qua"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -69055,13 +69085,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Các yêu cầu AI văn bản đủ điều kiện trong Silo sẽ dùng gói ChatGPT của bạn. Bạn có thể quản lý quyền truy cập và giới hạn sử dụng của Silo trong cài đặt ChatGPT."
+      "value": "Để dùng gói của bạn cho các yêu cầu AI văn bản đủ điều kiện, chọn Gói ChatGPT làm nhà cung cấp cho Mô hình văn bản, chọn một mô hình rồi lưu. Bạn có thể quản lý quyền truy cập và giới hạn sử dụng của Silo trong cài đặt ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Bạn đang dùng gói ChatGPT của mình"
+      "value": "Đã kết nối gói ChatGPT của bạn"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69914,6 +69944,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Kết nối hoặc quản lý tài khoản ChatGPT của bạn trong Nhà cung cấp."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73324,6 +73360,66 @@
     {
       "type": 0,
       "value": "Chung"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Tất cả ngôn ngữ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Dùng khoảng 10 MB dung lượng cơ sở dữ liệu cho mỗi 1.000 mục."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Lưu tiêu đề và mô tả từ nhà cung cấp bằng các ngôn ngữ bạn chọn, để hồ sơ có thể xem và tìm kiếm tiêu đề bằng ngôn ngữ của mình. Bản dịch AI chỉ bổ sung những mô tả còn thiếu. Các mục hiện có sẽ được cập nhật trong lần làm mới tiếp theo."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Tiêu đề và mô tả bằng ngôn ngữ khác"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Mỗi ngôn ngữ dùng khoảng 0,5 MB dung lượng cơ sở dữ liệu cho mỗi 1.000 mục."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Chọn ít nhất một ngôn ngữ. Cài đặt này sẽ vẫn tắt cho đến khi bạn chọn."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ cần lưu"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Chọn ngôn ngữ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Tắt"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ đã chọn"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -91536,6 +91632,12 @@
       "value": "Lịch sử chạy"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Chi tiết"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -106711,6 +106813,20 @@
       "value": "Thứ tự bộ sưu tập"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Mặc định ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117357,6 +117473,12 @@
     {
       "type": 0,
       "value": "Không thể sắp xếp lại các mục"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Không thể chuyển sang cách sắp xếp mặc định"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -144021,6 +144143,12 @@
     {
       "type": 0,
       "value": "Cấu hình bộ nhớ S3 riêng tư cho ảnh đại diện để bật ảnh đại diện hồ sơ tải lên."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Dùng chữ cái đầu"
     }
   ],
   "web.profiles.excludedTags.hint": [

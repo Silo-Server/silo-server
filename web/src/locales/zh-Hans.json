@@ -27993,6 +27993,36 @@
       "value": "运行中"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "在线标记查询已关闭。请更改标记来源以开启。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "没有启用获取标记的标记提供商。请在标记提供商中更改。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "保存在线标记未设为“保存到媒体库”。需要时仍会获取标记。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "在你于/setup完成设置之前，在线标记查询将暂停。"
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "已跳过"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -62191,13 +62221,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Silo中符合条件的文本AI请求将使用你的ChatGPT套餐。你可以在ChatGPT设置中管理Silo的访问权限和用量限额。"
+      "value": "要将你的套餐用于符合条件的文本AI请求，请选择“ChatGPT套餐”作为“文本模型”的提供商，选择一个模型并保存。你可以在ChatGPT设置中管理Silo的访问权限和用量限额。"
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "你正在使用你的ChatGPT套餐"
+      "value": "你的ChatGPT套餐已连接"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62995,6 +63025,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "请在提供商下连接或管理你的ChatGPT账户。"
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -66390,6 +66426,66 @@
     {
       "type": 0,
       "value": "常规"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "所有语言"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "每1,000个项目约占用10 MB数据库空间。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "按你选择的语言保存来自提供商的标题和简介，让每个个人资料都能以自己的语言查看和搜索标题。AI翻译只会补充缺失的简介。现有项目会在下次刷新时更新。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "其他语言的标题和简介"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "每种语言每1,000个项目约占用0.5 MB数据库空间。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "请至少选择一种语言。在此之前，此设置项将保持关闭。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "要保存的语言"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "选择语言"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "所选语言"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -84126,6 +84222,12 @@
       "value": "运行历史"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "详情"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -98381,6 +98483,20 @@
       "value": "合集顺序"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "默认（"
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -107601,6 +107717,12 @@
     {
       "type": 0,
       "value": "无法调整项目顺序"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "无法切换到默认排序"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -132473,6 +132595,12 @@
     {
       "type": 0,
       "value": "配置私有S3头像存储即可启用上传的个人资料头像。"
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "使用首字母"
     }
   ],
   "web.profiles.excludedTags.hint": [

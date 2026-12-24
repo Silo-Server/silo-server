@@ -1564,9 +1564,10 @@ func (h *PlaybackHandler) proxyRemoteCompatSegment(w http.ResponseWriter, r *htt
 		return nil
 	}
 	if generation != "" && r.Method == http.MethodGet && sw.CompletedFullResponse(transcodeproxy.FullRepresentationSize(resp)) {
-		if err := transcodeproxy.Acknowledge(r.Context(), transcodeproxy.NodeClient(), nodepool.NodeEndpoint(nodeURL, ""), path, h.NodeKeys, generation); err != nil {
-			slog.WarnContext(r.Context(), "acknowledge Jellyfin-compatible transcode segment", "component", "jellycompat", "error", err, "playback_session_id", upstreamSessionID)
-		}
+		_ = http.NewResponseController(w).Flush()
+		transcodeproxy.AcknowledgeAsync(r.Context(), transcodeproxy.NodeClient(), nodepool.NodeEndpoint(nodeURL, ""), path, h.NodeKeys, generation, func(err error) {
+			slog.WarnContext(context.WithoutCancel(r.Context()), "acknowledge Jellyfin-compatible transcode segment", "component", "jellycompat", "error", err, "playback_session_id", upstreamSessionID)
+		})
 	}
 	return nil
 }
@@ -3020,7 +3021,11 @@ func (h *PlaybackHandler) ensureUpstream(
 	}
 	defer finishReplaced()
 
-	session, err := h.startCompatUpstream(ctx, compatSession, source, method)
+	startCtx := ctx
+	if replaced != nil {
+		startCtx = playback.WithReplacedSession(ctx, replaced.ID)
+	}
+	session, err := h.startCompatUpstream(startCtx, compatSession, source, method)
 	if err != nil {
 		return nil, err
 	}
@@ -5004,16 +5009,6 @@ func compatMasterSupplementalCodec(video models.VideoTrack) string {
 		return ""
 	}
 	return fmt.Sprintf("dvh1.%02d.%02d/%s", video.DVProfile, video.DVLevel, rangeID)
-}
-
-func copyProxyResponse(w http.ResponseWriter, resp *http.Response) {
-	for key, values := range resp.Header {
-		for _, value := range values {
-			w.Header().Add(key, value)
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
 }
 
 func chiURLParam(r *http.Request, key string) string {

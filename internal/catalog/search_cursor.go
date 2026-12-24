@@ -672,6 +672,9 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 		if len(libraryIDs) > 0 {
 			executor.SourceArgs = append(executor.SourceArgs, libraryIDs)
 			parameter := fmt.Sprintf("$%d", len(executor.SourceArgs))
+			// The total count leaves out the sort. Name the argument in the
+			// filter too, or PostgreSQL refuses the extra value.
+			executor.SourceWhere = parameter + "::int[] IS NOT NULL"
 			expression := "CASE WHEN mi.type='episode' THEN (SELECT MIN(el.first_seen_at) FROM episode_libraries el WHERE el.episode_id=mi.content_id AND el.media_folder_id=ANY(" + parameter + ")) ELSE (SELECT MIN(mil.first_seen_at) FROM media_item_libraries mil WHERE mil.content_id=mi.content_id AND mil.media_folder_id=ANY(" + parameter + ")) END"
 			executor.SourceOrder = []queryCursorTerm{{expression: expression, kind: cursorKindTimestamp, descending: def.Sort.Order != querySortAsc, nullsLast: true}, {expression: "LOWER(COALESCE(NULLIF(BTRIM(mi.sort_title),''),mi.title))", kind: cursorKindText, nullsLast: true}, {expression: cursorContentIDExpression, kind: cursorKindText, nullsLast: true}}
 		}

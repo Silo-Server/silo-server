@@ -152,18 +152,21 @@ type Dependencies struct {
 	AdminDownloadStorage             AdminDownloadStorageService
 	AdminDownloadDevices             AdminDownloadDeviceService
 	// DownloadPrepareAgain prepares a finished download's expired file again.
-	DownloadPrepareAgain           DownloadPrepareAgainService
-	AdminNodeSessions              AdminNodeSessionService
-	AdminPlaybackCommands          AdminPlaybackCommandService
-	AdminPlaybackTerminate         AdminPlaybackTerminateService
-	AdminAutoscanConnections       AdminAutoscanConnectionsService
-	AdminAutoscanInspection        AdminAutoscanInspectionService
-	AdminAutoscanSources           AdminAutoscanSourcesService
-	AutoscanDelivery               AutoscanDeliveryService
-	Onboarding                     OnboardingService
-	DownloadCreation               DownloadCreationService
-	AdminJellyfinCompatStatus      AdminJellyfinCompatStatusService
-	AdminSettingRead               AdminSettingReadService
+	DownloadPrepareAgain      DownloadPrepareAgainService
+	AdminNodeSessions         AdminNodeSessionService
+	AdminPlaybackCommands     AdminPlaybackCommandService
+	AdminPlaybackTerminate    AdminPlaybackTerminateService
+	AdminAutoscanConnections  AdminAutoscanConnectionsService
+	AdminAutoscanInspection   AdminAutoscanInspectionService
+	AdminAutoscanSources      AdminAutoscanSourcesService
+	AutoscanDelivery          AutoscanDeliveryService
+	Onboarding                OnboardingService
+	DownloadCreation          DownloadCreationService
+	AdminJellyfinCompatStatus AdminJellyfinCompatStatusService
+	AdminSettingRead          AdminSettingReadService
+	// ProfileMetadataLanguages lists the metadata languages profiles chose, as
+	// stored.
+	ProfileMetadataLanguages       func(context.Context) ([]string, error)
 	AdminJellyfinCompatWeb         AdminJellyfinCompatWebService
 	AdminRateLimitsWrite           AdminRateLimitWriteService
 	AdminRateLimits                AdminRateLimitReadService
@@ -317,6 +320,7 @@ type Dependencies struct {
 	SubtitleAICancel      SubtitleAICancelService
 	SubtitleAICreate      SubtitleAICreateService
 	Playback              PlaybackService
+	PlaybackRemote        RemotePlaybackService
 	PlaybackMedia         *PlaybackMediaHandlers
 	// SubtitleFonts is the installed font collection subtitle clients may read;
 	// nil serves none.

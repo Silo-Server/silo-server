@@ -33536,6 +33536,36 @@
       "value": "פועלת"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "איתור הסמנים המקוונים כבוי. כדי להפעיל אותו, יש לשנות את ההגדרה ”מקור הסמנים”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "קבלת סמנים לא מופעלת באף ספק סמנים. אפשר לשנות את זה בקטע ”ספקי סמנים”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "ההגדרה ”שמירת סמנים מקוונים” לא מוגדרת לאפשרות ”שמירה בספרייה”. הסמנים עדיין נטענים כשיש בהם צורך."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "איתור הסמנים המקוונים מושהה עד להשלמת ההגדרה הראשונית בכתובת \u200E/setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "דולג"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -75296,13 +75326,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "בקשות AI מתאימות לטקסט ב-Silo משתמשות בתוכנית ChatGPT שלך. אפשר לנהל את הגישה של Silo ואת מגבלות השימוש בהגדרות של ChatGPT."
+      "value": "כדי להשתמש בתוכנית שלך לבקשות AI מתאימות לטקסט, יש לבחור באפשרות ”תוכנית ChatGPT” כספק של ”מודל טקסט”, לבחור מודל ולשמור. אפשר לנהל את הגישה של Silo ואת מגבלות השימוש בהגדרות של ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "נעשה שימוש בתוכנית ChatGPT שלך"
+      "value": "תוכנית ChatGPT שלך מחוברת"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -76226,6 +76256,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "אפשר לחבר או לנהל את חשבון ChatGPT שלך בקטע ”ספקים”."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -79660,6 +79696,66 @@
     {
       "type": 0,
       "value": "כללי"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "כל השפות"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "נדרשים כ-10 MB של מקום במסד הנתונים לכל 1,000 פריטים."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "שמירת כותרות ותיאורים מהספקים בשפות שנבחרו, כדי שפרופילים יוכלו לראות אותם ולחפש פריטים בשפה שלהם. תרגום AI רק משלים תיאורים חסרים. פריטים קיימים יתעדכנו ברענון הבא שלהם."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "כותרות ותיאורים בשפות אחרות"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "כל שפה דורשת כ-0.5 MB של מקום במסד הנתונים לכל 1,000 פריטים."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "יש לבחור שפה אחת לפחות. עד אז, ההגדרה תישאר כבויה."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "שפות לשמירה"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "בחירת שפות"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "כבוי"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "שפות נבחרות"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -98322,6 +98418,12 @@
       "value": "היסטוריית הרצות"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "פרטים"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -114479,6 +114581,20 @@
       "value": "סדר האוסף"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "ברירת מחדל ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -126157,6 +126273,12 @@
     {
       "type": 0,
       "value": "שינוי סדר הפריטים נכשל"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לעבור למיון ברירת המחדל"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -154305,6 +154427,12 @@
     {
       "type": 0,
       "value": "יש להגדיר אחסון אווטרים פרטי ב-S3 כדי לאפשר העלאת אווטרים לפרופילים."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "שימוש בראשי תיבות"
     }
   ],
   "web.profiles.excludedTags.hint": [

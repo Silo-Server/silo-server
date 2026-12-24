@@ -2205,6 +2205,40 @@ support before enabling it. Provider downloads, theme videos, uploads, remote
 URLs, and HLS theme transcoding are outside this local-file capability. No V1
 route or V1 item-detail shape changes.
 
+## Localized titles and descriptions
+
+A movie or series refresh stores the title, overview and tagline supplied by
+metadata providers in the languages listed in `metadata.saved_languages`
+(default empty, for none). A profile whose metadata language differs from the
+library's then gets the item in its own language. These values are returned in
+the standard `title`, `overview` and `tagline` fields wherever those fields are
+localized. Text already stored stays visible, and stored titles stay searchable,
+after a language is removed from the setting.
+
+- A regional language a profile can pick, such as `pt-BR` or `fr-CA`, uses its
+  own text and falls back to the base language when none is stored. Traditional
+  Chinese (`zh-Hant`) never falls back to Simplified. In
+  `metadata.saved_languages`, each region is listed separately: `pt` does not
+  include `pt-BR`.
+- Titles are never translated by AI. The original title is used for the item's
+  original language when no provider supplies a localized one.
+- Provider descriptions come before AI translation. They replace a stored AI
+  translation on the next refresh, and AI translates only what providers do not
+  supply. Manually entered text is never replaced.
+- A title or description locked by an administrator shows in every language,
+  except where an AI or manual translation of the description exists.
+- An item gets text for a newly listed language on its next refresh. A scheduled
+  refresh fills in missing text and replaces stored AI translations. A manual
+  refresh also replaces stored provider text, except in a language used by
+  another library holding the item: that library's own refresh sets it there.
+  Text the providers no longer send is kept.
+- When no provider text is stored for a profile's language (for example, because
+  the language is not listed in the setting), the profile gets the item's own
+  text, or an AI translation of its description.
+
+Seasons and episodes have provider text only in the languages of their
+libraries.
+
 ## Description translation
 
 Silo can translate descriptions with an AI model into a profile's metadata

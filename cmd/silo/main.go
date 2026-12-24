@@ -381,7 +381,7 @@ func registerClientIPConfigReload(watcher configChangeSource, resolver *clientip
 // a variable that only restates its own topology. Every process builds its
 // registry here, so the derivation belongs in this function rather than at the
 // call sites. It never falls back to LocalStore on a failed ping:
-// cache.NewRedisClient builds a lazy client that never dials, and a Redis
+// the Redis client is built lazily and never dials, and a Redis
 // restart mid-deploy must not strand a publisher local-only for the life of the
 // process.
 func newStreamTelemetryRegistry(ctx context.Context, nodeID string, redisClient *redis.Client) *streamtelemetry.Registry {
@@ -1083,19 +1083,11 @@ func main() {
 	// server's, back up the database when migrations are pending, then
 	// migrate (database.MigrateAtStartup, docs/architecture/backups.md).
 	migrationWait := database.MigrationWait()
-	// That backup takes one setting from the environment, SILO_BACKUP_ENABLED,
-	// on every server that migrates (an API server has already refused an
-	// invalid value), so a migration job's other variables can't stop it or
-	// drop that one.
-	backupEnv, backupEnvErr := config.ReadEnvSettings(func(name string) string {
-		if name == config.BackupEnabledEnvVar {
-			return os.Getenv(name)
-		}
-		return ""
-	}, nil)
-	if backupEnvErr != nil {
-		slog.Warn("the backup before migrations uses the stored backup.enabled", "error", backupEnvErr)
-	}
+	// That backup takes two settings from the environment, SILO_BACKUP_ENABLED
+	// and SILO_BACKUP_BEFORE_UPGRADE, on every server that migrates (an API
+	// server has already refused an invalid value), so a migration job's
+	// other variables can't stop it or drop those.
+	backupEnv := readBeforeMigrateEnv(os.Getenv)
 	startupMigrations := database.StartupOptions{
 		Wait:          migrationWait,
 		BeforeMigrate: beforeMigrateBackup(bc, pool, dataCipher, migrationWait, backupEnv),
@@ -2515,10 +2507,13 @@ func main() {
 		// Scans and the scheduled refresh re-apply local NFO and artwork
 		// metadata whose sidecar files changed.
 		metadataService.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(deps.DB))
-		metadataService.SetFallbackLanguage(cfg.Metadata.FallbackLanguage)
-		configWatcher.OnChange(func(_, updated *config.Config) {
-			metadataService.SetFallbackLanguage(updated.Metadata.FallbackLanguage)
-		})
+		applyMetadataLanguages := func(_, current *config.Config) {
+			metadataService.SetFallbackLanguage(current.Metadata.FallbackLanguage)
+			metadataService.SetSavedLanguages(current.Metadata.SavedLanguages)
+		}
+		configWatcher.OnChange(applyMetadataLanguages)
+		// After registering, so a change saved during startup isn't missed.
+		applyMetadataLanguages(nil, configWatcher.Config())
 
 		// Wire the image cacher whenever object storage is available so explicit
 		// admin image applies can succeed even if automatic metadata caching is off.
@@ -2735,6 +2730,9 @@ func main() {
 			}
 			if itemRepo != nil {
 				itemRefreshExecutor.SetItemStatusReader(itemRepo)
+			}
+			if seriesQueueRepo != nil {
+				itemRefreshExecutor.SetSeriesRootWaker(seriesQueueRepo)
 			}
 			if audiobookEnricher != nil {
 				itemRefreshExecutor.SetAudiobookEnricher(audiobookEnricher)
@@ -4400,11 +4398,9 @@ func main() {
 			fatalf("reconciler must be initialized before starting workers")
 		}
 		reconciler.Start()
-		defer reconciler.Stop()
 
 		if heartbeatWriter != nil {
 			heartbeatWriter.Start()
-			defer heartbeatWriter.Stop()
 		}
 
 		// RefreshWorker is kept as a RefreshCandidateFinder for the task manager's
@@ -4937,7 +4933,29 @@ func main() {
 
 	// 2b. Remove this node's heartbeat and sessions from shared state, after
 	// saving the sessions' watch time for whichever server rebuilds or stops
-	// them next.
+	// them next. Both writers stop first so neither puts a removed row back
+	// (#5861). A Redis publish after a sync can ignore cancellation, so this
+	// step has a deadline like the others.
+	cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
+		run: func(ctx context.Context) error {
+			stopped := make(chan struct{})
+			go func() {
+				defer close(stopped)
+				var writers sync.WaitGroup
+				if heartbeatWriter != nil {
+					writers.Go(heartbeatWriter.Stop)
+				}
+				if reconciler != nil {
+					writers.Go(reconciler.Stop)
+				}
+				writers.Wait()
+			}()
+			return waitForShutdownWork(ctx, []<-chan struct{}{stopped})
+		},
+		logErr: func(err error) {
+			slog.Error("heartbeat and session writers did not stop in time", "error", err)
+		},
+	})
 	if reconciler != nil {
 		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
 			run:    reconciler.SaveWatch,
@@ -4962,8 +4980,6 @@ func main() {
 	// 4. (match worker is now managed by the task manager — no separate cancel needed)
 
 	// Suppress unused variable warnings for workers used only in deferred calls.
-	_ = reconciler
-	_ = heartbeatWriter
 	_ = refreshWorker
 	_ = adminJobRunner
 

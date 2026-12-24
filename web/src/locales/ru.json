@@ -37418,6 +37418,36 @@
       "value": "выполняется"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Онлайн-поиск меток выключен. Чтобы включить его, измените параметр «Источник меток»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ни у одного провайдера меток не включено получение меток. Измените это в разделе «Провайдеры меток»."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Для параметра «Сохранять онлайн-метки» не выбрано значение «Сохранять в медиатеку». Метки по-прежнему загружаются при необходимости."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Онлайн-поиск меток приостановлен, пока вы не завершите настройку на странице /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "пропущено"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -84556,13 +84586,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Подходящие текстовые ИИ-запросы в Silo используют ваш тариф ChatGPT. Управлять доступом Silo и лимитами использования можно в настройках ChatGPT."
+      "value": "Чтобы использовать тариф для подходящих текстовых ИИ-запросов, в разделе «Текстовая модель» укажите провайдера «Тариф ChatGPT», выберите модель и сохраните изменения. Управлять доступом Silo и лимитами использования можно в настройках ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Вы используете свой тариф ChatGPT"
+      "value": "Тариф ChatGPT подключён"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -85549,6 +85579,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Подключить аккаунт ChatGPT или управлять им можно в разделе «Провайдеры»."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -89017,6 +89053,66 @@
     {
       "type": 0,
       "value": "Общие"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Все языки"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Занимает около 10 МБ в базе данных на каждые 1000 фильмов и сериалов."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Сохраняет названия и описания от провайдеров на выбранных вами языках, чтобы профили могли видеть их и искать по названиям на своём языке. ИИ-перевод только дополняет отсутствующие описания. Уже добавленные фильмы и сериалы получат их при следующем обновлении метаданных."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Названия и описания на других языках"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Каждый язык занимает около 0,5 МБ в базе данных на 1000 фильмов и сериалов."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Выберите хотя бы один язык. До этого настройка остаётся выключенной."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Языки для сохранения"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Выберите языки"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Выкл."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Выбранные языки"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -108285,6 +108381,12 @@
       "value": "История запусков"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Подробности"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -125717,6 +125819,20 @@
       "value": "Порядок коллекции"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "По умолчанию ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -139203,6 +139319,12 @@
     {
       "type": 0,
       "value": "Не удалось изменить порядок элементов"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось вернуть сортировку по умолчанию"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -169706,6 +169828,12 @@
     {
       "type": 0,
       "value": "Настройте частное хранилище аватаров S3, чтобы включить загрузку аватаров профилей."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Использовать инициалы"
     }
   ],
   "web.profiles.excludedTags.hint": [

@@ -30674,6 +30674,36 @@
       "value": "kjører"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Oppslag av nettmarkører er av. Endre Markørkilde for å slå det på."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ingen markørleverandør er aktivert for å hente markører. Endre dette under Markørleverandører."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Lagre nettmarkører er ikke satt til Lagre i biblioteket. Markører hentes fortsatt ved behov."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Oppslag av nettmarkører er satt på pause til du fullfører oppsettet på /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "hoppet over"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -68839,13 +68869,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Kvalifiserte AI-forespørsler for tekst i Silo bruker ChatGPT-abonnementet ditt. Du kan administrere Silos tilgang og bruksgrenser i innstillingene i ChatGPT."
+      "value": "For å bruke abonnementet ditt til kvalifiserte AI-forespørsler for tekst velger du ChatGPT-abonnement som leverandør for Tekstmodell, velger en modell og lagrer. Du kan administrere Silos tilgang og bruksgrenser i innstillingene i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du bruker ChatGPT-abonnementet ditt"
+      "value": "ChatGPT-abonnementet ditt er koblet til"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69682,6 +69712,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Koble til eller administrer ChatGPT-kontoen din under Leverandører."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -73096,6 +73132,66 @@
     {
       "type": 0,
       "value": "Generelt"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Alle språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Bruker omtrent 10 MB databaseplass per 1000 elementer."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Lagrer titler og beskrivelser fra leverandører på språkene du velger, slik at profiler kan se dem og søke etter titler på sitt eget språk. AI-oversettelse fyller bare inn manglende beskrivelser. Eksisterende elementer oppdateres ved neste oppdatering."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titler og beskrivelser på andre språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Hvert språk bruker omtrent 0,5 MB databaseplass per 1000 elementer."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Velg minst ett språk. Inntil du gjør det, er innstillingen slått av."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Språk som skal lagres"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Velg språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Av"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valgte språk"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -91196,6 +91292,12 @@
       "value": "Kjøringshistorikk"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detaljer"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -106417,6 +106519,20 @@
       "value": "Samlingens rekkefølge"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Standard ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -117059,6 +117175,12 @@
     {
       "type": 0,
       "value": "Kunne ikke endre rekkefølgen på elementene"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke bytte til standardsorteringen"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -143595,6 +143717,12 @@
     {
       "type": 0,
       "value": "Konfigurer privat S3-lagring for avatarer for å kunne laste opp profilavatarer."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Bruk initialer"
     }
   ],
   "web.profiles.excludedTags.hint": [

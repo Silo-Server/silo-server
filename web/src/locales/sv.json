@@ -30634,6 +30634,36 @@
       "value": "körs"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Sökning efter onlinemarkörer är avstängd. Ändra Markörkälla för att slå på den."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Ingen markörleverantör är aktiverad för att hämta markörer. Ändra detta under Markörleverantörer."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Spara onlinemarkörer är inte inställt på Spara i biblioteket. Markörer hämtas ändå vid behov."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Sökningar efter onlinemarkörer är pausade tills du slutför konfigurationen på /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "överhoppad"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -68727,13 +68757,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Godkända AI-förfrågningar för text i Silo använder ditt ChatGPT-abonnemang. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
+      "value": "Om du vill använda ditt abonnemang för de AI-förfrågningar för text som omfattas väljer du ChatGPT-abonnemang som leverantör för Textmodell, väljer en modell och sparar. Du kan hantera Silos åtkomst och användningsgränser i inställningarna i ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Du använder ditt ChatGPT-abonnemang"
+      "value": "Ditt ChatGPT-abonnemang är anslutet"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -69570,6 +69600,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Anslut eller hantera ditt ChatGPT-konto under Leverantörer."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -72984,6 +73020,66 @@
     {
       "type": 0,
       "value": "Allmänt"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Alla språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Använder cirka 10 MB databasutrymme per 1 000 objekt."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Sparar titlar och beskrivningar från leverantörer på de språk du väljer, så att profiler kan se dem och söka efter titlar på sitt eget språk. AI-översättning fyller bara i beskrivningar som saknas. Befintliga objekt får dem vid nästa uppdatering."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titlar och beskrivningar på andra språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Varje språk använder cirka 0,5 MB databasutrymme per 1 000 objekt."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Välj minst ett språk. Tills du gör det är inställningen avstängd."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Språk att spara"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Välj språk"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Av"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valda språk"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -91092,6 +91188,12 @@
       "value": "Körningshistorik"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detaljer"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -106305,6 +106407,20 @@
       "value": "Samlingens ordning"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Standard ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -116927,6 +117043,12 @@
     {
       "type": 0,
       "value": "Det gick inte att ändra ordningen på objekten"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att byta till standardsorteringen"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -143515,6 +143637,12 @@
     {
       "type": 0,
       "value": "Konfigurera privat S3-lagring för avatarer för att kunna ladda upp egna profilavatarer."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Använd initialer"
     }
   ],
   "web.profiles.excludedTags.hint": [

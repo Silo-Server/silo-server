@@ -27777,6 +27777,36 @@
       "value": "sedang berjalan"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Carian penanda dalam talian dimatikan. Tukar Sumber penanda untuk menghidupkannya."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Tiada pembekal penanda didayakan untuk mendapatkan penanda. Tukar pilihan ini di bawah Pembekal penanda."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Simpan penanda dalam talian tidak ditetapkan kepada Simpan ke pustaka. Penanda masih diambil apabila diperlukan."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Carian penanda dalam talian dijeda sehingga anda melengkapkan persediaan di /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "dilangkau"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -61671,13 +61701,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Permintaan AI teks yang layak dalam Silo menggunakan pelan ChatGPT anda. Anda boleh mengurus akses dan had penggunaan Silo dalam tetapan ChatGPT."
+      "value": "Untuk menggunakan pelan anda bagi permintaan AI teks yang layak, pilih Pelan ChatGPT sebagai pembekal Model teks, pilih model dan simpan. Anda boleh mengurus akses dan had penggunaan Silo dalam tetapan ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Anda kini menggunakan pelan ChatGPT anda"
+      "value": "Pelan ChatGPT anda telah disambungkan"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -62447,6 +62477,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Sambungkan atau urus akaun ChatGPT anda di bawah Pembekal."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -65834,6 +65870,66 @@
     {
       "type": 0,
       "value": "Umum"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Semua bahasa"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Menggunakan kira-kira 10 MB ruang pangkalan data bagi setiap 1,000 item."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Menyimpan tajuk dan penerangan daripada pembekal dalam bahasa yang anda pilih, supaya profil boleh melihatnya dan mencari tajuk dalam bahasa mereka sendiri. Terjemahan AI hanya mengisi penerangan yang tiada. Item sedia ada dikemas kini apabila disegar semula kali berikutnya."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Tajuk dan penerangan dalam bahasa lain"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Setiap bahasa menggunakan kira-kira 0.5 MB ruang pangkalan data bagi setiap 1,000 item."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Pilih sekurang-kurangnya satu bahasa. Selagi belum dipilih, tetapan ini kekal mati."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Bahasa untuk disimpan"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Mati"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Bahasa yang dipilih"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -83434,6 +83530,12 @@
       "value": "Sejarah pelaksanaan"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Butiran"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -97537,6 +97639,20 @@
       "value": "Susunan koleksi"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Lalai ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -106699,6 +106815,12 @@
     {
       "type": 0,
       "value": "Gagal menyusun semula item"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat bertukar kepada isihan lalai"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -131395,6 +131517,12 @@
     {
       "type": 0,
       "value": "Konfigurasikan storan avatar S3 peribadi untuk mendayakan avatar profil yang dimuat naik."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Gunakan huruf awal"
     }
   ],
   "web.profiles.excludedTags.hint": [

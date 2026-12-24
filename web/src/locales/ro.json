@@ -33619,6 +33619,36 @@
       "value": "în desfășurare"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Căutarea online a marcajelor este dezactivată. Modificați opțiunea „Sursa marcajelor” pentru a o activa."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Niciun furnizor de marcaje nu este activat pentru obținerea marcajelor. Modificați acest lucru în secțiunea „Furnizori de marcaje”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Opțiunea „Salvarea marcajelor online” nu este setată la „Salvați în bibliotecă”. Marcajele sunt totuși preluate când este nevoie."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Căutările online de marcaje sunt întrerupte până când finalizați configurarea la /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "omisă"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -76164,13 +76194,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Cererile AI eligibile pentru text din Silo folosesc abonamentul dvs. ChatGPT. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
+      "value": "Pentru a folosi abonamentul dvs. pentru cererile AI de text eligibile, selectați „Abonament ChatGPT” ca furnizor pentru „Model text”, alegeți un model și salvați. Puteți gestiona accesul aplicației Silo și limitele de utilizare în setările ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Acum folosiți abonamentul dvs. ChatGPT"
+      "value": "Abonamentul dvs. ChatGPT este conectat"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -77090,6 +77120,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Conectați sau gestionați contul ChatGPT în secțiunea Furnizori."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -80531,6 +80567,66 @@
     {
       "type": 0,
       "value": "General"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Toate limbile"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Folosește aproximativ 10 MB din spațiul bazei de date la 1.000 de elemente."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Salvează titlurile și descrierile de la furnizori în limbile pe care le alegeți, astfel încât profilurile să le poată vedea și să caute titluri în propria limbă. Traducerea AI completează doar descrierile lipsă. Elementele existente se actualizează la următoarea reîmprospătare."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Titluri și descrieri în alte limbi"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Fiecare limbă folosește aproximativ 0,5 MB din spațiul bazei de date la 1.000 de elemente."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Alegeți cel puțin o limbă. Până atunci, setarea rămâne dezactivată."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Limbi de salvat"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Alegeți limbile"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Dezactivat"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Limbi selectate"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -99215,6 +99311,12 @@
       "value": "Istoricul execuțiilor"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Detalii"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -115545,6 +115647,20 @@
       "value": "Ordinea colecției"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Implicit ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -127591,6 +127707,12 @@
     {
       "type": 0,
       "value": "Nu s-au putut reordona elementele"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut trece la sortarea implicită"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -156200,6 +156322,12 @@
     {
       "type": 0,
       "value": "Configurați stocarea privată S3 pentru avatare pentru a activa avatarele de profil încărcate."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Folosiți inițialele"
     }
   ],
   "web.profiles.excludedTags.hint": [

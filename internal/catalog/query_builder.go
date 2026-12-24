@@ -266,14 +266,6 @@ func UserHistoryCTESQL(argIdx int) string {
 )`, argIdx, argIdx+1, argIdx, argIdx+1, argIdx, argIdx+1, EbookFinishedProgressThresholdSQL, argIdx, argIdx+1)
 }
 
-func (qb *QueryBuilder) BuildSortClause(sortConfig QuerySort) (string, []any, error) {
-	plan, err := qb.BuildSortPlan(sortConfig)
-	if err != nil {
-		return "", nil, err
-	}
-	return plan.OrderBy, plan.Args, nil
-}
-
 func (qb *QueryBuilder) BuildSortPlan(sortConfig QuerySort) (result QuerySortPlan, err error) {
 	qb.cursorTerms = nil
 	defer func() {

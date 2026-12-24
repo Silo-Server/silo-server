@@ -36788,6 +36788,36 @@
       "value": "probíhá"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Vyhledávání online značek je vypnuté. Zapnete ho změnou možnosti Zdroj značek."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Žádný poskytovatel značek nemá zapnuté získávání značek. Změňte to v sekci Poskytovatelé značek."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Možnost Ukládat online značky není nastavená na Uložit do knihovny. Značky se i tak načítají, když jsou potřeba."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Vyhledávání online značek je pozastaveno, dokud nedokončíte nastavení na adrese /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "přeskočeno"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -83657,13 +83687,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Způsobilé textové požadavky AI v systému Silo používají váš plán ChatGPT. Přístup systému Silo a limity využití můžete spravovat v nastavení ChatGPT."
+      "value": "Chcete-li svůj plán používat pro způsobilé textové požadavky AI, vyberte jako poskytovatele pro Textový model možnost Plán ChatGPT, zvolte model a uložte. Přístup systému Silo a limity využití můžete spravovat v nastavení ChatGPT."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "Používáte svůj plán ChatGPT"
+      "value": "Váš plán ChatGPT je připojen"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
@@ -84650,6 +84680,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "Svůj účet ChatGPT připojte nebo spravujte v sekci Poskytovatelé."
     }
   ],
   "web.admin.settings.ai.text.connectAccount": [
@@ -88114,6 +88150,66 @@
     {
       "type": 0,
       "value": "Obecné"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Všechny jazyky"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Zabere přibližně 10 MB místa v databázi na 1 000 položek."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Ukládá názvy a popisy od poskytovatelů ve vybraných jazycích, aby je profily viděly a mohly vyhledávat názvy ve svém jazyce. Překlad pomocí AI doplňuje jen chybějící popisy. Existující položky se aktualizují při příštím obnovení."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Názvy a popisy v dalších jazycích"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Každý jazyk zabere přibližně 0,5 MB místa v databázi na 1 000 položek."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Vyberte alespoň jeden jazyk. Do té doby zůstane tato možnost vypnutá."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Jazyky k uložení"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Vyberte jazyky"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Vypnuto"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Vybrané jazyky"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -107294,6 +107390,12 @@
       "value": "Historie spuštění"
     }
   ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Podrobnosti"
+    }
+  ],
   "web.admin.tasks.detail.history.columns.duration": [
     {
       "type": 0,
@@ -124687,6 +124789,20 @@
       "value": "Pořadí kolekce"
     }
   ],
+  "web.catalog.sort.defaultNamed": [
+    {
+      "type": 0,
+      "value": "Výchozí ("
+    },
+    {
+      "type": 1,
+      "value": "sort"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "web.catalog.sort.descShort": [
     {
       "type": 0,
@@ -138071,6 +138187,12 @@
     {
       "type": 0,
       "value": "Nepodařilo se změnit pořadí položek"
+    }
+  ],
+  "web.collections.toast.resetSortFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se přepnout na výchozí řazení"
     }
   ],
   "web.collections.toast.sharedWithProfiles": [
@@ -168573,6 +168695,12 @@
     {
       "type": 0,
       "value": "Pro nahrávání avatarů profilů nastavte soukromé úložiště avatarů S3."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Použít iniciály"
     }
   ],
   "web.profiles.excludedTags.hint": [
