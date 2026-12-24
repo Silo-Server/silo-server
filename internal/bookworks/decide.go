@@ -445,7 +445,7 @@ func tellsApart(r rule, a, b *edition) bool {
 	case ruleEditionID:
 		// Files often repeat the ISBN of a box set, or of its first book, on every
 		// volume.
-		return differentBooks(a, b) || a.author != "" && b.author != "" && a.author != b.author
+		return differentBooks(a, b) || a.author != "" && b.author != "" && a.author != b.author || unrelatedTitles(a, b)
 	case ruleSeries, ruleTitleAuthor:
 		return differentBooks(a, b)
 	}
@@ -467,18 +467,40 @@ func differentBooks(a, b *edition) bool {
 	return x.boxSet != y.boxSet || x.words == y.words && x.numbers != y.numbers
 }
 
-// titleParts is what differentBooks compares of a title. An edition keeps it,
-// since thousands can share an ID and each pair of them is compared.
+// unrelatedTitles reports whether each of two titles has a word that the other
+// lacks, which an empty one does not. The titles of one book differ by a
+// subtitle, the name of its series or a word such as "unabridged"; a translation
+// has an ISBN of its own.
+func unrelatedTitles(a, b *edition) bool {
+	lacksOne := func(title, other []string) bool {
+		return slices.ContainsFunc(title, func(word string) bool { return !slices.Contains(other, word) })
+	}
+	x, y := a.titleParts().telling, b.titleParts().telling
+	return lacksOne(x, y) && lacksOne(y, x)
+}
+
+// emptyWords say nothing about which book a title names.
+var emptyWords = []string{"the", "a", "an", "unabridged", "abridged", "audiobook", "ebook"}
+
+// titleParts is what two titles are compared by. An edition keeps it, since
+// thousands can share an ID and each pair of them is compared.
 type titleParts struct {
 	of             string
 	boxSet         bool
 	words, numbers string
+	// telling holds all words but emptyWords, unless the title has no others.
+	telling []string
 }
 
 func (e *edition) titleParts() *titleParts {
 	if e.parts.of != e.title {
 		words, numbers := splitNumbers(e.title)
-		e.parts = titleParts{of: e.title, boxSet: isBoxSet(e.title), words: strings.Join(words, " "), numbers: strings.Join(numbers, " ")}
+		all := strings.Fields(e.title)
+		telling := slices.DeleteFunc(slices.Clone(all), func(word string) bool { return slices.Contains(emptyWords, word) })
+		if len(telling) == 0 {
+			telling = all
+		}
+		e.parts = titleParts{of: e.title, boxSet: isBoxSet(e.title), words: strings.Join(words, " "), numbers: strings.Join(numbers, " "), telling: telling}
 	}
 	return &e.parts
 }

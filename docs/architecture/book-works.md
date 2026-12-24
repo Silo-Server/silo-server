@@ -75,12 +75,15 @@ groups unless something between them forbids it:
 - for rules 4 to 6, editions that name different works in one catalog;
 - for rules 3, 5 and 6, any two editions with different series positions, a box
   set and one of its books, or two titles that differ only in a number;
-- for rule 3, any two editions that name different first authors.
+- for rule 3, any two editions that name different first authors, or whose titles
+  each have a word that the other lacks. Articles and words such as "unabridged"
+  do not count.
 
 The last two keep the volumes of a series apart when their files all carry the ISBN
-of the box set or of the first book. Without positions, and with titles that say
-nothing of it, such volumes become one book: a shared ISBN joins different titles,
-since translations and subtitles are common.
+of the box set or of the first book. The titles of one book differ by a subtitle or
+by the name of its series, which leaves one title part of the other. A translation
+has an ISBN of its own. A volume without a position still joins one whose title
+holds its own, as "Coast" does "Coast Harbor".
 
 So every edition of the set gives the same answer. A changed or removed ID moves
 an automatic link at the next call. Two bounds are the exception: past 2,000 books

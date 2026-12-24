@@ -309,7 +309,7 @@ func TestEnsureWorkJoinsEditionsOfOneBookDB(t *testing.T) {
 	// and the ebook have one ISBN. Only that ties the three.
 	isbn := s.isbn(1)
 	first := s.add(book{title: "The Long Road", author: "Ada Marsh", narrator: "Nell Reed", fileISBN: isbn})
-	second := s.add(book{title: "Der lange Weg", author: "Marsh, Ada", narrator: "Tom Hale", fileISBN: isbn})
+	second := s.add(book{title: "The Long Road: A Journey, Illustrated", author: "Marsh, Ada", narrator: "Tom Hale", fileISBN: isbn})
 	ebook := s.add(book{kind: kindEbook, title: "Long Road, Illustrated", author: "Ada Marsh", ids: map[string]string{"isbn": isbn}, fileISBN: isbn})
 	for _, id := range []string{first, second, ebook} {
 		s.ensure(id)
@@ -359,8 +359,8 @@ func TestEnsureWorkReadsOneISBNOfAnEditionDB(t *testing.T) {
 	s := newShelf(t)
 	isbn := func(n int) map[string]string { return map[string]string{"isbn": s.isbn(n)} }
 	own, first, last := s.add(book{kind: kindEbook, title: "Harbor", ids: isbn(1)}), s.add(book{kind: kindEbook, title: "Lanterns", ids: isbn(2)}), s.add(book{kind: kindEbook, title: "Tides", ids: isbn(3)})
-	matched := s.add(book{title: "Stone", ids: isbn(1), fileISBN: s.isbn(2)})
-	twice := s.add(book{title: "Roads", fileISBN: s.isbn(3)})
+	matched := s.add(book{title: "Harbor (Unabridged)", ids: isbn(1), fileISBN: s.isbn(2)})
+	twice := s.add(book{title: "The Tides", fileISBN: s.isbn(3)})
 	s.readISBN(twice, "/"+s.tag+"/other", s.isbn(2))
 	s.exec(`UPDATE book_info_files SET updated_at = updated_at - interval '1 hour' WHERE content_id = $1 AND isbn = $2`, twice, s.isbn(2))
 	for _, id := range []string{own, first, last, matched, twice} {

@@ -141,14 +141,15 @@ func TestBookOutlivesScansUntilItsLastEditionDB(t *testing.T) {
 func TestScannedISBNTiesEditionsOfOneBookDB(t *testing.T) {
 	lib := newBookInfoLibrary(t, "books")
 	lib.scanner.SetLiteraryWorkLinker(bookworks.NewService(lib.pool))
-	const audio, ebook = "Audio/Road/road.mp3", "Text/Weg/weg.epub"
+	const audio, ebook = "Audio/Road/road.mp3", "Text/Journey/journey.epub"
 	isbn := `{"isbn":"` + lib.uniqueISBN(1) + `"}`
 	lib.audio(audio, `"album":"The Long Road","artist":"Ada Marsh"`)
 	lib.write("Audio/Road/metadata.json", isbn)
-	lib.epub(ebook, epubInfo("Der lange Weg", "Ada Marsh"))
-	lib.write("Text/Weg/metadata.json", isbn)
+	lib.epub(ebook, epubInfo("The Long Road: A Journey", "Ada Marsh"))
+	lib.write("Text/Journey/metadata.json", isbn)
 	var volumes []string
-	for i, title := range []string{"Harbor", "Lanterns", "Tides"} {
+	// Only their positions tell these from each other.
+	for i, title := range []string{"Coast", "Coast Harbor", "Coast Harbor Lights"} {
 		volumes = append(volumes, "Audio/"+title+"/book.mp3")
 		lib.audio(volumes[i], `"album":"`+title+`","artist":"Ben Ford"`)
 		lib.write("Audio/"+title+"/metadata.json", fmt.Sprintf(`{"isbn":"%s","series":["Coast #%d"]}`, lib.uniqueISBN(2), i+1))

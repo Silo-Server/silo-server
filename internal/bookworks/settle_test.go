@@ -141,7 +141,10 @@ func (w world) plain() world {
 			b.isbn = n
 		}
 		if w.oneISBN {
-			b.isbn, b.series, b.index = 1, "Roads", n
+			// Only a position tells the books apart that are named after the series.
+			if b.isbn = 1; strings.HasPrefix(b.title, "Roads") {
+				b.series, b.index = "Roads", n
+			}
 		}
 		if b.author == "Ben Ford" {
 			b.author, b.title = "Ada Marsh", b.title+" Special"
@@ -741,8 +744,17 @@ func TestDecideGroups(t *testing.T) {
 			name: "every volume of a series carries one ISBN",
 			before: []worldBook{
 				road("Roads", func(b *worldBook) { b.isbn = 1 }),
-				road("One", func(b *worldBook) { b.series, b.index, b.isbn = "Roads", 1, 1 }),
-				road("Two", func(b *worldBook) { b.series, b.index, b.isbn = "Roads", 2, 1 }),
+				road("Roads Harbor", func(b *worldBook) { b.series, b.index, b.isbn = "Roads", 1, 1 }),
+				road("Roads Harbor II", func(b *worldBook) { b.series, b.index, b.isbn = "Roads", 2, 1 }),
+			},
+			groups: "0 0 2",
+		},
+		{
+			name: "a short title joins one of two books with its ISBN that hold it",
+			before: []worldBook{
+				road("Roads", func(b *worldBook) { b.isbn = 1 }),
+				road("Roads Harbor", func(b *worldBook) { b.isbn = 1 }),
+				road("Roads Tides", func(b *worldBook) { b.isbn = 1 }),
 			},
 			groups: "0 0 2",
 		},
@@ -750,8 +762,8 @@ func TestDecideGroups(t *testing.T) {
 			name: "one of two authors joins an edition that names none",
 			before: []worldBook{
 				road("One", func(b *worldBook) { b.author, b.isbn = "", 1 }),
-				road("Two", func(b *worldBook) { b.isbn = 1 }),
-				road("Three", func(b *worldBook) { b.author, b.isbn = "Ben Ford", 1 }),
+				road("One", func(b *worldBook) { b.isbn = 1 }),
+				road("One", func(b *worldBook) { b.author, b.isbn = "Ben Ford", 1 }),
 			},
 			groups: "0 0 2",
 		},
