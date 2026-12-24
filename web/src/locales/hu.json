@@ -30726,6 +30726,36 @@
       "value": "fut"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Az online jelölők lekérése ki van kapcsolva. A bekapcsolásához módosítsa a Jelölőforrás beállítást."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Egyik jelölőszolgáltatónál sincs bekapcsolva a jelölők lekérése. Ezt a Jelölőszolgáltatók részben módosíthatja."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Az Online jelölők mentése beállítás értéke nem Mentés a könyvtárba. A jelölők lekérése szükség esetén továbbra is megtörténik."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Az online jelölők lekérése szünetel, amíg be nem fejezi a beállítást itt: /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "kihagyva"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -72874,16 +72904,64 @@
       "value": "Általános"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Minden nyelven menti a szolgáltatóktól kapott film- és sorozatcímeket, így a profilok a saját nyelvükön látják és kereshetik őket. Az adatbázisban körülbelül 4 MB helyet foglal 1000 elemenként. A meglévő elemek a következő frissítésükkor frissülnek."
+      "value": "Összes nyelv"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Címek mentése minden nyelven"
+      "value": "1000 elemenként körülbelül 10 MB adatbázis-területet foglal."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "A szolgáltatóktól származó címeket és leírásokat a kiválasztott nyelveken menti, így a profilok a saját nyelvükön láthatják őket, és ezen a nyelven kereshetnek a címek között. Az AI-fordítás csak a hiányzó leírásokat pótolja. A meglévő elemek a következő frissítésükkor frissülnek."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Címek és leírások más nyelveken"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Minden nyelv 1000 elemenként körülbelül 0,5 MB adatbázis-területet foglal."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Válasszon legalább egy nyelvet. Addig a beállítás kikapcsolva marad."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Mentendő nyelvek"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Válasszon nyelveket"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Ki"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Kiválasztott nyelvek"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -91038,6 +91116,12 @@
     {
       "type": 0,
       "value": "Futtatási előzmények"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Részletek"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -143209,6 +143293,12 @@
     {
       "type": 0,
       "value": "A feltöltött profilavatarok engedélyezéséhez állítson be privát S3-tárhelyet az avatarokhoz."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Kezdőbetűk használata"
     }
   ],
   "web.profiles.excludedTags.hint": [
