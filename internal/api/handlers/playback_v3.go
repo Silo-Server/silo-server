@@ -2359,6 +2359,7 @@ func (h *PlaybackHandler) preferDirectVersionV3(r *http.Request, p planningV3, a
 		descriptor := playback.SourceDescriptorFromFileV3(file, 0)
 		return source.PresentationPartIndex != file.PresentationPartIndex || source.PresentationPartTotal != file.PresentationPartTotal ||
 			min(source.Duration, file.Duration) <= 0 ||
+			planned.request.StartPosition != nil && *planned.request.StartPosition >= float64(file.Duration) ||
 			max(source.Duration, file.Duration)-min(source.Duration, file.Duration) > catalog.EditionRuntimeToleranceSeconds ||
 			h.ProbeEnsurer != nil && scanner.NeedsCriticalProbeRepair(file) ||
 			!playback.MatchesConversionQualityV3(planned.result.Plan, descriptor) ||
@@ -2536,6 +2537,7 @@ func keepsTracksV3(planned, candidate alternateCandidateV3) bool {
 	}
 	want, got := from[planned.audioIndex], to[candidate.audioIndex]
 	if main := mediatrack.IsMainAudioTrack(want); !languageTagsAgreeV3(want.Language, got.Language) || main != mediatrack.IsMainAudioTrack(got) ||
+		mediatrack.IsCommentaryTrack(want) != mediatrack.IsCommentaryTrack(got) ||
 		!main && !strings.EqualFold(displayedSubtitleTitleV3(want.Title, want.EmbeddedTitle), displayedSubtitleTitleV3(got.Title, got.EmbeddedTitle)) {
 		return false
 	}

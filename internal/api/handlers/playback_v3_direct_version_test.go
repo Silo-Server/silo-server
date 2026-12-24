@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -48,6 +49,9 @@ func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 		}},
 		{name: "different runtime", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.Duration = v.source.Duration - 6
+		}},
+		{name: "start past the sibling's end", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, v versionPairV3) {
+			req.StartPosition = new(float64(v.sibling.Duration + 1))
 		}},
 		{name: "unknown runtimes", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.Duration, v.sibling.Duration = 0, 0
@@ -96,6 +100,10 @@ func TestPlanStartV3PrefersDirectVersionKeepingTracks(t *testing.T) {
 		}},
 		{name: "another commentary", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Title, v.sibling.AudioTracks[0].Title = "Director Commentary", "Cast Commentary"
+		}},
+		{name: "audio description beside a commentary with the same shown title", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			v.source.AudioTracks[0].Title, v.source.AudioTracks[0].EmbeddedTitle = "English", "Audio Description"
+			v.sibling.AudioTracks[0].Title, v.sibling.AudioTracks[0].EmbeddedTitle = "English", "Director Commentary"
 		}},
 		{name: "selected subtitle only for the hard of hearing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.ExternalSubtitles = []models.ExternalSubtitle{{Language: "eng", Format: "vtt", HearingImpaired: true}}
@@ -809,6 +817,21 @@ func videoConversionVersionsV3(t *testing.T) (source, sibling *models.MediaFile)
 	sibling = lowerAlternateFileV3(source)
 	sibling.AudioTracks = []models.AudioTrack{{Language: "en", Codec: "aac", Channels: 2, Layout: "stereo", Default: true}}
 	return source, sibling
+}
+
+func languageVersionV3(t *testing.T, id, rate int, language, codec string) *models.MediaFile {
+	t.Helper()
+	file := v3HandlerFixtureFile(t)
+	file.ID, file.Bitrate, file.VideoTracks[0].Bitrate = id, rate, rate
+	file.CodecAudio, file.AudioTracks[0].Codec, file.AudioTracks[0].Language = codec, codec, language
+	return file
+}
+
+// perFileSubtitleRepoV3 lists only the downloads of the file asked for.
+type perFileSubtitleRepoV3 struct{ *handlerMockSubtitleRepo }
+
+func (m perFileSubtitleRepoV3) ListDownloadedSubtitles(_ context.Context, fileID int) ([]subtitles.DownloadedSubtitle, error) {
+	return slices.DeleteFunc(slices.Clone(m.list), func(row subtitles.DownloadedSubtitle) bool { return row.MediaFileID != fileID }), nil
 }
 
 func videoConversionRegistryV3() *playback.TransformationRegistryV3 {

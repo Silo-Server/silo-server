@@ -2580,7 +2580,7 @@ A start that only converts audio keeps the requested file and its picture. The
 sibling must:
 
 - have the same presentation part and total, and a known duration within five
-  seconds;
+  seconds that the start position falls inside;
 - reach the resolution class the conversion delivers, with at least half the
   conversion's video bitrate counted in the same codec. The conversion counts
   for no more than its class's highest menu rung. An unknown bitrate doesn't
