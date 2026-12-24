@@ -831,6 +831,9 @@ replay-safe across providers; the operation is non-retryable.
 A claim covers the provider item (show, season and episode, or movie), not the
 submitted times: providers accept one submission per account for each item and
 segment and cannot amend it, so a later payload for a claimed item is skipped.
+A file that is one part of a split movie or episode is also skipped because
+markers on it, whether timed or cleared, do not apply to the whole title. The
+outcome has `status` `skipped` with the explanation in `reason`.
 A provider refusal of the item itself, such as a season the provider's catalog
 does not list, is recorded with status `invalid` and holds the claim for 30 days
 before one more attempt. Retryable errors release the claim.

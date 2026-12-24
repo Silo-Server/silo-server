@@ -12,7 +12,7 @@ import { readableErrorText, V2ProblemError } from "@/api/v2/request";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { captureProfileRequestContext } from "@/api/client";
-import type { AdminUser, CreateUserRequest, UpdateUserRequest } from "@/api/types";
+import type { CreateUserRequest, UpdateUserRequest } from "@/api/types";
 import {
   adminUserScope,
   captureAdminUserAuthority,
@@ -275,9 +275,6 @@ function dropAdminDeviceOverrideRows(
 }
 
 export { ACCOUNT_DEVICES_QUERY, adminUsersKey };
-export async function fetchAllAdminUsers(signal?: AbortSignal): Promise<AdminUser[]> {
-  return listAdminUsers(captureAdminUserAuthority(), signal);
-}
 export function useAdminUsers() {
   const context = captureProfileRequestContext();
   return useQuery({

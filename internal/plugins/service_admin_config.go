@@ -262,21 +262,6 @@ func mergeConfigOverStored(
 	return merged
 }
 
-// applyGlobalConfigClears finishes a merged config entry and validates it:
-// it removes the secrets in clearSet, drops the fields the admin cleared
-// (dropClearedConfigFields) and checks the declared projection against the
-// schema. Both a save and a staged connection test use it.
-func applyGlobalConfigClears(
-	manifest *pluginv1.PluginManifest,
-	key string,
-	merged map[string]any,
-	value map[string]any,
-	clearSet map[string]struct{},
-) error {
-	removeGlobalConfigClears(manifest, key, merged, value, clearSet)
-	return validateMergedGlobalConfig(manifest, key, merged, value)
-}
-
 // removeGlobalConfigClears removes the secrets in clearSet and the fields the
 // admin cleared from a merged entry.
 func removeGlobalConfigClears(
