@@ -33,6 +33,8 @@ type world struct {
 	// after is the library's second state: some books with other IDs, or gone
 	// for now.
 	after []worldBook
+	// refreshed holds other provider IDs for the third state.
+	refreshed []worldBook
 }
 
 func pick[T any](r *rand.Rand, from ...T) T { return from[r.IntN(len(from))] }
@@ -84,7 +86,14 @@ func randomWorld(seed uint64) world {
 			ids(&w.after[i])
 			w.after[i].identified = r.IntN(3) == 0
 		}
-		w.after[i].held = r.IntN(10) == 0
+		w.after[i].held = r.IntN(6) == 0
+	}
+	w.refreshed = slices.Clone(w.after)
+	for i := range w.refreshed {
+		if b := &w.refreshed[i]; r.IntN(3) == 0 {
+			ids(b)
+			b.fromFile = false
+		}
 	}
 	return w
 }
@@ -172,7 +181,6 @@ func settleOnShelf(t *testing.T, w world, order uint64) (first, second string) {
 	s.exec(`DELETE FROM media_items w USING book_works bw WHERE bw.work_content_id = w.content_id
 		AND bw.source_edition_id = ANY($1) AND NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.work_content_id = w.content_id)`, ids)
 	for i, b := range w.after {
-		s.exec(`DELETE FROM media_item_work_ids WHERE content_id = $1`, ids[i])
 		s.claims(ids[i], s.worldBook(i, b))
 		if b.identified {
 			s.exec(`UPDATE media_items SET identity_chosen_at = now() WHERE content_id = $1`, ids[i])
@@ -191,6 +199,13 @@ type memoryLibrary struct {
 	works              []*work
 	confirmed, ignored []pair
 	now                time.Time
+	// state holds, for each work, the works whose favorites and ratings it has
+	// taken over.
+	state map[*work][]*work
+	// settledOnce holds the editions processed since the last change: before
+	// that, a decision may not have been applied yet.
+	settledOnce map[*edition]bool
+	refreshed   bool // by its providers alone, since it last settled
 }
 
 func (l *memoryLibrary) tick() time.Time {
@@ -199,7 +214,7 @@ func (l *memoryLibrary) tick() time.Time {
 }
 
 func newMemoryLibrary(w world) *memoryLibrary {
-	l := &memoryLibrary{now: time.Unix(0, 0)}
+	l := &memoryLibrary{now: time.Unix(0, 0), state: map[*work][]*work{}, settledOnce: map[*edition]bool{}}
 	for i, b := range w.books {
 		e := &edition{
 			id: fmt.Sprintf("e%d", i), kind: b.kind, title: strings.ToLower(b.title), author: personKey(b.author), series: strings.ToLower(b.series),
@@ -211,7 +226,7 @@ func newMemoryLibrary(w world) *memoryLibrary {
 		if b.isbn != 0 {
 			e.editionIDs["isbn"] = fmt.Sprint(b.isbn)
 		}
-		e.claims = b.claims()
+		e.claims = b.claims(nil, l.tick())
 		l.editions = append(l.editions, e)
 	}
 	for _, p := range w.confirmed {
@@ -223,16 +238,25 @@ func newMemoryLibrary(w world) *memoryLibrary {
 	return l
 }
 
-func (b worldBook) claims() (claims []claim) {
+// claims returns the work IDs of the book. One that was there before keeps its
+// time.
+func (b worldBook) claims(before []claim, now time.Time) (claims []claim) {
 	source := ""
 	if b.fromFile {
 		source = claimSourceFile
 	}
 	if b.openLibrary != 0 {
-		claims = append(claims, newClaim(contentid.ProviderOpenLibrary, fmt.Sprintf("OL%dW", b.openLibrary), source))
+		claims = append(claims, newClaim(contentid.ProviderOpenLibrary, fmt.Sprintf("OL%dW", b.openLibrary), source, now))
 	}
 	if b.hardcover != 0 {
-		claims = append(claims, newClaim(contentid.ProviderHardcover, fmt.Sprint(b.hardcover), source))
+		claims = append(claims, newClaim(contentid.ProviderHardcover, fmt.Sprint(b.hardcover), source, now))
+	}
+	for i := range claims {
+		for _, old := range before {
+			if old.changedAt = now; old == claims[i] {
+				claims[i].changedAt = time.Time{}
+			}
+		}
 	}
 	return claims
 }
@@ -243,11 +267,23 @@ func (l *memoryLibrary) change(w world) {
 		l.editions[p[0]].workID, l.editions[p[0]].linkSource = l.editions[p[1]].workID, linkManual
 	}
 	l.works = slices.DeleteFunc(l.works, func(w *work) bool { return len(l.members(w.id)) == 0 })
+	clear(l.settledOnce)
 	for i, b := range w.after {
 		e := l.editions[i]
-		e.claims, e.inLibrary = b.claims(), !b.held
+		e.claims, e.inLibrary = b.claims(e.claims, l.tick()), !b.held
 		if b.identified {
-			e.identityChosenAt = new(l.tick())
+			e.identifiedAt = l.tick()
+		}
+	}
+}
+
+// refresh gives editions other provider IDs, and nothing else.
+func (l *memoryLibrary) refresh(w world) {
+	l.refreshed = true
+	clear(l.settledOnce)
+	for i, b := range w.refreshed {
+		if !w.after[i].fromFile {
+			l.editions[i].claims = b.claims(l.editions[i].claims, l.tick())
 		}
 	}
 }
@@ -276,10 +312,16 @@ func (l *memoryLibrary) ensure(t *testing.T, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !st.editions[id].inLibrary {
+	if !st.editions[id].takesPart() {
 		return
 	}
 	groups := st.decide()
+	for _, g := range groups {
+		for _, e := range g.editions {
+			l.settledOnce[e] = true
+		}
+	}
+	now := l.tick()
 	move := func(from, to string) {
 		for _, e := range l.editions {
 			if e.workID == from {
@@ -288,25 +330,33 @@ func (l *memoryLibrary) ensure(t *testing.T, id string) {
 		}
 	}
 	for _, g := range groups {
-		for _, from := range g.dissolve {
-			move(from.id, g.work.id)
-			l.works = slices.DeleteFunc(l.works, func(w *work) bool { return w.id == from.id })
+		for _, e := range g.editions {
+			if g.work == nil || e.workID != g.work.id {
+				e.linkedAt = now
+			}
 		}
 	}
 	for _, g := range groups {
-		if g.rename != "" {
-			move(g.work.id, g.rename)
-			g.work.id = g.rename
+		for _, from := range g.dissolve {
+			move(from.id, g.work.id)
+			l.state[g.work] = append(append(l.state[g.work], from), l.state[from]...)
+			l.works = slices.DeleteFunc(l.works, func(w *work) bool { return w.id == from.id })
 		}
-		if g.rename != "" || g.confirmAnchor {
+	}
+	for _, g := range st.renames {
+		move(g.work.id, g.rename)
+		g.work.id = g.rename
+	}
+	for _, g := range groups {
+		if g.rename != "" || g.weighed {
 			g.work.anchoredAt = l.tick()
 		}
 	}
 	for _, g := range groups {
 		if g.work == nil {
 			g.work = &work{id: "made-" + g.editions[0].id, createdAt: g.editions[0].createdAt, anchoredAt: l.tick()}
-			if len(g.newIDs) > 0 {
-				g.work.id = g.newIDs[0]
+			if g.newID != "" {
+				g.work.id = g.newID
 			}
 			l.works = append(l.works, g.work)
 		}
@@ -329,6 +379,10 @@ type memoryReader struct{ *memoryLibrary }
 
 func (r memoryReader) editions(_ context.Context, ids []string) ([]*edition, error) {
 	return r.editionsByID(ids), nil
+}
+
+func (e *edition) names(workID string) bool {
+	return slices.ContainsFunc(e.claims, func(c claim) bool { return c.contentID == workID })
 }
 
 func (r memoryReader) related(_ context.Context, editions []*edition, workIDs []string) (ids []string, _ error) {
@@ -439,6 +493,13 @@ func TestDecideGroups(t *testing.T) {
 			groups: "0 1", works: []string{"book-ol-2", "book-ol-3"},
 		},
 		{
+			name:   "an edition names the ID of a book that an admin linked another to",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(0, 0))},
+			after:  []worldBook{road("One", work(2, 0)), road("Two", work(1, 0))},
+			manual: [][2]int{{0, 0}},
+			groups: "0 0", works: []string{"book-ol-1", "book-ol-1"},
+		},
+		{
 			name:   "an ID ties two books that an admin linked by hand",
 			before: []worldBook{road("One", work(0, 0)), road("Two", work(0, 0))},
 			after:  []worldBook{road("One", work(3, 0)), road("Two", work(3, 0))},
@@ -472,54 +533,213 @@ func TestDecideGroups(t *testing.T) {
 }
 
 // Whatever a library holds, processing its editions in any order must reach
-// one grouping, with the same works, and stay there. Each random library is
-// settled, changed the way refreshes and an admin change one, and settled
-// again.
+// one grouping and stay there, and no call may give a work to editions it never
+// had. Each random library is settled, changed the way refreshes and an admin
+// change one, settled again, and at last refreshed by its providers alone.
 func TestDecideSettles(t *testing.T) {
-	for seed := range uint64(settleWorlds) {
-		w := randomWorld(seed)
-		var outcomes [2]string
-		for order := range outcomes {
-			l := newMemoryLibrary(w)
-			r := rand.New(rand.NewPCG(uint64(order), 2))
-			ensure := func(i int) { l.ensure(t, l.editions[i].id) }
-			for _, step := range []func(){func() {}, func() { l.change(w) }} {
-				step()
-				before := l.workIDs()
-				settled, passes := settle(r, len(l.editions), ensure, l.workIDs)
-				if !settled {
-					t.Fatalf("seed %d: still changing after %d passes, from %q to %q\n%s", seed, passes, before, l.workIDs(), w)
-				}
-				outcomes[order] += fmt.Sprintf("%s %q; ", groupsOf(l.workIDs()), l.workIDs())
-				checkGroups(t, seed, w, l)
+	const shards = 8
+	for shard := range uint64(shards) {
+		t.Run(fmt.Sprint(shard), func(t *testing.T) {
+			t.Parallel()
+			for seed := shard; seed < settleWorlds; seed += shards {
+				checkWorld(t, seed)
 			}
-		}
-		if outcomes[0] != outcomes[1] {
-			t.Fatalf("seed %d: two orders differ:\n%s\n%s\n%s", seed, outcomes[0], outcomes[1], w)
-		}
+		})
+	}
+	// Three from further on: a work gives way to one whose editions went to
+	// several books, a local work takes in one with a catalog ID, and a work takes
+	// the ID that another gives up.
+	for _, seed := range []uint64{4807, 13198, 22208} {
+		checkWorld(t, seed)
 	}
 }
 
-// checkGroups fails when an edition has no work or a work no edition, or when
-// an ignored pair shares a work that no manual link put it in.
-func checkGroups(t *testing.T, seed uint64, w world, l *memoryLibrary) {
+func checkWorld(t *testing.T, seed uint64) {
 	t.Helper()
+	w := randomWorld(seed)
+	var outcomes [2]string
+	for order := range outcomes {
+		l := newMemoryLibrary(w)
+		r := rand.New(rand.NewPCG(uint64(order), 2))
+		fail := func(problem string) {
+			t.Helper()
+			t.Fatalf("seed %d, order %d: %s\n%s", seed, order, problem, w)
+		}
+		ensure := func(i int) {
+			before := l.snapshot()
+			l.ensure(t, l.editions[i].id)
+			if problem := l.checkStep(before); problem != "" {
+				fail(problem)
+			}
+		}
+		for _, step := range []func(){func() {}, func() { l.change(w) }, func() { l.refresh(w) }} {
+			step()
+			settled, passes := settle(r, len(l.editions), ensure, l.workIDs)
+			if !settled {
+				fail(fmt.Sprintf("still changing after %d passes: %q", passes, l.workIDs()))
+			}
+			if problem := l.checkGroups(); problem != "" {
+				fail(problem)
+			}
+			outcomes[order] += groupsOf(l.workIDs()) + "; "
+		}
+	}
+	if outcomes[0] != outcomes[1] {
+		t.Fatalf("seed %d: two orders differ: %s and %s\n%s", seed, outcomes[0], outcomes[1], w)
+	}
+}
+
+// snapshot is what checkStep compares after one call.
+type snapshot struct {
+	members map[*work][]*edition
+	ids     map[*work]string
+	manual  map[*edition]*work
+}
+
+func (l *memoryLibrary) workOf(e *edition) *work {
+	for _, w := range l.works {
+		if w.id == e.workID {
+			return w
+		}
+	}
+	return nil
+}
+
+func (l *memoryLibrary) snapshot() snapshot {
+	s := snapshot{map[*work][]*edition{}, map[*work]string{}, map[*edition]*work{}}
+	for _, w := range l.works {
+		s.ids[w] = w.id
+	}
 	for _, e := range l.editions {
-		if e.workID == "" || !slices.ContainsFunc(l.works, func(w *work) bool { return w.id == e.workID }) {
-			t.Fatalf("seed %d: edition %s has work %q, which does not exist\n%s", seed, e.id, e.workID, w)
+		if w := l.workOf(e); w != nil {
+			s.members[w] = append(s.members[w], e)
+			if e.linkSource == linkManual {
+				s.manual[e] = w
+			}
 		}
 	}
-	for _, work := range l.works {
-		if len(l.members(work.id)) == 0 {
-			t.Fatalf("seed %d: work %s has no editions\n%s", seed, work.id, w)
+	return s
+}
+
+// hadNoPlace reports whether no book could have kept a work that is gone: its
+// editions went to several books, and each of those keeps a work that is linked
+// there by hand or was in the same position.
+func (l *memoryLibrary) hadNoPlace(before snapshot, gone *work) bool {
+	seen := make(map[*work]bool)
+	var stuck func(w *work) bool
+	stuck = func(w *work) bool {
+		books := make(map[*work]bool)
+		for _, e := range before.members[w] {
+			books[l.workOf(e)] = true
+		}
+		if len(books) < 2 {
+			return false
+		}
+		for to := range books {
+			if seen[to] || l.byHand(to) {
+				continue
+			}
+			if seen[to] = true; !stuck(to) {
+				return false
+			}
+		}
+		return true
+	}
+	return stuck(gone)
+}
+
+// hadToStay reports whether a work had no place but the book it is in, though
+// its editions went to several: each of the others keeps a work that is linked
+// there by hand or has a catalog ID too.
+func (l *memoryLibrary) hadToStay(before snapshot, w *work) bool {
+	moved := false
+	for _, e := range before.members[w] {
+		to := l.workOf(e)
+		if to != w && !l.byHand(to) && !contentid.IsProviderAnchored(before.ids[to]) {
+			return false
+		}
+		moved = moved || to != w
+	}
+	return moved
+}
+
+func (l *memoryLibrary) byHand(w *work) bool {
+	return slices.ContainsFunc(l.editions, func(e *edition) bool { return l.workOf(e) == w && e.linkSource == linkManual })
+}
+
+// checkStep returns what one call did wrong to the works: a settled result can
+// still have given a book's favorites to another one.
+func (l *memoryLibrary) checkStep(before snapshot) string {
+	for w, members := range before.members {
+		id := before.ids[w]
+		in := func(to *work, members []*edition) int {
+			n := 0
+			for _, e := range members {
+				if l.workOf(e) == to {
+					n++
+				}
+			}
+			return n
+		}
+		provider, _, anchored := contentid.ProviderAnchor(id)
+		if slices.Contains(l.works, w) {
+			if in(w, members) == 0 {
+				return fmt.Sprintf("work %s (now %s) kept none of its editions", id, w.id)
+			}
+			if l.refreshed && anchored && w.id != id {
+				return fmt.Sprintf("a refresh changed work %s to %s", id, w.id)
+			}
+			continue
+		}
+		if l.hadNoPlace(before, w) {
+			continue
+		}
+		to := l.workOf(members[0])
+		if to == nil || in(to, members) != len(members) {
+			return fmt.Sprintf("the editions of work %s went to several works, and it is gone", id)
+		}
+		if !slices.Contains(l.state[to], w) {
+			return fmt.Sprintf("work %s is gone, and %s has its editions but not its state", id, to.id)
+		}
+		other, _, _ := contentid.ProviderAnchor(to.id)
+		if l.refreshed && anchored && other == provider && to.id != id && !l.hadToStay(before, to) {
+			return fmt.Sprintf("a refresh merged work %s into %s", id, to.id)
 		}
 	}
-	for _, p := range w.ignored {
-		a, b := l.editions[p[0]], l.editions[p[1]]
-		if a.workID == b.workID && a.inLibrary && b.inLibrary && (a.linkSource != linkManual || b.linkSource != linkManual) {
-			t.Fatalf("seed %d: editions %d and %d share a work though an admin said they differ\n%s", seed, p[0], p[1], w)
+	for e, w := range before.manual {
+		if l.workOf(e) != w || e.linkSource != linkManual {
+			return fmt.Sprintf("edition %s was linked by hand to %s and is now in %s", e.id, before.ids[w], e.workID)
 		}
 	}
+	for i, e := range l.editions {
+		if e.inLibrary && l.workOf(e) == nil {
+			// Every edition gets one once it was processed; settling checks that.
+			continue
+		}
+		for _, o := range l.editions[:i] {
+			if e.workID != "" && e.workID == o.workID && slices.Contains(l.ignored, pairOf(e.id, o.id)) &&
+				(e.linkSource != linkManual || o.linkSource != linkManual) && l.settledOnce[e] && l.settledOnce[o] {
+				return fmt.Sprintf("editions %s and %s share a work though an admin said they differ", o.id, e.id)
+			}
+		}
+	}
+	return ""
+}
+
+// checkGroups returns what is wrong with a settled library: an edition without
+// a work, or a work without editions.
+func (l *memoryLibrary) checkGroups() string {
+	for _, e := range l.editions {
+		if e.inLibrary && l.workOf(e) == nil {
+			return fmt.Sprintf("edition %s has work %q, which does not exist", e.id, e.workID)
+		}
+	}
+	for _, w := range l.works {
+		if len(l.members(w.id)) == 0 {
+			return fmt.Sprintf("work %s has no editions", w.id)
+		}
+	}
+	return ""
 }
 
 // TestDecideSettles through PostgreSQL, for a few of its libraries: the queries

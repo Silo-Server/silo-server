@@ -10,6 +10,7 @@ CREATE TABLE public.book_editions (
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
     link_source text NOT NULL,
     confidence double precision NOT NULL DEFAULT 1,
+    -- When the edition came to this work. A work stays with its earliest one.
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT book_editions_not_itself CHECK (edition_content_id <> work_content_id),
@@ -32,8 +33,8 @@ CREATE TABLE public.book_works (
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE SET NULL,
     source_edition_id text COLLATE "C"
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE SET NULL,
-    -- When the work took its current content ID, or an admin's Identify last
-    -- confirmed it. A later Identify may re-anchor the work; a refresh may not.
+    -- When the work took its current content ID, or last took account of an ID
+    -- in a file or an Identify. Only a later one may change a catalog ID.
     anchored_at timestamp with time zone NOT NULL DEFAULT now(),
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now()

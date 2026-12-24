@@ -1,8 +1,12 @@
 package bookworks
 
 import (
+	"fmt"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/contentid"
 )
 
 func seriesPosition(n float64) *float64 { return &n }
@@ -31,12 +35,18 @@ func TestMatchKeepsDifferentBooksApart(t *testing.T) {
 		{"numbered box set", book("the long road", "Ada Marsh", "Roads", one), book("roads books 1 3", "Ada Marsh", "Roads", one), 0},
 		{"parts of one recording", book("the long road part 1", "Ada Marsh", "Roads", one), book("the long road part 2", "Ada Marsh", "Roads", one), 0},
 	}
+	match := func(a, b *edition) rule {
+		if edges := new(state).edges([]*edition{a, b}, make([]workNames, 2)); len(edges) > 0 {
+			return edges[0].rule
+		}
+		return 0
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := new(state).match(tt.a, tt.b, nil, nil); got != tt.want {
+			if got := match(tt.a, tt.b); got != tt.want {
 				t.Errorf("match = %d, want %d", got, tt.want)
 			}
-			if got := new(state).match(tt.b, tt.a, nil, nil); got != tt.want {
+			if got := match(tt.b, tt.a); got != tt.want {
 				t.Errorf("reversed match = %d, want %d", got, tt.want)
 			}
 		})
@@ -54,5 +64,44 @@ func TestLocalIDsUseTheCanonicalISBN(t *testing.T) {
 	}
 	if got := ids("unknown"); len(got) != 1 {
 		t.Errorf("a value that is no ISBN derives %q, want the path ID alone", got)
+	}
+}
+
+// One author's books can share a title that says nothing, such as the series'
+// name. Each call for one of them decides on all.
+func BenchmarkDecideOneTitle(b *testing.B) {
+	const count = 2000
+	library := func(settled bool) *state {
+		st := &state{editions: make(map[string]*edition), works: make(map[string]*work), taken: make(map[string]bool)}
+		for i := range count {
+			e := &edition{
+				id: fmt.Sprintf("e%d", i), kind: kindAudiobook, title: "roads", author: "adamarsh", series: "roads",
+				seriesIndex: seriesPosition(float64(i)), createdAt: time.Unix(int64(i), 0), inLibrary: true, rootPath: fmt.Sprintf("/books/%d", i),
+			}
+			if i%2 == 0 {
+				e.claims = []claim{newClaim(contentid.ProviderOpenLibrary, fmt.Sprintf("OL%dW", i+1), "", time.Time{})}
+			}
+			if settled {
+				e.workID, e.linkSource = localIDs(e)[0], "single"
+				if len(e.claims) > 0 {
+					e.workID = e.claims[0].contentID
+				}
+				st.works[e.workID], st.taken[e.workID] = &work{id: e.workID, createdAt: e.createdAt, anchoredAt: time.Unix(count, 0)}, true
+			}
+			st.editions[e.id] = e
+		}
+		return st
+	}
+	for _, settled := range []bool{false, true} {
+		b.Run(fmt.Sprintf("settled=%v", settled), func(b *testing.B) {
+			for b.Loop() {
+				b.StopTimer()
+				st := library(settled)
+				b.StartTimer()
+				if groups := st.decide(); len(groups) != count {
+					b.Fatalf("%d books of different positions became %d", count, len(groups))
+				}
+			}
+		})
 	}
 }

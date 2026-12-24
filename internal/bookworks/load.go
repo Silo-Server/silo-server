@@ -1,13 +1,13 @@
 package bookworks
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -78,8 +78,8 @@ func load(ctx context.Context, r reader, id string) (*state, error) {
 	seen := map[string]bool{id: true}
 	var newWorks []string
 	for {
-		// An edition in no library takes no part, so it leads nowhere.
-		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.inLibrary })
+		// An edition that takes no part leads nowhere.
+		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.takesPart() })
 		if len(fresh) == 0 && len(newWorks) == 0 {
 			return st, nil
 		}
@@ -228,8 +228,8 @@ func localIDs(e *edition) []string {
 	return contentid.LocalBookIDs(contentid.BookAnchors{ISBN: isbn, ASIN: e.asin, RootPath: e.rootPath})
 }
 
-func newClaim(provider, value, source string) claim {
-	c := claim{provider: provider, value: value, file: source == claimSourceFile}
+func newClaim(provider, value, source string, changedAt time.Time) claim {
+	c := claim{provider: provider, value: value, file: source == claimSourceFile, changedAt: changedAt}
 	if id, ok := contentid.ForBook(provider, value); ok {
 		c.value, c.contentID = id, id
 	}
@@ -275,15 +275,15 @@ func inBookLibrarySQL(idExpr string) string {
 
 // editionsSQL reads what the link rules need about each edition in $1.
 var editionsSQL = `
-	SELECT mi.content_id, mi.type, COALESCE(mi.title_normalized, ''), mi.created_at, mi.identity_chosen_at,
+	SELECT mi.content_id, mi.type, COALESCE(mi.title_normalized, ''), mi.created_at, COALESCE(mi.identity_chosen_at, 'epoch'),
 	       ` + firstAuthorSQL("mi.content_id") + `, lower(COALESCE(s.series_name, '')), s.series_index::float8,
-	       COALESCE((SELECT jsonb_agg(jsonb_build_array(w.provider, w.provider_id, w.source) ORDER BY w.provider)
+	       COALESCE((SELECT jsonb_agg(jsonb_build_object('key', w.provider, 'id', w.provider_id, 'source', w.source, 'at', w.updated_at) ORDER BY w.provider)
 	                 FROM media_item_work_ids w WHERE w.content_id = mi.content_id), '[]'::jsonb),
 	       COALESCE((SELECT jsonb_object_agg(p.provider, p.provider_id)
 	                 FROM ` + editionIDsSQL + ` p WHERE p.content_id = mi.content_id), '{}'::jsonb),
 	       COALESCE(file.file_path, ''), COALESCE(NULLIF(file.canonical_root_path, ''), file.file_path, ''), COALESCE(file.observed_root_path, ''),
 	       ` + inBookLibrarySQL("mi.content_id") + `,
-	       COALESCE(be.work_content_id, ''), COALESCE(be.link_source, '')
+	       COALESCE(be.work_content_id, ''), COALESCE(be.link_source, ''), COALESCE(be.created_at, now())
 	FROM media_items mi
 	LEFT JOIN book_editions be ON be.edition_content_id = mi.content_id
 	LEFT JOIN LATERAL (
@@ -311,17 +311,20 @@ func (r dbReader) editions(ctx context.Context, ids []string) ([]*edition, error
 		var e edition
 		var author, filePath, observedRoot string
 		var claims, editionIDs []byte
-		if err := row.Scan(&e.id, &e.kind, &e.title, &e.createdAt, &e.identityChosenAt, &author, &e.series, &e.seriesIndex,
-			&claims, &editionIDs, &filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.workID, &e.linkSource); err != nil {
+		if err := row.Scan(&e.id, &e.kind, &e.title, &e.createdAt, &e.identifiedAt, &author, &e.series, &e.seriesIndex,
+			&claims, &editionIDs, &filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.workID, &e.linkSource, &e.linkedAt); err != nil {
 			return nil, err
 		}
 		e.author, e.folder = personKey(author), titleFolder(filePath, observedRoot)
-		var stored [][3]string
+		var stored []struct {
+			Key, ID, Source string
+			At              time.Time
+		}
 		if err := json.Unmarshal(claims, &stored); err != nil {
 			return nil, fmt.Errorf("decoding work ids of %s: %w", e.id, err)
 		}
 		for _, c := range stored {
-			e.claims = append(e.claims, newClaim(workCatalogs[c[0]], c[1], c[2]))
+			e.claims = append(e.claims, newClaim(workCatalogs[c.Key], c.ID, c.Source, c.At))
 		}
 		if err := json.Unmarshal(editionIDs, &e.editionIDs); err != nil {
 			return nil, fmt.Errorf("decoding edition ids of %s: %w", e.id, err)
@@ -370,8 +373,8 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 	for key, provider := range workCatalogs {
 		named := slices.Clone(workIDs)
 		for _, e := range editions {
-			if c := e.claimIn(provider); c != nil {
-				named = append(named, cmp.Or(c.contentID, c.value))
+			if c := e.claimIn(provider); c.value != "" {
+				named = append(named, c.value)
 			}
 		}
 		for _, id := range named {

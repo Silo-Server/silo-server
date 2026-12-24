@@ -162,14 +162,25 @@ func (s *shelf) add(b book) string {
 	return id
 }
 
+// claims sets the work IDs of an edition to the book's.
 func (s *shelf) claims(id string, b book) {
 	s.t.Helper()
-	if b.openLibrary != 0 {
-		s.claim(id, b.openLibrary, b.source)
+	s.setClaim(id, "openlibrary_work", b.openLibrary, fmt.Sprintf("OL%dW", s.workNo+b.openLibrary), b.source)
+	s.setClaim(id, "hardcover", b.hardcover, fmt.Sprint(s.workNo+b.hardcover), b.source)
+}
+
+// setClaim stores one as the scanner and the metadata service do: a row that
+// says the same keeps its time.
+func (s *shelf) setClaim(id, provider string, number int, value, source string) {
+	s.t.Helper()
+	if number == 0 {
+		s.exec(`DELETE FROM media_item_work_ids WHERE content_id = $1 AND provider = $2`, id, provider)
+		return
 	}
-	if b.hardcover != 0 {
-		s.exec(`INSERT INTO media_item_work_ids (content_id, provider, provider_id, source) VALUES ($1, 'hardcover', $2, $3)`, id, fmt.Sprint(s.workNo+b.hardcover), b.source)
-	}
+	s.exec(`INSERT INTO media_item_work_ids (content_id, provider, provider_id, source) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (content_id, provider) DO UPDATE SET provider_id = EXCLUDED.provider_id, source = EXCLUDED.source, updated_at = now()
+		WHERE (media_item_work_ids.provider_id, media_item_work_ids.source) IS DISTINCT FROM (EXCLUDED.provider_id, EXCLUDED.source)`,
+		id, provider, value, source)
 }
 
 // worldBook gives a book of a random world this shelf's own names and IDs.
@@ -196,9 +207,7 @@ func (s *shelf) worldBook(i int, b worldBook) book {
 // last one.
 func (s *shelf) claim(id string, openLibrary int, source string) {
 	s.t.Helper()
-	s.exec(`INSERT INTO media_item_work_ids (content_id, provider, provider_id, source) VALUES ($1, 'openlibrary_work', $2, $3)
-		ON CONFLICT (content_id, provider) DO UPDATE SET provider_id = EXCLUDED.provider_id, source = EXCLUDED.source`,
-		id, fmt.Sprintf("OL%dW", s.workNo+openLibrary), source)
+	s.setClaim(id, "openlibrary_work", openLibrary, fmt.Sprintf("OL%dW", s.workNo+openLibrary), source)
 }
 
 func (s *shelf) favorite(workID string) {
@@ -440,6 +449,31 @@ func TestEnsureWorkPromotesAndMergesDB(t *testing.T) {
 	if got := s.favorites(); s.workOf(audio) != s.openLibraryID(4) || !slices.Equal(got, []string{s.openLibraryID(4)}) {
 		t.Fatalf("merged work = %s with favorites %q, want both on %s", s.workOf(audio), got, s.openLibraryID(4))
 	}
+}
+
+// What people keep on a book is about its editions, so no other edition takes it
+// over by naming the book's ID, not even while the book's own files are away.
+func TestEnsureWorkKeepsBooksWithTheirEditionsDB(t *testing.T) {
+	s := newShelf(t)
+	first := s.add(book{title: "The Long Road", author: "Ada Marsh", openLibrary: 1, source: "7"})
+	second := s.add(book{title: "Harbor", author: "Ada Marsh"})
+	road, harbor := s.ensure(first), s.ensure(second)
+	s.favorite(road)
+	s.exec(`UPDATE book_editions SET link_source = 'manual' WHERE edition_content_id = $1`, second)
+	s.exec(`DELETE FROM media_item_libraries WHERE content_id = $1`, second)
+
+	// A refresh gives the first book another ID, and new editions name the IDs
+	// that both books have.
+	s.claim(first, 2, "7")
+	newRoad := s.add(book{title: "Lanterns", author: "Ada Marsh", openLibrary: 1})
+	newHarbor := s.add(book{title: "Harbor", author: "Ada Marsh"})
+	for _, id := range []string{newRoad, newHarbor, first} {
+		s.ensure(id)
+	}
+	if got := []string{s.workOf(first), s.workOf(second)}; !slices.Equal(got, []string{road, harbor}) {
+		t.Fatalf("books of the first editions = %q, want them to keep %q", got, []string{road, harbor})
+	}
+	s.wantGroups([]string{first}, []string{newRoad}, []string{second, newHarbor})
 }
 
 // When Match merges an edition into another, the favorite of its book follows

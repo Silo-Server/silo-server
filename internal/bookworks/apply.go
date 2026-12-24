@@ -29,14 +29,14 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 			touched[g.work], changed = true, true
 		}
 	}
-	for _, g := range groups {
-		if g.rename != "" {
-			if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{g.work.id}, []string{g.rename}); err != nil {
-				return "", err
-			}
-			slog.InfoContext(ctx, "bookworks: book took its catalog ID", "component", "bookworks", "from", g.work.id, "to", g.rename)
+	for _, g := range st.renames {
+		if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{g.work.id}, []string{g.rename}); err != nil {
+			return "", err
 		}
-		if g.rename != "" || g.confirmAnchor {
+		slog.InfoContext(ctx, "bookworks: book took its catalog ID", "component", "bookworks", "from", g.work.id, "to", g.rename)
+	}
+	for _, g := range groups {
+		if g.rename != "" || g.weighed {
 			if _, err := tx.Exec(ctx, `UPDATE book_works SET anchored_at = now() WHERE work_content_id = $1`, cmp.Or(g.rename, g.work.id)); err != nil {
 				return "", fmt.Errorf("recording the anchor of work %s: %w", g.work.id, err)
 			}
@@ -48,7 +48,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 	for _, g := range groups {
 		to := g.work
 		if to == nil {
-			id, err := createWork(ctx, tx, g.editions[0].id, g.newIDs)
+			id, err := createWork(ctx, tx, g.editions[0].id, g.newID)
 			if err != nil {
 				return "", err
 			}
@@ -82,7 +82,8 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 			SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::float8[])
 			ON CONFLICT (edition_content_id) DO UPDATE
 			SET work_content_id = EXCLUDED.work_content_id, link_source = EXCLUDED.link_source,
-			    confidence = EXCLUDED.confidence, updated_at = now()`,
+			    confidence = EXCLUDED.confidence, updated_at = now(),
+			    created_at = CASE WHEN book_editions.work_content_id = EXCLUDED.work_content_id THEN book_editions.created_at ELSE now() END`,
 			editions, works, sources, confidences); err != nil {
 			return "", fmt.Errorf("linking editions: %w", err)
 		}
@@ -109,14 +110,10 @@ func dissolved(groups []*group, w *work) bool {
 	return slices.ContainsFunc(groups, func(g *group) bool { return slices.Contains(g.dissolve, w) })
 }
 
-// createWork inserts a work for an edition under the first of ids, or a
-// generated ID when there is none. It is as old as its edition: a new work is
-// not a new arrival.
-func createWork(ctx context.Context, tx pgx.Tx, editionID string, ids []string) (string, error) {
-	var workID string
-	if len(ids) > 0 {
-		workID = ids[0]
-	} else {
+// createWork inserts a work for an edition under workID, or a generated ID when
+// that is empty. It is as old as its edition: a new work is not a new arrival.
+func createWork(ctx context.Context, tx pgx.Tx, editionID, workID string) (string, error) {
+	if workID == "" {
 		var err error
 		if workID, err = idgen.NextID(); err != nil {
 			return "", fmt.Errorf("generating a work ID: %w", err)
@@ -145,7 +142,7 @@ func createWork(ctx context.Context, tx pgx.Tx, editionID string, ids []string) 
 // merge does, and takes over a chosen edition only when it has none.
 func mergeWork(ctx context.Context, tx pgx.Tx, from, to string) error {
 	if _, err := tx.Exec(ctx, `
-		UPDATE book_editions SET work_content_id = $2, updated_at = now() WHERE work_content_id = $1`, from, to); err != nil {
+		UPDATE book_editions SET work_content_id = $2, created_at = now(), updated_at = now() WHERE work_content_id = $1`, from, to); err != nil {
 		return fmt.Errorf("moving the editions of work %s to %s: %w", from, to, err)
 	}
 	if _, err := tx.Exec(ctx, `
