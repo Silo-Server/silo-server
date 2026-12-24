@@ -267,6 +267,9 @@ watches instead.
   running an old version writes its old key, which is ignored, so a rolling deploy
   can't undo the re-read. Imports never re-add a play the profile removed
   (`user_history_hidden_items`).
+- The progress cursor key carries a version too, now `plugin.remote.progress.v2`. It was
+  raised so connections read again the episode resume points an earlier version dropped
+  for lack of a length. Points older than Silo's own progress are still rejected.
 - A restore keeps the live connection's cursors and takes the kept rows from the backup.
   A watch first kept after the backup was taken is not read again.
 
