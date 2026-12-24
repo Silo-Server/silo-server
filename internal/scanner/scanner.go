@@ -2883,7 +2883,8 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 	// Every book scan runs this over the whole folder, so roots that already
 	// name their item are left unwritten. The comparison stays outside the
 	// DISTINCT ON: inside, a root holding two items would swap its owner on
-	// every scan. The order picks the same one of them each time.
+	// every scan. The inner order keeps that owner fixed. The outer one has
+	// overlapping scans lock roots in the same order, so they don't deadlock.
 	if _, err := s.fileRepo.Pool().Exec(ctx, `
 		INSERT INTO media_item_roots (media_folder_id, canonical_root_path, content_id)
 		SELECT present.media_folder_id, present.canonical_root_path, present.content_id
@@ -2905,6 +2906,7 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 			  AND mir.canonical_root_path = present.canonical_root_path
 			  AND mir.content_id = present.content_id
 		)
+		ORDER BY present.media_folder_id, present.canonical_root_path
 		ON CONFLICT (media_folder_id, canonical_root_path)
 		DO UPDATE SET content_id = EXCLUDED.content_id,
 			last_seen_at = NOW()
