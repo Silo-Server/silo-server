@@ -90,10 +90,6 @@
 # active show's whole history, and still matches the full query.
 ./internal/catalog TestRecentTVListNewestReadsRecentArrivalsOnly
 
-# Continue Watching: only an in-progress episode sets how far back the
-# superseded walk reads the profile's completed rows.
-./internal/catalog TestSupersededCutoffIgnoresInProgressMoviesPostgres
-
 # Server smart collection collages: built from the first matches each viewer
 # can access, ready once the collection is saved, and served by list reads
 # with one statement.
