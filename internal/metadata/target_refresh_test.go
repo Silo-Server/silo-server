@@ -149,7 +149,8 @@ func TestRefreshScheduledTargetEpisodePersistsOnlySelectedEpisode(t *testing.T) 
 // A refresh of one episode adds the season's episodes with no row yet, such as
 // the next one to air. Reset to Provider changes only its target, and a target
 // no provider lists is still not found. When the new episodes can't be stored
-// the refresh fails, since only its retry adds them, but its target is updated.
+// the refresh fails and the series owes one that adds them, also after the
+// scheduled batch's debt sweep, but the target is updated.
 func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
 	target := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 3, Title: "Provider Episode 3"}
 	upcoming := EpisodeResult{SeasonNumber: 5, EpisodeNumber: 5, Title: "Next week", AirDate: "2099-01-05",
@@ -174,6 +175,9 @@ func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
 			provider := &targetRefreshProvider{seasons: tt.seasons, episodesBySeason: map[int][]EpisodeResult{5: tt.episodes}}
 			h, seriesID, _, episodeID := seedTargetRefreshHarness(provider)
 			h.service.episodeRepo.(*fakeEpisodeRepo).insertMissingErr = tt.insertErr
+			debts := newFakeRefreshDebtRepo()
+			h.service.refreshDebtRepo = debts
+			batchCtx, flush := h.service.BeginScheduledRefreshBatch(t.Context())
 			refresh := func(ctx context.Context) error {
 				return h.service.RefreshScheduledTargetForLibrary(ctx, RefreshTargetEpisode, episodeID, 0, "")
 			}
@@ -182,12 +186,16 @@ func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
 					return h.service.ResetTargetForLibrary(ctx, RefreshTargetEpisode, episodeID, 0)
 				}
 			}
-			if err := refresh(t.Context()); !errors.Is(err, tt.wantErr) {
+			if err := refresh(batchCtx); !errors.Is(err, tt.wantErr) {
 				t.Fatalf("refresh error = %v, want %v", err, tt.wantErr)
 			}
+			flush(t.Context())
 			if tt.insertErr != nil {
 				if own, err := h.service.episodeRepo.GetByID(t.Context(), episodeID); err != nil || own.Title != target.Title {
 					t.Fatalf("target = %+v, %v; want it updated", own, err)
+				}
+				if _, err := debts.GetTarget(t.Context(), RefreshTargetItem, seriesID); err != nil {
+					t.Fatalf("series refresh debt: %v, want the retry that adds S05E05", err)
 				}
 			}
 			added, err := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 5)

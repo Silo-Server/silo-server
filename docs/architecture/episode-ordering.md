@@ -37,7 +37,7 @@ a row keeps the source `season_list` and owes its own refresh once its file
 arrives. The refresh translates it only from a language that provider lists it
 in. When another writer stores such an episode or its provider ID first,
 the refresh leaves that row and the season's marks alone. When storing the new
-episodes fails, the refresh fails, so its retry adds them. A localization write, full or scoped, leaves
+episodes fails, the refresh fails and queues one of the series, which adds them. A localization write, full or scoped, leaves
 the other rows alone and unlists only the ones it created that the provider
 doesn't list (`unlistCreatedEpisodes`). A row with an `episode_libraries` link
 is always listed. Unlisted rows keep their text and IDs. The calendar,

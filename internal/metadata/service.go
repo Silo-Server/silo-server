@@ -8154,9 +8154,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if err != nil {
 				slog.WarnContext(ctx, "metadata: adding a season's new episodes failed", "component", "metadata",
 					"series_id", seriesID, "count", len(missing), "error", err)
-				// No row records that these episodes are missing, so only a
-				// retry of this refresh adds them.
 				episodesErr = fmt.Errorf("adding the season's new episodes: %w", err)
+				// The target can be complete now, and then the series' debt
+				// sweep clears its failure. No row records that the new
+				// episodes are missing, so the series owes the refresh that
+				// adds them, also when this one ran out of time.
+				queueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seriesEpisodeSyncTimeout)
+				now := time.Now().UTC()
+				s.requestSeriesEpisodeListRefresh(queueCtx, seriesID, now.Format(time.DateOnly), now)
+				cancel()
 			}
 			siblings = slices.DeleteFunc(siblings, func(write preparedEpisodeWrite) bool {
 				return write.created && !slices.Contains(inserted, write.model.ContentID)
