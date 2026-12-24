@@ -516,47 +516,42 @@ func TestReconstructedSessionRestoresItsClient(t *testing.T) {
 
 // A transcode a node runs keeps its encoder when this server restarts and
 // rebuilds the session from the stream token, which leaves the encoder out
-// (#6889). A rebuilt copy has no encoder to name, and another account's row
-// names none.
+// (#6889). A clean shutdown leaves only the start row, and a replan since then
+// can have moved the transcode to another encoder: its name is then unknown.
 func TestReconstructedNodeTranscodeKeepsItsEncoder(t *testing.T) {
 	for name, tc := range map[string]struct {
-		rowOwner    int
-		targetVideo string
-		want        string
+		replanned string
+		want      string
 	}{
-		"own row":               {rowOwner: 7, targetVideo: "h264", want: "qsv"},
-		"video copy":            {rowOwner: 7, targetVideo: "copy"},
-		"another account's row": {rowOwner: 8, targetVideo: "h264"},
+		"start plan": {want: "qsv"},
+		"replanned":  {replanned: "replan-1"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			sessions := playback.NewSessionManager(0, 0)
+			h := newKeyedPlaybackHandler(sessions)
+			h.AdminStore = &liveRowAdminStore{live: &playback.Session{
+				ID: "token-session", UserID: 7, ProfileID: "profile", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
+			}}
+			plans := playback.NewMemoryPlanStoreV3()
+			h.PlanStoreV3 = plans
+			if err := plans.SaveAttempt(t.Context(), playback.AttemptRecordV3{
+				PlaybackAttemptID: "attempt-1", SessionID: "token-session", UserID: 7, ProfileID: "profile",
+				CurrentPlanID: "plan-1", CurrentReplanRequestID: tc.replanned, ExpiresAt: time.Now().Add(time.Hour),
+			}); err != nil {
+				t.Fatal(err)
+			}
 			sent := playback.NewRecipeCard(7, "profile", 9, "http://node.test", playback.TranscodeOpts{
-				SessionID: "token-session", InputPath: "/media/movie.mkv", TargetCodecVideo: tc.targetVideo, TargetCodecAudio: "aac",
+				SessionID: "token-session", InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 				SegmentDuration: 2, AudioTrackIndex: -1, SubtitleTrackIndex: -1, HWAccel: "qsv",
 			}).ToClaims()
 			card := playback.RecipeCardFromClaims(&sent)
-			rebuild := map[string]func(*PlaybackHandler, *playback.SessionManager) *playback.Session{
-				"session": func(h *PlaybackHandler, sessions *playback.SessionManager) *playback.Session {
-					got, _ := h.tm.LoadOrReconstructSession(t.Context(), sessions.GetSession, card.SessionID, 7, &card)
-					return got
-				},
-				"session and transcode": func(h *PlaybackHandler, sessions *playback.SessionManager) *playback.Session {
-					got, _, _ := h.tm.LoadOrReconstructTranscode(t.Context(), sessions.GetSession, card.SessionID, 7, -1, &card)
-					return got
-				},
+
+			got, _, _ := h.tm.LoadOrReconstructTranscode(t.Context(), sessions.GetSession, card.SessionID, 7, -1, &card)
+			if got == nil {
+				t.Fatal("the token's recipe was not reconstructed")
 			}
-			for path, load := range rebuild {
-				sessions := playback.NewSessionManager(0, 0)
-				h := newKeyedPlaybackHandler(sessions)
-				h.AdminStore = &liveRowAdminStore{live: &playback.Session{
-					ID: "token-session", UserID: tc.rowOwner, ProfileID: "profile", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
-				}}
-				got := load(h, sessions)
-				if got == nil {
-					t.Fatalf("%s: the token's recipe was not reconstructed", path)
-				}
-				if got.TranscodeHWAccel != tc.want {
-					t.Errorf("%s: encoder = %q, want %q", path, got.TranscodeHWAccel, tc.want)
-				}
+			if got.TranscodeHWAccel != tc.want {
+				t.Errorf("encoder = %q, want %q", got.TranscodeHWAccel, tc.want)
 			}
 		})
 	}

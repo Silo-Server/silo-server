@@ -87,14 +87,15 @@ func detachedSessionRouteStale(
 	if out.OutputContainer != "" && session.OutputContainer != "" && session.OutputContainer != out.OutputContainer {
 		return true
 	}
-	if !fromLiveRow {
-		return record.CurrentReplanRequestID != ""
-	}
-	if record.CurrentPlanID == "" {
-		return false
-	}
-	if session.PlanID != "" {
-		return session.PlanID != record.CurrentPlanID
+	return rowPredatesPlan(session.PlanID, record, fromLiveRow)
+}
+
+// rowPredatesPlan reports whether a session row with planID may describe a plan
+// older than record.CurrentPlanID. The start row (fromLiveRow false) names no
+// later plan, so any replan makes it old.
+func rowPredatesPlan(planID string, record *playback.AttemptRecordV3, fromLiveRow bool) bool {
+	if fromLiveRow && planID != "" && record.CurrentPlanID != "" {
+		return planID != record.CurrentPlanID
 	}
 	return record.CurrentReplanRequestID != ""
 }

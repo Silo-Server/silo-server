@@ -89,9 +89,7 @@ func (f *fakeSessionRegistry) ConfirmReconstructedExecution(expected *Session, r
 	current := f.sessions[expected.ID]
 	if current == expected && current.streamRevision == revision {
 		current.ToneMapMode = mode
-		if encoderHWAccel != "" {
-			current.TranscodeHWAccel = encoderHWAccel
-		}
+		current.TranscodeHWAccel = encoderHWAccel
 	}
 	return current
 }
@@ -225,6 +223,10 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 		return opts, nil
 	}
 	m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		// The player reports progress while its transcode is rebuilt.
+		if err := sessions.UpdateProgress("s", 12, false); err != nil {
+			t.Error(err)
+		}
 		return &TranscodeSession{opts: opts}, nil
 	}
 
