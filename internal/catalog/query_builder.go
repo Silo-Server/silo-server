@@ -131,7 +131,11 @@ func (qb *QueryBuilder) Build(input any) (string, []any, error) {
 	anyGroup := normalized.Match == "any" && len(normalized.Groups) > 1
 	var groupClauses []string
 	for _, group := range normalized.Groups {
-		qb.perRowCompletion = perRow || anyGroup || (group.Match == "any" && len(group.Rules) > 1)
+		anyRule := anyGroup || (group.Match == "any" && len(group.Rules) > 1)
+		qb.perRowCompletion = perRow || anyRule
+		if qb.books != nil {
+			qb.books.mustPass = !anyRule
+		}
 		clause, err := qb.buildGroup(group)
 		if err != nil {
 			return "", nil, err
@@ -427,9 +431,13 @@ func (qb *QueryBuilder) buildGroup(group QueryGroup) (string, error) {
 	if combinedTechnicalClause != "" {
 		ruleClauses = append(ruleClauses, combinedTechnicalClause)
 	}
+	mustPass := qb.books != nil && qb.books.mustPass
 	for index, rule := range group.Rules {
 		if consumedRules[index] {
 			continue
+		}
+		if mustPass {
+			qb.books.mustPass = rule.Op != "is_not"
 		}
 		clause, err := qb.buildRule(rule)
 		if err != nil {
@@ -922,7 +930,7 @@ func isSameFileTechnicalRule(rule QueryRule) bool {
 }
 
 func (qb *QueryBuilder) mediaFileLibraryScopeClause(alias string) string {
-	if len(qb.libraryIDs) == 0 {
+	if len(qb.libraryIDs) == 0 || qb.books != nil { // listedFiles are in the scope.
 		return "TRUE"
 	}
 	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
@@ -1038,7 +1046,7 @@ func (qb *QueryBuilder) buildInProgressClause(rule QueryRule) (string, error) {
 		return "", fmt.Errorf("in_progress requires a boolean value")
 	}
 	if qb.books != nil {
-		return qb.readBookClause(startedEditionsSQL, value), nil
+		return qb.readBookClause(startedEditionsSQL, qb.visibleEditions(), value), nil
 	}
 	if qb.mediaScope == "ebook" {
 		return qb.buildEbookInProgressClause(value), nil
@@ -1655,6 +1663,16 @@ func (qb *QueryBuilder) resolutionRankExpr() string {
 }
 
 func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (string, []any) {
+	if qb.books != nil {
+		return fmt.Sprintf(
+			`LEFT JOIN (
+			SELECT mf.work_content_id AS content_id, %s AS %s
+			FROM %s mf
+			WHERE TRUE%s
+			GROUP BY mf.work_content_id
+		) sort_files ON sort_files.content_id = %s.content_id`,
+			aggregateExpr, columnAlias, qb.listedFiles(), qb.inScopeFormat("mf.edition_format"), qb.alias), nil
+	}
 	whereParts := []string{"mf.missing_since IS NULL"}
 	var args []any
 	if len(qb.libraryIDs) > 0 {
@@ -1662,23 +1680,18 @@ func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (st
 		whereParts = append(whereParts, fmt.Sprintf("mf.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
 		args = append(args, scopeArgs...)
 	}
-	groupExpr, files := qb.mediaFileGroupExpr("mf"), "media_files mf"
-	if qb.books != nil {
-		groupExpr = "le.work_content_id"
-		files += " JOIN " + qb.listedEditions() + " le ON le.edition_content_id = mf.content_id"
-	}
+	groupExpr := qb.mediaFileGroupExpr("mf")
 
 	joinSQL := fmt.Sprintf(
 		`LEFT JOIN (
 			SELECT %s AS content_id, %s AS %s
-			FROM %s
+			FROM media_files mf
 			WHERE %s
 			GROUP BY %s
 		) sort_files ON sort_files.content_id = %s.content_id`,
 		groupExpr,
 		aggregateExpr,
 		columnAlias,
-		files,
 		strings.Join(whereParts, " AND "),
 		groupExpr,
 		qb.alias,

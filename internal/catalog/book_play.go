@@ -18,28 +18,54 @@ import (
 // VisibleEditions is EditionsOfBooks for a viewer: only the editions they may
 // see, and only the books that have one.
 func VisibleEditions(ctx context.Context, q rowQuerier, bookIDs []string, filter AccessFilter) (map[string][]BookEdition, error) {
+	all, err := editionsForViewer(ctx, q, bookIDs, filter)
+	if err != nil {
+		return nil, err
+	}
+	editions := make(map[string][]BookEdition, len(all))
+	for book, of := range all {
+		for _, edition := range of {
+			if edition.visible {
+				editions[book] = append(editions[book], edition.BookEdition)
+			}
+		}
+	}
+	return editions, nil
+}
+
+// viewerEdition is an edition of a book. One the viewer may not see still counts
+// for whether they finished the book, and for nothing else.
+type viewerEdition struct {
+	BookEdition
+	visible bool
+}
+
+// editionsForViewer is EditionsOfBooks with which editions the viewer may see.
+func editionsForViewer(ctx context.Context, q rowQuerier, bookIDs []string, filter AccessFilter) (map[string][]viewerEdition, error) {
 	if len(bookIDs) == 0 {
 		return nil, nil
 	}
 	args := []any{bookIDs}
 	argIdx := 2
 	rows, err := q.Query(ctx, `
-		SELECT be.work_content_id, be.edition_content_id, edition.type
+		SELECT be.work_content_id, be.edition_content_id, edition.type, (`+editionConditions(filter, false, &args, &argIdx)+`) IS TRUE
 		FROM book_editions be
 		JOIN media_items edition ON edition.content_id = be.edition_content_id
 		WHERE be.work_content_id = ANY($1::text[])
-		  AND `+editionConditions(filter, false, &args, &argIdx)+`
 		ORDER BY be.work_content_id, be.created_at, be.edition_content_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("reading the editions of books: %w", err)
 	}
-	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Book, ContentID, Type string }])
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		Book, ContentID, Type string
+		Visible               bool
+	}])
 	if err != nil {
 		return nil, fmt.Errorf("reading the editions of books: %w", err)
 	}
-	editions := make(map[string][]BookEdition)
+	editions := make(map[string][]viewerEdition)
 	for _, edition := range found {
-		editions[edition.Book] = append(editions[edition.Book], BookEdition{ContentID: edition.ContentID, Type: edition.Type})
+		editions[edition.Book] = append(editions[edition.Book], viewerEdition{BookEdition{ContentID: edition.ContentID, Type: edition.Type}, edition.Visible})
 	}
 	return editions, nil
 }

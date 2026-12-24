@@ -251,7 +251,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	// The editions of the books a search can return, whose titles find them.
 	editions := ""
 	if includeMediaItems && searchesEditionTitles(mediaTypes, filter) {
-		editions = editionConditions(filter, true, &args, &argIdx)
+		editions = foundEditionConditions(filter, &args, &argIdx)
 	}
 	var mediaTitleConditions, mediaOverviewConditions []string
 	if includeMediaItems {

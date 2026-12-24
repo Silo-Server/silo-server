@@ -154,7 +154,11 @@ func (p previewPagePlan) partsRelation(after *QueryCursor, limit int) (string, [
 		for i, term := range part.cursorTerms {
 			columns += ", " + term.expression + " AS " + strings.TrimPrefix(partSortKey("", i), ".")
 		}
-		sql := part.withClause() + "SELECT " + columns + " " + part.fromClausePaged + " " + andWhere(part.whereClause, seek)
+		from := part.fromClausePaged
+		if limit > 0 {
+			from = fromLongRuntimes(from, part.longRuntime)
+		}
+		sql := part.withClause() + "SELECT " + columns + " " + from + " " + andWhere(part.whereClause, seek)
 		if limit > 0 {
 			partArgs = append(partArgs, limit)
 			sql += fmt.Sprintf(" %s LIMIT $%d", part.orderBy, len(partArgs))
@@ -182,6 +186,9 @@ func (p previewPagePlan) unionOfParts(render func(previewPagePlan) (string, []an
 // countPartsSQL is countSQL for a plan of parts.
 func (p previewPagePlan) countPartsSQL() (string, []any) {
 	from, args, _ := p.unionOfParts(func(part previewPagePlan) (string, []any, error) {
+		if part.counted != nil {
+			part = *part.counted
+		}
 		partArgs := append(slices.Clone(part.cteArgs), part.args...)
 		return part.withClause() + "SELECT 1 " + part.fromClauseCount + " " + part.whereClause, partArgs, nil
 	})

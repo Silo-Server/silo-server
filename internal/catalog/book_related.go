@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -67,9 +69,17 @@ func (s *DetailService) relatedBooks(ctx context.Context, item *models.MediaItem
 	if len(series.ids) < 2 {
 		series.ids = nil // Only the book itself.
 	}
-	tiles, err := s.relatedBookTiles(ctx, append(append(append([]string{}, series.ids...), byAuthor...), similar...), filter)
+	items, err := s.shownItems(ctx, append(append(append([]string{}, series.ids...), byAuthor...), similar...), filter)
+	if failed("items", err) {
+		return related
+	}
+	tiles, err := s.relatedBookTiles(ctx, items, filter)
 	if failed("tiles", err) {
 		return related
+	}
+	if len(series.ids) > 0 {
+		// Without the positions, the books still stand in the order of the series.
+		failed("positions", s.showSeriesPositions(ctx, &series, items))
 	}
 	pick := func(ids []string) []AudiobookRelatedItem {
 		row := make([]AudiobookRelatedItem, 0, len(ids))
@@ -186,6 +196,15 @@ type seriesBooks struct {
 	positions map[string]*int
 }
 
+func (b *seriesBooks) setPosition(id string, position *float64) {
+	if position == nil {
+		return
+	}
+	if whole := int(*position); float64(whole) == *position {
+		b.positions[id] = &whole
+	}
+}
+
 // booksInSeries reads the series of item with all of its books, item among them.
 func (s *DetailService) booksInSeries(ctx context.Context, item *models.MediaItem, filter AccessFilter) (seriesBooks, error) {
 	var series seriesBooks
@@ -218,20 +237,44 @@ func (s *DetailService) booksInSeries(ctx context.Context, item *models.MediaIte
 	var position *float64
 	_, err = pgx.ForEachRow(rows, []any{&id, &position}, func() error {
 		series.ids = append(series.ids, id)
-		if position != nil {
-			if whole := int(*position); float64(whole) == *position {
-				series.positions[id] = &whole
-			}
-		}
+		series.setPosition(id, position)
 		return nil
 	})
 	return series, err
 }
 
-// relatedBookTiles builds the tiles of the books in ids, by content ID, with one
-// lookup of each kind for all rows. The listening time of a book is that of its
-// longest edition, over the files the viewer may play.
-func (s *DetailService) relatedBookTiles(ctx context.Context, ids []string, filter AccessFilter) (map[string]AudiobookRelatedItem, error) {
+// showSeriesPositions gives the books whose text is another edition's (TextFrom)
+// the position of that edition, or none when it is not in the series.
+func (s *DetailService) showSeriesPositions(ctx context.Context, series *seriesBooks, items []*models.MediaItem) error {
+	books := make(map[string]string)
+	for _, item := range items {
+		if slices.Contains(series.ids, item.ContentID) && seriesID(item) != item.ContentID {
+			books[seriesID(item)] = item.ContentID
+			delete(series.positions, item.ContentID)
+		}
+	}
+	if len(books) == 0 {
+		return nil
+	}
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+	rows, err := s.itemRepo.pool.Query(ctx, `
+		SELECT s.content_id, s.series_index::float8 FROM `+bookSeriesSQL("", true)+` s
+		WHERE s.content_id = ANY($1::text[]) AND LOWER(s.series_name) = LOWER($2)`,
+		slices.Collect(maps.Keys(books)), series.name)
+	if err != nil {
+		return err
+	}
+	var edition string
+	var position *float64
+	_, err = pgx.ForEachRow(rows, []any{&edition, &position}, func() error {
+		series.setPosition(books[edition], position)
+		return nil
+	})
+	return err
+}
+
+// shownItems reads items as the viewer may see them.
+func (s *DetailService) shownItems(ctx context.Context, ids []string, filter AccessFilter) ([]*models.MediaItem, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -239,8 +282,15 @@ func (s *DetailService) relatedBookTiles(ctx context.Context, ids []string, filt
 	if err != nil {
 		return nil, err
 	}
-	if items, err = s.LocalizeItemModels(ctx, items, filter); err != nil {
-		return nil, err
+	return s.LocalizeItemModels(ctx, items, filter)
+}
+
+// relatedBookTiles builds the tiles of the books items, by content ID, with one
+// lookup of each kind for all rows. The listening time of a book is that of its
+// longest edition, over the files the viewer may play.
+func (s *DetailService) relatedBookTiles(ctx context.Context, items []*models.MediaItem, filter AccessFilter) (map[string]AudiobookRelatedItem, error) {
+	if len(items) == 0 {
+		return nil, nil
 	}
 	var bookIDs []string
 	posters := make([]string, 0, len(items))
@@ -250,21 +300,26 @@ func (s *DetailService) relatedBookTiles(ctx context.Context, ids []string, filt
 		}
 		posters = append(posters, item.PosterPath)
 	}
-	editions, err := VisibleEditions(ctx, s.itemRepo.pool, bookIDs, filter)
+	editions, err := editionsForViewer(ctx, s.itemRepo.pool, bookIDs, filter)
 	if err != nil {
 		return nil, err
 	}
-	var all []BookEdition
-	editionsOf := func(item *models.MediaItem) []BookEdition {
+	var all, visible []BookEdition
+	editionsOf := func(item *models.MediaItem) []viewerEdition {
 		if item.Type == bookItemType {
 			return editions[item.ContentID]
 		}
-		return []BookEdition{{ContentID: item.ContentID, Type: item.Type}}
+		return []viewerEdition{{BookEdition{ContentID: item.ContentID, Type: item.Type}, true}}
 	}
 	for _, item := range items {
-		all = append(all, editionsOf(item)...)
+		for _, edition := range editionsOf(item) {
+			all = append(all, edition.BookEdition)
+			if edition.visible {
+				visible = append(visible, edition.BookEdition)
+			}
+		}
 	}
-	durations, err := s.listeningTimes(ctx, all, filter)
+	durations, err := s.listeningTimes(ctx, visible, filter)
 	if err != nil {
 		return nil, err
 	}

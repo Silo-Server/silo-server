@@ -1171,7 +1171,7 @@ var catalogSearchMeilisearchSettingsFingerprint = func() string {
 func catalogSearchMeilisearchIndexSettings() map[string]any {
 	return map[string]any{
 		"displayedAttributes":  []string{"content_id", "type"},
-		"filterableAttributes": []string{"type", "library_ids"},
+		"filterableAttributes": []string{"type", "library_ids", "edition_formats", "edition_rating_ages", "edition_advisory_ages"},
 		// The overview and tagline are not indexed. A word that appears
 		// once in a synopsis made unrelated titles outrank the one searched
 		// for, and descriptive searches drew enough synopsis hits to bury
@@ -1248,23 +1248,29 @@ func setSearchIndexTaskResult(progress SearchIndexProgressReporter, result any) 
 }
 
 type catalogSearchDocument struct {
-	ContentID     string               `json:"content_id"`
-	Type          string               `json:"type"`
-	Title         string               `json:"title"`
-	SortTitle     string               `json:"sort_title,omitempty"`
-	OriginalTitle string               `json:"original_title,omitempty"`
-	Aliases       []string             `json:"-"`
-	TitleVariants []string             `json:"title_variants,omitempty"`
-	Year          int                  `json:"year,omitempty"`
-	Genres        []string             `json:"genres,omitempty"`
-	Studios       []string             `json:"studios,omitempty"`
-	Networks      []string             `json:"networks,omitempty"`
-	Countries     []string             `json:"countries,omitempty"`
-	Keywords      []string             `json:"keywords,omitempty"`
-	People        []string             `json:"people,omitempty"`
-	LibraryIDs    []int32              `json:"library_ids,omitempty"`
-	SchemaVersion int                  `json:"schema_version"`
-	Vectors       map[string][]float32 `json:"_vectors,omitempty"`
+	ContentID     string   `json:"content_id"`
+	Type          string   `json:"type"`
+	Title         string   `json:"title"`
+	SortTitle     string   `json:"sort_title,omitempty"`
+	OriginalTitle string   `json:"original_title,omitempty"`
+	Aliases       []string `json:"-"`
+	TitleVariants []string `json:"title_variants,omitempty"`
+	Year          int      `json:"year,omitempty"`
+	Genres        []string `json:"genres,omitempty"`
+	Studios       []string `json:"studios,omitempty"`
+	Networks      []string `json:"networks,omitempty"`
+	Countries     []string `json:"countries,omitempty"`
+	Keywords      []string `json:"keywords,omitempty"`
+	People        []string `json:"people,omitempty"`
+	LibraryIDs    []int32  `json:"library_ids,omitempty"`
+	// Only a book has these: what its editions have, each value once, for
+	// meilisearchBookFilter. Ages are minimum ages, noEditionAge for an edition
+	// without one.
+	EditionFormats      []string             `json:"edition_formats,omitempty"`
+	EditionRatingAges   []int32              `json:"edition_rating_ages,omitempty"`
+	EditionAdvisoryAges []int32              `json:"edition_advisory_ages,omitempty"`
+	SchemaVersion       int                  `json:"schema_version"`
+	Vectors             map[string][]float32 `json:"_vectors,omitempty"`
 	// Popularity orders hits that tie on every other ranking rule. Always
 	// sent: Meilisearch leaves a custom ranking rule undefined for documents
 	// that lack its attribute.
@@ -1280,6 +1286,9 @@ type catalogSearchDocument struct {
 	DocDigest    string `json:"doc_digest,omitempty"`
 	VectorDigest string `json:"vector_digest,omitempty"`
 }
+
+// noEditionAge stands in a book's document for an edition without an age.
+const noEditionAge = -1
 
 // catalogSearchTypeRank is a document's type_rank: 1 for an episode, 0 for
 // every other type. An episode often has the same title as a film or series
@@ -1405,7 +1414,8 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				-- no search event (it would flood the outbox on every
 				-- metadata refresh), so the indexed value refreshes when the
 				-- document is reindexed for another reason or rebuilt.
-				COALESCE(popularity.votes, 0)
+				COALESCE(popularity.votes, 0),
+				editions.formats, editions.rating_ages, editions.advisory_ages
 			FROM candidates c
 			JOIN media_items mi ON c.type <> 'episode' AND mi.content_id = c.content_id
 			-- A book is found by the titles of its editions too. A change of an
@@ -1450,6 +1460,14 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				FROM media_item_rating_sources rs
 				WHERE rs.content_id = mi.content_id
 			) popularity ON true
+			LEFT JOIN LATERAL (
+				SELECT array_agg(DISTINCT edition.type) AS formats,
+				       array_agg(DISTINCT COALESCE(edition.content_rating_age, %[7]d)) AS rating_ages,
+				       array_agg(DISTINCT COALESCE(edition.advisory_age, %[7]d)) AS advisory_ages
+				FROM book_editions be
+				JOIN media_items edition ON edition.content_id = be.edition_content_id
+				WHERE be.work_content_id = mi.content_id AND mi.type = 'book'
+			) editions ON true
 			UNION ALL
 			-- An episode's document reads these episode columns: content_id,
 			-- series_id (the join to its series), title, episode_number and
@@ -1466,7 +1484,8 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				COALESCE(EXTRACT(YEAR FROM e.air_date)::integer, 0),
 				ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[],
 				COALESCE(libraries.ids, ARRAY[]::integer[]),
-				0::bigint
+				0::bigint,
+				NULL::text[], NULL::integer[], NULL::integer[]
 			FROM candidates c
 			JOIN episodes e ON c.type = 'episode' AND e.content_id = c.content_id
 			LEFT JOIN LATERAL (
@@ -1477,7 +1496,7 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 		) documents
 		ORDER BY content_id ASC`,
 		mediaPredicate, catalogSearchListedSQL, mediaTypePredicate,
-		episodePredicate, episodeTypePredicate, limitClause)
+		episodePredicate, episodeTypePredicate, limitClause, noEditionAge)
 }
 
 func scanCatalogSearchDocuments(rows pgx.Rows) ([]catalogSearchDocument, error) {
@@ -1500,6 +1519,9 @@ func scanCatalogSearchDocuments(rows pgx.Rows) ([]catalogSearchDocument, error) 
 			&doc.People,
 			&doc.LibraryIDs,
 			&doc.Popularity,
+			&doc.EditionFormats,
+			&doc.EditionRatingAges,
+			&doc.EditionAdvisoryAges,
 		); err != nil {
 			return nil, err
 		}

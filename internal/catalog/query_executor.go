@@ -70,6 +70,19 @@ type QueryExecutor struct {
 	joinsSource bool
 	// countsOnly says that the plan it builds is only counted.
 	countsOnly bool
+	// readsWhole says that the plan it builds reads the whole result (ItemRead.Whole).
+	readsWhole bool
+}
+
+// wholeReadOffset is how far down its order a page must be for reading the whole
+// result to cost less than passing by the rows before the page.
+const wholeReadOffset = 10_000
+
+// readingWhole is e for a plan that reads the whole result.
+func (e *QueryExecutor) readingWhole() *QueryExecutor {
+	whole := *e
+	whole.readsWhole = true
+	return &whole
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -172,7 +185,7 @@ func (e *QueryExecutor) buildCountQuery(def QueryDefinition, access AccessFilter
 		return countSQL, countArgs, err
 	}
 	counting := *e
-	counting.countsOnly = true
+	counting.countsOnly, counting.readsWhole = true, true
 	plan, err := counting.buildPreviewPagePlan(def, access, 1, 0)
 	if err != nil {
 		return "", nil, err
@@ -221,6 +234,9 @@ func (e *QueryExecutor) PreviewPage(
 
 	}
 
+	if offset >= wholeReadOffset {
+		e = e.readingWhole()
+	}
 	build, err := e.buildPreviewPagePlan(def, access, limit, offset)
 	if err != nil {
 		return nil, 0, false, err
@@ -287,7 +303,12 @@ type previewPagePlan struct {
 	// parts, when set, are the plans of the parts that the definition is read in
 	// (queryPart). The other fields then read the rows of all parts together,
 	// and a page or a count reads the parts one by one.
-	parts       []previewPagePlan
+	parts []previewPagePlan
+	// longRuntime is QueryDefinition.longRuntime for a part without books.
+	longRuntime int32
+	// counted, when set, is a cheaper plan for countSQL. It has only the fields that
+	// one reads.
+	counted     *previewPagePlan
 	cursorTerms []queryCursorTerm
 	// ctes holds optional CTE definitions (without the leading "WITH "
 	// keyword) prepended to the paged SELECT. cteArgs are bound at the
@@ -336,6 +357,11 @@ type previewPagePlan struct {
 func (p previewPagePlan) countSQL() (string, []any) {
 	if len(p.parts) > 0 {
 		return p.countPartsSQL()
+	}
+	if p.counted != nil {
+		counted := *p.counted
+		counted.maxResults = p.maxResults
+		return counted.countSQL()
 	}
 	args := append([]any{}, p.cteArgs...)
 	args = append(args, p.args...)
@@ -448,6 +474,36 @@ func (p previewPagePlan) pagedSQL(includeTotal bool) (string, []any) {
 	return sql, args
 }
 
+// countBooksPlan is the plan that counts books by their editions alone, nil where
+// countBooksSQL has none for def.
+func (e *QueryExecutor) countBooksPlan(def QueryDefinition, access AccessFilter, books bookEditions) (*previewPagePlan, error) {
+	builder := NewQueryBuilder("mi").WithUserScope(access.UserID, access.ProfileID)
+	if e.InlineRulePredicates {
+		builder.WithInlineRulePredicates()
+	}
+	builder.books = &books
+	relation, args, ok, err := builder.countBooksSQL(def)
+	if err != nil || !ok {
+		return nil, err
+	}
+	ctes, cteArgs := builder.leadingCTEs()
+	return &previewPagePlan{ctes: ctes, cteArgs: cteArgs, args: args, fromClauseCount: rebindSQLPlaceholders("FROM "+relation, len(cteArgs))}, nil
+}
+
+// countsPlainBooks reports whether the editions alone decide which books the plan
+// counts: nothing but the definition and the viewer's limits on editions narrows
+// them, and there is a limit or a format to judge the editions by.
+func (e *QueryExecutor) countsPlainBooks(access AccessFilter, scopeTypes []string) bool {
+	if relation := strings.TrimSpace(e.BaseRelationSQL); relation != "" && relation != mediaItemsBaseRelation {
+		return false
+	}
+	if e.SnapshotAt != nil || e.joinsSource || e.limitsCandidates(access) || len(access.ExcludedTags) > 0 {
+		return false
+	}
+	viewer := accessBinds{filter: access.inFormatOf(scopeTypes)}
+	return viewer.limitsEditions() || len(access.DisabledLibraryIDs) > 0
+}
+
 // editionViewer returns the filter that decides which editions the rules and
 // sorts may read, or nil for none. access decides it for a query of media_items,
 // and for any other relation of items only EditionAccess, since that relation has
@@ -494,7 +550,15 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		effectiveScope = def.MediaScope
 	}
 
-	parts := queryParts(def, effectiveScope, e.editionViewer(effectiveScope, access))
+	viewer := e.editionViewer(effectiveScope, access)
+	if viewer != nil {
+		// A library without books is read as if there were none, also for a viewer
+		// who has books in another one.
+		asked := *viewer
+		asked.AllowedLibraryIDs, _ = viewer.LibraryScope(def.LibraryIDs)
+		viewer = &asked
+	}
+	parts := queryParts(def, effectiveScope, viewer)
 	plans := make([]previewPagePlan, len(parts))
 	for i, part := range parts {
 		var err error
@@ -553,12 +617,19 @@ func (e *QueryExecutor) buildPartPlan(
 	}
 	if part == partBooks {
 		visible := *e.editionViewer(effectiveScope, access)
-		listed := visible.inFormatOf(MediaScopeItemTypes(effectiveScope))
+		listed := visible
 		if len(libraryIDs) > 0 {
 			listed.AllowedLibraryIDs = libraryIDs
 		}
-		builder.WithBooks(visible, listed)
+		builder.WithBooks(visible, listed, effectiveScope)
 		builder.books.counted = e.countsOnly
+	}
+	var counted *previewPagePlan
+	if part == partBooks && e.countsOnly && !libraryScopeEmpty && e.countsPlainBooks(access, scopeTypes) {
+		var err error
+		if counted, err = e.countBooksPlan(def, access, *builder.books); err != nil {
+			return previewPagePlan{}, err
+		}
 	}
 	filterWhere, filterArgs, err := builder.Build(def)
 	if err != nil {
@@ -615,7 +686,7 @@ func (e *QueryExecutor) buildPartPlan(
 		listed := baseRelation == mediaItemsBaseRelation
 		read, viewer := part.access(ItemRead{
 			Listed: listed, InLibrary: !listed && viewer.seesEveryLibrary(), OnePerBook: listed,
-			ByKey: e.joinsSource || e.limitsCandidates(access),
+			ByKey: e.joinsSource || e.limitsCandidates(access), Whole: e.readsWhole,
 		}, viewer, scopeTypes, &conditions)
 		ApplyItemAccess("mi", read, viewer, &conditions, &args, &argIdx)
 	}
@@ -727,6 +798,7 @@ func (e *QueryExecutor) buildPartPlan(
 	titleOrder := NormalizeQuerySort(def.Sort).Field == querySortTitle && len(e.SourceOrder) == 0
 
 	plan := previewPagePlan{
+		counted:           counted,
 		cursorTerms:       sortPlan.terms,
 		streamsDateViewed: sortPlan.Source != "",
 		ctes:              ctes,
@@ -750,6 +822,9 @@ func (e *QueryExecutor) buildPartPlan(
 		// by deferred hydration.
 		deferEpisodeHydration: isEpisodeCatalogScope(effectiveScope) && offset > 0 &&
 			titleOrder && len(sortPlan.Joins) == 0 && len(ctes) == 0 && e.SourceJoin == "",
+	}
+	if part == partOthers {
+		plan.longRuntime = def.longRuntime()
 	}
 	return plan, nil
 }

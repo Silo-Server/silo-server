@@ -134,6 +134,13 @@ func (r *ItemRepository) shownEditions(ctx context.Context, bookIDs []string, fi
 	return instead, editions, nil
 }
 
+// anyPosterSQL holds for the book bookID when one of its editions has a cover. The
+// viewer may not see that edition, so shownPosterSQL decides.
+func anyPosterSQL(bookID string) string {
+	return "EXISTS (SELECT 1 FROM book_editions be JOIN media_items edition ON edition.content_id = be.edition_content_id" +
+		" WHERE be.work_content_id = " + bookID + " AND edition.poster_path <> '')"
+}
+
 // shownPosterSQL is the poster path of the item alias as the viewer may see it,
 // for a query that reads only posters.
 func shownPosterSQL(alias string, filter AccessFilter, args *[]any, argIdx *int) string {
@@ -145,12 +152,16 @@ func shownPosterSQL(alias string, filter AccessFilter, args *[]any, argIdx *int)
 		shownEditionSQL(alias+".content_id", "edition.poster_path", editionConditions(filter, false, args, argIdx)) + ") END"
 }
 
+// noEdition is the TextFrom of a book that has no text here, so that what reads
+// more of the edition it names finds nothing, and does not take the book's own.
+const noEdition = "none"
+
 // describedBy returns a copy of book with the text and cover of edition, none
 // for a nil one, except the fields an admin locked on the book. The fields are
 // those a book takes from its source edition.
 func describedBy(book, edition *models.MediaItem) *models.MediaItem {
 	if edition == nil {
-		edition = &models.MediaItem{}
+		edition = &models.MediaItem{ContentID: noEdition}
 	}
 	shown := cloneMediaItem(book)
 	shown.TextFrom = edition.ContentID

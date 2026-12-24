@@ -144,12 +144,6 @@ type LiteraryWorkLinker interface {
 	EnsureWork(ctx context.Context, editionContentID string) (string, error)
 }
 
-type WorkSummary struct {
-	WorkID  string
-	Title   string
-	Formats []WorkFormatSummary
-}
-
 type WorkFormatSummary struct {
 	Type      string `json:"type"`
 	ContentID string `json:"content_id"`

@@ -20,7 +20,8 @@ import (
 // working without a rewrite. Each definition here is one that may be stored, and
 // lists books by their editions: for a viewer without limits, and for a child who
 // may see only the ebook of "guarded". What hides in an edition the child may not
-// see must not find the book for them, or place it in a list.
+// see must not find the book for them, or place it in a list, except that they
+// finished it: that is their own history.
 func TestStoredDefinitionsListBooksDB(t *testing.T) {
 	pool := collectionSortTestPool(t)
 	marker := fmt.Sprintf("stored%d", time.Now().UnixNano())
@@ -37,7 +38,7 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 		// the older form of a Home row's config.
 		stored string
 		// The books and other items it lists, in any order unless it sorts.
-		// childSees is the same as anyone's when empty.
+		// "none" is no item. childSees is the same as anyone's when empty.
 		want, childSees string
 	}{
 		// Formats, as a scope and as a rule.
@@ -52,6 +53,13 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 		{stored: rule("type", "is", `"movie"`), want: "film"},
 		{stored: rule("type", "is_not", `"audiobook"`), want: "film loose-ebook read", childSees: "film guarded loose-ebook read"},
 		{stored: rule("type", "is_not", `"movie"`), want: "both guarded heard loose-audio loose-ebook read"},
+		// Two rules about formats are a test each.
+		{stored: formats("", "is", "audiobook", "is", "ebook"), want: "both guarded", childSees: "both"},
+		{stored: formats("", "is", "ebook", "is", "audiobook"), want: "both guarded", childSees: "both"},
+		{stored: formats("audiobook", "is", "audiobook", "is", "ebook"), want: "both guarded", childSees: "both"},
+		{stored: formats("ebook", "is", "book", "is_not", "audiobook"), want: "loose-ebook read", childSees: "guarded loose-ebook read"},
+		{stored: formats("", "is", "audiobook", "is_not", "ebook"), want: "heard loose-audio"},
+		{stored: `{"groups":[{"match":"all","rules":[{"field":"type","op":"is","value":"ebook"},{"field":"type","op":"is","value":"audiobook"},{"field":"bitrate","op":"gte","value":130}]}]}`, want: "guarded", childSees: "none"},
 		{stored: `{"media_scope":"video"}`, want: "film"},
 
 		// People and series, which a book has of its own.
@@ -78,18 +86,21 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 		{stored: scoped("audiobook", "runtime", "gte", `300`), want: "both guarded heard", childSees: "both heard"},
 		{stored: scoped("audiobook", "runtime", "lt", `400`), want: "heard loose-audio"},
 		{stored: rule("runtime", "between", `[90,400]`), want: "film heard loose-audio"},
+		{stored: rule("runtime", "gte", `249.5`), want: "both film guarded heard", childSees: "both film heard"},
+		{stored: rule("runtime", "gt", `250`), want: "both guarded heard", childSees: "both heard"},
+		{stored: rule("runtime", "lte", `99.5`), want: "none"},
 
 		// What the profile did, with any edition.
-		{stored: rule("watched", "is", `true`), want: "both film guarded heard loose-ebook", childSees: "both film heard loose-ebook"},
-		{stored: rule("watched", "is", `false`), want: "loose-audio read", childSees: "guarded loose-audio read"},
+		{stored: rule("watched", "is", `true`), want: "both film guarded heard loose-ebook"},
+		{stored: rule("watched", "is", `false`), want: "loose-audio read"},
 		{stored: scoped("audiobook", "watched", "is", `true`), want: "both guarded heard", childSees: "both heard"},
 		{stored: scoped("audiobook", "watched", "is", `false`), want: "loose-audio"},
-		{stored: scoped("ebook", "watched", "is", `false`), want: "read", childSees: "guarded read"},
+		{stored: scoped("ebook", "watched", "is", `false`), want: "read"},
 		{stored: rule("in_progress", "is", `true`), want: "both loose-audio read"},
 		{stored: rule("in_progress", "is", `false`), want: "film guarded heard loose-ebook"},
 		{stored: scoped("audiobook", "in_progress", "is", `true`), want: "both loose-audio"},
 		{stored: scoped("ebook", "in_progress", "is", `false`), want: "guarded loose-ebook"},
-		{stored: rule("last_watched", "gt", `"2026-02-10"`), want: "film guarded heard", childSees: "film heard"},
+		{stored: rule("last_watched", "gt", `"2026-02-10"`), want: "film guarded heard"},
 		{stored: scoped("audiobook", "last_watched", "lt", `"2026-02-10"`), want: "both loose-audio"},
 		{stored: rule("favorited", "is", `true`), want: "both loose-audio"},
 		{stored: scoped("ebook", "in_watchlist", "is", `true`), want: "read"},
@@ -105,10 +116,10 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 		{stored: sorted("", "bitrate", "desc"), want: "film loose-audio guarded both heard loose-ebook read", childSees: "film loose-audio both heard guarded loose-ebook read"},
 		{stored: sorted("book", "progress", "desc"), want: "both read loose-audio guarded heard loose-ebook"},
 		{stored: sorted("", "progress", "desc"), want: "both read loose-audio film guarded heard loose-ebook"},
-		{stored: sorted("book", "date_viewed", "desc"), want: "guarded heard both loose-ebook loose-audio read", childSees: "heard both loose-ebook guarded loose-audio read"},
-		{stored: sorted("", "date_viewed", "asc"), want: "both heard film guarded loose-audio loose-ebook read", childSees: "both heard film guarded loose-audio loose-ebook read"},
-		{stored: sorted("book", "plays", "desc"), want: "heard both guarded loose-ebook loose-audio read", childSees: "heard both loose-ebook guarded loose-audio read"},
-		{stored: sorted("", "plays", "desc"), want: "heard both film guarded loose-audio loose-ebook read", childSees: "heard both film guarded loose-audio loose-ebook read"},
+		{stored: sorted("book", "date_viewed", "desc"), want: "guarded heard both loose-ebook loose-audio read"},
+		{stored: sorted("", "date_viewed", "asc"), want: "both heard film guarded loose-audio loose-ebook read"},
+		{stored: sorted("book", "plays", "desc"), want: "heard both guarded loose-ebook loose-audio read"},
+		{stored: sorted("", "plays", "desc"), want: "heard both film guarded loose-audio loose-ebook read"},
 		{stored: sorted("audiobook", "added_at", "asc"), want: "both heard guarded loose-audio", childSees: "both heard loose-audio"},
 		{stored: sorted("ebook", "title", "desc"), want: "read loose-ebook guarded both"},
 	} {
@@ -120,6 +131,9 @@ func TestStoredDefinitionsListBooksDB(t *testing.T) {
 				want := strings.Fields(tc.want)
 				if name == "child" && tc.childSees != "" {
 					want = strings.Fields(tc.childSees)
+				}
+				if slices.Equal(want, []string{"none"}) {
+					want = nil
 				}
 				check := func(how, search string, def QueryDefinition) {
 					t.Helper()
@@ -154,6 +168,10 @@ func rule(field, op, value string) string {
 
 func scoped(scope, field, op, value string) string {
 	return fmt.Sprintf(`{"media_scope":%q,"match":"all","groups":[{"match":"all","rules":[{"field":%q,"op":%q,"value":%s}]}]}`, scope, field, op, value)
+}
+
+func formats(scope, op, value, otherOp, other string) string {
+	return fmt.Sprintf(`{"media_scope":%q,"groups":[{"match":"all","rules":[{"field":"type","op":%q,"value":%q},{"field":"type","op":%q,"value":%q}]}]}`, scope, op, value, otherOp, other)
 }
 
 func sorted(scope, field, order string) string {
@@ -269,7 +287,7 @@ func seedStoredDefinitionItems(t *testing.T, pool *pgxpool.Pool, prefix string) 
 	edition("guarded-ebook", "guarded", "ebook", 8, 0)
 	item("loose-audio", "audiobook", 8, 100)
 	item("loose-ebook", "ebook", 8, 0)
-	item("film", "movie", 8, 120)
+	item("film", "movie", 8, 250)
 
 	uhd := "2160p"
 	file("both-audio", "en", 128, nil, false)

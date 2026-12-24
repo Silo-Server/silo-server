@@ -42,9 +42,14 @@ type ItemRead struct {
 	// IDs, a person or a profile's list, rather than by reading a library. The
 	// editions of each book are then looked up one book at a time.
 	ByKey bool
+	// Whole says that the query reads every item it can return, to count them or to
+	// reach one far down the order, and not just a page of them. Books are then found
+	// from the editions the viewer may see, all at once.
+	Whole bool
 	// Fenced keeps the planner from turning the library conditions into joins,
 	// for a search or a history. A join can hash a whole library to check a few
-	// items.
+	// items. Until the first scan of a server has been analyzed, the planner takes a
+	// library for small, and would start from all of it.
 	Fenced bool
 }
 
@@ -108,7 +113,7 @@ type accessBinds struct {
 	args   *[]any
 	argIdx *int
 
-	allowed, disabled, tags, ceiling, advisory, titles, types int
+	allowed, disabled, tags, ceiling, advisory, titles, types, kinds int
 }
 
 func (b *accessBinds) bind(position *int, value any) int {
@@ -123,14 +128,18 @@ func (b *accessBinds) bind(position *int, value any) int {
 func (b *accessBinds) itemConditions(alias string, read ItemRead) []string {
 	id := alias + ".content_id"
 	judged := rowsJudgedAmong(read.Types, b.filter)
+	limitsBooks := b.limitsEditions() || len(b.filter.DisabledLibraryIDs) > 0
+	if read.Whole && read.OnePerBook && !read.ByKey && !read.InLibrary && judged == everyRowButBooks && limitsBooks {
+		return b.wholeConditions(id, read)
+	}
 	conditions := b.libraryConditions(alias, id, read, judged)
-	if read.Fenced && len(conditions) > 0 {
-		conditions = []string{"COALESCE((SELECT " + strings.Join(conditions, " AND ") + " OFFSET 0), FALSE)"}
+	if read.Fenced {
+		conditions = fenced(conditions)
 	}
 	conditions = append(conditions, b.limitConditions(alias, id, judged)...)
 	// A book is in the libraries of its editions. With no limit but a list of
 	// allowed libraries, being in one of them is therefore enough.
-	if judged != everyRow && (b.limitsEditions() || len(b.filter.DisabledLibraryIDs) > 0) {
+	if judged != everyRow && limitsBooks {
 		conditions = append(conditions, b.bookConditions(alias, judged, read)...)
 	}
 	// Where the query returns no books, their editions stand for themselves.
@@ -139,6 +148,36 @@ func (b *accessBinds) itemConditions(alias string, read ItemRead) []string {
 	})
 	if read.OnePerBook && mayReturnEditions && !slices.Contains(b.filter.ExcludedMediaTypes, bookItemType) {
 		conditions = append(conditions, LinkedEditionExclusionWhere(alias))
+	}
+	return conditions
+}
+
+// fenced makes one condition of conditions that is tested row by row, see
+// ItemRead.Fenced.
+func fenced(conditions []string) []string {
+	if len(conditions) == 0 {
+		return nil
+	}
+	return []string{"COALESCE((SELECT " + strings.Join(conditions, " AND ") + " OFFSET 0), FALSE)"}
+}
+
+// wholeConditions is itemConditions for a query that reads everything: the item id
+// is among the visible items, each judged by its own row, where the book of an
+// edition stands for it. Judging every row once costs less than looking up the
+// editions of every book, but a page would wait for all of it.
+func (b *accessBinds) wholeConditions(id string, read ItemRead) []string {
+	const itemID = "shown.content_id"
+	visible := b.libraryConditions("shown", itemID, ItemRead{Listed: read.Listed}, everyRow)
+	visible = append(visible, b.limitConditions("shown", itemID, everyRow)...)
+	kinds := "shown.type <> '" + bookItemType + "'"
+	if len(read.Types) > 0 {
+		kinds += fmt.Sprintf(" AND shown.type = ANY($%d)", b.bind(&b.kinds, read.Types))
+	}
+	conditions := []string{id + " IN (SELECT COALESCE(be.work_content_id, " + itemID + ")" +
+		" FROM media_items shown LEFT JOIN book_editions be ON be.edition_content_id = " + itemID +
+		" WHERE " + kinds + " AND " + strings.Join(visible, " AND ") + ")"}
+	if tags := b.filter.ExcludedTags; len(tags) > 0 {
+		conditions = append(conditions, excludedTagsSQL(id, b.bind(&b.tags, tags))) // a book's own
 	}
 	return conditions
 }

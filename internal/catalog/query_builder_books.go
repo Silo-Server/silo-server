@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -16,30 +17,50 @@ import (
 // query_parts.go.
 
 // The relations of a book's editions, which QueryBuilder.leadingCTEs defines
-// for the fragments that name them. Both have the columns of editionsSQL.
+// for the fragments that name them. All have work_content_id, the book.
 const (
-	// visibleEditions are the editions the viewer may see. What a profile read or
-	// heard counts for the book from any of them.
+	// allEditions are the editions the viewer may not see too. A book the profile
+	// finished in one of those stays finished: that is its own history.
+	allEditions = "book_editions"
+	// visibleEditions are the editions the viewer may see, with the columns of
+	// editionsSQL. A book is in progress in one of them.
 	visibleEditions = "visible_editions"
-	// listedEditions are the ones the query lists their books for: visible, in
-	// one of the query's libraries, and in the format its media scope names. The
-	// rules on files, length and type read them.
+	// listedEditions are the ones the query lists their books for: visible, and in
+	// one of the query's libraries.
 	listedEditions = "listed_editions"
+	// listedFiles are the files of listedEditions that the viewer may have, with
+	// the columns of filesOfEditionsSQL.
+	listedFiles = "listed_files"
 )
 
 // bookEditions is how a QueryBuilder looks through books to their editions.
 type bookEditions struct {
-	// visible and listed are the filters behind the two relations.
-	visible, listed         AccessFilter
-	usesVisible, usesListed bool
+	// visible and listed are the filters behind the relations.
+	visible, listed                    AccessFilter
+	usesVisible, usesListed, usesFiles bool
+	// format is the one that the query's media scope names, "" for either. The
+	// rules and sorts on files and length then read the editions in it.
+	format string
 	// counted says that the query reads every book, to count them.
 	counted bool
+	// takeRule has Build take out the first rule that every match must pass and that
+	// editions decide, leaving TRUE in its place. taken is that rule, as a query of
+	// its books. See countBooksSQL.
+	takeRule bool
+	taken    string
+	// mustPass says that every match must pass the rule being built, as it is
+	// written and not negated.
+	mustPass bool
 }
 
 // WithBooks says that every row of the query is a book. visible is the viewer's
-// access and listed the filter that the query lists books with.
-func (qb *QueryBuilder) WithBooks(visible, listed AccessFilter) *QueryBuilder {
+// access, listed the filter that the query lists books with, and scope its media
+// scope.
+func (qb *QueryBuilder) WithBooks(visible, listed AccessFilter, scope string) *QueryBuilder {
 	qb.books = &bookEditions{visible: visible, listed: listed}
+	if slices.Contains(editionItemTypes, scope) {
+		qb.books.format = scope
+	}
 	return qb
 }
 
@@ -51,6 +72,20 @@ func (qb *QueryBuilder) visibleEditions() string {
 func (qb *QueryBuilder) listedEditions() string {
 	qb.books.usesListed = true
 	return listedEditions
+}
+
+func (qb *QueryBuilder) listedFiles() string {
+	qb.books.usesFiles = true
+	return listedFiles
+}
+
+// inScopeFormat is the condition, preceded by AND, that keeps to the format of the
+// media scope. column holds the format of an edition.
+func (qb *QueryBuilder) inScopeFormat(column string) string {
+	if qb.books.format == "" {
+		return ""
+	}
+	return " AND " + column + " = '" + qb.books.format + "'"
 }
 
 // leadingCTEs returns the definitions that the clauses and joins built so far
@@ -65,11 +100,15 @@ func (qb *QueryBuilder) leadingCTEs() (definitions []string, args []any) {
 			// books and not those of the whole catalog.
 			definitions = append(definitions, name+" AS NOT MATERIALIZED (\n\t"+editionsSQL(filter, &args, &argIdx)+"\n)")
 		}
-		if qb.books.usesVisible || qb.requireUserHistoryCTE {
+		if qb.books.usesVisible {
 			define(visibleEditions, qb.books.visible)
 		}
-		if qb.books.usesListed {
+		if qb.books.usesListed || qb.books.usesFiles {
 			define(listedEditions, qb.books.listed)
+		}
+		if qb.books.usesFiles {
+			definitions = append(definitions, listedFiles+" AS NOT MATERIALIZED (\n\t"+
+				filesOfEditionsSQL(listedEditions, qb.books.listed, &args, &argIdx)+"\n)")
 		}
 	}
 	switch {
@@ -79,7 +118,7 @@ func (qb *QueryBuilder) leadingCTEs() (definitions []string, args []any) {
 	SELECT ve.work_content_id AS media_item_id, MAX(read.read_at) AS last_watched
 	%s
 	GROUP BY ve.work_content_id
-)`, qb.readBooksSQL(finishedEditionsSQL(1))))
+)`, readBooksSQL(finishedEditionsSQL(1), allEditions)))
 	default:
 		definitions = append(definitions, UserHistoryCTESQL(1))
 	}
@@ -96,38 +135,95 @@ func editionsSQL(filter AccessFilter, args *[]any, argIdx *int) string {
 		" WHERE " + editionConditions(filter, true, args, argIdx)
 }
 
+// filesOfEditionsSQL selects the present files of editions, a relation as
+// editionsSQL gives, that the viewer may have: an edition can also have files in a
+// library they may not use. The columns are those of media_files, and the book and
+// the format of the edition.
+func filesOfEditionsSQL(editions string, filter AccessFilter, args *[]any, argIdx *int) string {
+	conditions := shownFileAccessConditions("mf", fileShownByFormatSQL("mf", "le.format"), filter, func(value any) int {
+		*args = append(*args, value)
+		*argIdx++
+		return *argIdx - 1
+	})
+	return "SELECT le.work_content_id, le.format AS edition_format, mf.*" +
+		" FROM " + editions + " le JOIN media_files mf ON mf.content_id = le.edition_content_id" +
+		" WHERE mf.missing_since IS NULL AND " + strings.Join(conditions, " AND ")
+}
+
 // editionConditions is what the filter demands of the edition be of a book,
 // whose own row is edition. listed is ItemRead.Listed.
 func editionConditions(filter AccessFilter, listed bool, args *[]any, argIdx *int) string {
+	return readEditionConditions(filter, ItemRead{Listed: listed}, args, argIdx)
+}
+
+// foundEditionConditions is editionConditions for a query that finds the editions
+// by their titles.
+func foundEditionConditions(filter AccessFilter, args *[]any, argIdx *int) string {
+	return readEditionConditions(filter, ItemRead{Listed: true, Fenced: true}, args, argIdx)
+}
+
+func readEditionConditions(filter AccessFilter, read ItemRead, args *[]any, argIdx *int) string {
 	const editionID = "be.edition_content_id"
 	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
-	conditions := binds.libraryConditions("edition", editionID, ItemRead{Listed: listed}, everyRow)
+	conditions := binds.libraryConditions("edition", editionID, read, everyRow)
+	if read.Fenced {
+		conditions = fenced(conditions)
+	}
 	conditions = append(conditions, binds.limitConditions("edition", editionID, everyRow)...)
 	return strings.Join(conditions, " AND ")
 }
 
 // ofListedEdition matches a book with a listed edition le for which condition
-// holds. joins may bring in more of the edition.
-func (qb *QueryBuilder) ofListedEdition(joins, condition string) string {
+// holds.
+func (qb *QueryBuilder) ofListedEdition(condition string) string {
+	return qb.bookWith(qb.listedEditions(), "le", condition)
+}
+
+// bookWith matches a book for which the relation editions, aliased alias, has a
+// row where condition holds.
+func (qb *QueryBuilder) bookWith(editions, alias, condition string) string {
+	if qb.books.takeRule && qb.books.mustPass {
+		qb.books.takeRule = false
+		qb.books.taken = fmt.Sprintf("SELECT %[2]s.work_content_id FROM %[1]s %[2]s WHERE %[3]s", editions, alias, condition)
+		return cursorTruePredicate
+	}
 	return fmt.Sprintf(`EXISTS (
 		SELECT 1
-		FROM %s le%s
-		WHERE le.work_content_id = %s.content_id
-		  AND %s
-	)`, qb.listedEditions(), joins, qb.alias, condition)
+		FROM %[1]s %[2]s
+		WHERE %[2]s.work_content_id = %[4]s.content_id
+		  AND %[3]s
+	)`, editions, alias, condition, qb.alias)
+}
+
+// countBooksSQL is the relation of the books that match def, for counting them, and
+// its arguments. Reading the editions alone spares looking up every book and each of
+// its editions again. ok is false for a definition with more than one rule, or one
+// that editions do not decide: another shape can then start from few books.
+func (qb *QueryBuilder) countBooksSQL(def QueryDefinition) (relation string, args []any, ok bool, err error) {
+	qb.books.takeRule = true
+	where, args, err := qb.Build(def)
+	if err != nil || where != "" && where != "("+cursorTruePredicate+")" {
+		return "", nil, false, err
+	}
+	from := qb.books.taken
+	if from == "" {
+		from = "SELECT le.work_content_id FROM " + qb.listedEditions() + " le WHERE TRUE" + qb.inScopeFormat("le.format")
+	}
+	return "(SELECT DISTINCT counted.work_content_id AS content_id FROM (" + from + ") counted) mi", args, true, nil
 }
 
 // bookTypeClause is the type rule for the values that name books. audiobook and
 // ebook mean a book with an edition in that format, and an audiobook or ebook
-// without a book; book means either format. ok is false where the rule compares
-// the stored type.
+// without a book; book means either format. The media scope does not narrow it, so
+// that a book in the scope audiobook can also have an ebook. ok is false where the
+// rule compares the stored type.
 func (qb *QueryBuilder) bookTypeClause(rule QueryRule) (clause string, ok bool) {
 	format, isFormat := bookTypeOf(rule.Value)
 	switch {
 	case isFormat && format == bookItemType:
 		clause = fmt.Sprintf("%s.type IN ('%s', '%s', '%s')", qb.alias, bookItemType, librarykind.FormatAudiobook, librarykind.FormatEbook)
 	case isFormat && qb.books != nil:
-		clause = qb.ofListedEdition("", "le.format = '"+format+"'")
+		clause = qb.ofListedEdition("le.format = '" + format + "'")
 	default:
 		return "", false
 	}
@@ -141,11 +237,82 @@ func (qb *QueryBuilder) bookTypeClause(rule QueryRule) (clause string, ok bool) 
 // of its listed editions. One without a known length, as every ebook is, matches
 // no bound.
 func (qb *QueryBuilder) bookRuntimeClause(rule QueryRule) (string, error) {
-	clause, err := qb.buildNumericRuleClause("NULLIF(le.runtime, 0)", rule)
+	shortest, longest, err := runtimeRange(rule)
 	if err != nil {
 		return "", err
 	}
-	return qb.ofListedEdition("", clause), nil
+	// Whole minutes, compared with the bare column, let the planner judge from its
+	// statistics how many editions match.
+	qb.args = append(qb.args, shortest, longest)
+	clause := fmt.Sprintf("le.runtime BETWEEN $%d::int AND $%d::int", qb.argIdx, qb.argIdx+1)
+	qb.argIdx += 2
+	return qb.ofListedEdition(clause + qb.inScopeFormat("le.format")), nil
+}
+
+// runtimeRange returns the whole minutes that a runtime rule matches, from the
+// shortest to the longest. A runtime of 0 is not known, and matches no rule.
+func runtimeRange(rule QueryRule) (shortest, longest int32, err error) {
+	from, to := 1.0, float64(math.MaxInt32)
+	if bound, ok := catalogFloat(rule.Value); ok {
+		switch rule.Op {
+		case "gt":
+			from = math.Floor(bound) + 1
+		case "gte":
+			from = math.Ceil(bound)
+		case "lt":
+			to = math.Ceil(bound) - 1
+		case "lte":
+			to = math.Floor(bound)
+		default:
+			return 0, 0, fmt.Errorf("unsupported operator %q for %s", rule.Op, rule.Field)
+		}
+	} else if bounds, ok := catalogFloatRange(rule.Value); ok && rule.Op == "between" {
+		from, to = math.Ceil(bounds[0]), math.Floor(bounds[1])
+	} else {
+		return 0, 0, fmt.Errorf("%s %s requires a number, or [min, max] numbers", rule.Field, rule.Op)
+	}
+	whole := func(minutes, least float64) int32 {
+		if minutes > least {
+			return int32(min(minutes, math.MaxInt32))
+		}
+		return int32(least)
+	}
+	return whole(from, 1), whole(to, 0), nil
+}
+
+// longFilm is a runtime in minutes that next to no film or episode reaches.
+const longFilm = 240
+
+// longRuntime returns the shortest runtime that def asks of every item, when it is
+// one that few films have, and else 0.
+func (q QueryDefinition) longRuntime() int32 {
+	all := func(match string, terms int) bool { return match != "any" || terms == 1 }
+	if !all(q.Match, len(q.Groups)) {
+		return 0
+	}
+	for _, group := range q.Groups {
+		if !all(group.Match, len(group.Rules)) {
+			continue
+		}
+		for _, rule := range group.Rules {
+			if shortest, _, err := runtimeRange(rule); rule.Field == querySortRuntime && err == nil && shortest >= longFilm {
+				return shortest
+			}
+		}
+	}
+	return 0
+}
+
+// fromLongRuntimes is the FROM clause from of a page of items that are no books, all
+// of them with a longRuntime of at least shortest. The planner knows how many items
+// of all kinds have such a runtime. Most are audiobooks, so it expects to meet
+// matches soon and would walk every title in order. Here it finds the runtimes first.
+func fromLongRuntimes(from string, shortest int32) string {
+	rest, plain := strings.CutPrefix(from, "FROM "+mediaItemsBaseRelation)
+	if shortest == 0 || !plain {
+		return from
+	}
+	return fmt.Sprintf("FROM (SELECT * FROM media_items WHERE runtime >= %d OFFSET 0) mi%s", shortest, rest)
 }
 
 // bookRuntimeJoin gives each book the length of its longest listed edition, for
@@ -154,17 +321,18 @@ func (qb *QueryBuilder) bookRuntimeJoin() string {
 	return fmt.Sprintf(`LEFT JOIN (
 			SELECT le.work_content_id AS content_id, MAX(le.runtime) AS runtime
 			FROM %s le
+			WHERE TRUE%s
 			GROUP BY le.work_content_id
-		) sort_book_runtime ON sort_book_runtime.content_id = %s.content_id`, qb.listedEditions(), qb.alias)
+		) sort_book_runtime ON sort_book_runtime.content_id = %s.content_id`, qb.listedEditions(), qb.inScopeFormat("le.format"), qb.alias)
 }
 
 // fileClause matches an item with a present file for which every one of
-// conditions on the alias mf holds, and a book through its listed editions.
+// conditions on the alias mf holds, and a book through its listed files.
 func (qb *QueryBuilder) fileClause(conditions ...string) string {
-	where := strings.Join(append([]string{"mf.missing_since IS NULL"}, conditions...), "\n\t\t  AND ")
 	if qb.books != nil {
-		return qb.ofListedEdition(" JOIN media_files mf ON mf.content_id = le.edition_content_id", where)
+		return qb.bookWith(qb.listedFiles(), "mf", strings.Join(conditions, "\n\t\t  AND ")+qb.inScopeFormat("mf.edition_format"))
 	}
+	where := strings.Join(append([]string{"mf.missing_since IS NULL"}, conditions...), "\n\t\t  AND ")
 	return fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM media_files mf
@@ -239,17 +407,17 @@ func notHiddenProgressSQL(alias, itemColumn string) string {
 			  )`, alias, itemColumn)
 }
 
-// readBooksSQL is the FROM clause of what editionReads finds, joined to the
-// editions ve that the viewer may see, and so to their books.
-func (qb *QueryBuilder) readBooksSQL(editionReads string) string {
+// readBooksSQL is the FROM clause of what editionReads finds, joined to editions
+// ve, one of the relations above, and so to their books.
+func readBooksSQL(editionReads, editions string) string {
 	return fmt.Sprintf(`FROM (
 			%s
-		) read JOIN %s ve ON ve.edition_content_id = read.edition_id`, editionReads, qb.visibleEditions())
+		) read JOIN %s ve ON ve.edition_content_id = read.edition_id`, editionReads, editions)
 }
 
-// readBookClause matches the books of what editionReads finds. That is what one
-// profile read, a set small enough to look a book up in.
-func (qb *QueryBuilder) readBookClause(editionReads func(base int) string, value bool) string {
+// readBookClause matches the books among editions of what editionReads finds. That
+// is what one profile read, a set small enough to look a book up in.
+func (qb *QueryBuilder) readBookClause(editionReads func(base int) string, editions string, value bool) string {
 	qb.args = append(qb.args, qb.userID, qb.profileID)
 	base := qb.argIdx
 	qb.argIdx += 2
@@ -257,29 +425,29 @@ func (qb *QueryBuilder) readBookClause(editionReads func(base int) string, value
 	if !value {
 		operator = "NOT IN" // no ID in the set is NULL
 	}
-	return fmt.Sprintf("%s.content_id %s (SELECT ve.work_content_id %s)", qb.alias, operator, qb.readBooksSQL(editionReads(base)))
+	return fmt.Sprintf("%s.content_id %s (SELECT ve.work_content_id %s)", qb.alias, operator, readBooksSQL(editionReads(base), editions))
 }
 
-// completedBookClause is the watched rule for a book: finished in any edition
-// the viewer may see. As userStateCompletedClause does for a movie, the finished
+// completedBookClause is the watched rule for a book: finished in any edition,
+// also a hidden one. As userStateCompletedClause does for a movie, the finished
 // books are found from what the profile read, and so are the others when all are
 // counted. A page of the others, and a rule under OR, look at each book.
 func (qb *QueryBuilder) completedBookClause(value bool) string {
 	if value && !qb.perRowCompletion {
-		return qb.readBookClause(finishedEditionsSQL, true)
+		return qb.readBookClause(finishedEditionsSQL, allEditions, true)
 	}
 	qb.args = append(qb.args, qb.userID, qb.profileID)
 	base := qb.argIdx
 	qb.argIdx += 2
 	if !value && qb.books.counted && !qb.perRowCompletion {
-		return fmt.Sprintf("NOT EXISTS (SELECT 1 %s WHERE ve.work_content_id = %s.content_id)", qb.readBooksSQL(finishedEditionsSQL(base)), qb.alias)
+		return fmt.Sprintf("NOT EXISTS (SELECT 1 %s WHERE ve.work_content_id = %s.content_id)", readBooksSQL(finishedEditionsSQL(base), allEditions), qb.alias)
 	}
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM %s ve
 		WHERE ve.work_content_id = %s.content_id
 		  AND (%s OR %s)
-	)`, qb.visibleEditions(), qb.alias,
+	)`, allEditions, qb.alias,
 		qb.videoLeafCompletionSQL("ve.edition_content_id", base), qb.ebookLeafCompletionSQL("ve.edition_content_id", base))
 	if !value {
 		return "NOT " + clause
@@ -296,7 +464,7 @@ func (qb *QueryBuilder) bookProgressJoin() string {
 			WHERE read.progress_ratio IS NOT NULL
 			ORDER BY ve.work_content_id, read.read_at DESC
 		) sort_book_progress ON sort_book_progress.content_id = %s.content_id`,
-		qb.readBooksSQL(startedEditionsSQL(qb.argIdx)), qb.alias)
+		readBooksSQL(startedEditionsSQL(qb.argIdx), qb.visibleEditions()), qb.alias)
 }
 
 // bookDateViewedJoin dates each book by when the profile last finished one of
@@ -307,7 +475,7 @@ func (qb *QueryBuilder) bookDateViewedJoin() string {
 			%s
 			GROUP BY ve.work_content_id
 		) sort_book_viewed ON sort_book_viewed.content_id = %s.content_id`,
-		qb.readBooksSQL(finishedEditionsSQL(qb.argIdx)), qb.alias)
+		readBooksSQL(finishedEditionsSQL(qb.argIdx), allEditions), qb.alias)
 }
 
 // bookPlaysJoin counts the plays of each book for the plays sort: the sum of its
@@ -323,7 +491,7 @@ func (qb *QueryBuilder) bookPlaysJoin() string {
 			) per_edition
 			GROUP BY per_edition.content_id
 		) sort_book_plays ON sort_book_plays.content_id = %s.content_id`,
-		qb.readBooksSQL(finishedEditionsSQL(qb.argIdx)), qb.alias)
+		readBooksSQL(finishedEditionsSQL(qb.argIdx), allEditions), qb.alias)
 }
 
 // bookSeriesSQL is the relation of the series of books, one row for each item

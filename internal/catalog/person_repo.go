@@ -723,7 +723,10 @@ func (r *PersonRepository) search(ctx context.Context, query string, limit int, 
 				SELECT people.id AS ranked_id, ` + exact + ` AS exact,
 					(SELECT count(*) ` + visibleCredits + `) AS credits
 				FROM matched people WHERE (SELECT count(*) FROM matched) < ` + tooMany + `
-			) ranked JOIN people ON people.id = ranked.ranked_id
+			) ranked
+			-- By key, also when the count of credits is priced so high, as before
+			-- the first ANALYZE, that a scan of all people looks no dearer.
+			CROSS JOIN LATERAL (SELECT ` + columns + ` FROM people WHERE people.id = ranked.ranked_id OFFSET 0) people
 			WHERE ranked.credits > 0
 			ORDER BY ranked.exact DESC, ranked.credits DESC, name ASC, id ASC LIMIT $1`
 		people, err := r.queryPeople(ctx, rankedSQL, args)
@@ -840,7 +843,7 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	viewer.ExcludedMediaTypes = slices.DeleteFunc(slices.Clone(filter.ExcludedMediaTypes), func(excluded string) bool {
 		return excluded != bookItemType && !slices.Contains(editionItemTypes, excluded)
 	})
-	read := ItemRead{Listed: scope.Listed, ByKey: true, OnePerBook: true, Types: types} // an episode's series is no book either
+	read := ItemRead{Listed: scope.Listed, ByKey: true, Fenced: true, OnePerBook: true, Types: types} // an episode's series is no book either
 	if scope.LibraryID > 0 {
 		read, viewer = read.inLibrary(scope.LibraryID, viewer) // the condition below
 	}

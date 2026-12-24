@@ -110,8 +110,7 @@ func buildAudiobookGroupStatsSQL(q AudiobookGroupsQuery, filter AccessFilter, ma
 	}
 
 	progress := audiobookGroupProgressSQL(filter, &args, &argIdx)
-	// content_ids repeats a book once per credit and orders the books with a
-	// poster first.
+	// content_ids orders the books with a poster first.
 	covers := audiobookGroupCoversSQL("pg.content_ids[1:8]", filter, &args, &argIdx)
 	order, seek := audiobookGroupSeek(q, &args, &argIdx)
 	if seek != "" {

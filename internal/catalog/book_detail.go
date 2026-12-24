@@ -307,15 +307,16 @@ func (s *DetailService) viewerEditionStates(ctx context.Context, editions []Book
 }
 
 // bookState is what the profile did with a book: finished when it finished an
-// edition, and else as far as it is into the one it used last.
-func bookState(editions []BookEdition, states map[string]editionState) (played bool, ratio *float64) {
+// edition, also one it may not see, and else as far as it is into the one that it
+// used last among those it may see.
+func bookState(editions []viewerEdition, states map[string]editionState) (played bool, ratio *float64) {
 	var last editionState
 	for _, edition := range editions {
 		state, used := states[edition.ContentID]
 		if state.finished {
 			return true, nil
 		}
-		if used && (last == editionState{} || state.usedAt.After(last.usedAt)) {
+		if used && edition.visible && (last == editionState{} || state.usedAt.After(last.usedAt)) {
 			last = state
 		}
 	}

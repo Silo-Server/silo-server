@@ -434,7 +434,13 @@ func mediaFileAccessConditions(alias string, filter AccessFilter, bind func(any)
 	// This is NOT FileHiddenByFormatSQL. The planner takes a plain NOT here to
 	// drop half the files and then sorts files an index already holds in order;
 	// it takes IS NOT NULL to keep nearly all of them, as this does.
-	conditions := []string{"NULLIF(" + FileHiddenByFormatSQL(alias) + ", true) IS NOT NULL"}
+	return shownFileAccessConditions(alias, "NULLIF("+FileHiddenByFormatSQL(alias)+", true) IS NOT NULL", filter, bind)
+}
+
+// shownFileAccessConditions is mediaFileAccessConditions for a query with a cheaper
+// condition, shown, for a file whose library shows the format of its book.
+func shownFileAccessConditions(alias, shown string, filter AccessFilter, bind func(any) int) []string {
+	conditions := []string{shown}
 	if filter.AllowedLibraryIDs != nil {
 		conditions = append(conditions, fmt.Sprintf("%s.media_folder_id = ANY($%d)", alias, bind(filter.AllowedLibraryIDs)))
 	}

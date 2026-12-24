@@ -382,18 +382,18 @@ func buildPersonalCollectionCollageSourcesSQL(userID int, collectionIDs []string
 		SELECT c.id, src.poster_path
 		FROM unnest($2::text[]) WITH ORDINALITY AS c(id, ord)
 		CROSS JOIN LATERAL (
-			SELECT ` + poster + ` AS poster_path, upci.position, upci.media_item_id
+			SELECT shown.poster_path, upci.position, upci.media_item_id
 			FROM user_personal_collection_items upci
 			JOIN media_items mi ON mi.content_id = upci.media_item_id
+			CROSS JOIN LATERAL (SELECT ` + poster + ` AS poster_path) shown
 			WHERE upci.user_id = $1
 			  AND upci.collection_id = c.id
 			  AND upci.sub_item_id = ''
-			  AND mi.poster_path <> ''
+			  AND shown.poster_path <> ''
 			  AND ` + MangaChapterExclusionWhere("mi") + memberWhere.String() + `
 			ORDER BY COALESCE(upci.position, 0), upci.media_item_id
 			LIMIT $3
 		) src
-		WHERE src.poster_path <> ''
 		ORDER BY c.ord, src.position, src.media_item_id`, args
 }
 

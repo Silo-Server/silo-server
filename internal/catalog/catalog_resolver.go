@@ -386,7 +386,7 @@ func (r *CatalogResolver) resolveQuerySource(ctx context.Context, req CatalogReq
 	if NormalizeQuerySort(req.Query.Sort).Field == "relevance" {
 		items = filterCatalogSearchItems(items, req.SearchQuery)
 		items = filterCatalogNamePrefix(items, req.NamePrefix)
-		if req.Query.namesBookType() {
+		if req.Query.bookTypeRules() > 0 {
 			// Only the database knows the formats a book has.
 			if items, err = r.filterExactSourceItemsByQuery(ctx, items, req.Query, access); err != nil {
 				return nil, err

@@ -59,7 +59,7 @@ members AS (
         b.book_formats,
         CASE ip.kind WHEN 7 THEN 'author' ELSE 'narrator' END AS group_by,
         LOWER(BTRIM(p.name)) AS group_key,
-        BTRIM(p.name) AS name,
+        MIN(BTRIM(p.name)) AS name,
         b.content_id,
         b.has_poster,
         NULL::numeric AS series_index,
@@ -68,6 +68,8 @@ members AS (
     FROM books b
     JOIN public.item_people ip ON ip.content_id = b.content_id AND ip.kind IN (7, 8)
     JOIN public.people p ON p.id = ip.person_id
+    -- Two credits of a book can be people whose names differ in case only.
+    GROUP BY b.library_id, b.book_formats, ip.kind, LOWER(BTRIM(p.name)), b.content_id, b.has_poster, b.sort_title, b.duration_seconds
     UNION ALL
     SELECT
         b.library_id,
