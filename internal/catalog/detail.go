@@ -3600,14 +3600,6 @@ func seriesFolderPathsFromFiles(files []*models.MediaFile) []string {
 	return out
 }
 
-// clearSentinel returns "" for the no-photo sentinel, passing through real values.
-func clearSentinel(s string) string {
-	if s == "-" {
-		return ""
-	}
-	return s
-}
-
 func (s *DetailService) buildSeasonDetail(ctx context.Context, season *models.Season, filter AccessFilter) (*ItemDetail, error) {
 	series, err := s.itemRepo.GetByID(ctx, season.SeriesID)
 	if err != nil {
@@ -4506,15 +4498,6 @@ func (s *DetailService) effectiveAudioSelectionWith(
 		Index:    index,
 		Language: resolveSelectedAudioLanguage(file, index, preferredLang, usesOriginal),
 	}
-}
-
-func (s *DetailService) effectiveAudioTrackIndex(
-	ctx context.Context,
-	filter AccessFilter,
-	audioPreferenceContentID string,
-	file *models.MediaFile,
-) int {
-	return s.effectiveAudioSelection(ctx, filter, audioPreferenceContentID, file).Index
 }
 
 func stringPtr(value string) *string {

@@ -78,10 +78,6 @@ export function getAudioLanguageLabel(value: string) {
     : getLanguageLabel(value);
 }
 
-export function getSubtitleLanguageLabel(value: string) {
-  return value === "" || value === NONE_VALUE ? noSubtitleLanguageLabel() : getLanguageLabel(value);
-}
-
 export function getForcedSubtitlesLabel(value: string) {
   return value === "on" ? t("web.settings.library.on") : t("web.settings.library.off");
 }
