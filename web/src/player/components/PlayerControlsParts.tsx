@@ -60,7 +60,14 @@ export function TitleBlock({
           title={meta.map((part) => part.text).join(` ${SEPARATOR} `)}
         >
           {meta.map((part, index) => (
-            <span key={index} className="flex min-w-0 items-center gap-2">
+            // The first part gives way last: it is cut only when it alone is too long.
+            <span
+              key={index}
+              className={cn(
+                "flex min-w-0 items-center gap-2",
+                index === 0 && "max-w-full shrink-0",
+              )}
+            >
               {index > 0 ? <span aria-hidden="true" className="hud-dot" /> : null}
               <span
                 dir={part.isTitle ? "auto" : undefined}

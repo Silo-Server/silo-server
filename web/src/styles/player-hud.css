@@ -796,9 +796,10 @@
 }
 
 /* ── Compact layouts ─────────────────────────────────────────────
-   Narrow desktop windows keep the transport in the bottom row, centred.
-   Below 56rem it no longer fits between the title and the buttons, and
-   moves over the picture, where touch controls already live.        */
+   Narrow desktop windows keep the transport in the bottom row, centred;
+   only phone-sized players move it over the picture, where touch
+   controls already live. The Companion button takes room in that row,
+   so with it the move comes sooner (data-companion-crowded).        */
 @layer utilities {
   /* A touch sheet owns the screen while it is up: the player's top bar
      steps back instead of drawing over the sheet's header. In this layer
@@ -862,21 +863,76 @@
     }
   }
 
-  @container player-controls (min-width: 56rem) {
-    .player-controls[data-compact="true"][data-touch="false"] .player-compact-transport {
+  @container player-controls (min-width: 48rem) {
+    .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
+      .player-compact-transport {
       top: auto;
       bottom: max(1.25rem, env(safe-area-inset-bottom));
       height: 3.75rem;
     }
-    .player-controls[data-compact="true"][data-touch="false"] .player-hud {
+    .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
+      .player-hud {
       z-index: auto;
     }
-    .player-controls[data-compact="true"][data-touch="false"] .player-compact-row {
+    .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
+      .player-compact-row {
       min-height: 3.75rem;
     }
-    .player-controls[data-compact="true"][data-touch="false"] .player-compact-metadata {
+    .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
+      .player-compact-metadata {
       max-width: calc(50% - 11rem);
       margin-inline-end: auto;
+    }
+  }
+
+  /* An open companion panel beside the picture takes the end of the player. The
+     floating transport centres in what is left, tightening its gaps, and below
+     42rem its buttons, so that all of it fits. */
+  @media (min-width: 40rem), (orientation: landscape) and (max-height: 32rem) {
+    .player-container:has(.hud-drawer[role="dialog"])
+      .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+      .player-compact-transport {
+      /* The panel's 23.25rem and its 0.75rem inset. */
+      --hud-drawer-span: 24rem;
+      padding-inline-end: var(--hud-drawer-span);
+    }
+    .player-container:has(.hud-drawer[role="dialog"])
+      .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+      .player-compact-transport
+      > div {
+      /* 16.5rem: five buttons, and the padding at the start. */
+      gap: clamp(0.375rem, (100cqw - var(--hud-drawer-span) - 16.5rem) / 4, 1.25rem);
+    }
+    @container player-controls (width < 42rem) {
+      .player-container:has(.hud-drawer[role="dialog"])
+        .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+        .player-compact-transport
+        :is(.hud-transport-btn, .hud-play-btn) {
+        width: 2.75rem;
+        height: 2.75rem;
+      }
+      .player-container:has(.hud-drawer[role="dialog"])
+        .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+        .player-compact-transport
+        .hud-play-btn
+        > svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+    }
+  }
+  /* The short landscape drawer has its own width. A transport left in the bottom
+     row cannot move aside, so there the drawer ends above the row. */
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .player-container:has(.hud-drawer[role="dialog"])
+      .player-controls:is([data-touch="true"], [data-companion-crowded="true"])
+      .player-compact-transport {
+      --hud-drawer-span: min(24rem, 55vw);
+    }
+    .player-container:has(.player-controls[data-touch="false"][data-companion-crowded="false"])
+      .hud-panel.hud-drawer {
+      bottom: max(6rem, var(--player-dock-clearance, 0px));
+      border-bottom: 1px solid var(--hud-hairline);
     }
   }
 

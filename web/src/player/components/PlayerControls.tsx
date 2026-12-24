@@ -153,6 +153,13 @@ interface PlayerControlsProps {
  */
 const FULL_LAYOUT_MIN_REM = 64;
 
+/**
+ * Below this width (in rem) a bottom row holding the Companion button has no
+ * room for the transport, which then moves over the picture. Without the button
+ * player-hud.css makes that move below 48rem.
+ */
+const COMPANION_ROW_MIN_REM = 56;
+
 /** .hud-transport-btn's width. */
 const TRANSPORT_BUTTON_REM = 3;
 /** The docked transport's sizings, largest first; play is .hud-play-btn(--large). */
@@ -242,6 +249,8 @@ export function PlayerControls({
   const [size, setSize] = useState({ width: 0, height: 0, rem: 16, dock: 0 });
   const narrowPlayer = size.width > 0 && size.width < FULL_LAYOUT_MIN_REM * size.rem;
   const compactControls = isCoarsePointer || narrowPlayer;
+  const companionCrowded =
+    Boolean(companionButton) && size.width > 0 && size.width < COMPANION_ROW_MIN_REM * size.rem;
   // The finish time follows the bar while it is dragged.
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const endsAt = usePlayerEndTime(scrubTime ?? currentTime, duration, playbackSpeed ?? 1, visible);
@@ -438,6 +447,7 @@ export function PlayerControls({
       ref={controlsRef}
       data-compact={compactControls}
       data-touch={isCoarsePointer}
+      data-companion-crowded={companionCrowded}
       className={`player-controls hud absolute inset-0 z-10 transition-opacity duration-300 ${
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
