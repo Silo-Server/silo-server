@@ -2711,8 +2711,9 @@ own. A client on `auto` whose playback keeps rebuffering sends a
 re-runs `auto` against the lower estimate. With slow-link evidence the replan
 also carries `bandwidth_estimate_source: "observed_rebuffer"`, and the server
 records a learned limit (see [Buffering quality](#buffering-quality-native-v2));
-without it the replan has no source and records nothing. The
-[buffering-quality design](../design/2026-10-17-buffering-quality.md) defines
+without it the replan has no source and records nothing. The web player also
+sends the source for media the browser loads itself, which it cannot measure.
+The [buffering-quality design](../design/2026-10-17-buffering-quality.md) defines
 when every client does this: after two stalls of at least a second within two
 minutes, or one stall of six seconds. Stall time in the first ten seconds of a
 plan does not count, and buffering caused by a seek, pause or source reload is
