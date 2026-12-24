@@ -411,8 +411,8 @@ export function useUpdateLibrary() {
     }): Promise<Library> => {
       let paths = body.paths;
       if (paths && pathsBefore) {
-        // The server replaces the whole list and has no If-Match for it. Folders that came since,
-        // such as those of a library that was combined into this one, have to stay.
+        // The server replaces the whole list and has no If-Match for it. Folders that somebody
+        // else added since have to stay.
         const now = (await fetchAdminLibraries()).find((library) => library.id === id)?.paths;
         if (now && !sameList(now, pathsBefore)) paths = rebasePaths(pathsBefore, paths, now);
       }
@@ -454,66 +454,6 @@ export function useDeleteLibrary() {
       toast.error(err instanceof Error ? err.message : t("web.admin.libraries.toast.deleteFailed"));
     },
   });
-}
-
-/** What combining two books libraries would change. Read anew each time it is shown. */
-export function useLibraryCombinePreview(pair: { targetId: number; sourceId: number } | null) {
-  return useQuery({
-    queryKey: adminKeys.libraryCombinePreview(pair?.targetId ?? 0, pair?.sourceId ?? 0),
-    queryFn: ({ signal }) =>
-      v2("GET /api/v2/libraries/{id}/combine", {
-        path: { id: String(pair!.targetId) },
-        query: { source_library_id: String(pair!.sourceId) },
-        signal,
-      }),
-    enabled: pair !== null,
-    staleTime: 0,
-    gcTime: 0,
-    // Fails at once, also while offline: the dialog says so and offers to try again.
-    networkMode: "always",
-    retry: false,
-    // The admin is reading it. Starting with an outdated one is refused.
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
-}
-
-/** Starts combining, or goes on after an interruption. The dialog shows why it was refused. */
-export function useCombineLibraries() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    // Sent even offline, so it fails at once. It can't be undone, so it must not wait for a
-    // connection and start when nobody expects it.
-    networkMode: "always",
-    retry: false,
-    mutationFn: ({
-      targetId,
-      sourceId,
-      revision,
-    }: {
-      targetId: number;
-      sourceId: number;
-      revision: string;
-    }) =>
-      v2("POST /api/v2/libraries/{id}/combine", {
-        path: { id: String(targetId) },
-        body: { source_library_id: String(sourceId), revision },
-        retryAuthentication: false,
-      }).then(adminJobFromV2),
-    onSuccess: () => {
-      toast.success(t("web.admin.libraries.toast.combineStarted"));
-    },
-    // Also after an error: when the answer got lost, combining may have started.
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
-      queryClient.invalidateQueries({ queryKey: adminKeys.jobs("combine_libraries") });
-    },
-  });
-}
-
-/** The jobs that combined libraries, newest first; read again every few seconds while `running`. */
-export function useLibraryCombineJobs(running: boolean) {
-  return useAdminTaskJobs("combine_libraries", 20, running ? "always" : false);
 }
 
 export function useCheckLibraryMount() {

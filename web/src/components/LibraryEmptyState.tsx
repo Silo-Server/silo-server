@@ -4,7 +4,6 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { useActiveScans } from "@/hooks/queries/admin/scans";
-import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 import { useScanLibrary } from "@/hooks/queries/admin/scanControls";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 
@@ -64,21 +63,14 @@ export default function LibraryEmptyState({ libraryId }: LibraryEmptyStateProps)
 function AdminEmptyLibraryActions({ libraryId }: { libraryId: number }) {
   const t = useT();
   const scanLibrary = useScanLibrary();
-  const { data: libraries = [] } = useAdminLibraries();
-  const combining = libraries.some(({ id, combining }) => id === libraryId && combining);
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-4">
-      {combining ? (
-        <p className="text-muted-foreground basis-full text-sm">
-          {t("web.library.empty.combining")}
-        </p>
-      ) : null}
       <Button
         type="button"
         variant="outline"
         size="sm"
-        disabled={scanLibrary.isPending || combining}
+        disabled={scanLibrary.isPending}
         onClick={() => scanLibrary.mutate(libraryId)}
       >
         {t("web.library.empty.scan")}

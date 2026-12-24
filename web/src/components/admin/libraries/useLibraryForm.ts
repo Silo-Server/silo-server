@@ -223,7 +223,7 @@ export function useLibraryForm({
 }: UseLibraryFormOptions) {
   const t = useT();
   // What the server is known to have, and what the admin changed in the form. A save sends only
-  // the changes: the rest may have been changed by somebody else, or by combining two libraries.
+  // the changes: somebody else may have changed the rest.
   const [saved, setSaved] = useState(library);
   const savedValues = useMemo(() => valuesOf(saved), [saved]);
   const [edits, setEdits] = useState<Partial<LibraryValues>>({});

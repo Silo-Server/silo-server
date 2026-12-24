@@ -3,11 +3,7 @@ import { v2 } from "@/api/v2/request";
 import { adminTaskJobFromV2 } from "@/api/v2/adminTasks";
 import { adminKeys } from "@/hooks/queries/keys";
 
-/**
- * The jobs of a kind, newest first. `poll` reads them again every two seconds while the newest one
- * is active, or, with "always", for as long as it is set.
- */
-export function useAdminTaskJobs(kind: string, limit = 20, poll: boolean | "always" = false) {
+export function useAdminTaskJobs(kind: string, limit = 20, poll = false) {
   const client = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: [...adminKeys.jobs(kind || "__all"), "pages", limit],
@@ -20,7 +16,6 @@ export function useAdminTaskJobs(kind: string, limit = 20, poll: boolean | "alwa
     staleTime: 0,
     refetchInterval: (currentQuery) => {
       if (!poll) return false;
-      if (poll === "always") return 2_000;
       const latest = currentQuery.state.data?.pages[0]?.items[0];
       if (!latest) return false;
       const status = adminTaskJobFromV2(latest).status;

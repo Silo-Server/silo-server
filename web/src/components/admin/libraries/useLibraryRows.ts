@@ -13,7 +13,6 @@ import {
 } from "@/hooks/queries/admin/libraries";
 import { useT, type Translate } from "@/i18n";
 import { getLibraryRefreshLibraryID } from "@/lib/adminJobs";
-import { isBooksLibraryType } from "@/lib/bookFormats";
 import { compareActiveScans } from "@/lib/scanRuns";
 
 // Keep toast lifetime and delayed state cleanup coordinated so visible feedback
@@ -53,25 +52,18 @@ export interface LibraryRow {
   cancellingScans: boolean;
   cancelJob: (jobID: string) => void;
   cancelScans: () => void;
-  /** Why the library can't be changed: it is being combined with another one. */
-  locked: string | undefined;
-  /** Combine it with another library, for books libraries; `disabled` says why it can't be now. */
-  combine: { disabled: string | undefined; run: (opener: HTMLElement | null) => void } | undefined;
   edit: () => void;
   editFolders: () => void;
   remove: () => void;
 }
 
 interface Options {
-  libraries: Library[];
   activeScans: ScanRun[];
   refreshJobs: AdminJob[];
   onEdit: (library: Library, section?: LibraryEditorSection) => void;
   onDelete: (library: Library) => void;
   onRefresh: (library: Library) => void;
   onConfirmCleanup: (library: Library) => void;
-  /** Absent on a server that can't combine libraries. */
-  onCombine: ((library: Library, opener: HTMLElement | null) => void) | undefined;
 }
 
 /**
@@ -80,14 +72,12 @@ interface Options {
  * one pending state per action.
  */
 export function useLibraryRows({
-  libraries,
   activeScans,
   refreshJobs,
   onEdit,
   onDelete,
   onRefresh,
   onConfirmCleanup,
-  onCombine,
 }: Options) {
   const t = useT();
   const scanMutation = useScanLibrary();
@@ -170,13 +160,8 @@ export function useLibraryRows({
     });
   }
 
-  const booksLibraries = libraries.filter(({ type }) => isBooksLibraryType(type)).length;
-
   function rowFor(library: Library): LibraryRow {
     const id = library.id;
-    const locked = library.combining
-      ? t("web.admin.libraries.combine.status.actionOff")
-      : undefined;
     const libraryScans = activeScansByLibraryId.get(id) ?? [];
     const runningScanCount = libraryScans.filter((scan) => scan.status === "running").length;
     const activeRefreshJob = activeRefreshJobsByLibraryId.get(id);
@@ -204,7 +189,7 @@ export function useLibraryRows({
       scan: {
         stop: scansActive,
         pending: isScanning,
-        disabled: scansActive ? cancellingScans : isScanning || locked !== undefined,
+        disabled: scansActive ? cancellingScans : isScanning,
         label: scansActive
           ? t("web.admin.libraries.list.stopScans")
           : t("web.admin.libraries.list.scanLibrary"),
@@ -212,9 +197,7 @@ export function useLibraryRows({
       },
       refresh: {
         stop: activeRefreshJob !== undefined,
-        disabled: activeRefreshJob
-          ? cancellingJobID === activeRefreshJob.id
-          : isRefreshStarting || locked !== undefined,
+        disabled: activeRefreshJob ? cancellingJobID === activeRefreshJob.id : isRefreshStarting,
         label: activeRefreshJob
           ? t("web.admin.libraries.list.stopRefresh")
           : t("web.admin.libraries.list.rescanMetadata"),
@@ -232,27 +215,13 @@ export function useLibraryRows({
       cleanup: {
         available:
           library.scan_warning_code === "empty_root" || library.scan_warning_code === "dead_root",
-        pending:
-          locked !== undefined ||
-          (confirmCleanupMutation.isPending && confirmCleanupMutation.variables === id),
+        pending: confirmCleanupMutation.isPending && confirmCleanupMutation.variables === id,
         run: () => onConfirmCleanup(library),
       },
       cancellingJobID,
       cancellingScans,
       cancelJob: (jobID) => cancelAdminJobMutation.mutate(jobID),
       cancelScans,
-      locked,
-      combine:
-        onCombine && isBooksLibraryType(library.type)
-          ? {
-              disabled:
-                locked ??
-                (booksLibraries < 2
-                  ? t("web.admin.libraries.combine.menu.needsSecond")
-                  : undefined),
-              run: (opener) => onCombine(library, opener),
-            }
-          : undefined,
       edit: () => onEdit(library),
       editFolders: () => onEdit(library, "folders"),
       remove: () => onDelete(library),

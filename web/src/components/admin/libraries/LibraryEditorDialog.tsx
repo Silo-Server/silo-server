@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Database, FolderOpen, Settings2, SlidersHorizontal } from "lucide-react";
+import { Database, FolderOpen, Settings2, SlidersHorizontal, XIcon } from "lucide-react";
 
 import type { Library } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useT, type MessageKey } from "@/i18n";
@@ -17,11 +24,6 @@ import {
   MetadataFields,
   RealtimeMonitoringFields,
 } from "./LibraryFormSections";
-import {
-  LIBRARY_DIALOG_CLASS,
-  LibraryDialogFooter,
-  LibraryDialogHeader,
-} from "./LibraryDialogParts";
 import { libraryTypeMeta } from "./libraryTypes";
 import { LibraryPosterSection } from "./LibraryPosterSection";
 import { useLibraryForm } from "./useLibraryForm";
@@ -91,8 +93,14 @@ export function LibraryEditorDialog({
 }: LibraryEditorDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* Below sm the editor fills the screen; from sm up it is a centered box. */}
       <DialogContent
-        className={cn(LIBRARY_DIALOG_CLASS, "h-[min(40rem,calc(100dvh-4rem))] sm:max-w-3xl")}
+        className={cn(
+          "flex h-[min(40rem,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl",
+          "max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-dvw max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
+          // The header carries its own 44px close button on a phone.
+          "max-sm:[&>[data-slot=dialog-close]]:hidden",
+        )}
       >
         <LibraryEditorBody
           key={`${library?.id ?? "new"}:${initialSection}`}
@@ -165,19 +173,36 @@ function LibraryEditorBody({
 
   return (
     <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-      <LibraryDialogHeader
-        icon={typeMeta.icon}
-        title={
-          library
-            ? t("web.admin.common.libraryEditor.dialog.editTitle")
-            : t("web.admin.common.libraryEditor.dialog.addTitle")
-        }
-        description={
-          library
-            ? t("web.admin.common.libraryEditor.dialog.editDescription", { name: library.name })
-            : t("web.admin.common.libraryEditor.dialog.addDescription")
-        }
-      />
+      <DialogHeader className="border-border shrink-0 border-b ps-4 pe-2 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 sm:px-6 sm:pe-12 sm:pt-4 sm:pb-4">
+        <div className="flex items-center gap-3">
+          <div className="border-border bg-surface text-primary flex size-10 shrink-0 items-center justify-center rounded-xl border">
+            <typeMeta.icon className="size-5" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-0.5 text-start">
+            <DialogTitle>
+              {library
+                ? t("web.admin.common.libraryEditor.dialog.editTitle")
+                : t("web.admin.common.libraryEditor.dialog.addTitle")}
+            </DialogTitle>
+            <DialogDescription className="text-xs break-words sm:truncate">
+              {library
+                ? t("web.admin.common.libraryEditor.dialog.editDescription", { name: library.name })
+                : t("web.admin.common.libraryEditor.dialog.addDescription")}
+            </DialogDescription>
+          </div>
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground size-11 shrink-0 sm:hidden"
+            >
+              <XIcon className="size-5" />
+              <span className="sr-only">{t("web.ui.close")}</span>
+            </Button>
+          </DialogClose>
+        </div>
+      </DialogHeader>
 
       <Tabs
         value={activeSection}
@@ -247,9 +272,9 @@ function LibraryEditorBody({
         </div>
       </Tabs>
 
-      <LibraryDialogFooter>
+      <div className="border-border flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:flex-nowrap sm:px-6 sm:pt-4 sm:pb-4">
         {errorSections.size > 0 ? (
-          <p className="text-destructive basis-full text-xs sm:me-auto sm:min-w-0 sm:flex-1 sm:basis-0">
+          <p className="text-destructive basis-full text-xs sm:me-auto sm:basis-auto">
             {[form.errors.name, form.errors.type, form.errors.paths].filter(Boolean).join(" ")}
           </p>
         ) : null}
@@ -267,7 +292,7 @@ function LibraryEditorBody({
               ? t("web.admin.common.libraryEditor.dialog.saveChanges")
               : t("web.admin.common.libraryEditor.dialog.create")}
         </Button>
-      </LibraryDialogFooter>
+      </div>
     </form>
   );
 }

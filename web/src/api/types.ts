@@ -3336,24 +3336,12 @@ export type BookDetail = V2Components["schemas"]["BookDetail"];
 /** An audiobook or ebook on the page of its book. */
 export type BookEdition = V2Components["schemas"]["BookEdition"];
 
-/** Two books libraries that are being combined into one. */
-export interface LibraryCombining {
-  /** The library that stays. */
-  target_library_id: number;
-  /** The library that goes. */
-  source_library_id: number;
-  /** The job stopped before it was done; starting it again goes on from there. */
-  interrupted: boolean;
-}
-
 export interface Library {
   id: number;
   paths: string[];
   type: string;
   /** The formats a books library holds; absent on other types. */
   book_formats?: BookFormat[];
-  /** Set while the library is being combined with another; it can't be changed until then. */
-  combining?: LibraryCombining;
   name: string;
   enabled: boolean;
   metadata_language: string;
