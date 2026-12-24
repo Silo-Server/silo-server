@@ -3,12 +3,10 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/bookworks"
@@ -25,8 +23,9 @@ const itemTypeBook = "book"
 // BookEditions reads which editions a book has and which book an edition
 // belongs to. A nil one knows no books.
 type BookEditions struct {
-	pool  *pgxpool.Pool
-	works *bookworks.Service
+	pool    *pgxpool.Pool
+	works   *bookworks.Service
+	details *catalog.DetailService
 }
 
 // NewBookEditions returns nil without a pool.
@@ -34,19 +33,22 @@ func NewBookEditions(pool *pgxpool.Pool) *BookEditions {
 	if pool == nil {
 		return nil
 	}
-	return &BookEditions{pool: pool, works: bookworks.NewService(pool)}
+	return &BookEditions{
+		pool:    pool,
+		works:   bookworks.NewService(pool),
+		details: catalog.NewDetailService(catalog.NewItemRepository(pool), nil, nil, nil, nil),
+	}
 }
 
-// shownTo returns a finished page of items as the viewer may read it, before it
-// becomes cards. A book's row has the title, cover and text of one edition, and
-// the viewer may be unable to see that one.
-//
-// TODO(books): this is where the catalog's step for such a page goes, once it is
-// merged. Every list of cards passes here: rows of Home and of a library, cached
-// ones too, recommendations, personal lists, history and collections. Browse
-// pages and detail pages have it in the catalog.
-func (b *BookEditions) shownTo(_ context.Context, items []*models.MediaItem, _ catalog.AccessFilter) []*models.MediaItem {
-	return items
+// shownTo returns a finished page of items as the viewer may read it: a book has
+// the title, cover and text of an edition they may see. Every list of cards passes
+// here before anything is made of its items, cached rows too. Browse and detail
+// pages have this step in the catalog.
+func (b *BookEditions) shownTo(ctx context.Context, items []*models.MediaItem, filter catalog.AccessFilter) []*models.MediaItem {
+	if b == nil {
+		return items
+	}
+	return b.details.ShowBooksTo(ctx, items, filter)
 }
 
 func (b *BookEditions) editionsOf(ctx context.Context, bookIDs []string) (map[string][]catalog.BookEdition, error) {
@@ -126,7 +128,7 @@ func (r *BookRatings) Get(ctx context.Context, userID int, profileID, mediaItemI
 type bookTarget struct {
 	item     *models.MediaItem
 	editions []bookEdition
-	// shown is the edition the book shows its text and cover from.
+	// shown is the edition the viewer is shown the book's text and cover from.
 	shown string
 	// changed are the editions that a mark writes, and played how; see choose.
 	changed []bookEdition
@@ -144,20 +146,23 @@ type bookEdition struct {
 // loadBookTargets resolves the books among ids. Access is decided on each
 // edition by itself: a book's own rating and age say nothing.
 func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter catalog.AccessFilter) (map[string]*bookTarget, error) {
-	editions, err := h.books.editionsOf(ctx, ids)
-	if err != nil || len(editions) == 0 {
+	if h.books == nil {
+		return nil, nil
+	}
+	visible, err := catalog.VisibleEditions(ctx, h.books.pool, ids, filter)
+	if err != nil || len(visible) == 0 {
 		return nil, err
 	}
-	bookIDs := slices.Collect(maps.Keys(editions))
+	bookIDs := slices.Collect(maps.Keys(visible))
+	editions, err := h.books.editionsOf(ctx, bookIDs)
+	if err != nil {
+		return nil, err
+	}
 	var editionIDs []string
 	for _, of := range editions {
 		for _, edition := range of {
 			editionIDs = append(editionIDs, edition.ContentID)
 		}
-	}
-	visible, err := h.itemRepo.EnsureAccessibleIDs(ctx, editionIDs, filter)
-	if err != nil {
-		return nil, err
 	}
 	items, err := h.itemRepo.GetByIDs(ctx, slices.Concat(bookIDs, editionIDs))
 	if err != nil {
@@ -167,43 +172,26 @@ func (h *ItemsHandler) loadBookTargets(ctx context.Context, ids []string, filter
 	for _, item := range items {
 		byID[item.ContentID] = item
 	}
-	shown, err := h.books.shownEditions(ctx, bookIDs)
+	shown, err := catalog.ShownEditions(ctx, h.books.pool, bookIDs, filter)
 	if err != nil {
 		return nil, err
 	}
 	targets := make(map[string]*bookTarget, len(editions))
 	for bookID, of := range editions {
 		target := &bookTarget{item: byID[bookID], shown: shown[bookID]}
-		seen := false
+		if target.item == nil {
+			continue
+		}
 		for _, edition := range of {
 			if item := byID[edition.ContentID]; item != nil {
-				target.editions = append(target.editions, bookEdition{item, visible[item.ContentID]})
-				seen = seen || visible[item.ContentID]
+				target.editions = append(target.editions, bookEdition{item, slices.Contains(visible[bookID], edition)})
 			}
 		}
-		if target.item != nil && seen {
+		if slices.ContainsFunc(target.editions, func(edition bookEdition) bool { return edition.visible }) {
 			targets[bookID] = target
 		}
 	}
 	return targets, nil
-}
-
-func (b *BookEditions) shownEditions(ctx context.Context, bookIDs []string) (map[string]string, error) {
-	rows, err := b.pool.Query(ctx, `
-		SELECT work_content_id, source_edition_id FROM book_works
-		WHERE work_content_id = ANY($1::text[]) AND source_edition_id IS NOT NULL`, bookIDs)
-	if err != nil {
-		return nil, fmt.Errorf("reading the editions books show: %w", err)
-	}
-	works, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Book, Edition string }])
-	if err != nil {
-		return nil, fmt.Errorf("reading the editions books show: %w", err)
-	}
-	shown := make(map[string]string, len(works))
-	for _, work := range works {
-		shown[work.Book] = work.Edition
-	}
-	return shown, nil
 }
 
 // editionProgress is what a profile did with one edition.
@@ -269,21 +257,17 @@ func (s editionProgressStore) read(ctx context.Context, editions []catalog.BookE
 	return progress, nil
 }
 
-// lastUsed returns which of ids the profile used last, "" when it used none.
-func lastUsed(ids []string, progress map[string]editionProgress) string {
-	last := ""
-	for _, id := range ids {
-		p, used := progress[id]
-		if used && (last == "" || p.usedAt.After(progress[last].usedAt)) {
-			last = id
-		}
+// lastUses is when the profile last used each edition in progress.
+func lastUses(progress map[string]editionProgress) map[string]time.Time {
+	uses := make(map[string]time.Time, len(progress))
+	for id, p := range progress {
+		uses[id] = p.usedAt
 	}
-	return last
+	return uses
 }
 
-// playEdition is the edition a book's play button opens: the one the profile
-// used last, else the one the book shows its text and cover from, else its
-// first, among those the viewer may see.
+// playEdition is the edition a book's play button opens, of those the viewer may
+// see.
 func (t *bookTarget) playEdition(progress map[string]editionProgress) bookEdition {
 	var visible []string
 	for _, edition := range t.editions {
@@ -291,12 +275,7 @@ func (t *bookTarget) playEdition(progress map[string]editionProgress) bookEditio
 			visible = append(visible, edition.ContentID)
 		}
 	}
-	play := visible[0]
-	if last := lastUsed(visible, progress); last != "" {
-		play = last
-	} else if slices.Contains(visible, t.shown) {
-		play = t.shown
-	}
+	play := catalog.PlayEdition(visible, t.shown, lastUses(progress))
 	return t.editions[slices.IndexFunc(t.editions, func(edition bookEdition) bool { return edition.ContentID == play })]
 }
 
@@ -381,16 +360,20 @@ func (h *ItemsHandler) bookUserData(ctx context.Context, v ItemViewer, bookID st
 	if err != nil || len(progress) == 0 {
 		return nil
 	}
-	visible, err := h.itemRepo.EnsureAccessibleIDs(ctx, slices.Sorted(maps.Keys(progress)), v.Access)
+	visible, err := catalog.VisibleEditions(ctx, h.books.pool, []string{bookID}, v.Access)
 	if err != nil {
 		return nil
 	}
 	var seen []string
 	finished, inProgress := false, false
-	for id, p := range progress {
+	for _, edition := range editions[bookID] {
+		p, used := progress[edition.ContentID]
+		if !used {
+			continue
+		}
 		finished = finished || p.userData.Played
-		if visible[id] {
-			seen = append(seen, id)
+		if slices.Contains(visible[bookID], edition) {
+			seen = append(seen, edition.ContentID)
 			inProgress = inProgress || p.userData.IsInProgress
 		}
 	}
@@ -399,8 +382,7 @@ func (h *ItemsHandler) bookUserData(ctx context.Context, v ItemViewer, bookID st
 	}
 	userData := catalog.SeasonUserData{}
 	if len(seen) > 0 {
-		slices.Sort(seen)
-		userData = *progress[lastUsed(seen, progress)].userData
+		userData = *progress[catalog.PlayEdition(seen, "", lastUses(progress))].userData
 	}
 	userData.Played, userData.IsInProgress = finished, inProgress
 	return &userData

@@ -1,5 +1,7 @@
 # A book's card offers a format out of reach, or the position of another edition.
 ./internal/api/handlers TestBookCardsDescribeTheEditionUsedLastDB
+# A row or list shows a limited viewer the title or cover of an edition they may not see.
+./internal/api/handlers TestCardsSayNothingOfAHiddenEditionDB
 # A book that got its catalog ID cannot be added to a collection from a page
 # opened before, or a hidden edition's ID answers unlike an unknown one.
 ./internal/api/handlers TestCollectionsFollowOldBookIDsDB

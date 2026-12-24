@@ -327,12 +327,16 @@ other kind, since a book in both formats would be in both. Rows stored with the 
 
 ### Cards
 
-A book's card describes one edition: the one the profile used last, else the one the book
-shows, else its first (`internal/api/handlers/book_cards.go`). It names the formats of
+A book's card describes the edition that its play button opens (`catalog.PlayEdition`):
+the one the profile used last, else the one the viewer is shown the book's text from, else
+the first (`internal/api/handlers/book_cards.go`). It names the formats of
 the book and that edition's format, length or page count, and progress. Only editions the
 viewer may see count, and on a library page only those in that library. A finished book has
 no progress. A page of cards reads its editions with one query and their progress with
 another.
+
+Rows, recommendations, personal lists and collections pass their finished page through
+`BookEditions.shownTo`, which calls `ShowBooksTo`. A new list of cards must do the same.
 
 ### Announcements
 

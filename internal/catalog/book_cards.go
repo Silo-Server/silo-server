@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -11,7 +12,8 @@ import (
 // CardEdition is an edition as the card of its book needs it.
 type CardEdition struct {
 	BookEdition
-	// Shown is set on the edition the book shows its text and cover from.
+	// Shown is set on the edition the viewer is shown the book's text and cover
+	// from. None has it when that one is in another library.
 	Shown bool
 	// DurationSeconds is an audiobook's length and PageCount an ebook's, 0 when
 	// its files do not say.
@@ -67,5 +69,31 @@ func CardEditions(ctx context.Context, q rowQuerier, bookIDs []string, libraryID
 	}); err != nil {
 		return nil, fmt.Errorf("reading the editions on book cards: %w", err)
 	}
+	instead, err := editionsShownInstead(ctx, q, bookIDs, filter)
+	if err != nil {
+		return nil, err
+	}
+	for book, shown := range instead {
+		for i := range editions[book] {
+			editions[book][i].Shown = editions[book][i].ContentID == shown
+		}
+	}
 	return editions, nil
+}
+
+// ShownEditions returns the edition that filter's viewer is shown the text and
+// cover of each book from.
+func ShownEditions(ctx context.Context, q rowQuerier, bookIDs []string, filter AccessFilter) (map[string]string, error) {
+	shown, err := queryIDPairs(ctx, q, `
+		SELECT work_content_id, source_edition_id FROM book_works
+		WHERE work_content_id = ANY($1::text[]) AND source_edition_id IS NOT NULL`, bookIDs)
+	if err != nil {
+		return nil, fmt.Errorf("reading the editions books show: %w", err)
+	}
+	instead, err := editionsShownInstead(ctx, q, bookIDs, filter)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(shown, instead)
+	return shown, nil
 }

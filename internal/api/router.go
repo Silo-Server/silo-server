@@ -1519,6 +1519,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if detailSvc != nil {
 			collectionHandler.ItemPosters = detailSvc
 		}
+		collectionHandler.Books = bookEditions
 		collectionHandler.CollectionOwners = collectionOwners
 		collectionHandler.Collages = personalCollages
 		collectionHandler.MemberCounts = personalMemberCounts

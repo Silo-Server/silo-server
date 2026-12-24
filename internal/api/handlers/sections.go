@@ -1319,6 +1319,10 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 			}
 			position++
 			meta := sectionCardMeta(s, item.ContentID, episodeMeta, mangaChapterMeta)
+			if meta != nil && item.TextFrom != "" {
+				// The row names the series of an edition that the viewer may not see.
+				meta.SeriesTitle, meta.Badges = "", nil
+			}
 			imageKey := sectionItemImageKey{sectionID: s.ID, contentID: item.ContentID}
 			response := h.toSectionItemResponse(s.SectionType, card, meta, overlaySummaries[item.ContentID], userStates[item.ContentID], imageURLs[imageKey], playTargets[playableTargetKeyForItem(item)])
 			response.PendingTranslationLanguage = pendingTranslations[item.ContentID]

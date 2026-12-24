@@ -308,6 +308,16 @@ type itemEnrichment struct {
 	books    map[string]*BookCardView
 }
 
+// fetchItems returns the items of contentIDs that the viewer may see, as they may
+// read them.
+func (h *RecommendationsHandler) fetchItems(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) ([]*models.MediaItem, error) {
+	items, err := h.Fetcher.FetchItemsByContentIDs(ctx, contentIDs, filter)
+	if err != nil {
+		return nil, err
+	}
+	return h.Books.shownTo(ctx, items, filter), nil
+}
+
 func (h *RecommendationsHandler) loadItemEnrichment(
 	ctx context.Context,
 	userID int,
@@ -322,12 +332,11 @@ func (h *RecommendationsHandler) loadItemEnrichment(
 		return out, nil
 	}
 
-	mediaItems, err := h.Fetcher.FetchItemsByContentIDs(ctx, ids, filter)
+	mediaItems, err := h.fetchItems(ctx, ids, filter)
 	if err != nil {
 		slog.ErrorContext(ctx, "Recommendations: fetch items failed", "component", "api", "error", err)
 		return nil, err
 	}
-	mediaItems = h.Books.shownTo(ctx, mediaItems, filter)
 	for _, mi := range mediaItems {
 		out.items[mi.ContentID] = mi
 	}

@@ -453,7 +453,7 @@ func (h *RecommendationsHandler) watchTonightItems(ctx context.Context, filter c
 	}
 
 	// Fetch movies/series from media_items table.
-	mediaItems, err := h.Fetcher.FetchItemsByContentIDs(ctx, contentIDs, filter)
+	mediaItems, err := h.fetchItems(ctx, contentIDs, filter)
 	if err != nil {
 		return out, nil, fmt.Errorf("fetch items: %w", err)
 	}
