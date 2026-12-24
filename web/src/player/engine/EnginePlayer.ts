@@ -717,7 +717,7 @@ export class EnginePlayer {
         this.clock.onAnchor(message);
         if (message.advancing && this.audioClockAt !== null) {
           this.audioClockAt = performance.now();
-          if (!this.audioDry) this.setWaiting(false);
+          this.setWaiting(this.audioDry && this.clock.held);
         }
         return;
       case "underrun":
