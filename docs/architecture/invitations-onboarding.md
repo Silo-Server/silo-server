@@ -69,13 +69,13 @@ line and `Referer` header; [Link tokens](password-resets.md#link-tokens) has the
   silently dropped at accept.
 - **A group outlives its pending invitations.** Deleting an access group is
   refused (`409`) while a pending invitation uses it. Otherwise, the delete
-  revokes the group's expired invitations in the same transaction, so accepting
-  or resending one cannot fall back to the default group. Accepted and already
-  revoked invitations do not block the delete; they only lose their group
-  reference. Create and resend lock the libraries they name, then the group,
-  then any invitation row. A library delete locks the library before writing
-  access groups, and a group delete locks the group before its invitations.
-  Following the same order prevents deadlocks.
+  revokes the group's expired invitations in the same transaction, so resending
+  one cannot fall back to the default group. Accepted and already revoked
+  invitations do not block the delete; they only lose their group reference.
+  Create and resend lock the libraries they name, then the group, then any
+  invitation row. A library delete locks the library before writing access
+  groups, and a group delete locks the group before its invitations. Following
+  the same order keeps create and resend from deadlocking with either.
 
 ## Lifecycle invariants
 

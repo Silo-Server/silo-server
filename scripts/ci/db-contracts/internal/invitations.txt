@@ -3,3 +3,6 @@
 ./internal/invitations TestAccessGroupDeleteKeepsLiveInvitationGroupDB
 ./internal/invitations TestAccessGroupDeleteRevokesExpiredInvitationDB
 ./internal/invitations TestAccessGroupDeleteWaitsForResendDB
+# Creating an invitation while its library is deleted must not deadlock with a
+# group change.
+./internal/invitations TestInvitationCreateWaitsForLibraryBeforeGroupDB

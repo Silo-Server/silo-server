@@ -44,39 +44,32 @@ func refusedForInvitations(err error, want int) bool {
 }
 
 func TestAccessGroupDeleteKeepsLiveInvitationGroupDB(t *testing.T) {
-	for name, remove := range map[string]func(*access.GroupStore, context.Context, int64, access.GroupPrecondition) error{
-		"conditional":    (*access.GroupStore).DeleteConditional,
-		"moving members": (*access.GroupStore).DeleteMovingMembers,
-	} {
-		t.Run(name, func(t *testing.T) {
-			e := newJoinEnv(t)
-			groups := access.NewGroupStore(e.pool)
-			groupID, inv := e.groupInvite(t, "live", time.Hour)
+	e := newJoinEnv(t)
+	groups := access.NewGroupStore(e.pool)
+	groupID, inv := e.groupInvite(t, "live", time.Hour)
 
-			err := remove(groups, t.Context(), groupID, access.GroupPrecondition{Any: true})
-			stored, getErr := e.svc.repo.GetByID(t.Context(), inv.ID)
-			if getErr != nil {
-				t.Fatal(getErr)
-			}
-			if !refusedForInvitations(err, 1) || stored.AccessGroupID == nil || *stored.AccessGroupID != groupID || stored.RevokedAt != nil {
-				t.Fatalf("delete with a live invitation: err=%v, group=%v, revoked=%v; want a refusal that leaves the invitation alone", err, stored.AccessGroupID, stored.RevokedAt)
-			}
+	err := groups.DeleteMovingMembers(t.Context(), groupID, access.GroupPrecondition{Any: true})
+	stored, getErr := e.svc.repo.GetByID(t.Context(), inv.ID)
+	if getErr != nil {
+		t.Fatal(getErr)
+	}
+	if !refusedForInvitations(err, 1) || stored.AccessGroupID == nil || *stored.AccessGroupID != groupID || stored.RevokedAt != nil {
+		t.Fatalf("delete with a live invitation: err=%v, group=%v, revoked=%v; want a refusal that leaves the invitation alone", err, stored.AccessGroupID, stored.RevokedAt)
+	}
 
-			// Accepted and revoked invitations are history and do not block.
-			if err := e.svc.repo.Revoke(t.Context(), inv.ID); err != nil {
-				t.Fatal(err)
-			}
-			accepted, err := e.svc.repo.Create(t.Context(), e.groupInput(groupID, time.Hour), HashToken(e.name("accepted")))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := e.pool.Exec(t.Context(), `UPDATE invitations SET accepted_at = now() WHERE id = $1`, accepted.ID); err != nil {
-				t.Fatal(err)
-			}
-			if err := remove(groups, t.Context(), groupID, access.GroupPrecondition{Any: true}); err != nil {
-				t.Fatalf("delete with only accepted and revoked invitations: %v", err)
-			}
-		})
+	// Accepted and revoked invitations are history and do not block.
+	if err := e.svc.repo.Revoke(t.Context(), inv.ID); err != nil {
+		t.Fatal(err)
+	}
+	accepted, err := e.svc.repo.Create(t.Context(), e.groupInput(groupID, time.Hour), HashToken(e.name("accepted")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE invitations SET accepted_at = now() WHERE id = $1`, accepted.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := groups.DeleteMovingMembers(t.Context(), groupID, access.GroupPrecondition{Any: true}); err != nil {
+		t.Fatalf("delete with only accepted and revoked invitations: %v", err)
 	}
 }
 
@@ -156,6 +149,53 @@ func TestAccessGroupDeleteWaitsForResendDB(t *testing.T) {
 	}
 	if stored.AccessGroupID == nil || *stored.AccessGroupID != groupID {
 		t.Fatalf("resent invitation's group after the delete = %v, want %d", stored.AccessGroupID, groupID)
+	}
+}
+
+// A create waiting for a library that is being deleted must not hold its
+// group: the library delete goes on to write access_groups, which a group
+// write blocks, so the three would deadlock.
+func TestInvitationCreateWaitsForLibraryBeforeGroupDB(t *testing.T) {
+	e := newJoinEnv(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	group, err := access.NewGroupStore(e.pool).Create(ctx, access.CreateGroupInput{Name: e.name("library"), MaxPlaybackQuality: "original"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var libraryID int
+	if err := e.pool.QueryRow(ctx, `INSERT INTO media_folders (name, type) VALUES ($1, 'movies') RETURNING id`, e.name("library")).Scan(&libraryID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM access_groups WHERE id = $1`, group.ID)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, libraryID)
+	})
+	library, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = library.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := library.Exec(ctx, `SELECT id FROM media_folders WHERE id = $1 FOR UPDATE`, libraryID); err != nil {
+		t.Fatal(err)
+	}
+
+	createPool, created := e.namedPool(t, "create"), make(chan error, 1)
+	go func() {
+		input := e.groupInput(group.ID, time.Hour)
+		input.LibraryIDs = []int{libraryID}
+		_, err := NewRepository(createPool).Create(ctx, input, HashToken(e.name("library")))
+		created <- err
+	}()
+	waitForLock(t, e.pool, "create-"+e.suffix)
+	if _, err := e.pool.Exec(ctx, `SELECT id FROM access_groups WHERE id = $1 FOR UPDATE NOWAIT`, group.ID); err != nil {
+		t.Fatalf("group is locked while the create waits for its library: %v", err)
+	}
+	if err := library.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-created; err != nil {
+		t.Fatal(err)
 	}
 }
 

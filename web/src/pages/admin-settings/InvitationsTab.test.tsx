@@ -155,9 +155,9 @@ it("names an invitation's access group and calls it default only when that is kn
       .getAllByRole("row")
       .slice(1)
       .map((line) => within(line).getAllByRole("cell")[column]?.textContent);
-  expect(groups()).toEqual(["Guests", "Everyone (default)", "—", "—", "—"]);
-  // Loading or failed: no list to read a name from.
+  expect(groups()).toEqual(["Guests", "Everyone (default)", "Unknown group", "—", "—"]);
+  // A failed load leaves no list to read a name from.
   mocks.groups = undefined;
   view.rerender(<InvitationsTab />);
-  expect(groups()).toEqual(["—", "—", "—", "—", "—"]);
+  expect(groups()).toEqual(["Unknown group", "—", "Unknown group", "—", "—"]);
 });

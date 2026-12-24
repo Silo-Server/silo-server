@@ -56,7 +56,7 @@ interface SharedRowProps extends Omit<InvitationListProps, "invitations"> {
   groupName: (invitation: Invitation) => ReactNode;
 }
 
-/** Shown when an invitation has no access group, or its group can't be named. */
+/** Shown when an invitation has no access group, or the groups are loading. */
 const NO_GROUP = "—";
 
 /**
@@ -66,14 +66,14 @@ const NO_GROUP = "—";
  */
 function useInvitationGroupName() {
   const t = useT();
-  const { data: groups } = useAccessGroups();
+  const { data: groups, isLoading } = useAccessGroups();
   return (invitation: Invitation): ReactNode => {
-    if (!groups || invitation.role === "admin") return NO_GROUP;
+    if (isLoading || invitation.role === "admin") return NO_GROUP;
     if (invitation.access_group_id) {
-      const group = groups.find(({ id }) => String(id) === invitation.access_group_id);
-      return group ? <bdi>{group.name}</bdi> : NO_GROUP;
+      const group = groups?.find(({ id }) => String(id) === invitation.access_group_id);
+      return group ? <bdi>{group.name}</bdi> : t("web.admin.users.list.unknownGroup");
     }
-    const fallback = groups.find((group) => group.is_default);
+    const fallback = groups?.find((group) => group.is_default);
     const open = invitation.status === "pending" || invitation.status === "expired";
     if (!fallback || !open) return NO_GROUP;
     return t("web.admin.settings.invitations.create.defaultGroup", {
@@ -241,7 +241,7 @@ function InvitationRow({ invitation, shared }: RowProps) {
 
   return (
     <TableRow>
-      <TableCell className="max-w-xs">
+      <TableCell className="max-w-60">
         {/* w-fit keeps the recipient on the page's start side. */}
         <div dir={row.recipientDir} className="w-fit max-w-full truncate font-medium">
           {row.recipient}
@@ -256,7 +256,7 @@ function InvitationRow({ invitation, shared }: RowProps) {
       </TableCell>
       <TableCell>
         <Badge variant={row.badge.variant}>{t(row.badge.label)}</Badge>
-        {/* Below the badge, so the table fits its section from `xl` up. */}
+        {/* Below the badge, to leave room for the access group. */}
         {row.expires && <div className="text-muted-foreground mt-1 text-xs">{row.expires}</div>}
       </TableCell>
       <TableCell>
