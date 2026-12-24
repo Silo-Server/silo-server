@@ -235,7 +235,12 @@ type preparedTimelineV3 struct {
 type playbackStartTimingsV3 struct {
 	started time.Time
 	last    time.Time
-	attrs   []any
+	stages  []playbackStartStageV3
+}
+
+type playbackStartStageV3 struct {
+	name string
+	took time.Duration
 }
 
 func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
@@ -243,25 +248,29 @@ func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
 	return &playbackStartTimingsV3{started: now, last: now}
 }
 
-// mark records a stage that ran on its own since the previous one.
+// mark adds the time since the previous stage was recorded to stage.
 func (t *playbackStartTimingsV3) mark(stage string) {
-	t.markWithRead(stage, 0)
-}
-
-// markWithRead is mark for a stage whose read ran alongside others and had
-// already finished, taking read, before the previous stage was recorded.
-func (t *playbackStartTimingsV3) markWithRead(stage string, read time.Duration) {
 	now := time.Now()
-	t.attrs = append(t.attrs, stage+"_ms", (now.Sub(t.last) + read).Milliseconds())
+	t.add(stage, now.Sub(t.last))
 	t.last = now
 }
 
-// recordParallel records a stage that ran alongside others and took took. Call
-// it once they have all finished: the next mark counts from here, not from
-// before the wait.
+// recordParallel adds took to a stage whose read ran alongside others. Call it
+// once they have all finished: the next mark counts from here, not from before
+// the wait.
 func (t *playbackStartTimingsV3) recordParallel(stage string, took time.Duration) {
-	t.attrs = append(t.attrs, stage+"_ms", took.Milliseconds())
+	t.add(stage, took)
 	t.last = time.Now()
+}
+
+func (t *playbackStartTimingsV3) add(stage string, took time.Duration) {
+	for i := range t.stages {
+		if t.stages[i].name == stage {
+			t.stages[i].took += took
+			return
+		}
+	}
+	t.stages = append(t.stages, playbackStartStageV3{name: stage, took: took})
 }
 
 // timeReadV3 starts timing a read; the function it returns stores the elapsed
@@ -278,7 +287,9 @@ func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
 		"playback_attempt_id", attemptID,
 		"total_ms", time.Since(t.started).Milliseconds(),
 	}
-	attrs = append(attrs, t.attrs...)
+	for _, stage := range t.stages {
+		attrs = append(attrs, stage.name+"_ms", stage.took.Milliseconds())
+	}
 	slog.InfoContext(ctx, "protocol v3 start timing", attrs...)
 }
 
@@ -2537,6 +2548,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	wave1.Wait()
 	timings.recordParallel("direct_state", directTook)
+	timings.recordParallel("file_load_probe", fileLoadTook)
 	timings.recordParallel("planner_settings", settingsTook)
 	directCtx := attachDirectRequestV3(r.Context(), direct)
 	r = r.WithContext(withServerBitrateCapV3(directCtx, requestBitrateCapV3(directCtx)))
@@ -2548,7 +2560,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		return playback.DecisionResponseV3{}, err
 	}
 	requestedFile = h.ensurePlaybackProbe(r.Context(), requestedFile)
-	timings.markWithRead("file_load_probe", fileLoadTook)
+	timings.mark("file_load_probe")
 	// The exact app identity is logged with every decision so a route or
 	// terminal reported against one build is attributable without asking the
 	// user which version they are running. It is read before the first
@@ -2605,6 +2617,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	wave2.Wait()
 	timings.recordParallel("audio_preference", prefAudioTook)
 	timings.recordParallel("file_preflight", preflightTook)
+	timings.recordParallel("resume", resumeTook)
 
 	// serverAudio marks a track the server chose by preference alone, which
 	// the request's capabilities may still refine below.
@@ -2619,6 +2632,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	if preflightErr != nil && !h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr) {
 		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
 	}
+	timings.mark("file_preflight")
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
 	preferredAudio := audioIndex
@@ -2664,7 +2678,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, subject, subtitleArtifactErrorV3("Failed to resolve the selected subtitle.", err))
 		}
 	}
-	timings.markWithRead("resume", resumeTook)
+	timings.mark("resume")
 	// If resume selected a specific presentation part, alternate playback must
 	// stay on that same part. Sibling parts are not interchangeable versions.
 	alternateBase := requestedFile
