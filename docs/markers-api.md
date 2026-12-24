@@ -84,10 +84,12 @@ has them, lookups and contributions also carry the episode's own provider IDs,
 its title, and whose numbering it follows. Episode rows merge metadata
 providers' episodes by number in the order of the library's episode chain, so
 the numbering is that of the first TVDB or TMDB provider in the chain whose ID
-the episode carries. Automatic sharing skips specials; sharing a manually
-edited special's markers is allowed. Automatic sharing also skips single parts
-of a split movie or episode, intro chapters preceded by a leading recap, and
-intros copied from another version.
+the episode carries. Automatic sharing skips specials, intro chapters preceded
+by a leading recap, and intros copied from another version; sharing a manually
+edited special's markers is allowed. Single parts of a split movie or episode
+are never shared with providers, whether through automatic sharing, manual
+saves, or `POST /api/v2/admin/files/{fileId}/contribute`. Saving markers on a
+part still works on the server, and players still use them.
 A separate audio detection remains subject to the provider's confidence
 threshold.
 

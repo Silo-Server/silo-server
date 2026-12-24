@@ -1,2 +1,2 @@
-# One part of a split episode is not shared with a provider as the whole episode.
+# No way of sending shares one part of a split episode as the whole episode.
 ./internal/markers TestContributionStoreLeavesOutPartsOfASplitEpisode

@@ -879,7 +879,10 @@ Providers with contribution enabled receive this server's markers through
 and the daily "Share detected markers" task (`contribute_markers`) sends the
 scanner intros and credits of episodes and movies to providers with automatic
 sharing on. It includes only markers at or above each provider's minimum
-confidence and skips specials and single parts of a split movie or episode.
+confidence and skips specials; its queries also leave out single parts of a
+split movie or episode, including for resends and corrections. `Claim` refuses a
+single part of a split movie or episode for every caller, covering automatic
+sharing, manual saves, and `POST /api/v2/admin/files/{fileId}/contribute`.
 Automatic sharing excludes intro chapters following a leading recap,
 including silence refinements, and all version copies of intros, which
 lack the source file's chapters. The candidate query and submission check
