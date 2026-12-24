@@ -24,14 +24,18 @@ export function slideKey(slide: EpisodeSlide) {
   return "node" in slide ? slide.key : slide.content_id;
 }
 
-/** Listing order puts specials first. Selection only opens them on purpose. */
+/**
+ * Listing order puts specials first. Selection only opens them on purpose. A
+ * linked season the list leaves out, such as one whose every episode is above
+ * the viewer's quality limit, opens the season the series would open on.
+ */
 export function selectSeason(
   seasons: Season[],
   series: Pick<ItemDetail, "play_season_number" | "play_content_id">,
   explicit: number | undefined,
 ): Season | undefined {
-  if (explicit != null) return seasons.find((s) => s.season_number === explicit);
   return (
+    seasons.find((s) => s.season_number === explicit) ??
     seasons.find((s) => s.season_number === series.play_season_number) ??
     seasons.find((s) => series.play_content_id && s.play_content_id === series.play_content_id) ??
     seasons.find((s) => s.user_data?.in_progress_count) ??

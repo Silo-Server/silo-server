@@ -2060,6 +2060,24 @@ func (h *ItemsHandler) seriesSeasonRollups(ctx context.Context, v ItemViewer, se
 	return episodeCounts, userData, nil
 }
 
+// listedSeasonsUserData is a series' watch state added up from the seasons its
+// page lists, so under a quality ceiling the series is watched once they all
+// are. It is nil when no season is listed or the state cannot be read.
+func (h *ItemsHandler) listedSeasonsUserData(ctx context.Context, v ItemViewer, seriesID string) *catalog.SeasonUserData {
+	_, seasons, err := h.seriesSeasonRollups(ctx, v, seriesID)
+	if err != nil || len(seasons) == 0 {
+		return nil
+	}
+	total := &catalog.SeasonUserData{Played: true}
+	for _, season := range seasons {
+		total.WatchedCount += season.WatchedCount
+		total.UnplayedCount += season.UnplayedCount
+		total.InProgressCount += season.InProgressCount
+		total.Played = total.Played && season.Played
+	}
+	return total
+}
+
 func (h *ItemsHandler) progressMapForEpisodes(ctx context.Context, v ItemViewer, episodes []*models.Episode) (map[string]userstore.WatchProgress, bool) {
 	store, profileID, ok := h.viewerUserStore(ctx, v)
 	if !ok {

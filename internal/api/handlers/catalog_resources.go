@@ -180,7 +180,9 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 		}
 	case "series":
 		if h.items.episodeRepo != nil {
-			if userData, ok := h.items.parentRollupUserData(ctx, v, detail.Type, detail.ContentID); ok {
+			if v.Access.HasQualityCeiling() {
+				detail.SeasonUserData = h.items.listedSeasonsUserData(ctx, v, detail.ContentID)
+			} else if userData, ok := h.items.parentRollupUserData(ctx, v, detail.Type, detail.ContentID); ok {
 				detail.SeasonUserData = userData
 			} else if episodes, err := h.items.episodeRepo.ListBySeries(ctx, detail.ContentID); err == nil {
 				detail.SeasonUserData = h.items.getAggregateUserData(ctx, v, episodes)

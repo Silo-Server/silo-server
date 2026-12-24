@@ -99,6 +99,18 @@ func TestSeasonCountsFollowTheQualityCeilingDB(t *testing.T) {
 			if fmt.Sprint(got) != want {
 				t.Errorf("rows %t, ceiling %q: seasons = %v, want %s", rows, ceiling, got, want)
 			}
+			// The series is watched once every season it lists is.
+			detail, err := h.ItemDetail(ctx, viewer, series)
+			if err != nil {
+				t.Fatal(err)
+			}
+			left := 0
+			for _, season := range list {
+				left += season.UserData.UnplayedCount
+			}
+			if detail.SeasonUserData == nil || detail.SeasonUserData.UnplayedCount != left {
+				t.Errorf("rows %t, ceiling %q: series watch state = %+v, want %d unplayed as its seasons", rows, ceiling, detail.SeasonUserData, left)
+			}
 			// A season above the ceiling must not fail the cards requested with it.
 			batch, err := h.ItemCardsBatch(ctx, viewer, []string{series + "-S01", series + "-S02", series + "-S03"})
 			if err != nil || len(batch.Items) != 3 {
