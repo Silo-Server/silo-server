@@ -3329,7 +3329,7 @@ func (s *MetadataService) mergeAndPersist(
 	// Identity repairs (rebinding, local-ID promotion) belong to matching and
 	// refreshes, never to an enrichment write.
 	if !req.writesFieldsOnly() && !isNew && contentID != "" && existingItem != nil && (isProvisionalOwnershipStatus(existingItem.Status) || len(durableIDs) == 0) {
-		reboundTo, err := s.rebindItemByProviderIDsLocked(ctx, contentID, accumulator.ProviderIDs, contentType, len(durableIDs) == 0, req.Mode == ModeIdentify)
+		reboundTo, err := s.rebindItemByProviderIDsLocked(ctx, contentID, accumulator.ProviderIDs, contentType, req.Mode == ModeIdentify)
 		if err != nil {
 			return nil, err
 		}
@@ -10482,7 +10482,6 @@ func (s *MetadataService) rebindItemByProviderIDsLocked(
 	sourceContentID string,
 	providerIDs map[string]string,
 	itemType string,
-	allowMatchedSource bool,
 	markIdentity bool,
 ) (string, error) {
 	if s == nil || sourceContentID == "" {
@@ -10498,7 +10497,7 @@ func (s *MetadataService) rebindItemByProviderIDsLocked(
 	if existing == nil || existing.ContentID == "" || existing.ContentID == sourceContentID {
 		return "", nil
 	}
-	if err := s.rebindItemOnto(ctx, sourceContentID, existing.ContentID, allowMatchedSource, markIdentity); err != nil {
+	if err := s.rebindItemOnto(ctx, sourceContentID, existing.ContentID, markIdentity); err != nil {
 		return "", err
 	}
 	slog.InfoContext(ctx, "metadata: rebound skeleton to existing item", "component", "metadata",
@@ -10596,16 +10595,21 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 			return canonicalID, nil
 		}
 	}
-	return s.rebindItemByProviderIDsLocked(ctx, sourceContentID, providerIDs, itemType, allowMatchedSource, merge.markIdentity)
+	return s.rebindItemByProviderIDsLocked(ctx, sourceContentID, providerIDs, itemType, merge.markIdentity)
 }
 
-func (s *MetadataService) rebindItemToExistingItem(ctx context.Context, fromContentID, toContentID string, allowMatchedSource bool) error {
-	return s.rebindItemOnto(ctx, fromContentID, toContentID, allowMatchedSource, false)
+func (s *MetadataService) rebindItemToExistingItem(ctx context.Context, fromContentID, toContentID string) error {
+	return s.rebindItemOnto(ctx, fromContentID, toContentID, false)
 }
 
 // rebindItemOnto is rebindItemToExistingItem that, with markIdentity, also
 // records an Identify choice on the target in the same transaction.
-func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toContentID string, allowMatchedSource, markIdentity bool) error {
+//
+// It deletes the source whatever its status is by then: another pass can match
+// the source after the caller read it as pending. A source kept here would be
+// an empty item that no cleanup removes, whose episodes hold on to provider
+// IDs the target's episodes need, because those are unique (#4613).
+func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toContentID string, markIdentity bool) error {
 	if s == nil || fromContentID == "" || toContentID == "" || fromContentID == toContentID {
 		return nil
 	}
@@ -10737,7 +10741,7 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 		// A target with no embedding keeps the source's until the backfill
 		// re-embeds it from the target's own text, as the provider-ID merge
 		// does. The source's row goes with the source item (ON DELETE
-		// CASCADE), and stays when the source item survives.
+		// CASCADE).
 		{
 			name: "merge embeddings",
 			sql: `
@@ -10776,30 +10780,8 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 			args: []any{fromContentID, toContentID},
 		},
 		{
-			name: "delete orphaned skeleton",
-			sql: `
-				DELETE FROM media_items
-				WHERE content_id = $1
-				  AND lower(trim(status)) = ANY($2::text[])
-			`,
-			args: []any{fromContentID, rebindDeletableStatuses(allowMatchedSource)},
-		},
-		{
-			// The delete keeps a matched source when allowMatchedSource is
-			// false. Process passes false only for a source that was
-			// provisional when it read it, so a source is kept when its
-			// status turned matched since. It has no library, files or
-			// provider ID rows left, but its episodes keep their TMDB, TVDB
-			// and IMDb IDs. Those are unique across episodes, so the target's
-			// episodes could not store them and kept their placeholders
-			// (#4613). A deleted source took its episodes along.
-			name: "release kept source episodes' external ids",
-			sql: `
-				UPDATE episodes
-				SET tmdb_id = '', tvdb_id = '', imdb_id = '', updated_at = NOW()
-				WHERE series_id = $1
-				  AND (tmdb_id <> '' OR tvdb_id <> '' OR imdb_id <> '')
-			`,
+			name: "delete source item",
+			sql:  `DELETE FROM media_items WHERE content_id = $1`,
 			args: []any{fromContentID},
 		},
 	}
@@ -10832,9 +10814,6 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, toContentID); err != nil {
 			return err
 		}
-	}
-	if err := catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, []string{fromContentID}); err != nil {
-		return err
 	}
 
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, fromContentID, toContentID); err != nil {
@@ -11006,14 +10985,6 @@ func mergeEpisodeIDPairs(ctx context.Context, tx pgx.Tx, fromContentID, toConten
 	return pairs, nil
 }
 
-func rebindDeletableStatuses(allowMatchedSource bool) []string {
-	statuses := []string{"pending", "unmatched", "ambiguous"}
-	if allowMatchedSource {
-		statuses = append(statuses, "matched")
-	}
-	return statuses
-}
-
 func isProviderIDUniqueConflict(err error) bool {
 	return isPgConstraintViolation(err, "23505", "media_item_provider_ids_provider_provider_id_item_type_key")
 }
@@ -11112,7 +11083,7 @@ func (s *MetadataService) repairMatchedDuplicateProviderOwnersByFolderAndPathPre
 		if pair.source == "" || pair.target == "" || pair.source == pair.target {
 			continue
 		}
-		if err := s.rebindItemToExistingItem(ctx, pair.source, pair.target, true); err != nil {
+		if err := s.rebindItemToExistingItem(ctx, pair.source, pair.target); err != nil {
 			return repaired, fmt.Errorf("repairing duplicate matched item %s -> %s: %w", pair.source, pair.target, err)
 		}
 		repaired++

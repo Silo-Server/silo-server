@@ -1414,4 +1414,3 @@
 ./internal/playback/planstore TestReleasedMultipartHoldSurvivesAReplanDB
 ./internal/playback/planstore TestOlderServersReplanKeepsTheMultipartStartDB
 ./internal/api/handlers TestOvertakenReportAppliesTheLatestSampleDB
-./internal/metadata TestRebindKeptSourceReleasesEpisodeIDsPostgres
