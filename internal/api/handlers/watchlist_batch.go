@@ -140,11 +140,11 @@ func (h *PersonalDataHandler) notifyWatchlistBatchChange(
 	h.dispatchWatchlistBatchEvents(ctx, viewer.UserID, viewer.ProfileID, added, removed)
 	notifySignalsChanged(ctx, h.signalsNotifier, viewer.UserID, viewer.ProfileID)
 
-	for _, id := range added {
+	for _, id := range h.books.withBooks(ctx, added...) {
 		member := true
 		publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, id, "", "watchlist", userStateEventState{InWatchlist: &member})
 	}
-	for _, id := range removed {
+	for _, id := range h.books.withBooks(ctx, removed...) {
 		member := false
 		publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, id, "", "watchlist", userStateEventState{InWatchlist: &member})
 	}

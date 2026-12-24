@@ -77,7 +77,7 @@ func TestPostgresItemUserFlagsMatchesPerTableReads(t *testing.T) {
 		"fav", "progress-done", "progress-partial", "progress-hidden", "progress-after-hide", "history-done",
 		"history-incomplete", "history-hidden", "history-after-hide", "missing", "episode-only",
 	}
-	got, ok, err := store.ItemUserFlags(ctx, profile, ids, playedIDs)
+	got, ok, err := store.ItemUserFlags(ctx, profile, ids, playedIDs, nil)
 	if err != nil || !ok {
 		t.Fatalf("ItemUserFlags: ok=%v err=%v", ok, err)
 	}

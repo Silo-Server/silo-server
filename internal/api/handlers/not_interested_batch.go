@@ -151,11 +151,11 @@ func (h *PersonalDataHandler) notifyNotInterestedBatchChange(ctx context.Context
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), listChangeNoticeTimeout)
 	defer cancel()
 	notifySignalsChanged(ctx, h.signalsNotifier, viewer.UserID, viewer.ProfileID)
-	for _, id := range added {
+	for _, id := range h.books.withBooks(ctx, added...) {
 		marked := true
 		publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, id, "", "not_interested", userStateEventState{NotInterested: &marked})
 	}
-	for _, id := range removed {
+	for _, id := range h.books.withBooks(ctx, removed...) {
 		marked := false
 		publishUserStateEvent(ctx, h.EventsHub, viewer.UserID, viewer.ProfileID, id, "", "not_interested", userStateEventState{NotInterested: &marked})
 	}

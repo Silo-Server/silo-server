@@ -114,6 +114,7 @@ type ItemsHandler struct {
 	localWatchDispatcher     LocalWatchEventDispatcher
 	ebookProgressStore       EbookReaderProgressLister
 	ebookReadStateStore      EbookReadStateStore
+	books                    *BookEditions
 	EventsHub                *evt.Hub
 	UserRepo                 *auth.UserRepository
 	AccessGroups             access.GroupPolicyProvider // optional; resolves inherited library access when no scope is in context
@@ -136,7 +137,12 @@ func NewItemsHandler(
 	detailSvc *catalog.DetailService,
 	providerIDRepo *catalog.ProviderIDRepository,
 ) *ItemsHandler {
+	var books *BookEditions
+	if browseRepo != nil {
+		books = NewBookEditions(browseRepo.Pool())
+	}
 	return &ItemsHandler{
+		books:       books,
 		browseRepo:  browseRepo,
 		itemRepo:    itemRepo,
 		episodeRepo: episodeRepo,
@@ -913,6 +919,7 @@ func (h *ItemsHandler) listItemUserStates(ctx context.Context, v ItemViewer, ite
 	states, err := resolveItemUserStatesWithOptions(ctx, store, profileID, h.episodeRepo, items, itemUserStateOptions{
 		UserID:             v.accountID(ctx),
 		EbookProgressStore: h.ebookProgressStore,
+		Books:              h.books,
 	})
 	if err != nil {
 		return map[string]*itemUserStateResponse{}
@@ -1790,6 +1797,9 @@ func (h *ItemsHandler) getLeafUserData(ctx context.Context, v ItemViewer, conten
 	if len(itemType) > 0 {
 		kind = itemType[0]
 	}
+	if kind == itemTypeBook {
+		return h.bookUserData(ctx, v, contentID)
+	}
 	return h.leafUserData(ctx, v.accountID(ctx), v.ProfileID, contentID, kind)
 }
 
@@ -1906,8 +1916,13 @@ func (h *ItemsHandler) ebookLeafUserData(ctx context.Context, userID int, profil
 	if err != nil {
 		return nil
 	}
-	row, ok := progress[contentID]
-	if !ok || row.Progress <= 0 {
+	return ebookUserData(progress[contentID])
+}
+
+// ebookUserData is the profile's progress on an ebook, nil when it has not
+// started it.
+func ebookUserData(row EbookReaderProgress) *catalog.SeasonUserData {
+	if row.Progress <= 0 {
 		return nil
 	}
 
@@ -2327,6 +2342,7 @@ type watchedTarget struct {
 	Item    *models.MediaItem
 	Season  *models.Season
 	Episode *models.Episode
+	Book    *bookTarget
 }
 
 // seriesID is the series of a season or episode target, named on its
@@ -2342,12 +2358,22 @@ func (t watchedTarget) seriesID() string {
 	return ""
 }
 
-// lookupWatchedTarget finds a movie, audiobook, ebook, series, season or
+// lookupWatchedTarget finds a movie, book, audiobook, ebook, series, season or
 // episode and checks the viewer's access without loading a season's or
 // series' episodes. Any other item type is not found.
 func (h *ItemsHandler) lookupWatchedTarget(ctx context.Context, contentID string, filter catalog.AccessFilter) (watchedTarget, error) {
 	item, err := h.itemRepo.GetByID(ctx, contentID)
 	switch {
+	case err == nil && item.Type == itemTypeBook:
+		books, err := h.loadBookTargets(ctx, []string{contentID}, filter)
+		if err != nil {
+			return watchedTarget{}, err
+		}
+		book := books[contentID]
+		if book == nil {
+			return watchedTarget{}, catalog.ErrItemNotFound
+		}
+		return watchedTarget{Type: itemTypeBook, Item: item, Book: book}, nil
 	case err == nil:
 		if err := h.itemRepo.EnsureAccessible(ctx, contentID, filter); err != nil {
 			return watchedTarget{}, err
@@ -2389,16 +2415,13 @@ func (h *ItemsHandler) lookupWatchedTarget(ctx context.Context, contentID string
 	return watchedTarget{Type: itemTypeEpisode, Episode: episode}, nil
 }
 
-// resolveWatchedTargets checks access to contentID and resolves the leaf
-// targets a watched mark writes. Unwatching a series or season returns no
+// resolveWatchedTargets resolves the leaf targets a watched mark on anything
+// but a book writes. Unwatching a series or season returns no
 // targets: the caller expands it with watchstate.ParentUnwatchTargets, which
 // also reaches watched episodes that no longer have a file. It also returns
 // the target's series (watchedTarget.seriesID), for the user-state event.
-func (h *ItemsHandler) resolveWatchedTargets(ctx context.Context, contentID string, played bool, filter catalog.AccessFilter) (string, string, []watchedLeafTarget, error) {
-	target, err := h.lookupWatchedTarget(ctx, contentID, filter)
-	if err != nil {
-		return "", "", nil, err
-	}
+func (h *ItemsHandler) resolveWatchedTargets(ctx context.Context, target watchedTarget, played bool, filter catalog.AccessFilter) (string, string, []watchedLeafTarget, error) {
+	var err error
 	seriesID := target.seriesID()
 	switch target.Type {
 	case itemTypeMovie:

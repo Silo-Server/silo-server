@@ -10846,6 +10846,13 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 	// deleted below, which would strand the soft-referenced watch state and
 	// cascade-delete FK children like collection memberships. Runs first so
 	// the episode S/E mapping still sees the source series' episode rows.
+	//
+	// Books before the rest: what people said about an audiobook or ebook moves
+	// by the rules of its book, and with the two items locked, which a favorite
+	// being set locks before its own row.
+	if err := catalog.MoveBookLinksTx(ctx, tx, fromContentID, toContentID); err != nil {
+		return err
+	}
 	episodePairs, err := mergeEpisodeIDPairs(ctx, tx, fromContentID, toContentID)
 	if err != nil {
 		return err
@@ -10858,9 +10865,6 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 	})
 	if err != nil {
 		return fmt.Errorf("reattributing user state %s -> %s: %w", fromContentID, toContentID, err)
-	}
-	if err := catalog.MoveBookLinksTx(ctx, tx, fromContentID, toContentID); err != nil {
-		return err
 	}
 
 	for _, step := range steps {

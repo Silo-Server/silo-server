@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -111,15 +112,21 @@ func (h *ItemsHandler) populateWatchMarkers(ctx context.Context, detail *catalog
 	}
 }
 
-// SetWatchedState marks a movie, audiobook, ebook, episode, season or series
-// watched (played) or unwatched for the profile; a season or series expands
-// to its episodes and an ebook's read state lives in the reader-progress
-// store. It is the command behind v1 POST/DELETE /watched/{id} and the v2
-// operations. recordRewatch lets marking a watched movie, episode or
-// audiobook that has a resume position record another play; it never applies
-// to a season or series.
+// SetWatchedState marks a movie, book, audiobook, ebook, episode, season or
+// series watched (played) or unwatched for the profile; a season or series
+// expands to its episodes and an ebook's read state lives in the
+// reader-progress store. Marking a book marks the edition its play button
+// opens, and unmarking it every finished edition. It is the command behind v1
+// POST/DELETE /watched/{id} and the v2 operations. recordRewatch lets marking a
+// watched movie, episode or audiobook that has a resume position record another
+// play; it never applies to a season or series.
 func (h *ItemsHandler) SetWatchedState(ctx context.Context, userID int, profileID, contentID string, played, recordRewatch bool, filter catalog.AccessFilter) (WatchedStateView, error) {
-	targetType, seriesID, targets, err := h.resolveWatchedTargets(ctx, contentID, played, filter)
+	target, err := h.lookupWatchedTarget(ctx, contentID, filter)
+	var targetType, seriesID string
+	var targets []watchedLeafTarget
+	if err == nil && target.Book == nil {
+		targetType, seriesID, targets, err = h.resolveWatchedTargets(ctx, target, played, filter)
+	}
 	if err != nil {
 		if isNotFound(err) {
 			return WatchedStateView{}, apiError(http.StatusNotFound, "not_found", "Item not found")
@@ -136,7 +143,14 @@ func (h *ItemsHandler) SetWatchedState(ctx context.Context, userID int, profileI
 		}
 	}
 
+	changed := []string{contentID}
+	affected := len(targets)
 	switch {
+	case target.Book != nil && h.watchState != nil:
+		targetType = itemTypeBook
+		err = h.setBookWatchedState(ctx, userID, profileID, target.Book, played, recordRewatch, filter)
+		affected = len(target.Book.named())
+		changed = append(changed, target.Book.named()...)
 	case targetType == itemTypeEbook:
 		// Ebook read state lives in ebook_reader_progress, not in
 		// user_watch_progress/user_watch_history; watch providers do not sync
@@ -158,14 +172,16 @@ func (h *ItemsHandler) SetWatchedState(ctx context.Context, userID int, profileI
 	}
 
 	notifySignalsChanged(ctx, h.signalsNotifier, userID, profileID)
-	publishUserStateEvent(ctx, h.EventsHub, userID, profileID, contentID, seriesID, "watched", userStateEventState{
-		Played: boolPtr(played),
-	})
+	for _, id := range h.books.withBooks(ctx, changed...) {
+		publishUserStateEvent(ctx, h.EventsHub, userID, profileID, id, seriesID, "watched", userStateEventState{
+			Played: playedAfter(played, slices.Contains(changed, id)),
+		})
+	}
 
 	return WatchedStateView{
 		ContentID:     contentID,
 		Type:          targetType,
-		AffectedCount: len(targets),
+		AffectedCount: affected,
 		Played:        played,
 	}, nil
 }

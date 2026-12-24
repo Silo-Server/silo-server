@@ -16,6 +16,7 @@ type SQLiteProvider struct {
 	pool              *UserDBPool
 	cleanup           *partyCleanup
 	profileDefaults   settingsresolve.ServerSettings
+	books             BookMoves
 }
 
 func (p *SQLiteProvider) WithProfileDefaults(reader settingsresolve.ServerSettings) *SQLiteProvider {
@@ -46,6 +47,7 @@ func (p *SQLiteProvider) ForUser(ctx context.Context, userID int) (userstore.Use
 	store := NewSQLiteUserStore(udb.DB).WithProfileDefaults(p.profileDefaults)
 	store.userID = userID
 	store.cleanup = p.cleanup
+	store.books = p.books
 	store.playbackClock = p.playbackClock
 	store.offlineClockFloor = &p.offlineClockFloor
 	return store, nil

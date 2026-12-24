@@ -30,6 +30,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 		}
 	}
 	for _, g := range st.renames {
+		if err := reattribute.MoveRenamedBook(ctx, tx, g.work.id, g.rename); err != nil {
+			return "", err
+		}
 		if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{g.work.id}, []string{g.rename}); err != nil {
 			return "", err
 		}
@@ -87,6 +90,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 			editions, works, sources, confidences); err != nil {
 			return "", fmt.Errorf("linking editions: %w", err)
 		}
+		if err := reattribute.MoveEditionsToBooks(ctx, tx, editions, works); err != nil {
+			return "", err
+		}
 	}
 	ids := make([]string, 0, len(touched))
 	for w := range touched {
@@ -134,6 +140,9 @@ func createWork(ctx context.Context, tx pgx.Tx, editionID, workID string) (strin
 	if _, err := tx.Exec(ctx, `INSERT INTO book_works (work_content_id) VALUES ($1)`, workID); err != nil {
 		return "", fmt.Errorf("creating work %s: %w", workID, err)
 	}
+	if err := reattribute.NoteBookCreated(ctx, tx, workID); err != nil {
+		return "", err
+	}
 	return workID, nil
 }
 
@@ -152,8 +161,8 @@ func mergeWork(ctx context.Context, tx pgx.Tx, from, to string) error {
 		  AND dest.chosen_edition_id IS NULL AND src.chosen_edition_id IS NOT NULL`, from, to); err != nil {
 		return fmt.Errorf("moving the chosen edition of work %s to %s: %w", from, to, err)
 	}
-	if _, err := reattribute.Run(ctx, tx, reattribute.Options{FromContentID: from, ToContentID: to, WholeItem: true}); err != nil {
-		return fmt.Errorf("moving user state from work %s to %s: %w", from, to, err)
+	if err := reattribute.MergeBooks(ctx, tx, from, to); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1 AND type = 'book'`, from); err != nil {
 		return fmt.Errorf("deleting merged work %s: %w", from, err)

@@ -1,0 +1,3 @@
+# A favorite, watchlist entry or collection member set on an edition does not
+# show on its book, or cannot be removed through another edition.
+./internal/userstore/pgstore TestListsKeepBooksDB

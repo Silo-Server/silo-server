@@ -167,8 +167,16 @@ audiobook targets in `watched` preserve rewatch recording semantics, whereas
 episodes expanded from a season or series leave active rewatch positions alone.
 Any unknown or inaccessible target fails atomically with `404`; ebooks,
 exceeding either limit, or any overlap between expanded `watched` and
-`unwatched` leaves fails atomically with `422` before any write occurs. The
-operation is `non_retryable` and is admitted by the `watch:write` API key scope.
+`unwatched` leaves fails atomically with `422` before any write occurs.
+
+A book marks the edition its play button opens, and clears every finished
+edition. An audiobook edition is part of the transaction. An ebook edition is not,
+because reading progress is stored elsewhere. The server first checks everything
+that can refuse the request, then writes the ebooks, and then runs the
+transaction. If the request fails after the ebooks were written, send it again:
+writing them twice changes nothing.
+
+The operation is `non_retryable` and is admitted by the `watch:write` API key scope.
 
 ## Playback-origin uploads
 

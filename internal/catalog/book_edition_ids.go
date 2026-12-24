@@ -24,28 +24,72 @@ func BookIDSQL(idExpr string) string {
 	return "COALESCE((SELECT be.work_content_id FROM public.book_editions be WHERE be.edition_content_id = " + idExpr + "), " + idExpr + ")"
 }
 
-// BooksOfEditions returns the book of each edition in ids. IDs that belong to
-// no book, and books themselves, are left out.
-func BooksOfEditions(ctx context.Context, q rowQuerier, ids []string) (map[string]string, error) {
-	books := make(map[string]string)
-	if len(ids) == 0 {
-		return books, nil
-	}
-	rows, err := q.Query(ctx, `
-		SELECT edition_content_id, work_content_id FROM book_editions
-		WHERE edition_content_id = ANY($1::text[])`, ids)
+// BooksOfEditionsSQL returns a query of (id, state_id) for the IDs in the text[]
+// expression idsExpr that are editions, with the book of each. It is one index
+// scan, where BookIDSQL runs a lookup for each row; use it for a page of IDs.
+func BooksOfEditionsSQL(idsExpr string) string {
+	return "SELECT be.edition_content_id AS id, be.work_content_id AS state_id FROM public.book_editions be WHERE be.edition_content_id = ANY(" + idsExpr + ")"
+}
+
+// MissingStateSQL returns a query for the IDs of $3 whose state the profile $2
+// of account $1 does not have in table, a table of rows by media_item_id. An
+// edition stands for its book, and of several editions of one book it returns
+// one, as an import adds one row for them.
+func MissingStateSQL(table string) string {
+	return `
+		SELECT DISTINCT ON (x.state_id) x.item
+		FROM (SELECT u.item, ` + BookIDSQL("u.item") + ` AS state_id FROM unnest($3::text[]) AS u(item)) x
+		WHERE NOT EXISTS (SELECT 1 FROM ` + table + ` s WHERE s.user_id = $1 AND s.profile_id = $2 AND s.media_item_id = x.state_id)
+		ORDER BY x.state_id, x.item`
+}
+
+// MovedBookIDs returns where the state is of those ids that the catalog no longer
+// has: under a book's new ID, or on the item that an edition merged into. Any
+// other ID is left out, also that of an edition the viewer may not see.
+func MovedBookIDs(ctx context.Context, q rowQuerier, ids []string) (map[string]string, error) {
+	moved, err := queryIDPairs(ctx, q, `
+		SELECT gone.id, public.book_state_item(gone.id)
+		FROM unnest($1::text[]) AS gone(id)
+		WHERE NOT EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = gone.id)
+		  AND EXISTS (SELECT 1 FROM book_state_moves m WHERE m.from_id = gone.id)`, ids)
 	if err != nil {
-		return nil, fmt.Errorf("reading the books of editions: %w", err)
+		return nil, fmt.Errorf("following the old IDs of books: %w", err)
+	}
+	return moved, nil
+}
+
+// queryIDPairs reads the rows of a query that takes ids and returns two IDs, the
+// first as the key.
+func queryIDPairs(ctx context.Context, q rowQuerier, sql string, ids []string) (map[string]string, error) {
+	pairs := make(map[string]string)
+	rows, err := q.Query(ctx, sql, ids)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var edition, book string
-		if err := rows.Scan(&edition, &book); err != nil {
-			return nil, fmt.Errorf("reading the books of editions: %w", err)
+		var from, to string
+		if err := rows.Scan(&from, &to); err != nil {
+			return nil, err
 		}
-		books[edition] = book
+		pairs[from] = to
 	}
-	if err := rows.Err(); err != nil {
+	return pairs, rows.Err()
+}
+
+// BooksOfEditions is the package's BooksOfEditions on the repository's pool.
+func (r *ItemRepository) BooksOfEditions(ctx context.Context, ids []string) (map[string]string, error) {
+	return BooksOfEditions(ctx, r.pool, ids)
+}
+
+// BooksOfEditions returns the book of each edition in ids. IDs that belong to
+// no book, and books themselves, are left out.
+func BooksOfEditions(ctx context.Context, q rowQuerier, ids []string) (map[string]string, error) {
+	if len(ids) == 0 {
+		return map[string]string{}, nil
+	}
+	books, err := queryIDPairs(ctx, q, BooksOfEditionsSQL("$1::text[]"), ids)
+	if err != nil {
 		return nil, fmt.Errorf("reading the books of editions: %w", err)
 	}
 	return books, nil

@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
 
 // RatingsBackupData is a profile's own ratings as backups and profile
@@ -130,6 +133,26 @@ func (RatingsBackupData) Import(ctx context.Context, tx pgx.Tx, target userdata.
 	if len(items) == 0 {
 		return res, nil
 	}
+	entries := len(items)
+	state, err := reattribute.LockBookState(ctx, tx, items)
+	if err != nil {
+		return res, err
+	}
+	if len(state) > 0 {
+		// Of the ratings of one book's editions, the newest counts.
+		newest := make(map[string]int, len(items))
+		for i, item := range items {
+			if best, ok := newest[state.Of(item)]; !ok || at[i].After(at[best]) {
+				newest[state.Of(item)] = i
+			}
+		}
+		books := slices.Sorted(maps.Keys(newest))
+		bookRatings, bookTimes := make([]int, len(books)), make([]time.Time, len(books))
+		for i, book := range books {
+			bookRatings[i], bookTimes[i] = ratings[newest[book]], at[newest[book]]
+		}
+		items, ratings, at = books, bookRatings, bookTimes
+	}
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO user_ratings (user_id, profile_id, media_item_id, rating, rated_at)
 		SELECT $1, $2, u.* FROM unnest($3::text[], $4::int[], $5::timestamptz[]) AS u
@@ -138,7 +161,7 @@ func (RatingsBackupData) Import(ctx context.Context, tx pgx.Tx, target userdata.
 		return res, fmt.Errorf("restoring ratings: %w", err)
 	}
 	res.Added = int(tag.RowsAffected())
-	res.Unchanged = len(items) - res.Added
+	res.Unchanged = entries - res.Added
 	return res, nil
 }
 
@@ -154,9 +177,7 @@ func (RatingsBackupData) Pending(ctx context.Context, tx pgx.Tx, target userdata
 	for _, e := range doc.Ratings {
 		ids = append(ids, e.Item)
 	}
-	if err := userdata.PendingMissing(ctx, tx, target, &res, `
-		SELECT x.item FROM unnest($3::text[]) AS x(item)
-		WHERE NOT EXISTS (SELECT 1 FROM user_ratings r WHERE r.user_id = $1 AND r.profile_id = $2 AND r.media_item_id = x.item)`, ids); err != nil {
+	if err := userdata.PendingMissing(ctx, tx, target, &res, MissingStateSQL("user_ratings"), ids); err != nil {
 		return res, fmt.Errorf("comparing ratings: %w", err)
 	}
 	return res, nil

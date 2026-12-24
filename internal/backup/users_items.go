@@ -209,6 +209,17 @@ func (r *itemResolver) label(source string) string {
 // maxListedTitles bounds the titles a report lists.
 const maxListedTitles = 200
 
+// localIDs returns every item of this server that the documents name.
+func (r *itemResolver) localIDs() []string {
+	ids := slices.Collect(maps.Values(r.matched))
+	for id, here := range r.present {
+		if here {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // unmatchedTitles lists the items the resolver could not map, by title.
 func (r *itemResolver) unmatchedTitles() []string { return sortedLabels(r.unmatched) }
 

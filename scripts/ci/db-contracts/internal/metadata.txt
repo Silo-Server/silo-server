@@ -16,3 +16,6 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# Two ebooks found to be one lose a watchlist date, or setting a favorite
+# meanwhile fails.
+./internal/metadata TestMatchMergesBookStateDB

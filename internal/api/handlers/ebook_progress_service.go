@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // EbookProgressEventStore preserves the newest client event for an ebook.
@@ -50,11 +51,16 @@ func (h *EbookReaderHandler) SaveReaderProgress(ctx context.Context, progress Eb
 	if file == nil || file.ContentID != progress.ContentID || !isEbookFile(file) {
 		return nil, catalog.ErrItemNotFound
 	}
+	finishing, err := h.finishes(ctx, progress)
+	if err != nil {
+		return nil, &APIError{Status: http.StatusInternalServerError, Code: "internal_error", Message: "Failed to save ebook progress"}
+	}
 	if progress.UpdatedAt.IsZero() {
 		progress.UpdatedAt = time.Now().UTC()
 		if err := h.ProgressStore.Upsert(ctx, progress); err != nil {
 			return nil, &APIError{Status: http.StatusInternalServerError, Code: "internal_error", Message: "Failed to save ebook progress"}
 		}
+		h.notifyFinished(ctx, finishing, &progress)
 		return &progress, nil
 	}
 	// Reject future events instead of reclamping them on every retry, which
@@ -76,7 +82,27 @@ func (h *EbookReaderHandler) SaveReaderProgress(ctx context.Context, progress Eb
 	if current == nil {
 		return nil, fmt.Errorf("ebook progress removed during save")
 	}
+	h.notifyFinished(ctx, finishing, current)
 	return current, nil
+}
+
+// finishes reports whether saving progress would finish a book the profile has
+// not finished.
+func (h *EbookReaderHandler) finishes(ctx context.Context, progress EbookReaderProgress) (bool, error) {
+	if h.CompletionObserver == nil || progress.Progress < models.EbookFinishedProgressThreshold {
+		return false, nil
+	}
+	stored, err := h.ProgressStore.Get(ctx, progress.UserID, progress.ProfileID, progress.ContentID)
+	if err != nil {
+		return false, err
+	}
+	return stored == nil || stored.Progress < models.EbookFinishedProgressThreshold, nil
+}
+
+func (h *EbookReaderHandler) notifyFinished(ctx context.Context, finishing bool, saved *EbookReaderProgress) {
+	if finishing && saved.Progress >= models.EbookFinishedProgressThreshold {
+		h.CompletionObserver.HandleWatchedCompleted(ctx, saved.UserID, saved.ProfileID, []string{saved.ContentID})
+	}
 }
 
 // EbookReaderCapability describes configured reader services without performing
