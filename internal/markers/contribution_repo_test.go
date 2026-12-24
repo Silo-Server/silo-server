@@ -493,3 +493,53 @@ func wantOneActiveClaim(t *testing.T, fixture contributionStoreFixture, provider
 		t.Fatalf("active claims = %d on %q, want 1 on %q", active, got, targetKey)
 	}
 }
+
+// A split episode's other part can be scanned after the first was analyzed as a
+// whole episode. The marker found then is timed to that part, not the episode.
+func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	file := fixture.seedEpisodeFile(t, "split-episode", 1, 9)
+	fixture.exec(t, `
+		UPDATE media_files SET credits_start = 1700, credits_end = 1790, credits_markers_source = 'scanner',
+		       credits_markers_confidence = 0.95, credits_markers_algorithm = 'credits-chapter:v1'
+		WHERE id = $1`, file.ID)
+	provider := AutoContributor{Provider: fixture.provider, MinConfidence: 0.9, RequiredExternalIDs: []string{ExternalIDKeyTMDB}}
+	for _, tc := range []struct {
+		partTotal any
+		want      bool
+	}{{nil, true}, {2, false}} {
+		fixture.exec(t, `UPDATE media_files SET presentation_part_total = $2 WHERE id = $1`, file.ID, tc.partTotal)
+		page, err := fixture.store.CandidateLocalMarkerFiles(context.Background(), MarkerKindCredits, []AutoContributor{provider}, nil, 10_000)
+		if err != nil {
+			t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+		}
+		offered := slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID })
+		if offered != tc.want {
+			t.Errorf("part total %v: offered = %t, want %t", tc.partTotal, offered, tc.want)
+		}
+	}
+
+	// The part total is now 2. The task holds a file it loaded before that,
+	// and a scan can record the split while it waits to send.
+	file.Duration, file.SeasonNumber, file.EpisodeNumber = 1800, 1, 9
+	file.CreditsStart, file.CreditsEnd = floatPtr(1700), floatPtr(1790)
+	file.CreditsMarkersSource, file.CreditsMarkersAlgorithm = strPtr(models.MarkerSourceScanner), strPtr("credits-chapter:v1")
+	file.CreditsMarkersConfidence = floatPtr(0.95)
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true, ContributeAutoLocal: true}}, fixture.store, nil)
+	share := func(auto bool, want string) {
+		t.Helper()
+		outcomes, err := svc.ContributeFile(context.Background(), file, ContributeOptions{Segments: []MarkerKind{MarkerKindCredits}, Auto: auto})
+		if err != nil {
+			t.Fatalf("ContributeFile: %v", err)
+		}
+		if len(outcomes) != 1 || outcomes[0].Status != want {
+			t.Errorf("auto %t: outcomes = %+v, want one %s", auto, outcomes, want)
+		}
+	}
+	share(true, OutcomeStatusSkipped)
+	share(false, SubmissionStatusPending)
+}
