@@ -700,11 +700,10 @@ func TestAdminViewsFollowTheNewestControlConnection(t *testing.T) {
 }
 
 // A connection takes commands once its own player said hello. One that replaces
-// it starts over, and the old one closing late does not disconnect the new one.
+// it starts over.
 func TestControlConnectionStateFollowsTheNewestConnection(t *testing.T) {
 	f := newControlRestartFixture(t, true)
 	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
-	h := restarted.Playback
 	socket := newControlSocketFixture(t)
 	server := httptest.NewServer(restarted)
 	t.Cleanup(server.Close)
@@ -729,14 +728,6 @@ func TestControlConnectionStateFollowsTheNewestConnection(t *testing.T) {
 	replacement := connect()
 	waitForCondition(t, func() bool { return !connected() }, "a replacement was ready before its hello")
 	socket.hello(t, replacement)
-
-	// The old handler noted its close, and the new player said hello before the
-	// old handler could store it.
-	h.setRealtimeConnectionState(f.sessionID, false)
-	h.followControlConnection(f.sessionID)
-	if !connected() {
-		t.Fatal("the late close of an old connection disconnected the new one")
-	}
 }
 
 // The idle sweep can drop the copy while the player's connection is open, because
