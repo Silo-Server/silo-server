@@ -1049,7 +1049,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Link an audiobook, an ebook or every edition of another book to this book, and confirm that they are the same book. Favorites and ratings of two linked books become those of the one that stays. */
+    /** Link an audiobook, an ebook or every edition of another book to this book, and confirm that they are the same book. Favorites and ratings of two linked books become those of this one. */
     put: operations["linkAdminBookEdition"];
     post?: never;
     /** Give an edition a book of its own, and record that it is not the same book as the others. Favorites and ratings stay with the others. */
@@ -1068,7 +1068,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Undo a link, a move or a choice: put back the links, decisions and choice it replaced and, for two linked books, what people had said about each. */
+    /** Undo the last change of a book within an hour. It puts back exactly what the change did, or answers 409 when an edition changed since. What a person said about the book since stays as they left it. */
     post: operations["undoAdminBookEditionChange"];
     delete?: never;
     options?: never;
@@ -19458,13 +19458,13 @@ export interface components {
       id: string;
     };
     AdminBookEditions: {
-      /** @description The book's catalog ID. A change can give the book another one, so use this one afterwards */
+      /** @description The book's catalog ID. Grouping can give the book another one later, as after a metadata refresh */
       book_id: string;
       /** @description Audiobooks first, then ebooks, each the oldest first */
       editions: components["schemas"]["AdminBookEdition"][];
       /** @example The Long Road */
       title: string;
-      /** @description The last change by hand. Absent when there is none, when it is older than 30 days, or when one of its editions was changed again as part of another book */
+      /** @description The last change by hand. Absent when there is none, when it is older than an hour, or when it involves an edition in a library that the curator may not edit */
       undo?: components["schemas"]["AdminBookEditionChange"];
     };
     AdminBooksCapability: {

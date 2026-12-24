@@ -1,9 +1,10 @@
 -- +goose Up
--- What an admin did to the editions of a book, so that it can be undone: linked
--- one, moved one out, or chose the one that describes the book. before holds the
--- decisions, links and choice it replaced and, for a link of two books, what
--- people had said about each. A row goes with its book and its edition, and
--- after 30 days (bookworks.recordChange).
+-- The last change an admin made to the editions of a book, so that it can be
+-- undone for an hour: linked one, moved one out, or chose the one that describes
+-- the book. before holds what it replaced and how it left things
+-- (bookworks.changeRecord). A row goes with its book and its edition, with the
+-- next change of one of its editions, and in the hourly run of the task that
+-- groups editions.
 CREATE TABLE public.book_edition_changes (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     work_content_id text COLLATE "C" NOT NULL
@@ -11,8 +12,7 @@ CREATE TABLE public.book_edition_changes (
     edition_content_id text COLLATE "C" NOT NULL
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
     action text NOT NULL CHECK (action IN ('link', 'move_out', 'choose')),
-    -- Every edition of the books it touched. A later change of one of them
-    -- must be undone first.
+    -- Every edition of the books it touched.
     editions text[] NOT NULL,
     before jsonb NOT NULL,
     created_by integer REFERENCES public.users(id) ON DELETE SET NULL,

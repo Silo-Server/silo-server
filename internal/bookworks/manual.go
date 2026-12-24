@@ -1,6 +1,7 @@
 package bookworks
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -26,8 +27,8 @@ var (
 	ErrNoLibrary    = errors.New("the edition is in no library")
 	ErrOnlyEdition  = errors.New("the book has no other edition")
 	ErrStale        = errors.New("the editions of the book changed")
-	// ErrChangedSince means that something later depends on the change.
-	ErrChangedSince = errors.New("the editions were changed again since")
+	// ErrChangedSince means that a change can no longer be undone exactly.
+	ErrChangedSince = errors.New("an edition changed since")
 	// ErrBusy means that other writers held one of the books for several seconds.
 	ErrBusy = errors.New("the books are being changed")
 )
@@ -73,7 +74,8 @@ type BookEdition struct {
 	LinkedAt   time.Time `json:"linked_at"`
 }
 
-// BookChange is the last change by hand, when it can be undone.
+// BookChange is the last change by hand, when it can be undone: for an hour, and
+// by an admin who may edit every library that holds one of its editions.
 type BookChange struct {
 	ID        int64     `json:"id"`
 	Action    string    `json:"action"`
@@ -114,6 +116,9 @@ func (s *Service) Editions(ctx context.Context, bookID string) (*BookEditions, e
 	return book, nil
 }
 
+// undoWindow is how long the last change of a book can be undone.
+const undoWindow = `interval '1 hour'`
+
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -121,26 +126,18 @@ type querier interface {
 
 func readEditions(ctx context.Context, q querier, bookID string) (*BookEditions, error) {
 	book := &BookEditions{BookID: bookID}
-	var undo []byte
 	err := q.QueryRow(ctx, `
-		SELECT w.title, COALESCE(bw.chosen_edition_id, ''), COALESCE(bw.source_edition_id, ''),
-		       (SELECT jsonb_build_object('id', c.id, 'action', c.action, 'edition_id', c.edition_content_id, 'at', c.created_at)
-		        FROM book_edition_changes c
-		        WHERE c.work_content_id = w.content_id
-		          AND NOT EXISTS (SELECT 1 FROM book_edition_changes later WHERE later.editions && c.editions AND later.id > c.id)
-		        ORDER BY c.id DESC LIMIT 1)
+		SELECT w.title, COALESCE(bw.chosen_edition_id, ''), COALESCE(bw.source_edition_id, '')
 		FROM media_items w LEFT JOIN book_works bw ON bw.work_content_id = w.content_id
-		WHERE w.content_id = $1 AND w.type = 'book'`, bookID).Scan(&book.Title, &book.ChosenID, &book.ShownID, &undo)
+		WHERE w.content_id = $1 AND w.type = 'book'`, bookID).Scan(&book.Title, &book.ChosenID, &book.ShownID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, catalog.ErrItemNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading book %s: %w", bookID, err)
 	}
-	if undo != nil {
-		if err := json.Unmarshal(undo, &book.Undo); err != nil {
-			return nil, fmt.Errorf("decoding the last change of book %s: %w", bookID, err)
-		}
+	if book.Undo, err = readUndo(ctx, q, bookID); err != nil {
+		return nil, err
 	}
 	rows, err := q.Query(ctx, `
 		SELECT e.content_id, e.type, e.title, COALESCE(e.year, 0),
@@ -177,28 +174,39 @@ func (b *BookEditions) edition(id string) *BookEdition {
 }
 
 // LinkEdition makes an edition, or every edition of another book, an edition of
-// this one, and confirms that they are the same book. That undoes what an admin
-// said before about this edition and the book's. The editions that the rules tie
-// to a linked one come along. The book that stays may have another ID after.
+// this one, and confirms that they are the same book. Naming an edition takes
+// back what an admin said before about it and this book's.
 func (s *Service) LinkEdition(ctx context.Context, c Change) (*BookEditions, error) {
 	return s.change(ctx, c, func(e *edit) error {
 		if c.ContentID == c.BookID {
 			return ErrSameBook
 		}
-		named, other, err := e.linkTarget(ctx, c.ContentID)
-		if err != nil {
-			return err
-		}
+		own := e.book.edition(c.ContentID)
 		anchor := e.anchor(c.ContentID)
-		if e.book.edition(c.ContentID) != nil && (anchor == "" || e.book.edition(c.ContentID).LinkSource == linkManual) {
+		if own != nil && (anchor == "" || own.LinkSource == linkManual) {
 			return nil
 		}
-		if len(named) > 1 {
-			if err := e.refuseSeparated(ctx, other); err != nil {
+		named := []string{c.ContentID}
+		var other *BookEditions
+		var err error
+		if own == nil {
+			if other, err = e.linkTarget(ctx, c.ContentID); err != nil {
 				return err
 			}
+			if other.BookID == c.ContentID {
+				named = other.ids()
+				if err := e.refuseSeparated(ctx, other); err != nil {
+					return err
+				}
+			}
 		}
-		if err := e.remember(ctx, other); err != nil {
+		whole := other != nil && len(named) == len(other.Editions)
+		if whole {
+			err = e.remember(ctx, other)
+		} else {
+			err = e.remember(ctx, nil)
+		}
+		if err != nil {
 			return err
 		}
 		if err := e.decide(ctx, named, e.book.ids(), ""); err != nil {
@@ -207,7 +215,7 @@ func (s *Service) LinkEdition(ctx context.Context, c Change) (*BookEditions, err
 		if err := e.decide(ctx, named, []string{anchor}, "confirmed"); err != nil {
 			return err
 		}
-		if other != nil && len(named) == len(other.Editions) {
+		if whole {
 			// The other book goes, and what people said about it moves here. The
 			// choice of an edition stays this book's own.
 			if err := mergeWork(ctx, e.tx, other.BookID, c.BookID); err != nil {
@@ -216,19 +224,15 @@ func (s *Service) LinkEdition(ctx context.Context, c Change) (*BookEditions, err
 			if err := e.choose(ctx, c.BookID, e.book.ChosenID); err != nil {
 				return err
 			}
+			delete(e.touched, other.BookID)
 		} else if other != nil {
 			e.touched[other.BookID] = true
 		}
-		if _, err := e.tx.Exec(ctx, `
-			UPDATE book_editions SET work_content_id = $2, link_source = 'manual', confidence = 1, updated_at = now(),
-			       created_at = CASE WHEN work_content_id = $2 THEN created_at ELSE now() END
-			WHERE edition_content_id = ANY($1::text[])`, named, c.BookID); err != nil {
-			return fmt.Errorf("linking editions to book %s: %w", c.BookID, err)
-		}
-		if err := reattribute.MoveEditionsToBooks(ctx, e.tx, named, slices.Repeat([]string{c.BookID}, len(named))); err != nil {
+		// The rules count both editions of a confirmed match as linked by hand.
+		if err := e.link(ctx, append(slices.Clone(named), anchor), c.BookID, linkManual); err != nil {
 			return err
 		}
-		e.done(ActionLink, named[0], anchor)
+		e.action, e.about = ActionLink, named[0]
 		return nil
 	})
 }
@@ -256,10 +260,12 @@ func (s *Service) MoveEditionOut(ctx context.Context, c Change) (*BookEditions, 
 				return err
 			}
 		}
-		if _, err := e.ownBook(ctx, c.ContentID, ""); err != nil {
+		// The rules alone could leave the work, with what people said about it,
+		// with the edition that leaves.
+		if _, err := e.ownBook(ctx, c.ContentID); err != nil {
 			return err
 		}
-		e.done(ActionMoveOut, c.ContentID, others[0])
+		e.action, e.about = ActionMoveOut, c.ContentID
 		return nil
 	})
 }
@@ -280,27 +286,26 @@ func (s *Service) ChooseEdition(ctx context.Context, c Change) (*BookEditions, e
 		if err := e.choose(ctx, c.BookID, c.ContentID); err != nil {
 			return err
 		}
-		about := c.ContentID
-		if about == "" {
-			about = e.book.ChosenID
-		}
-		e.done(ActionChoose, about, e.book.Editions[0].ContentID)
+		e.action, e.about = ActionChoose, cmp.Or(c.ContentID, e.book.ChosenID)
 		return nil
 	})
 }
 
-// UndoChange puts back what a change replaced: the decisions, the links, the
-// choice and, for two books that were linked, what people had said about each.
-// What they said since stays. A later change of one of the editions must be
-// undone first (ErrChangedSince).
+// UndoChange puts back exactly what the last change of the book did, or returns
+// ErrChangedSince. What a person said about one of the books since then stays as
+// they left it. See undo.go.
 func (s *Service) UndoChange(ctx context.Context, c Change, changeID int64) (*BookEditions, error) {
 	return s.change(ctx, c, func(e *edit) error { return e.undo(ctx, changeID) })
 }
 
 // change runs one change in a transaction. It locks the book and its editions,
 // checks that the admin may edit them and saw their current state, lets apply
-// write what the admin said, and then has the rules sort the books it touched.
-// Like EnsureWork, it starts over when another writer holds one of them.
+// change what was asked for, and refreshes the books it touched.
+//
+// It does not run the link rules: those could bring in an edition from a library
+// that the admin may not edit. They are the server's own work, so the editions
+// are queued for the next EnsureWork. Like that one, a change starts over when
+// another writer holds one of the books.
 func (s *Service) change(ctx context.Context, c Change, apply func(*edit) error) (book *BookEditions, err error) {
 	err = retrying(ctx, func() error {
 		return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
@@ -317,21 +322,15 @@ func (s *Service) change(ctx context.Context, c Change, apply func(*edit) error)
 			if err := apply(e); err != nil {
 				return err
 			}
-			if err := e.settle(ctx); err != nil {
+			if err := e.refresh(ctx); err != nil {
 				return err
 			}
-			bookID := c.BookID
-			if e.anchorID != "" {
-				if bookID, err = workOf(ctx, tx, e.anchorID); err != nil {
-					return err
-				}
-			}
 			if e.action != "" {
-				if err := e.record(ctx, bookID); err != nil {
+				if err := e.record(ctx); err != nil {
 					return err
 				}
 			}
-			if book, err = readEditions(ctx, tx, bookID); err != nil {
+			if book, err = readEditions(ctx, tx, c.BookID); err != nil {
 				return err
 			}
 			book.Libraries, err = librariesOf(ctx, tx, e.editions)
@@ -344,37 +343,20 @@ func (s *Service) change(ctx context.Context, c Change, apply func(*edit) error)
 	return book, err
 }
 
-func workOf(ctx context.Context, tx pgx.Tx, edition string) (work string, err error) {
-	err = tx.QueryRow(ctx, `SELECT work_content_id FROM book_editions WHERE edition_content_id = $1`, edition).Scan(&work)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", errBooksChanged
-	}
-	if err != nil {
-		return "", fmt.Errorf("reading the book of edition %s: %w", edition, err)
-	}
-	return work, nil
-}
-
 // edit is one change in progress.
 type edit struct {
 	s    *Service
 	tx   pgx.Tx
 	by   int
 	book *BookEditions
-	// touched holds the works to sort again at the end, and editions those that
+	// touched holds the works to refresh at the end, and editions those that
 	// were in them.
 	touched  map[string]bool
 	editions []string
-	// anchorID is an edition that stays with the book, whose ID may change.
-	anchorID string
 	// action, when set, is recorded with the edition it was about and what it
 	// replaced.
 	action, about string
 	before        changeRecord
-}
-
-func (e *edit) done(action, about, anchor string) {
-	e.action, e.about, e.anchorID = action, about, anchor
 }
 
 // lock locks a book and then its editions, and checks that the admin may edit
@@ -397,52 +379,46 @@ func (e *edit) lock(ctx context.Context, bookID string) (*BookEditions, error) {
 	return book, nil
 }
 
-// linkTarget returns the editions that id names, and the book they are in now
-// when that is another one. It gives an edition that has no book yet its own.
-func (e *edit) linkTarget(ctx context.Context, id string) (named []string, other *BookEditions, err error) {
-	if e.book.edition(id) != nil {
-		return []string{id}, nil, nil
+// linkTarget returns the other book: the one with that ID, or the one that the
+// edition is in. An edition that has no book yet gets one of its own.
+func (e *edit) linkTarget(ctx context.Context, id string) (*BookEditions, error) {
+	var kind, work string
+	var chapter, inLibrary bool
+	err := e.tx.QueryRow(ctx, `
+		SELECT mi.type, COALESCE((SELECT be.work_content_id FROM book_editions be WHERE be.edition_content_id = mi.content_id), ''),
+		       EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = mi.content_id)
+		       OR EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
+		                  WHERE mil.content_id = mi.content_id AND lower(btrim(f.type)) = 'manga'),
+		       `+inBookLibrarySQL("mi.content_id")+`
+		FROM media_items mi WHERE mi.content_id = $1`, id).Scan(&kind, &work, &chapter, &inLibrary)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, catalog.ErrItemNotFound
 	}
-	types, err := catalog.LockMetadataCurationItems(ctx, e.tx, id)
 	if err != nil {
-		return nil, nil, err
+		return nil, fmt.Errorf("reading what %s is: %w", id, err)
 	}
-	switch types[id] {
-	case "":
-		return nil, nil, catalog.ErrItemNotFound
-	case "book":
-		if other, err = e.lock(ctx, id); err != nil {
-			return nil, nil, err
-		}
-		named = other.ids()
-		return named, other, nil
-	case kindAudiobook, kindEbook:
-	default:
-		return nil, nil, ErrNotABook
+	if kind == "book" {
+		return e.lock(ctx, id)
 	}
-	var chapter bool
-	if err := e.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM manga_chapters WHERE chapter_content_id = $1)
-		OR EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
-		           WHERE mil.content_id = $1 AND lower(btrim(f.type)) = 'manga')`, id).Scan(&chapter); err != nil {
-		return nil, nil, fmt.Errorf("reading what %s is: %w", id, err)
+	if work != "" {
+		return e.lock(ctx, work)
 	}
-	if chapter {
-		return nil, nil, ErrMangaChapter
+	// What the item is may be told only to an admin who may edit it.
+	if _, err := catalog.LockMetadataCurationItems(ctx, e.tx, id); err != nil {
+		return nil, err
 	}
-	work, err := e.s.ensureTx(ctx, e.tx, id)
-	if err != nil {
-		return nil, nil, err
+	switch {
+	case chapter:
+		return nil, ErrMangaChapter
+	case kind != kindAudiobook && kind != kindEbook:
+		return nil, ErrNotABook
+	case !inLibrary:
+		return nil, ErrNoLibrary
 	}
-	switch work {
-	case "":
-		return nil, nil, ErrNoLibrary
-	case e.book.BookID:
-		// The rules put it here just now.
-		e.book, err = readEditions(ctx, e.tx, e.book.BookID)
-		return []string{id}, nil, err
+	if work, err = e.ownBook(ctx, id); err != nil {
+		return nil, err
 	}
-	other, err = e.lock(ctx, work)
-	return []string{id}, other, err
+	return e.lock(ctx, work)
 }
 
 // anchor returns the edition that stands for the book in a confirmed match, one
@@ -506,10 +482,22 @@ func (e *edit) choose(ctx context.Context, bookID, edition string) error {
 	return nil
 }
 
-// ownBook moves an edition to a new work, under wantID when that is free. The
-// rules alone could leave the work, with what people said about it, with the
-// edition that leaves.
-func (e *edit) ownBook(ctx context.Context, editionID, wantID string) (string, error) {
+// link puts editions in a book.
+func (e *edit) link(ctx context.Context, editions []string, bookID, source string) error {
+	if _, err := e.tx.Exec(ctx, `
+		INSERT INTO book_editions (edition_content_id, work_content_id, link_source)
+		SELECT id, $2, $3 FROM unnest($1::text[]) AS id
+		ON CONFLICT (edition_content_id) DO UPDATE
+		SET work_content_id = EXCLUDED.work_content_id, link_source = EXCLUDED.link_source, confidence = 1, updated_at = now(),
+		    created_at = CASE WHEN book_editions.work_content_id = EXCLUDED.work_content_id THEN book_editions.created_at ELSE now() END`,
+		editions, bookID, source); err != nil {
+		return fmt.Errorf("linking editions to book %s: %w", bookID, err)
+	}
+	return reattribute.MoveEditionsToBooks(ctx, e.tx, editions, slices.Repeat([]string{bookID}, len(editions)))
+}
+
+// ownBook moves an edition to a new work and returns that one's ID.
+func (e *edit) ownBook(ctx context.Context, editionID string) (string, error) {
 	st, err := load(ctx, dbReader{e.tx}, editionID)
 	if err != nil {
 		return "", err
@@ -518,58 +506,31 @@ func (e *edit) ownBook(ctx context.Context, editionID, wantID string) (string, e
 		return "", errBooksChanged
 	}
 	own := st.editions[editionID]
-	id := st.free(append(catalogIDs([]*edition{own}), localIDs(own)...))
-	if wantID != "" {
-		free, err := e.isFree(ctx, wantID)
-		if err != nil {
-			return "", err
-		}
-		if free {
-			id = wantID
-		}
-	}
-	id, err = createWork(ctx, e.tx, editionID, id)
+	id, err := createWork(ctx, e.tx, editionID, st.free(append(catalogIDs([]*edition{own}), localIDs(own)...)))
 	if err != nil {
 		return "", err
 	}
-	if _, err := e.tx.Exec(ctx, `
-		UPDATE book_editions SET work_content_id = $2, link_source = 'single', confidence = 1, created_at = now(), updated_at = now()
-		WHERE edition_content_id = $1`, editionID, id); err != nil {
-		return "", fmt.Errorf("moving edition %s to its own book: %w", editionID, err)
-	}
 	e.touched[id] = true
-	return id, reattribute.MoveEditionsToBooks(ctx, e.tx, []string{editionID}, []string{id})
+	return id, e.link(ctx, []string{editionID}, id, "single")
 }
 
-func (e *edit) isFree(ctx context.Context, id string) (free bool, err error) {
-	if err := e.tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM media_items WHERE content_id = $1)`, id).Scan(&free); err != nil {
-		return false, fmt.Errorf("reading whether the ID %s is free: %w", id, err)
-	}
-	return free, nil
-}
-
-// settle updates the libraries of the works that were touched and has the rules
-// sort their editions, which also refreshes their text.
-func (e *edit) settle(ctx context.Context) error {
+// refresh gives the works that were touched the libraries, the text and the
+// cover of their editions, and queues those for the link rules.
+func (e *edit) refresh(ctx context.Context) error {
 	works := slices.Sorted(maps.Keys(e.touched))
 	if _, err := e.tx.Exec(ctx, `SELECT sync_book_work_libraries($1)`, works); err != nil {
 		return fmt.Errorf("updating the libraries of books %q: %w", works, err)
 	}
-	rows, err := e.tx.Query(ctx, `
-		SELECT DISTINCT ON (be.work_content_id) be.edition_content_id FROM book_editions be
-		WHERE be.work_content_id = ANY($1::text[]) AND `+inBookLibrarySQL("be.edition_content_id")+`
-		ORDER BY be.work_content_id, be.edition_content_id`, works)
-	if err != nil {
-		return fmt.Errorf("reading the editions of books %q: %w", works, err)
-	}
-	editions, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return fmt.Errorf("reading the editions of books %q: %w", works, err)
-	}
-	for _, id := range editions {
-		if _, err := e.s.ensureTx(ctx, e.tx, id); err != nil {
+	for _, id := range works {
+		if err := e.s.refreshWork(ctx, e.tx, id); err != nil {
 			return err
 		}
+	}
+	if _, err := e.tx.Exec(ctx, `
+		INSERT INTO book_link_retries (edition_content_id, failures, next_attempt_at)
+		SELECT edition_content_id, 0, now() FROM book_editions WHERE work_content_id = ANY($1::text[])
+		ON CONFLICT (edition_content_id) DO UPDATE SET next_attempt_at = now()`, works); err != nil {
+		return fmt.Errorf("queueing the editions of books %q: %w", works, err)
 	}
 	return nil
 }

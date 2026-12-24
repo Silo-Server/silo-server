@@ -58,7 +58,11 @@ func TestUpgradeFinishesWhereItStoppedDB(t *testing.T) {
 	var refreshed []int
 	run := func(ctx context.Context, search SearchIndex) error {
 		upgrade := &Upgrade{Books: s.service, Library: s.library, Search: search,
-			Refresh: func(_ context.Context, library int) { refreshed = append(refreshed, library) }}
+			Refresh: func(_ context.Context, library int) {
+				if library == s.library { // books of other tests wait for a refresh too
+					refreshed = append(refreshed, library)
+				}
+			}}
 		_, err := upgrade.Run(ctx, false, func(int, int) {})
 		return err
 	}
@@ -94,5 +98,10 @@ func TestUpgradeFinishesWhereItStoppedDB(t *testing.T) {
 		WHERE w.type = 'book' AND mil.media_folder_id = $1`, s.library)
 	if want := []string{fmt.Sprintf("%s test %s", s.workOf(harbor), text)}; !slices.Equal(embedded, want) {
 		t.Fatalf("embeddings of books = %q, want %q", embedded, want)
+	}
+	// A server can stop after the last link and before its copy.
+	s.exec(`DELETE FROM media_item_embeddings WHERE media_item_id = $1`, s.workOf(harbor))
+	if needed, err := (&Upgrade{Books: s.service, Library: s.library}).Needed(t.Context()); err != nil || !needed {
+		t.Fatalf("needed = %v, %v with an embedding that was not copied", needed, err)
 	}
 }

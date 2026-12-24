@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -33,7 +34,7 @@ type bookUpgrade interface {
 // the editions that have a book as well.
 type LinkBookEditionsTask struct {
 	upgrade bookUpgrade
-	lock    clusterLock
+	lock    advisoryClusterLock
 }
 
 func NewLinkBookEditionsTask(pool *pgxpool.Pool, upgrade bookUpgrade) *LinkBookEditionsTask {
@@ -67,22 +68,20 @@ func (t *LinkBookEditionsTask) ShouldRun(ctx context.Context) (bool, error) {
 }
 
 func (t *LinkBookEditionsTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
-	release, acquired, err := t.lock.TryAcquire(ctx)
-	if err != nil {
-		return fmt.Errorf("claiming the book edition links: %w", err)
-	}
-	if !acquired {
-		progress.Report(100, "Another server is grouping book editions")
-		return nil
-	}
-	defer release()
-
 	progress.Report(0, "Looking for audiobooks and ebooks without a book")
-	result, err := t.upgrade.Run(ctx, taskmanager.StartedManually(ctx), func(done, total int) {
-		progress.Report(100*float64(done)/float64(max(total, 1)), fmt.Sprintf("Grouped %d of %d audiobooks and ebooks", done, total))
+	var result bookworks.UpgradeResult
+	held, err := t.lock.Run(ctx, func(ctx context.Context) (err error) {
+		result, err = t.upgrade.Run(ctx, taskmanager.StartedManually(ctx), func(done, total int) {
+			progress.Report(100*float64(done)/float64(max(total, 1)), fmt.Sprintf("Grouped %d of %d audiobooks and ebooks", done, total))
+		})
+		return err
 	})
 	data, _ := json.Marshal(result)
 	progress.SetResultData(data)
+	if !held && (err == nil || errors.Is(err, context.Canceled)) {
+		progress.Report(100, "Another server is grouping book editions")
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("grouping book editions: %w", err)
 	}

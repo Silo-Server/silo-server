@@ -1989,9 +1989,8 @@ classified `coalescing`, while trailer and person refresh stay `non_retryable` w
 notes; an unconfigured action is `409 capability_not_configured` rather than `503`; the trailer
 `unsupported_type` refusal is `422` at `path.id`, and a missing `target_language` is `422` at
 `body.target_language`; `translateCatalogItemDescription` answers the job itself rather than
-`{job}`; people and works moved under `/catalog`, the people search is an `{items}` collection
-with `limit` validated `1..100`, integer identifiers are strings, and the work document's lists are
-empty arrays rather than `null`.
+`{job}`; people moved under `/catalog`, the people search is an `{items}` collection
+with `limit` validated `1..100`, and integer identifiers are strings.
 
 ## v1 lifecycle and release sequence
 

@@ -2,6 +2,7 @@ package bookworks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -65,8 +66,19 @@ func (u *Upgrade) Needed(ctx context.Context) (bool, error) {
 	if due, err := u.Books.dueRetries(ctx, u.Library, 1); err != nil || len(due) > 0 {
 		return err == nil, err
 	}
-	waiting, _, err := u.Books.pendingWorks(ctx, "")
-	return len(waiting) > 0, err
+	if waiting, _, err := u.Books.pendingWorks(ctx, ""); err != nil || len(waiting) > 0 {
+		return err == nil, err
+	}
+	var expired bool
+	if err := u.Books.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM book_edition_changes WHERE created_at <= now() - `+undoWindow+`)`).Scan(&expired); err != nil || expired {
+		return err == nil, err
+	}
+	missed := false
+	err := u.Books.missedEmbeddings(ctx, func([]embeddingCopy) (bool, error) {
+		missed = true
+		return false, nil
+	})
+	return missed, err
 }
 
 // Run links every edition that has no book. With everything set, it goes through
@@ -101,8 +113,17 @@ type upgradeRun struct {
 func (r *upgradeRun) run(ctx context.Context) error {
 	// First what a stopped server left half done. A book that fails is logged
 	// and waits for the next call.
-	if err := r.Books.RefreshPending(ctx); err != nil && ctx.Err() != nil {
+	if _, err := r.Books.pool.Exec(ctx, `DELETE FROM book_edition_changes WHERE created_at <= now() - `+undoWindow); err != nil {
+		return fmt.Errorf("dropping changes of books that can no longer be undone: %w", err)
+	}
+	var refreshed error
+	if err := r.Books.refreshPending(ctx, func(works []string) {
+		refreshed = errors.Join(refreshed, r.markChanged(ctx, works))
+	}); err != nil && ctx.Err() != nil {
 		return err
+	}
+	if refreshed != nil {
+		return refreshed
 	}
 	if err := r.Books.copyMissedEmbeddings(ctx); err != nil {
 		return err
@@ -169,12 +190,8 @@ func (r *upgradeRun) link(ctx context.Context, editions []string) error {
 		return nil
 	}
 	ids := slices.Sorted(maps.Keys(works))
-	libraries, err := librariesOf(ctx, r.Books.pool, ids)
-	if err != nil {
+	if err := r.markChanged(ctx, ids); err != nil {
 		return err
-	}
-	for _, id := range libraries {
-		r.changed[id] = true
 	}
 	if err := r.Books.copyEmbeddings(ctx, ids); err != nil {
 		return err
@@ -210,6 +227,21 @@ func (r *upgradeRun) syncSearch(ctx context.Context, ids []string) {
 			return
 		}
 	}
+}
+
+// markChanged notes the libraries of works that changed for the next refresh.
+func (r *upgradeRun) markChanged(ctx context.Context, works []string) error {
+	if len(works) == 0 {
+		return nil
+	}
+	libraries, err := librariesOf(ctx, r.Books.pool, works)
+	if err != nil {
+		return err
+	}
+	for _, id := range libraries {
+		r.changed[id] = true
+	}
+	return nil
 }
 
 func (r *upgradeRun) refresh(ctx context.Context) {

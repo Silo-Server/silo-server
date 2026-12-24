@@ -100,6 +100,30 @@ func (l *SessionLock) Held(ctx context.Context) bool {
 	return err == nil && held
 }
 
+// Watch returns a context that ends when ctx does or when the session does, and
+// with it the lock: PostgreSQL closed it, or the server is gone. The caller must
+// call stop before it uses the lock again, Release included.
+func (l *SessionLock) Watch(ctx context.Context) (watched context.Context, stop func()) {
+	watched, cancel := context.WithCancel(ctx)
+	waiting, stopWaiting := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			// The session listens to nothing, so only its end returns here.
+			if _, err := l.conn.WaitForNotification(waiting); err != nil {
+				cancel()
+				return
+			}
+		}
+	}()
+	return watched, func() {
+		stopWaiting()
+		<-done
+		cancel()
+	}
+}
+
 // Release unlocks the key and then closes the session. Unlocking first means
 // another server trying the lock right after finds it free: closing the socket
 // returns before PostgreSQL has ended the backend. A second call is a no-op.

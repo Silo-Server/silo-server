@@ -1178,7 +1178,7 @@
     {
       "name": "admin_book_undo_changed_since",
       "operation_id": "undoAdminBookEditionChange",
-      "scenario": "A later change of one of the editions must be undone first.",
+      "scenario": "An edition was linked, moved, renamed or deleted since, so the change can no longer be undone exactly.",
       "request": {
         "method": "POST",
         "path": "/api/v2/admin/books/book-ol-27448/editions/changes/11/undo",

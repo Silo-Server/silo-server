@@ -26,19 +26,37 @@ func (s *Service) copyEmbeddings(ctx context.Context, works []string) error {
 	if err != nil {
 		return err
 	}
-	return s.copyOwedEmbeddings(ctx, owed)
+	copies, err := s.copyable(ctx, owed)
+	if err != nil {
+		return err
+	}
+	return s.storeEmbeddingCopies(ctx, copies)
 }
 
 // copyMissedEmbeddings does what copyEmbeddings does for every work: a server
 // may have stopped between linking an edition and copying its embedding.
 func (s *Service) copyMissedEmbeddings(ctx context.Context) error {
+	return s.missedEmbeddings(ctx, func(copies []embeddingCopy) (bool, error) {
+		return true, s.storeEmbeddingCopies(ctx, copies)
+	})
+}
+
+// missedEmbeddings calls visit with the copies that are missing, a batch at a
+// time, until it returns false.
+func (s *Service) missedEmbeddings(ctx context.Context, visit func([]embeddingCopy) (bool, error)) error {
 	for after := ""; ; {
 		owed, last, err := s.owedEmbeddings(ctx, `bw.work_content_id > $1`, after, s.batch)
 		if err != nil {
 			return err
 		}
-		if err := s.copyOwedEmbeddings(ctx, owed); err != nil {
+		copies, err := s.copyable(ctx, owed)
+		if err != nil {
 			return err
+		}
+		if len(copies) > 0 {
+			if more, err := visit(copies); err != nil || !more {
+				return err
+			}
 		}
 		if len(owed) < s.batch {
 			return nil
@@ -79,9 +97,11 @@ type embeddedEdition struct{ id, text string }
 // text to store for the work.
 type embeddingCopy struct{ work, edition, editionText, workText string }
 
-func (s *Service) copyOwedEmbeddings(ctx context.Context, owed map[string]embeddedEdition) error {
+// copyable returns the copies for those of the owed works that say the same as
+// their edition.
+func (s *Service) copyable(ctx context.Context, owed map[string]embeddedEdition) ([]embeddingCopy, error) {
 	if len(owed) == 0 {
-		return nil
+		return nil, nil
 	}
 	ids := make([]string, 0, 2*len(owed))
 	for work, edition := range owed {
@@ -89,11 +109,11 @@ func (s *Service) copyOwedEmbeddings(ctx context.Context, owed map[string]embedd
 	}
 	items, err := s.items.GetByIDs(ctx, ids)
 	if err != nil {
-		return fmt.Errorf("reading books to copy embeddings: %w", err)
+		return nil, fmt.Errorf("reading books to copy embeddings: %w", err)
 	}
 	people, err := catalog.NewPersonRepository(s.pool).ListForItems(ctx, ids)
 	if err != nil {
-		return fmt.Errorf("reading the credits of books to copy embeddings: %w", err)
+		return nil, fmt.Errorf("reading the credits of books to copy embeddings: %w", err)
 	}
 	byID := make(map[string]*models.MediaItem, len(items))
 	for _, item := range items {
@@ -108,15 +128,19 @@ func (s *Service) copyOwedEmbeddings(ctx context.Context, owed map[string]embedd
 		}
 		copies = append(copies, embeddingCopy{work: id, edition: from.id, editionText: from.text, workText: embeddings.BuildEmbeddingText(work)})
 	}
+	return copies, nil
+}
+
+func (s *Service) storeEmbeddingCopies(ctx context.Context, copies []embeddingCopy) error {
 	for some := range slices.Chunk(copies, embeddingsPerCopy) {
-		if err := s.storeEmbeddingCopies(ctx, some); err != nil {
+		if err := s.storeSomeEmbeddings(ctx, some); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) storeEmbeddingCopies(ctx context.Context, copies []embeddingCopy) error {
+func (s *Service) storeSomeEmbeddings(ctx context.Context, copies []embeddingCopy) error {
 	works, editions := make([]string, len(copies)), make([]string, len(copies))
 	editionTexts, workTexts := make([]string, len(copies)), make([]string, len(copies))
 	for i, c := range copies {

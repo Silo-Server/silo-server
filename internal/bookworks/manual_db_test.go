@@ -63,9 +63,9 @@ func (s *shelf) edited(book *BookEditions, err error) *BookEditions {
 	return book
 }
 
-// An admin links another book, whose catalog ID the first takes over. The two
-// become one, ratings included, and stay one. Undone, both are back with their
-// IDs, their own editions and what each person had said about each.
+// An admin links another book. The two become one, ratings included, and stay
+// one. Undone, both are back with their IDs, editions and own fields, and with
+// what each person had said about each.
 func TestLinkBookAndUndoDB(t *testing.T) {
 	s := newShelf(t)
 	road := s.add(book{title: "The Long Road", author: "Ada Marsh"})
@@ -77,42 +77,63 @@ func TestLinkBookAndUndoDB(t *testing.T) {
 	s.ensure(tale)
 	s.ensure(taleAudio)
 	roadBook, taleBook := s.workOf(road), s.workOf(tale)
-	both, onlyTale, changes := s.user(1), s.user(2), s.user(3)
+	s.exec(`UPDATE media_items SET title = 'Edited', overview = 'By hand.', locked_fields = '{0,1,5}' WHERE content_id = $1`, taleBook)
+	s.exec(`DELETE FROM item_people WHERE content_id = $1`, taleBook)
+	both, onlyTale, changes, removes := s.user(1), s.user(2), s.user(3), s.user(4)
 	s.rate(both, roadBook, 3)
 	s.rate(both, taleBook, 9)
 	s.rate(onlyTale, taleBook, 7)
 	s.rate(changes, taleBook, 5)
-	before := s.books()
+	s.rate(removes, roadBook, 6)
+	fields := func() []string {
+		return s.strings(`SELECT concat_ws(' ', content_id, title, overview, locked_fields, created_at,
+			(SELECT count(*) FROM item_people ip WHERE ip.content_id = w.content_id)) FROM media_items w WHERE content_id = ANY($1) ORDER BY 1`, []string{roadBook, taleBook})
+	}
+	before, fieldsBefore := s.books(), fields()
 
 	linked := s.edited(s.service.LinkEdition(t.Context(), Change{BookID: roadBook, ContentID: taleBook}))
 	s.wantGroups([]string{road, tale, taleAudio})
-	if linked.BookID != taleBook || linked.Undo == nil || linked.Undo.Action != ActionLink {
-		t.Fatalf("linked book = %+v, want the free catalog ID %s and an undo", linked, taleBook)
+	if linked.BookID != roadBook || linked.Undo == nil || linked.Undo.Action != ActionLink {
+		t.Fatalf("linked book = %+v, want the one that was named and an undo", linked)
 	}
-	s.rescan(road, tale, taleAudio)
-	ratings := func() string {
-		return strings.Join(s.strings(`SELECT user_id || ' ' || rating FROM user_ratings WHERE media_item_id = $1 AND profile_id = $2 ORDER BY user_id`, linked.BookID, s.tag), ", ")
+	ratings := strings.Join(s.strings(`SELECT user_id || ' ' || rating FROM user_ratings WHERE media_item_id = $1 AND profile_id = $2 ORDER BY user_id`, roadBook, s.tag), ", ")
+	if want := fmt.Sprintf("%d 9, %d 7, %d 5, %d 6", both, onlyTale, changes, removes); ratings != want {
+		t.Fatalf("ratings of the one book = %s, want %s", ratings, want)
 	}
-	if want := fmt.Sprintf("%d 9, %d 7, %d 5", both, onlyTale, changes); ratings() != want {
-		t.Fatalf("ratings of the one book = %s, want %s", ratings(), want)
+	// Two people change their mind before the undo. That stays.
+	s.rate(changes, roadBook, 8)
+	s.exec(`DELETE FROM user_ratings WHERE user_id = $1`, removes)
+	undone := s.edited(s.service.UndoChange(t.Context(), Change{BookID: roadBook}, linked.Undo.ID))
+	if undone.Undo != nil {
+		t.Fatalf("undo after the undo = %+v, want none", undone.Undo)
 	}
-	// Someone changes their mind before the undo. That stays.
-	s.rate(changes, linked.BookID, 8)
-	undone := s.edited(s.service.UndoChange(t.Context(), Change{BookID: linked.BookID}, linked.Undo.ID))
-	if undone.BookID != roadBook || undone.Undo != nil {
-		t.Fatalf("book after the undo = %+v, want %s and nothing more to undo", undone, roadBook)
-	}
-	want := before + fmt.Sprintf("\nrating %d %s 8", changes, roadBook)
+	want := strings.NewReplacer(
+		fmt.Sprintf("rating %d %s 5", changes, taleBook), fmt.Sprintf("rating %d %s 8", changes, roadBook),
+		fmt.Sprintf("\nrating %d %s 6", removes, roadBook), "").Replace(before)
 	sorted := func(text string) []string { return slices.Sorted(strings.SplitSeq(text, "\n")) }
 	if got := s.books(); !slices.Equal(sorted(got), sorted(want)) {
 		t.Fatalf("books after the undo\n%s\nwant\n%s", got, want)
+	}
+	if got := fields(); !slices.Equal(got, fieldsBefore) {
+		t.Fatalf("the books' own fields after the undo\n%q\nwant\n%q", got, fieldsBefore)
+	}
+	s.rescan(road, tale, taleAudio)
+
+	// Once the rules gave the book the free catalog ID, the undo is refused, and
+	// scans leave the link alone.
+	linked = s.edited(s.service.LinkEdition(t.Context(), Change{BookID: roadBook, ContentID: taleBook}))
+	if s.ensure(tale) != taleBook {
+		t.Fatalf("book = %s, want it to take the free catalog ID %s", s.workOf(tale), taleBook)
+	}
+	if _, err := s.service.UndoChange(t.Context(), Change{BookID: taleBook}, linked.Undo.ID); !errors.Is(err, ErrChangedSince) {
+		t.Fatalf("undo after the book got another ID = %v, want ErrChangedSince", err)
 	}
 	s.rescan(road, tale, taleAudio)
 }
 
 // The edition that names the book's ID moves out. The book stays with the
 // others, with its favorites, and no scan brings the edition back. The admin
-// can link it again, and undo each step in turn.
+// can link it again. Only the last change can be undone, for an hour.
 func TestMoveEditionOutAndUndoDB(t *testing.T) {
 	s := newShelf(t)
 	first := s.add(book{title: "The Long Road", author: "Ada Marsh", openLibrary: 1})
@@ -129,10 +150,18 @@ func TestMoveEditionOutAndUndoDB(t *testing.T) {
 	elsewhere := s.addLibrary()
 	s.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, first, elsewhere)
 	start := s.books()
+
 	moved := s.edited(s.service.MoveEditionOut(t.Context(), Change{BookID: bookID, ContentID: first}))
 	if want := []int{s.library, elsewhere}; !slices.Equal(moved.Libraries, want) {
 		t.Fatalf("changed libraries = %v, want %v with the one that only the moved edition is in", moved.Libraries, want)
 	}
+	s.edited(s.service.UndoChange(t.Context(), Change{BookID: bookID}, moved.Undo.ID))
+	if got := s.books(); got != start {
+		t.Fatalf("books after undoing the move\n%s\nwant\n%s", got, start)
+	}
+	s.rescan(all...)
+
+	moved = s.edited(s.service.MoveEditionOut(t.Context(), Change{BookID: bookID, ContentID: first}))
 	s.wantGroups([]string{second, third}, []string{first})
 	if got := s.favorites(); moved.BookID != bookID || !slices.Equal(got, []string{bookID}) {
 		t.Fatalf("the others are in %s with favorites on %q, want both on %s", moved.BookID, got, bookID)
@@ -144,21 +173,18 @@ func TestMoveEditionOutAndUndoDB(t *testing.T) {
 	back := s.edited(s.service.LinkEdition(t.Context(), Change{BookID: bookID, ContentID: first}))
 	s.wantGroups(all)
 	s.rescan(all...)
-	if _, err := s.service.UndoChange(t.Context(), Change{BookID: bookID}, moved.Undo.ID); !errors.Is(err, ErrChangedSince) {
-		t.Fatalf("undoing the move before the link = %v, want ErrChangedSince", err)
+	if _, err := s.service.UndoChange(t.Context(), Change{BookID: bookID}, moved.Undo.ID); !errors.Is(err, catalog.ErrItemNotFound) {
+		t.Fatalf("undoing the change before the last = %v, want ErrItemNotFound", err)
 	}
-	undone := s.edited(s.service.UndoChange(t.Context(), Change{BookID: bookID}, back.Undo.ID))
+	s.edited(s.service.UndoChange(t.Context(), Change{BookID: bookID}, back.Undo.ID))
 	if got := s.books(); got != apart {
 		t.Fatalf("books after undoing the link\n%s\nwant\n%s", got, apart)
 	}
-	if undone.Undo == nil || undone.Undo.ID != moved.Undo.ID {
-		t.Fatalf("next undo = %+v, want the move", undone.Undo)
+	last := s.edited(s.service.ChooseEdition(t.Context(), Change{BookID: bookID, ContentID: third}))
+	s.exec(`UPDATE book_edition_changes SET created_at = now() - interval '61 minutes' WHERE id = $1`, last.Undo.ID)
+	if _, err := s.service.UndoChange(t.Context(), Change{BookID: bookID}, last.Undo.ID); !errors.Is(err, catalog.ErrItemNotFound) || s.edited(s.service.Editions(t.Context(), bookID)).Undo != nil {
+		t.Fatalf("undoing after an hour = %v, want it refused and not offered", err)
 	}
-	s.edited(s.service.UndoChange(t.Context(), Change{BookID: bookID}, moved.Undo.ID))
-	if got := s.books(); got != start {
-		t.Fatalf("books after undoing the move\n%s\nwant\n%s", got, start)
-	}
-	s.rescan(all...)
 }
 
 func TestChooseEditionAndUndoDB(t *testing.T) {
@@ -203,6 +229,16 @@ func TestEditionChangesAreRefusedDB(t *testing.T) {
 		_, err := s.service.LinkEdition(t.Context(), Change{BookID: roadBook, ContentID: id})
 		return err
 	}
+	// An edition in another library must not come along by the rules, nor show
+	// what it is.
+	secret := s.add(book{title: "The Long Road", author: "Ada Marsh"})
+	s.exec(`UPDATE media_item_libraries SET media_folder_id = $2 WHERE content_id = $1`, secret, elsewhere)
+	curator := access.WithMetadataCurationAuthorizer(t.Context(), access.MetadataCurationScope{LibraryIDs: []int{s.library}}.Authorizer())
+	if _, err := s.service.ChooseEdition(curator, Change{BookID: roadBook, ContentID: road}); err != nil || s.workOf(secret) != "" {
+		t.Errorf("choosing an edition: error %v, and an edition of another library is in book %q", err, s.workOf(secret))
+	}
+	s.edited(s.service.ChooseEdition(t.Context(), Change{BookID: roadBook}))
+	before = s.books()
 	var separated *SeparatedError
 	if err := link(taleBook); !errors.As(err, &separated) || separated.Edition != taleEbook || separated.Other != road {
 		t.Errorf("linking a book an admin separated = %v, want the two editions named", err)
@@ -211,9 +247,9 @@ func TestEditionChangesAreRefusedDB(t *testing.T) {
 	_, staleErr := s.service.ChooseEdition(t.Context(), Change{BookID: roadBook, ContentID: road, Revision: &stale})
 	_, onlyErr := s.service.MoveEditionOut(t.Context(), Change{BookID: roadBook, ContentID: road})
 	_, foreignErr := s.service.MoveEditionOut(t.Context(), Change{BookID: roadBook, ContentID: tale})
-	// This curator has the first library only, and the other book is in two.
-	scope := access.MetadataCurationScope{LibraryIDs: []int{s.library}}
-	_, scopeErr := s.service.LinkEdition(access.WithMetadataCurationAuthorizer(t.Context(), scope.Authorizer()), Change{BookID: roadBook, ContentID: taleBook})
+	// The curator has the first library only, and the other book is in two.
+	_, scopeErr := s.service.LinkEdition(curator, Change{BookID: roadBook, ContentID: taleBook})
+	_, hiddenErr := s.service.LinkEdition(curator, Change{BookID: roadBook, ContentID: secret})
 	for _, tt := range []struct {
 		name      string
 		got, want error
@@ -227,6 +263,7 @@ func TestEditionChangesAreRefusedDB(t *testing.T) {
 		{"the only edition", onlyErr, ErrOnlyEdition},
 		{"an edition of another book", foreignErr, catalog.ErrItemNotFound},
 		{"a library the curator lacks", scopeErr, access.ErrMetadataCurationScope},
+		{"an edition in a library the curator lacks", hiddenErr, access.ErrMetadataCurationScope},
 	} {
 		if !errors.Is(tt.got, tt.want) {
 			t.Errorf("%s: error %v, want %v", tt.name, tt.got, tt.want)

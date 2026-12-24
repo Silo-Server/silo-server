@@ -1,0 +1,2 @@
+# Two servers group book editions at once after one lost the lock.
+./internal/taskmanager/tasks TestLinkBookEditionsStopsWithoutItsLockDB

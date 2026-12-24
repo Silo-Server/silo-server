@@ -60,10 +60,10 @@ type AdminBookEditionChange struct {
 
 // AdminBookEditions is a book with its editions.
 type AdminBookEditions struct {
-	BookID   string                  `json:"book_id" doc:"The book's catalog ID. A change can give the book another one, so use this one afterwards"`
+	BookID   string                  `json:"book_id" doc:"The book's catalog ID. Grouping can give the book another one later, as after a metadata refresh"`
 	Title    string                  `json:"title" example:"The Long Road"`
 	Editions []AdminBookEdition      `json:"editions" doc:"Audiobooks first, then ebooks, each the oldest first"`
-	Undo     *AdminBookEditionChange `json:"undo,omitempty" doc:"The last change by hand. Absent when there is none, when it is older than 30 days, or when one of its editions was changed again as part of another book"`
+	Undo     *AdminBookEditionChange `json:"undo,omitempty" doc:"The last change by hand. Absent when there is none, when it is older than an hour, or when it involves an edition in a library that the curator may not edit"`
 }
 
 type AdminBookEditionsInput struct {
@@ -105,7 +105,7 @@ func registerAdminBooks(reg *Registry) {
 	})
 	Register(reg, op(http.MethodGet, "/{id}/editions", "listAdminBookEditions", "List the editions of a book, why each belongs to it, and the last change that can be undone."), reg.listAdminBookEditions)
 
-	link := op(http.MethodPut, "/{id}/editions/{content_id}", "linkAdminBookEdition", "Link an audiobook, an ebook or every edition of another book to this book, and confirm that they are the same book. Favorites and ratings of two linked books become those of the one that stays.")
+	link := op(http.MethodPut, "/{id}/editions/{content_id}", "linkAdminBookEdition", "Link an audiobook, an ebook or every edition of another book to this book, and confirm that they are the same book. Favorites and ratings of two linked books become those of this one.")
 	link.Guarded, link.RetrySafety, link.Errors = true, RetrySafetyNaturalIdempotent, conflict
 	Register(reg, link, reg.linkAdminBookEdition)
 	move := op(http.MethodDelete, "/{id}/editions/{content_id}", "moveAdminBookEditionOut", "Give an edition a book of its own, and record that it is not the same book as the others. Favorites and ratings stay with the others.")
@@ -114,7 +114,7 @@ func registerAdminBooks(reg *Registry) {
 	choose := op(http.MethodPut, "/{id}/chosen-edition", "chooseAdminBookEdition", "Choose the edition that gives the book its text, cover, authors and series.")
 	choose.Guarded, choose.RetrySafety, choose.Errors = true, RetrySafetyNaturalIdempotent, conflict
 	Register(reg, choose, reg.chooseAdminBookEdition)
-	undo := op(http.MethodPost, "/{id}/editions/changes/{change_id}/undo", "undoAdminBookEditionChange", "Undo a link, a move or a choice: put back the links, decisions and choice it replaced and, for two linked books, what people had said about each.")
+	undo := op(http.MethodPost, "/{id}/editions/changes/{change_id}/undo", "undoAdminBookEditionChange", "Undo the last change of a book within an hour. It puts back exactly what the change did, or answers 409 when an edition changed since. What a person said about the book since stays as they left it.")
 	undo.RetrySafety, undo.Errors = RetrySafetyDomainIdentity, conflict
 	Register(reg, undo, reg.undoAdminBookEditionChange)
 }
@@ -163,7 +163,8 @@ func adminBookProblem(err error) *Problem {
 	case errors.Is(err, bookworks.ErrOnlyEdition):
 		return refuse("only_edition", "This is the book's only edition.")
 	case errors.Is(err, bookworks.ErrChangedSince):
-		return NewProblem(TypeConflict, "One of these editions was changed again. Undo the later change first.")
+		return NewProblem(TypeConflict, "An edition changed since, so this change can no longer be undone.").
+			WithErrors(ProblemError{Location: "path.change_id", Code: "changed_since", Detail: "An edition changed since, so this change can no longer be undone."})
 	case errors.Is(err, bookworks.ErrBusy):
 		return NewProblem(TypeConflict, "Silo is changing this book right now. Try again in a moment.")
 	}

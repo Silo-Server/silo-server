@@ -6335,7 +6335,7 @@
         "additionalProperties": false,
         "properties": {
           "book_id": {
-            "description": "The book's catalog ID. A change can give the book another one, so use this one afterwards",
+            "description": "The book's catalog ID. Grouping can give the book another one later, as after a metadata refresh",
             "type": "string"
           },
           "editions": {
@@ -6353,7 +6353,7 @@
           },
           "undo": {
             "$ref": "#/components/schemas/AdminBookEditionChange",
-            "description": "The last change by hand. Absent when there is none, when it is older than 30 days, or when one of its editions was changed again as part of another book"
+            "description": "The last change by hand. Absent when there is none, when it is older than an hour, or when it involves an edition in a library that the curator may not edit"
           }
         },
         "required": [
@@ -89670,7 +89670,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Undo a link, a move or a choice: put back the links, decisions and choice it replaced and, for two linked books, what people had said about each.",
+        "summary": "Undo the last change of a book within an hour. It puts back exactly what the change did, or answers 409 when an edition changed since. What a person said about the book since stays as they left it.",
         "tags": [
           "admin-catalog"
         ],
@@ -90130,7 +90130,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Link an audiobook, an ebook or every edition of another book to this book, and confirm that they are the same book. Favorites and ratings of two linked books become those of the one that stays.",
+        "summary": "Link an audiobook, an ebook or every edition of another book to this book, and confirm that they are the same book. Favorites and ratings of two linked books become those of this one.",
         "tags": [
           "admin-catalog"
         ],

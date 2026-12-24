@@ -278,29 +278,31 @@ deletes a work must lock the work first.
 ## Changes by hand
 
 `LinkEdition`, `MoveEditionOut`, `ChooseEdition` and `UndoChange` (`manual.go`,
-`undo.go`) write what the admin said and then run the link rules in the same
-transaction, under the locks of `EnsureWork`.
+`undo.go`) change the books that the admin names, in one transaction under the
+locks of `EnsureWork`. They check the admin's rights on every edition of those
+books before they write. **They never run the link rules**: those could bring in an
+edition from a library that a delegated curator may not edit. The editions go to
+`book_link_retries` instead, as due, and the server groups them on its own.
 
 - **Link** marks the edition `manual`, and confirms its match with the edition
   that stands for the book: one linked by hand, else the one it shows. Another
-  book that is linked as a whole is merged into this one first, so the page the
-  admin is on stays.
-- **Move out** gives the edition a new work before the rules run. They would leave
-  the work, and people's favorites, with the edition that names its catalog ID,
-  which can be the one that leaves. It records `ignored` against every other
-  edition.
-- **Undo** reads `book_edition_changes`, which holds the links, decisions and
-  choice that the change replaced. For two linked books it also holds the rows of
-  `stateTables` on each, and on the one book right after. A row that is still as
-  it was then goes back to its book. A table of what people say about a book as
-  a whole belongs in that list too.
+  book that is linked as a whole is merged into this one.
+- **Move out** gives the edition a new work and records `ignored` against every
+  other edition. The rules alone would leave the work, and people's favorites,
+  with the edition that names its catalog ID, which can be the one that leaves.
+- **Undo** is for the last change of a book, for an hour (`book_edition_changes`).
+  It puts back exactly what the change did, or refuses when an edition is not
+  where the change left it. A merged book comes back with its row, its locks and
+  the rows of `stateTables`. A row that a person changed or removed since stays as
+  they left it. A table of what people say about a book belongs in that list.
 
 ## Upgrading a library
 
 The editions from before books existed get theirs from the task Group Book
 Editions (`bookworks.Upgrade`, `link_book_editions`). It runs shortly after a
 server starts and then hourly, and only when an edition has no work, a failed
-link is due, or a work waits for a refresh.
+link is due, a work waits for a refresh, or an embedding was not copied. It stops
+when its server loses the lock.
 
 - **No saved state.** What is left to do is what has no work yet. So it goes on
   where a stopped server left it, runs again after an older backup is restored,

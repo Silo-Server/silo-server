@@ -337,32 +337,35 @@ that has these operations.
 `If-Match` with the `ETag` of the editions, which changes when a scan changes
 them too: `428` without it, `412` with an old one.
 
-**A book's ID can change.** Linking a book with a catalog ID gives that ID to a
-book that has none. Use `book_id` of the answer from then on.
+A change touches only the books it names, and `{id}` stays the book's ID. Silo's own
+grouping runs later, outside the request: it can add an edition that the rules tie
+to a linked one, or give a book without a catalog ID the one of an edition.
 
-**Link** records that the editions are the same book, so no scan parts them. An
-edition that the rules tie to a linked one comes along. What people said about
-two linked books (favorites, watchlist, ratings, Not Interested and collections)
-becomes that of the one that stays. When one person rated both, the newest rating
-counts. Progress, files and history belong to an edition and do not change.
+**Link** records that the editions are the same book, so no scan parts them. What
+people said about two linked books (favorites, watchlist, ratings, Not Interested
+and collections) becomes that of this one. When one person rated both, the newest
+rating counts. Progress, files and history belong to an edition and do not change.
 
 **Move out** records that the edition is not the same book as any of the others,
 so no scan joins them again. What people said about the book stays with the
 others.
 
-**Undo** is offered for the last change of a book as `undo`, for 30 days. It puts
-back the links, the decisions and the choice from before and, for two linked
-books, what each person had said about each. What they said since then stays. A
-server that keeps user data in SQLite files leaves it on the first book. A
-second undo of the same change is `404`.
+**Undo** is for the last change of a book, within an hour, and is offered as `undo`
+to a curator who may edit every library that holds one of its editions. It puts
+back exactly what the change did, the books' own fields and locks included, or
+answers `409` (`changed_since`) when an edition was deleted, got another ID, or was
+linked or moved since. What a person said that is as the change left it goes back
+to each book; what they changed or removed since stays as they left it. A server
+that keeps user data in SQLite files leaves it on the first book. A second undo of
+the same change is `404`.
 
 | Refused | Status |
 | --- | --- |
 | A manga chapter, an item that is not a book, a book linked to itself | `422` |
-| Another book when an administrator recorded that an edition of each are different books (`separated`). Linking that edition itself is allowed, and replaces the record | `409` |
+| Another book by its ID, when an administrator recorded that an edition of each are different books (`separated`). Linking that edition itself is allowed, and replaces the record | `409` |
 | An edition that is in no library (`not_in_library`) | `409` |
 | Moving out the only edition (`only_edition`) | `409` |
-| Undoing a change when one of its editions was changed again | `409` |
+| Undoing a change when one of its editions changed since (`changed_since`) | `409` |
 | A library outside the curator's own | `403` |
 
 ## Person curation

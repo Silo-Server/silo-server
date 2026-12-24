@@ -253,6 +253,11 @@ func (s *Service) RefreshPending(ctx context.Context) error {
 	if s == nil || s.pool == nil {
 		return nil
 	}
+	return s.refreshPending(ctx, func([]string) {})
+}
+
+// refreshPending calls refreshed with the works of each batch.
+func (s *Service) refreshPending(ctx context.Context, refreshed func(works []string)) error {
 	var failed error
 	// The walk goes through the works in ID order, so it ends and tries none
 	// twice, whatever stays pending behind it.
@@ -261,7 +266,9 @@ func (s *Service) RefreshPending(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := s.ensureAll(ctx, editions); err != nil {
+		works, err := s.ensureAll(ctx, editions)
+		refreshed(works)
+		if err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
@@ -322,7 +329,8 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 	if err != nil {
 		return err
 	}
-	return s.ensureAll(ctx, append(due, missing...))
+	_, err = s.ensureAll(ctx, append(due, missing...))
+	return err
 }
 
 // dueRetries returns up to limit editions in a library whose link failed and
@@ -397,18 +405,20 @@ func (s *Service) list(ctx context.Context, sql string, args ...any) ([]string, 
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// ensureAll runs EnsureWork for each edition. A failure is logged and does not
-// stop the others; the first one is returned.
-func (s *Service) ensureAll(ctx context.Context, editions []string) error {
-	var failed error
+// ensureAll runs EnsureWork for each edition and returns their works. A failure
+// is logged and does not stop the others; the first one is returned.
+func (s *Service) ensureAll(ctx context.Context, editions []string) (works []string, failed error) {
 	for _, id := range editions {
-		if _, err := s.EnsureWork(ctx, id); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
+		work, err := s.EnsureWork(ctx, id)
+		switch {
+		case err == nil && work != "":
+			works = append(works, work)
+		case err != nil && ctx.Err() != nil:
+			return works, ctx.Err()
+		case err != nil:
 			slog.WarnContext(ctx, "bookworks: linking an edition to its book failed", "component", "bookworks", "content_id", id, "error", err)
 			failed = cmp.Or(failed, err)
 		}
 	}
-	return failed
+	return works, failed
 }
