@@ -139,7 +139,7 @@ func (m *SessionManager) saveProgress() {
 		}
 	}
 	if store != nil {
-		for id, s := range m.copiesLocked() {
+		for id, s := range m.sessions {
 			collect(id, &s.progress)
 		}
 		for id, u := range m.unheld {
@@ -198,7 +198,7 @@ func (m *SessionManager) expireStalled(activeIdle, pausedIdle, startupIdle time.
 	now := time.Now()
 	candidates := make(map[string]*Session)
 	if store != nil {
-		for id, s := range m.copiesLocked() {
+		for id, s := range m.sessions {
 			if !s.IsJellyfinCompat && !unread[s] && playbackStalled(s, now, NoProgressSessionGrace) &&
 				!m.idleLocked(s, now, activeIdle, pausedIdle, startupIdle) {
 				candidates[id] = s
@@ -249,7 +249,7 @@ func (m *SessionManager) refreshSharedProgress() {
 	now := time.Now()
 	var ids []string
 	if store != nil {
-		for id, s := range m.copiesLocked() {
+		for id, s := range m.sessions {
 			if playbackStalled(s, now, NoProgressSlotGrace-SharedProgressMargin) {
 				ids = append(ids, id)
 			}
@@ -275,7 +275,7 @@ func (m *SessionManager) refreshSharedProgress() {
 		for id, age := range ages {
 			// Never send the shared clock back as a fresh local observation.
 			at := readAt.Add(-max(age, 0))
-			if s := m.copyLocked(id); s != nil && at.After(s.LastPlaybackAt) {
+			if s := m.sessions[id]; s != nil && at.After(s.LastPlaybackAt) {
 				s.LastPlaybackAt = at
 			}
 		}

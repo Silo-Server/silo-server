@@ -170,6 +170,9 @@ type Session struct {
 	// ControlOnly marks a copy restored for a control request on a server that
 	// does not play the session; see control_copy.go.
 	ControlOnly bool
+	// adoptedControl is the control-only copy this session replaced. A
+	// reconstruction that fails gives it back.
+	adoptedControl *Session
 	// remoteTransport marks a session whose media bytes are served by another
 	// node, so this server never sees the transport request that would
 	// otherwise keep it alive. See SetRemoteTransport.
@@ -952,6 +955,7 @@ func (m *SessionManager) RollbackReconstructedToneMap(expected *Session) bool {
 	}
 	claim := expected.reconstructionClaim
 	delete(m.sessions, expected.ID)
+	m.returnControlOnlyLocked(expected)
 	m.mu.Unlock()
 	if claim != nil && claim.Release != nil {
 		claim.Release()
@@ -1910,7 +1914,7 @@ func (m *SessionManager) TouchPlayback(sessionID string, segment int) {
 	defer m.mu.Unlock()
 
 	now := time.Now()
-	if s := m.copyLocked(sessionID); s != nil {
+	if s, ok := m.sessions[sessionID]; ok {
 		if s.recentSegments.Progress(segment) {
 			s.progressLocked(now)
 		}
@@ -2363,8 +2367,8 @@ func (m *SessionManager) AllSessions() []*Session {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	result := make([]*Session, 0, len(m.sessions)+len(m.controls))
-	for _, s := range m.copiesLocked() {
+	result := make([]*Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
 		cp := *s
 		result = append(result, &cp)
 	}
@@ -2431,7 +2435,7 @@ func (m *SessionManager) cleanInactive(activeIdle, pausedIdle, startupIdle time.
 		expired = append(expired, &cp)
 		delete(m.sessions, id)
 	}
-	expired = append(expired, m.cleanControlOnlyLocked(now, activeIdle, pausedIdle, startupIdle, over)...)
+	m.cleanControlOnlyLocked(now, activeIdle, pausedIdle, startupIdle)
 	hooks := append([]func(*Session){}, m.expireHooks...)
 	m.mu.Unlock()
 

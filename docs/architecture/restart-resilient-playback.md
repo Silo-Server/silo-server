@@ -278,23 +278,25 @@ be absent, and a live attempt of the same account and profile must still name th
 recipe's plan. The copy takes its position and pause state from the attempt's last
 accepted sample.
 
-A control-only copy serves control requests, progress reports and the admin views,
-and the server keeps it apart from the sessions it plays
+A control-only copy serves the control connection and the player's progress
+reports. The server keeps it apart from the sessions it plays
 (`internal/playback/control_copy.go`):
 
-- Media requests, replans, start replays and stream limits do not see it. They
-  recover or are refused as they would be without the copy, so a media request still
-  needs a stream token, or a header-authenticated session, to rebuild the session.
-  That rebuild replaces the copy and keeps its control connection, position and pause
-  state.
-- It holds no stream slot and runs no transcode. When it goes idle, the server drops
-  it without ending the play, and the [lifecycle sweep](playback-lifecycle.md)
-  decides whether to end the play from the activity every server and node recorded.
+- Media requests, replans, start replays and stream-limit checks do not see it: they
+  behave as they would without the copy, so a media request still needs a stream
+  token, or a header-authenticated session, to rebuild the session. That rebuild
+  replaces the copy and keeps its control connection, position and pause state. If
+  the rebuild fails, the copy returns.
+- It holds no stream slot, runs no transcode and is not synced as a live session.
+  When it goes idle, the server drops it without ending the play. The
+  [lifecycle sweep](playback-lifecycle.md) ends an idle or stalled play as it does
+  for any play no server holds.
 - A stop on another server does not remove the copy immediately, so every control
   ticket and handshake admitted through a control-only copy checks the durable
   attempt last, and the sweep drops the copy once the attempt has stopped.
-- A play that ends here is recorded from its attempt, never from the copy, which can
-  have missed a replan or progress another server handled.
+- A play that ends on a server holding only a copy is recorded in play history from
+  its durable attempt, never from the copy, which may have missed a replan or
+  progress handled by another server.
 
 Without Redis, no recipe is stored, and control requests still rely on a media
 request to rebuild the session.

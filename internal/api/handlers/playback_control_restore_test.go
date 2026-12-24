@@ -124,12 +124,9 @@ func TestControlTicketRestoresTheSessionAfterAnAPIRestart(t *testing.T) {
 			if header := len(test.features) > 0; session.RequireMediaAuthorization != header {
 				t.Fatalf("restored session requires media authorization = %v, want %v", session.RequireMediaAuthorization, header)
 			}
-			// Only a proxy-served play outlives a gap in its player's reports.
-			if ended := manager.CleanInactive(time.Nanosecond, time.Nanosecond); len(ended) != 0 {
-				t.Fatalf("idle sweep ended %d plays through their control copies", len(ended))
-			}
-			if _, err := manager.ControllableSession(f.sessionID); (err == nil) != test.proxied {
-				t.Fatalf("control copy kept = %v after the idle sweep, proxied %v", err == nil, test.proxied)
+			// Synced as a live session, it would hold a stream slot on every server.
+			if synced := manager.AllSessions(); len(synced) != 0 {
+				t.Fatalf("live sessions = %d, want the control copy left out", len(synced))
 			}
 		})
 	}
@@ -433,16 +430,21 @@ func TestIdleCopyCleanupKeepsARebuiltEncoder(t *testing.T) {
 				if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, serviceInstallation, nil); err != nil {
 					t.Fatal(err)
 				}
-			} else {
+				// A proxied copy's grace is minutes long, so look at the outcome the
+				// sweep would have: the copy goes, and no play ends.
+				manager.DropControlOnly(f.sessionID)
+				if ended := manager.CleanInactive(time.Nanosecond, time.Nanosecond); len(ended) != 0 {
+					t.Fatalf("idle sweep ended %d plays through their control copies", len(ended))
+				}
 				f.requestManifest(t, h)
+				return
 			}
-			copied, err := manager.ControllableSession(f.sessionID)
+			f.requestManifest(t, h)
+			copied, err := manager.GetSession(f.sessionID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if controlOnly {
-				manager.DropControlOnly(f.sessionID)
-			} else if err := manager.StopSession(f.sessionID); err != nil {
+			if err := manager.StopSession(f.sessionID); err != nil {
 				t.Fatal(err)
 			}
 			h.tm.CloseTranscodeSession(f.sessionID, "")
@@ -454,7 +456,8 @@ func TestIdleCopyCleanupKeepsARebuiltEncoder(t *testing.T) {
 			go func() { h.expireSessionCopy(context.Background(), copied); close(cleaned) }()
 			select {
 			case <-blocked.reached:
-			case <-cleaned: // a control-only copy has nothing to clean up
+			case <-cleaned:
+				t.Fatal("the cleanup did not read the attempt")
 			case <-time.After(10 * time.Second):
 				t.Fatal("cleanup neither read the attempt nor finished")
 			}
@@ -506,21 +509,68 @@ func TestConfirmedAdminStopEndsThePlayThroughItsControlCopy(t *testing.T) {
 	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
 		t.Fatal(err)
 	}
-	commandID := uuid.NewString()
-	h.rememberRealtimeCommand(commandID, f.sessionID, playback.CommandStop)
-	result, err := json.Marshal(playback.ResultEnvelope{Type: playback.RealtimeMessageTypeResult, CommandID: commandID, SessionID: f.sessionID, Status: playback.RealtimeResultStatusCompleted})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := h.handleRealtimeClientMessage(f.sessionID, result); err != nil {
-		t.Fatal(err)
-	}
+	confirmAdminStop(t, h, f.sessionID)
 	attempt, err := f.attempts.GetAttempt(t.Context(), f.sessionID)
 	if err != nil || attempt.StoppedAt == nil || attempt.StopID != adminStopID(f.sessionID) {
 		t.Fatalf("attempt after the confirmed stop = %+v (err %v), want it ended by the administrator", attempt, err)
 	}
 	if _, err := manager.ControllableSession(f.sessionID); err == nil || len(admin.history) != 1 {
 		t.Fatalf("control copy kept %v, history rows %d; want it gone and one row", err == nil, len(admin.history))
+	}
+}
+
+// adoptOnMiss runs a media rebuild right after the first lookup that finds no
+// session this server plays.
+type adoptOnMiss struct {
+	*playback.SessionManager
+	rebuild func()
+}
+
+func (m *adoptOnMiss) GetSession(id string) (*playback.Session, error) {
+	session, err := m.SessionManager.GetSession(id)
+	if rebuild := m.rebuild; err != nil && rebuild != nil {
+		m.rebuild = nil
+		rebuild()
+	}
+	return session, err
+}
+
+// The confirmation of an administrator's stop cancels the fallback that would
+// have ended the play, so it must not be lost when a media request replaces the
+// control copy while it is handled.
+func TestConfirmedAdminStopSurvivesAMediaRebuild(t *testing.T) {
+	f := newControlRestartFixture(t, false, playback.FeatureHeaderAuthenticatedMediaV3)
+	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
+	h := restarted.Playback
+	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.sessionMgr = &adoptOnMiss{SessionManager: manager, rebuild: func() {
+		card := f.recipes.cards[f.sessionID]
+		if _, status := h.tm.LoadOrReconstructSession(t.Context(), manager.GetSession, f.sessionID, 1, &card); status != playback.SessionLoaded {
+			t.Errorf("media rebuild = status %v", status)
+		}
+	}}
+	confirmAdminStop(t, h, f.sessionID)
+	attempt, err := f.attempts.GetAttempt(t.Context(), f.sessionID)
+	if err != nil || attempt.StoppedAt == nil {
+		t.Fatalf("attempt after the confirmed stop = %+v (err %v), want it ended", attempt, err)
+	}
+	if _, err := manager.GetSession(f.sessionID); err == nil {
+		t.Fatal("the rebuilt session outlived the confirmed stop")
+	}
+}
+
+func confirmAdminStop(t *testing.T, h *PlaybackHandler, sessionID string) {
+	t.Helper()
+	commandID := uuid.NewString()
+	h.rememberRealtimeCommand(commandID, sessionID, playback.CommandStop)
+	result, err := json.Marshal(playback.ResultEnvelope{Type: playback.RealtimeMessageTypeResult, CommandID: commandID, SessionID: sessionID, Status: playback.RealtimeResultStatusCompleted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.handleRealtimeClientMessage(sessionID, result); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -577,28 +627,6 @@ func TestMediaRebuildKeepsNewerSavedWatchTime(t *testing.T) {
 	}
 }
 
-// Without the attempt there is nothing to record a control copy's end from: it is
-// left to the lifecycle sweep.
-func TestStalledControlCopyWaitsForAnUnreadableAttempt(t *testing.T) {
-	f := newControlRestartFixture(t, false)
-	restarted, manager := f.server(NewPlaybackControlTicketStore(nil))
-	if _, _, err := restarted.Mint(t.Context(), controlRestartIdentity(1, "profile-1"), f.sessionID, controlInstallation, nil); err != nil {
-		t.Fatal(err)
-	}
-	stalled, err := manager.ControllableSession(f.sessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stalled.ExpiredStalled = true
-	admin := &recordingPlaybackAdminStore{}
-	restarted.Playback.AdminStore = admin
-	restarted.Playback.PlanStoreV3 = unavailableAttemptStoreV3{f.attempts}
-	restarted.Playback.expireSessionCopy(t.Context(), stalled)
-	if len(admin.history) != 0 {
-		t.Fatalf("history = %+v, want none from the copy", admin.history)
-	}
-}
-
 // The server that ends a play may hold only a control copy of it, which missed
 // the replan and the reports another server handled. It must record the play as a
 // server that holds no copy does.
@@ -615,15 +643,6 @@ func TestStopThroughAControlCopyRecordsThePlay(t *testing.T) {
 			if err := h.endSessionAsAdmin(t.Context(), id); err != nil {
 				t.Fatal(err)
 			}
-		},
-		"no progress": func(t *testing.T, h *PlaybackHandler, manager *playback.SessionManager, id string) {
-			copied, err := manager.ControllableSession(id)
-			if err != nil {
-				copied = &playback.Session{ID: id, UserID: 1, ProfileID: "profile-1", ControlOnly: true}
-			}
-			manager.DropControlOnly(id)
-			copied.ExpiredStalled = true
-			h.expireSessionCopy(t.Context(), copied)
 		},
 	}
 	record := func(t *testing.T, direct, holdsCopy bool, end func(*testing.T, *PlaybackHandler, *playback.SessionManager, string)) AdminPlaybackHistoryEntry {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -26,14 +25,20 @@ func (h *PlaybackHandler) restoreForControlV3(ctx context.Context, sessionID str
 	if err != nil || card == nil || card.PreparingParty {
 		return false, err
 	}
-	proxied := card.RoutingEgress == string(noderouting.EgressProxy)
-	return h.tm.RestoreForControl(ctx, *card, userID, record.LastSample, proxied), nil
+	return h.tm.RestoreForControl(ctx, *card, userID, record.LastSample), nil
 }
 
-// holdsControlOnly reports whether this server holds a control-only copy.
-func (h *PlaybackHandler) holdsControlOnly(sessionID string) bool {
-	session, err := playback.ControllableSession(h.sessionMgr, sessionID)
-	return err == nil && session.ControlOnly
+// controlOnlyIDs is the ids of this server's control-only copies.
+func (h *PlaybackHandler) controlOnlyIDs() []string {
+	m, ok := h.sessionMgr.(interface{ ControlOnlySessions() []*playback.Session })
+	if !ok {
+		return nil
+	}
+	var ids []string
+	for _, s := range m.ControlOnlySessions() {
+		ids = append(ids, s.ID)
+	}
+	return ids
 }
 
 // dropControlOnly forgets this server's control-only copy of an ended play.
@@ -43,18 +48,13 @@ func (h *PlaybackHandler) dropControlOnly(sessionID string) {
 	}
 }
 
-// updateControlOnly shows an accepted progress sample on the control-only copy
+// updateControlOnly keeps the position and pause state of the control-only copy
 // this server may hold. The caller persists the sample from the attempt.
-func (h *PlaybackHandler) updateControlOnly(ctx context.Context, sessionID string, sample playback.ProgressSampleV3) {
-	before, err := playback.ControllableSession(h.sessionMgr, sessionID)
-	m, ok := h.sessionMgr.(interface {
+func (h *PlaybackHandler) updateControlOnly(sessionID string, sample playback.ProgressSampleV3) {
+	if m, ok := h.sessionMgr.(interface {
 		UpdateProgressSample(string, playback.ProgressSampleV3) error
-	})
-	if err != nil || !ok || !before.ControlOnly || m.UpdateProgressSample(sessionID, sample) != nil {
-		return
-	}
-	if after, err := playback.ControllableSession(h.sessionMgr, sessionID); err == nil {
-		h.syncSessionsOnPauseChange(ctx, before.IsPaused, after.IsPaused)
+	}); ok {
+		_ = m.UpdateProgressSample(sessionID, sample) // not found: no copy is held
 	}
 }
 
@@ -66,16 +66,4 @@ func (h *PlaybackHandler) endControlOnlyAsAdmin(ctx context.Context, sessionID s
 			"session", sessionID, "playback_session_id", sessionID, "error", err)
 	}
 	h.syncSessionsNow(ctx, "stop")
-}
-
-// recordStalledControlOnly records the end of a play the shared store ended for
-// lack of progress while this server held only a control-only copy. When the
-// attempt can't be read or claimed, the lifecycle sweep finishes it.
-func (h *PlaybackHandler) recordStalledControlOnly(ctx context.Context, session *playback.Session) {
-	if !session.ExpiredStalled {
-		return
-	}
-	if claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, stalledStopID(session.ID)); claim.leased() {
-		h.FinishOtherEnd(ctx, claim, session.ID)
-	}
 }

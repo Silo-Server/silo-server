@@ -110,6 +110,9 @@ func (d *CommandDispatcher) DispatchToAll(
 	}
 
 	sessions := d.sessions.AllSessions()
+	if m, ok := d.sessions.(interface{ ControlOnlySessions() []*Session }); ok {
+		sessions = append(sessions, m.ControlOnlySessions()...)
+	}
 	results := make([]CommandDispatchResult, 0, len(sessions))
 	for _, session := range sessions {
 		command, deadline, fallback, err := build(session)

@@ -1883,10 +1883,6 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	slog.InfoContext(ctx, "expired inactive playback session", append([]any{
 		"session", session.ID, "playback_session_id", session.ID,
 	}, session.ClientInfo().LogAttrs()...)...)
-	if session.ControlOnly {
-		h.recordStalledControlOnly(ctx, session)
-		return
-	}
 	// Another replica may own the live copy: its progress and media
 	// requests never touch this replica's activity clock. A row that saw
 	// progress after this copy went idle, or that is already stopped,

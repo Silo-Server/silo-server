@@ -96,7 +96,7 @@ func (m *SessionManager) refreshExternalActivity(source string, reader DeliveryA
 	now := time.Now()
 	var candidates []Session
 	originals := make(map[string]*Session)
-	for id, s := range m.copiesLocked() {
+	for id, s := range m.sessions {
 		active, paused := remoteTransportGrace(s, activeIdle, pausedIdle)
 		if include(s, m.sessionIsInactiveLocked(s, now, active, paused, startupIdle)) {
 			candidates = append(candidates, *s)
@@ -118,7 +118,7 @@ func (m *SessionManager) refreshExternalActivity(source string, reader DeliveryA
 		}
 		m.mu.Lock()
 		for _, candidate := range batch {
-			current := m.copyLocked(candidate.ID)
+			current := m.sessions[candidate.ID]
 			if current == nil || current != originals[candidate.ID] {
 				continue
 			}

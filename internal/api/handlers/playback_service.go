@@ -482,7 +482,7 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 			return latest
 		}
 	}
-	h.updateControlOnly(ctx, sessionID, sample)
+	h.updateControlOnly(sessionID, sample)
 	session, err = h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused)
 	if err != nil {
 		slog.WarnContext(ctx, "skipped progress write for an unreadable played file", "component", "api", "session", sessionID, "error", err)

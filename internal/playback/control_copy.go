@@ -12,11 +12,12 @@ import (
 // one serves the media, or a proxy does. It lets the player's control connection
 // come back, and it proves nothing about the play.
 //
-// The copies are kept apart from the sessions this server plays, so GetSession
-// and every other lookup answer as they would without one. Only what a control
-// connection needs sees them: ControllableSession, the player's reports and
-// connection state, the notices sent over the connection, the admin list, and
-// the clocks the idle sweep keeps. A copy holds no stream slot and no transcode.
+// The copies are kept apart from the sessions this server plays, so GetSession,
+// AllSessions and every other lookup answer as they would without one. Only what
+// a control connection needs sees them: ControllableSession, the player's
+// reports and connection state, and the notices sent over the connection. A copy
+// holds no stream slot and no transcode, and is not synced as a live session: the
+// lifecycle sweep ends its play as it ends any play no server holds.
 
 // RegisterControlOnly keeps s as a control-only copy and reports whether this
 // server now holds the session, as a copy or as one it plays already.
@@ -34,9 +35,6 @@ func (m *SessionManager) RegisterControlOnly(s *Session) bool {
 	s.UpdatedAt, s.LastActivityAt, s.PositionAt = now, now, now
 	if s.StartedAt.IsZero() {
 		s.StartedAt = now
-	}
-	if s.LastPlaybackAt.IsZero() || s.LastPlaybackAt.After(now) {
-		s.LastPlaybackAt = now
 	}
 	if m.controls == nil {
 		m.controls = make(map[string]*Session)
@@ -78,6 +76,18 @@ func ControllableSession(sessions interface {
 	return sessions.GetSession(sessionID)
 }
 
+// ControlOnlySessions returns copies of the control-only copies.
+func (m *SessionManager) ControlOnlySessions() []*Session {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	copies := make([]*Session, 0, len(m.controls))
+	for _, s := range m.controls {
+		cp := *s
+		copies = append(copies, &cp)
+	}
+	return copies
+}
+
 // copyLocked is the session this server plays under id, or else its
 // control-only copy, or nil.
 func (m *SessionManager) copyLocked(id string) *Session {
@@ -109,49 +119,54 @@ func (m *SessionManager) adoptControlOnlyLocked(s *Session) {
 		return
 	}
 	delete(m.controls, s.ID)
+	s.adoptedControl = control
 	s.HasWebSocket, s.HasRealtimeConnection = control.HasWebSocket, control.HasRealtimeConnection
-	if s.PreparingParty {
+	if !s.PreparingParty {
+		s.takeProgress(control)
+	}
+}
+
+// returnControlOnlyLocked keeps the control-only copy that s replaced when the
+// rebuild of s failed, with what s has learned since.
+func (m *SessionManager) returnControlOnlyLocked(s *Session) {
+	control := s.adoptedControl
+	if control == nil {
 		return
 	}
-	s.Position, s.PositionAt, s.IsPaused = control.Position, control.PositionAt, control.IsPaused
-	s.positionSequence, s.confirmedPauseSequence = control.positionSequence, control.confirmedPauseSequence
-	s.position, s.progress, s.recentSegments = control.position, control.progress, control.recentSegments
-	// s starts from the saved measurement, which another server can have
-	// carried further than the copy did.
-	if control.Watch.Measured && (!s.Watch.Measured || !s.Watch.Until.After(control.Watch.Until)) {
-		s.Watch = control.Watch
+	control.HasWebSocket, control.HasRealtimeConnection = s.HasWebSocket, s.HasRealtimeConnection
+	if !s.PreparingParty {
+		control.takeProgress(s)
 	}
-	if control.LastPlaybackAt.After(s.LastPlaybackAt) {
-		s.LastPlaybackAt = control.LastPlaybackAt
+	control.LastActivityAt, control.UpdatedAt = s.LastActivityAt, s.UpdatedAt
+	m.controls[s.ID] = control
+}
+
+// takeProgress makes from's position, pause state and watch time s's own. A
+// measurement s holds that reaches further is kept: another server can have
+// saved it since.
+func (s *Session) takeProgress(from *Session) {
+	s.Position, s.PositionAt, s.IsPaused = from.Position, from.PositionAt, from.IsPaused
+	s.positionSequence, s.confirmedPauseSequence = from.positionSequence, from.confirmedPauseSequence
+	if from.Watch.Measured && (!s.Watch.Measured || !s.Watch.Until.After(from.Watch.Until)) {
+		s.Watch = from.Watch
 	}
 }
 
 // cleanControlOnlyLocked forgets the control-only copies whose player went
-// quiet, which ends nothing: the lifecycle sweep ends an abandoned play. It
-// returns the copies in over, whose play the shared store ended for lack of
-// progress, for the expiry hooks to record.
-func (m *SessionManager) cleanControlOnlyLocked(now time.Time, activeIdle, pausedIdle, startupIdle time.Duration, over map[*Session]bool) []*Session {
-	var ended []*Session
+// quiet. It ends no play.
+func (m *SessionManager) cleanControlOnlyLocked(now time.Time, activeIdle, pausedIdle, startupIdle time.Duration) {
 	for id, s := range m.controls {
-		switch {
-		case over[s]:
-			cp := *s
-			cp.ExpiredStalled = true
-			ended = append(ended, &cp)
-		case !m.idleLocked(s, now, activeIdle, pausedIdle, startupIdle):
-			continue
+		if m.idleLocked(s, now, activeIdle, pausedIdle, startupIdle) {
+			delete(m.controls, id)
 		}
-		delete(m.controls, id)
 	}
-	return ended
 }
 
 // RestoreForControl registers a control-only copy of the session card describes
 // for a control request of its owner, and reports whether this server now holds
-// the session. A card has neither position nor pause state nor a mark for media a
-// proxy serves: latest is the attempt's last accepted progress, or nil, and
-// proxied gives the copy the idle grace SetRemoteTransport does.
-func (m *TranscodeManager) RestoreForControl(ctx context.Context, card RecipeCard, requestUserID int, latest *ProgressSampleV3, proxied bool) bool {
+// the session. latest is the attempt's last accepted progress, or nil: a card has
+// neither position nor pause state.
+func (m *TranscodeManager) RestoreForControl(ctx context.Context, card RecipeCard, requestUserID int, latest *ProgressSampleV3) bool {
 	if m == nil || requestUserID == 0 {
 		return false
 	}
@@ -166,7 +181,8 @@ func (m *TranscodeManager) RestoreForControl(ctx context.Context, card RecipeCar
 	if latest != nil {
 		s.Position, s.IsPaused, s.positionSequence = latest.Position, latest.IsPaused, latest.Sequence
 	}
-	s.remoteTransport = proxied
+	// Whoever serves the media, it is not this server; see SetRemoteTransport.
+	s.remoteTransport = true
 	if !sessions.RegisterControlOnly(s) {
 		return false
 	}

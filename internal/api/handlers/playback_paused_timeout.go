@@ -85,7 +85,7 @@ func (h *PlaybackHandler) pausedSessionTimeout(ctx context.Context) (timeout tim
 // the change reached it.
 func (h *PlaybackHandler) sweepPausedTimeouts(ctx context.Context, pool *pgxpool.Pool) {
 	heldIDs := h.heldNativeSessionIDs()
-	h.dropCopiesPausedOutElsewhere(ctx, pool, heldIDs)
+	h.dropCopiesPausedOutElsewhere(ctx, pool, append(h.controlOnlyIDs(), heldIDs...))
 	timeout, ok := h.pausedSessionTimeout(ctx)
 	if !ok || timeout <= 0 {
 		return

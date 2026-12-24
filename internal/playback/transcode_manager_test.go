@@ -226,12 +226,24 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 		return &TranscodeSession{opts: opts}, nil
 	}
 
+	// The control connection restored before the first media request must
+	// outlast the failed attempt.
+	if !m.RestoreForControl(ctx, card, 5, &ProgressSampleV3{Sequence: 3, Position: 123, IsPaused: true}) {
+		t.Fatal("no control copy")
+	}
+	if err := sessions.SetRealtimeConnection("s", true); err != nil {
+		t.Fatal(err)
+	}
+
 	got, runtime, status := m.LoadOrReconstructTranscode(ctx, sessions.GetSession, "s", 5, -1, &card)
 	if status != SessionUnavailable || got != nil || runtime != nil {
 		t.Fatalf("first attempt = status %v session %v runtime %v, want retryable unavailable", status, got, runtime)
 	}
 	if _, err := sessions.GetSession("s"); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("failed attempt left a zombie session: %v", err)
+	}
+	if control, err := sessions.ControllableSession("s"); err != nil || !control.HasRealtimeConnection {
+		t.Fatalf("control copy after the failed attempt = %+v (err %v), want it connected", control, err)
 	}
 
 	got, runtime, status = m.LoadOrReconstructTranscode(ctx, sessions.GetSession, "s", 5, -1, &card)
@@ -247,6 +259,9 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 	stored, err := sessions.GetSession("s")
 	if err != nil || stored.ToneMapMode != tonemap.ModeSoftware {
 		t.Fatalf("stored confirmed session = %+v, err %v", stored, err)
+	}
+	if !stored.HasRealtimeConnection || !stored.IsPaused || stored.Position != 123 {
+		t.Fatalf("retry lost the control copy's state: connected %v, paused %v, position %v", stored.HasRealtimeConnection, stored.IsPaused, stored.Position)
 	}
 	if resolveCalls != 2 {
 		t.Fatalf("executor resolution calls = %d, want one per attempt", resolveCalls)
@@ -274,7 +289,7 @@ func TestLoadOrReconstructTranscode_EndedSessionKeepsNoRuntime(t *testing.T) {
 		if err := sessions.StopSession("s"); err != nil {
 			t.Error(err)
 		}
-		if !m.RestoreForControl(t.Context(), card, 5, nil, false) {
+		if !m.RestoreForControl(t.Context(), card, 5, nil) {
 			t.Error("the control request restored nothing")
 		}
 		return &TranscodeSession{opts: opts, stderr: newBoundedTailBuffer(stderrTailMaxBytes)}, nil
