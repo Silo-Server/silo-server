@@ -46,38 +46,3 @@ func TestPlanPlaybackV3RefusesUndecodableAudioTrack(t *testing.T) {
 		t.Fatalf("decodable track = %s", ExplainPlannerResultV3(decodable))
 	}
 }
-
-func TestPlanPlaybackV3RefusesFileWithoutDecodableAudio(t *testing.T) {
-	file := undecodableAudioFixtureFileV3()
-	file.AudioTracks = file.AudioTracks[:1]
-	file.CodecAudio = "" // the scanner found no named audio codec to record
-	result := PlanPlaybackV3(PlannerInputV3{Request: validStartRequestV3(), RequestedFile: file, EffectiveFile: file, AudioTrackIndex: 0, Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}, Registry: testTransformationRegistryV3()})
-	if result.Terminal == nil || result.Terminal.Reason != TerminalAudioConversionUnsupportedV3 || result.Terminal.Retryable || result.Terminal.Message != TerminalNoDecodableAudioMessageV3 {
-		t.Fatalf("result = %s", ExplainPlannerResultV3(result))
-	}
-}
-
-func TestPlanPlaybackV3RefusesUndecodableAudioOnlyTrack(t *testing.T) {
-	file := audioOnlyFixtureFileV3()
-	file.AudioTracks[0].Codec = "unknown"
-	req := validStartRequestV3()
-	req.FileID = file.ID
-	result := PlanPlaybackV3(PlannerInputV3{Request: req, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: 0, Settings: PlannerSettingsV3{TranscodeEnabled: true}, Registry: testTransformationRegistryV3()})
-	if result.Terminal == nil || result.Terminal.Reason != TerminalAudioConversionUnsupportedV3 || result.Terminal.Retryable {
-		t.Fatalf("result = %s", ExplainPlannerResultV3(result))
-	}
-}
-
-// A file without a completed probe has no audio tracks to judge, so it keeps
-// the retryable metadata terminal rather than the decodability refusal.
-func TestPlanPlaybackV3UnprobedAudioStaysRetryable(t *testing.T) {
-	file := audioOnlyFixtureFileV3()
-	file.CodecAudio = ""
-	file.AudioTracks = nil
-	req := validStartRequestV3()
-	req.FileID = file.ID
-	result := PlanPlaybackV3(PlannerInputV3{Request: req, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: 0, Settings: PlannerSettingsV3{TranscodeEnabled: true}, Registry: testTransformationRegistryV3()})
-	if result.Terminal == nil || result.Terminal.Reason != "source_metadata_incomplete" || !result.Terminal.Retryable {
-		t.Fatalf("result = %s", ExplainPlannerResultV3(result))
-	}
-}

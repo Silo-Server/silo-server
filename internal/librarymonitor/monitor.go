@@ -20,6 +20,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/pace"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
 
@@ -409,7 +410,7 @@ func (m *Monitor) run(ctx context.Context) {
 	defer close(m.loopDone)
 	flush := time.NewTicker(m.cfg.FlushInterval)
 	defer flush.Stop()
-	reconcile := time.NewTicker(m.cfg.ReconcileInterval)
+	reconcile := pace.NewTicker(m.cfg.ReconcileInterval)
 	defer reconcile.Stop()
 
 	m.reconcile(ctx)
@@ -1166,7 +1167,7 @@ func (m *Monitor) statusLoop(ctx context.Context) {
 		<-ctx.Done()
 		return
 	}
-	refresh := time.NewTicker(m.cfg.StatusRefresh)
+	refresh := pace.NewTicker(m.cfg.StatusRefresh)
 	defer refresh.Stop()
 	var last []LibraryStatus
 	reported := false

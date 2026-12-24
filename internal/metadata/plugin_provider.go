@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -77,56 +76,6 @@ type PluginProvider struct {
 	clientFactory         pluginMetadataClientFactory
 }
 
-func NewPluginProvider(settings map[string]string, resolver pluginMetadataResolver) (*PluginProvider, error) {
-	if resolver == nil {
-		return nil, fmt.Errorf("plugin metadata resolver is required")
-	}
-
-	return newPluginProvider(settings, resolver.MetadataProviderClient)
-}
-
-func newPluginProvider(
-	settings map[string]string,
-	clientFactory pluginMetadataClientFactory,
-) (*PluginProvider, error) {
-	if clientFactory == nil {
-		return nil, fmt.Errorf("plugin metadata client factory is required")
-	}
-
-	installationIDText := settings["plugin_installation_id"]
-	if installationIDText == "" {
-		return nil, fmt.Errorf("plugin_installation_id is required")
-	}
-	installationID, err := strconv.Atoi(installationIDText)
-	if err != nil {
-		return nil, fmt.Errorf("parse plugin_installation_id %q: %w", installationIDText, err)
-	}
-
-	capabilityID := settings["capability_id"]
-	if capabilityID == "" {
-		return nil, fmt.Errorf("capability_id is required")
-	}
-
-	displayName := settings["display_name"]
-	if displayName == "" {
-		displayName = capabilityID
-	}
-
-	return &PluginProvider{
-		installationID: installationID,
-		capabilityID:   capabilityID,
-		displayName:    displayName,
-		clientFactory:  clientFactory,
-	}, nil
-}
-
-func NewPluginProviderWithClientFactory(
-	settings map[string]string,
-	clientFactory pluginMetadataClientFactory,
-) (*PluginProvider, error) {
-	return newPluginProvider(settings, clientFactory)
-}
-
 // NewPluginProviderFromCapability constructs a PluginProvider directly from
 // plugin capability data, without going through a settings map or registry.
 // lookupProviderIDs is the capability's declared lookup_provider_ids, or nil;
@@ -164,39 +113,12 @@ func NewPluginProviderFromCapability(
 	}, nil
 }
 
-func NewPluginProviderWithTypedResolver(
-	settings map[string]string,
-	resolver interface {
-		MetadataProviderClient(
-			ctx context.Context,
-			installationID int,
-			capabilityID string,
-		) (*pluginhost.MetadataProviderClient, error)
-	},
-) (*PluginProvider, error) {
-	if resolver == nil {
-		return nil, fmt.Errorf("plugin metadata resolver is required")
-	}
-
-	return newPluginProvider(settings, func(
-		ctx context.Context,
-		installationID int,
-		capabilityID string,
-	) (pluginMetadataClient, error) {
-		return resolver.MetadataProviderClient(ctx, installationID, capabilityID)
-	})
-}
-
 func (p *PluginProvider) Slug() string {
 	return p.capabilityID
 }
 
 func (p *PluginProvider) Name() string {
 	return p.displayName
-}
-
-func (p *PluginProvider) ForTypes() []string {
-	return []string{"movie", "series"}
 }
 
 func (p *PluginProvider) Search(ctx context.Context, query SearchQuery) ([]SearchResult, error) {
@@ -291,48 +213,50 @@ func (p *PluginProvider) GetMetadata(ctx context.Context, req MetadataRequest) (
 	resultIDs, workClaims := splitPluginWorkClaims(p.capabilityID, req.ContentType, mergePluginProviderIDs(p.capabilityID, response.GetItem().GetProviderId(), response.GetItem().GetProviderIds()), response.GetItem().GetMetadata())
 
 	return &MetadataResult{
-		HasMetadata:          true,
-		ProviderIDs:          resultIDs,
-		WorkClaims:           workClaims,
-		Title:                response.GetItem().GetTitle(),
-		OriginalTitle:        response.GetItem().GetOriginalTitle(),
-		TitleAliases:         titleAliasesFromPlugin(response.GetItem().GetTitleAliases(), p.Slug()),
-		TitleAliasesComplete: response.GetItem().GetTitleAliasesComplete(),
-		TitleLanguage:        response.GetItem().GetTitleLanguage(),
-		TitleIsFallback:      response.GetItem().GetTitleIsFallback(),
-		SortTitle:            response.GetItem().GetSortTitle(),
-		Overview:             response.GetItem().GetOverview(),
-		OverviewLanguage:     response.GetItem().GetOverviewLanguage(),
-		Tagline:              response.GetItem().GetTagline(),
-		Year:                 int(response.GetItem().GetYear()),
-		Runtime:              int(response.GetItem().GetRuntime()),
-		Genres:               append([]string(nil), response.GetItem().GetGenres()...),
-		Keywords:             keywordsFromPluginMetadata(response.GetItem().GetMetadata()),
-		EpisodeLabels:        episodeLabelsFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata()),
-		Studios:              append([]string(nil), response.GetItem().GetStudios()...),
-		Networks:             append([]string(nil), response.GetItem().GetNetworks()...),
-		Countries:            append([]string(nil), response.GetItem().GetCountries()...),
-		OriginalLanguage:     response.GetItem().GetOriginalLanguage(),
-		ContentRating:        response.GetItem().GetContentRating(),
-		AdvisoryAge:          advisoryAge,
-		AdvisorySource:       advisorySource,
-		Ratings:              ratingsFromStruct(response.GetItem().GetRatings(), p.declaredRatingSources),
-		RatingSources:        ratingSourcesFromStruct(response.GetItem().GetRatings(), p.Slug(), p.declaredRatingSources),
-		People:               p.peopleFromRecords(ctx, response.GetItem().GetPeople()),
-		Videos:               videosFromRecords(p.Slug(), response.GetItem().GetVideos()),
-		PosterPath:           p.remoteArtwork(ctx, response.GetItem().GetPosterPath()),
-		PosterThumbhash:      response.GetItem().GetPosterThumbhash(),
-		BackdropPath:         p.remoteArtwork(ctx, response.GetItem().GetBackdropPath()),
-		ShowStatus:           response.GetItem().GetStatus(),
-		BackdropThumbhash:    response.GetItem().GetBackdropThumbhash(),
-		LogoPath:             p.remoteArtwork(ctx, response.GetItem().GetLogoPath()),
-		SeasonCount:          int(response.GetItem().GetSeasonCount()),
-		FirstAirDate:         response.GetItem().GetFirstAirDate(),
-		LastAirDate:          response.GetItem().GetLastAirDate(),
-		AirTime:              response.GetItem().GetAirTime(),
-		ReleaseDate:          response.GetItem().GetReleaseDate(),
-		DigitalReleaseDate:   movieDateFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata(), "digital_release_date"),
-		PhysicalReleaseDate:  movieDateFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata(), "physical_release_date"),
+		HasMetadata:           true,
+		ProviderIDs:           resultIDs,
+		WorkClaims:            workClaims,
+		Title:                 response.GetItem().GetTitle(),
+		OriginalTitle:         response.GetItem().GetOriginalTitle(),
+		TitleAliases:          titleAliasesFromPlugin(response.GetItem().GetTitleAliases(), p.Slug()),
+		TitleAliasesComplete:  response.GetItem().GetTitleAliasesComplete(),
+		LocalizedTitles:       localizedTitlesFromPlugin(response.GetItem().GetLocalizedTitles()),
+		LocalizedDescriptions: localizedDescriptionsFromPlugin(response.GetItem().GetLocalizedDescriptions()),
+		TitleLanguage:         response.GetItem().GetTitleLanguage(),
+		TitleIsFallback:       response.GetItem().GetTitleIsFallback(),
+		SortTitle:             response.GetItem().GetSortTitle(),
+		Overview:              response.GetItem().GetOverview(),
+		OverviewLanguage:      response.GetItem().GetOverviewLanguage(),
+		Tagline:               response.GetItem().GetTagline(),
+		Year:                  int(response.GetItem().GetYear()),
+		Runtime:               int(response.GetItem().GetRuntime()),
+		Genres:                append([]string(nil), response.GetItem().GetGenres()...),
+		Keywords:              keywordsFromPluginMetadata(response.GetItem().GetMetadata()),
+		EpisodeLabels:         episodeLabelsFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata()),
+		Studios:               append([]string(nil), response.GetItem().GetStudios()...),
+		Networks:              append([]string(nil), response.GetItem().GetNetworks()...),
+		Countries:             append([]string(nil), response.GetItem().GetCountries()...),
+		OriginalLanguage:      response.GetItem().GetOriginalLanguage(),
+		ContentRating:         response.GetItem().GetContentRating(),
+		AdvisoryAge:           advisoryAge,
+		AdvisorySource:        advisorySource,
+		Ratings:               ratingsFromStruct(response.GetItem().GetRatings(), p.declaredRatingSources),
+		RatingSources:         ratingSourcesFromStruct(response.GetItem().GetRatings(), p.Slug(), p.declaredRatingSources),
+		People:                p.peopleFromRecords(ctx, response.GetItem().GetPeople()),
+		Videos:                videosFromRecords(p.Slug(), response.GetItem().GetVideos()),
+		PosterPath:            p.remoteArtwork(ctx, response.GetItem().GetPosterPath()),
+		PosterThumbhash:       response.GetItem().GetPosterThumbhash(),
+		BackdropPath:          p.remoteArtwork(ctx, response.GetItem().GetBackdropPath()),
+		ShowStatus:            response.GetItem().GetStatus(),
+		BackdropThumbhash:     response.GetItem().GetBackdropThumbhash(),
+		LogoPath:              p.remoteArtwork(ctx, response.GetItem().GetLogoPath()),
+		SeasonCount:           int(response.GetItem().GetSeasonCount()),
+		FirstAirDate:          response.GetItem().GetFirstAirDate(),
+		LastAirDate:           response.GetItem().GetLastAirDate(),
+		AirTime:               response.GetItem().GetAirTime(),
+		ReleaseDate:           response.GetItem().GetReleaseDate(),
+		DigitalReleaseDate:    movieDateFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata(), "digital_release_date"),
+		PhysicalReleaseDate:   movieDateFromPluginMetadata(req.ContentType, response.GetItem().GetMetadata(), "physical_release_date"),
 	}, nil
 }
 
@@ -355,6 +279,26 @@ func titleAliasesFromPlugin(aliases []*pluginv1.TitleAlias, provider string) []T
 		}
 		out = append(out, TitleAlias{
 			Title: alias.GetTitle(), Language: alias.GetLanguage(), Kind: alias.GetKind(), Provider: provider,
+		})
+	}
+	return out
+}
+
+func localizedTitlesFromPlugin(titles []*pluginv1.LocalizedTitle) []TitleAlias {
+	out := make([]TitleAlias, 0, len(titles))
+	for _, title := range titles {
+		if strings.TrimSpace(title.GetTitle()) != "" {
+			out = append(out, TitleAlias{Title: title.GetTitle(), Language: title.GetLanguage(), Kind: titleAliasKindLocalized})
+		}
+	}
+	return out
+}
+
+func localizedDescriptionsFromPlugin(descriptions []*pluginv1.LocalizedDescription) []LocalizedDescription {
+	out := make([]LocalizedDescription, 0, len(descriptions))
+	for _, description := range descriptions {
+		out = append(out, LocalizedDescription{
+			Overview: description.GetOverview(), Tagline: description.GetTagline(), Language: description.GetLanguage(),
 		})
 	}
 	return out

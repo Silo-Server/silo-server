@@ -121,73 +121,37 @@ func (s *Service) ClearResumePosition(ctx context.Context, userID int, profileID
 	return store.ClearResumePosition(ctx, profileID, mediaItemID, time.Now().UTC())
 }
 
+// RecordPlaybackStop records a stop that no durable receipt identifies, so a
+// repeated one records another play. sample orders its position as an expiry's;
+// nil applies it as it arrives.
 func (s *Service) RecordPlaybackStop(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	duration, position float64,
 	watchedAt time.Time,
+	sample *userstore.PlaybackSample,
 	hints userstore.VersionHints,
 	thresholds userstore.ProgressThresholds,
 ) (PlaybackStopResult, error) {
-	result := PlaybackStopResult{
-		MediaItemID:          targetID,
-		DurationSeconds:      duration,
-		FinalPositionSeconds: position,
-	}
-	// Below minimum resume threshold — skip both progress and history.
-	if _, _, skip := userstore.ResolveProgressState(position, duration, thresholds); skip {
-		result.SkippedBelowMinResume = true
-		return result, nil
-	}
-	store, err := s.storeForUser(ctx, userID)
-	if err != nil {
-		return result, err
-	}
+	now := time.Now().UTC()
 	if watchedAt.IsZero() {
-		watchedAt = time.Now().UTC()
+		watchedAt = now
 	}
-	if err := store.SetProgress(ctx, profileID, targetID, position, duration, thresholds); err != nil {
-		return result, err
-	}
-	result.ProgressWritten = true
-	if hints.FileID > 0 {
-		if err := store.UpdateProgressHints(ctx, profileID, targetID, hints); err != nil {
-			return result, err
-		}
-	}
-	historyID := uuid.NewString()
-	entry := userstore.WatchHistoryEntry{
-		ID:              historyID,
-		ProfileID:       profileID,
-		MediaItemID:     targetID,
-		WatchedAt:       formatWatchedAt(watchedAt),
-		DurationSeconds: duration,
-		Completed:       thresholds.Watched(position, duration),
-		Source:          userstore.WatchHistorySourcePlayback,
-	}
-	s.applyStableIdentity(ctx, &entry)
-	entry, err = userstore.AddVisibleHistory(ctx, store, entry)
-	if err != nil {
-		return result, err
-	}
-	result.Completed = entry.Completed
-	result.HistoryID = historyID
-	if entry.Completed {
-		s.notifyWatchedCompleted(ctx, userID, profileID, []string{targetID})
-	}
-	return result, nil
+	return s.RecordFinalPlaybackStop(ctx, userID, profileID, targetID, duration, position, watchedAt, now, sample, nil, hints, thresholds, uuid.NewString(), nil)
 }
 
 // RecordFinalPlaybackStop persists the watch state for an arbitrated native
-// stop. The stop identity and expiry sample survive lease takeover and reply loss.
+// stop. The stop identity and its sample survive lease takeover and reply loss.
+// expiry is set for an expired session and stop for an explicit stop (see
+// userstore.PlaybackStopWrite).
 func (s *Service) RecordFinalPlaybackStop(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	duration, position float64,
 	watchedAt, replayUntil time.Time,
-	expiry *userstore.PlaybackSample,
+	expiry, stop *userstore.PlaybackSample,
 	hints userstore.VersionHints,
 	thresholds userstore.ProgressThresholds,
 	historyID string,
@@ -222,7 +186,7 @@ func (s *Service) RecordFinalPlaybackStop(
 	targets, entries := s.markWatchedBatchEntries(ctx, profileID, spannedIDs, watchedAt, userstore.WatchHistorySourcePlayback, false)
 	spanned, alreadyRecorded, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
 		Entry: entry, ReplayUntil: replayUntil, PositionSeconds: position, Thresholds: thresholds, Hints: hints, SpannedTargets: targets, SpannedHistory: entries,
-		Expiry: expiry,
+		Expiry: expiry, Stop: stop,
 	})
 	if err != nil {
 		return result, err
@@ -248,18 +212,15 @@ func (s *Service) RecordFinalPlaybackStop(
 // completes a row stored incomplete. A stop below the minimum resume
 // threshold, or one whose write fails, leaves the row to the next stop.
 //
-// It writes no resume progress. The caller's client reports progress as the
-// play goes, and a stale copy's stop would only move that point back. The
-// version hints are written only by the stop that records the play, after the
-// row, so a stale copy cannot replace a newer play's hints; a failed hints
-// write is returned but does not undo the record.
+// It writes no resume progress. The caller's client reports its position and
+// file as the play goes, in order with other sessions, and a stale copy's stop
+// would only move them back.
 func (s *Service) RecordPlaybackStopOnce(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	duration, position float64,
 	watchedAt time.Time,
-	hints userstore.VersionHints,
 	thresholds userstore.ProgressThresholds,
 	historyID string,
 ) (PlaybackStopResult, error) {
@@ -301,11 +262,6 @@ func (s *Service) RecordPlaybackStopOnce(
 	result.HistoryID = historyID
 	if entry.Completed {
 		s.notifyWatchedCompleted(ctx, userID, profileID, []string{targetID})
-	}
-	if hints.FileID > 0 {
-		if err := store.UpdateProgressHints(ctx, profileID, targetID, hints); err != nil {
-			return result, err
-		}
 	}
 	return result, nil
 }
@@ -651,17 +607,6 @@ func (s *Service) recordMarkWatchedBatch(
 	}
 	s.notifyWatchedCompleted(ctx, userID, profileID, targetIDs)
 	return nil
-}
-
-func (s *Service) addImportedHistoryIfMissing(
-	ctx context.Context,
-	store userstore.UserStore,
-	profileID, targetID string,
-	duration float64,
-	completed bool,
-	watchedAt *time.Time,
-) (bool, error) {
-	return s.addImportedHistoryIfMissingWithSource(ctx, store, profileID, targetID, duration, completed, watchedAt, userstore.WatchHistorySourceImport)
 }
 
 func (s *Service) addImportedHistoryIfMissingWithSource(

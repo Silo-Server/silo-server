@@ -2663,6 +2663,18 @@
       "value": "Hyväksy pyyntöjä"
     }
   ],
+  "requests.permission.request.description": [
+    {
+      "type": 0,
+      "value": "Määritä mediatyypille asetus tässä vain, jos se poikkeaa yleisistä pyyntöasetuksista. Tyyppi, jolla on oma raja, lasketaan erikseen."
+    }
+  ],
+  "requests.permission.request.name": [
+    {
+      "type": 0,
+      "value": "Pyydä nimikkeitä"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -30726,6 +30738,36 @@
       "value": "käynnissä"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Merkkien haku verkosta on poistettu käytöstä. Ota se käyttöön muuttamalla asetusta Merkkien lähde."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Yhdelläkään merkkipalvelulla ei ole merkkien hakua käytössä. Muuta tätä kohdassa Merkkipalvelut."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Asetuksen Verkkomerkkien tallennus arvo ei ole Tallenna kirjastoon. Merkit haetaan silti tarvittaessa."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Merkkien haku verkosta on keskeytetty, kunnes viimeistelet käyttöönoton osoitteessa /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "ohitettu"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -36672,10 +36714,58 @@
       "value": " pv"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Tili"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Laite"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Laitteet"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Viimeksi aktiivinen"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Ohitukset"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Käyttäjä"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Etsi mikä tahansa laite, joka on käyttänyt tätä palvelinta, ja muuta sen toistoasetuksia profiilikohtaisesti."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "poikkeama"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Laitteet"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -36688,6 +36778,16 @@
     {
       "type": 0,
       "value": "Valitse laite"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Viimeksi aktiivinen "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -36732,6 +36832,12 @@
       "value": "Avaa käyttäjä"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Laiteasetukset"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -36772,6 +36878,66 @@
       "value": "Mikään laite ei vastaa suodattimia"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Milloin tahansa"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Viimeiset 24 tuntia"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viimeinen "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " päivä"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viimeiset "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " päivää"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Kaikki tyypit"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -36802,6 +36968,54 @@
       "value": "Runsaasti mukautetut"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Yli "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " päivä sitten"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Yli "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " päivää sitten"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Laitetyyppi"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -36818,6 +37032,22 @@
     {
       "type": 0,
       "value": "ei yhtään"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Mikä tahansa"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " tai enemmän"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -36974,6 +37204,40 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tili"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tiliä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -37068,6 +37332,64 @@
             {
               "type": 0,
               "value": " laitteesta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Laitteiden lataaminen epäonnistui"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Lisää laitteita ei voitu ladata"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Lisää käyttäjiä ei voitu ladata"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Käyttäjän laitteiden lataaminen epäonnistui"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " käyttäjä"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " käyttäjää"
             }
           ]
         }
@@ -37234,6 +37556,58 @@
     {
       "type": 0,
       "value": "Poikkeama: ohitukset poikkeavat saman alustan laitteista, tai laite on passiivinen"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " muuta"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ohitus"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ohitusta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -37462,6 +37836,24 @@
     {
       "type": 0,
       "value": "Nimetön laite"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Kaikki laitteet"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Näkymä"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Käyttäjittäin"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -60761,6 +61153,22 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.plugins.configForm.addEntry": [
+    {
+      "type": 0,
+      "value": "Lisää"
+    }
+  ],
+  "web.admin.plugins.configForm.addEntryTo": [
+    {
+      "type": 0,
+      "value": "Lisää asetukseen "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.plugins.configForm.checkFailed": [
     {
       "type": 0,
@@ -60777,6 +61185,50 @@
     {
       "type": 0,
       "value": "Säilytä tallennettu salaisuus"
+    }
+  ],
+  "web.admin.plugins.configForm.newEntry": [
+    {
+      "type": 0,
+      "value": "Uusi"
+    }
+  ],
+  "web.admin.plugins.configForm.noEntries": [
+    {
+      "type": 0,
+      "value": "Ei lisättyjä"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "Ei määritetty"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "Poista"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "Laajennus lakkaa käyttämästä näitä asetuksia, kunnes annat ne uudelleen."
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "Poistetaanko yhteys "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
     }
   ],
   "web.admin.plugins.configForm.save": [
@@ -67450,6 +67902,12 @@
       "value": "Sääntö poistettu"
     }
   ],
+  "web.admin.requests.toast.ruleSaveFailed": [
+    {
+      "type": 0,
+      "value": "Säännön tallentaminen epäonnistui"
+    }
+  ],
   "web.admin.requests.toast.ruleSaved": [
     {
       "type": 0,
@@ -70185,7 +70643,7 @@
   "web.admin.settings.compatibilityProxies.advanced.addressStreamGrantDescription": [
     {
       "type": 0,
-      "value": "Findroidin kaltaisille sovelluksille, jotka avaavat suoran toiston linkkejä ja latauslinkkejä kirjautumatta sisään. Sallii pääsyn tiedostoon 2 tunnin ajan sen jälkeen, kun samassa IP-osoitteessa oleva kirjautunut sovellus on pyytänyt sen toistoa. Myös kuka tahansa samaa IP-osoitetta käyttävä (sama kotiverkko, mobiilioperaattori tai VPN) voi toistaa sen – ota tämä käyttöön vain, jos käytät jotakin tällaisista sovelluksista."
+      "value": "Findroidin kaltaisille sovelluksille, jotka avaavat suoran toiston linkkejä ja latauslinkkejä kirjautumatta sisään, sekä Rivuletin vanhemmille versioille, jotka lataavat tekstitykset samoin kirjautumatta. Sallii pääsyn 2 tunnin ajan sen jälkeen, kun samassa IP-osoitteessa oleva kirjautunut sovellus on pyytänyt kyseisen tiedoston toistoa. Myös kuka tahansa samaa IP-osoitetta käyttävä (sama kotiverkko, mobiilioperaattori tai VPN) voi toistaa sen – ota tämä käyttöön vain, jos käytät jotakin näistä sovelluksista."
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.playbackTtl": [
@@ -72700,6 +73158,66 @@
     {
       "type": 0,
       "value": "Yleiset"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
+    {
+      "type": 0,
+      "value": "Kaikki kielet"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
+    {
+      "type": 0,
+      "value": "Käyttää noin 10 MB tietokantatilaa 1 000 kohdetta kohden."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Tallentaa palveluista saatavat nimet ja kuvaukset valitsemillasi kielillä, jotta profiilit näkevät ne ja voivat hakea nimiä omalla kielellään. Tekoälykäännös täydentää vain puuttuvat kuvaukset. Olemassa olevat kohteet päivittyvät, kun ne seuraavan kerran päivitetään."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Nimet ja kuvaukset muilla kielillä"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Kukin kieli käyttää noin 0,5 MB tietokantatilaa 1 000 kohdetta kohden."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Valitse vähintään yksi kieli. Siihen asti asetus pysyy pois päältä."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Tallennettavat kielet"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Valitse kielet"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Pois"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Valitut kielet"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -80264,6 +80782,16 @@
       }
     }
   ],
+  "web.admin.settings.requests.model.ruleSentenceTitle": [
+    {
+      "type": 0,
+      "value": "Kun nimike "
+    },
+    {
+      "type": 1,
+      "value": "conditions"
+    }
+  ],
   "web.admin.settings.requests.model.ruleSentenceWhen": [
     {
       "type": 5,
@@ -80886,6 +81414,12 @@
     {
       "type": 0,
       "value": "Ylläpitäjät voivat aina hyväksyä pyyntöjä."
+    }
+  ],
+  "web.admin.settings.requests.permissions.asSettings": [
+    {
+      "type": 0,
+      "value": "Käytä yleisiä asetuksia"
     }
   ],
   "web.admin.settings.requests.permissions.description": [
@@ -81824,6 +82358,158 @@
     {
       "type": 0,
       "value": "Minne ne ohjataan"
+    }
+  ],
+  "web.admin.settings.requests.rules.changes": [
+    {
+      "type": 0,
+      "value": "Mitä sääntö asettaa"
+    }
+  ],
+  "web.admin.settings.requests.rules.deleteDescription": [
+    {
+      "type": 0,
+      "value": "Säännön kattamat pyynnöt noudattavat muita sääntöjäsi ja yllä olevia asetuksia."
+    }
+  ],
+  "web.admin.settings.requests.rules.description": [
+    {
+      "type": 0,
+      "value": "Säännöt käydään läpi ylhäältä alas. Ensimmäinen täsmäävä sääntö, joka asettaa vaihtoehdon, ratkaisee sen, ja kaikki, mitä mikään sääntö ei aseta, noudattaa yllä olevia asetuksia. Muutokset tallentuvat automaattisesti."
+    }
+  ],
+  "web.admin.settings.requests.rules.editorDescription": [
+    {
+      "type": 0,
+      "value": "Valitse, mitä pyyntöjä tämä sääntö koskee ja mitä se asettaa."
+    }
+  ],
+  "web.admin.settings.requests.rules.empty": [
+    {
+      "type": 5,
+      "value": "media_type",
+      "options": {
+        "movie": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jokainen elokuva noudattaa yllä olevia asetuksia. Lisää sääntö, jos jotkin elokuvat tarvitsevat eri asetukset, kuten anime- tai lastenelokuvat."
+            }
+          ]
+        },
+        "series": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jokainen sarja noudattaa yllä olevia asetuksia. Lisää sääntö, jos jotkin sarjat tarvitsevat eri asetukset, kuten anime- tai lastensarjat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jokainen pyyntö noudattaa yllä olevia asetuksia. Lisää sääntö, jos jotkin pyynnöt tarvitsevat eri asetukset."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.settings.requests.rules.fieldUnsupported": [
+    {
+      "type": 0,
+      "value": "Tämä sääntö käyttää vaihtoehtoa, jota tämä Silon versio ei vielä tue, joten sääntöä ei voi tallentaa tässä."
+    }
+  ],
+  "web.admin.settings.requests.rules.formFailed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastannut, joten säännön asettamia arvoja ei voi näyttää."
+    }
+  ],
+  "web.admin.settings.requests.rules.label": [
+    {
+      "type": 0,
+      "value": "Säännöt"
+    }
+  ],
+  "web.admin.settings.requests.rules.loadFailed": [
+    {
+      "type": 0,
+      "value": "Sääntöjen lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.settings.requests.rules.notRequestable": [
+    {
+      "type": 0,
+      "value": "Laajennus "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei tällä hetkellä käsittele tämäntyyppisiä pyyntöjä. Näitä sääntöjä ei käytetä, ennen kuin se käsittelee niitä."
+    }
+  ],
+  "web.admin.settings.requests.rules.otherType": [
+    {
+      "type": 0,
+      "value": "Säännöt: "
+    },
+    {
+      "type": 1,
+      "value": "type"
+    }
+  ],
+  "web.admin.settings.requests.rules.outcomeUnknown": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastannut, joten tämän nimikkeen tulosta ei voi näyttää."
+    }
+  ],
+  "web.admin.settings.requests.rules.traceMatch": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "rule"
+    },
+    {
+      "type": 0,
+      "value": " — vastaa"
+    }
+  ],
+  "web.admin.settings.requests.rules.tryCaption": [
+    {
+      "type": 0,
+      "value": "Testaa, mitä tallennettuja sääntöjä nimike vastaa ja miten sitä koskeva pyyntö käsiteltäisiin."
+    }
+  ],
+  "web.admin.settings.requests.rules.undescribed": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ei vastannut. Näytetään vain, mitä nämä säännöt kattavat."
     }
   ],
   "web.admin.settings.requests.serverEditor.addTitle": [
@@ -90698,6 +91384,12 @@
     {
       "type": 0,
       "value": "Suoritushistoria"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Tiedot"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -141443,6 +142135,18 @@
       "value": "Etä"
     }
   ],
+  "web.player.routeBadge.siloDirect": [
+    {
+      "type": 0,
+      "value": "Silo Direct"
+    }
+  ],
+  "web.player.routeBadge.siloDirectTitle": [
+    {
+      "type": 0,
+      "value": "Media kulkee laitteen ja tämän palvelimen välistä suoraa yhteyttä pitkin."
+    }
+  ],
   "web.player.routeBadge.unknownNetwork": [
     {
       "type": 0,
@@ -143265,6 +143969,12 @@
     {
       "type": 0,
       "value": "Ota ladatut profiilikuvat käyttöön määrittämällä avatareille yksityinen S3-tallennustila."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Käytä nimikirjaimia"
     }
   ],
   "web.profiles.excludedTags.hint": [

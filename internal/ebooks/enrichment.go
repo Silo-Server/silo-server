@@ -9,10 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/bookenrich"
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -54,21 +52,15 @@ func requireEnrichmentClaim(ctx context.Context) error {
 	return check(ctx)
 }
 
-func ebookContentType() string {
-	return "ebook"
+var ebookKind = bookenrich.Kind{
+	ContentType:        "ebook",
+	Component:          "ebooks",
+	ArtworkProviderID:  ebookMetadataImageProviderID,
+	ArtworkContentType: "ebooks",
 }
 
 func ebookEnrichWorkers() int {
-	n := defaultEnrichWorkers
-	if v := os.Getenv("SILO_EBOOK_ENRICH_WORKERS"); v != "" {
-		if parsed, err := strconv.Atoi(v); err == nil && parsed > 0 {
-			n = parsed
-		}
-	}
-	if n > maxEnrichWorkers {
-		n = maxEnrichWorkers
-	}
-	return n
+	return min(bookenrich.PositiveEnv("SILO_EBOOK_ENRICH_WORKERS", defaultEnrichWorkers), maxEnrichWorkers)
 }
 
 type enrichmentItemRow struct {
@@ -135,9 +127,8 @@ type Enricher struct {
 	itemRepo       *catalog.ItemRepository
 	personRepo     *catalog.PersonRepository
 	providerIDs    ebookProviderIDRepository
-	imageCacher    metadata.ImageCacher
 	imageCacheJobs metadata.ImageCacheJobEnqueuer
-	workLinker     literaryWorkLinker
+	workLinker     bookenrich.WorkLinker
 	batchSize      int
 	workers        int
 	itemTimeout    time.Duration
@@ -146,10 +137,6 @@ type Enricher struct {
 	loadClaimedItemsFn   func(context.Context, []EnrichmentJob) ([]enrichmentItemRow, error)
 	enrichClaimedItemFn  func(context.Context, enrichmentItemRow) (EnrichmentOutcome, error)
 	markMatchedLocallyFn func(context.Context, string) error
-}
-
-type literaryWorkLinker interface {
-	AutoLinkContent(ctx context.Context, contentID string) (workID string, linked bool, err error)
 }
 
 func NewEnricher(
@@ -177,13 +164,6 @@ func NewEnricher(
 	}
 }
 
-func (e *Enricher) SetImageCacher(cacher metadata.ImageCacher) {
-	if e == nil {
-		return
-	}
-	e.imageCacher = cacher
-}
-
 func (e *Enricher) SetImageCacheJobEnqueuer(enqueuer metadata.ImageCacheJobEnqueuer) {
 	if e == nil {
 		return
@@ -191,7 +171,7 @@ func (e *Enricher) SetImageCacheJobEnqueuer(enqueuer metadata.ImageCacheJobEnque
 	e.imageCacheJobs = enqueuer
 }
 
-func (e *Enricher) SetLiteraryWorkLinker(linker literaryWorkLinker) {
+func (e *Enricher) SetLiteraryWorkLinker(linker bookenrich.WorkLinker) {
 	if e == nil {
 		return
 	}
@@ -400,6 +380,14 @@ func (e *Enricher) runQueueBatch(
 					recordTransitionError(item.ContentID, transitionErr)
 					if transitionErr == nil {
 						atomic.AddInt64(&failed, 1)
+					}
+					continue
+				}
+				if errors.Is(enrichErr, errEnrichmentItemNotInLibrary) {
+					transitionErr := e.releaseJob(queue, job)
+					recordTransitionError(item.ContentID, transitionErr)
+					if transitionErr == nil {
+						atomic.AddInt64(&deferred, 1)
 					}
 					continue
 				}
@@ -616,7 +604,7 @@ func (e *Enricher) loadProviderIDs(
 		return fmt.Errorf("loading ebook provider IDs: %w", err)
 	}
 	for i := range items {
-		items[i].ProviderIDs = providerIDMapFromRows(rowsByContentID[items[i].ContentID])
+		items[i].ProviderIDs = ebookKind.StoredProviderIDs(rowsByContentID[items[i].ContentID])
 		_, hasISBN := items[i].ProviderIDs["isbn"]
 		slog.DebugContext(ctx, "ebook enrichment: loaded provider identifiers",
 			"component", "ebooks",
@@ -630,11 +618,10 @@ func (e *Enricher) loadProviderIDs(
 
 func (e *Enricher) enrichClaimedItem(ctx context.Context, item enrichmentItemRow) (EnrichmentOutcome, error) {
 	if item.FolderID == 0 {
-		// The scanner inserts the library membership after the item upsert, so
-		// a freshly indexed ebook can be claimed inside that window. Skip it:
-		// stamping here would terminally mark the item refreshed before any
-		// provider ever saw it.
-		return EnrichmentOutcomeSkipped, nil
+		// In no library: the file removal grace holds it, or the scanner
+		// has not written its membership yet. The worker releases the job
+		// with its retry state as it was.
+		return "", errEnrichmentItemNotInLibrary
 	}
 	if ebookHasCompleteLocalMetadata(item) {
 		slog.DebugContext(ctx, "ebook enrichment: local metadata is complete",
@@ -658,7 +645,7 @@ func (e *Enricher) enrichClaimedItem(ctx context.Context, item enrichmentItemRow
 		"missing_fields", ebookMissingMetadataFields(item),
 	)
 
-	providers, err := metadata.ResolveChain(ctx, item.FolderID, ebookContentType(), e.chainRepo, e.resolver)
+	providers, err := metadata.ResolveChain(ctx, item.FolderID, ebookKind.ContentType, e.chainRepo, e.resolver)
 	if err != nil {
 		return "", fmt.Errorf("resolving ebook chain for folder %d: %w", item.FolderID, err)
 	}
@@ -699,8 +686,9 @@ func (e *Enricher) enrichWithProvidersOutcome(
 	if e.providerIDs != nil {
 		owner = e.providerIDs
 	}
-	accumulator, accumulatedIDs, providerErrs, authorMismatch := collectEbookMetadata(ctx, item, providers, owner)
-	if authorMismatch {
+	found := findEbook(ctx, item, providers, owner)
+	accumulator, providerErrs := found.Metadata, found.ProviderErrors
+	if found.AuthorMismatch {
 		if len(providerErrs) > 0 {
 			return "", fmt.Errorf("author mismatch observed after %d provider error(s): %w",
 				len(providerErrs), errors.Join(providerErrs...))
@@ -708,7 +696,7 @@ func (e *Enricher) enrichWithProvidersOutcome(
 		if err := requireEnrichmentClaim(ctx); err != nil {
 			return "", err
 		}
-		if err := e.stampLastRefreshed(ctx, item.ContentID); err != nil {
+		if err := bookenrich.StampRefreshed(ctx, e.pool, item.ContentID); err != nil {
 			return "", err
 		}
 		return EnrichmentOutcomeNoMatch, nil
@@ -730,25 +718,25 @@ func (e *Enricher) enrichWithProvidersOutcome(
 		if err := requireEnrichmentClaim(ctx); err != nil {
 			return "", err
 		}
-		if err := e.stampLastRefreshed(ctx, item.ContentID); err != nil {
+		if err := bookenrich.StampRefreshed(ctx, e.pool, item.ContentID); err != nil {
 			return "", err
 		}
 		return EnrichmentOutcomeNoMatch, nil
 	}
 
 	preserveEbookLocalMetadata(item, accumulator)
-	if err := e.persist(ctx, item.ContentID, accumulatedIDs, accumulator); err != nil {
+	if err := e.persist(ctx, item.ContentID, accumulator); err != nil {
 		return "", fmt.Errorf("persisting enrichment for %s: %w", item.ContentID, err)
 	}
-	e.enqueueRemoteArtwork(ctx, item.ContentID, accumulator)
-	e.autoLinkLiteraryWork(ctx, item.ContentID)
+	ebookKind.EnqueueArtwork(ctx, e.imageCacheJobs, item.ContentID, accumulator)
+	ebookKind.LinkWork(ctx, e.workLinker, item.ContentID)
 
 	slog.InfoContext(ctx, "ebook enrichment: enriched", "component", "ebooks",
 		"content_id", item.ContentID,
 		"title", item.Title,
 		"poster", accumulator.PosterPath != "",
 		"overview", accumulator.Overview != "",
-		"people", len(filterEbookPeople(accumulator.People)),
+		"people", len(bookenrich.Authors(accumulator.People)),
 	)
 
 	return EnrichmentOutcomeSuccess, nil
@@ -827,7 +815,7 @@ func preserveEbookLocalMetadata(item enrichmentItemRow, result *metadata.Metadat
 
 func ebookArtworkOwnedByRemoteProvider(path string) bool {
 	path = strings.ToLower(strings.TrimSpace(path))
-	return isRemoteHTTPImage(path) || strings.HasPrefix(path, ebookMetadataImageProviderID+"/ebooks/")
+	return bookenrich.IsRemoteImage(path) || strings.HasPrefix(path, ebookMetadataImageProviderID+"/ebooks/")
 }
 
 func classifyEnrichmentError(err error) (EnrichmentErrorClass, time.Duration) {
@@ -842,357 +830,14 @@ func classifyEnrichmentError(err error) (EnrichmentErrorClass, time.Duration) {
 	}
 }
 
-// collectEbookMetadata queries every provider in the chain and accumulates
-// IDs and metadata. Individual provider failures are collected (not fatal) so
-// the caller can distinguish "providers answered, no match" from "providers
-// were unreachable". When owner is non-nil, a search-result provider ID already
-// claimed by a different content item is skipped: distinct books that resolve to
-// the same provider work (e.g. two series volumes searched as the bare series
-// name) must not steal each other's identity, which would mis-tag the loser and
-// violate the (provider, provider_id, item_type) uniqueness constraint on persist.
-func collectEbookMetadata(ctx context.Context, item enrichmentItemRow, providers []metadata.Provider, owner metadata.ProviderIDOwnerLookup) (*metadata.MetadataResult, map[string]string, []error, bool) {
-	searchQuery, accumulatedIDs := buildEbookSearchQuery(item)
-	var providerErrs []error
-
-	// The title the first accepting provider settled on; later providers must
-	// agree with it before their IDs are merged in.
-	var agreedTitle string
-
-	for _, p := range providers {
-		sp, ok := p.(metadata.SearchProvider)
-		if !ok {
-			continue
-		}
-		results, searchErr := sp.Search(ctx, searchQuery)
-		if searchErr != nil {
-			slog.WarnContext(ctx, "ebook enrichment: search error", "component", "ebooks",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"error", searchErr,
-			)
-			providerErrs = append(providerErrs, fmt.Errorf("%s search: %w", p.Slug(), searchErr))
-			continue
-		}
-		if len(results) == 0 {
-			continue
-		}
-		admission, admitErr := metadata.AdmitSearchMatch(ctx, metadata.SearchMatchAdmissionRequest{
-			WantTitle:           item.Title,
-			WantYear:            item.Year,
-			Results:             results,
-			AgreedTitle:         agreedTitle,
-			ExistingProviderIDs: accumulatedIDs,
-			Owner:               owner,
-			ItemType:            ebookContentType(),
-			ContentID:           item.ContentID,
-			NoAuthor:            strings.TrimSpace(item.Author) == "",
-			// "Dune (2019)" is searched as "Dune", so a no-author item is
-			// matched against that title; the raw one still checks volumes.
-			NoAuthorTitle: searchQuery.Title,
-		})
-		if admitErr != nil {
-			providerErrs = append(providerErrs, fmt.Errorf("%s candidate admission: %w", p.Slug(), admitErr))
-			continue
-		}
-		for _, conflict := range admission.Conflicts {
-			slog.InfoContext(ctx, "ebook enrichment: provider id already owned by another item; skipping match", "component", "ebooks",
-				"provider", conflict.Provider,
-				"provider_id", conflict.ProviderID,
-				"content_id", item.ContentID,
-				"owned_by", conflict.OwnedBy,
-			)
-		}
-
-		switch admission.Status {
-		case metadata.SearchMatchNoCredibleMatch:
-			// Info, not Debug: during a backlog drain the rejection rate is
-			// what separates "threshold too strict" from "providers answering
-			// badly", and it cannot be read from a log level nobody enables.
-			slog.InfoContext(ctx, "ebook enrichment: no credible match", "component", "ebooks",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"title", item.Title,
-				"candidates", len(results),
-			)
-			continue
-		case metadata.SearchMatchProviderDisagreement:
-			slog.WarnContext(ctx, "ebook enrichment: provider disagreement; skipping", "component", "ebooks",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"accepted_title", agreedTitle,
-				"rejected_title", admission.MatchedTitle,
-			)
-			continue
-		case metadata.SearchMatchProviderIDConflict:
-			slog.WarnContext(ctx, "ebook enrichment: provider identity contradicts an existing ID; skipping", "component", "ebooks",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-			)
-			continue
-		case metadata.SearchMatchNoUsableProviderIDs:
-			continue
-		}
-		agreedTitle = admission.AgreedTitle
-		for k, v := range admission.ProviderIDs {
-			accumulatedIDs[k] = v
-		}
-		slog.DebugContext(ctx, "ebook enrichment: search result", "component", "ebooks",
-			"provider", p.Slug(),
-			"content_id", item.ContentID,
-			"matched_ids", accumulatedIDs,
-		)
-	}
-
-	accumulator := &metadata.MetadataResult{
-		ProviderIDs: accumulatedIDs,
-	}
-
-	for _, p := range providers {
-		mp, ok := p.(metadata.MetadataProvider)
-		if !ok {
-			continue
-		}
-		result, getErr := mp.GetMetadata(ctx, buildEbookMetadataRequest(accumulator.ProviderIDs, item.Language))
-		if getErr != nil {
-			slog.WarnContext(ctx, "ebook enrichment: GetMetadata error", "component", "ebooks",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"error", getErr,
-			)
-			providerErrs = append(providerErrs, fmt.Errorf("%s metadata: %w", p.Slug(), getErr))
-			continue
-		}
-		if result == nil || !result.HasMetadata {
-			continue
-		}
-		if !metadata.AuthorsAgree(item.Author, result.People) {
-			slog.InfoContext(ctx, "ebook enrichment: author mismatch; treating as no match", "component", "ebooks",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-				"title", item.Title,
-				"item_author", item.Author,
-			)
-			return accumulator, accumulator.ProviderIDs, providerErrs, true
-		}
-		identity, identityErr := metadata.AdmitProviderIDs(ctx, metadata.ProviderIDAdmissionRequest{
-			CandidateProviderIDs: filterEbookProviderIDs(result.ProviderIDs),
-			ExistingProviderIDs:  accumulator.ProviderIDs,
-			Owner:                owner,
-			ItemType:             ebookContentType(),
-			ContentID:            item.ContentID,
-		})
-		if identityErr != nil {
-			providerErrs = append(providerErrs, fmt.Errorf("%s metadata identity admission: %w", p.Slug(), identityErr))
-			continue
-		}
-		if identity.ContradictsExisting {
-			slog.WarnContext(ctx, "ebook enrichment: metadata identity contradicts an existing ID; skipping", "component", "ebooks",
-				"provider", p.Slug(),
-				"content_id", item.ContentID,
-			)
-			continue
-		}
-		for _, conflict := range identity.Conflicts {
-			slog.InfoContext(ctx, "ebook enrichment: metadata provider id already owned by another item; skipping", "component", "ebooks",
-				"provider", conflict.Provider,
-				"provider_id", conflict.ProviderID,
-				"content_id", item.ContentID,
-				"owned_by", conflict.OwnedBy,
-			)
-		}
-		admittedResult := *result
-		admittedResult.ProviderIDs = identity.ProviderIDs
-		result = &admittedResult
-		mergeEnrichmentProviderIDs(accumulator, result)
-		accumulator.HasMetadata = true
-		metadata.MergeMetadata(result, accumulator, nil, metadata.MergeFillEmpty)
-
-		slog.DebugContext(ctx, "ebook enrichment: metadata received", "component", "ebooks",
-			"provider", p.Slug(),
-			"content_id", item.ContentID,
-			"has_poster", result.PosterPath != "",
-			"has_overview", result.Overview != "",
-		)
-	}
-
-	return accumulator, accumulator.ProviderIDs, providerErrs, false
-}
-
-func (e *Enricher) autoLinkLiteraryWork(ctx context.Context, contentID string) {
-	if e == nil || e.workLinker == nil || strings.TrimSpace(contentID) == "" {
-		return
-	}
-	workID, linked, err := e.workLinker.AutoLinkContent(ctx, contentID)
-	if err != nil {
-		slog.WarnContext(ctx, "ebook enrichment: literary work auto-link failed", "component", "ebooks", "content_id", contentID, "error", err)
-		return
-	}
-	if linked {
-		slog.InfoContext(ctx, "ebook enrichment: literary work auto-linked", "component", "ebooks", "content_id", contentID, "work_id", workID)
-	}
-}
-
-func (e *Enricher) cacheRemotePoster(ctx context.Context, contentID string, result *metadata.MetadataResult) {
-	if e == nil || result == nil || result.PosterPath == "" {
-		return
-	}
-	if !strings.HasPrefix(result.PosterPath, "http://") && !strings.HasPrefix(result.PosterPath, "https://") {
-		return
-	}
-	if isNilImageCacher(e.imageCacher) {
-		return
-	}
-
-	cached, err := e.imageCacher.CacheImage(ctx, metadata.CacheImageRequest{
-		SourceURL:   result.PosterPath,
-		ProviderID:  ebookMetadataImageProviderID,
-		ContentType: "ebooks",
-		ContentID:   contentID,
-		ImageType:   metadata.ImagePoster,
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "ebook enrichment: poster cache failed, keeping provider URL", "component", "ebooks",
-			"content_id", contentID,
-			"url", result.PosterPath,
-			"error", err,
-		)
-		return
-	}
-	if cached == nil {
-		slog.WarnContext(ctx, "ebook enrichment: poster cache returned no result, keeping provider URL", "component", "ebooks",
-			"content_id", contentID,
-			"url", result.PosterPath,
-		)
-		return
-	}
-
-	if storedPath := metadata.CachedImageOriginalPath(cached); storedPath != "" {
-		result.PosterPath = storedPath
-	}
-	if cached.Thumbhash != "" {
-		result.PosterThumbhash = cached.Thumbhash
-	}
-}
-
-func (e *Enricher) enqueueRemoteArtwork(ctx context.Context, contentID string, result *metadata.MetadataResult) {
-	if e == nil || e.imageCacheJobs == nil || result == nil || contentID == "" {
-		return
-	}
-	inputs := make([]metadata.EnqueueImageCacheJobInput, 0, 3)
-	add := func(sourcePath string, imageType metadata.ImageType) {
-		if !isRemoteHTTPImage(sourcePath) {
-			return
-		}
-		inputs = append(inputs, metadata.EnqueueImageCacheJobInput{
-			TargetType:        metadata.ImageCacheTargetItem,
-			TargetContentID:   contentID,
-			SeriesID:          contentID,
-			SourcePath:        sourcePath,
-			ProviderID:        ebookMetadataImageProviderID,
-			ProviderContentID: contentID,
-			ContentType:       "ebooks",
-			ImageType:         metadata.ImageTypeToString(imageType),
-		})
-	}
-	add(result.PosterPath, metadata.ImagePoster)
-	add(result.BackdropPath, metadata.ImageBackdrop)
-	add(result.LogoPath, metadata.ImageLogo)
-	if len(inputs) == 0 {
-		return
-	}
-	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	defer cancel()
-	if _, err := e.imageCacheJobs.EnqueueBatch(enqueueCtx, inputs); err != nil {
-		slog.WarnContext(ctx, "ebook enrichment: failed to enqueue image cache jobs", "component", "ebooks",
-			"content_id", contentID,
-			"count", len(inputs),
-			"error", err,
-		)
-	}
-}
-
-func isRemoteHTTPImage(path string) bool {
-	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://")
-}
-
-func isNilImageCacher(cacher metadata.ImageCacher) bool {
-	if cacher == nil {
-		return true
-	}
-	value := reflect.ValueOf(cacher)
-	switch value.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
-		return value.IsNil()
-	default:
-		return false
-	}
-}
-
-// ebookMetadataUpdate builds the update for the fields the provider returned.
-func ebookMetadataUpdate(result *metadata.MetadataResult) *catalog.MetadataUpdate {
-	upd := &catalog.MetadataUpdate{}
-
-	if result.PosterPath != "" {
-		upd.PosterPath = &result.PosterPath
-		if isRemoteHTTPImage(result.PosterPath) {
-			upd.PosterSourcePath = &result.PosterPath
-		}
-	}
-	if result.PosterThumbhash != "" {
-		upd.PosterThumbhash = &result.PosterThumbhash
-	}
-	if result.BackdropPath != "" {
-		upd.BackdropPath = &result.BackdropPath
-		if isRemoteHTTPImage(result.BackdropPath) {
-			upd.BackdropSourcePath = &result.BackdropPath
-		}
-	}
-	if result.BackdropThumbhash != "" {
-		upd.BackdropThumbhash = &result.BackdropThumbhash
-	}
-	if result.LogoPath != "" {
-		upd.LogoPath = &result.LogoPath
-		if isRemoteHTTPImage(result.LogoPath) {
-			upd.LogoSourcePath = &result.LogoPath
-		}
-	}
-	if result.Overview != "" {
-		upd.Overview = &result.Overview
-	}
-	if result.Tagline != "" {
-		upd.Tagline = &result.Tagline
-	}
-	if result.ReleaseDate != "" {
-		upd.ReleaseDate = &result.ReleaseDate
-	}
-	if len(result.Genres) > 0 {
-		genres := append([]string(nil), result.Genres...)
-		upd.Genres = &genres
-	}
-	if len(result.Studios) > 0 {
-		studios := append([]string(nil), result.Studios...)
-		upd.Studios = &studios
-	}
-	if result.ContentRating != "" {
-		upd.ContentRating = &result.ContentRating
-	}
-	if result.Runtime > 0 {
-		upd.Runtime = &result.Runtime
-	}
-	if result.Year > 0 {
-		upd.Year = &result.Year
-	}
-	return upd
-}
-
 // persist writes the enriched metadata. It first clears from result what an
 // admin has locked by now, so the artwork queued from result afterwards skips
 // locked images too.
-func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs map[string]string, result *metadata.MetadataResult) error {
+func (e *Enricher) persist(ctx context.Context, contentID string, result *metadata.MetadataResult) error {
 	if err := requireEnrichmentClaim(ctx); err != nil {
 		return err
 	}
-	providerIDs = filterEbookProviderIDs(providerIDs)
+	providerIDs := ebookKind.FilterProviderIDs(result.ProviderIDs)
 	if e.providerIDs != nil && (len(providerIDs) > 0 || len(result.WorkClaims) > 0) {
 		if err := e.providerIDs.ReplaceByContentIDWithWorkClaims(ctx, contentID, providerIDs, result.WorkClaims); err != nil {
 			return fmt.Errorf("persisting ebook provider IDs: %w", err)
@@ -1203,14 +848,11 @@ func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs ma
 		return err
 	}
 
-	authors := filterEbookPeople(result.People)
-	if len(authors) > 0 && e.personRepo != nil && e.itemRepo != nil {
-		if err := e.persistPeople(ctx, contentID, authors); err != nil {
-			slog.WarnContext(ctx, "ebook enrichment: failed to persist people", "component", "ebooks",
-				"content_id", contentID,
-				"error", err,
-			)
-		}
+	if err := bookenrich.PersistAuthors(ctx, e.itemRepo, e.personRepo, contentID, result.People); err != nil {
+		slog.WarnContext(ctx, "ebook enrichment: failed to persist people", "component", "ebooks",
+			"content_id", contentID,
+			"error", err,
+		)
 	}
 
 	return nil
@@ -1226,11 +868,11 @@ func (e *Enricher) updateMetadataAndTimestamps(ctx context.Context, contentID st
 	}
 	if err := e.itemRepo.WithFieldLocks(ctx, contentID, func(tx pgx.Tx, locks catalog.ItemFieldLocks) error {
 		metadata.DropLockedBookFields(result, locks)
-		return e.itemRepo.UpdateMetadataTx(ctx, tx, contentID, ebookMetadataUpdate(result))
+		return e.itemRepo.UpdateMetadataTx(ctx, tx, contentID, bookenrich.MetadataUpdate(result))
 	}); err != nil {
 		return fmt.Errorf("UpdateMetadata: %w", err)
 	}
-	return e.stampLastRefreshed(ctx, contentID)
+	return bookenrich.StampRefreshed(ctx, e.pool, contentID)
 }
 
 // markEbookMatchedLocallyQuery promotes an item whose embedded metadata already
@@ -1263,95 +905,6 @@ func (e *Enricher) markMatchedLocally(ctx context.Context, contentID string) err
 	return err
 }
 
-func (e *Enricher) stampLastRefreshed(ctx context.Context, contentID string) error {
-	if e.pool == nil {
-		return nil
-	}
-	now := time.Now().UTC()
-	_, err := e.pool.Exec(ctx, `
-		UPDATE media_items
-		SET last_refreshed = $1,
-		    matched_at = COALESCE(matched_at, $1),
-		    status = CASE WHEN status = 'pending' THEN 'matched' ELSE status END
-		WHERE content_id = $2
-	`, now, contentID)
-	return err
-}
-
-func (e *Enricher) persistPeople(ctx context.Context, contentID string, people []models.ItemPerson) error {
-	people = filterEbookPeople(people)
-	if len(people) == 0 {
-		return nil
-	}
-
-	persons := make([]models.Person, len(people))
-	for i := range people {
-		persons[i] = people[i].Person
-	}
-
-	personIDs, err := e.personRepo.BatchFindOrCreate(ctx, persons)
-	if err != nil {
-		return fmt.Errorf("BatchFindOrCreate people: %w", err)
-	}
-
-	linked := make([]models.ItemPerson, 0, len(people))
-	for i := range people {
-		if i >= len(personIDs) || personIDs[i] == 0 {
-			continue
-		}
-		ip := people[i]
-		ip.Person.ID = personIDs[i]
-		linked = append(linked, ip)
-	}
-
-	if len(linked) == 0 {
-		return nil
-	}
-
-	existing, err := e.itemRepo.GetPeople(ctx, contentID)
-	if err != nil {
-		return fmt.Errorf("get existing people: %w", err)
-	}
-	merged := mergeEbookAuthorCredits(existing, linked)
-	return e.itemRepo.WithFieldLocks(ctx, contentID, func(tx pgx.Tx, locks catalog.ItemFieldLocks) error {
-		if metadata.BookAuthorsLocked(locks) {
-			return nil
-		}
-		return e.itemRepo.ReplacePeopleTx(ctx, tx, contentID, merged)
-	})
-}
-
-// mergeEbookAuthorCredits mirrors the scanner's mergeEbookPeople semantics:
-// the provider authors replace existing author (and stale narrator) credits,
-// while every other curated people kind on the item is preserved.
-func mergeEbookAuthorCredits(existing []models.ItemPerson, authors []models.ItemPerson) []models.ItemPerson {
-	merged := make([]models.ItemPerson, 0, len(existing)+len(authors))
-	for _, p := range existing {
-		if p.Kind == models.PersonKindAuthor || p.Kind == models.PersonKindNarrator {
-			continue
-		}
-		p.SortOrder = len(merged)
-		merged = append(merged, p)
-	}
-	for _, a := range authors {
-		a.SortOrder = len(merged)
-		merged = append(merged, a)
-	}
-	return merged
-}
-
-func filterEbookPeople(people []models.ItemPerson) []models.ItemPerson {
-	authors := make([]models.ItemPerson, 0, len(people))
-	for _, person := range people {
-		if person.Kind != models.PersonKindAuthor {
-			continue
-		}
-		person.SortOrder = len(authors)
-		authors = append(authors, person)
-	}
-	return authors
-}
-
 // cleanEbookSearchTitle normalizes a stored title for provider search. Scanner
 // titles are often filesystem-derived: underscores stand in for colons or
 // spaces ("Exit Strategy_ The Murderbot" / "LTB_067_Micky_Maus"), and
@@ -1381,6 +934,23 @@ var ebookEditionNoiseRE = regexp.MustCompile(`(?i)^(?:[\w'&.\s-]*\b)?(?:editions
 // already carried by SearchQuery.Year, so they are dropped from the text rather
 // than folded back in.
 var ebookYearOnlyRE = regexp.MustCompile(`^\s*(19|20)\d{2}\s*$`)
+
+// findEbook looks an ebook up in the provider chain. "Dune (2019)" is searched
+// as "Dune", so an item without an author is matched against that title too.
+func findEbook(ctx context.Context, item enrichmentItemRow, providers []metadata.Provider, owner metadata.ProviderIDOwnerLookup) bookenrich.Result {
+	searchTitle := cleanEbookSearchTitle(item.Title, item.Author)
+	return ebookKind.Find(ctx, bookenrich.Lookup{
+		ContentID:     item.ContentID,
+		Title:         item.Title,
+		Author:        item.Author,
+		Year:          item.Year,
+		Language:      item.Language,
+		ProviderIDs:   item.ProviderIDs,
+		SearchTitle:   searchTitle,
+		SearchAuthor:  item.Author,
+		NoAuthorTitle: searchTitle,
+	}, providers, owner)
+}
 
 // maxEbookSearchTitleBytes bounds the title and author text that
 // cleanEbookSearchTitle works on. Both come from book metadata (an EPUB's OPF
@@ -1449,86 +1019,4 @@ func cleanEbookSearchTitle(title, author string) string {
 		break // meaningful parenthetical — leave intact
 	}
 	return strings.Join(strings.Fields(title), " ")
-}
-
-func buildEbookSearchQuery(item enrichmentItemRow) (metadata.SearchQuery, map[string]string) {
-	accumulatedIDs := filterEbookProviderIDs(item.ProviderIDs)
-	if accumulatedIDs == nil {
-		accumulatedIDs = map[string]string{}
-	}
-	return metadata.SearchQuery{
-		Title:       cleanEbookSearchTitle(item.Title, item.Author),
-		Author:      item.Author,
-		Year:        item.Year,
-		ContentType: ebookContentType(),
-		ProviderIDs: accumulatedIDs,
-		Language:    item.Language,
-	}, accumulatedIDs
-}
-
-func buildEbookMetadataRequest(providerIDs map[string]string, language string) metadata.MetadataRequest {
-	return metadata.MetadataRequest{
-		ProviderIDs: filterEbookProviderIDs(providerIDs),
-		ContentType: ebookContentType(),
-		Language:    language,
-	}
-}
-
-// mergeEnrichmentProviderIDs keeps the ebook-specific provider allowlist while
-// accumulating IDs for subsequent provider calls. Generic media types can use
-// metadata.MergeMetadata directly; ebooks intentionally exclude ASIN aliases.
-func mergeEnrichmentProviderIDs(dst *metadata.MetadataResult, src *metadata.MetadataResult) {
-	if src == nil || len(src.ProviderIDs) == 0 {
-		return
-	}
-	if dst.ProviderIDs == nil {
-		dst.ProviderIDs = make(map[string]string, len(src.ProviderIDs))
-	}
-	for k, v := range filterEbookProviderIDs(src.ProviderIDs) {
-		if v != "" {
-			if _, exists := dst.ProviderIDs[k]; !exists {
-				dst.ProviderIDs[k] = v
-			}
-		}
-	}
-}
-
-func filterEbookProviderIDs(providerIDs map[string]string) map[string]string {
-	if len(providerIDs) == 0 {
-		return nil
-	}
-	filtered := make(map[string]string, len(providerIDs))
-	for provider, providerID := range providerIDs {
-		provider = strings.TrimSpace(provider)
-		providerID = strings.TrimSpace(providerID)
-		if provider == "" || providerID == "" {
-			continue
-		}
-		provider = strings.ToLower(provider)
-		if bookid.IsASINProvider(provider) {
-			continue
-		}
-		filtered[provider] = providerID
-	}
-	if len(filtered) == 0 {
-		return nil
-	}
-	return filtered
-}
-
-func providerIDMapFromRows(rows []*models.MediaItemProviderID) map[string]string {
-	if len(rows) == 0 {
-		return nil
-	}
-	m := make(map[string]string, len(rows))
-	for _, r := range rows {
-		if r != nil {
-			for provider, providerID := range filterEbookProviderIDs(map[string]string{
-				r.Provider: r.ProviderID,
-			}) {
-				m[provider] = providerID
-			}
-		}
-	}
-	return m
 }

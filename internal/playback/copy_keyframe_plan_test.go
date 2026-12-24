@@ -51,21 +51,6 @@ func plannedOpts() TranscodeOpts {
 	}
 }
 
-// An MPEG-TS copy that asks for a keyframe playlist is planned when it carries
-// H.264 or HEVC; MPEG-2 keeps FFmpeg's playlist.
-func TestPlanCopySegmentsForMPEGTS(t *testing.T) {
-	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 1, 2.6, 7.0, 7.4, 9.0}, VideoEnd: 10}, nil)
-	for codec, planned := range map[string]bool{"h264": true, "hevc": true, "mpeg2video": false} {
-		t.Run(codec, func(t *testing.T) {
-			opts := plannedOpts()
-			opts.SourceVideoCodec, opts.CopyVideoMPEGTS = codec, true
-			if plan := planOrNil(t, opts); (plan != nil) != planned || plan != nil && !plan.mpegts {
-				t.Fatalf("plan = %+v, want planned %v as MPEG-TS", plan, planned)
-			}
-		})
-	}
-}
-
 func TestPlanCopySegments(t *testing.T) {
 	// The container runs to 12s, but FFmpeg's last segment ends with the
 	// video at 10s.
@@ -106,106 +91,6 @@ func replaceCopyFixture(t *testing.T) func(string) {
 	}
 }
 
-// Replacing either input with a different inode of the same size and
-// modification time must force another probe, including during a miss.
-func TestPlanCopySegmentsReusesOnlyCurrentStartTimes(t *testing.T) {
-	dir := t.TempDir()
-	opts := plannedOpts()
-	opts.InputPath = filepath.Join(dir, "movie.mkv")
-	opts.FFmpegPath = filepath.Join(dir, "ffmpeg")
-	if runtime.GOOS == "windows" {
-		opts.FFmpegPath += ".exe"
-	}
-	probe := mediaprobe.FFprobePathFromFFmpeg(opts.FFmpegPath)
-	replace := replaceCopyFixture(t)
-	replace(opts.InputPath)
-	replace(probe)
-	if _, ok := copyProbe(opts); !ok {
-		t.Skip("filesystem needs a handle to identify the probe binary")
-	}
-	stubKeyframeIndex(t, keyframes.Index{}, nil)
-	var afterIndex func()
-	loadKeyframeIndex = func(_ context.Context, path string) (keyframes.Index, error) {
-		f, err := os.Open(path)
-		if err != nil {
-			return keyframes.Index{}, err
-		}
-		defer func() { _ = f.Close() }()
-		info, err := f.Stat()
-		if err != nil {
-			return keyframes.Index{}, err
-		}
-		idx := keyframes.Index{File: keyframes.SourceVersion(path, f, info), Keyframes: []float64{1, 3, 5}, VideoEnd: 7}
-		if afterIndex != nil {
-			afterIndex()
-		}
-		return idx, nil
-	}
-	var calls int
-	var duringProbe func()
-	probeInputStart = func(context.Context, TranscodeOpts) (float64, error) {
-		calls++
-		if calls == 1 {
-			return 0, os.ErrPermission
-		}
-		if duringProbe != nil {
-			duringProbe()
-		}
-		return float64(calls) / 100, nil
-	}
-	check := func(want int) {
-		t.Helper()
-		plan, err := planCopySegments(t.Context(), opts)
-		if err != nil || plan == nil || calls != want || plan.inputStart != float64(want)/100 {
-			t.Fatalf("plan %+v, %v, probes %d, want %d", plan, err, calls, want)
-		}
-	}
-	if _, err := planCopySegments(t.Context(), opts); !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("failed probe: %v", err)
-	}
-	check(2)
-	check(2)
-	replace(opts.InputPath)
-	check(3)
-	replace(probe)
-	check(4)
-	InvalidateHWProbeCache()
-	check(5)
-	replace(opts.InputPath)
-	duringProbe = func() { replace(opts.InputPath) }
-	if plan, err := planCopySegments(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanUnavailable) {
-		t.Fatalf("source changed during probe: plan %v, error %v", plan, err)
-	}
-	duringProbe = nil
-	check(7)
-	check(7)
-
-	// The source can also change after loading the index on a cache hit.
-	afterIndex = func() { replace(opts.InputPath) }
-	if plan, err := planCopySegments(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanUnavailable) {
-		t.Errorf("stale cache hit: got plan %v, error %v", plan, err)
-	}
-	afterIndex = nil
-
-	// The first generation owns these segments. A restart or a rebuild
-	// must not splice the replacement's packets into that playlist.
-	opts.OutputDir = t.TempDir()
-	plan := mustResolveCopyPlan(t, t.Context(), opts)
-	if plan == nil {
-		t.Fatal("expected a plan")
-	}
-	session := &TranscodeSession{opts: opts, copyPlan: plan, outputDir: opts.OutputDir}
-	replace(opts.InputPath)
-	if err := session.Restart(t.Context(), 2, 1); !errors.Is(err, ErrKeyframePlanChanged) {
-		t.Errorf("restart after replacement: %v", err)
-	}
-	opts.Reconstructed = true
-	opts.KeyframePlanned = true
-	if _, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanChanged) {
-		t.Errorf("restoring an obsolete playlist: %v", err)
-	}
-}
-
 // A failed probe of the source's start (its timeout, a storage error, the
 // caller going away) says nothing about the file, so it records nothing. A
 // rebuild fails, and the next one plans; a first start serves FFmpeg's
@@ -241,29 +126,6 @@ func TestResolveCopyPlanLeavesNoRecordWhenTheProbeFails(t *testing.T) {
 	}
 }
 
-// A caller that goes away during the keyframe read says nothing about the
-// file either: the read stops with the caller, and no record keeps the
-// session's rebuilds off the plan.
-func TestResolveCopyPlanLeavesNoRecordWhenTheCallerGoesDuringTheRead(t *testing.T) {
-	stubInputStart(t, 0, nil)
-	ctx, cancel := context.WithCancel(t.Context())
-	previous := loadKeyframeIndex
-	loadKeyframeIndex = func(context.Context, string) (keyframes.Index, error) {
-		cancel()
-		return keyframes.Index{}, context.Canceled
-	}
-	t.Cleanup(func() { loadKeyframeIndex = previous })
-
-	opts := plannedOpts()
-	opts.OutputDir = t.TempDir()
-	if plan := mustResolveCopyPlan(t, ctx, opts); plan != nil {
-		t.Fatal("a canceled read planned")
-	}
-	if _, err := os.Stat(filepath.Join(opts.OutputDir, copyPlanRecordFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a canceled read left a plan record: %v", err)
-	}
-}
-
 func mustResolveCopyPlan(t *testing.T, ctx context.Context, opts TranscodeOpts) *copySegmentPlan {
 	t.Helper()
 	plan, err := resolveCopyPlan(ctx, opts)
@@ -271,41 +133,6 @@ func mustResolveCopyPlan(t *testing.T, ctx context.Context, opts TranscodeOpts) 
 		t.Fatalf("resolve plan: %v", err)
 	}
 	return plan
-}
-
-// The previous implementation also planned copies packaged as MPEG-TS, from
-// durations alone, and served FFmpeg's own cuts. A rebuild of such a session
-// ends it rather than serve that playlist from keyframe groups, even when the
-// index gives the recorded durations.
-func TestResolveCopyPlanRejectsADurationsOnlyRecordOfAnMPEGTSCopy(t *testing.T) {
-	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 1, 2.6, 7.0, 7.4, 9.0}, VideoEnd: 10}, nil)
-
-	rebuilt := plannedOpts()
-	rebuilt.CopyVideoMPEGTS = true
-	rebuilt.OutputDir = t.TempDir()
-	rebuilt.Reconstructed = true
-	record := filepath.Join(rebuilt.OutputDir, copyPlanRecordFile)
-	if err := os.WriteFile(record, []byte(`{"planned":true,"durations":[2.6,4.4,0.4,1.6,1]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if plan, err := resolveCopyPlan(t.Context(), rebuilt); !errors.Is(err, ErrKeyframePlanChanged) {
-		t.Fatalf("MPEG-TS record = %+v, %v; want ErrKeyframePlanChanged", plan, err)
-	}
-}
-
-func TestPlannedSessionServesPlanForEveryManifest(t *testing.T) {
-	plan := &copySegmentPlan{durations: []float64{2, 2, 1}}
-	s := &TranscodeSession{opts: plannedOpts(), copyPlan: plan}
-	want := plan.manifest(s.opts, "", "")
-	for name, build := range map[string]func(string, string) ([]byte, error){
-		"playback":       s.BuildPlaybackManifest,
-		"source aligned": s.BuildSourceAlignedPlaybackManifest,
-	} {
-		got, err := build("", "")
-		if err != nil || !bytes.Equal(got, want) {
-			t.Fatalf("%s manifest = %q, %v; want the plan", name, got, err)
-		}
-	}
 }
 
 func TestPlannedSegmentRecoveryDecision(t *testing.T) {
@@ -368,43 +195,6 @@ func TestPlannedSegmentRecoveryDecision(t *testing.T) {
 	}
 }
 
-// A request that decided to restart for a segment the running FFmpeg wrote
-// while the request waited serves it instead of replacing that FFmpeg.
-func TestPlannedRestartSkipsASegmentAssembledMeanwhile(t *testing.T) {
-	plan := evenPlan()
-	dir := t.TempDir()
-	a := newCopyGroupAssembler(dir, plan)
-	a.assembled[3] = true
-	if err := os.WriteFile(filepath.Join(dir, plannedSegmentName(3)), []byte("segment"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// The request decided under the FFmpeg still running, so no other
-	// restart has covered the segment.
-	generation := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	s := &TranscodeSession{opts: plannedOpts(), outputDir: dir, copyPlan: plan, copyGroups: a, generationStartedAt: generation}
-	target, ok, err := s.RestartSegmentSince(t.Context(), 3, generation)
-	if err != nil || !ok || target.StartSegmentNumber != 3 {
-		t.Fatalf("RestartSegmentSince = %+v, %v, %v; want segment 3 served without a restart", target, ok, err)
-	}
-	if got := s.plannedSegmentProgress().GenerationStartedAt; !got.Equal(generation) {
-		t.Cleanup(func() { _ = s.Close() })
-		t.Fatalf("FFmpeg was restarted (generation %v) for a segment already on disk", got)
-	}
-}
-
-func TestPlannedProgressDatesOutputForTheThrottler(t *testing.T) {
-	plan := evenPlan()
-	a := newCopyGroupAssembler(t.TempDir(), plan)
-	a.startRun(0, "audio", 0)
-	produced := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
-	a.run.lastProducedAt = produced
-	s := &TranscodeSession{opts: plannedOpts(), copyPlan: plan, copyGroups: a, generationStartedAt: produced.Add(-time.Minute)}
-	progress := s.plannedSegmentProgress()
-	if !progress.ManifestModTime.Equal(produced) || progressPredatesGeneration(progress) {
-		t.Fatalf("progress = %+v, want output dated after the generation started", progress)
-	}
-}
-
 // keyframes 0..9 at 1s apart, segments of 2s: {0,1} {2,3} ... {8,9}.
 func evenPlan() *copySegmentPlan {
 	keys := []float64{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
@@ -427,8 +217,7 @@ func TestPlannedSegmentRecoveryTargetRestartsAtTheSegment(t *testing.T) {
 }
 
 // A planned session's segments must match its playlist, from the start and
-// after FFmpeg restarts in the middle of the stream, including for a source
-// whose timestamps start later than zero.
+// after FFmpeg restarts in the middle of the stream.
 func TestPlannedCopySessionMatchesFFmpeg(t *testing.T) {
 	if testing.Short() {
 		t.Skip("real FFmpeg integration test")
@@ -441,88 +230,41 @@ func TestPlannedCopySessionMatchesFFmpeg(t *testing.T) {
 	defer cancel()
 
 	dir := t.TempDir()
-	source := filepath.Join(dir, "irregular.mkv")
-	// A second audio track the session doesn't select runs 20s past the
-	// video, so the container's duration does too.
-	out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error",
-		"-f", "lavfi", "-i", "testsrc2=size=96x54:rate=25:duration=40",
-		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=40",
-		"-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=60",
-		"-map", "0", "-map", "1", "-map", "2",
-		"-c:v", "libx264", "-preset", "ultrafast", "-g", "1000", "-bf", "2",
-		"-sc_threshold", "0", "-force_key_frames", "0,0.9,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5,25,26.1,31,33.3,38",
-		"-c:a", "aac", source).CombinedOutput()
-	if err != nil {
-		t.Skipf("ffmpeg can't make the test file (%v): %s", err, out)
-	}
-	shifted := filepath.Join(dir, "shifted.mkv")
-	if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", source, "-c", "copy",
-		"-output_ts_offset", "7", shifted).CombinedOutput(); err != nil {
-		t.Fatalf("shift the test file: %v: %s", err, out)
-	}
-	// The audio starts at zero and the video 2s later, so FFmpeg's zero is
-	// the audio's start, not the first keyframe. (A later video start would
-	// be past the session's 3s -analyzeduration, which leaves FFmpeg's own
-	// output with broken B-frame timing at the start.)
-	lateVideo := filepath.Join(dir, "late-video.mkv")
-	if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", source, "-itsoffset", "2", "-i", source,
-		"-map", "1:v", "-map", "0:a", "-c", "copy", lateVideo).CombinedOutput(); err != nil {
-		t.Fatalf("delay the test file's video: %v: %s", err, out)
-	}
 	// The first keyframes are closer together than FFmpeg's B-frame shift,
-	// so the first group's time is past the second and third keyframes.
+	// so the first group's time is past the second and third keyframes. A
+	// second audio track the session doesn't select runs 10s past the video, so
+	// the container's duration does too.
 	closeKeys := filepath.Join(dir, "close-keyframes.mkv")
 	if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error",
-		"-f", "lavfi", "-i", "testsrc2=size=96x54:rate=25:duration=40",
-		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=40",
-		"-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=60",
+		"-f", "lavfi", "-i", "testsrc2=size=96x54:rate=25:duration=20",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=20",
+		"-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=30",
 		"-map", "0", "-map", "1", "-map", "2",
 		"-c:v", "libx264", "-preset", "ultrafast", "-g", "1000", "-bf", "2",
-		"-sc_threshold", "0", "-force_key_frames", "0,0.04,0.12,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5,25,26.1,31,33.3,38",
+		"-sc_threshold", "0", "-force_key_frames", "0,0.04,0.12,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5",
 		"-c:a", "aac", closeKeys).CombinedOutput(); err != nil {
-		t.Fatalf("make the close-keyframe file: %v: %s", err, out)
+		t.Skipf("ffmpeg can't make the test file (%v): %s", err, out)
 	}
 	// Open-GOP keyframes, as on Blu-ray remuxes: B-frames after a keyframe
 	// in decode order show before it (#4664).
 	openGOP := filepath.Join(dir, "open-gop.mkv")
 	if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error",
-		"-f", "lavfi", "-i", "testsrc2=size=96x54:rate=25:duration=40",
-		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=40",
+		"-f", "lavfi", "-i", "testsrc2=size=96x54:rate=25:duration=20",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=20",
 		"-map", "0", "-map", "1",
 		"-c:v", "libx264", "-preset", "ultrafast", "-bf", "3", "-forced-idr", "0",
 		"-x264-params", "open-gop=1:keyint=1000:scenecut=0:b-pyramid=normal:aud=1",
-		"-force_key_frames", "0,0.9,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5,25,26.1,31,33.3,38",
+		"-force_key_frames", "0,0.9,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5",
 		"-c:a", "aac", openGOP).CombinedOutput(); err != nil {
 		t.Fatalf("make the open-GOP file: %v: %s", err, out)
 	}
-	// The same open GOP in HEVC, whose CRA keyframes carry their parameter
-	// sets through hevc_mp4toannexb.
-	openGOPHEVC := filepath.Join(dir, "open-gop-hevc.mkv")
-	if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error",
-		"-f", "lavfi", "-i", "testsrc2=size=96x54:rate=25:duration=40",
-		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=40",
-		"-map", "0", "-map", "1",
-		"-c:v", "libx265", "-preset", "ultrafast", "-bf", "3", "-forced-idr", "0",
-		"-x265-params", "log-level=error:open-gop=1:keyint=1000:min-keyint=1:scenecut=0",
-		"-force_key_frames", "0,0.9,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5,25,26.1,31,33.3,38",
-		"-c:a", "aac", openGOPHEVC).CombinedOutput(); err != nil {
-		t.Logf("no HEVC test file (%v): %s", err, out)
-		openGOPHEVC = ""
-	}
-	for _, mpegts := range []bool{false, true} {
-		container := "fmp4"
-		sources := []string{source, shifted, lateVideo, closeKeys, openGOP}
-		if mpegts {
-			container = "mpegts"
-			if openGOPHEVC != "" {
-				sources = append(sources, openGOPHEVC)
-			}
-		}
-		for _, src := range sources {
-			t.Run(container+"/"+filepath.Base(src), func(t *testing.T) {
-				checkPlannedCopySession(t, ctx, ffmpeg, src, mpegts)
-			})
-		}
+	for _, tc := range []struct {
+		name, source string
+		mpegts       bool
+	}{{"fmp4", closeKeys, false}, {"mpegts", openGOP, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkPlannedCopySession(t, ctx, ffmpeg, tc.source, tc.mpegts)
+		})
 	}
 }
 
@@ -533,20 +275,16 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		t.Fatal(err)
 	}
 
-	codec := "h264"
-	if strings.Contains(filepath.Base(source), "hevc") {
-		codec = "hevc"
-	}
 	opts := TranscodeOpts{
 		InputPath:        source,
 		OutputDir:        filepath.Join(dir, "out"),
 		SessionID:        "planned-integration",
-		SourceVideoCodec: codec,
+		SourceVideoCodec: "h264",
 		TargetCodecVideo: "copy",
 		TargetCodecAudio: "copy",
 		CopyVideoMPEGTS:  mpegts,
 		SegmentDuration:  2,
-		TotalDuration:    60,
+		TotalDuration:    30,
 		KeyframePlaylist: true,
 		FFmpegPath:       ffmpeg,
 		HWAccel:          HWAccelNone,
@@ -614,14 +352,14 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 			}
 		}
 	}
-	// The playlist ends with the video at 40s, not with the unselected audio
-	// track at 60s.
+	// The playlist ends with the video at 20s, not with the unselected audio
+	// track at 30s.
 	var total float64
 	for _, d := range plan.durations {
 		total += d
 	}
-	if math.Abs(total-40) > 0.041 {
-		t.Fatalf("playlist runs %.3fs, want the video's 40s", total)
+	if math.Abs(total-20) > 0.041 {
+		t.Fatalf("playlist runs %.3fs, want the video's 20s", total)
 	}
 	stream := filepath.Join(dir, "assembled"+format.ext)
 	ffprobe := mediaprobe.FFprobePathFromFFmpeg(ffmpeg)
@@ -711,7 +449,7 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	checkMode()
 
 	// Drop the second half, as if pruned, and restart mid-stream.
-	const restartAt = 9
+	const restartAt = 5
 	for n := restartAt; n < segments; n++ {
 		if err := os.Remove(segmentPath(n)); err != nil {
 			t.Fatal(err)
@@ -775,9 +513,6 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", segmentPath(n), "-map", "0:v", "-f", "null", "-").CombinedOutput()
 		if err != nil || bytes.Contains(out, []byte("PPS")) || bytes.Contains(out, []byte("SPS")) {
 			t.Fatalf("segment %d doesn't decode on its own (%v): %s", n, err, out)
-		}
-		if codec != "h264" {
-			continue
 		}
 		data, err := os.ReadFile(segmentPath(n))
 		if err != nil {
@@ -889,6 +624,29 @@ func TestPlannedRestartFollowsTheSourceBytes(t *testing.T) {
 	replace("original")
 	if err := plan.checkSource(t.Context(), path); err != nil {
 		t.Errorf("a new inode ended the session: %v", err)
+	}
+	// A mount that reports a wrong ctime for a moment changes it back while
+	// the restart is still probing the file.
+	probeInputStart = func(context.Context, TranscodeOpts) (float64, error) {
+		probeInputStart = func(context.Context, TranscodeOpts) (float64, error) { return 0, nil }
+		replace("original")
+		return 0, nil
+	}
+	replace("original")
+	if err := plan.checkSource(t.Context(), path); err != nil {
+		t.Errorf("a change during the recheck ended the session: %v", err)
+	}
+	// FFmpeg may have opened the other file, so the original coming back
+	// before another read must not hide it.
+	readIndex := loadKeyframeIndex
+	loadKeyframeIndex = func(context.Context, string) (keyframes.Index, error) {
+		loadKeyframeIndex = readIndex
+		replace("original")
+		return keyframes.Index{}, keyframes.ErrNoIndex
+	}
+	replace("no index")
+	if err := plan.checkSource(t.Context(), path); !errors.Is(err, ErrKeyframePlanChanged) {
+		t.Errorf("accepted a file without an index: %v", err)
 	}
 	replace("replaced")
 	if err := plan.checkSource(t.Context(), path); !errors.Is(err, ErrKeyframePlanChanged) {

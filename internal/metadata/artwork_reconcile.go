@@ -1304,14 +1304,6 @@ type chapterFileRow struct {
 	chapters []map[string]any
 }
 
-func (r *ArtworkCacheReconciler) sweepChapterThumbnails(ctx context.Context, stats *ArtworkReconcileStats, onProgress func(done int)) error {
-	return r.sweepChapterThumbnailsFrom(ctx, stats, 0, 0,
-		func(_ int64, done int, _ bool) error {
-			onProgress(done)
-			return nil
-		})
-}
-
 func (r *ArtworkCacheReconciler) sweepChapterThumbnailsFrom(
 	ctx context.Context,
 	stats *ArtworkReconcileStats,

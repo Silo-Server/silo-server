@@ -1,15 +1,10 @@
 package apiv2
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
 
 // A packaged TV app's page (file://, so Origin null) calls the API with its
@@ -99,43 +94,6 @@ func TestSameOriginOperationsRefuseOtherOrigins(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A page on another origin learns nothing about the device that sent the
-// request: the network provider and its owner's name stay off the list.
-func TestListAuthProvidersHidesNetworkIdentityFromOtherOrigins(t *testing.T) {
-	h := throughOverlay(newTestHandler(t, networkSignInDeps(&fakeSessionService{networkPeer: true})))
-	for _, tc := range []struct {
-		headers map[string]string
-		listed  bool
-	}{
-		{nil, true},
-		{map[string]string{"Sec-Fetch-Site": "same-origin"}, true},
-		{map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://pages.example.test"}, false},
-		{map[string]string{"Origin": "null"}, false},
-	} {
-		rec := do(t, h, http.MethodGet, Prefix+"/auth/providers", "", tc.headers)
-		var out AuthProviderCollection
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
-			t.Fatal(rec.Code, rec.Body.String())
-		}
-		listed := false
-		for _, p := range out.Items {
-			listed = listed || p.Mode == auth.ProviderModeNetwork
-		}
-		if listed != tc.listed || (!tc.listed && strings.Contains(rec.Body.String(), "Laura")) {
-			t.Fatalf("%v: network provider listed=%v, want %v: %s", tc.headers, listed, tc.listed, rec.Body.String())
-		}
-	}
-}
-
-// throughOverlay serves h as a network access provider's listener would: the
-// request arrives on that provider's path, from one of its peers.
-func throughOverlay(h http.Handler) http.Handler {
-	path := netaccess.Path{Provider: "tailscale", InstallationID: 5, Peer: netip.MustParseAddr("100.64.0.7")}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.ServeHTTP(w, r.WithContext(netaccess.WithPath(r.Context(), path)))
-	})
 }
 
 func merge(maps ...map[string]string) map[string]string {

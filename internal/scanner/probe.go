@@ -25,10 +25,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
 )
 
-// ErrPrimaryVideoNotFound reports that FFprobe completed successfully but did
-// not describe a playable primary video stream.
-var ErrPrimaryVideoNotFound = mediaprobe.ErrPrimaryVideoNotFound
-
 // ffprobeOutput represents the top-level JSON output from ffprobe.
 type ffprobeOutput struct {
 	Format   ffprobeFormat    `json:"format"`
@@ -66,7 +62,6 @@ type ffprobeChapter struct {
 }
 
 type ffprobeSideData = mediaprobe.SideData
-type ffprobeDisp = mediaprobe.Disposition
 
 // probeLimits bounds ProbeFile's ffprobe runs. Reading a file's format,
 // streams, and chapters touches its header and index, which takes seconds
@@ -603,13 +598,6 @@ func probeInputReadable(filePath string) error {
 		}
 	}
 	return nil
-}
-
-// ProbePrimaryVideoTrack runs a bounded metadata-only FFprobe and returns the
-// first playable video stream using the scanner's authoritative normalization.
-// It does not scan packets or persist any result.
-func ProbePrimaryVideoTrack(ctx context.Context, ffprobePath, filePath string) (models.VideoTrack, error) {
-	return mediaprobe.ProbePrimaryVideoTrack(ctx, ffprobePath, filePath)
 }
 
 // FFprobePathFromFFmpeg derives the sibling ffprobe binary path from a configured ffmpeg path.
