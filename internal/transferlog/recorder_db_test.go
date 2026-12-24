@@ -82,6 +82,8 @@ func TestRecordAccountsForEveryByteOnceDB(t *testing.T) {
 	if err := r.save(ctx, late, map[streamtelemetry.PublisherRef]uint64{late[0].Publisher: sequence}); err != nil {
 		t.Fatal(err)
 	}
+	// A Redis failover can pair a new snapshot number with older counts.
+	record(transfer(user, 100, viewer))
 	expect("counts are cumulative", 1, 1, 250)
 	var open int
 	if err := pool.QueryRow(ctx, `SELECT open_requests FROM media_transfers WHERE user_id = $1`, user).Scan(&open); err != nil {

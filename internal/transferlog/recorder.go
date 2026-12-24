@@ -205,9 +205,13 @@ func queue(batch *pgx.Batch, t streamtelemetry.GlobalTransferView, userID int, s
 			client_ip = excluded.client_ip, client_name = excluded.client_name,
 			client_version = excluded.client_version, user_agent = excluded.user_agent,
 			device_id = excluded.device_id, seen_at = now(), sequence = excluded.sequence, ended_at = NULL
-		-- An older snapshot saved late changes nothing. One that says nothing
-		-- new is written only often enough to keep the row from closing.
-		WHERE excluded.sequence >= media_transfers.sequence AND (
+		-- An older snapshot saved late changes nothing, and neither does a newer
+		-- one with lower counts, which telemetry can hold for a moment after a
+		-- Redis failover. One that says nothing new is written only often
+		-- enough to keep the row from closing.
+		WHERE excluded.sequence >= media_transfers.sequence
+			AND excluded.bytes_sent >= media_transfers.bytes_sent
+			AND excluded.request_count >= media_transfers.request_count AND (
 			(excluded.bytes_sent, excluded.request_count, excluded.open_requests)
 				IS DISTINCT FROM (media_transfers.bytes_sent, media_transfers.request_count, media_transfers.open_requests)
 			OR media_transfers.seen_at < now() - $19::interval)`,
