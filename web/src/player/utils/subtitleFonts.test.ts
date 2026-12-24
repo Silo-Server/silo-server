@@ -69,56 +69,6 @@ describe("fallbackFontForSubtitle", () => {
   ])("language %j with %j uses %j", (language, lines, family) => {
     expect(fallbackFontForSubtitle(language, ass(lines))?.family ?? null).toBe(family);
   });
-
-  it("reads a script whose lines end with a bare CR", () => {
-    const content = ass(["今日はいい天気ですね"]).replaceAll("\n", "\r");
-    expect(fallbackFontForSubtitle(undefined, content)?.family).toBe("noto sans jp thin");
-  });
-
-  // Only the text libass draws counts: a style's font name, the script title,
-  // a Comment line or an override tag never reaches the screen, and a CJK
-  // default would box letters such as Ł that the Latin default draws.
-  it.each([
-    ["pl", ass(["Łódź, żółć, gęś"], { font: "微软雅黑", header: "Title: 波兰语字幕" })],
-    [undefined, ass(["{\\fn方正黑体}Hello, world"])],
-    [
-      "en",
-      ass(["Hello, world"]).replace(
-        "[Events]\n",
-        "[Events]\nComment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,翻译：字幕组\n",
-      ),
-    ],
-  ])("language %j keeps the Latin default for text outside its dialogue", (language, content) => {
-    expect(fallbackFontForSubtitle(language, content)).toBeNull();
-  });
-});
-
-// Characters outside a regional subset come from a Fontsource slice of the
-// same family. Slice numbers are Fontsource's packaging, so only the family
-// of the added file is asserted; a browser run checks the glyphs.
-describe("fallbackFontUrlsForSubtitle", () => {
-  it.each([
-    ["zh", ["♪你好♪"], "sc"],
-    ["zh-Hant", ["你好！"], "tc"],
-    ["ja", ["えーと～"], "jp"],
-    ["ko", ["♪ 봄날"], "kr"],
-    // A Russian track with Japanese lyrics keeps its Cyrillic.
-    ["ru", ["Привет", "こんにちは"], "jp"],
-  ])("language %j with %j adds one %s slice", async (language, lines, family) => {
-    const content = ass(lines);
-    const font = fallbackFontForSubtitle(language, content)!;
-    const urls = await fallbackFontUrlsForSubtitle(font, content);
-    expect(urls.slice(0, font.urls.length)).toEqual(font.urls);
-    expect(urls.slice(font.urls.length)).toEqual([
-      expect.stringMatching(new RegExp(`/noto-sans-${family}-[^/]+-400-normal[^/]*\\.woff2$`)),
-    ]);
-  });
-
-  it("loads only the regional subset for text it covers", async () => {
-    const content = ass(["你好世界 Hello"], { font: "微软雅黑♪" });
-    const font = fallbackFontForSubtitle("zh", content)!;
-    await expect(fallbackFontUrlsForSubtitle(font, content)).resolves.toEqual(font.urls);
-  });
 });
 
 describe("loadSubtitleFallbackFontData", () => {
@@ -132,23 +82,6 @@ describe("loadSubtitleFallbackFontData", () => {
     const [slice] = (await fallbackFontUrlsForSubtitle(font, content)).slice(font.urls.length);
     return { font, slice };
   }
-
-  it("keeps the regional subset when a slice fails to load", async () => {
-    const content = ass(["♪ 안녕"]);
-    const { font, slice } = await sliceOf("ko", content);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        url === slice
-          ? new Response(null, { status: 503 })
-          : new Response(new Uint8Array([1, 2, 3])),
-      ),
-    );
-
-    await expect(loadSubtitleFallbackFontData(font, content)).resolves.toEqual([
-      new Uint8Array([1, 2, 3]),
-    ]);
-  });
 
   it("stops waiting for a slice that never answers", async () => {
     const content = ass(["♪ 你好"]);

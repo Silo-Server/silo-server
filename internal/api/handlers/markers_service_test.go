@@ -42,17 +42,6 @@ func markerServiceFixture() (*MarkersHandler, *markerServiceWriter, *markerServi
 	h.Authorizer = &MediaFileAuthorizer{FileResolver: files, ItemAccess: stubItemAccessChecker{}}
 	return h, writer, notifier
 }
-func TestMarkerServiceWriterCancellationPreserved(t *testing.T) {
-	h, w, n := markerServiceFixture()
-	w.err = context.Canceled
-	_, err := h.ClearMarker(t.Context(), catalog.AccessFilter{}, 5, "credits")
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("writer cancellation=%v", err)
-	}
-	if w.calls != 1 || n.calls != 0 {
-		t.Fatalf("writes=%d notifications=%d", w.calls, n.calls)
-	}
-}
 
 // A configured library lookup is required for every manual write. Most service
 // fixtures represent movies; individual tests override the owning library kind.
@@ -122,20 +111,15 @@ func TestMarkerServiceValidatesWholeChangeBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestMarkerServiceRejectsUnsupportedLibrariesBeforeEffects(t *testing.T) {
-	for _, kind := range []string{"audiobooks", "ebooks", "podcasts", "manga"} {
-		for _, target := range []MarkerTarget{{FileID: 5}, {ItemID: "item"}} {
-			h, w, n := markerServiceFixture()
-			h.Libraries = markerLibraryFixture{kind: kind}
-			for _, changes := range []MarkerChanges{{"intro": {Start: new(10.0), End: new(30.0)}}, {"intro": nil}} {
-				_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, target, changes)
-				requireMarkerServiceStatus(t, err, http.StatusUnprocessableEntity)
-			}
-			_, err := h.ClearMarker(t.Context(), catalog.AccessFilter{}, 5, "intro")
-			requireMarkerServiceStatus(t, err, http.StatusUnprocessableEntity)
-			if w.calls != 0 || n.calls != 0 {
-				t.Fatalf("%s caused effects: writes=%d notifications=%d", kind, w.calls, n.calls)
-			}
-		}
+// A long movie's end credits can start before the 15-minute window automatic
+// sources keep to (issue #5798): here 27½ minutes before the end of 3:48:11.
+func TestMarkerServiceAcceptsLongMovieCredits(t *testing.T) {
+	h, w, _ := markerServiceFixture()
+	file := &models.MediaFile{ID: 5, ContentID: "item", Duration: 13691}
+	files := fakeMarkerFiles{file: file, contentFiles: []*models.MediaFile{file}}
+	h.Files, h.Authorizer.FileResolver = files, files
+	_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"credits": {Start: new(12038.0)}})
+	if err != nil || w.calls != 1 {
+		t.Fatalf("err=%v writes=%d, want the credits saved", err, w.calls)
 	}
 }

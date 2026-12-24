@@ -12,6 +12,7 @@ import {
 import type { AdminPlaybackHistoryItem, AdminSession } from "@/api/types";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -192,8 +193,10 @@ export function SessionDetailSheet({
         onNext();
       }
     }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    // Capture runs before spatial navigation's window listener, which would
+    // otherwise move focus on the same press.
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [open, hasPrevious, hasNext, onPrevious, onNext]);
 
   const adminSession = useMemo(
@@ -613,6 +616,7 @@ export function SessionDetailSheet({
                     <dd className="mt-1 font-medium">
                       {routeNodes.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-1">
+                          <SiloDirectBadge session={session} />
                           <PlaybackRouteBadges
                             session={adminSession}
                             showLocation={false}

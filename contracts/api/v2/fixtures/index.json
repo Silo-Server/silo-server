@@ -7142,7 +7142,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"da3d48a4054ce6a2f653d3710c21135fb8c31b38986285063cea15267d1f36c7\""
+        "ETag": "W/\"d6a062ef347ede9ef3acbb8acfc93a600c0530c57fbbfa8c4dce9af188b29810\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminCollectionCapabilityOutputBody",
@@ -7456,7 +7456,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"6e345f676c642cd70875016072f4e8c6cb4ba365737e7b3d3cd94af4bfb5d531\""
+        "ETag": "W/\"812d203000be6b6da34723e57d6429c25df6785555547d8a508ed4cfbb30cb64\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCapabilities",
@@ -15982,6 +15982,71 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "rematch_stale_id_permission_denied.json"
+    },
+    {
+      "name": "remote_operation",
+      "operation_id": "requestRemotePlayback",
+      "scenario": "A move remains pending until the destination presents the requested file.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/operations",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"id\":\"22222222-2222-4222-8222-222222222222\",\"action\":\"move\",\"source_id\":\"33333333-3333-4333-8333-333333333333\",\"session_id\":\"44444444-4444-4444-8444-444444444444\",\"target_ids\":[\"11111111-1111-4111-8111-111111111111\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RemoteSnapshot",
+      "body_file": "remote_operation.json"
+    },
+    {
+      "name": "remote_response_expired",
+      "operation_id": "respondRemotePlayback",
+      "scenario": "A command that has expired cannot be claimed.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/responses",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"command_id\":\"22222222-2222-4222-8222-222222222222\",\"result\":\"ready\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "remote_response_expired.json"
+    },
+    {
+      "name": "remote_sync",
+      "operation_id": "syncRemotePlayback",
+      "scenario": "An idle TV registers for this profile. Every collection is present.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/sync",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"name\":\"Office\",\"platform\":\"tvos\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RemoteSnapshot",
+      "body_file": "remote_sync.json"
     },
     {
       "name": "remove_failed_request_ok",

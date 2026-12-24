@@ -70,7 +70,6 @@ const candidateFileColumns = `
 	       COALESCE(mf.file_hash, ''),
 	       COALESCE(mf.file_size, 0),
 	       COALESCE(mf.duration, 0),
-	       COALESCE(mf.presentation_group_key, ''),
 	       COALESCE(mf.edition_key, ''),
 	       mf.chapters,
 	       mf.audio_tracks,
@@ -113,12 +112,12 @@ const baseCandidateWhere = `
 	  AND COALESCE(mf.multi_episode_end, 0) = 0
 	  AND COALESCE(mf.presentation_part_total, 1) <= 1`
 
-// CountEligibleCandidates counts the episode files the library-wide run
-// checks.
-func (r *Repository) CountEligibleCandidates(ctx context.Context) (int, error) {
+// CountEpisodeSeasons counts the seasons ListEligibleCandidatePage pages
+// through, for progress. Counting the files instead would read them all.
+func (r *Repository) CountEpisodeSeasons(ctx context.Context) (int, error) {
 	var count int
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*)`+baseCandidateFrom+baseCandidateWhere).Scan(&count); err != nil {
-		return 0, fmt.Errorf("counting intro marker candidates: %w", err)
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM seasons`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting intro marker seasons: %w", err)
 	}
 	return count, nil
 }
@@ -131,19 +130,32 @@ type episodeCandidateCursor struct {
 
 // ListEligibleCandidatePage returns the eligible episode files of the next
 // seasons, up to seasons of them, after the season at after (nil for the first
-// page). A page holds every eligible file of each season it covers, in every
+// page), leaving out the seasons whose check recorded under rules still holds.
+// A page holds every eligible file of each other season it covers, in every
 // library, so a season group and all versions of an episode always land in one
-// page. A season with no eligible file still counts toward seasons. The
-// returned cursor is nil once no seasons remain.
+// page. A season with no eligible file still counts toward seasons.
 //
-// The seasons are listed first, from the episodes index, so each page reads
-// only its own seasons' files instead of sorting the whole candidate set.
-func (r *Repository) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int) ([]Candidate, *episodeCandidateCursor, error) {
+// The page is read in one snapshot. A season's record says that what its digest
+// names was checked, so the files and stored analyses the run goes on to check
+// must be the ones the digest covers: a library whose detection is off for a
+// moment between two reads would otherwise look done.
+func (r *Repository) ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
+	var page episodeCandidatePage
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		return page.read(ctx, tx, after, seasons, rules)
+	})
+	return page, err
+}
+
+// read fills the page from tx. The seasons are listed first, from the episodes
+// index, so each page reads only its own seasons' files instead of sorting the
+// whole candidate set.
+func (page *episodeCandidatePage) read(ctx context.Context, tx pgx.Tx, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) error {
 	from := ""
 	if after != nil {
 		from = after.seasonID
 	}
-	rows, err := r.pool.Query(ctx, `
+	rows, err := tx.Query(ctx, `
 		SELECT season_id
 		FROM episodes
 		WHERE season_id > $1
@@ -151,30 +163,66 @@ func (r *Repository) ListEligibleCandidatePage(ctx context.Context, after *episo
 		ORDER BY season_id
 		LIMIT $2`, from, seasons)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidate seasons: %w", err)
+		return fmt.Errorf("listing intro marker candidate seasons: %w", err)
 	}
 	seasonIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidate seasons: %w", err)
+		return fmt.Errorf("listing intro marker candidate seasons: %w", err)
+	}
+	page.seasons = len(seasonIDs)
+	if len(seasonIDs) == seasons {
+		page.next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
+	}
+	if rules.digest != "" && len(seasonIDs) > 0 {
+		if seasonIDs, err = page.checkSeasons(ctx, tx, seasonIDs, rules); err != nil {
+			return err
+		}
 	}
 	if len(seasonIDs) == 0 {
-		return nil, nil, nil
+		return nil
 	}
-	rows, err = r.pool.Query(ctx, baseCandidateSelect+`
+	rows, err = tx.Query(ctx, baseCandidateSelect+`
 		  AND e.season_id = ANY($1::text[])
 		ORDER BY e.season_id, mf.media_folder_id, mf.episode_id, mf.id`, seasonIDs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing intro marker candidates: %w", err)
+		return fmt.Errorf("listing intro marker candidates: %w", err)
 	}
-	candidates, err := scanCandidates(rows)
+	if page.candidates, err = scanCandidates(rows); err != nil {
+		return err
+	}
+	return page.readStates(ctx, tx, seasonIDs, rules.analysisHashes)
+}
+
+// readStates loads the stored analyses of seasonIDs under any of
+// analysisHashes (see LoadSeasonState). Each holds only what decides whether
+// it still stands: its input signature, status, and time.
+func (page *episodeCandidatePage) readStates(ctx context.Context, tx pgx.Tx, seasonIDs, analysisHashes []string) error {
+	rows, err := tx.Query(ctx, `
+		SELECT media_folder_id, season_id, analysis_group_key, config_hash, input_signature, status, analyzed_at
+		FROM intro_season_analysis_state
+		WHERE season_id = ANY($1::text[])
+		  AND algorithm_version = $2
+		  AND config_hash = ANY($3::text[])`, seasonIDs, AlgorithmVersion, analysisHashes)
 	if err != nil {
-		return nil, nil, err
+		return fmt.Errorf("loading intro season states: %w", err)
 	}
-	var next *episodeCandidateCursor
-	if len(seasonIDs) == seasons {
-		next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
+	defer rows.Close()
+	page.states = map[seasonStateKey]SeasonState{}
+	for rows.Next() {
+		var (
+			key   seasonStateKey
+			state SeasonState
+		)
+		if err := rows.Scan(&key.group.mediaFolderID, &key.group.seasonID, &key.group.analysisGroupKey, &key.analysisHash,
+			&state.InputSignature, &state.Status, &state.AnalyzedAt); err != nil {
+			return fmt.Errorf("scanning intro season state: %w", err)
+		}
+		page.states[key] = state
 	}
-	return candidates, next, nil
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating intro season states: %w", err)
+	}
+	return nil
 }
 
 func (r *Repository) ListCandidatesForEpisode(ctx context.Context, episodeID string) ([]Candidate, error) {
@@ -483,7 +531,6 @@ func (r *candidateRow) destinations() []any {
 		&c.FileHash,
 		&c.FileSize,
 		&c.DurationSeconds,
-		&c.PresentationGroupKey,
 		&c.EditionKey,
 		&r.chapters,
 		&r.audio,
@@ -830,59 +877,6 @@ func (r *Repository) LoadSeasonState(ctx context.Context, state SeasonState, ana
 		return nil, fmt.Errorf("loading intro season state: %w", err)
 	}
 	return &existing, nil
-}
-
-// seasonStateRef names one stored analysis among the groups a
-// LoadSeasonStates call asked for: the group's index and the analysis hash.
-type seasonStateRef struct {
-	group        int
-	analysisHash string
-}
-
-// LoadSeasonStates returns the stored analyses of groups under any of
-// analysisHashes; see LoadSeasonState. Each holds only what decides whether it
-// still stands: its input signature, status, and time.
-func (r *Repository) LoadSeasonStates(ctx context.Context, groups []SeasonState, analysisHashes []string) (map[seasonStateRef]SeasonState, error) {
-	seasonIDs := make([]string, len(groups))
-	folderIDs := make([]int, len(groups))
-	groupKeys := make([]string, len(groups))
-	for i, group := range groups {
-		seasonIDs[i], folderIDs[i], groupKeys[i] = group.SeasonID, group.MediaFolderID, group.AnalysisGroupKey
-	}
-	rows, err := r.pool.Query(ctx, `
-		SELECT wanted.position::int - 1,
-		       state.config_hash,
-		       state.input_signature,
-		       state.status,
-		       state.analyzed_at
-		FROM unnest($1::text[], $2::int[], $3::text[]) WITH ORDINALITY
-		     AS wanted(season_id, media_folder_id, analysis_group_key, position)
-		JOIN intro_season_analysis_state state
-		  ON state.season_id = wanted.season_id
-		 AND state.media_folder_id = wanted.media_folder_id
-		 AND state.analysis_group_key = wanted.analysis_group_key
-		WHERE state.algorithm_version = $4
-		  AND state.config_hash = ANY($5::text[])`,
-		seasonIDs, folderIDs, groupKeys, AlgorithmVersion, analysisHashes)
-	if err != nil {
-		return nil, fmt.Errorf("loading intro season states: %w", err)
-	}
-	defer rows.Close()
-	states := make(map[seasonStateRef]SeasonState, len(groups))
-	for rows.Next() {
-		var (
-			ref   seasonStateRef
-			state SeasonState
-		)
-		if err := rows.Scan(&ref.group, &ref.analysisHash, &state.InputSignature, &state.Status, &state.AnalyzedAt); err != nil {
-			return nil, fmt.Errorf("scanning intro season state: %w", err)
-		}
-		states[ref] = state
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating intro season states: %w", err)
-	}
-	return states, nil
 }
 
 // UpsertSeasonState stores a season group's analysis under analysisHash; see

@@ -41,6 +41,7 @@ type AdminPlaybackHistoryListInput struct {
 	SourceVideoCodec string `query:"source_video_codec" maxLength:"64" doc:"Filter by source media file video codec (case-insensitive; 'unknown' matches rows without a probed video codec)"`
 	SubtitleBurnIn   string `query:"subtitle_burn_in" enum:"all,true,false" default:"all" doc:"Filter by whether the finalized session used subtitle burn-in"`
 	StreamLocation   string `query:"stream_location" enum:"all,local,remote" default:"all" doc:"Filter by negotiated stream policy location"`
+	MediaTransport   string `query:"media_transport" enum:"all,regular,direct" default:"all" doc:"Filter by the path the media used: direct is Silo Direct. An attempt whose path is unknown matches only all"`
 	AdaptationReason string `query:"adaptation_reason" maxLength:"128" doc:"Filter to attempts carrying this canonical adaptation reason code"`
 }
 
@@ -109,6 +110,7 @@ type AdminPlaybackHistoryEntry struct {
 	AdaptationReasons        []string `json:"adaptation_reasons" doc:"Canonical reasons why playback adapted away from direct play; empty for direct play or pre-upgrade rows"`
 	ReportingNode            *string  `json:"reporting_node" nullable:"true" doc:"API node identity that finalized or synced the session; null on pre-upgrade rows"`
 	StreamLocation           *string  `json:"stream_location" nullable:"true" enum:"local,remote" doc:"Negotiated bitrate-policy network classification (local or remote); null when unknown"`
+	MediaTransport           *string  `json:"media_transport,omitempty" enum:"regular,direct" doc:"Path the media of the attempt's last plan used: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Absent when unknown, which includes attempts recorded before the server stored it, and Jellyfin-protocol and Audiobookshelf attempts"`
 	CompatOrigin             *bool    `json:"compat_origin" nullable:"true" doc:"True when the play originated on the Jellyfin compatibility surface; null on pre-upgrade rows"`
 	IsJellyfinClient         bool     `json:"is_jellyfin_client" doc:"True when compat_origin is true or client_name identifies a Jellyfin-ecosystem client"`
 	RoutingExecution         *string  `json:"routing_execution" nullable:"true" doc:"Committed execution placement (e.g. local, remote_transcode); null when unreported"`
@@ -166,6 +168,7 @@ type AdminPlaybackHistoryCapabilities struct {
 	SessionDetail    bool     `json:"session_detail" doc:"GET /api/v2/admin/playback-history/{session_id} reads one finalized session entry"`
 	SeriesFilter     bool     `json:"series_filter" doc:"The list accepts series_id"`
 	SeasonFilter     bool     `json:"season_filter,omitempty" doc:"The list accepts season_id"`
+	MediaTransport   bool     `json:"media_transport,omitempty" doc:"The list accepts media_transport and entries may carry it"`
 }
 
 const opListAdminPlaybackHistory = "listAdminPlaybackHistory"
@@ -199,6 +202,7 @@ func registerAdminPlaybackHistory(reg *Registry) {
 		out.Body.SessionDetail = available
 		out.Body.SeriesFilter = available
 		out.Body.SeasonFilter = available
+		out.Body.MediaTransport = available
 		out.Body.EndReasonValues = make([]string, len(handlers.PlaybackEndReasons))
 		for i, reason := range handlers.PlaybackEndReasons {
 			out.Body.EndReasonValues[i] = string(reason)
@@ -265,6 +269,9 @@ func registerAdminPlaybackHistory(reg *Registry) {
 		}
 		if in.StreamLocation != "" && in.StreamLocation != adminPlaybackHistoryCompletedAll {
 			filter.StreamLocation = in.StreamLocation
+		}
+		if in.MediaTransport != "" && in.MediaTransport != adminPlaybackHistoryCompletedAll {
+			filter.MediaTransport = in.MediaTransport
 		}
 		var p *Problem
 		if filter.EndedAfter, p = adminPlaybackHistoryInstant(in.EndedAfter, "ended_after"); p != nil {
@@ -362,7 +369,7 @@ func adminPlaybackHistoryEntryOf(row handlers.AdminPlaybackHistoryRow) AdminPlay
 		OutputProtocol: row.OutputProtocol, TargetBitrateKbps: row.TargetBitrateKbps,
 		TranscodeHWAccel: row.TranscodeHWAccel, ToneMapMode: row.ToneMapMode,
 		AdaptationReasons: reasons, ReportingNode: row.ReportingNode,
-		StreamLocation: row.StreamLocation, CompatOrigin: row.CompatOrigin,
+		StreamLocation: row.StreamLocation, MediaTransport: row.MediaTransport, CompatOrigin: row.CompatOrigin,
 		IsJellyfinClient: row.IsJellyfinClient, RoutingExecution: row.RoutingExecution,
 		RoutingExecutionNodeID: nullableIDFromIntPtr(row.RoutingExecutionNodeID), RoutingExecutionNodeName: row.RoutingExecutionNodeName,
 		RoutingEgress: row.RoutingEgress, RoutingEgressNodeID: nullableIDFromIntPtr(row.RoutingEgressNodeID),

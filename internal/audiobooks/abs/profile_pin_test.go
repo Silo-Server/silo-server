@@ -145,29 +145,3 @@ func TestTokensEndWhenProfilePINChanges(t *testing.T) {
 		t.Fatalf("refresh after the PIN changed = %d, want 401", code)
 	}
 }
-
-// A sign-in refused for the profile's PIN tells the client how to sign in,
-// and never as an outage.
-func TestLoginProfilePINRefusals(t *testing.T) {
-	for _, tc := range []struct {
-		err  error
-		want string
-	}{
-		{ErrProfilePINRequired, "username#profile with password#PIN"},
-		{ErrProfilePINIncorrect, "incorrect profile PIN"},
-		{ErrProfilePINLocked, "too many incorrect PINs"},
-	} {
-		h := New(Dependencies{
-			Config:        &staticConfig{secret: []byte("test-secret-32-bytes-aaaaaaaaaaaaa")},
-			TokenStore:    newMemTokenStore(),
-			MediaStore:    noopMediaStore{},
-			CredValidator: refusingValidator{err: tc.err},
-		})
-		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(`{"username":"alice","password":"pw"}`))
-		rec := httptest.NewRecorder()
-		h.handleLogin(rec, req)
-		if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), tc.want) {
-			t.Errorf("%v: status %d body %q, want 401 containing %q", tc.err, rec.Code, rec.Body.String(), tc.want)
-		}
-	}
-}

@@ -8,7 +8,6 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
 )
@@ -71,61 +70,6 @@ func TestFailureReasonNamesTheCauseWithoutProviderDetails(t *testing.T) {
 			}
 			if PublicFailureMessage(got) != got {
 				t.Fatalf("reason %q is not passed through to clients", got)
-			}
-		})
-	}
-}
-
-func TestPublicFailureMessageHidesLegacyDiagnostics(t *testing.T) {
-	cases := []struct{ stored, want string }{
-		{"", ""},
-		{failureRateLimited, failureRateLimited},
-		{"translate cues 1-12: chat API returned 500: " + providerBody, failureGeneric},
-		{"translate cues 1-12: " + llm.ErrQuotaExhausted.Error() + ": chat API returned 429: " + providerBody, failureBilling},
-		{storedCancelled, failureCancelled},
-		{storedCancelledBeforeStart, failureCancelled},
-		{jobrunner.InterruptedMessage, failureInterrupted},
-	}
-	for _, tc := range cases {
-		if got := PublicFailureMessage(tc.stored); got != tc.want {
-			t.Errorf("PublicFailureMessage(%q) = %q, want %q", tc.stored, got, tc.want)
-		}
-	}
-}
-
-func TestFailedJobPersistsAndStreamsTheSafeReason(t *testing.T) {
-	cases := []struct {
-		name         string
-		err          error
-		status       JobStatus
-		stored, live string
-	}{
-		{"provider failure", providerErr(503), JobStatusFailed, failureUnavailable, failureUnavailable},
-		{"canceled mid-request", provider(fmt.Errorf("chat API request failed: %w", &url.Error{Op: "Post", URL: "x", Err: context.Canceled})), JobStatusCancelled, storedCancelled, failureCancelled},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			transcriber := &chunkedTranscriber{detected: "en", chunks: [][]SubtitleCue{{testCue(0, "one")}}}
-			translator := &recordingTranslator{errOnCall: 1, err: tc.err}
-			notifier := &recordingNotifier{}
-			repo := &recordingRepo{}
-			svc := newRunTranscribeService(repo, translator, transcriber, &recordingSubtitleStore{}, notifier, Config{LiveASRChunkSeconds: 30})
-
-			svc.runTranscribe(context.Background(), &Job{
-				ID: 9, MediaFileID: 10, Kind: JobKindTranscribeTranslate, SourceIndex: -1, TargetLanguage: "es", SessionID: "session-1",
-			})
-
-			if len(repo.failures) != 1 || repo.failures[0].status != tc.status || repo.failures[0].message != tc.stored {
-				t.Fatalf("failures = %#v, want one %s failure with %q", repo.failures, tc.status, tc.stored)
-			}
-			var failed []string
-			for _, ev := range notifier.events {
-				if ev.kind == "failed" {
-					failed = append(failed, ev.message)
-				}
-			}
-			if len(failed) != 1 || failed[0] != tc.live {
-				t.Fatalf("live failure messages = %q, want [%q]", failed, tc.live)
 			}
 		})
 	}

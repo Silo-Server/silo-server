@@ -6114,6 +6114,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/settings/profile-metadata-languages": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the metadata languages the server's profiles use, to suggest values for metadata.saved_languages. */
+    get: operations["getAdminProfileMetadataLanguages"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/settings/restart-keys": {
     parameters: {
       query?: never;
@@ -13881,6 +13898,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/playback/remote/operations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Move or control playback or manage a saved group. Reuse the operation ID only to replay the same request. */
+    post: operations["requestRemotePlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/playback/remote/responses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Acknowledge a command delivered to this device. Repeat the same response if delivery is uncertain. */
+    post: operations["respondRemotePlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/playback/remote/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report this device and wait for playback changes on the active profile. */
+    post: operations["syncRemotePlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/playback/route-events": {
     parameters: {
       query?: never;
@@ -14061,6 +14129,24 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/profile-avatars/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404. */
+    get: operations["getPresetAvatar"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    /** Read a built-in profile picture through a signed link from avatar_url or the avatar catalog. A link that is invalid or expired, or names a picture this server does not hold, is a 404. */
+    head: operations["headPresetAvatar"];
     patch?: never;
     trace?: never;
   };
@@ -17503,7 +17589,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /profile-avatars/farm-cow.png
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
        */
       avatar_url?: string;
       /** @description Whether the profile is locked with a PIN */
@@ -19870,6 +19956,11 @@ export interface components {
        */
       group_id: string | null;
       /**
+       * @description Each viewer sees the collection without the titles its profile has watched: on the collection's page, in its Home and library rows, and in its counts. Members and posters stay the same for everyone; a capped smart collection picks its members first, so it can show fewer titles than its limit. A series counts as watched once every episode is. Jellyfin clients see every member. Servers that predate it omit this; read an absent value as false
+       * @example false
+       */
+      hide_watched?: boolean;
+      /**
        * Format: int64
        * @description Turned-on rows on the administrator Home page that show this collection; turned-off rows are not counted. Set on listAdminCollections items only. Rows profiles added themselves are not counted.
        */
@@ -19950,6 +20041,11 @@ export interface components {
       artwork: boolean;
       groups: boolean;
       /**
+       * @description Collections take hide_watched on create and update, and answer it; servers that predate it omit this
+       * @example true
+       */
+      hide_watched?: boolean;
+      /**
        * @description Import sources a new collection can be created from; empty when imports is false
        * @example [
        *       "mdblist",
@@ -20017,6 +20113,8 @@ export interface components {
        * @example 1
        */
       group_id?: string | null;
+      /** @description Hide from each viewer the titles its profile has watched; see AdminCollection.hide_watched */
+      hide_watched?: boolean;
       /**
        * @description Opaque identifier
        * @example 1
@@ -20228,6 +20326,8 @@ export interface components {
        * @example 1
        */
       group_id?: string | null;
+      /** @description Hide from each viewer the titles its profile has watched; see AdminCollection.hide_watched */
+      hide_watched?: boolean;
       library_ids?: string[];
       management_key?: string;
       management_mode?: string;
@@ -26204,6 +26304,8 @@ export interface components {
       ended_before: boolean;
       /** @description Entries carry lifecycle_seq */
       lifecycle_seq: boolean;
+      /** @description The list accepts media_transport and entries may carry it */
+      media_transport?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /** @description The list accepts search, play_method, device_platform, client_name, source_video_codec, subtitle_burn_in, stream_location, adaptation_reason, library_id, started_after and started_before */
@@ -26315,6 +26417,11 @@ export interface components {
       media_item_id: string;
       /** @description Episode or item title; empty when the item is no longer in the catalog */
       media_title: string;
+      /**
+       * @description Path the media of the attempt's last plan used: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Absent when unknown, which includes attempts recorded before the server stored it, and Jellyfin-protocol and Audiobookshelf attempts
+       * @enum {string}
+       */
+      media_transport?: "regular" | "direct";
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
       /** @description Delivered muxer/container (e.g. fmp4, mpegts); null when unreported */
@@ -26549,6 +26656,11 @@ export interface components {
       media_item_id?: string;
       /** @description Episode or item title, as admin playback history names it; empty when the item is no longer in the catalog */
       media_title: string;
+      /**
+       * @description Path the media of the session's current plan uses: direct is a direct connection between the device and the API host (Silo Direct), regular is every other path. Set when playback is planned and updated by each replan; not a live check of the connection. Absent when unknown, which includes Jellyfin-protocol and Audiobookshelf sessions.
+       * @enum {string}
+       */
+      media_transport?: "regular" | "direct";
       /** @description episode, or the catalog item type; empty when unknown */
       media_type: string;
       node_display_name?: string;
@@ -26710,6 +26822,8 @@ export interface components {
       is_jellyfin_client: boolean;
       /** @description The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq */
       lifecycle_events: boolean;
+      /** @description Rows may carry media_transport */
+      media_transport?: boolean;
       network_access_route: boolean;
       node_observations: boolean;
       node_routing: boolean;
@@ -27745,6 +27859,10 @@ export interface components {
        * @example https://mdblist.com/lists/linaspurinis/top-watched-movies-of-the-week
        */
       url: string;
+    };
+    AdminProfileMetadataLanguages: {
+      /** @description BCP 47 tags, sorted, that at least one profile chose as its metadata language or as a per-language exception. Profiles that follow the library or each title's original language add none. */
+      languages: string[];
     };
     AdminProfileOverrideState: {
       /**
@@ -31742,13 +31860,20 @@ export interface components {
        */
       id: string;
       /**
+       * Format: uri-reference
+       * @description Server-relative signed link to the PNG. It expires; read the catalog again for a new one.
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
+       */
+      image_url?: string;
+      /**
        * @description Localized accessible name.
        * @example Cow
        */
       label: string;
       /**
        * Format: uri-reference
-       * @description Server-relative PNG path.
+       * @deprecated
+       * @description Deprecated: use image_url. Public static path, kept for released apps.
        * @example /profile-avatars/farm-cow.png
        */
       url: string;
@@ -32903,7 +33028,7 @@ export interface components {
        * @enum {string}
        */
       match?: "all" | "any";
-      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+      /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
       name_prefix?: string;
       /** @enum {string} */
       order?: "asc" | "desc";
@@ -41560,7 +41685,7 @@ export interface components {
       width?: number;
     };
     PlaybackStartBody: {
-      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions. */
+      /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions. */
       allow_alternate_versions?: boolean;
       /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
       audio_track_id?: string;
@@ -42070,7 +42195,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /profile-avatars/farm-cow.png
+       * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
        */
       avatar_url?: string;
       /**
@@ -43540,6 +43665,134 @@ export interface components {
        * @example eyJhbGciOi...
        */
       refresh_token: string;
+    };
+    RemoteCommand: {
+      action: string;
+      audio_track_id?: string;
+      content_id?: string;
+      /** Format: int64 */
+      execute_at_ms?: number;
+      /** Format: int64 */
+      expires_at_ms: number;
+      file_id?: string;
+      id: string;
+      operation_action: string;
+      operation_id: string;
+      paused: boolean;
+      playback_attempt_id?: string;
+      /** Format: double */
+      position: number;
+      requested_by?: string;
+      requested_by_name?: string;
+      session_id?: string;
+      source_name?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
+    };
+    RemoteDevice: {
+      audio_track_id?: string;
+      content_id?: string;
+      file_id?: string;
+      group_id?: string;
+      id: string;
+      leader: boolean;
+      name: string;
+      paused: boolean;
+      platform: string;
+      /** Format: double */
+      position: number;
+      session_id?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
+    };
+    RemoteGroup: {
+      device_ids: string[];
+      id: string;
+      name: string;
+    };
+    RemoteOperation: {
+      action: string;
+      id: string;
+      reason?: string;
+      skipped?: string[];
+      status: string;
+    };
+    RemoteOperationRequest: {
+      /** @enum {string} */
+      action:
+        | "launch"
+        | "move"
+        | "add"
+        | "remove"
+        | "only"
+        | "stop_all"
+        | "play"
+        | "pause"
+        | "seek"
+        | "save_group"
+        | "delete_group";
+      audio_track_id?: string;
+      content_id?: string;
+      file_id?: string;
+      group_id?: string;
+      /** Format: uuid */
+      id: string;
+      name?: string;
+      /** Format: double */
+      position?: number;
+      session_id?: string;
+      source_id?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
+      target_ids?: string[];
+    };
+    RemoteResponseRequest: {
+      /** Format: uuid */
+      command_id: string;
+      /** Format: double */
+      position?: number;
+      /** @enum {string} */
+      result: "ready" | "declined" | "failed" | "ended" | "started" | "applied";
+      /**
+       * Format: int64
+       * @description When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1.
+       */
+      sampled_at_ms?: number;
+      session_id?: string;
+    };
+    RemoteSnapshot: {
+      commands: components["schemas"]["RemoteCommand"][];
+      devices: components["schemas"]["RemoteDevice"][];
+      groups: components["schemas"]["RemoteGroup"][];
+      operations: components["schemas"]["RemoteOperation"][];
+      /** Format: int64 */
+      revision: number;
+      self_id: string;
+      /** Format: int64 */
+      server_ms: number;
+    };
+    RemoteSyncRequest: {
+      audio_track_id?: string;
+      content_id?: string;
+      features?: string[];
+      name: string;
+      paused?: boolean;
+      /** @enum {string} */
+      platform: "ios" | "android" | "tvos" | "android_tv" | "roku";
+      /** Format: double */
+      position?: number;
+      /** Format: int64 */
+      revision?: number;
+      /**
+       * Format: int64
+       * @description When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1.
+       */
+      sampled_at_ms?: number;
+      session_id?: string;
+      subtitle_track_id?: string;
+      subtitles_off?: boolean;
+      /** Format: int64 */
+      wait_ms?: number;
     };
     RenderDeviceInfo: {
       description: string;
@@ -88934,6 +89187,8 @@ export interface operations {
         limit?: number;
         /** @description Only attempts of this catalog item */
         media_item_id?: string;
+        /** @description Filter by the path the media used: direct is Silo Direct. An attempt whose path is unknown matches only all */
+        media_transport?: "all" | "regular" | "direct";
         /** @description Filter by finalized play method */
         play_method?: "all" | "direct" | "remux" | "transcode";
         /** @description Only attempts by this household profile */
@@ -105247,6 +105502,112 @@ export interface operations {
       };
     };
   };
+  getAdminProfileMetadataLanguages: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProfileMetadataLanguages"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getAdminRestartKeys: {
     parameters: {
       query?: never;
@@ -114926,7 +115287,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -132859,7 +133220,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+        /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -169210,6 +169571,447 @@ export interface operations {
       };
     };
   };
+  requestRemotePlayback: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemoteOperationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemoteSnapshot"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  respondRemotePlayback: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemoteResponseRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemoteSnapshot"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  syncRemotePlayback: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemoteSyncRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemoteSnapshot"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   reportPlaybackRouteEvent: {
     parameters: {
       query?: never;
@@ -171014,6 +171816,118 @@ export interface operations {
         content: {
           "application/problem+json": components["schemas"]["Problem"];
         };
+      };
+    };
+  };
+  getPresetAvatar: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+      };
+      header?: {
+        "If-None-Match"?: string;
+      };
+      path: {
+        /** @description Preset ID and content revision. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Image bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "image/png": string;
+        };
+      };
+      /** @description Image unchanged */
+      304: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed If-None-Match */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired link, or a picture this server does not hold */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  headPresetAvatar: {
+    parameters: {
+      query: {
+        exp: number;
+        sig: string;
+      };
+      header?: {
+        "If-None-Match"?: string;
+      };
+      path: {
+        /** @description Preset ID and content revision. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Image bytes (no body for HEAD) */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Image unchanged */
+      304: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Length"?: string;
+          ETag?: string;
+          "X-Content-Type-Options"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed If-None-Match */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired link, or a picture this server does not hold */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

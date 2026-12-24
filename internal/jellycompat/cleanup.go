@@ -27,12 +27,6 @@ func cleanupExpiredCompatState(ctx context.Context, repo *SessionRepository, pla
 	return authDeleted, playbackDeleted, errors.Join(authErr, playbackErr)
 }
 
-// StartSessionCleanup runs a background goroutine that periodically removes
-// expired compat sessions from the database. It stops when ctx is cancelled.
-func StartSessionCleanup(ctx context.Context, repo *SessionRepository, interval time.Duration) {
-	StartSessionCleanupWithPlaybackStore(ctx, repo, nil, nil, interval)
-}
-
 // StartSessionCleanupWithPlaybackStore also sweeps expired durable playback
 // negotiation rows and batches of expired device registrations within each tick's deadline.
 func StartSessionCleanupWithPlaybackStore(ctx context.Context, repo *SessionRepository, playbackStore CompatPlaybackStore, deviceProfiles *DeviceProfileStore, interval time.Duration) {

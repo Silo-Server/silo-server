@@ -328,6 +328,17 @@ or reverse proxy access. This records the prepared route, not a live measurement
 of every media request or an inference from the client's IP address. Provider
 display names come from `/api/v2/network-access/capabilities`.
 
+`media_transport` on a session row is `direct` when the media of the session's
+current plan travels over a direct connection between the device and the API host
+(Silo Direct), and `regular` for every other path. It is unrelated to direct play.
+The value is set when playback is planned and updated by each replan; it is not a
+live check of the connection. The field is absent when unknown: for a session
+planned before the server recorded `media_transport`, for one a server rebuilt
+from its stream token alone, and for Jellyfin-protocol and Audiobookshelf
+sessions. `media_transport: true` on the same capability response advertises the
+field. For the devices that hold a direct path now, whether or not they are
+playing, read [the peers list](direct-connections-api.md#peers-read).
+
 `stream_location` on each admin session row reports `local` or `remote` using
 the same trusted client-IP and provider-path classification as the bitrate
 policy. Private, loopback, and link-local clients on the default path are local;
@@ -342,7 +353,8 @@ even if a later media request arrives over another network path. A session's
 [egress](#session-egress) counts under this location.
 
 The web activity views show that network alongside the named execution and egress
-nodes. API egress is labeled "API server"; its reporting identity remains in the
+nodes, and a "Silo Direct" badge in place of the network when `media_transport` is
+`direct`. API egress is labeled "API server"; its reporting identity remains in the
 tooltip. Native and Jellyfin-compatible playback both populate the route, including
 session recovery.
 
@@ -1464,15 +1476,18 @@ and its view of a media mount is the authoritative one.
 It requires an acting administrator; a secondary profile does not acquire that
 authority from being on an administrator account. It reads the immutable
 snapshot the sampler already published and never probes a device, mount,
-dependency, or worker, so it costs nothing, cannot hang whatever a mount or GPU
-query is doing, and always answers `200`. In a cluster, successive requests can
+dependency, or worker itself, so it cannot hang whatever a mount or GPU query is
+doing, and always answers `200`. In a cluster, successive requests can
 describe different API hosts. Responses use the native API's default no-store
-policy.
+policy. A host nobody has asked for five minutes samples once a minute instead of
+every five seconds. The first request after that waits for a new sample, usually
+just over half a second and at most two. If none comes in time, it gets the old
+one, with its `sampled_at` and `stale` as for any other sample.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `available` | bool | This host can be sampled. False on a non-Linux host, before the first sample lands, or when no sampler is running; `sampled_at` and `system` are then absent and `gpu` is an empty array. Clients must not read it as zero utilization. |
-| `sampled_at` | instant | When the sample was taken, which gives its age. Omitted when there is none. |
+| `sampled_at` | instant | When the sample was taken, which gives its age. Omitted when there is none. On WSL2, NVIDIA readings come from a long-running `nvidia-smi` process, so they can be older than `sampled_at` by up to two sampling intervals (under 10 seconds at the normal five-second pace). |
 | `stale` | bool | True when no sample exists or its age exceeds three sampling intervals. |
 | `system` | object | Same shape as `last_stats.system` above. `system.disks` is an array, including when empty. |
 | `gpu` | object[] | Same shape as `last_stats.gpu` above, and always an array. Missing GPU measurements are omitted, while a measured zero remains zero. |
@@ -2534,14 +2549,17 @@ is also null for a server teardown the client never recovered from (an encoder e
 `GET /api/v2/admin/playback-history/capabilities` reports `available`, `ended_before`,
 `watch_measurement`, `client_ip`, `device_identity`, `client_identity`, `client_build`,
 `stream_decisions`, `end_reason`, `end_reason_values`, `lifecycle_seq`, `route_facts`,
-`rich_filters`, `session_detail`, `series_filter` and `season_filter`, for feature detection.
+`rich_filters`, `session_detail`, `series_filter`, `season_filter` and `media_transport`,
+for feature detection.
 
 Additional optional query parameters filter `GET /api/v2/admin/playback-history` (and are
 bound into the cursor alongside the original filters): `search`, `play_method`
 (`all`, `direct`, `remux`, `transcode`), `device_platform`, `client_name`,
 `source_video_codec`, `subtitle_burn_in` (`all`, `true`, `false`), `stream_location`
-(`all`, `local`, `remote`), `adaptation_reason`, `library_id`, `series_id` (attempts of any
-episode of the series), `season_id` (attempts of any episode of the season), `started_after` and `started_before`. Each entry also carries delivered route facts captured on finalization
+(`all`, `local`, `remote`), `media_transport` (`all`, `regular`, `direct`),
+`adaptation_reason`, `library_id`, `series_id` (attempts of any
+episode of the series), `season_id` (attempts of any episode of the season), `started_after`
+and `started_before`. Each entry also carries delivered route facts captured on finalization
 (`route_facts_recorded`, `target_video_codec`, `target_resolution`, `target_audio_codec`,
 `target_audio_channels`, `output_container`, `output_protocol`, `target_bitrate_kbps`,
 `transcode_hw_accel`, `tone_map_mode`, `adaptation_reasons`, `reporting_node`,
@@ -2552,6 +2570,12 @@ episode of the series), `season_id` (attempts of any episode of the season), `st
 `source_container`, `source_bitrate_kbps`, `source_hdr`, `source_video_range_type`,
 `library_id`, `library_name`). Pre-upgrade rows report `route_facts_recorded: false` and
 null for unrecorded route columns.
+
+`media_transport` on an entry is `direct` when the media of the attempt's last plan
+traveled over Silo Direct, and `regular` for every other path. An attempt that switched
+paths reports the last one. The field is absent when unknown: for attempts recorded
+before the server stored it, and for Jellyfin-protocol and Audiobookshelf attempts. Such
+an attempt matches only `media_transport=all`.
 
 `GET /api/v2/admin/playback-history/{session_id}` (`getAdminPlaybackHistoryEntry`) reads
 one finalized entry in the same shape, returning `404 not_found` when no row exists.

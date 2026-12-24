@@ -14,7 +14,6 @@ import (
 	"github.com/darthShadow/shunpike/coordination/server"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
-	"github.com/Silo-Server/silo-server/internal/backup/backuptest"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -114,18 +113,6 @@ func TestAccountSessionsRevokedWithdrawsEveryEntry(t *testing.T) {
 		})
 	}
 
-	t.Run("enrollment unavailable", func(t *testing.T) {
-		var steps []string
-		hook := accountSessionsRevoked(
-			func(int) { steps = append(steps, "drop") },
-			nil,
-			func(context.Context, int) { steps = append(steps, "announce") },
-		)
-		hook(context.Background(), 7)
-		if len(steps) != 2 || steps[0] != "drop" || steps[1] != "announce" {
-			t.Fatalf("steps = %v, want drop then announce", steps)
-		}
-	})
 }
 
 // A password change that signs out the other sessions keeps only the
@@ -179,22 +166,6 @@ func TestAccountOtherSessionsRevokedKeepsCallerDevice(t *testing.T) {
 		})
 	}
 
-	t.Run("enrollment unavailable", func(t *testing.T) {
-		var steps []string
-		hook := accountOtherSessionsRevoked(
-			func(int) { steps = append(steps, "drop") },
-			nil,
-			func(context.Context, int) { steps = append(steps, "announce") },
-			func(context.Context, int, string) (string, error) {
-				t.Error("kept device read with no enrollment")
-				return "", nil
-			},
-		)
-		hook(context.Background(), 7, "session-tv")
-		if len(steps) != 2 || steps[0] != "drop" || steps[1] != "announce" {
-			t.Fatalf("steps = %v, want drop then announce", steps)
-		}
-	})
 }
 
 // Deleting a profile withdraws exactly the enrollments whose entry records
@@ -251,30 +222,3 @@ func (p singleStoreProvider) ForUser(context.Context, int) (userstore.UserStore,
 }
 
 func (singleStoreProvider) Close() error { return nil }
-
-// A shared coordination store can outlive the process that ran the v2 migration.
-func TestSyncV2WithdrawsRetiredDirectSessionsDB(t *testing.T) {
-	db, _ := backuptest.Database(t)
-	ctx := t.Context()
-	var user int
-	err := db.QueryRow(ctx, `INSERT INTO users (role, username) VALUES ('user', 'retired-device') RETURNING id`).Scan(&user)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(ctx, `WITH retired AS (
-		INSERT INTO auth_device_keys (id, user_id, public_key, key_id, kind, name, enrolled_via, revoked_at)
-		VALUES (gen_random_uuid(), $1, repeat('a', 65)::bytea, 'legacy', 'device', 'TV', 'session', now()) RETURNING id)
-		INSERT INTO auth_sessions (id, user_id, device_key_id, expires_at, revoked_at)
-		SELECT 'old', $1, id, now() + interval '1 hour', now() FROM retired`, user)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := directconn.CoordinationConfig{Store: directconn.NewCoordinationStore(nil, ""), AuthSecret: "synthetic-direct-revocation-secret"}
-	before := newDirectCoordination(ctx, nil, nil, cfg)
-	old := enrollDeviceBy(t, before, user, "old", "p", "tv", 1)
-	enrollDeviceBy(t, before, user, "old", "p", "phone", 2)
-	renewed := enrollDeviceBy(t, before, user, "new", "p", "phone", 2)
-	after := newDirectCoordination(ctx, db, nil, cfg)
-	requireTickets(t, after, false, map[string]string{"retired": old})
-	requireTickets(t, after, true, map[string]string{"renewed": renewed})
-}

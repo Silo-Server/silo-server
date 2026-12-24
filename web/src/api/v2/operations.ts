@@ -338,6 +338,7 @@ export const v2Operations = {
   "GET /api/v2/admin/sessions/summary": "getAdminPlaybackSummary",
   "GET /api/v2/admin/settings": "getAdminStoredSettings",
   "GET /api/v2/admin/settings/effective": "getAdminEffectiveSettings",
+  "GET /api/v2/admin/settings/profile-metadata-languages": "getAdminProfileMetadataLanguages",
   "GET /api/v2/admin/settings/restart-keys": "getAdminRestartKeys",
   "GET /api/v2/admin/settings/sensitive-status": "getAdminSensitiveSettingsStatus",
   "GET /api/v2/admin/settings/{key}": "getAdminSetting",
@@ -629,6 +630,7 @@ export const v2Operations = {
     "getPlaybackSegmentByReference",
   "GET /api/v2/plugin-content/capabilities": "getPluginContentCapabilities",
   "GET /api/v2/policy/capability": "getPolicyCapability",
+  "GET /api/v2/profile-avatars/{key}": "getPresetAvatar",
   "GET /api/v2/profile/export": "exportProfile",
   "GET /api/v2/profile/sections": "listProfileSectionOverrides",
   "GET /api/v2/profile/sections/baseline": "getProfileSectionBaseline",
@@ -749,6 +751,7 @@ export const v2Operations = {
   "HEAD /api/v2/playback/transcode/{session_id}/master.m3u8": "headPlaybackManifest",
   "HEAD /api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8":
     "headPlaybackManifestByReference",
+  "HEAD /api/v2/profile-avatars/{key}": "headPresetAvatar",
   "HEAD /api/v2/stream/{session_id}": "headPlaybackMedia",
   "HEAD /api/v2/stream/{session_id}/subtitles/{track}": "headPlaybackSubtitle",
   "PATCH /api/v2/admin/ai/providers/{id}": "updateAdminAIProvider",
@@ -1092,6 +1095,9 @@ export const v2Operations = {
   "POST /api/v2/password-resets/lookup": "lookupPasswordResetLink",
   "POST /api/v2/password-resets/{token}/complete": "completePasswordReset",
   "POST /api/v2/playback/bandwidth-probe/results": "reportPlaybackBandwidthProbe",
+  "POST /api/v2/playback/remote/operations": "requestRemotePlayback",
+  "POST /api/v2/playback/remote/responses": "respondRemotePlayback",
+  "POST /api/v2/playback/remote/sync": "syncRemotePlayback",
   "POST /api/v2/playback/route-events": "reportPlaybackRouteEvent",
   "POST /api/v2/playback/sessions/{session_id}/control/ws-ticket":
     "createPlaybackControlSocketTicket",

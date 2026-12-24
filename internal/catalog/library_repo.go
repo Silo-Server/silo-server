@@ -64,20 +64,6 @@ func (r *LibraryItemRepository) WithScanInventory(at time.Time, deletedContentID
 // media_item_libraries.
 const libraryItemColumns = `content_id, media_folder_id, first_seen_at`
 
-// scanLibraryItem scans a single row into a *models.MediaItemLibrary.
-func scanLibraryItem(row pgx.Row) (*models.MediaItemLibrary, error) {
-	var lib models.MediaItemLibrary
-	err := row.Scan(
-		&lib.ContentID,
-		&lib.MediaFolderID,
-		&lib.FirstSeenAt,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("scanning media item library: %w", err)
-	}
-	return &lib, nil
-}
-
 // scanLibraryItems scans multiple rows into a []*models.MediaItemLibrary slice.
 func scanLibraryItems(rows pgx.Rows) ([]*models.MediaItemLibrary, error) {
 	var items []*models.MediaItemLibrary
@@ -423,18 +409,6 @@ func (r *LibraryItemRepository) GetFolderIDsForItem(ctx context.Context, content
 		return nil, fmt.Errorf("iterating folder IDs for item: %w", err)
 	}
 	return ids, nil
-}
-
-func (r *LibraryItemRepository) CountFoldersForItem(ctx context.Context, contentID string) (int, error) {
-	var count int
-	if err := r.pool.QueryRow(ctx, `
-		SELECT COUNT(*)
-		FROM media_item_libraries
-		WHERE content_id = $1
-	`, contentID).Scan(&count); err != nil {
-		return 0, fmt.Errorf("counting folders for item: %w", err)
-	}
-	return count, nil
 }
 
 func (r *LibraryItemRepository) GetDistinctMetadataLanguagesForItem(ctx context.Context, contentID string) ([]string, error) {
