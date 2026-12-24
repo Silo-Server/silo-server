@@ -30,10 +30,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 		}
 	}
 	for _, g := range st.renames {
-		if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{g.work.id}, []string{g.rename}); err != nil {
+		if err := renameWork(ctx, tx, g.work.id, g.rename); err != nil {
 			return "", err
 		}
-		slog.InfoContext(ctx, "bookworks: book took its catalog ID", "component", "bookworks", "from", g.work.id, "to", g.rename)
 	}
 	for _, g := range groups {
 		if g.rename != "" || g.weighed {
@@ -142,6 +141,14 @@ func createWork(ctx context.Context, tx pgx.Tx, editionID, workID string) (strin
 		return "", fmt.Errorf("creating work %s: %w", workID, err)
 	}
 	return workID, nil
+}
+
+func renameWork(ctx context.Context, tx pgx.Tx, from, to string) error {
+	if _, err := catalog.RenameContentIDsTx(ctx, tx, []string{from}, []string{to}); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "bookworks: book changed its ID", "component", "bookworks", "from", from, "to", to)
+	return nil
 }
 
 // mergeWork moves the editions and user state of one work onto another and

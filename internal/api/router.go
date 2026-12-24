@@ -59,7 +59,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/mail"
 	"github.com/Silo-Server/silo-server/internal/markers"
@@ -1028,7 +1027,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var catalogResolver *catalog.CatalogResolver
 	var itemCollections *handlers.ItemCollections
 	var shuffleService *shuffle.Service
-	var literaryWorkHandler *handlers.LiteraryWorkHandler
 	var peopleHandler *handlers.PeopleHandler
 	var itemRepo *catalog.ItemRepository
 	issueSvc := deps.Issues
@@ -1114,14 +1112,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 		rootClaimRepo := catalog.NewRootClaimRepository(deps.DB)
 		groupClaimRepo := catalog.NewGroupClaimRepository(deps.DB)
-		literaryRepo := literaryworks.NewRepository(deps.DB)
-		literaryService := literaryworks.NewService(literaryRepo)
-		literaryWorkHandler = &handlers.LiteraryWorkHandler{Service: literaryService}
 		detailSvc = catalog.NewDetailService(itemRepo, episodeRepo, seasonRepo, deps.PersonRepo, fileFetcher)
 		detailSvc.SetFolderRepository(folderRepo)
 		detailSvc.SetRootClaimRepository(rootClaimRepo)
 		detailSvc.SetGroupClaimRepository(groupClaimRepo)
-		detailSvc.SetWorkSummaryProvider(literaryRepo)
 		detailSvc.SetLiteraryWorkLinker(bookworks.NewService(deps.DB))
 		detailSvc.SetProbeEnsurer(deps.ProbeEnsurer)
 		detailSvc.SetChapterThumbnailQueuer(deps.ChapterThumbnailQueuer)
@@ -1218,7 +1212,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 			WithRatingSources(deps.RatingSources)
 		catalogHandler = handlers.NewCatalogHandler(catalogResolver, itemsHandler)
 		shuffleService = shuffle.NewService(deps.DB, catalogResolver)
-		catalogHandler.SetWorkSummaryProvider(literaryRepo)
 		catalogHandler.SetBoxSetRepository(catalog.NewBoxSetRepository(deps.DB))
 
 		requestsRepo := mediarequests.NewRepository(deps.DB, deps.SecretCipher)
@@ -3669,9 +3662,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.People = peopleHandler
 		v2deps.AdminPeople = peopleHandler
 	}
-	if literaryWorkHandler != nil {
-		v2deps.LiteraryWorks = literaryWorkHandler
-		v2deps.AdminLiteraryWorks = literaryWorkHandler.Service
+	if deps.DB != nil {
+		v2deps.AdminBooks = &handlers.AdminBooksHandler{Books: bookworks.NewService(deps.DB), EventBus: deps.EventBus, RealtimeHub: deps.RealtimeHub}
 	}
 	if calendarRepo != nil {
 		calendarPopular := recommendations.NewRepo(deps.DB)

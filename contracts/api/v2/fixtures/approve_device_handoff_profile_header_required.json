@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "The X-Profile-Id header is required.",
-  "instance": "urn:silo:request:00000000000000000000018f",
+  "instance": "urn:silo:request:00000000000000000000018c",
   "errors": [
     {
       "location": "header.x-profile-id",

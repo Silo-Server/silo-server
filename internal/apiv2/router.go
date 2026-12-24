@@ -27,7 +27,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/plugins"
@@ -264,7 +263,7 @@ type Dependencies struct {
 	AdminPluginRepositories       AdminPluginRepositoriesService
 	AdminPluginCatalogSettings    AdminPluginCatalogSettingsService
 	AdminRecommendations          AdminRecommendationsService
-	AdminLiteraryWorks            AdminLiteraryWorkService
+	AdminBooks                    AdminBooksService
 	NotificationChannels          NotificationChannelService
 	NotificationDiscordManagement NotificationDiscordManagementService
 	NotificationRelay             NotificationRelayService
@@ -557,8 +556,6 @@ type Dependencies struct {
 	// People answers person search, detail, and refresh
 	// (*handlers.PeopleHandler).
 	People PeopleService
-	// LiteraryWorks answers literary works (*handlers.LiteraryWorkHandler).
-	LiteraryWorks LiteraryWorkService
 	// BoxSets answers box set search and detail (*handlers.CatalogHandler).
 	BoxSets BoxSetService
 	// ItemCollections answers a title page's "Also in" row
@@ -1303,12 +1300,6 @@ type PeopleService interface {
 	SearchPeopleScoped(ctx context.Context, query string, limit int, mediaScope string, filter mediacatalog.AccessFilter) ([]handlers.PersonView, error)
 	Person(ctx context.Context, id int64, queueRefresh bool, filter mediacatalog.AccessFilter) (handlers.PersonView, error)
 	RefreshPerson(ctx context.Context, userID int, id int64, filter mediacatalog.AccessFilter) error
-}
-
-// LiteraryWorkService is the slice of *handlers.LiteraryWorkHandler the work
-// read uses.
-type LiteraryWorkService interface {
-	Work(ctx context.Context, workID string, filter mediacatalog.AccessFilter) (*literaryworks.DetailResponse, error)
 }
 
 // unavailable is the fail-closed answer of an operation whose service is not

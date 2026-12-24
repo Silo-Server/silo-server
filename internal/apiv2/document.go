@@ -720,7 +720,7 @@ func registerAll(reg *Registry) {
 	registerAdminCatalogSources(reg)
 	registerAdminCatalogTransfer(reg)
 	registerAdminCatalogSearch(reg)
-	registerAdminCatalogLiterary(reg)
+	registerAdminBooks(reg)
 	registerAdminRecommendations(reg)
 	registerAdminRatingSources(reg)
 	registerAdminCatalogPeople(reg)

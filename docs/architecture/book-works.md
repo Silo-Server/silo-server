@@ -213,6 +213,26 @@ PostgreSQL looks for deadlocks (1 second), so it is always `EnsureWork` that giv
 way and starts over, never a delete or a merge. Code that changes a link or
 deletes a work must lock the work first.
 
+## Changes by hand
+
+`LinkEdition`, `MoveEditionOut`, `ChooseEdition` and `UndoChange` (`manual.go`,
+`undo.go`) write what the admin said and then run the link rules in the same
+transaction, under the locks of `EnsureWork`.
+
+- **Link** marks the edition `manual`, and confirms its match with the edition
+  that stands for the book: one linked by hand, else the one it shows. Another
+  book that is linked as a whole is merged into this one first, so the page the
+  admin is on stays.
+- **Move out** gives the edition a new work before the rules run. They would leave
+  the work, and people's favorites, with the edition that names its catalog ID,
+  which can be the one that leaves. It records `ignored` against every other
+  edition.
+- **Undo** reads `book_edition_changes`, which holds the links, decisions and
+  choice that the change replaced. For two linked books it also holds the rows of
+  `stateTables` on each, and on the one book right after. A row that is still as
+  it was then goes back to its book. A table of what people say about a book as
+  a whole belongs in that list too.
+
 ## Upgrading a library
 
 The editions from before books existed get theirs from the task Group Book

@@ -1,3 +1,6 @@
+# An admin's link, move or choice is lost, cannot be undone, or reaches a library they may not edit.
+./internal/bookworks TestChooseEditionAndUndoDB
+./internal/bookworks TestEditionChangesAreRefusedDB
 # An audiobook and an ebook of one book appear as two books, two different books
 # collapse into one, or an admin's link or edit is undone.
 ./internal/bookworks TestEnsureWorkConvergesAcrossServersDB
@@ -25,11 +28,15 @@
 ./internal/bookworks TestItemMergeAndRemovalDoNotDeadlockDB
 # Merging two items loses a book's favorites.
 ./internal/bookworks TestItemMergeKeepsTheBookDB
+./internal/bookworks TestLinkBookAndUndoDB
+./internal/bookworks TestMoveEditionOutAndUndoDB
 # A book stays in a library, or keeps a cover, that its editions left.
 ./internal/bookworks TestNewWorkSeesRacingLibrariesDB
 ./internal/bookworks TestRacingMergesKeepBookStateDB
 # Books keep the text and cover of a hidden or deleted edition.
 ./internal/bookworks TestRefreshPendingWorksOffEveryBatchDB
+# Search lists an edition beside its book, or finds neither.
+./internal/bookworks TestSearchIndexHearsOfLinkedEditionsDB
 # The update leaves old audiobooks and ebooks without a book, lists them as new,
 # or pays for their embeddings again.
 ./internal/bookworks TestUpgradeFinishesWhereItStoppedDB

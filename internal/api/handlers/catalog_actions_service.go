@@ -13,7 +13,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -324,19 +323,4 @@ func (h *PeopleHandler) visiblePerson(ctx context.Context, id int64, filter cata
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to load person")
 	}
 	return person, nil
-}
-
-// Work answers a literary work with the formats the viewer can see.
-func (h *LiteraryWorkHandler) Work(ctx context.Context, workID string, filter catalog.AccessFilter) (*literaryworks.DetailResponse, error) {
-	if h == nil || h.Service == nil {
-		return nil, apiError(http.StatusServiceUnavailable, policyErrorUnavailable, "Literary works are not configured")
-	}
-	resp, err := h.Service.GetWork(ctx, workID, filter)
-	if err != nil {
-		if errors.Is(err, literaryworks.ErrWorkNotFound) {
-			return nil, apiError(http.StatusNotFound, policyErrorNotFound, "Work not found")
-		}
-		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to load work")
-	}
-	return resp, nil
 }

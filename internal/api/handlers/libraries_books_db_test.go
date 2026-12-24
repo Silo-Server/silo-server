@@ -21,7 +21,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/downloads"
-	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -395,7 +394,6 @@ func TestFilesOfHiddenBooksDB(t *testing.T) {
 	allowed := true
 	direct := downloads.NewService(nil, nil, nil, files, items, nil,
 		singleUserRepo{user: &models.User{ID: 7, Enabled: true, DownloadAllowed: &allowed}}, items, nil, &config.DownloadConfig{Enabled: true})
-	works := literaryworks.NewRepository(pool)
 
 	for _, tc := range []struct{ format, other, extension string }{
 		{"audiobook", "ebook", ".m4b"},
@@ -466,10 +464,6 @@ func TestFilesOfHiddenBooksDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			formats, err := works.ListFiles(ctx, id, all)
-			if err != nil {
-				t.Fatal(err)
-			}
 			conditions, args := catalog.MediaFileAccessSQL("mf", all, []any{id})
 			var inSQL int
 			if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files mf WHERE mf.content_id = $1 AND `+
@@ -477,11 +471,10 @@ func TestFilesOfHiddenBooksDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			offered := map[string]int{
-				"versions":       len(catalog.FilterMediaFilesByAccess(byItem, all)),
-				"overlay files":  len(catalog.FilterMediaFilesByAccess(overlay[id], all)),
-				"detail files":   len(catalog.FilterMediaFilesByAccess(detail[id], all)),
-				"formats' files": len(formats),
-				"files in SQL":   inSQL,
+				"versions":      len(catalog.FilterMediaFilesByAccess(byItem, all)),
+				"overlay files": len(catalog.FilterMediaFilesByAccess(overlay[id], all)),
+				"detail files":  len(catalog.FilterMediaFilesByAccess(detail[id], all)),
+				"files in SQL":  inSQL,
 			}
 			for place, n := range offered {
 				if n != 1 {

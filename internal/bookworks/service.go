@@ -94,18 +94,26 @@ func (s *Service) EnsureWork(ctx context.Context, editionContentID string) (stri
 	return workID, nil
 }
 
-// ensureRetrying starts over while another writer changes the same books.
-func (s *Service) ensureRetrying(ctx context.Context, editionID string) (string, error) {
+func (s *Service) ensureRetrying(ctx context.Context, editionID string) (workID string, err error) {
+	err = retrying(ctx, func() (err error) {
+		workID, err = s.ensureOnce(ctx, editionID)
+		return err
+	})
+	return workID, err
+}
+
+// retrying runs fn, and starts over while another writer changes the same books.
+func retrying(ctx context.Context, fn func() error) error {
 	for attempt := 1; ; attempt++ {
-		workID, err := s.ensureOnce(ctx, editionID)
+		err := fn()
 		if err == nil || attempt == ensureAttempts || !retryable(err) {
-			return workID, err
+			return err
 		}
 		// The jitter keeps two servers from meeting again.
 		pause := time.Duration(attempt) * ensureBackoff
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return ctx.Err()
 		case <-time.After(pause/2 + rand.N(pause)): //nolint:gosec // G404: retry jitter needs no secrecy
 		}
 	}
@@ -155,15 +163,23 @@ func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID stri
 	return workID, err
 }
 
-func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (string, error) {
+// prepare sets up a transaction that changes works.
+func prepare(ctx context.Context, tx pgx.Tx) error {
 	// Every statement here probes indexes by ID, so one cached plan fits all
 	// values. Left to choose, PostgreSQL plans each of them again on every
 	// call, which takes three times as long as running them.
 	if _, err := tx.Exec(ctx, readtx.GenericPlan); err != nil {
-		return "", fmt.Errorf("choosing cached plans: %w", err)
+		return fmt.Errorf("choosing cached plans: %w", err)
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d", lockWait.Milliseconds())); err != nil {
-		return "", fmt.Errorf("limiting lock waits: %w", err)
+		return fmt.Errorf("limiting lock waits: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (string, error) {
+	if err := prepare(ctx, tx); err != nil {
+		return "", err
 	}
 	before, err := load(ctx, dbReader{tx}, editionID)
 	if err != nil || before == nil {

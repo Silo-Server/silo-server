@@ -166,7 +166,7 @@ func (r *upgradeRun) link(ctx context.Context, editions []string) error {
 		return nil
 	}
 	ids := slices.Sorted(maps.Keys(works))
-	libraries, err := r.Books.librariesOf(ctx, ids)
+	libraries, err := librariesOf(ctx, r.Books.pool, ids)
 	if err != nil {
 		return err
 	}
@@ -216,8 +216,8 @@ func (r *upgradeRun) refresh(ctx context.Context) {
 	r.refreshed = time.Now()
 }
 
-func (s *Service) librariesOf(ctx context.Context, ids []string) ([]int, error) {
-	rows, err := s.pool.Query(ctx, `SELECT DISTINCT media_folder_id FROM media_item_libraries WHERE content_id = ANY($1::text[])`, ids)
+func librariesOf(ctx context.Context, q querier, ids []string) ([]int, error) {
+	rows, err := q.Query(ctx, `SELECT DISTINCT media_folder_id FROM media_item_libraries WHERE content_id = ANY($1::text[]) ORDER BY 1`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading the libraries of books: %w", err)
 	}
