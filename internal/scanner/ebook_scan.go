@@ -271,6 +271,7 @@ func (s *Scanner) finishEbookScan(ctx context.Context, folder *models.MediaFolde
 
 	ch := make(chan ebookScanCandidate, workers*2)
 	groupLocks := newEbookGroupLocks()
+	groupLocks.probes.walked = candidates
 	var (
 		wg        sync.WaitGroup
 		processed int64
