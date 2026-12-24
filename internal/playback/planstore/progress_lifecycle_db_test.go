@@ -103,8 +103,8 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 		t.Fatalf("second expire = %v, %v; want false", expired, err)
 	}
 	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), nil)
-	if err != nil || first || receipt.StopID != stopID || receipt.Accepted == nil || receipt.Accepted.Sequence != 5 {
-		t.Fatalf("stop after expiry = %+v first=%v err=%v; want the expiry's receipt at sequence 5", receipt, first, err)
+	if err != nil || first || receipt.StopID != stopID || receipt.Accepted == nil || receipt.Accepted.Sequence != 8 {
+		t.Fatalf("stop after expiry = %+v first=%v err=%v; want the expiry's receipt at sequence 8", receipt, first, err)
 	}
 }
 

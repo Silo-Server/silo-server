@@ -1229,6 +1229,85 @@ func TestPauseBeforeTheStartIsToldEndsPaused(t *testing.T) {
 	}
 }
 
+// A start can wait for a worker past its deadline, or past the end of the play on
+// another server. A pause left to it must still be told, and a play that ended must
+// not start again.
+func TestLateStartLeavesTheProviderRight(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ended bool
+		want  []string
+	}{
+		"paused, start expired":   {false, []string{"pause"}},
+		"ended on another server": {true, []string{"stop"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newControlRestartFixture(t, true)
+			hereSocket, _ := f.server(NewPlaybackControlTicketStore(nil))
+			thereSocket, _ := f.server(NewPlaybackControlTicketStore(nil))
+			here, there := hereSocket.Playback, thereSocket.Playback
+			provider := &actionScrobbler{}
+			here.WatchScrobbler, there.WatchScrobbler = provider, provider
+			file, err := here.fileResolver.GetByID(t.Context(), 42)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			state := &playbackStartSideEffectsStateV3{ctx: ctx, cancel: cancel, done: make(chan struct{})}
+			here.v3StartEffectsPending = map[string]*playbackStartSideEffectsStateV3{f.sessionID: state}
+			f.report(t, here, 1, !tc.ended)
+			if tc.ended {
+				if err := there.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				cancel()
+			}
+			here.runPlaybackStartSideEffectsV3(playbackStartSideEffectsV3{
+				session: playback.Session{ID: f.sessionID, UserID: 1, ProfileID: "profile-1", MediaFileID: file.ID}, file: *file, userID: 1, profileID: "profile-1", state: state,
+			})
+			if told := provider.told(); !reflect.DeepEqual(told, tc.want) {
+				t.Fatalf("the provider was told %v, want %v", told, tc.want)
+			}
+		})
+	}
+}
+
+// The provider takes time to accept an event. A newer change on the same server
+// must reach it after the older one, not in between.
+func TestQuickPauseAndResumeReachTheProviderInOrder(t *testing.T) {
+	f := newControlRestartFixture(t, true)
+	server, _ := f.server(NewPlaybackControlTicketStore(nil))
+	h := server.Playback
+	provider := &slowPauseScrobbler{actionScrobbler: &actionScrobbler{}, entered: make(chan struct{}), release: make(chan struct{})}
+	h.WatchScrobbler = provider
+	var reports sync.WaitGroup
+	reports.Go(func() { f.report(t, h, 1, true) })
+	waitClosed(t, provider.entered, "the pause")
+	reports.Go(func() { f.report(t, h, 2, false) })
+	waitForCondition(t, func() bool {
+		attempt, err := f.attempts.GetAttempt(t.Context(), f.sessionID)
+		return err == nil && attempt.LastSequence == 2
+	}, "the resume was not accepted")
+	close(provider.release)
+	reports.Wait()
+	if told := provider.told(); !reflect.DeepEqual(told, []string{"pause", "start"}) {
+		t.Fatalf("the provider was told %v, want the pause and then the resume", told)
+	}
+}
+
+// slowPauseScrobbler holds a pause until released.
+type slowPauseScrobbler struct {
+	*actionScrobbler
+	entered, release chan struct{}
+}
+
+func (s *slowPauseScrobbler) ScrobblePause(ctx context.Context, event watchsync.ScrobbleEvent) error {
+	close(s.entered)
+	<-s.release
+	return s.actionScrobbler.ScrobblePause(ctx, event)
+}
+
 // lateStartScrobbler runs before ahead of each start it records.
 type lateStartScrobbler struct {
 	*actionScrobbler

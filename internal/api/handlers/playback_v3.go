@@ -3141,7 +3141,9 @@ func (h *PlaybackHandler) enqueuePlaybackStartSideEffectsV3(ctx context.Context,
 	}
 	h.v3StartEffectsOnce.Do(func() {
 		h.v3StartEffectsQueue = make(chan playbackStartSideEffectsV3, playbackStartSideEffectsQueueSizeV3)
+		h.v3StartEffectsMu.Lock() // progress reports read the map before the first start
 		h.v3StartEffectsPending = make(map[string]*playbackStartSideEffectsStateV3)
+		h.v3StartEffectsMu.Unlock()
 		for range playbackStartSideEffectsWorkersV3 {
 			go func() {
 				for task := range h.v3StartEffectsQueue {
@@ -3246,6 +3248,9 @@ func (h *PlaybackHandler) submitPlaybackStart(ctx context.Context, task playback
 	if err != nil || !owner.Writer || (owner.ViewingID != "" && owner.ViewingID != task.session.ID) {
 		return
 	}
+	if !h.startStands(ctx, task.session.ID) {
+		return
+	}
 	if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
 		slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
 	}
@@ -3269,17 +3274,21 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 		}
 		h.v3StartEffectsMu.Unlock()
 	}()
-	if stopRequested || state.ctx.Err() != nil {
+	if stopRequested {
 		return
 	}
 	ctx := state.ctx
-
-	h.submitPlaybackStart(ctx, task)
+	if ctx.Err() == nil {
+		h.submitPlaybackStart(ctx, task)
+	}
 	h.v3StartEffectsMu.Lock()
 	state.told = true
 	h.v3StartEffectsMu.Unlock()
-	// After told: a report accepted from here on tells the provider itself.
-	h.scrobblePauseAfterStart(ctx, task.session.ID)
+	// After told: a report accepted from here on tells the provider itself. Those
+	// before it left their pause to this, so it runs even when the start timed out.
+	pauseCtx, cancelPause := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	h.scrobblePauseAfterStart(pauseCtx, task.session.ID)
+	cancelPause()
 	if ctx.Err() != nil {
 		return
 	}

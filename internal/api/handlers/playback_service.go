@@ -590,7 +590,10 @@ func (h *PlaybackHandler) sendPauseChange(ctx context.Context, record *playback.
 		event.PlaybackSessionID = owner.ViewingID
 	}
 	// Last, because any server can end the play or accept a newer report during
-	// the reads above.
+	// the reads above. The lock keeps a newer change on this server from reaching
+	// the provider between the check and the send.
+	unlock := h.progressSideEffectLock(sess.ID)
+	defer unlock()
 	if !h.pauseChangeStands(ctx, sess.ID, sample) {
 		return
 	}
@@ -624,12 +627,27 @@ func (h *PlaybackHandler) pauseChangeStands(ctx context.Context, sessionID strin
 	if attempt.PauseSequence != 0 && attempt.PauseSequence != sample.Sequence {
 		return false
 	}
+	return !h.playRevoked(ctx, sessionID)
+}
+
+// startStands reports whether a play has not ended, on any server, before the
+// watch provider hears of its start. A start is sent when that cannot be read.
+func (h *PlaybackHandler) startStands(ctx context.Context, sessionID string) bool {
+	attempt, err := h.realtimeProgressAttempt(ctx, sessionID)
+	if err == nil && attempt != nil && attempt.StoppedAt != nil {
+		return false
+	}
+	return !h.playRevoked(ctx, sessionID)
+}
+
+// playRevoked reads the deny marker past its cache, which can lag a stop.
+func (h *PlaybackHandler) playRevoked(ctx context.Context, sessionID string) bool {
 	denied, err := h.StreamDeny.Lookup(ctx, sessionID)
 	if err != nil {
-		slog.WarnContext(ctx, "could not read the stream deny marker before a watch provider pause or resume", "component", "api",
+		slog.WarnContext(ctx, "could not read the stream deny marker before a watch provider event", "component", "api",
 			"session", sessionID, "playback_session_id", sessionID, "error", err)
 	}
-	return !denied
+	return denied
 }
 
 // StopPlaybackV2 is DELETE /api/v2/playback/{session_id}. The first stop wins

@@ -647,6 +647,7 @@ func (s *MemoryPlanStoreV3) CompleteReplan(_ context.Context, sessionID, request
 	record.CreatedAt = existing.CreatedAt
 	record.PartyPreparationRevision = existing.PartyPreparationRevision
 	record.LastSequence, record.LastSample, record.StoppedAt, record.StopID = existing.LastSequence, existing.LastSample, existing.StoppedAt, existing.StopID
+	record.PauseSequence = existing.PauseSequence
 	record.LastSampleAt = now
 	record.acceptedSampleAt = existing.acceptedSampleAt
 	record.PlanAttribution = AdvancePlanAttribution(existing.PlanAttribution, baseReplanRequestID, record.PlanAttribution)
