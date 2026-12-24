@@ -707,6 +707,11 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 	// authorize this reconstruction to publish stale facts onto its successor.
 	expected, revision := atomicSessions.CaptureReconstructedExecution(sessionID)
 	session, err := getSession(sessionID)
+	if err == nil && expected == nil {
+		// Another request registered it between the two reads.
+		expected, revision = atomicSessions.CaptureReconstructedExecution(sessionID)
+		session, err = getSession(sessionID)
+	}
 	var inserted *Session
 	if err != nil {
 		if !errors.Is(err, ErrSessionNotFound) {
@@ -721,6 +726,9 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		}
 		if inserted != nil {
 			expected, revision = inserted, 0
+		} else {
+			// Another request, such as one for a subtitle, registered it first.
+			expected, revision = atomicSessions.CaptureReconstructedExecution(sessionID)
 		}
 	}
 	if requestUserID != 0 && session.UserID != requestUserID {
@@ -1018,6 +1026,27 @@ func (m *TranscodeManager) registerReconstructedSession(ctx context.Context, s *
 func (m *TranscodeManager) ReconstructTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) *TranscodeSession {
 	session, _ := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
 	return session
+}
+
+// ReconstructServedTranscode is ReconstructTranscodeWithError for a session that
+// is already registered. It also records the encoder and tone mapping the rebuild
+// chose on that session, which until then names what it ran with before.
+func (m *TranscodeManager) ReconstructServedTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {
+	if m == nil {
+		return nil, nil
+	}
+	sessions, ok := m.Sessions.(atomicSessionReconstructor)
+	if !ok {
+		return m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
+	}
+	// Captured first, so a session replaced or replanned meanwhile keeps its own.
+	expected, revision := sessions.CaptureReconstructedExecution(sessionID)
+	runtime, err := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
+	if runtime != nil && expected != nil {
+		opts := runtime.Opts()
+		sessions.ConfirmReconstructedExecution(expected, revision, opts.ToneMapMode, opts.EffectiveEncoderHWAccel())
+	}
+	return runtime, err
 }
 
 // ReconstructTranscodeWithError preserves execution-time recipe failures for

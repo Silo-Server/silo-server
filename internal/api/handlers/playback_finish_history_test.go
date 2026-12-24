@@ -485,6 +485,17 @@ func (s *liveRowAdminStore) LiveSession(_ context.Context, sessionID string) (*p
 	return &live, nil
 }
 
+// originAdminStore also says whether its row is a live one or the start row.
+type originAdminStore struct {
+	liveRowAdminStore
+	fromLiveRow bool
+}
+
+func (s *originAdminStore) LiveSessionWithOrigin(ctx context.Context, sessionID string) (*playback.Session, bool, error) {
+	live, err := s.LiveSession(ctx, sessionID)
+	return live, s.fromLiveRow, err
+}
+
 // A session rebuilt from a stream token, whose card carries no client, takes
 // back the client its live row kept, never one from another account's row.
 func TestReconstructedSessionRestoresItsClient(t *testing.T) {
@@ -509,6 +520,57 @@ func TestReconstructedSessionRestoresItsClient(t *testing.T) {
 			}
 			if got.ClientName != tc.wantClient || got.DeviceID != tc.wantDevice {
 				t.Fatalf("client = %q, device = %q, want %q, %q", got.ClientName, got.DeviceID, tc.wantClient, tc.wantDevice)
+			}
+		})
+	}
+}
+
+// A transcode a node runs keeps its encoder when this server restarts and
+// rebuilds the session from the stream token, which leaves the encoder out
+// (#6889). A crash leaves the live row, which names its plan. A clean shutdown
+// leaves only the start row. When a later plan can have moved the transcode to
+// another encoder, the name is unknown.
+func TestReconstructedNodeTranscodeKeepsItsEncoder(t *testing.T) {
+	for name, tc := range map[string]struct {
+		plan        string
+		fromLiveRow bool
+		want        string
+	}{
+		"start row, first plan": {plan: "plan-1", want: "qsv"},
+		"start row, replanned":  {plan: "plan-2"},
+		"live row, its plan":    {plan: "plan-2", fromLiveRow: true, want: "qsv"},
+		"live row, older plan":  {plan: "plan-3", fromLiveRow: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sessions := playback.NewSessionManager(0, 0)
+			h := newKeyedPlaybackHandler(sessions)
+			h.AdminStore = &originAdminStore{fromLiveRow: tc.fromLiveRow, liveRowAdminStore: liveRowAdminStore{live: &playback.Session{
+				ID: "token-session", UserID: 7, ProfileID: "profile", PlanID: "plan-2", PlayMethod: playback.PlayTranscode, TranscodeHWAccel: "qsv",
+			}}}
+			replan := ""
+			if tc.plan != "plan-1" {
+				replan = "replan-of-" + tc.plan
+			}
+			plans := playback.NewMemoryPlanStoreV3()
+			h.PlanStoreV3 = plans
+			if err := plans.SaveAttempt(t.Context(), playback.AttemptRecordV3{
+				PlaybackAttemptID: "attempt-1", SessionID: "token-session", UserID: 7, ProfileID: "profile",
+				CurrentPlanID: tc.plan, CurrentReplanRequestID: replan, ExpiresAt: time.Now().Add(time.Hour),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			sent := playback.NewRecipeCard(7, "profile", 9, "http://node.test", playback.TranscodeOpts{
+				SessionID: "token-session", InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+				SegmentDuration: 2, AudioTrackIndex: -1, SubtitleTrackIndex: -1, HWAccel: "qsv",
+			}).ToClaims()
+			card := playback.RecipeCardFromClaims(&sent)
+
+			got, _, _ := h.tm.LoadOrReconstructTranscode(t.Context(), sessions.GetSession, card.SessionID, 7, -1, &card)
+			if got == nil {
+				t.Fatal("the token's recipe was not reconstructed")
+			}
+			if got.TranscodeHWAccel != tc.want {
+				t.Errorf("encoder = %q, want %q", got.TranscodeHWAccel, tc.want)
 			}
 		})
 	}

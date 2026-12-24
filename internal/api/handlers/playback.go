@@ -551,7 +551,7 @@ func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sess
 	if card == nil {
 		return nil, nil
 	}
-	return h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	return h.tm.ReconstructServedTranscode(ctx, sessionID, requestedSegment, *card)
 }
 
 // ensurePlaybackProbe repairs probe metadata and stamps the H.264 copy-safety
@@ -2244,8 +2244,12 @@ const reconstructedClientTimeout = 2 * time.Second
 // its start row once no live row is left, and only from a row of the card's
 // own account and profile. The subtitle comes from the session's attempt
 // instead: a restart can leave only the start row, and the attempt holds the
-// plan the last replan committed. A failed read costs the session its client
-// label, never its playback.
+// plan the last replan committed. A video encode also takes back the encoder,
+// if the row describes the attempt's current plan. The token leaves it out
+// because a rebuild here chooses its own, which then replaces this one
+// (ReconstructServedTranscode). The name is only shown, never used to choose
+// an encoder. A failed read costs the session its client label and encoder,
+// never its playback.
 func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *playback.RecipeCard) {
 	if card == nil {
 		return
@@ -2254,19 +2258,25 @@ func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *
 	// request that started it, so the reads must not end with that request.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reconstructedClientTimeout)
 	defer cancel()
-	subtitleFromAttempt := false
+	var attempt *playback.AttemptRecordV3
 	if h.PlanStoreV3 != nil {
 		record, err := h.PlanStoreV3.GetAttempt(ctx, card.SessionID)
 		if err == nil && record != nil && record.UserID == card.UserID && record.ProfileID == card.ProfileID {
+			attempt = record
 			card.PreparingParty = record.PartyPreparationRevision != 0
-			card.Subtitle, subtitleFromAttempt = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan), true
+			card.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
 		}
 	}
-	reader, ok := h.AdminStore.(liveSessionReader)
-	if !ok {
+	var live *playback.Session
+	var fromLiveRow bool
+	var err error
+	if originReader, ok := h.AdminStore.(liveSessionOriginReader); ok {
+		live, fromLiveRow, err = originReader.LiveSessionWithOrigin(ctx, card.SessionID)
+	} else if reader, ok := h.AdminStore.(liveSessionReader); ok {
+		live, err = reader.LiveSession(ctx, card.SessionID)
+	} else {
 		return
 	}
-	live, err := reader.LiveSession(ctx, card.SessionID)
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "failed to restore the client of a rebuilt playback session", "component", "api",
@@ -2292,8 +2302,15 @@ func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *
 	if len(card.AdaptationReasons) == 0 {
 		card.AdaptationReasons = live.AdaptationReasons
 	}
-	if !subtitleFromAttempt {
+	if attempt == nil {
 		card.Subtitle = live.Subtitle
+	}
+	// A replan can have moved the transcode to another encoder since the row
+	// was written. Without the attempt that can't be told, and an unknown
+	// encoder is better than the wrong one.
+	rowCurrent := attempt != nil && !rowPredatesPlan(live.PlanID, attempt, fromLiveRow)
+	if rowCurrent && card.EffectiveEncoderHWAccel() == "" && live.PlayMethod == playback.PlayTranscode && card.IsTranscodeRecipe() && !card.VideoStreamCopy() {
+		card.EncoderHWAccel = live.TranscodeHWAccel
 	}
 }
 

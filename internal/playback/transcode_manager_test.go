@@ -193,6 +193,8 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 	m := NewTranscodeManager()
 	m.Sessions = sessions
 	m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{} }
+	// The encoder from before the restart, which the rebuild replaces.
+	m.RestoreReconstructedClient = func(_ context.Context, card *RecipeCard) { card.EncoderHWAccel = transcodeHWQSV }
 
 	card := NewRecipeCard(5, "p", 77, "", TranscodeOpts{
 		SessionID:            "s",
@@ -223,6 +225,10 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 		return opts, nil
 	}
 	m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		// The player reports progress while its transcode is rebuilt.
+		if err := sessions.UpdateProgress("s", 12, false); err != nil {
+			t.Error(err)
+		}
 		return &TranscodeSession{opts: opts}, nil
 	}
 
@@ -245,7 +251,7 @@ func TestLoadOrReconstructTranscode_TransientExecutorFailureRetriesWithoutZombie
 		t.Fatalf("confirmed ToneMapMode = %q, want software", got.ToneMapMode)
 	}
 	stored, err := sessions.GetSession("s")
-	if err != nil || stored.ToneMapMode != tonemap.ModeSoftware {
+	if err != nil || stored.ToneMapMode != tonemap.ModeSoftware || stored.TranscodeHWAccel != HWAccelNone {
 		t.Fatalf("stored confirmed session = %+v, err %v", stored, err)
 	}
 	if resolveCalls != 2 {

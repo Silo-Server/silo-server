@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -53,6 +54,42 @@ func TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession(t *testi
 	}
 	if handler.tm.GetTranscodeSession(live.ID) == nil {
 		t.Fatal("live plain transcode was not reconstructed from its token")
+	}
+}
+
+// A transcode this server rebuilds after a restart may get another encoder than
+// before, as after a change of the hardware setting. The session names the one
+// it runs with now (#6889).
+func TestTranscodeServeNamesTheRebuiltEncoder(t *testing.T) {
+	sessionMgr := playback.NewSessionManager(0, 0)
+	handler := newKeyedPlaybackHandler(sessionMgr)
+	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
+	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
+	settings := handler.PlaybackConfig()
+	settings.HWAccel = playback.HWAccelNone
+	handler.PlaybackConfig = func() config.PlaybackConfig { return settings }
+	const sessionID = "restarted-session"
+	token := handler.signSessionToken(playback.NewRecipeCard(1, "profile-1", 42, "", playback.TranscodeOpts{
+		SessionID: sessionID, InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+		SegmentDuration: 2, AudioTrackIndex: -1, SubtitleTrackIndex: -1, HWAccel: "qsv",
+	}), false)
+
+	rec := httptest.NewRecorder()
+	handler.HandleGetTranscodeManifest(rec, playbackTestRequest(http.MethodGet,
+		"/api/v1/playback/transcode/"+sessionID+"/master.m3u8?st="+token, nil, map[string]string{"session_id": sessionID}))
+	runtime := handler.tm.GetTranscodeSession(sessionID)
+	if rec.Code != http.StatusOK || runtime == nil {
+		t.Fatalf("status = %d, runtime = %v, body = %s, want a rebuilt transcode", rec.Code, runtime, rec.Body.String())
+	}
+	t.Cleanup(func() { _ = runtime.Close() })
+	session, err := sessionMgr.GetSession(sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := runtime.Opts()
+	if got, want := session.TranscodeHWAccel, opts.EffectiveEncoderHWAccel(); got != want || got == "" {
+		t.Fatalf("encoder = %q, want the rebuilt transcode's %q", got, want)
 	}
 }
 
