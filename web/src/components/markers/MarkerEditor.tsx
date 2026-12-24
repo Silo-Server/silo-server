@@ -307,6 +307,7 @@ function MarkerEditorForm({
   const [error, setError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const resetButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   // Set or removed by hand: detection and providers leave these alone.
   const manualKinds = MARKER_KINDS.filter((kind) => initialMarkers[kind].source === "manual");
 
@@ -409,7 +410,7 @@ function MarkerEditorForm({
             {t("web.markers.dialog.useAutomatic")}
           </Button>
         )}
-        <Button variant="outline" onClick={onClose}>
+        <Button ref={cancelButton} variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>
         <Button onClick={handleSave} disabled={saving}>
@@ -429,7 +430,8 @@ function MarkerEditorForm({
         isPending={saving}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          resetButton.current?.focus();
+          // Off while the reset runs, and a button that is off can't take focus.
+          (resetButton.current?.disabled ? cancelButton : resetButton).current?.focus();
         }}
         onConfirm={() => reset?.(manualKinds)}
       />
