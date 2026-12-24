@@ -19,6 +19,7 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -110,7 +111,17 @@ func playbackPersistenceOperationError(err error) error {
 	if errors.As(err, &operationErr) {
 		return operationErr
 	}
-	return playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to persist the playback decision")
+	return playbackAttemptStoreOperationError(err, "Failed to persist the playback decision")
+}
+
+// playbackAttemptStoreOperationError answers a failed read or write of the
+// attempt a start is identified by: a 503 when the database is only
+// temporarily away, since repeating the start is safe, and a 500 otherwise.
+func playbackAttemptStoreOperationError(err error, message string) *PlaybackOperationError {
+	if pgfault.Transient(err) {
+		return dependencyUnavailableErrorV3(message)
+	}
+	return playbackOperationError(http.StatusInternalServerError, "internal_error", message)
 }
 func playbackSessionNotFoundOperationError() *PlaybackOperationError {
 	return playbackOperationError(http.StatusNotFound, "session_not_found", "Playback session not found")

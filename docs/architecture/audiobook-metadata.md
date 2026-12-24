@@ -95,11 +95,12 @@ Refresh Metadata in `reset` mode or Match Item.
 
 ### Which item a book is
 
-The scanner settles which item a book is, and what its last read said, before it
-reads anything in the book (`internal/scanner/book_home.go`). It takes the first
-that applies:
+Before reading a book's files, the scanner determines which item the book
+belongs to and loads what its last read said (`internal/scanner/book_home.go`).
+It checks these in order and takes the first that applies:
 
-1. The item whose files are at this place now.
+1. The item whose present files are at this path, or whose files went missing
+   from it and are exactly these files.
 2. When a folder is renamed or moved, the item in the same library with the
    exact same files (`findMovedAudiobook`): the same file
    count as its last read wrote, matching sizes and modification times, and none
@@ -108,18 +109,28 @@ that applies:
    since people often rename a folder to fix those. A copy whose original is
    still on disk becomes its own book. `idx_media_files_book_size` serves the
    lookup. Moved ebook files are recognized the same way.
-3. The item that went missing from this place. A place the item left before is no
-   claim: what is there now is another book.
-4. The item with the same recording, described below, or for an ebook the item
-   of [another format](#which-files-are-one-ebook).
+3. The item whose other files went missing from this path, if this was the last
+   path the item was at. If the item has moved on since, this path makes no claim on
+   it: what is here now is another book.
+4. For an audiobook, the item with the same recording (described below); for an
+   ebook, the item of [another format](#which-files-are-one-ebook).
 
-A file is gone from its old path only when its library root is reachable and not
-empty. If a folder above it is empty, the folder must have changed since the file
-was indexed; otherwise it may be a mount that dropped (`bookProbes.gone`).
+A file counts as gone from its old path only when its library root is reachable
+and not empty (`bookProbes.gone`). If a folder above it is empty, that folder
+must have changed since the file was indexed; otherwise it may be a dropped
+mount or unplugged disk rather than a move. A row marked missing proves nothing,
+since a dropped mount leaves the same rows behind. For a file whose library
+folder was removed from the settings, every folder above it is checked for being
+empty in the same way.
 
-The transaction that publishes the book settles this again under its locks. When
-the answer changed, because another scan or an admin's merge came first, the book
-starts over with the new one.
+When an admin merges two audiobooks and both folders stay, each folder keeps its
+own last read and is compared only with that one. The last read of another path
+counts, and is replaced, only when the book moved from there. The move also
+removes the item's claim on the old path (`media_item_roots`).
+
+The publishing transaction resolves the item again under its locks. If the
+answer changed because another scan or an admin's merge ran in the meantime,
+the scanner reprocesses the book from the start with the new answer.
 
 If no item or more than one qualifies in step 2 (for example, when the files were
 edited too), the scanner falls back to looking for the same recording under another
@@ -204,15 +215,16 @@ each later scan only retries opening it while everything else is unchanged.
 Three edge cases apply when an info file cannot be used:
 
 - An ebook indexed before `book_info_files` existed has no record of what its
-  files said, so the ebook stays as it is while any of its info files cannot be
-  read.
+  files said, so its item stays as it is while any of its info files is
+  unusable, even if the ebook was moved or went missing and is back.
 - Earlier builds did not read info files for audiobooks, so a changed audiobook
-  is read without the unreadable file.
-- An ebook whose own `<book name>.opf` was never usable at any read (unreadable,
-  invalid, too large, or a symlink) is an item of its
-  own rather than grouping with sibling formats, because its embedded metadata
-  may name a different book than the OPF does; it stays a separate item once the
-  OPF becomes readable.
+  is read without the unusable file.
+- An ebook whose own `<book name>.opf` has never been usable at any read
+  (unreadable, invalid, too large, or a symlink) becomes an item of its own
+  rather than grouping with sibling formats, because its embedded metadata may
+  name a different book than the OPF does. Once the OPF has been usable at least
+  once, what it said then counts, though an item created separately stays a
+  separate item.
 
 ### Noticing a change
 
@@ -249,8 +261,8 @@ The transaction acquires its locks in one order: the audiobook's root lock, the
 path lock (`lockBookInfoTx`), the file rows for the item and the book's paths in
 `id` order (`lockBookFilesTx`), and then the item. Admin edits and merges lock
 file rows before items too, so the two wait for each other instead of
-deadlocking. A scan that waited while its book was merged starts the book over
-and writes to the item it was merged into.
+deadlocking. A scan that waited while its book was merged reprocesses the book
+from the start and writes to the item it was merged into.
 
 ### Which files are one ebook
 

@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -1692,7 +1691,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// replica. Nil-safe: without Redis a stopped session serves from a valid
 		// token until the token expires, as before.
 		playbackHandler.StreamDeny = deps.streamDeny()
-		if deps.DB != nil && playbackHandler.InstallationID != "" && playbackHandler.StreamDeny != nil && os.Getenv("SILO_REMOTE_PLAYBACK") == "1" {
+		if deps.DB != nil && playbackHandler.InstallationID != "" && playbackHandler.StreamDeny != nil {
 			playbackHandler.RemoteHistoryEnabled = true
 			devices := remote.New(deps.DB, deps.SessionMgr)
 			if deps.EventBus != nil {

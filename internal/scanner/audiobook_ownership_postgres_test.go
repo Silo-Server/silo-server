@@ -83,6 +83,9 @@ VALUES ($1,'audiobook','Emma','',$2,'{}'::text[])`, id, itemYear); err != nil {
 	if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() WHERE content_id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(oldDir); err != nil { // an old empty folder would be a mount that dropped
+		t.Fatal(err)
+	}
 
 	newDir := t.TempDir()
 	path := filepath.Join(newDir, "book.m4b")

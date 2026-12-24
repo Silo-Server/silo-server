@@ -256,6 +256,8 @@ func TestEbookInfoFilesDB(t *testing.T) {
 	lib.scan()
 	lib.want("info file removed", book, "Tagged Emma / Tagged Author / Tagged overview / 7")
 
+	lib.remove(dir + "emma.opf") // the broken one would hold the book back after an upgrade
+
 	// An earlier build took Calibre's placeholders for a title and an author.
 	lib.epub("Placeholder/one.epub", `<title>Tagged Three</title>`)
 	lib.write("Placeholder/one.opf", `<package><metadata><title>Unknown</title><creator>Unknown</creator></metadata></package>`)
@@ -360,6 +362,18 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.scan()
 	lib.scan()
 	lib.want("unreadable and never recorded", book, "Edited Emma / Jane Austen / Edited overview")
+	id := lib.id(book)
+	lib.rename("Emma", "Emma {hardcover-1}")
+	lib.scan()
+	lib.want("and moved", "Emma {hardcover-1}/emma.epub", "Edited Emma / Jane Austen / Edited overview")
+	lib.rename("Emma {hardcover-1}", "Emma")
+	lib.scanFile("Emma {hardcover-1}/emma.epub")
+	lib.write("Emma/emma.opf", `<package><metadata><ti`) // no more usable than before
+	lib.scan()
+	lib.want("and back from missing", book, "Edited Emma / Jane Austen / Edited overview")
+	if lib.id(book) != id {
+		t.Error("an ebook that could not be read lost its item on the way")
+	}
 	if lib.enriched != enriched {
 		t.Errorf("an ebook left as it was queued %d enrichments", lib.enriched-enriched)
 	}
@@ -392,6 +406,53 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.scan()
 	lib.want("named again", "One/One.epub", "One / Writer / Tagged overview")
 	lib.want("named again", "Two/Two.fb2", "Two / Writer")
+}
+
+// While the disk of an ebook is away, a copy joins the item in its place. The original
+// is a book of its own when it is back, at its path or moved meanwhile: two identical
+// files never share an item.
+func TestEbookBackBesideItsCopyDB(t *testing.T) {
+	for _, back := range []string{"Disk", "Moved"} {
+		t.Run(back, func(t *testing.T) {
+			lib := newBookInfoLibrary(t, "ebooks")
+			author := fmt.Sprintf("Author %d", lib.folder.ID)
+			lib.epub("Disk/Emma.epub", epubInfo("Emma", author))
+			lib.fb2("Emma.fb2", "Emma", author)
+			lib.scan()
+			id := lib.id("Emma.fb2")
+
+			old := time.Now().Add(-24 * time.Hour)
+			if err := os.CopyFS(lib.path("Copy"), os.DirFS(lib.path("Disk"))); err != nil {
+				t.Fatal(err)
+			}
+			for _, rel := range []string{"Disk/Emma.epub", "Copy/Emma.epub"} {
+				if err := os.Chtimes(lib.path(rel), old, old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lib.scanFile("Disk/Emma.epub")
+			away := "../" + filepath.Base(t.TempDir()) + "/Disk"
+			lib.rename("Disk", away)
+			if err := os.Mkdir(lib.path("Disk"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(lib.path("Disk"), old, old); err != nil {
+				t.Fatal(err)
+			}
+			lib.exec(`UPDATE media_files SET missing_since = now() WHERE file_path = $1`, lib.path("Disk/Emma.epub"))
+			lib.scan()
+			if got := lib.id("Copy/Emma.epub"); got != id {
+				t.Fatalf("the copy is item %s, want %s", got, id)
+			}
+
+			lib.remove("Disk")
+			lib.rename(away, back)
+			lib.scan()
+			if original, copied := lib.id(back+"/Emma.epub"), lib.id("Copy/Emma.epub"); original == id || copied != id {
+				t.Errorf("the original is item %s and its copy %s, want another item and %s", original, copied, id)
+			}
+		})
+	}
 }
 
 // A folder's files stay with the one book they were about when others arrive,
@@ -747,6 +808,88 @@ func TestMovedAudiobookKeepsItsItemDB(t *testing.T) {
 	}
 }
 
+// A scan never waits for a second connection while its transaction holds one: with
+// all of them held by publishing scans, none would come.
+func TestMovedBookNeedsOneConnectionDB(t *testing.T) {
+	for _, kind := range []string{"ebooks", "audiobooks"} {
+		t.Run(kind, func(t *testing.T) {
+			lib := newBookInfoLibrary(t, kind)
+			book := "Old/book.epub"
+			if kind == "audiobooks" {
+				book = "Old/book.mp3"
+				lib.audio(book, fmt.Sprintf(`"title":"Book","artist":"Author","narrator":"Narrator %d","date":"2015"`, lib.folder.ID))
+			} else {
+				lib.epub(book, epubInfo("Book", "Author"))
+			}
+			lib.scan()
+			id := lib.id(book)
+			lib.rename("Old", "New")
+			book = strings.Replace(book, "Old", "New", 1)
+			// Written again, so that only what the book says finds its item.
+			if err := os.Chtimes(lib.path(book), time.Now(), time.Now().Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			cfg := lib.pool.Config()
+			cfg.MaxConns = 1
+			pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer pool.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			if err := lib.newScanner(pool, lib.scanner.ffprobePath).ScanFile(ctx, lib.path(book), lib.folder); err != nil {
+				t.Fatal(err)
+			}
+			if got := lib.id(book); got != id {
+				t.Errorf("the moved book is item %s, want %s", got, id)
+			}
+		})
+	}
+}
+
+// An admin merged two audiobooks and both folders stay. Each is compared with its own
+// last read, so nothing is written again and an edit stands, and each can move or
+// drop out and come back on its own.
+func TestMergedAudiobookFoldersDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "audiobooks")
+	for _, dir := range []string{"One", "Two"} {
+		lib.audio(dir+"/"+dir+".mp3", `"title":"Book"`)
+		lib.write(dir+"/metadata.json", `{"description":"`+dir+`"}`)
+	}
+	lib.scan()
+	id := lib.id("One/One.mp3")
+	other := lib.id("Two/Two.mp3")
+	for _, table := range []string{"media_files", "media_item_roots", "book_info_files"} {
+		lib.exec(`UPDATE `+table+` SET content_id = $1 WHERE content_id = $2`, id, other)
+	}
+	lib.exec(`DELETE FROM media_items WHERE content_id = $1`, other)
+	lib.exec(`DELETE FROM book_info_files WHERE content_id = $1`, id) // merged before the upgrade
+	lib.scan()
+	lib.exec(`UPDATE media_items SET overview = 'Mine' WHERE content_id = $1`, id)
+	written := func() string {
+		return lib.value("One/One.mp3", `SELECT string_agg(b.root_path || b.xmin::text, ',' ORDER BY b.root_path) FROM book_info_files b WHERE b.content_id = mi.content_id`)
+	}
+	before := written()
+	lib.scan()
+	lib.scan()
+	lib.wantValue("scanned again", "One/One.mp3", "mi.overview", "Mine")
+	if after := written(); after != before {
+		t.Errorf("scans of unchanged folders wrote their reads again: %s, now %s", before, after)
+	}
+
+	away := "../" + filepath.Base(t.TempDir()) + "/Two"
+	lib.rename("One", "Three")
+	lib.rename("Two", away)
+	lib.scan()
+	lib.rename(away, "Two")
+	lib.scan()
+	if one, two := lib.id("Three/One.mp3"), lib.id("Two/Two.mp3"); one != id || two != id {
+		t.Errorf("after one folder moved and the other was away, their items are %s and %s, want %s", one, two, id)
+	}
+	lib.wantValue("moved and back", "Three/One.mp3", "mi.overview", "Mine")
+}
+
 // A book under an offline library root has not left it: a copy elsewhere is another
 // book, whether it is recognized by its files or by its credits.
 func TestAudiobookUnderOfflineRootKeepsItsItemDB(t *testing.T) {
@@ -779,6 +922,9 @@ func TestAudiobookUnderOfflineRootKeepsItsItemDB(t *testing.T) {
 				}
 			}
 			lib.scanFile("Copy/a.mp3")
+			lib.exec(`UPDATE media_files SET missing_since = now() WHERE content_id = $1`, id) // as a nested mount that dropped
+			lib.audio("Credits/a.mp3", fmt.Sprintf(`"album":"Book","artist":"Author","narrator":"Narrator %d","date":"2015"`, lib.folder.ID))
+			lib.scanFile("Credits/a.mp3")
 			if emptied {
 				if err := os.Remove(away); err != nil {
 					t.Fatal(err)
@@ -788,8 +934,8 @@ func TestAudiobookUnderOfflineRootKeepsItsItemDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			lib.scan()
-			if got := lib.id(book + "/a.mp3"); got != id || lib.id("Copy/a.mp3") == id {
-				t.Errorf("after the root was back, the book is item %s, want %s, and its copy %s", got, id, lib.id("Copy/a.mp3"))
+			if got, files, credits := lib.id(book+"/a.mp3"), lib.id("Copy/a.mp3"), lib.id("Credits/a.mp3"); got != id || files == id || credits == id {
+				t.Errorf("after the root was back, the book is item %s, want %s, and the others are %s and %s", got, id, files, credits)
 			}
 		})
 	}

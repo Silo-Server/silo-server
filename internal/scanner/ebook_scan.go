@@ -719,6 +719,9 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	}
 	probes := &groupLocks.probes
 	file := buildEbookMediaFile(folder, filePath, size, modifiedAt, &parsedEbook{Format: strings.TrimPrefix(ebookFileFormat(filePath), ".")}, "")
+	if err := probes.load(ctx, s, folder); err != nil {
+		return err
+	}
 	home, err := s.settleEbook(ctx, s.fileRepo.Pool(), folder, probes, &file, nil)
 	if err != nil {
 		return err
@@ -727,15 +730,22 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	if noBook() {
 		return nil
 	}
-	if home.here && home.last == nil {
-		if unread, err := s.fileRepo.bookInfoUnread(ctx, folder.ID, filePath, home.contentID, candidate.info); err != nil {
-			return err
-		} else if unread {
-			if fileUnchanged {
-				skip()
-			}
-			return nil
+	// unread says that the item must stay as it is until the book can be read.
+	var unread bool
+	findUnread := func() (err error) {
+		if unread = false; home.contentID != "" && !home.joined && home.last == nil {
+			unread, err = s.fileRepo.bookInfoUnread(ctx, folder.ID, filePath, home.contentID, candidate.info)
 		}
+		return err
+	}
+	if err := findUnread(); err != nil {
+		return err
+	}
+	if unread && home.here {
+		if fileUnchanged {
+			skip()
+		}
+		return nil
 	}
 
 	embedded, err := parseEbookFile(filePath)
@@ -744,6 +754,16 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	}
 	var parsed parsedEbook
 	var added bool
+	// A file that starts over keeps the lock of its group, or many copies of a book
+	// would overtake each other until they run out of tries.
+	var group *sync.Mutex
+	release := func() {
+		if group != nil {
+			group.Unlock()
+			group = nil
+		}
+	}
+	defer release()
 	for range maxBookSettleTries {
 		parsed = embedded
 		groupKey := parsed.readInfo(ctx, candidate.info, home.last, filePath)
@@ -752,17 +772,19 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		if err != nil {
 			return fmt.Errorf("resolve ebook authors: %w", err)
 		}
-		group := groupLocks.mutex(groupKey)
-		group.Lock()
+		if next := groupLocks.mutex(groupKey); next != group {
+			release()
+			group = next
+			group.Lock()
+		}
 		// Everything the read found is written in one transaction, the file row that
 		// marks it done included, so a failure anywhere leaves it all to the next scan.
 		err = catalog.RetryOnDeadlock(ctx, func() error {
 			return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) (err error) {
-				home, added, err = s.publishEbookTx(ctx, tx, folder, probes, home, &file, &parsed, authors)
+				home, added, err = s.publishEbookTx(ctx, tx, folder, probes, home, &file, &parsed, authors, unread)
 				return err
 			})
 		})
-		group.Unlock()
 		if err == nil {
 			break
 		}
@@ -772,12 +794,19 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		if !errors.Is(err, errBookMoved) {
 			return fmt.Errorf("write ebook: %w", err)
 		}
+		if err := findUnread(); err != nil {
+			return err
+		}
 	}
+	release()
 	contentID := file.ContentID
 	if contentID == "" {
 		return fmt.Errorf("write ebook: %w", errBookMoved)
 	}
 	files.wrote(added)
+	if unread {
+		return nil
+	}
 	if err := applyEbookLocalCover(ctx, s.itemRepo, s.imageCacher, contentID, filePath, &parsed); err != nil {
 		slog.WarnContext(ctx, "ebook scan: local cover upload failed", "component", "scanner",
 			"folder_id", folder.ID,
@@ -867,9 +896,10 @@ func (s *Scanner) autoLinkLiteraryWork(ctx context.Context, contentID string) {
 }
 
 // publishEbookTx writes an ebook read for home: its item, credits, series, IDs and
-// file row, and the read itself. It returns the home the file has now, with
-// errBookMoved when that is another one, and then writes nothing.
-func (s *Scanner) publishEbookTx(ctx context.Context, tx pgx.Tx, folder *models.MediaFolder, probes *bookProbes, home bookHome, file *models.MediaFile, book *parsedEbook, authors []models.ItemPerson) (settled bookHome, added bool, err error) {
+// file row, and the read itself. An unread book only gets its row to this path. It
+// returns the home the file has now, with errBookMoved when that is another one, and
+// then writes nothing.
+func (s *Scanner) publishEbookTx(ctx context.Context, tx pgx.Tx, folder *models.MediaFolder, probes *bookProbes, home bookHome, file *models.MediaFile, book *parsedEbook, authors []models.ItemPerson, unread bool) (settled bookHome, added bool, err error) {
 	file.ContentID = ""
 	if err := catalog.LockShownFormatTx(ctx, tx, folder.ID, librarykind.FormatEbook); err != nil {
 		return home, false, err
@@ -893,6 +923,9 @@ func (s *Scanner) publishEbookTx(ctx context.Context, tx pgx.Tx, folder *models.
 		}
 	}
 	file.ContentID = settled.contentID
+	if unread {
+		return settled, false, keepEbookTx(ctx, tx, file)
+	}
 	curated, added, err := s.writeEbookTx(ctx, tx, file, book, authors)
 	if err != nil {
 		return settled, false, err
