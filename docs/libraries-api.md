@@ -83,8 +83,8 @@ library. It also leaves out files of a series that is still `unmatched`, `pendin
 covers it. A file can appear briefly after its series matches and before its episodes
 are linked. Scanning an unchanged file again doesn't link it: a file named by the air
 date of an episode the provider added later stays listed until the next metadata refresh
-for the series. A refresh changes nothing for a series an admin ignored, so its files need
-a season and episode number in their names.
+for the series. A refresh doesn't look up episodes for a series an admin ignored: its files
+need an episode number, and a season from the name or the season folder.
 
 `getLibraryCapabilities` reports `unlinked_episode_files` when the server supports the list.
 
