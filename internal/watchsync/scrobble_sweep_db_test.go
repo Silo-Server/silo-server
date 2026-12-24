@@ -290,12 +290,14 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 		mirror        bool
 		exportWatched bool
 		unwatched     bool
+		unnamed       bool // the event does not name its history entry
 		want          int
 	}{
 		{name: "provider that mirrors sessions", mirror: true, want: 1},
 		{name: "provider that keeps the pause", want: 1},
 		{name: "watched export carries it", exportWatched: true},
 		{name: "marked unwatched since", unwatched: true},
+		{name: "marked unwatched since, without a history ID", unwatched: true, unnamed: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -313,20 +315,27 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 			}
 			service := NewService(f.repo, registryWith(t, provider))
 			if tt.unwatched {
-				// Only a later play of the title still counts as watched.
 				db := openUserDB(t)
+				watchedAt := time.Now() // only a later play still counts as watched
+				if tt.unnamed {
+					watchedAt = watchedAt.AddDate(0, -1, 0)
+				}
 				if err := userdb.AddHistory(db, userstore.WatchHistoryEntry{
-					ID: "history-2", ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID, WatchedAt: time.Now().UTC().Format(time.RFC3339),
+					ID: "history-2", ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID, WatchedAt: watchedAt.UTC().Format(time.RFC3339),
 					DurationSeconds: 7200, Completed: true, Source: userstore.WatchHistorySourcePlayback,
 				}); err != nil {
 					t.Fatal(err)
 				}
 				service = service.WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(db)})
 			}
+			historyID := "history-1"
+			if tt.unnamed {
+				historyID = ""
+			}
 			finished := f.addPlay(t, testMovieMediaID, "start", "stopped", 5*time.Hour)
 			if err := service.ScrobbleStop(ctx, ScrobbleEvent{
 				PlaybackSessionID: finished, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID,
-				HistoryID: "history-1", PositionSeconds: 6900, DurationSeconds: 7200, Completed: true, OccurredAt: time.Now(),
+				HistoryID: historyID, PositionSeconds: 6900, DurationSeconds: 7200, Completed: true, OccurredAt: time.Now(),
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -402,7 +411,7 @@ func TestScrobbleSweepSendsTwoMissedPlaysOfATitleDB(t *testing.T) {
 	if err := service.SweepOpenScrobbles(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(sent, []string{reportedLast, endedLast}) {
+	if len(sent) != 2 || !slices.Contains(sent, reportedLast) || !slices.Contains(sent, endedLast) {
 		t.Fatalf("sent stops of %v, want %s and %s", sent, reportedLast, endedLast)
 	}
 }

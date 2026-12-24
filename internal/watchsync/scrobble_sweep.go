@@ -136,10 +136,11 @@ func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mi
 					OR (lc.session_id IS NULL AND s.updated_at < now() - $2::interval))
 				AND s.playback_session_id NOT IN (`+unsettledViewingsSQL+`)
 				AND (rule.after_newer OR lc.session_id IS NOT NULL)
-				-- Watched export has reported this watch, or is about to.
-				AND (c.provider = ANY($4::text[]) OR NOT EXISTS (SELECT 1 FROM watch_provider_history_exports e
-					WHERE e.connection_id = s.connection_id AND e.history_id = s.history_id
-						AND (c.export_watched_enabled OR e.status NOT IN ('pending', 'failed'))))
+				-- Watched export reports finished plays while it is on, and may
+				-- have reported this one before it was turned off.
+				AND (c.provider = ANY($4::text[]) OR NOT (s.completed AND (c.export_watched_enabled OR EXISTS (
+					SELECT 1 FROM watch_provider_history_exports e
+					WHERE e.connection_id = s.connection_id AND e.history_id = s.history_id AND e.status NOT IN ('pending', 'failed')))))
 			FOR UPDATE OF s SKIP LOCKED
 		), due AS (
 			-- Apart from the scan above, so it looks up newer plays only for
@@ -428,12 +429,22 @@ func (s *Service) tooLate(session ScrobbleSession, conn Connection) bool {
 // stillWatched reports whether the viewer's history still holds the finished
 // play of session: they may have marked the title unwatched since.
 func (s *Service) stillWatched(ctx context.Context, conn Connection, session ScrobbleSession) (bool, error) {
-	if session.HistoryID == "" {
-		return true, nil
+	if session.HistoryID != "" || s.storeProvider == nil {
+		plays, err := s.playsStillWatched(ctx, conn.UserID, conn.ProfileID, []LocalPlay{{MediaItemID: session.MediaItemID, HistoryID: session.HistoryID}})
+		if err != nil {
+			return false, fmt.Errorf("read history of a finished play: %w", err)
+		}
+		return len(plays) > 0, nil
 	}
-	plays, err := s.playsStillWatched(ctx, conn.UserID, conn.ProfileID, []LocalPlay{{MediaItemID: session.MediaItemID, HistoryID: session.HistoryID}})
+	// A Jellyfin client can end a play without a stop report, and its event
+	// then does not name the history entry.
+	store, err := s.storeProvider.ForUser(ctx, conn.UserID)
+	if err != nil {
+		return false, fmt.Errorf("open user store: %w", err)
+	}
+	watched, err := hasVisibleCompletedHistoryAtOrAfter(ctx, store, conn.ProfileID, session.MediaItemID, session.StartedAt)
 	if err != nil {
 		return false, fmt.Errorf("read history of a finished play: %w", err)
 	}
-	return len(plays) > 0, nil
+	return watched, nil
 }
