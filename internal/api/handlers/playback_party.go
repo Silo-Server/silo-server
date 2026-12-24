@@ -185,7 +185,10 @@ func (h *PlaybackHandler) activatePartyAttempt(ctx context.Context, record *play
 	}
 	session, err := h.sessionMgr.GetSession(record.SessionID)
 	if err != nil || session == nil {
-		session = h.attemptSessionV2(ctx, record, floatOrZeroHandlerV3(record.NormalizedRequest.StartPosition), false)
+		session, err = h.attemptSessionV2(ctx, record, floatOrZeroHandlerV3(record.NormalizedRequest.StartPosition), false)
+		if err != nil {
+			return playbackStoreOperationError()
+		}
 		h.fillDetachedSession(ctx, session, record.CreatedAt)
 		applyAttemptPlanFacts(session, record, false)
 	}
@@ -194,9 +197,12 @@ func (h *PlaybackHandler) activatePartyAttempt(ctx context.Context, record *play
 	session.PreparingParty = false
 	start := h.lifecycleStart(ctx, session, LifecycleFrontendNative)
 	var event watchsync.ScrobbleEvent
-	if target := playbackProgressTarget(file); !session.DisableProgressPersistence && h.WatchScrobbler != nil && target != "" {
-		event = h.scrobbleEventForSession(ctx, session, target, float64(file.Duration), session.Position)
-		event.OccurredAt = start.StartedAt
+	if !session.DisableProgressPersistence && h.WatchScrobbler != nil {
+		// A part of a multipart video reports its place on the whole item.
+		if placed, ok := h.sessionScrobbleEvent(ctx, session, file); ok {
+			event = placed
+			event.OccurredAt = start.StartedAt
+		}
 	}
 	var transition LifecycleTransition
 	won, err := store.ActivateWatchPartyPreparation(ctx, p.RoomID, record.SessionID, record.PartyPreparationRevision, func(tx pgx.Tx) error {

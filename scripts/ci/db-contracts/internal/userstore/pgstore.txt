@@ -1,0 +1,2 @@
+# Paging through watch history shows every play once, in order.
+./internal/userstore/pgstore TestListHistoryPageWalksEveryVisiblePlayDB

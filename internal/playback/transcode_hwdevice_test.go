@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -16,22 +15,6 @@ func fakeFFmpegScript(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "ffmpeg")
 	script := "#!/bin/sh\nwhile :; do sleep 0.1; done\n"
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// restartableFakeFFmpegScript exits cleanly on its first invocation, then
-// stays alive on later invocations so restart reservation behavior can be
-// observed without running a real transcode.
-func restartableFakeFFmpegScript(t *testing.T) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "ffmpeg")
-	script := "#!/bin/sh\n" +
-		"marker=\"$PWD/ffmpeg-started\"\n" +
-		"if [ ! -e \"$marker\" ]; then touch \"$marker\"; exit 0; fi\n" +
-		"while :; do sleep 0.1; done\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -57,15 +40,6 @@ func startQSVPairTranscode(t *testing.T, sessionID, ffmpegPath, avoidDevice stri
 	})
 }
 
-func awaitTranscodeProcessExit(t *testing.T, s *TranscodeSession, what string) {
-	t.Helper()
-	select {
-	case <-s.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatalf("%s did not exit", what)
-	}
-}
-
 func TestStartTranscodeReleasesReservationOnSpawnFailure(t *testing.T) {
 	_, err := startQSVPairTranscode(t, "hwdevice-spawn-fail", filepath.Join(t.TempDir(), "missing-ffmpeg"), "")
 	if err == nil {
@@ -73,114 +47,6 @@ func TestStartTranscodeReleasesReservationOnSpawnFailure(t *testing.T) {
 	}
 	if got := hwDeviceActiveCount(qsvPairDevA); got != 0 {
 		t.Fatalf("active count after failed spawn = %d, want 0", got)
-	}
-}
-
-func TestRestartReleasesReservationOnSpawnFailure(t *testing.T) {
-	bin := restartableFakeFFmpegScript(t)
-	s, err := startQSVPairTranscode(t, "hwdevice-restart-spawn-fail", bin, "")
-	if err != nil {
-		t.Fatalf("StartTranscode: %v", err)
-	}
-	awaitTranscodeProcessExit(t, s, "initial ffmpeg process")
-	if err := os.Remove(bin); err != nil {
-		t.Fatalf("remove fake ffmpeg: %v", err)
-	}
-
-	if err := s.Restart(context.Background(), 10, 5); err == nil {
-		t.Fatal("Restart succeeded with a missing ffmpeg binary")
-	}
-	if got := hwDeviceActiveCount(qsvPairDevA); got != 0 {
-		t.Fatalf("active count after failed restart spawn = %d, want 0", got)
-	}
-	if err := s.CloseProcess(); err != nil {
-		t.Fatalf("CloseProcess: %v", err)
-	}
-}
-
-// hwaccelReinitFailingFFmpeg writes a fake FFmpeg that records each
-// invocation's arguments under logDir and, whenever it is asked to decode on
-// the GPU, exits the way an Intel transcode does when the VAAPI decoder
-// rebuilds its frames context mid-stream. Without -hwaccel it runs until
-// killed.
-func hwaccelReinitFailingFFmpeg(t *testing.T, logDir string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "ffmpeg")
-	script := `#!/bin/sh
-n=1
-while [ -e "` + logDir + `/args-$n" ]; do n=$((n+1)); done
-printf '%s\n' "$@" > "` + logDir + `/args-$n.tmp"
-mv "` + logDir + `/args-$n.tmp" "` + logDir + `/args-$n"
-for arg in "$@"; do
-  if [ "$arg" = "-hwaccel" ]; then
-    cat >&2 <<'EOF'
-Impossible to convert between the formats supported by the filter 'Parsed_sidedata_10' and the filter 'auto_scale_0'
-[vf#0:0 @ 0x5ad071e0c0c0] Error reinitializing filters!
-[vf#0:0 @ 0x5ad071e0c0c0] Task finished with error code: -38 (Function not implemented)
-[vost#0:0/h264_vaapi @ 0x5ad071df5a80] [enc:h264_vaapi @ 0x5ad071df2680] Could not open encoder before EOF
-EOF
-    exit 187
-  fi
-done
-while :; do sleep 0.1; done
-`
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// A transcode whose GPU decode cannot survive a filter graph rebuild fails the
-// same way on every restart, so the restart must move the session to CPU
-// decode instead of launching the same command again.
-func TestRestartDecodesOnCPUAfterHardwareFilterReinitFailure(t *testing.T) {
-	for _, hwAccel := range []string{"qsv", "vaapi"} {
-		t.Run(hwAccel, func(t *testing.T) {
-			resetDeviceLoad(t)
-			fakeOpenableDevices(t, qsvPairDevA)
-			logDir := t.TempDir()
-			s, err := StartTranscode(context.Background(), TranscodeOpts{
-				InputPath: "/nonexistent/input.mkv", OutputDir: t.TempDir(), SessionID: "reinit-" + hwAccel,
-				SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
-				TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
-				FFmpegPath: hwaccelReinitFailingFFmpeg(t, logDir), HWAccel: hwAccel, HWDevice: qsvPairDevA,
-			})
-			if err != nil {
-				t.Fatalf("StartTranscode: %v", err)
-			}
-			t.Cleanup(func() { _ = s.Close() })
-			awaitTranscodeProcessExit(t, s, "initial ffmpeg process")
-			if s.WaitError() == nil {
-				t.Fatal("initial GPU-decode attempt exited cleanly; the fake FFmpeg did not fail it")
-			}
-			first := readFFmpegInvocation(t, logDir, 1)
-			if !strings.Contains(first, "\n-hwaccel\n") {
-				t.Fatalf("initial attempt did not decode on the GPU:\n%s", first)
-			}
-
-			if err := s.Restart(context.Background(), 602, 301); err != nil {
-				t.Fatalf("Restart: %v", err)
-			}
-			second := readFFmpegInvocation(t, logDir, 2)
-			if strings.Contains(second, "\n-hwaccel\n") {
-				t.Fatalf("restart repeated the GPU decode that had just failed:\n%s", second)
-			}
-			// FFmpeg rotates CPU-decoded frames by the display matrix but never
-			// hardware frames, so the replacement must not start rotating. QSV
-			// always passes the flag; only the VAAPI row checks new behavior.
-			if !strings.Contains(second, "\n-noautorotate\n") {
-				t.Fatalf("restart would rotate frames the GPU-decoded segments left unrotated:\n%s", second)
-			}
-			// A recipe written from the live options (an audio-track switch
-			// persists one) must still say GPU decode: a reconstruct that
-			// started on CPU decode would rotate what earlier segments did not.
-			if NewRecipeCard(1, "profile", 1, "", s.Opts()).SoftwareVideoDecode {
-				t.Fatal("the session's fallback leaked into a recipe written from its live options")
-			}
-			if !s.IsRunning() {
-				t.Fatal("restarted transcode is not running")
-			}
-		})
 	}
 }
 

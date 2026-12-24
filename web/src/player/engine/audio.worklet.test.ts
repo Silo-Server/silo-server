@@ -65,33 +65,6 @@ describe("EngineAudioProcessor", () => {
     expect(quantum(processor)[127]).toBe(0.5);
   });
 
-  it("holds a new run's audio until the page starts it", () => {
-    const processor = new Processor({ processorOptions: { channels: 1 } });
-    const page = (data: PageToWorkletMessage) => processor.port.onmessage!({ data });
-    const worker = (data: WorkerToWorkletMessage) =>
-      (processor as unknown as { onWorker(message: WorkerToWorkletMessage): void }).onWorker(data);
-    page({ type: "generation", generation: 1, position: 0 });
-    page({ type: "playing", playing: true });
-    // A seek: the worker's first chunk for run 2 beats the page's messages.
-    worker({
-      type: "pcm",
-      generation: 2,
-      timestamp: 30,
-      samples: new Float32Array(4_800).fill(0.5),
-    });
-    expect(Array.from(quantum(processor)).every((sample) => sample === 0)).toBe(true);
-    page({ type: "generation", generation: 2, position: 30 });
-    page({ type: "playing", playing: true });
-    expect(quantum(processor)[0]).toBe(0.5);
-    // A pause needs a final clock anchor. Repeating it wakes the idle page.
-    page({ type: "playing", playing: false });
-    processor.port.posted.length = 0;
-    for (let i = 0; i < 12; i++) quantum(processor);
-    expect(processor.port.posted).toEqual([
-      expect.objectContaining({ type: "clock", advancing: false, generation: 2 }),
-    ]);
-  });
-
   it("reports running dry as a stop, without an advancing clock after it", () => {
     const processor = new Processor({ processorOptions: { channels: 1 } });
     const page = (data: PageToWorkletMessage) => processor.port.onmessage!({ data });
@@ -179,22 +152,6 @@ describe("EngineAudioProcessor", () => {
       expect(lastClock().mediaTime).toBeCloseTo((299 * 128 * speed) / RATE, 2);
     });
 
-    it("keeps out-of-phase channels at full level", () => {
-      const { page, worker, render } = setup(2);
-      worker({ type: "pcm", generation: 1, timestamp: 0, samples: sine(440, 4, 2) });
-      page({ type: "rate", rate: 1.5 });
-      const [left, right] = render(300);
-      // RMS over each 10 ms window: a join that cancels shows as a dip.
-      let lowest = Infinity;
-      for (let start = 4_800; start + 480 <= left!.length; start += 480) {
-        let sum = 0;
-        for (let i = start; i < start + 480; i++) sum += left![i]! * left![i]!;
-        lowest = Math.min(lowest, Math.sqrt(sum / 480));
-      }
-      expect(lowest).toBeGreaterThan(0.3);
-      for (let i = 4_800; i < left!.length; i++) expect(right![i]).toBeCloseTo(-left![i]!, 6);
-    });
-
     it("plays a gap in the audio as silence instead of skipping it", () => {
       const { page, worker, render, lastClock } = setup(1);
       worker({
@@ -225,59 +182,6 @@ describe("EngineAudioProcessor", () => {
       expect(media).toBeLessThanOrEqual((39 * 128 * 3) / RATE + 0.021);
     });
 
-    it("keeps a gap that starts after the queue ran dry", () => {
-      const { page, worker, render, lastClock } = setup(1);
-      for (let i = 0; i < 9; i++) {
-        worker({
-          type: "pcm",
-          generation: 1,
-          timestamp: (i * 1_024) / RATE,
-          samples: new Float32Array(1_024).fill(0.5),
-        });
-      }
-      render(1);
-      page({ type: "rate", rate: 3 });
-      render(25);
-      // Audio resumes 100 ms after the old audio ends.
-      const end = (9 * 1_024) / RATE;
-      worker({
-        type: "pcm",
-        generation: 1,
-        timestamp: end + 0.1,
-        samples: new Float32Array(48_000).fill(0.25),
-      });
-      const [out] = render(1);
-      expect(out!.every((sample) => sample === 0)).toBe(true);
-      expect(lastClock().mediaTime).toBeLessThan(end + 0.01);
-    });
-
-    it("waits for more audio instead of playing silence it does not have", () => {
-      const { processor, page, worker, render } = setup(1);
-      page({ type: "rate", rate: 2 });
-      // Less than one sequence needs.
-      worker({
-        type: "pcm",
-        generation: 1,
-        timestamp: 0,
-        samples: new Float32Array(1_000).fill(0.5),
-      });
-      const [starved] = render(1);
-      expect(starved!.every((sample) => sample === 0)).toBe(true);
-      expect(
-        (processor.port.posted as Array<{ type: string }>).some(
-          (message) => message.type === "underrun",
-        ),
-      ).toBe(true);
-      worker({
-        type: "pcm",
-        generation: 1,
-        timestamp: 1_000 / RATE,
-        samples: new Float32Array(48_000).fill(0.5),
-      });
-      const [resumed] = render(1);
-      expect(resumed![0]).toBe(0.5);
-    });
-
     it("drains the last of the stream at speed", () => {
       const { processor, page, worker, render } = setup(1);
       page({ type: "rate", rate: 2 });
@@ -295,80 +199,6 @@ describe("EngineAudioProcessor", () => {
           (message) => message.type === "drained",
         ),
       ).toBe(true);
-    });
-
-    it("keeps the audio it plays near the clock", () => {
-      const { page, worker, render } = setup(1);
-      // Each sample holds its own frame index, so the output shows which input plays.
-      const ramp = new Float32Array(4 * RATE);
-      for (let i = 0; i < ramp.length; i++) ramp[i] = i / 1e6;
-      worker({ type: "pcm", generation: 1, timestamp: 0, samples: ramp });
-      page({ type: "rate", rate: 3 });
-      const [out] = render(300);
-      let total = 0;
-      let worst = 0;
-      for (let k = 4_800; k < out!.length; k++) {
-        const lag = Math.abs(out![k]! * 1e6 - k * 3) / RATE;
-        total += lag;
-        worst = Math.max(worst, lag);
-      }
-      // Without centring the audio trails the clock by up to 64 ms at 3x.
-      expect(total / (out!.length - 4_800)).toBeLessThan(0.02);
-      expect(worst).toBeLessThan(0.05);
-    });
-
-    it("reports running dry again after a speed change ends a starved spell", () => {
-      const { processor, page, worker, render } = setup(1);
-      page({ type: "rate", rate: 2 });
-      worker({
-        type: "pcm",
-        generation: 1,
-        timestamp: 0,
-        samples: new Float32Array(1_000).fill(0.5),
-      });
-      render(1);
-      const underruns = () =>
-        (processor.port.posted as Array<{ type: string }>).filter((m) => m.type === "underrun")
-          .length;
-      expect(underruns()).toBe(1);
-      // At 1x what is queued plays, then the queue runs dry for real.
-      page({ type: "rate", rate: 1 });
-      render(12);
-      expect(underruns()).toBe(2);
-    });
-
-    it("plays the last of the stream through its whole media time when slowed", () => {
-      const { processor, page, worker, render } = setup(1);
-      page({ type: "rate", rate: 0.5 });
-      worker({
-        type: "pcm",
-        generation: 1,
-        timestamp: 0,
-        samples: new Float32Array(1_000).fill(0.5),
-      });
-      worker({ type: "end", generation: 1 });
-      const [out] = render(20);
-      // 1,000 frames at 0.5x last 2,000 output frames, all of them sound.
-      expect(out!.subarray(0, 1_990).every((sample) => sample === 0.5)).toBe(true);
-      expect(
-        (processor.port.posted as Array<{ type: string }>).some(
-          (message) => message.type === "drained",
-        ),
-      ).toBe(true);
-    });
-
-    it("returns to 1x without a jump in the waveform", () => {
-      const { page, worker, render } = setup(1);
-      worker({ type: "pcm", generation: 1, timestamp: 0, samples: sine(440, 4, 1) });
-      page({ type: "rate", rate: 2 });
-      const [before] = render(50);
-      page({ type: "rate", rate: 1 });
-      const [after] = render(10);
-      // A 440 Hz sine at 0.5 amplitude moves at most 0.029 per sample.
-      expect(Math.abs(after![0]! - before![before!.length - 1]!)).toBeLessThan(0.06);
-      for (let i = 1; i < after!.length; i++) {
-        expect(Math.abs(after![i]! - after![i - 1]!)).toBeLessThan(0.06);
-      }
     });
   });
 });

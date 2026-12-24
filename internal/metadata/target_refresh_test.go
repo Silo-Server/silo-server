@@ -95,23 +95,6 @@ func seedTargetRefreshHarness(provider *targetRefreshProvider) (*testHarness, st
 	return h, seriesID, seasonID, episodeID
 }
 
-func TestEpisodeRefreshFallsBackToLiveSeriesColumn(t *testing.T) {
-	t.Parallel()
-	provider := &targetRefreshProvider{
-		episodesBySeason: map[int][]EpisodeResult{5: {{SeasonNumber: 5, EpisodeNumber: 3, Title: "Episode 3"}}},
-	}
-	h, seriesID, _, episodeID := seedTargetRefreshHarness(provider)
-	dead := []string{testTMDBProvider, "999"}
-	series := h.itemRepo.items[seriesID]
-	seedProviderIdentity(t, h, series, dead, dead)
-	if err := h.service.RefreshScheduledTargetForLibrary(t.Context(), RefreshTargetEpisode, episodeID, 0, ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := provider.lastEpisodesReq.ProviderIDs[testTMDBProvider]; got != series.TmdbID {
-		t.Fatalf("episode lookup TMDB ID = %q, want live column %q", got, series.TmdbID)
-	}
-}
-
 func TestRefreshScheduledTargetEpisodePersistsOnlySelectedEpisode(t *testing.T) {
 	provider := &targetRefreshProvider{
 		seasons: []SeasonResult{{

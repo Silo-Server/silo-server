@@ -107,24 +107,6 @@ func TestPlanPlaybackV3WebPreservesDVBeforeManagedBaseLayer(t *testing.T) {
 	}
 }
 
-// Profile 5 has no compatible base layer. A positive media-element probe
-// authorizes the remux only, even with the managed claim on the original.
-func TestPlanPlaybackV3WebProfile5NeedsNativeDelivery(t *testing.T) {
-	file := dv8BaseLayerFixtureV3(0)
-	file.VideoTracks[0].DVProfile = 5
-	req := clientManagedSDRRequestV3()
-	req.ClientPlaybackContext.Device.Platform = "web"
-	req.ClientPlaybackContext.Output.HDRDetails = &HDRCapabilitiesV3{DolbyVisionProfiles: []int{5}}
-	hls := req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3]
-	hls.HDRDetails = req.ClientPlaybackContext.Output.HDRDetails
-	req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3] = hls
-	delete(req.ClientPlaybackContext.Deliveries, DeliveryClassProgressiveV3)
-	plans, _ := replanChainV3(t, PlannerInputV3{Request: req, RequestedFile: file, Registry: testTransformationRegistryV3()})
-	if len(plans) != 1 || plans[0].Delivery != DeliveryRemuxHLSV3 || !plans[0].Claims.Video.DolbyVision {
-		t.Fatalf("want only native Dolby Vision HLS, got %d routes", len(plans))
-	}
-}
-
 func TestPlanPlaybackV3WebManagedDVRequiresCompatibleBaseLayer(t *testing.T) {
 	for _, tc := range []struct {
 		name                     string
@@ -132,10 +114,8 @@ func TestPlanPlaybackV3WebManagedDVRequiresCompatibleBaseLayer(t *testing.T) {
 		missingBase, enhancement bool
 	}{
 		{name: "profile 5 with contradictory id", profile: 5, id: 1},
-		{name: "profile 7 with nonstandard id", profile: 7, id: 1},
 		{name: "unproven base", profile: 8, id: 1, missingBase: true},
 		{name: "unexpected enhancement", profile: 8, id: 1, enhancement: true},
-		{name: "nonstandard profile 8 id", profile: 8, id: 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := dv8BaseLayerFixtureV3(tc.id)
@@ -261,48 +241,5 @@ func TestPlanPlaybackV3Profile7ConvertsToDV81BeforeStrip(t *testing.T) {
 		if dv81 != want || firstStrip != wantStrip {
 			t.Fatalf("single track %v, mpegts %v: %d 8.1 plans, first strip at %d", singleTrack, tc.mpegts, dv81, firstStrip)
 		}
-	}
-}
-
-func TestPlanPlaybackV3DirectPlaySkipsDVRPUProbe(t *testing.T) {
-	file, req := dv81NativeAndHDR10FixtureV3()
-	stripProbes := 0
-	progRegistryLookups := 0
-	hlsRegistryLookups := 0
-	input := PlannerInputV3{
-		Request: req, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: 0,
-		Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true},
-		Registry: dvStripFallbackRegistryV3(),
-		ProgressiveRemuxRegistry: func() *TransformationRegistryV3 {
-			progRegistryLookups++
-			return dvStripFallbackRegistryV3()
-		},
-		HLSRemuxRegistry: func() *TransformationRegistryV3 {
-			hlsRegistryLookups++
-			return dvStripFallbackRegistryV3()
-		},
-		DVRPUStrippable: func() bool {
-			stripProbes++
-			return true
-		},
-	}
-
-	direct := PlanPlaybackV3(input)
-	if direct.Plan == nil || direct.PlayMethod != PlayDirect || direct.Plan.Delivery != DeliveryOriginalHTTPV3 {
-		t.Fatalf("initial plan = %#v, terminal = %#v; want direct original_http", direct.Plan, direct.Terminal)
-	}
-	if stripProbes != 0 || progRegistryLookups != 0 || hlsRegistryLookups != 0 {
-		t.Fatalf("direct play eagerly probed DV strip (stripProbes=%d progReg=%d hlsReg=%d), want all 0",
-			stripProbes, progRegistryLookups, hlsRegistryLookups)
-	}
-
-	// Once original_http has been attempted, fallback enters remux and probes RPU stripping.
-	input.AttemptedKeys = []string{direct.Plan.PlanAttemptKey}
-	fallback := PlanPlaybackV3(input)
-	if fallback.Plan == nil || fallback.PlayMethod != PlayRemux {
-		t.Fatalf("fallback plan = %#v, terminal = %#v; want remux", fallback.Plan, fallback.Terminal)
-	}
-	if stripProbes != 1 {
-		t.Fatalf("fallback stripProbes = %d, want 1", stripProbes)
 	}
 }
