@@ -37903,7 +37903,7 @@ export interface components {
        */
       trickplay_generate?: boolean;
       /**
-       * @description Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)
+       * @description Library kind (movies, series, mixed, books, podcasts, manga); the audiobooks and ebooks types were replaced by books with book_formats
        * @example movies
        */
       type: string;
