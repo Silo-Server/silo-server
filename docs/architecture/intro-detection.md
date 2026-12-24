@@ -879,7 +879,10 @@ Providers with contribution enabled receive this server's markers through
 and the daily "Share detected markers" task (`contribute_markers`) sends the
 scanner intros and credits of episodes and movies to providers with automatic
 sharing on. It includes only markers at or above each provider's minimum
-confidence and skips specials and single parts of a split movie or episode.
+confidence and skips specials; its queries also leave out single parts of a
+split movie or episode, including for resends and corrections. `Claim` refuses a
+single part of a split movie or episode for every caller, covering automatic
+sharing, manual saves, and `POST /api/v2/admin/files/{fileId}/contribute`.
 Automatic sharing excludes intro chapters following a leading recap,
 including silence refinements, and all version copies of intros, which
 lack the source file's chapters. The candidate query and submission check
@@ -967,7 +970,11 @@ manual clear is resent only to a provider that declares `supports_absent`.
 Each resend names one provider, so a run of failures there ends only the
 resend pass, and the scanner passes still run for the other providers. A
 manual marker that never reached `Claim` (the save's server stopped first)
-leaves no row and is not resent.
+leaves no row and is not resent. Because a refused part leaves no row in
+`marker_contributions`, a marker first saved by hand while the file is a part is
+not sent on its own once the file becomes whole. The nightly task offers it only
+if the provider already has a row for that file and kind that still qualifies
+for a resend or correction.
 
 A manual save of a kind whose bounds are both within a second of a marker an
 online or plugin provider supplied, as the user was shown it, may repeat that
