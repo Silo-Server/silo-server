@@ -30770,6 +30770,36 @@
       "value": "đang chạy"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Tra cứu điểm đánh dấu trực tuyến đang tắt. Thay đổi “Nguồn điểm đánh dấu” để bật."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Chưa bật nhà cung cấp điểm đánh dấu nào để lấy điểm đánh dấu. Thay đổi trong “Nhà cung cấp điểm đánh dấu”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "“Lưu điểm đánh dấu trực tuyến” chưa được đặt thành “Lưu vào thư viện”. Điểm đánh dấu vẫn được tải khi cần."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Tra cứu điểm đánh dấu trực tuyến đang tạm dừng cho đến khi bạn hoàn tất thiết lập tại /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "đã bỏ qua"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -73326,16 +73356,64 @@
       "value": "Chung"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Lưu tên phim và phim bộ từ các nhà cung cấp bằng mọi ngôn ngữ để mỗi hồ sơ thấy và tìm kiếm được các tên này bằng ngôn ngữ của hồ sơ đó. Dùng khoảng 4 MB dung lượng cơ sở dữ liệu cho mỗi 1,000 mục. Các mục hiện có sẽ được cập nhật ở lần làm mới tiếp theo."
+      "value": "Tất cả ngôn ngữ"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Lưu tên bằng mọi ngôn ngữ"
+      "value": "Dùng khoảng 10 MB dung lượng cơ sở dữ liệu cho mỗi 1.000 mục."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Lưu tiêu đề và mô tả từ nhà cung cấp bằng các ngôn ngữ bạn chọn, để hồ sơ có thể xem và tìm kiếm tiêu đề bằng ngôn ngữ của mình. Bản dịch AI chỉ bổ sung những mô tả còn thiếu. Các mục hiện có sẽ được cập nhật trong lần làm mới tiếp theo."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Tiêu đề và mô tả bằng ngôn ngữ khác"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Mỗi ngôn ngữ dùng khoảng 0,5 MB dung lượng cơ sở dữ liệu cho mỗi 1.000 mục."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Chọn ít nhất một ngôn ngữ. Cài đặt này sẽ vẫn tắt cho đến khi bạn chọn."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ cần lưu"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Chọn ngôn ngữ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Tắt"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ đã chọn"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -91546,6 +91624,12 @@
     {
       "type": 0,
       "value": "Lịch sử chạy"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Chi tiết"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -144033,6 +144117,12 @@
     {
       "type": 0,
       "value": "Cấu hình bộ nhớ S3 riêng tư cho ảnh đại diện để bật ảnh đại diện hồ sơ tải lên."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Dùng chữ cái đầu"
     }
   ],
   "web.profiles.excludedTags.hint": [
