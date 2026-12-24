@@ -170,6 +170,32 @@ func TestNewFailureIsNotParkedByEarlierAttempts(t *testing.T) {
 	}
 }
 
+// Opening a series page for an incomplete episode queues a series parked for
+// missing details, which has not tried that episode, but not one parked for its
+// episodes, or every view would refresh it again.
+func TestViewQueuesParkedSeriesOnlyForNewEpisodeDebt(t *testing.T) {
+	for reasonMask, wantPriority := range map[int64]int{
+		RefreshDebtReasonCoreMetadataIncomplete:                                      300,
+		RefreshDebtReasonCoreMetadataIncomplete | RefreshDebtReasonEpisodeIncomplete: refreshDebtTerminalPriority,
+	} {
+		now := time.Now()
+		debts := newFakeRefreshDebtRepo()
+		debts.debts["series"] = &models.MetadataRefreshDebt{
+			TargetType: RefreshTargetItem, ContentID: "series", ReasonMask: reasonMask,
+			Priority: refreshDebtTerminalPriority, AttemptCount: refreshDebtFruitlessAttempts,
+			// Attempted just now, so a view may raise it but not start a refresh.
+			LastAttemptAt: &now, NextRefreshAt: now.Add(refreshDebtTerminalDelay),
+		}
+		s := &MetadataService{refreshDebtRepo: debts}
+		if err := s.RequestStaleMetadataRefresh(t.Context(), RefreshTargetItem, "series"); err != nil {
+			t.Fatal(err)
+		}
+		if got := debts.debts["series"].Priority; got != wantPriority {
+			t.Errorf("reasons %d: priority %d after a view, want %d", reasonMask, got, wantPriority)
+		}
+	}
+}
+
 // A parked TBA episode is looked up again soon after it airs and never twice
 // for the same check, and no check delays a refresh that was due sooner (#5531).
 func TestParkedProvisionalTitleIsCheckedAfterAiring(t *testing.T) {

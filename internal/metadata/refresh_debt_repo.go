@@ -414,8 +414,9 @@ func (r *RefreshDebtRepository) DeleteTargetDebt(ctx context.Context, targetType
 // RestartTerminalEpisodeDebt records the episode reason on an existing row.
 // It also resets terminal debt to nextRefreshAt with no attempts when the row
 // is not due or leased and was last attempted before attemptedBefore. Otherwise
-// only the reason changes, so a running refresh retains it when settling core
-// metadata. All conditions are evaluated against the current row atomically.
+// the schedule stays and only the reason is added, so a running refresh retains
+// it when settling core metadata. The added reason also lifts a parked row to
+// the default priority, so a view can queue it. All conditions are evaluated against the current row atomically.
 func (r *RefreshDebtRepository) RestartTerminalEpisodeDebt(
 	ctx context.Context,
 	targetType string,
@@ -438,14 +439,14 @@ func (r *RefreshDebtRepository) RestartTerminalEpisodeDebt(
 	_, err := r.pool.Exec(ctx, `
 		UPDATE metadata_refresh_debt
 		SET reason_mask = reason_mask | $3,
-			priority = CASE WHEN `+canRestart+` THEN GREATEST(priority, $4) ELSE priority END,
+			priority = CASE WHEN `+canRestart+` THEN GREATEST(priority, $4) ELSE GREATEST(priority, $8) END,
 			attempt_count = CASE WHEN `+canRestart+` THEN 0 ELSE attempt_count END,
 			next_refresh_at = CASE WHEN `+canRestart+` THEN $5 ELSE next_refresh_at END,
 			updated_at = NOW()
 		WHERE target_type = $1 AND content_id = $2
 		  AND ((reason_mask & $3) = 0 OR (`+canRestart+`))
 	`, targetType, contentID, RefreshDebtReasonEpisodeIncomplete, refreshDebtPriority(RefreshDebtReasonEpisodeIncomplete),
-		nextRefreshAt.UTC(), refreshDebtEpisodeTerminalAttempts, attemptedBefore.UTC())
+		nextRefreshAt.UTC(), refreshDebtEpisodeTerminalAttempts, attemptedBefore.UTC(), refreshDebtPriority(0))
 	if err != nil {
 		return fmt.Errorf("recording terminal episode refresh debt: %w", err)
 	}

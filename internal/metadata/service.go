@@ -3768,8 +3768,9 @@ func (s *MetadataService) mergeAndPersist(
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
 	// Refresh attempts spent on the previous match must not park the new one.
 	// They go before the new identity is stored, because a retry afterwards is
-	// no correction.
-	if req.identityCorrection && s.refreshDebtRepo != nil {
+	// no correction. A correction covers only TMDB, TVDB and IMDb IDs, so any
+	// Identify counts, which includes books.
+	if (req.Mode == ModeIdentify || req.identityCorrection) && s.refreshDebtRepo != nil {
 		if err := s.refreshDebtRepo.ResetItemAttempts(ctx, contentID); err != nil {
 			return nil, err
 		}
