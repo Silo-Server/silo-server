@@ -1157,22 +1157,23 @@ export function VideoPlayer({
         const positionSeconds =
           pendingSeekTimeRef.current ?? toMediaTime(video.currentTime, timelineOffsetRef.current);
         const revision = planRevisionRef.current;
+        // A stream dropped before its first picture was still starting, and
+        // the element has not reported play yet.
+        const resume = viewerPlayingRef.current || (!streamFramedRef.current && shouldAutoPlay);
         // The transport is gone. When the session recovers the route instead of
         // reconnecting (a progressive remux that drops again at the same point),
         // a refusal of that recovery is this revision's to show. A session the
         // server lost marks it only once the session hook takes the loss on.
         if (lostSessionId === undefined) {
           transportFailedForPlanRevisionRef.current = revision;
-          onConnectionLost(positionSeconds, viewerPlayingRef.current);
-        } else if (
-          onConnectionLost(positionSeconds, viewerPlayingRef.current, lostSessionId) !== false
-        ) {
+          onConnectionLost(positionSeconds, resume);
+        } else if (onConnectionLost(positionSeconds, resume, lostSessionId) !== false) {
           transportFailedForPlanRevisionRef.current = revision;
         }
       }
       return true;
     },
-    [onConnectionLost, plan.delivery],
+    [onConnectionLost, plan.delivery, shouldAutoPlay],
   );
   // The transport effect reads it through a ref so a new callback identity
   // never tears the transport down.

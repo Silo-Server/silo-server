@@ -3434,7 +3434,7 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 		return preparedTransportV3{}, timelineErr
 	}
 	if result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 && result.Plan.Delivery != playback.DeliveryRemuxHLSV3 {
-		timeline.exactRemuxStart = mode.remuxExactStart && timeline.copySeekAnchorResolved && h.videoReachesV3(r.Context(), session, file, timeline.seekSeconds)
+		timeline.exactRemuxStart = mode.remuxExactStart && timeline.copySeekAnchorResolved && h.videoReachesV3(r.Context(), session, file, timeline)
 		return h.prepareIdentityTransportV3(r, session, file, result, timeline, mode, policy, nil)
 	}
 	proxyAllowed := mode.proxyEgress || (!mode.headerAuth && h.JWTSecret != "")
@@ -3697,19 +3697,19 @@ func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, sessio
 }
 
 // videoReachesV3 reports whether the file's video has a picture at or after
-// seconds. A stored duration can run past the video, and an exact start there
-// would hide every picture, so it keeps the keyframe start. So does a probe
-// that fails. Only a start near the stored end reads the file.
-func (h *PlaybackHandler) videoReachesV3(ctx context.Context, session *playback.Session, file *models.MediaFile, seconds float64) bool {
+// the timeline's seek. A stored duration can run past the video, and an exact
+// start there would hide every picture, so it keeps the keyframe start. So
+// does a probe that fails. Most starts read nothing (playback.VideoReaches).
+func (h *PlaybackHandler) videoReachesV3(ctx context.Context, session *playback.Session, file *models.MediaFile, timeline preparedTimelineV3) bool {
 	if file == nil {
 		return false
 	}
-	reaches, err := playback.VideoReaches(ctx, h.playbackConfig().FFmpegPath, file.FilePath, seconds, float64(file.Duration))
+	reaches, err := playback.VideoReaches(ctx, h.playbackConfig().FFmpegPath, file.FilePath, timeline.seekSeconds, timeline.streamOriginSeconds, float64(file.Duration))
 	if err != nil {
 		slog.WarnContext(ctx, "could not check whether a remux starts past the end of its video",
 			"component", "api",
 			"playback_session_id", session.ID,
-			"requested_seek_seconds", seconds,
+			"requested_seek_seconds", timeline.seekSeconds,
 			"error", err,
 		)
 	}

@@ -13,8 +13,8 @@ import (
 )
 
 // transcodeStartProbeSlots bounds concurrent ResolveTranscodeStart probes
-// apart from the copy-seek probes, so resumes of encoded transcodes never
-// hold up a copy remux's seek.
+// and VideoReaches probes apart from the copy-seek probes, so they never hold
+// up the anchor lookup every copy remux seek needs.
 var transcodeStartProbeSlots = make(chan struct{}, maxConcurrentCopySeekProbes)
 
 // TranscodeTailProbeWindowSeconds is how close to the stored duration's end
@@ -96,12 +96,17 @@ func ResolveTranscodeStart(
 	return float64(lastSegment * segmentDuration), nil
 }
 
+// videoReachesProbeLeadIn is a lead-in longer than encoders usually leave
+// between keyframes, so the start may lie past the end of the video.
+const videoReachesProbeLeadIn = 30
+
 // VideoReaches reports whether a file's video still has a picture at or after
-// requestedSeconds. Like ResolveTranscodeStart, it reads the file only for a
-// start near the stored duration's end; an earlier one is taken as covered,
-// as is a file whose last video packets the probe can't find.
-func VideoReaches(ctx context.Context, ffmpegPath, inputPath string, requestedSeconds, durationSeconds float64) (bool, error) {
-	if !TranscodeStartNearStoredEnd(requestedSeconds, durationSeconds) {
+// requestedSeconds. keyframeSeconds is the last keyframe at or before it. The
+// probe reads the file only for a start near the stored duration's end, as
+// ResolveTranscodeStart does, or unusually far past its keyframe. Any other
+// start is taken as covered, as is a file whose last keyframe it can't find.
+func VideoReaches(ctx context.Context, ffmpegPath, inputPath string, requestedSeconds, keyframeSeconds, durationSeconds float64) (bool, error) {
+	if !TranscodeStartNearStoredEnd(requestedSeconds, durationSeconds) && requestedSeconds-keyframeSeconds <= videoReachesProbeLeadIn {
 		return true, nil
 	}
 	last, err := resolveLastVideoKeyframe(ctx, ffmpegPath, inputPath, math.Max(requestedSeconds, durationSeconds))

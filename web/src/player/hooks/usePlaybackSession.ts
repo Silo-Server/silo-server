@@ -132,7 +132,8 @@ const RECONNECT_STABLE_MS = 30_000;
 // the remux writes the same bytes for the same origin. A reopened remux that
 // drops again within RECONNECT_STABLE_MS, less than this far past where it
 // dropped before, is failing at a fixed point in those bytes: the player
-// recovers from a failed route instead of reconnecting.
+// recovers from a failed route instead of reconnecting. So does one that drops
+// later without having played at all.
 const PROGRESSIVE_REPEAT_DROP_SECONDS = 1;
 export const FAILURE_PROGRESSIVE_DROP_REPEATED = "progressive_drop_repeated";
 const PROGRESSIVE_DROP_REPEATED_FAILURE: FailureV3 = {
@@ -2578,7 +2579,8 @@ export function usePlaybackSession(
         reopened !== null &&
         reopened.planRevision === planRevisionRef.current &&
         positionSeconds < reopened.positionSeconds + PROGRESSIVE_REPEAT_DROP_SECONDS &&
-        Date.now() - reconnect.recoveredAt < RECONNECT_STABLE_MS
+        (Date.now() - reconnect.recoveredAt < RECONNECT_STABLE_MS ||
+          (resume && positionSeconds <= reopened.positionSeconds))
       ) {
         // The pause the failed transport forces is not the viewer's. Until the
         // replacement shows a frame, the player keeps the intent at the drop,

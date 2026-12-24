@@ -720,12 +720,15 @@ func TestWebProgressiveRemuxStartsAtTheRequestedPosition(t *testing.T) {
 		name, platform   string
 		proxy, transcode *nodepool.Node
 		wantOrigin       float64
+		duration         int
 	}{
-		{"served here", "web", nil, nil, requested},
-		{"a native player skips the lead-in itself", "android", nil, nil, keyframe},
-		{"an older proxy", "web", node(relay), nil, keyframe},
-		{"an older transcode node behind a current proxy", "web", node(relay, exact), node(execute), keyframe},
-		{"a current transcode node behind an older proxy", "web", node(relay), node(execute, exact), requested},
+		{"served here", "web", nil, nil, requested, 3600},
+		// The fixture has no media, so the end of its video can't be read.
+		{"perhaps past the end of the video", "web", nil, nil, keyframe, 60},
+		{"a native player skips the lead-in itself", "android", nil, nil, keyframe, 3600},
+		{"an older proxy", "web", node(relay), nil, keyframe, 3600},
+		{"an older transcode node behind a current proxy", "web", node(relay, exact), node(execute), keyframe, 3600},
+		{"a current transcode node behind an older proxy", "web", node(relay), node(execute, exact), requested, 3600},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
@@ -751,8 +754,10 @@ func TestWebProgressiveRemuxStartsAtTheRequestedPosition(t *testing.T) {
 			}
 			plan := identityProxyPlanV3(playback.DeliveryRemuxProgressiveV3)
 			plan.Timeline.SourceStartSeconds = requested
+			file := v3HandlerFixtureFile(t)
+			file.Duration = tc.duration
 			transport, transportErr := handler.prepareTransportV3(httptest.NewRequest(http.MethodPost, "/", nil),
-				&playback.Session{ID: "session-exact-start", UserID: 7, ProfileID: "profile-1"}, v3HandlerFixtureFile(t),
+				&playback.Session{ID: "session-exact-start", UserID: 7, ProfileID: "profile-1"}, file,
 				playback.PlannerResultV3{Plan: plan, PlayMethod: playback.PlayRemux, TargetAudioCodec: "aac"}, mode)
 			if transportErr != nil {
 				t.Fatal(transportErr)

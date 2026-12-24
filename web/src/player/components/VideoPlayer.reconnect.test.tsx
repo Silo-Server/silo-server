@@ -335,8 +335,9 @@ describe("VideoPlayer with the playback session: reconnect", () => {
   });
 
   // A seeked remux loads up to a keyframe group before its first picture. A
-  // network drop there must not exclude the route and leave a transcode.
-  it("reopens a remux that drops while its lead-in loads", async () => {
+  // network drop there must not exclude the route and leave a transcode, or
+  // leave the title paused. A stream that never gets past it has failed.
+  it("reopens a remux that drops while its lead-in loads, once", async () => {
     const remuxPlan = directPlan({
       delivery: "server_remux_progressive",
       timeline: {
@@ -365,8 +366,14 @@ describe("VideoPlayer with the playback session: reconnect", () => {
     await waitFor(() => expect(sessionRef.current?.plan?.plan_id).toBe("plan:reopened"), {
       timeout: 4_000,
     });
+    expect(sessionRef.current?.shouldAutoPlay).toBe(true);
+
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    fireEvent.error(video);
+    await waitFor(() => expect(requests.replans).toHaveLength(2));
     expect(requests.replans.map(({ body }) => [body.operation, body.position_seconds])).toEqual([
       ["seek_reanchor", 90],
+      ["failure_recovery", 90],
     ]);
   });
 
