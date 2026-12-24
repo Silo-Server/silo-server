@@ -600,12 +600,12 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --info-base: oklch(0.7 0.15 250);
     --info-foreground: oklch(0.98 0.01 250);
 
-    /* Small status-coloured labels on a 10% tint of their own colour, such
-       as the play-method tags, or on a plain surface. Red falls below 4.5:1
-       on the tint (3.8:1 on a hovered row), so its label mixes toward
-       --contrast-boost. High
-       contrast lightens the surfaces under every label, so it mixes each
-       one further (see the block below). */
+    /* Small status-coloured labels on a 10% or 15% tint of their own colour,
+       such as the play-method tags, or on a plain surface. Red falls below
+       4.5:1 on the tint (3.8:1 on a hovered row), so its label mixes toward
+       --contrast-boost. High contrast lightens the surfaces under every
+       label, so there the other three mix too (see the block below), and
+       red's follows the lightened --destructive. */
     --success-label: var(--success);
     --warning-label: var(--warning);
     --info-label: var(--info);
@@ -880,7 +880,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --surface-raised: color-mix(in srgb, var(--contrast-boost) 20%, var(--surface-raised-base));
     --accent: color-mix(in srgb, var(--contrast-boost) 14%, var(--accent-base));
     /* Status text, icons and borders can sit on any surface above, so each
-       mixes just far enough to keep 4.5:1 on the lightest, --surface-raised. */
+       mixes far enough to keep 4.5:1 on the lightest, --surface-raised. */
     --destructive: color-mix(in srgb, var(--contrast-boost) 65%, var(--destructive-base));
     --success: color-mix(in srgb, var(--contrast-boost) 30%, var(--success-base));
     --warning: color-mix(in srgb, var(--contrast-boost) 20%, var(--warning-base));
@@ -894,7 +894,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --ambient-glow-opacity: 0.04;
   }
   /* A dragged row lifts onto --surface-raised with its tags, whose tint needs
-     lighter labels there to keep 4.5:1. */
+     lighter labels there to keep 4.5:1. No red tint sits on it. */
   html[data-high-contrast="true"] .bg-surface-raised {
     --success-label: color-mix(in srgb, var(--contrast-boost) 50%, var(--success));
     --warning-label: color-mix(in srgb, var(--contrast-boost) 50%, var(--warning));
