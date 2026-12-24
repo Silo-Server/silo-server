@@ -1,5 +1,6 @@
 import type { AdminPlaybackHistoryItem } from "@/api/types";
 import type { Translate } from "@/i18n";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 
 import { episodeCode } from "../admin-users/detail/format";
 
@@ -70,19 +71,10 @@ export function historyRowLabel(row: AdminPlaybackHistoryItem, t: Translate): st
   return detail ? `${title} · ${detail}` : title;
 }
 
-export function historySeasonFilterLabel(
-  row: AdminPlaybackHistoryItem | undefined,
-  seasonId: string,
-  t: Translate,
-): string {
-  if (!row) return seasonId;
-  const seasonLabel =
-    row.season_number == null
-      ? ""
-      : row.season_number === 0
-        ? t("web.detail.seasons.specials")
-        : t("web.detail.seasons.numbered", { season: row.season_number });
-  return [row.series_title, seasonLabel].filter(Boolean).join(" · ") || seasonId;
+/** "Series · Season 2" from one of the season's plays; "" without one. */
+export function historySeasonLabel(row: AdminPlaybackHistoryItem | undefined): string {
+  if (row?.season_number == null) return "";
+  return [row.series_title, seasonDisplayName(row.season_number)].filter(Boolean).join(" · ");
 }
 
 /**

@@ -220,17 +220,18 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 		conditions = append(conditions, fmt.Sprintf("h.media_item_id IN (SELECT content_id FROM episodes WHERE series_id = $%d)", len(args)))
 	}
 	if filter.SeasonID != "" {
+		// Match episodes by series and number, as the season page lists them:
+		// episodes.season_id can be empty or name an earlier season. A season
+		// with no row goes by "<series>-S<number>"; a stored season with that
+		// ID wins.
 		args = append(args, filter.SeasonID)
 		p := len(args)
-		match := fmt.Sprintf("season_id = $%d", p)
-		// A season with no stored row goes by "<series>-S<number>", which no
-		// episode's season_id holds. A stored season with such an ID wins, as
-		// it does when the catalog resolves the ID.
-		if seriesID, seasonNumber, ok := parseSyntheticSeasonID(filter.SeasonID); ok {
-			args = append(args, seriesID, seasonNumber)
-			match += fmt.Sprintf(" OR (series_id = $%d AND season_number = $%d AND NOT EXISTS (SELECT 1 FROM seasons WHERE content_id = $%d))", p+1, p+2, p)
+		season := fmt.Sprintf("SELECT series_id, season_number FROM seasons WHERE content_id = $%d", p)
+		if seriesID, number, ok := parseSyntheticSeasonID(filter.SeasonID); ok {
+			args = append(args, seriesID, number)
+			season += fmt.Sprintf(" UNION ALL SELECT $%d::text, $%d::integer WHERE NOT EXISTS (SELECT 1 FROM seasons WHERE content_id = $%d)", p+1, p+2, p)
 		}
-		conditions = append(conditions, "h.media_item_id IN (SELECT content_id FROM episodes WHERE "+match+")")
+		conditions = append(conditions, "h.media_item_id IN (SELECT content_id FROM episodes WHERE (series_id, season_number) IN ("+season+"))")
 	}
 	if filter.Completed != nil {
 		add("h.completed = ", *filter.Completed)

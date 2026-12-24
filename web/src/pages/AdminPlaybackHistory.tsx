@@ -27,7 +27,7 @@ import { formatLocale } from "@/lib/appLocale";
 import { formatCodecLabel } from "@/lib/mediaFormat";
 import { cn } from "@/lib/utils";
 
-import { historyRowLabel, historySeasonFilterLabel } from "./admin-history/historyFormat";
+import { historyRowLabel, historySeasonLabel } from "./admin-history/historyFormat";
 import { HistoryTableRow } from "./admin-history/HistoryTableRow";
 import { SessionDetailSheet } from "./admin-history/SessionDetailSheet";
 import { InsightKpiCard } from "./admin-insights/insightsShared";
@@ -340,7 +340,7 @@ export default function AdminPlaybackHistory() {
       ? historyRowLabel(rows[0], t)
       : selectedMediaItemId
     : selectedSeasonId
-      ? historySeasonFilterLabel(rows[0], selectedSeasonId, t)
+      ? historySeasonLabel(rows[0]) || selectedSeasonId
       : rows[0]?.series_title || selectedSeriesId;
 
   return (

@@ -1,0 +1,2 @@
+# A season's play history leaves out its plays or shows another season's.
+./internal/api/handlers TestAdminPlaybackHistorySeasonFilterDB
