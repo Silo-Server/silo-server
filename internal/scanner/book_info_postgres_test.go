@@ -888,6 +888,22 @@ func TestMergedAudiobookFoldersDB(t *testing.T) {
 		t.Errorf("after one folder moved and the other was away, their items are %s and %s, want %s", one, two, id)
 	}
 	lib.wantValue("moved and back", "Three/One.mp3", "mi.overview", "Mine")
+
+	// Folders with the very same files: one that was away is still the item's.
+	same := time.Unix(1577836800, 0)
+	for _, file := range []string{"Three/One.mp3", "Two/Two.mp3"} {
+		if err := os.Chtimes(lib.path(file), same, same); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lib.scan()
+	lib.rename("Three", away)
+	lib.scan()
+	lib.rename(away, "Three")
+	lib.scan()
+	if three, two := lib.id("Three/One.mp3"), lib.id("Two/Two.mp3"); three != id || two != id {
+		t.Errorf("after one of two identical folders was away, their items are %s and %s, want %s", three, two, id)
+	}
 }
 
 // A book under an offline library root has not left it: a copy elsewhere is another
