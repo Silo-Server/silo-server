@@ -10,9 +10,8 @@ one owner, so a rescan never leaves a book describing two sources.
 
 A book is provider-matched when any of these holds:
 
-- it has a `media_item_provider_ids` row other than `asin` and `isbn` (the
-  scanner stores the ASIN and ISBN the files give under those keys, so they
-  alone are not a match);
+- it has a `media_item_provider_ids` row other than `asin` (the scanner stores
+  the ASIN tag as an `asin` row, so that row alone is not a match);
 - its last enrichment outcome in `audiobook_enrichment_state` is `success`,
   which covers an automatic match that stored only the ASIN, such as a lookup
   by the tagged ASIN or a match whose provider ID another item already owns;
@@ -59,11 +58,16 @@ file stops giving a value, that value is taken back and the tags fill the field
 again. `book_info_files.info` keeps what the info files last gave for this.
 Credits are the exception: they stay until a source names someone else.
 
-The scanner stores the files' ASIN and ISBN (`isbn`, as an ISBN-13) in
-`media_item_provider_ids`. On an unmatched book a corrected ID replaces the
-stored one; on a matched book they only fill a missing one. Matching ignores the
-files' ISBN, which is often the print edition's, and the match keeps it when no
-provider gives one.
+The scanner stores the files' ASIN as an `asin` row in `media_item_provider_ids`.
+On an unmatched book a corrected ASIN replaces the stored one, and an ASIN another
+audiobook holds leaves this book without one rather than with the superseded one.
+On a matched book the files only fill a missing ASIN.
+
+An audiobook's ISBN is kept in `book_info_files.isbn` (ISBN-13), not among the
+provider IDs: it is often the print edition's, so it is no match, steers none and
+contradicts none. An ebook's ISBN stays in `media_item_provider_ids`. On an
+unmatched ebook it follows the files and goes when no file of the ebook gives it
+any more; on a matched one the files only fill a missing one.
 
 When a folder is renamed or moved, the scanner looks for the same recording
 under another path. It reuses an item only when the item's credits contain
@@ -115,23 +119,60 @@ named after it.
 
 Text may be UTF-8, UTF-16, or for OPF any encoding the file declares; anything
 else is read as Windows-1252. A file that is not valid, is over 8 MiB, or is a
-symlink is logged with its path and ignored. A file that exists but cannot be
-read keeps what it last said, since that is no sign that its values are gone, and
-is tried again on the next scan. Ignore files hide info files as they hide media.
+symlink is logged with its path and ignored. Ignore files hide info files as they
+hide media.
+
+A value counts as missing, so the next source supplies the field, when it is:
+
+- Calibre's placeholder: the author or title "Unknown" (in any of the interface
+  languages listed in `calibreUnknown`), the language `C` or `und`, or the date
+  `0101-01-01`. An author or language like that inside an ebook counts as missing
+  too. A title does not, so a book really called "Unknown" keeps its name;
+- something PostgreSQL cannot store: a year 0, or a title, name or other indexed
+  text over 2,000 bytes. A group key made from many long names is hashed.
+
+A file that exists but cannot be read keeps what it last said, since that is no
+sign that its values are gone, and holds back neither the other files nor edits to
+them. Each scan tries to open it again, which is all it costs, and only the first
+failure is logged. When Silo has no record of an ebook's own OPF file, as on the
+first scan after an upgrade, and cannot read it, the ebook stays as it is until it
+can.
 
 ### Noticing a change
 
 `book_info_files` holds a fingerprint of each book's info files (name, size and
-modification time) and work id tags. The walk records the info files in each
-folder it lists, so a rescan costs one `lstat` per info file and nothing for a
-book without any. A different fingerprint sends the book through a full read. A
-book without a row has none, so adding the first info file is noticed too,
-whatever its date.
+modification time) and work id tags. The walk records the info files in each folder
+it lists, and the skip check reads the fingerprint in a query it runs anyway, so a
+rescan costs one `lstat` per info file and nothing for a book without any. When the
+fingerprint differs, the info files are read. Only if they say something else than
+last time (`book_info_files.info` keeps what each one said) is the book itself read
+again and an ebook queued for enrichment.
 
-The row also keeps what an audiobook's tags said. When only an info file
-changed, the book is written from that and its stored file rows, without probing
-the audio. The first info file of a book scanned without one still probes it
-once, because its tags were not kept.
+A read of an audiobook also stores what its tags said. When only an info file
+changed, the book is written from that and its stored file rows, without probing the
+audio. An audiobook indexed before this table existed has no stored tags, so its
+first info file change probes it once.
+
+### Publishing a read
+
+Everything a read found is written in one transaction: the item, its credits and
+series, its IDs, the file rows, and last the `book_info_files` row with the
+fingerprint. A write that fails leaves nothing behind, so the next scan does all of
+it again. `lockBookInfoTx` makes reads of one path, on any server, publish one after
+another, and each takes what the last one stored as the values to take back. When an
+older read publishes last, its fingerprint does not match the disk and the next scan
+corrects it. Artwork and work linking follow after the commit.
+
+### Which files are one ebook
+
+Formats of one ebook share an item when they share a group key
+(`ebookContentGroupKey`). The key is made only from what is about the file alone:
+what is embedded in it, the OPF file named after it, and its path. A folder's
+`metadata.json` or `metadata.opf` never enters it, because the file it was about may
+stop being alone there, and its item must not draw the next file that arrives. A
+scan of one new file beside one other book reads that book again first. Files that
+name different works are never one ebook, and an audiobook folder that names another
+work than the item it would otherwise replace is another audiobook.
 
 A manga chapter reads only an OPF file named after it.
 
