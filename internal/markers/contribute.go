@@ -39,7 +39,8 @@ const (
 // worker's submission holds; the daily task sends the marker once that
 // submission settles. contributionSupersededReason is the skip reason for a
 // payload the file's current state no longer gives: a later save or
-// detection replaced the marker, or the file's duration or IDs changed.
+// detection replaced the marker, the file's duration or IDs changed, or the
+// file became one part of a split movie or episode.
 const (
 	contributionInFlightReason   = "another submission for this item is in flight"
 	contributionSupersededReason = "the file changed since this marker was read"
@@ -580,6 +581,7 @@ func (s *ContributionService) contributeSegment(
 
 	row := newContributionRow(sub, file, ids, seg, source)
 	row.Correction = opts.Corrections
+	row.Auto = opts.Auto
 	claim, claimed, err := s.store.Claim(ctx, row, contributionClaimLease)
 	if errors.Is(err, errContributionNotCorrection) {
 		return ContributionOutcome{}, false

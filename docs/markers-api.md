@@ -85,8 +85,9 @@ its title, and whose numbering it follows. Episode rows merge metadata
 providers' episodes by number in the order of the library's episode chain, so
 the numbering is that of the first TVDB or TMDB provider in the chain whose ID
 the episode carries. Automatic sharing skips specials; sharing a manually
-edited special's markers is allowed. Automatic sharing also skips intro
-chapters preceded by a leading recap and intros copied from another version.
+edited special's markers is allowed. Automatic sharing also skips single parts
+of a split movie or episode, intro chapters preceded by a leading recap, and
+intros copied from another version.
 A separate audio detection remains subject to the provider's confidence
 threshold.
 
