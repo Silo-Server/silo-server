@@ -10,12 +10,27 @@
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# A match fails while two items hold its provider IDs, or resolving that
+# conflict merges it into another title, strips an item's IDs for a merge it
+# then refuses, or overwrites an edit saved meanwhile.
+./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
+./internal/metadata TestPersistRecoveryChecksMergeSourcePostgres
+./internal/metadata TestPersistRecoveryChecksSourcePostgres
+./internal/metadata TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres
+./internal/metadata TestPersistRecoveryLeavesOtherTitlesAlonePostgres
+./internal/metadata TestPersistRecoveryPreservesEditedSurvivorPostgres
+./internal/metadata TestPersistRecoveryRechecksOwnerAfterEditPostgres
+./internal/metadata TestPersistRecoveryReportsMergeOnReleaseFailurePostgres
+./internal/metadata TestPersistRecoverySkipsUnrelatedHolderPostgres
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
 # A merge that loses a deadlock to an episode write is dropped, which leaves
 # the show in the library twice for good.
 ./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
+# Resolving a series' provider-ID conflict merges it into the show that holds
+# its TMDB ID rather than the one that holds its TVDB ID.
+./internal/metadata TestRecoveryPrefersSeriesAnchorColumnPostgres
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
