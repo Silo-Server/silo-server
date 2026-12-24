@@ -393,7 +393,7 @@ func (s *PostgresUserStore) AppendCollectionItems(ctx context.Context, collectio
 		FROM wanted, last
 		ON CONFLICT (user_id, collection_id, media_item_id, sub_item_id) DO NOTHING
 		RETURNING media_item_id`,
-		s.userID, collectionID, state.all(mediaItemIDs), nowUTC(),
+		s.userID, collectionID, state.All(mediaItemIDs), nowUTC(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("appending collection items: %w", err)
@@ -405,7 +405,7 @@ func (s *PostgresUserStore) AppendCollectionItems(ctx context.Context, collectio
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing collection append: %w", err)
 	}
-	return inRequestOrder(mediaItemIDs, state.named(mediaItemIDs, inserted)), nil
+	return inRequestOrder(mediaItemIDs, state.Named(mediaItemIDs, inserted)), nil
 }
 
 // inRequestOrder returns the ids of requested that are in got, in the order
@@ -448,7 +448,7 @@ func (s *PostgresUserStore) reorderCollectionItems(ctx context.Context, collecti
 	if err != nil {
 		return err
 	}
-	orderedMediaItemIDs = state.all(orderedMediaItemIDs)
+	orderedMediaItemIDs = state.All(orderedMediaItemIDs)
 	if err := s.lockCollectionRow(ctx, tx, collectionID); err != nil {
 		return err
 	}
@@ -660,7 +660,7 @@ func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collecti
 	positions := make([]int, 0, len(items))
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
-		id := state.of(item.MediaItemID)
+		id := state.Of(item.MediaItemID)
 		if _, dup := seen[id]; dup {
 			continue
 		}

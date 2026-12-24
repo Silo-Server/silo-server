@@ -2762,6 +2762,7 @@ func main() {
 					return now, err
 				})
 				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
+				sqlite.WithBooks(bookworks.NewService(deps.DB))
 			}
 			userStoreProvider = sqlite
 			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)

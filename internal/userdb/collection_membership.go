@@ -12,6 +12,10 @@ var _ userstore.CollectionMembershipReader = (*SQLiteUserStore)(nil)
 // ManualCollectionsHolding reads, in one query, which of the profile's own
 // manual collections hold the title.
 func (s *SQLiteUserStore) ManualCollectionsHolding(ctx context.Context, creatorProfileID, mediaItemID string) ([]string, error) {
+	state, _, err := s.syncBooks(ctx, mediaItemID)
+	if err != nil {
+		return nil, err
+	}
 	return s.collectionIDs(ctx,
 		`SELECT c.id FROM personal_collections c
 		 WHERE c.creator_profile_id = ? AND c.collection_type = 'manual'
@@ -19,12 +23,16 @@ func (s *SQLiteUserStore) ManualCollectionsHolding(ctx context.Context, creatorP
 		     SELECT 1 FROM personal_collection_items i
 		     WHERE i.collection_id = c.id AND i.media_item_id = ?
 		   )`,
-		creatorProfileID, mediaItemID)
+		creatorProfileID, state.Of(mediaItemID))
 }
 
 // CollectionsHolding reads, in one query, which of the account's collections
 // store the title.
 func (s *SQLiteUserStore) CollectionsHolding(ctx context.Context, mediaItemID string) ([]string, error) {
+	state, _, err := s.syncBooks(ctx, mediaItemID)
+	if err != nil {
+		return nil, err
+	}
 	return s.collectionIDs(ctx,
 		`SELECT c.id FROM personal_collections c
 		 WHERE c.collection_type <> 'smart'
@@ -32,7 +40,7 @@ func (s *SQLiteUserStore) CollectionsHolding(ctx context.Context, mediaItemID st
 		     SELECT 1 FROM personal_collection_items i
 		     WHERE i.collection_id = c.id AND i.media_item_id = ?
 		   )`,
-		mediaItemID)
+		state.Of(mediaItemID))
 }
 
 func (s *SQLiteUserStore) collectionIDs(ctx context.Context, query string, args ...any) ([]string, error) {

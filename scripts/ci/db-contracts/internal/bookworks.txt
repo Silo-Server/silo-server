@@ -23,6 +23,12 @@
 ./internal/bookworks TestFailedLinksAreTriedAgainDB
 # A scan or a match fails because the other one is changing the same book.
 ./internal/bookworks TestItemMergeAndRemovalDoNotDeadlockDB
+# With userdb.backend=sqlite, a server that stops between a link and the
+# account's file loses favorites, applies a move twice, or gives one book's
+# favorites to another.
+./internal/bookworks TestFileStateFollowsTheBookDB
+./internal/bookworks TestFileStateKnowsWhichBookHadAnIDDB
+./internal/bookworks TestFileStateRacesLinksOnTwoServersDB
 # Merging two items loses a book's favorites.
 ./internal/bookworks TestItemMergeKeepsStateOfUnlinkedEditionsDB
 ./internal/bookworks TestItemMergeKeepsTheBookDB

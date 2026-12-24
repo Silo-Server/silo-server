@@ -24,7 +24,7 @@ func (s *PostgresUserStore) PatchCollectionItems(ctx context.Context, collection
 	if err != nil {
 		return 0, 0, err
 	}
-	addIDs, removeIDs = state.all(addIDs), state.all(removeIDs)
+	addIDs, removeIDs = state.All(addIDs), state.All(removeIDs)
 	if err := s.lockExistingCollectionRow(ctx, tx, collectionID); err != nil {
 		return 0, 0, err
 	}

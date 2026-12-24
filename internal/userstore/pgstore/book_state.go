@@ -6,6 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // Favorites, the watchlist, Not Interested and the members of Silo's
@@ -70,7 +72,7 @@ func lockedStateSQL(p string) string { return "(SELECT public.lock_book_state(" 
 // the item that keeps the state of each ID that is not its own. Statements that
 // follow in tx see what was linked before. It locks in ID order, as every
 // writer of several items does.
-func lockBookState(ctx context.Context, tx pgx.Tx, ids []string) (bookState, error) {
+func lockBookState(ctx context.Context, tx pgx.Tx, ids []string) (userstore.BookState, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -82,7 +84,7 @@ func lockBookState(ctx context.Context, tx pgx.Tx, ids []string) (bookState, err
 	if err != nil {
 		return nil, fmt.Errorf("finding the books of items: %w", err)
 	}
-	moved := bookState{}
+	moved := userstore.BookState{}
 	var id, stateID string
 	if _, err := pgx.ForEachRow(rows, []any{&id, &stateID}, func() error {
 		moved[id] = stateID
@@ -91,53 +93,6 @@ func lockBookState(ctx context.Context, tx pgx.Tx, ids []string) (bookState, err
 		return nil, fmt.Errorf("finding the books of items: %w", err)
 	}
 	return moved, nil
-}
-
-// bookState maps the IDs whose state another item keeps to that item.
-type bookState map[string]string
-
-func (b bookState) of(id string) string {
-	if stateID, ok := b[id]; ok {
-		return stateID
-	}
-	return id
-}
-
-// all maps ids and drops repeats, keeping the first of each: two editions of
-// one book are one entry.
-func (b bookState) all(ids []string) []string {
-	if len(b) == 0 {
-		return ids
-	}
-	out := make([]string, 0, len(ids))
-	seen := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		id = b.of(id)
-		if _, dup := seen[id]; !dup {
-			seen[id] = struct{}{}
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
-// named returns the IDs of requested whose state is on one of the items in
-// changed, so a caller hears about the IDs it used.
-func (b bookState) named(requested, changed []string) []string {
-	if len(b) == 0 {
-		return changed
-	}
-	in := make(map[string]struct{}, len(changed))
-	for _, id := range changed {
-		in[id] = struct{}{}
-	}
-	var out []string
-	for _, id := range requested {
-		if _, ok := in[b.of(id)]; ok {
-			out = append(out, id)
-		}
-	}
-	return out
 }
 
 // isNativeCollectionSQL holds unless the collection is one of Audiobookshelf's
@@ -151,7 +106,7 @@ func isNativeCollectionSQL(user, id string) string {
 // collection. It maps nothing for one of Audiobookshelf's. Call it before
 // locking the collection's row: a link holds a book while it changes the
 // collections that have it.
-func (s *PostgresUserStore) lockCollectionMembers(ctx context.Context, tx pgx.Tx, collectionID string, ids []string) (bookState, error) {
+func (s *PostgresUserStore) lockCollectionMembers(ctx context.Context, tx pgx.Tx, collectionID string, ids []string) (userstore.BookState, error) {
 	state, err := lockBookState(ctx, tx, ids)
 	if err != nil || len(state) == 0 {
 		return state, err

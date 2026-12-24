@@ -88,7 +88,7 @@ func (s *PostgresUserStore) updateNotInterestedBatchOnce(
 			ORDER BY id
 			ON CONFLICT (user_id, profile_id, media_item_id) DO NOTHING
 			RETURNING media_item_id`,
-			s.userID, profileID, state.all(addIDs), addedAt,
+			s.userID, profileID, state.All(addIDs), addedAt,
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("inserting not interested batch: %w", err)
@@ -105,7 +105,7 @@ func (s *PostgresUserStore) updateNotInterestedBatchOnce(
 			DELETE FROM user_not_interested
 			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
 			RETURNING media_item_id`,
-			s.userID, profileID, state.all(removeIDs),
+			s.userID, profileID, state.All(removeIDs),
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("deleting not interested batch: %w", err)
@@ -119,5 +119,5 @@ func (s *PostgresUserStore) updateNotInterestedBatchOnce(
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, fmt.Errorf("commit update not interested batch: %w", err)
 	}
-	return state.named(addIDs, added), state.named(removeIDs, removed), nil
+	return state.Named(addIDs, added), state.Named(removeIDs, removed), nil
 }
