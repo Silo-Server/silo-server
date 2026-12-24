@@ -1,11 +1,14 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -134,6 +137,52 @@ func hasNoStore(h http.Header) bool {
 	return false
 }
 
+// fetchPackageFile downloads rawURL to an unlinked temporary file in dir, so a
+// plugin of any size takes no memory, and returns it with its SHA-256. The
+// caller closes the file, which frees its space. maxBytes > 0 caps the body.
+func fetchPackageFile(ctx context.Context, client *http.Client, rawURL, subject string, maxBytes int64, dir string) (_ *os.File, _ [sha256.Size]byte, err error) {
+	var checksum [sha256.Size]byte
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return nil, checksum, fmt.Errorf("create plugin directory %q: %w", dir, err)
+	}
+	file, err := os.CreateTemp(dir, "download-")
+	if err != nil {
+		return nil, checksum, fmt.Errorf("create plugin download file: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = file.Close()
+		}
+	}()
+	if err := os.Remove(file.Name()); err != nil {
+		return nil, checksum, fmt.Errorf("unlink plugin download file: %w", err)
+	}
+	hash := sha256.New()
+	if _, err := fetchPackageBody(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, maxBytes, packageResourceValidator{}, io.MultiWriter(file, hash)); err != nil {
+		return nil, checksum, err
+	}
+	hash.Sum(checksum[:0])
+	return file, checksum, nil
+}
+
+// packageStoreError is a failure to store a downloaded body, as opposed to
+// one of the download, which a retry could mend.
+type packageStoreError struct{ err error }
+
+func (e *packageStoreError) Error() string { return "store the download: " + e.err.Error() }
+func (e *packageStoreError) Unwrap() error { return e.err }
+
+// packageStoreWriter marks the errors of the writer a body is stored to.
+type packageStoreWriter struct{ w io.Writer }
+
+func (s packageStoreWriter) Write(p []byte) (int, error) {
+	n, err := s.w.Write(p)
+	if err != nil {
+		err = &packageStoreError{err}
+	}
+	return n, err
+}
+
 // fetchPackageResourceWithIdle fetches rawURL; maxBytes > 0 caps the body.
 func fetchPackageResourceWithIdle(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64) ([]byte, error) {
 	res, err := fetchPackageResourceConditional(ctx, client, rawURL, subject, readIdle, maxBytes, packageResourceValidator{})
@@ -148,6 +197,18 @@ func fetchPackageResourceWithIdle(ctx context.Context, client *http.Client, rawU
 // A 304 from that URL returns notModified with any refreshed ETag; a 304 from
 // any other URL is an unexpected status.
 func fetchPackageResourceConditional(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64, validator packageResourceValidator) (packageResourceFetchResult, error) {
+	var body bytes.Buffer
+	res, err := fetchPackageBody(ctx, client, rawURL, subject, readIdle, maxBytes, validator, &body)
+	if err != nil {
+		return packageResourceFetchResult{}, err
+	}
+	res.data = body.Bytes()
+	return res, nil
+}
+
+// fetchPackageBody is fetchPackageResourceConditional writing the body to
+// into, which on an error may hold part of it.
+func fetchPackageBody(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64, validator packageResourceValidator, into io.Writer) (packageResourceFetchResult, error) {
 	fetchCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	// Only admins add repositories, and a repository on the server's own
@@ -200,20 +261,23 @@ func fetchPackageResourceConditional(ctx context.Context, client *http.Client, r
 	if maxBytes > 0 {
 		reader = io.LimitReader(body, maxBytes+1)
 	}
-	data, err := io.ReadAll(reader)
+	size, err := io.Copy(packageStoreWriter{into}, reader)
 	if err != nil {
 		if ctx.Err() != nil {
 			return packageResourceFetchResult{}, fmt.Errorf("read %q: %w", rawURL, ctx.Err())
+		}
+		if stored, ok := errors.AsType[*packageStoreError](err); ok {
+			return packageResourceFetchResult{}, fmt.Errorf("read %q: %w", rawURL, stored)
 		}
 		if cause := context.Cause(fetchCtx); errors.Is(cause, errPackageReadStalled) {
 			err = cause
 		}
 		return packageResourceFetchResult{}, transientPackageError(fmt.Errorf("read %q: %w", rawURL, err), "The download of %s was interrupted. Try again.", subject)
 	}
-	if maxBytes > 0 && int64(len(data)) > maxBytes {
+	if maxBytes > 0 && size > maxBytes {
 		return packageResourceFetchResult{}, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
 	}
-	return packageResourceFetchResult{data: data, validator: answered, noStore: hasNoStore(resp.Header)}, nil
+	return packageResourceFetchResult{validator: answered, noStore: hasNoStore(resp.Header)}, nil
 }
 
 func unsupportedAPIVersionError(version, supported string) error {

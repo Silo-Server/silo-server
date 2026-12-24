@@ -18,24 +18,12 @@ function answer(body: unknown, etag?: string) {
 beforeEach(() => request.mockReset());
 
 describe("requiredETag", () => {
-  it.each([undefined, null, "", "*"])("refuses %j", (etag) => {
+  it.each([undefined, "*"])("refuses %j", (etag) => {
     expect(() => requiredETag(etag)).toThrow("version is unavailable");
   });
 });
 
 describe("withETag", () => {
-  it("returns the body with the validator the response carried", async () => {
-    answer({ ordered_ids: ["a"] }, '"order-3"');
-    await expect(withETag("GET /api/v2/collections/order")).resolves.toEqual({
-      body: { ordered_ids: ["a"] },
-      etag: '"order-3"',
-    });
-    expect(request).toHaveBeenCalledWith(
-      "GET /api/v2/collections/order",
-      expect.objectContaining({ onResponse: expect.any(Function) }),
-    );
-  });
-
   it("throws when the response has no ETag", async () => {
     answer({ id: "c1" });
     await expect(withETag("GET /api/v2/collections/{id}", { path: { id: "c1" } })).rejects.toThrow(

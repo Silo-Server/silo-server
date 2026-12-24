@@ -82,8 +82,6 @@ SDK's `docs/auth-provider.md`.
   row, then the settings lock; the uninstall request carries no deadline, so
   the call ends when those are free or when the client (or a proxy in front
   of it) disconnects and cancels the request's context.
-  `TestUninstallAddsNoLockCycleDB` stages each of those paths against it,
-  each side first.
 - Every other writer of those rows writes one row, writes only sessions that
   carry no identity (impersonation sessions), deletes an account created in
   the same request, or never waits (the expired-session and expired-request

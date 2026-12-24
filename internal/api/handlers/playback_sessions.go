@@ -111,17 +111,19 @@ type playbackSessionRow struct {
 	AdaptationReasons []string `json:"-"`
 	// Subtitle is native-only too: the subtitle the session's current plan
 	// delivers, nil when it shows none.
-	Subtitle                 *playback.SessionSubtitle `json:"-"`
-	IsJellyfinClient         bool                      `json:"is_jellyfin_client,omitempty"`
-	RoutingNetworkProvider   *string                   `json:"-"`
-	RoutingWorkload          string                    `json:"routing_workload,omitempty"`
-	RoutingExecution         string                    `json:"routing_execution,omitempty"`
-	RoutingExecutionNodeID   *int                      `json:"routing_execution_node_id,omitempty"`
-	RoutingExecutionNodeName string                    `json:"routing_execution_node_name,omitempty"`
-	RoutingEgress            string                    `json:"routing_egress,omitempty"`
-	RoutingEgressNodeID      *int                      `json:"routing_egress_node_id,omitempty"`
-	RoutingEgressNodeName    string                    `json:"routing_egress_node_name,omitempty"`
-	CompatOrigin             bool                      `json:"-"`
+	Subtitle               *playback.SessionSubtitle `json:"-"`
+	IsJellyfinClient       bool                      `json:"is_jellyfin_client,omitempty"`
+	RoutingNetworkProvider *string                   `json:"-"`
+	// MediaTransport is native-only: regular or direct, empty when unknown.
+	MediaTransport           string `json:"-"`
+	RoutingWorkload          string `json:"routing_workload,omitempty"`
+	RoutingExecution         string `json:"routing_execution,omitempty"`
+	RoutingExecutionNodeID   *int   `json:"routing_execution_node_id,omitempty"`
+	RoutingExecutionNodeName string `json:"routing_execution_node_name,omitempty"`
+	RoutingEgress            string `json:"routing_egress,omitempty"`
+	RoutingEgressNodeID      *int   `json:"routing_egress_node_id,omitempty"`
+	RoutingEgressNodeName    string `json:"routing_egress_node_name,omitempty"`
+	CompatOrigin             bool   `json:"-"`
 	// TimelineDuration is the length the position is measured against when
 	// that is more than the file, such as a whole multi-file audiobook. The
 	// row's own file_duration stays the file's duration; v2 reads
@@ -178,7 +180,8 @@ func lifecycleIDParam(sessionID string) any {
 // lifecycleOnlySessions lists sessions with a live lifecycle row that no
 // server has a live row for: a native session whose attempt is live (a node
 // still serves it), and an Audiobookshelf play a client only reports. The row
-// is the one recorded at start, at the attempt's or reported play's position.
+// is the one recorded at start, at the attempt's or reported play's position and
+// with the transport of the attempt's current plan, which a replan can change.
 // Neither keeps a reliable time for that position, so position_updated_at is
 // left unknown rather than taken from the start facts.
 const lifecycleOnlySessions = `
@@ -188,6 +191,7 @@ const lifecycleOnlySessions = `
 		'last_sync_at', COALESCE(a.updated_at, r.last_sync_at),
 		'is_paused', lc.state = 'paused',
 		'position_updated_at', NULL,
+		'media_transport', COALESCE(a.current_plan->>'media_transport', lc.start_facts->>'media_transport'),
 		'position_seconds', COALESCE((a.last_sample->>'position')::double precision, r.current_position_seconds,
 			(lc.start_facts->>'position_seconds')::double precision, 0)))).*
 	FROM playback_session_lifecycle lc
@@ -289,13 +293,19 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	case query.Lifecycle && query.SessionID != "":
 		// One session: filter both branches before the fallback renders its
 		// record, so neither scans other sessions.
-		args = append(args, query.SessionID, lifecycleIDParam(query.SessionID))
-		source = fmt.Sprintf("(SELECT * FROM playback_sessions_sync WHERE session_id = $%d UNION ALL %s AND lc.session_id = $%d::uuid)",
-			len(args)-1, lifecycleOnlySessions, len(args))
+		args = append(args, query.SessionID)
+		source = "(SELECT * FROM playback_sessions_sync WHERE session_id = $1 UNION ALL " + lifecycleOnlySessions + " AND lc.session_id = $2::uuid)"
 	case query.Lifecycle:
 		source = "(SELECT * FROM playback_sessions_sync UNION ALL " + lifecycleOnlySessions + ")"
 	}
 	projection := liveSessionProjection(query.Lifecycle)
+	if query.Lifecycle && query.SessionID != "" {
+		// The first parameter holds the detached row or the sync table's text
+		// ID. Constrain the outer join by UUID as well so a single event can
+		// use the lifecycle primary key without scanning retained stops.
+		args = append(args, lifecycleIDParam(query.SessionID))
+		projection.join += " AND lc.session_id = $2::uuid"
+	}
 	sql := `
 		SELECT ` + totalColumn + `,
 			s.session_id,
@@ -359,6 +369,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			s.routing_egress_node_id,
 			COALESCE(egress_node.name, ''),
 			s.routing_network_provider,
+			COALESCE(s.media_transport, ''),
 			COALESCE(s.output_container, ''),
 			COALESCE(s.output_protocol, ''),
 			COALESCE(s.stream_location, ''),
@@ -450,6 +461,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			&s.SourceVideoHeight, &s.SourceAudioCodec, &sourceAudioChannels, &audioTracksJSON, &s.RequestedVideoCodec, &s.RequestedVideoResolution,
 			&s.CompatOrigin, &s.RoutingWorkload, &s.RoutingExecution, &s.RoutingExecutionNodeID,
 			&s.RoutingExecutionNodeName, &s.RoutingEgress, &s.RoutingEgressNodeID, &s.RoutingEgressNodeName, &s.RoutingNetworkProvider,
+			&s.MediaTransport,
 			&s.OutputContainer, &s.OutputProtocol, &s.StreamLocation,
 			&s.DeviceID, &s.DevicePlatform, &s.AdaptationReasons, &s.Subtitle, &s.PositionUpdatedAt, &s.LifecycleSeq,
 		); err != nil {

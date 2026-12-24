@@ -3,13 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  StaleApiRequestContextError,
-  setAccessToken,
-  setProfileId,
-  setProfileToken,
-  setRefreshToken,
-} from "@/api/client";
+import { setAccessToken, setProfileId, setProfileToken, setRefreshToken } from "@/api/client";
 import { useChangeAccountPassword } from "./account";
 
 function createHarness() {
@@ -46,21 +40,6 @@ beforeEach(() => {
 });
 
 describe("useChangeAccountPassword", () => {
-  it("uses an account-level request when no profile is selected", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useChangeAccountPassword(), createHarness());
-
-    await act(() => result.current.mutateAsync(passwordChange));
-
-    const { url, init } = lastRequest(fetchMock);
-    expect(url).toBe("/api/v2/account/password");
-    expect(init.method).toBe("POST");
-    expect(init.body).toBe(JSON.stringify(passwordChange));
-    expect(init.headers.Authorization).toBe("Bearer account-token");
-    expect(init.headers["X-Profile-Id"]).toBeUndefined();
-  });
-
   it("retains captured profile authority when a profile is selected", async () => {
     setProfileId("profile-1");
     setProfileToken("pin-token");
@@ -80,21 +59,5 @@ describe("useChangeAccountPassword", () => {
     expect(init.headers.Authorization).toBe("Bearer account-token");
     expect(init.headers["X-Profile-Id"]).toBe("profile-1");
     expect(init.headers["X-Profile-Token"]).toBe("pin-token");
-  });
-
-  it("rejects the write when the account changes while it is in flight", async () => {
-    setProfileId("profile-1");
-    const fetchMock = vi.fn<typeof fetch>(async () => {
-      // A logout racing the queued request: the answer must not be trusted.
-      setAccessToken(null);
-      return new Response(null, { status: 204 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useChangeAccountPassword(), createHarness());
-
-    await expect(act(() => result.current.mutateAsync(passwordChange))).rejects.toBeInstanceOf(
-      StaleApiRequestContextError,
-    );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

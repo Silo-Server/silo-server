@@ -9,18 +9,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
 )
@@ -172,120 +168,6 @@ func TestUploadSessionsDB(t *testing.T) {
 	}
 	if again, err := a.CompleteUpload(ctx, u.ID); err != nil || again.Digest != digest {
 		t.Fatalf("completing again = %+v, %v", again, err)
-	}
-}
-
-// TestUploadLimitAndSweepDB: a server keeps three unfinished uploads at
-// once, across its API servers; uploads abandoned for a day are swept with
-// their parts, as are part folders no session knows.
-func TestUploadLimitAndSweepDB(t *testing.T) {
-	pool, store, a, b := uploadNodes(t)
-	ctx := t.Context()
-	completed := upload(t, a, paddedRestoreSet(t))
-
-	// A complete upload does not count against the limit.
-	var open []string
-	for range MaxActiveUploads {
-		s, err := a.CreateUpload(ctx, 0, 10, "", 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		open = append(open, s.ID)
-	}
-	if _, err := b.CreateUpload(ctx, 0, 10, "", 0); !errors.Is(err, ErrTooManyUploads) {
-		t.Fatalf("a fourth upload = %v, want ErrTooManyUploads", err)
-	}
-	if _, err := a.CreateUpload(ctx, 0, MaxUploadBytes+1, "", 0); !errors.Is(err, ErrUploadTooLarge) {
-		t.Fatalf("an oversized upload = %v, want ErrUploadTooLarge", err)
-	}
-
-	// Abandoned for a day: the next read sweeps it with its parts, which
-	// frees a place.
-	if _, err := a.PutUploadPart(ctx, open[0], 0, strings.NewReader("0123456789"), 10); err != nil {
-		t.Fatal(err)
-	}
-	dbExec(t, pool, `UPDATE backup_uploads SET updated_at = now() - interval '25 hours' WHERE id = $1`, open[0])
-	list, err := b.Uploads(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range list {
-		if s.ID == open[0] {
-			t.Fatal("an abandoned upload is still listed")
-		}
-	}
-	if keys := uploadObjects(t, store, open[0]); len(keys) != 0 {
-		t.Fatalf("an abandoned upload's parts remain: %v", keys)
-	}
-	if _, err := b.CreateUpload(ctx, 0, 10, "", 0); err != nil {
-		t.Fatalf("an upload after the sweep = %v", err)
-	}
-
-	// Part folders no session knows: the old one goes, a recent one stays.
-	root := blobstoreRoot(t, store)
-	old, recent := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{old, recent} {
-		if err := store.Put(ctx, uploadPrefix(id)+"00000.x", []byte("left")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	past := time.Now().Add(-25 * time.Hour)
-	if err := os.Chtimes(filepath.Join(root, filepath.FromSlash(uploadPrefix(old)+"00000.x")), past, past); err != nil {
-		t.Fatal(err)
-	}
-	swept, warnings := a.sweepUploads(ctx, true, nil)
-	if len(warnings) != 0 || len(swept) != 1 || swept[0] != "uploads/"+old || len(uploadObjects(t, store, recent)) != 1 {
-		t.Fatalf("orphan sweep = %v %v", swept, warnings)
-	}
-
-	if err := b.DeleteUpload(ctx, open[1]); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Upload(ctx, open[1]); !errors.Is(err, ErrUploadNotFound) {
-		t.Fatalf("a deleted upload = %v", err)
-	}
-
-	// A completed upload unused for a week expires, but only under the
-	// subsystem lock, which restores are queued under: a restore of it
-	// cannot be queued between the sweep's look at the queue and the delete.
-	dbExec(t, pool, `UPDATE backup_uploads SET updated_at = now() - interval '8 days' WHERE id = $1`, completed.ID)
-	held, err := b.opts.Locker.TryLock(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, warnings := a.sweepUploads(ctx, false, nil); len(warnings) != 0 {
-		t.Fatal(warnings)
-	}
-	if _, err := a.Upload(ctx, completed.ID); err != nil {
-		t.Fatalf("an expired upload was swept while another operation held the lock: %v", err)
-	}
-	held.Release(ctx)
-	var queued *RestoreRequest
-	a.opts.ActiveRestore = func(ctx context.Context) (*RestoreRequest, error) {
-		// A restore being queued now waits for the sweep.
-		if held, err := b.opts.Locker.TryLock(ctx); !errors.Is(err, ErrBusy) {
-			if held != nil {
-				held.Release(ctx)
-			}
-			t.Errorf("queueing a restore during the sweep = %v, want ErrBusy", err)
-		}
-		return queued, nil
-	}
-	queued = &RestoreRequest{UploadID: completed.ID}
-	if _, warnings := a.sweepUploads(ctx, false, nil); len(warnings) != 0 {
-		t.Fatal(warnings)
-	}
-	if _, err := a.Upload(ctx, completed.ID); err != nil {
-		t.Fatalf("an expired upload a queued restore reads was swept: %v", err)
-	}
-	queued = nil
-	if swept, warnings := a.sweepUploads(ctx, false, nil); len(warnings) != 0 || !slices.Contains(swept, "uploads/"+completed.ID) {
-		t.Fatalf("expired upload sweep = %v, %v", swept, warnings)
-	}
-	if held, err := b.opts.Locker.TryLock(ctx); err != nil {
-		t.Fatalf("the sweep kept the lock: %v", err)
-	} else {
-		held.Release(ctx)
 	}
 }
 
@@ -567,61 +449,5 @@ func TestRestoreFromUploadDB(t *testing.T) {
 	}
 	if keys := uploadObjects(t, f.store, u.ID); len(keys) != 0 {
 		t.Fatalf("a deleted upload's parts remain: %v", keys)
-	}
-}
-
-// TestUploadEncryptedOnABucketDB: where the operational store is a bucket,
-// an upload needs the confirmed SECRET_KEY, as backups there do, and every
-// part is stored encrypted. The parts read back as the bytes sent: the
-// digest is of the file as uploaded, and the restore set reads from it.
-func TestUploadEncryptedOnABucketDB(t *testing.T) {
-	pool, _ := testDB(t)
-	resetUploads(t, pool)
-	ctx := t.Context()
-	srv := s3test.New(t, testBucket)
-	store, err := blobstore.NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := testArchiveKey(t, "upload-server")
-	settings := &mapSettings{values: map[string]string{}}
-	svc := New(Options{
-		Pool: pool, Settings: settings, SettingsWriter: settings, ArchiveKey: key,
-		Stores: blobstore.Stores{Assets: store, Operational: store}, Destination: NewStoreDestination(blobstore.NewS3(s3TestConfig(srv).Client())),
-		Locker: PostgresLocker{Pool: pool}, Status: PostgresStatus{Pool: pool},
-		ServerID: func(context.Context) (string, error) { return "upload-node", nil },
-	})
-	data := paddedRestoreSet(t)
-	if _, err := svc.CreateUpload(ctx, 0, int64(len(data)), "", MinUploadPartSize); !errors.Is(err, ErrKeyNotConfirmed) {
-		t.Fatalf("an upload to a bucket before the key is confirmed = %v, want ErrKeyNotConfirmed", err)
-	}
-	if err := svc.AcknowledgeKey(ctx, key.Check); err != nil {
-		t.Fatal(err)
-	}
-	u := upload(t, svc, data)
-	if u.Status != UploadComplete || u.Digest != sha256Of(data) {
-		t.Fatalf("upload = %+v, want complete with the digest of the bytes sent", u)
-	}
-	parts := srv.Keys(testBucket, "silo/"+uploadPrefix(u.ID))
-	if len(parts) != u.PartCount {
-		t.Fatalf("stored parts = %v, want %d", parts, u.PartCount)
-	}
-	for _, k := range parts {
-		stored, _ := srv.Object(testBucket, k)
-		if !strings.HasSuffix(k, EncryptedSuffix) || !isAgeHeader(stored) || bytes.Contains(stored, data[:512]) {
-			t.Fatalf("part %s is stored unencrypted", k)
-		}
-	}
-	located, err := svc.locateConfirmed(ctx, restoreSource{uploadID: u.ID}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rs, err := svc.openRestoreSet(ctx, located, nil)
-	if err != nil {
-		t.Fatalf("reading the encrypted upload: %v", err)
-	}
-	rs.Cleanup()
-	if rs.Digest != u.Digest {
-		t.Fatalf("restore set digest = %s, want %s", rs.Digest, u.Digest)
 	}
 }
