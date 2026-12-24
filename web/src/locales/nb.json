@@ -102186,44 +102186,6 @@
       "value": "Fortsett"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " opplesning"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " opplesninger"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "Ukjent oppleser"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,

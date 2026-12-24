@@ -3887,6 +3887,12 @@
       "value": "\u200F\u202EAudiobooks\u202C"
     }
   ],
+  "settingsManifest.search.media_scope.option.book": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBooks\u202C"
+    }
+  ],
   "settingsManifest.search.media_scope.option.video": [
     {
       "type": 0,
@@ -110442,52 +110448,6 @@
       "value": "\u200F\u202EResume\u202C"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E narration\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "\u202E narrations\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EUnknown narrator\u202C"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,
@@ -130269,6 +130229,22 @@
       "value": "\u200F\u202EContinue\u202C"
     }
   ],
+  "web.detail.books.editionActions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMore actions for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    }
+  ],
+  "web.detail.books.editions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEditions\u202C"
+    }
+  ],
   "web.detail.books.inSeries": [
     {
       "type": 0,
@@ -130283,6 +130259,306 @@
     {
       "type": 0,
       "value": "\u200F\u202EIn this series\u202C"
+    }
+  ],
+  "web.detail.books.link.allEditions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E edition\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EAll \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E editions\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.books.link.chosen": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis book now uses the metadata and cover of “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”.\u202C"
+    }
+  ],
+  "web.detail.books.link.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink Book\u202C"
+    }
+  ],
+  "web.detail.books.link.confirmAnyway": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink Anyway\u202C"
+    }
+  ],
+  "web.detail.books.link.describeBook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse for Book Metadata and Cover\u202C"
+    }
+  ],
+  "web.detail.books.link.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink a separate book so its editions appear under this book. Files and each edition's progress do not change. Favorites and ratings become shared by the one book.\u202C"
+    }
+  ],
+  "web.detail.books.link.linked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELinked “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” to this book.\u202C"
+    }
+  ],
+  "web.detail.books.link.moveOut": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove to Its Own Book\u202C"
+    }
+  ],
+  "web.detail.books.link.moved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoved “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” to its own book.\u202C"
+    }
+  ],
+  "web.detail.books.link.movedNarrated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoved “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E read by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "narrator"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” to its own book.\u202C"
+    }
+  ],
+  "web.detail.books.link.movedPublished": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoved “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "\u202E) to its own book.\u202C"
+    }
+  ],
+  "web.detail.books.link.nothingFound": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo other book found.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.busy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo is changing this book right now. Try again in a moment.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.changedSince": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAn edition changed since, so this can no longer be undone.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.gone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis book or edition is no longer there.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.libraries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou need access to every library that holds one of the editions.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.noAnswer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo didn't answer, so the book may not have changed. Check your connection, and then try again.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.notABook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly another book, audiobook, or ebook can be linked.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.notInLibrary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis edition is in no library now, so it cannot be linked.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.onlyEdition": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis is the book's only edition.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.outdated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe editions of this book changed since you opened it. Check them, and then try again.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.separated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomebody recorded that these are different books. Link them anyway to replace that.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.separatedChoose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomebody recorded that these are different books. To link one anyway, choose the edition.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.sqliteUserStore": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis linked two books, and this server cannot separate their favorites and ratings again. Move the edition to its own book instead.\u202C"
+    }
+  ],
+  "web.detail.books.link.refused.undoGone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis was undone already, or it is too old to undo.\u202C"
+    }
+  ],
+  "web.detail.books.link.results": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBooks found\u202C"
+    }
+  ],
+  "web.detail.books.link.search": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearch for a book to link\u202C"
+    }
+  ],
+  "web.detail.books.link.searching": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearching…\u202C"
+    }
+  ],
+  "web.detail.books.link.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink Edition\u202C"
+    }
+  ],
+  "web.detail.books.link.undo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUndo\u202C"
+    }
+  ],
+  "web.detail.books.link.undone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe change was undone.\u202C"
+    }
+  ],
+  "web.detail.books.link.which": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhat to link from “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”\u202C"
+    }
+  ],
+  "web.detail.books.listenLeft": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EListen · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "left"
     }
   ],
   "web.detail.books.narratedBy": [
@@ -130315,10 +130591,64 @@
       ]
     }
   ],
+  "web.detail.books.pages": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPages\u202C"
+    }
+  ],
+  "web.detail.books.publisherYear": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "publisher"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "web.detail.books.read": [
     {
       "type": 0,
       "value": "\u200F\u202ERead\u202C"
+    }
+  ],
+  "web.detail.books.readAt": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERead · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "\u202E%\u202C"
+    }
+  ],
+  "web.detail.books.selected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelected\u202C"
+    }
+  ],
+  "web.detail.books.switchEdition": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESwitch to this edition: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "edition"
     }
   ],
   "web.detail.books.youMightAlsoLike": [

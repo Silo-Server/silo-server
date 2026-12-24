@@ -94393,33 +94393,6 @@
       "value": "继续"
     }
   ],
-  "web.audiobooks.narrator.narrationCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "个朗读版本"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.audiobooks.narrator.unknown": [
-    {
-      "type": 0,
-      "value": "未知朗读者"
-    }
-  ],
   "web.audiobooks.player.backToPlayer": [
     {
       "type": 0,

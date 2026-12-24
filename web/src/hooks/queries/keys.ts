@@ -453,6 +453,7 @@ export const adminKeys = {
   starterPackDryRun: (packId: string, body: unknown) =>
     ["admin", "starterPackDryRun", packId, body] as const,
   libraryProviders: (id: number) => ["admin", "libraries", id, "providers"] as const,
+  bookEditions: (bookId: string) => ["admin", "books", bookId, "editions"] as const,
   // Outside "libraries": a change to the list must not read again what an admin is reading.
   libraryCombinePreview: (targetId: number, sourceId: number) =>
     ["admin", "libraryCombinePreview", targetId, sourceId] as const,

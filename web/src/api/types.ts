@@ -524,20 +524,12 @@ export interface AudiobookSeriesGroup {
   entries: AudiobookRelatedItem[];
 }
 
-export interface AudiobookNarration {
-  content_id: string;
-  title: string;
-  year?: number;
-  narrators: string[];
-}
-
 export interface AudiobookDetailExtension {
   authors: AudiobookPerson[];
   narrators: AudiobookPerson[];
   publisher?: string;
   total_duration_seconds: number;
   series?: AudiobookSeriesGroup;
-  other_narrations: AudiobookNarration[];
   related: {
     also_by_author: AudiobookRelatedItem[];
     similar: AudiobookRelatedItem[];
@@ -747,6 +739,8 @@ export interface BrowseItem {
     | "ebook"
     | "manga"
     | "podcast";
+  /** On a book's card. */
+  book?: BookCardSummary;
   title: string;
   /** On a Continue Watching or Next Up row's card: in_progress or next_up. */
   item_source?: string;
@@ -1245,6 +1239,10 @@ export interface ItemDetail {
   effective_version_hdr?: boolean;
   effective_version_codec_video?: string;
   effective_version_edition_key?: string;
+  /** The book that an audiobook or ebook is an edition of. */
+  work_id?: string;
+  /** On a book. */
+  book?: BookDetail;
   audiobook?: AudiobookDetailExtension;
   ebook?: EbookDetailExtension;
   manga?: MangaDetailExtension;
@@ -3331,6 +3329,13 @@ export interface AdminDeviceDetail {
 /** A format a books library can hold; also the item type of its editions. */
 export type BookFormat = NonNullable<V2Components["schemas"]["Library"]["book_formats"]>[number];
 
+/** What a book's card says about its editions. */
+export type BookCardSummary = V2Components["schemas"]["CatalogItemBook"];
+/** A book's page: its editions, and rows of other books. */
+export type BookDetail = V2Components["schemas"]["BookDetail"];
+/** An audiobook or ebook on the page of its book. */
+export type BookEdition = V2Components["schemas"]["BookEdition"];
+
 /** Two books libraries that are being combined into one. */
 export interface LibraryCombining {
   /** The library that stays. */
@@ -4467,6 +4472,8 @@ export interface SectionItem {
   type: "movie" | "series" | "season" | "episode" | "book" | "audiobook" | "ebook";
   /** The book of an audiobook or ebook on a Continue card. */
   work_id?: string;
+  /** On a book's card. */
+  book?: BookCardSummary;
   title: string;
   series_id?: string;
   series_title?: string;

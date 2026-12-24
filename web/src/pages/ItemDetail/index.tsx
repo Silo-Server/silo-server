@@ -1,6 +1,6 @@
 import { useThemeMusic } from "./useThemeMusic";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { useLocation, useParams, useSearchParams } from "react-router";
+import { Navigate, useLocation, useParams, useSearchParams } from "react-router";
 import { useCatalogItemDetail, useCatalogSeriesSeasons } from "@/hooks/queries/catalogRead";
 import { useAvailableUserLibraries, useUserLibraries } from "@/hooks/queries/libraries";
 import type { ItemDetail } from "@/api/types";
@@ -30,8 +30,7 @@ import { useT } from "@/i18n";
 // item's data before it starts the download.
 const MovieContent = lazy(ITEM_CONTENT_IMPORTS.movie);
 const SeriesContent = lazy(ITEM_CONTENT_IMPORTS.series);
-const AudiobookContent = lazy(ITEM_CONTENT_IMPORTS.audiobook);
-const EbookContent = lazy(ITEM_CONTENT_IMPORTS.ebook);
+const BookContent = lazy(ITEM_CONTENT_IMPORTS.book);
 const MangaContent = lazy(ITEM_CONTENT_IMPORTS.manga);
 const AudiobookDetailSkeleton = lazy(() => import("./AudiobookDetailSkeleton"));
 
@@ -143,6 +142,20 @@ function ItemUnavailable({ libraryId }: { libraryId?: number }) {
   );
 }
 
+/** An item's page with what else the address asks for, but no chosen edition. */
+function bookAddress(contentId: string, searchParams: URLSearchParams) {
+  const params = new URLSearchParams(searchParams);
+  params.delete("edition");
+  return { pathname: `/item/${encodeURIComponent(contentId)}`, search: params.toString() };
+}
+
+/** The page of an edition's book with that edition selected. */
+function editionAddress(bookId: string, editionId: string, searchParams: URLSearchParams) {
+  const params = new URLSearchParams(searchParams);
+  params.set("edition", editionId);
+  return { pathname: `/item/${encodeURIComponent(bookId)}`, search: params.toString() };
+}
+
 export default function ItemDetail() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
@@ -192,7 +205,7 @@ export default function ItemDetail() {
   const loadingBookKind: "audiobook" | "ebook" | undefined =
     item?.type === "audiobook"
       ? "audiobook"
-      : item?.type === "ebook"
+      : item?.type === "ebook" || item?.type === "book"
         ? "ebook"
         : linkedLibrary && holdsBookFormat(linkedLibrary, "ebook")
           ? "ebook"
@@ -242,7 +255,17 @@ export default function ItemDetail() {
     return loadingFallback;
   }
 
+  // An edition's own address, as in a notification or the history, opens its book.
+  if (item?.work_id) {
+    return <Navigate to={editionAddress(item.work_id, item.content_id, searchParams)} replace />;
+  }
+
   if (!item) {
+    // A book can get another ID, as when a refresh finds it in a catalog. Its editions know it.
+    const edition = searchParams.get("edition") ?? cachedItem?.book?.editions[0]?.content_id;
+    if (itemNotFound && edition && edition !== id) {
+      return <Navigate to={bookAddress(edition, searchParams)} replace />;
+    }
     if (itemError && !itemNotFound) {
       return (
         <PageUnavailable
@@ -302,15 +325,13 @@ export default function ItemDetail() {
         />
       );
       break;
+    case "book":
     case "audiobook":
-      content = (
-        <AudiobookContent item={item as ItemDetail & { type: "audiobook" }} libraryId={libraryId} />
-      );
-      break;
     case "ebook":
       content = (
-        <EbookContent
-          item={item as ItemDetail & { type: "ebook" }}
+        <BookContent
+          key={item.content_id}
+          item={item as ItemDetail & { type: "book" | "audiobook" | "ebook" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
