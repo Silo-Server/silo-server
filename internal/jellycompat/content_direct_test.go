@@ -3,8 +3,10 @@ package jellycompat
 import (
 	"context"
 	"fmt"
+	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -201,5 +203,59 @@ func TestItemsWithoutLimitReturnsWholeLibrary(t *testing.T) {
 	// SQLite caps the IDs one lookup can name.
 	if userData.largest > compatBrowseMaxLimit {
 		t.Fatalf("largest favorites lookup = %d IDs, want at most %d", userData.largest, compatBrowseMaxLimit)
+	}
+}
+
+// slotCheckWriter records how many whole-list slots are held when the reply is
+// written.
+type slotCheckWriter struct {
+	*httptest.ResponseRecorder
+	held int
+}
+
+func (w *slotCheckWriter) Write(p []byte) (int, error) {
+	w.held = len(wholeListSlots)
+	return w.ResponseRecorder.Write(p)
+}
+
+// Two slots serve every reply without a row limit. A client that leaves while
+// waiting must not read the library, and one that stops reading its reply must
+// not keep a slot: this listener has no write timeout.
+func TestItemsWithoutLimitWaitsForASlot(t *testing.T) {
+	source := &stubBrowseSource{items: []*models.MediaItem{{ContentID: "movie-1", Type: "movie"}}, total: 1}
+	h := newCollectionsTestHandler(&fakeCollectionSource{}, nil, nil)
+	h.content = &directContentService{catalogUserState: true, browseRepo: source}
+	serve := func(ctx context.Context) *slotCheckWriter {
+		w := &slotCheckWriter{ResponseRecorder: httptest.NewRecorder()}
+		ctx = context.WithValue(ctx, compatSessionKey, collectionsTestSession())
+		h.HandleItems(w, httptest.NewRequestWithContext(ctx, "GET", "/Items?IncludeItemTypes=Movie&Recursive=true", nil))
+		return w
+	}
+
+	wholeListSlots <- struct{}{}
+	wholeListSlots <- struct{}{}
+	t.Cleanup(func() {
+		for len(wholeListSlots) > 0 {
+			<-wholeListSlots
+		}
+	})
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	serve(gone)
+	if len(source.calls) != 0 || len(wholeListSlots) != 2 {
+		t.Fatalf("canceled wait: catalog reads = %d slots held = %d, want 0 and 2", len(source.calls), len(wholeListSlots))
+	}
+
+	// The second slot stays held, so the reply can only use the freed one.
+	served := make(chan *slotCheckWriter)
+	go func() { served <- serve(t.Context()) }()
+	select {
+	case w := <-served:
+		t.Fatalf("status = %d with both slots held, want the request to wait", w.Code)
+	case <-time.After(50 * time.Millisecond):
+	}
+	<-wholeListSlots
+	if w := <-served; w.Code != 200 || len(source.calls) != 1 || w.held != 1 {
+		t.Fatalf("status = %d catalog reads = %d slots held while writing = %d, want 200, 1, and 1", w.Code, len(source.calls), w.held)
 	}
 }

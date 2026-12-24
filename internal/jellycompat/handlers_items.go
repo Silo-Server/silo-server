@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -3143,6 +3144,11 @@ func (h *ItemsHandler) otherTypesTotal(ctx context.Context, session *Session, qu
 	return counted.Total, nil
 }
 
+// wholeListSlots limits how many replies without a row limit are built at once.
+// Each holds its whole list in memory. The rest wait: a shorter list or an
+// error would read as the library to a client such as Seerr.
+var wholeListSlots = make(chan struct{}, 2)
+
 func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	query, ok, err := h.idsUnderParent(r.Context(), session, query)
 	if err != nil {
@@ -3176,9 +3182,18 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 		browseQuery.limit = 1
 	}
 	params := buildBrowseParams(browseQuery)
+	release := func() {}
 	if query.listsEveryMatch() && !mixed {
 		// Seerr reads a library in one such request (#5312).
 		params.Set("limit", compatBrowseNoLimit)
+		select {
+		case wholeListSlots <- struct{}{}:
+			release = sync.OnceFunc(func() { <-wholeListSlots })
+			defer release()
+		case <-r.Context().Done():
+			writeCompatUpstreamError(w, r.Context().Err())
+			return
+		}
 	}
 	result, err := h.content.BrowseItems(r.Context(), session, params)
 	if err != nil {
@@ -3214,6 +3229,9 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 	}
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
+	// This listener has no write timeout, so a client that stops reading must
+	// not keep the slot.
+	release()
 	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
 		TotalRecordCount: result.Total,
