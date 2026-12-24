@@ -15,9 +15,9 @@ const (
 	// client asks for: like a Discover page, each title can cost a TMDB lookup.
 	personTitlesPageSize = 20
 	// personTitlesReadBudget is how many titles a page looks up at TMDB before it
-	// settles for those it has. A page that has none yet looks up three times as
-	// many, because apps can take an empty page for the end of the list; only a
-	// strict rating limit gets that far.
+	// settles for those it has. A page that has none yet looks up about three
+	// times as many, because apps can take an empty page for the end of the
+	// list. Only a strict rating limit gets that far.
 	personTitlesReadBudget = sectionBackfillBudgetSingle * personTitlesPageSize
 	personTitlesReadLimit  = 3 * personTitlesReadBudget
 )
