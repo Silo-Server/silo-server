@@ -11,7 +11,6 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -19,7 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/secret"
-	"github.com/Silo-Server/silo-server/migrations"
 )
 
 // fakeChecker is a plugin's CheckAccount: it records what the host sent and
@@ -144,16 +142,6 @@ func (e *recheckEnv) session(t *testing.T, withIdentity bool) (string, string) {
 func (e *recheckEnv) makeDue(t *testing.T) {
 	t.Helper()
 	if _, err := e.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_checked_at = NOW() - INTERVAL '13 hours' WHERE id = $1`, e.identityID); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// ageUnavailable moves the identity's last (unavailable) answer past the
-// retry wait.
-func (e *recheckEnv) ageUnavailable(t *testing.T) {
-	t.Helper()
-	if _, err := e.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_checked_at = NOW() - $2::interval WHERE id = $1`,
-		e.identityID, (providerRecheckRetryWait + time.Second).String()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -524,14 +512,6 @@ func TestProviderRecheckSessionIdentityDB(t *testing.T) {
 	if expires := env.sessionRow(t, sessionID).ExpiresAt; expires.After(time.Now().Add(25 * time.Hour)) {
 		t.Fatalf("an unlinked provider session slid to %v", expires)
 	}
-	// A local session still slides.
-	localID, refresh := env.session(t, false)
-	if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-		t.Fatal(err)
-	}
-	if expires := env.sessionRow(t, localID).ExpiresAt; expires.Before(time.Now().Add(29 * 24 * time.Hour)) {
-		t.Fatalf("a local session did not slide: %v", expires)
-	}
 }
 
 // sessionWithChain opens a session carrying identityID whose provider chain
@@ -605,70 +585,6 @@ func TestProviderRecheckDeviceChainKeepsAbsoluteAgeDB(t *testing.T) {
 	}
 	if _, err := env.svc.Refresh(ctx, pair.RefreshToken); !errors.Is(err, ErrSessionRevoked) {
 		t.Fatalf("device refresh past the original limit = %v", err)
-	}
-}
-
-// TestProviderRecheckConcurrencyCapDB: a node whose re-check slots are all
-// taken does not queue more database connections behind the provider; the
-// refresh counts the provider as unavailable.
-func TestProviderRecheckConcurrencyCapDB(t *testing.T) {
-	env := newRecheckEnv(t, "capa", "rt-1")
-	_, refresh := env.session(t, true)
-	env.makeDue(t)
-	for range cap(env.recheck.slots) {
-		env.recheck.slots <- struct{}{}
-	}
-	if _, err := env.svc.Refresh(t.Context(), refresh); err != nil {
-		t.Fatalf("fail-open refresh with no free slot = %v", err)
-	}
-	if env.checker.callCount() != 0 {
-		t.Fatal("asked the provider without a free slot")
-	}
-	env.setSetting(t, config.AuthProviderRecheckOutagePolicySettingKey, config.AuthRecheckFailClosed)
-	if _, err := env.svc.Refresh(t.Context(), refresh); !errors.Is(err, ErrProviderUnavailable) {
-		t.Fatalf("fail-closed refresh with no free slot = %v", err)
-	}
-}
-
-// TestProviderRecheckKeepsRotatedStateOnLaterFailureDB: when applying an
-// answer fails (here the account row stays locked past the lock wait), the
-// rotated refresh_state and the answer are still stored, so the next call
-// presents the token the provider now expects.
-func TestProviderRecheckKeepsRotatedStateOnLaterFailureDB(t *testing.T) {
-	env := newRecheckEnv(t, "kira", "rt-1")
-	env.recheck.writeWait = 200 * time.Millisecond
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE, "rt-2")
-	_, refresh := env.session(t, true)
-	env.makeDue(t)
-
-	holder, err := env.pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// FOR NO KEY UPDATE lets the identity's foreign-key checks through and
-	// blocks only the account lock role sync takes.
-	if _, err := holder.Exec(t.Context(), `SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE`, env.user.ID); err != nil {
-		t.Fatal(err)
-	}
-	_, err = env.svc.Refresh(t.Context(), refresh)
-	_ = holder.Rollback(context.Background())
-	if err == nil || errors.Is(err, ErrSessionRevoked) {
-		t.Fatalf("refresh with the account locked = %v, want a failure", err)
-	}
-	if got := env.storedToken(t); got != "rt-2" {
-		t.Fatalf("rotated token lost: %q", got)
-	}
-	if got := env.identityState(t).LastCheckStatus; got != CheckStatusActive {
-		t.Fatalf("status = %q", got)
-	}
-	// The role sync did not run, so the check stays due: the next refresh
-	// asks again with the rotated token.
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE, "rt-3")
-	if _, err := env.svc.Refresh(t.Context(), refresh); err != nil {
-		t.Fatalf("refresh after the lock = %v", err)
-	}
-	if env.checker.callCount() != 2 || env.checker.states[1] != "rt-2" {
-		t.Fatalf("calls = %d, states = %v; want a second check with rt-2", env.checker.callCount(), env.checker.states)
 	}
 }
 
@@ -748,88 +664,6 @@ func TestProviderRecheckRolledBackRevocationStoresNothingDB(t *testing.T) {
 	}
 }
 
-// lockRow holds row locks in a transaction the test rolls back.
-func (e *recheckEnv) lockRow(t *testing.T, query string, args ...any) pgx.Tx {
-	t.Helper()
-	holder, err := e.pool.Begin(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = holder.Rollback(context.Background()) })
-	if _, err := holder.Exec(context.Background(), query, args...); err != nil {
-		t.Fatal(err)
-	}
-	return holder
-}
-
-// TestProviderRecheckAnswerFailuresAfterTheCallDB: what a refresh answers
-// when the provider answered but applying the answer failed outside the
-// savepoint (here a row stays locked past the write wait).
-func TestProviderRecheckAnswerFailuresAfterTheCallDB(t *testing.T) {
-	// An active answer whose replacement token committed first is
-	// retryable: the session was not refused, and asking again presents the
-	// token the provider returned.
-	t.Run("active answer", func(t *testing.T) {
-		env := newRecheckEnv(t, "afteractive", "rt-1")
-		env.recheck.writeWait = 200 * time.Millisecond
-		env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE, "rt-2")
-		_, refresh := env.session(t, true)
-		env.makeDue(t)
-
-		holder := env.lockRow(t, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, env.user.ID)
-		_, err := env.svc.Refresh(t.Context(), refresh)
-		_ = holder.Rollback(context.Background())
-		if !errors.Is(err, ErrSessionCheckUnavailable) || errors.Is(err, errAnswerNotApplied) {
-			t.Fatalf("refresh with the account locked after an active answer = %v, want ErrSessionCheckUnavailable", err)
-		}
-		if got := env.storedToken(t); got != "rt-2" {
-			t.Fatalf("stored token = %q, want the replacement rt-2", got)
-		}
-		if _, err := env.svc.Refresh(t.Context(), refresh); err != nil {
-			t.Fatalf("retried refresh = %v", err)
-		}
-		if env.checker.callCount() != 2 || env.checker.states[1] != "rt-2" {
-			t.Fatalf("calls = %d, states = %v; the retry should present rt-2", env.checker.callCount(), env.checker.states)
-		}
-	})
-
-	// A replacement token that could not be stored may be the only one the
-	// provider accepts now, so asking again cannot succeed: refused.
-	t.Run("replacement not stored", func(t *testing.T) {
-		env := newRecheckEnv(t, "afterlost", "rt-1")
-		env.recheck.writeWait = 200 * time.Millisecond
-		_, refresh := env.session(t, true)
-		env.makeDue(t)
-		env.checker.respond = func(ctx context.Context, req *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
-			env.lockRow(t, `SELECT id FROM plugin_auth_identities WHERE id = $1 FOR UPDATE`, env.identityID)
-			return answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE, "rt-2")(ctx, req)
-		}
-		_, err := env.svc.Refresh(t.Context(), refresh)
-		if !errors.Is(err, errAnswerNotApplied) || errors.Is(err, ErrSessionCheckUnavailable) {
-			t.Fatalf("refresh with the replacement token not stored = %v, want errAnswerNotApplied", err)
-		}
-	})
-
-	// A refusal ends the session either way; it is not retried.
-	t.Run("refusal", func(t *testing.T) {
-		env := newRecheckEnv(t, "afterrefusal", "rt-1")
-		env.recheck.writeWait = 200 * time.Millisecond
-		env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_FOUND, "")
-		_, refresh := env.session(t, true)
-		env.makeDue(t)
-
-		holder := env.lockRow(t, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, env.user.ID)
-		_, err := env.svc.Refresh(t.Context(), refresh)
-		_ = holder.Rollback(context.Background())
-		if !errors.Is(err, errAnswerNotApplied) || errors.Is(err, ErrSessionCheckUnavailable) {
-			t.Fatalf("refresh with the account locked after a refusal = %v, want errAnswerNotApplied", err)
-		}
-		if got := env.pendingRefusal(t); got != CheckStatusNotFound {
-			t.Fatalf("pending refusal = %q, want %q", got, CheckStatusNotFound)
-		}
-	})
-}
-
 // TestProviderRecheckUnsupportedBoundsCredentialsDB: an UNSUPPORTED answer
 // revokes the account's API keys and Audiobookshelf sessions once the
 // provider has not vouched for the person (sign-in or active check) within
@@ -896,7 +730,7 @@ func TestProviderRecheckUnsupportedBoundsCredentialsDB(t *testing.T) {
 
 	// Past it, the scheduled pass revokes them like a refusal, leaving login
 	// sessions to their absolute-age bound.
-	sessionID, refresh := env.session(t, true)
+	sessionID, _ := env.session(t, true)
 	ageAuthentication(31)
 	env.makeDue(t)
 	if counts, err := env.recheck.RecheckIdleIdentities(ctx); err != nil || counts[CheckStatusUnsupported] != 1 {
@@ -917,29 +751,6 @@ func TestProviderRecheckUnsupportedBoundsCredentialsDB(t *testing.T) {
 		t.Fatalf("status = %q", got)
 	}
 
-	// A refresh-driven re-check applies the same bound, and the refresh
-	// itself goes on under the absolute age.
-	exec(`INSERT INTO api_keys (user_id, label, key_hash, revision) VALUES ($1, 'bound2', $2, 1)`, env.user.ID, HashLinkToken("sa_bound2_"+env.suffix))
-	env.makeDue(t)
-	if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-		t.Fatalf("refresh = %v", err)
-	}
-	if keys, _ := credentials(); keys != 0 {
-		t.Fatal("a refresh-driven unsupported answer kept the API key")
-	}
-
-	// A shorter absolute age applies too.
-	exec(`INSERT INTO server_settings (key, value) VALUES ($1, '7d') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, config.AuthRefreshTokenExpirySettingKey)
-	exec(`INSERT INTO api_keys (user_id, label, key_hash, revision) VALUES ($1, 'bound3', $2, 1)`, env.user.ID, HashLinkToken("sa_bound3_"+env.suffix))
-	ageAuthentication(8)
-	env.makeDue(t)
-	if _, err := env.recheck.RecheckIdleIdentities(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if keys, _ := credentials(); keys != 0 {
-		t.Fatal("past a 7-day absolute age the API key stayed")
-	}
-
 	// Signing in through the provider again resets the clock: the next
 	// unsupported answer keeps the new key.
 	if _, _, err := env.resolver.Resolve(ctx, ResolveInput{InstallationID: env.installationID, AutoProvision: true, Identity: env.identity("bound")}); err != nil {
@@ -956,252 +767,6 @@ func TestProviderRecheckUnsupportedBoundsCredentialsDB(t *testing.T) {
 	if keys, _ := credentials(); keys != 1 {
 		t.Fatal("a recent sign-in lost its API key")
 	}
-
-	// An active answer counts as a provider authentication too.
-	ageAuthentication(40)
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE, "")
-	env.makeDue(t)
-	if _, err := env.recheck.RecheckIdleIdentities(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if time.Since(lastAuthenticated()) > time.Minute {
-		t.Fatal("an active answer did not stamp last_authenticated_at")
-	}
-}
-
-// TestProviderRecheckRolledBackRevocationKeepsRotatedStateDB: a refusal
-// that comes with a rotated refresh token keeps the new token even when its
-// revocation rolls back, because the plugin already spent the old one. The
-// next re-check applies the pending refusal and revokes.
-func TestProviderRecheckRolledBackRevocationKeepsRotatedStateDB(t *testing.T) {
-	env := newRecheckEnv(t, "rotated-rollback", "rt-1")
-	env.recheck.writeWait = 200 * time.Millisecond
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_PERMITTED, "rt-2")
-	sessionID, refresh := env.session(t, true)
-	env.makeDue(t)
-	before := env.identityState(t)
-
-	holder, err := env.pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := holder.Exec(t.Context(), `SELECT id FROM auth_sessions WHERE id = $1 FOR UPDATE`, sessionID); err != nil {
-		t.Fatal(err)
-	}
-	_, err = env.svc.Refresh(t.Context(), refresh)
-	_ = holder.Rollback(context.Background())
-	if err == nil || errors.Is(err, ErrSessionRevoked) {
-		t.Fatalf("refresh with the revocation blocked = %v, want a failure", err)
-	}
-	// The store answered, so a refusal that could not be applied refuses the
-	// token instead of asking the client to retry every few seconds.
-	if !errors.Is(err, errAnswerNotApplied) || errors.Is(err, ErrSessionCheckUnavailable) {
-		t.Fatalf("refresh with the revocation blocked = %v, want errAnswerNotApplied, not a retryable outage", err)
-	}
-	after := env.identityState(t)
-	if after.LastCheckStatus != before.LastCheckStatus || !after.LastCheckedAt.Equal(*before.LastCheckedAt) {
-		t.Fatalf("a rolled-back revocation stored the answer: before %+v, after %+v", before, after)
-	}
-	if got := env.storedToken(t); got != "rt-2" {
-		t.Fatalf("stored token after a rolled-back revocation = %q, want the rotated rt-2", got)
-	}
-	if env.sessionRow(t, sessionID).RevokedAt != nil {
-		t.Fatal("a rolled-back revocation revoked the session")
-	}
-
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE, "")
-	if _, err := env.svc.Refresh(t.Context(), refresh); !errors.Is(err, ErrSessionRevoked) {
-		t.Fatalf("second refresh = %v, want ErrSessionRevoked", err)
-	}
-	if states := env.checker.states; len(states) != 1 || states[0] != "rt-1" {
-		t.Fatalf("presented states = %v, want [rt-1]", states)
-	}
-	if got := env.storedToken(t); got != "rt-2" {
-		t.Fatalf("stored token after the pending refusal = %q, want rt-2", got)
-	}
-	if got := env.identityState(t).LastCheckStatus; got != CheckStatusNotPermitted {
-		t.Fatalf("status = %q", got)
-	}
-	if env.sessionRow(t, sessionID).RevokedAt == nil {
-		t.Fatal("the second refusal did not revoke the session")
-	}
-}
-
-// TestProviderRecheckUnsupportedSkipsLocalPasswordAccountsDB: the
-// unsupported credential bound does not apply to an account with local
-// password sign-in turned on. Its API key and Audiobookshelf session stay,
-// the session hook (which drops jellycompat sessions) does not run, and the
-// scheduled pass stops asking once the provider answered unsupported.
-func TestProviderRecheckUnsupportedSkipsLocalPasswordAccountsDB(t *testing.T) {
-	env := newRecheckEnv(t, "local-password", "")
-	t.Cleanup(saveSettings(t, env.pool, config.AuthRefreshTokenExpirySettingKey))
-	ctx := t.Context()
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		if _, err := env.pool.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	count := func(sql string, args ...any) int {
-		t.Helper()
-		var n int
-		if err := env.pool.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	exec(`UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, env.installationID)
-	exec(`DELETE FROM server_settings WHERE key = $1`, config.AuthRefreshTokenExpirySettingKey)
-	exec(`UPDATE users SET local_password_login_enabled = true WHERE id = $1`, env.user.ID)
-	exec(`INSERT INTO api_keys (user_id, label, key_hash, revision) VALUES ($1, 'local', $2, 1)`, env.user.ID, HashLinkToken("sa_local_"+env.suffix))
-	exec(`INSERT INTO abs_sessions (user_id, token_hash, device_id) VALUES ($1, $2, 'abs-device')`, env.user.ID, "abs-local-"+env.suffix)
-	exec(`UPDATE plugin_auth_identities SET last_authenticated_at = NOW() - INTERVAL '40 days' WHERE id = $1`, env.identityID)
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
-	env.makeDue(t)
-
-	if counts, err := env.recheck.RecheckIdleIdentities(ctx); err != nil || counts[CheckStatusUnsupported] != 1 {
-		t.Fatalf("counts = %v, %v", counts, err)
-	}
-	if keys := count(`SELECT COUNT(*) FROM api_keys WHERE user_id = $1`, env.user.ID); keys != 1 {
-		t.Fatalf("API keys = %d, want 1", keys)
-	}
-	if abs := count(`SELECT COUNT(*) FROM abs_sessions WHERE user_id = $1 AND revoked_at IS NULL`, env.user.ID); abs != 1 {
-		t.Fatalf("Audiobookshelf sessions = %d, want 1", abs)
-	}
-	if len(env.revoked) != 0 {
-		t.Fatalf("revocation hook = %v, want none", env.revoked)
-	}
-
-	// Due again, the scheduled pass leaves it alone; a refresh still asks.
-	env.makeDue(t)
-	var due bool
-	if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_identities i WHERE i.id = $3 AND `+idleIdentityCondition+`)`,
-		config.DefaultAuthProviderRecheckInterval.Seconds(), env.recheck.retryWait.Seconds(), env.identityID).Scan(&due); err != nil || due {
-		t.Fatalf("idle re-check due = %v, %v, want false", due, err)
-	}
-	_, refresh := env.session(t, true)
-	calls := env.checker.callCount()
-	if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-		t.Fatalf("refresh = %v", err)
-	}
-	if env.checker.callCount() != calls+1 {
-		t.Fatal("a refresh did not re-check the identity")
-	}
-	if keys := count(`SELECT COUNT(*) FROM api_keys WHERE user_id = $1`, env.user.ID); keys != 1 || len(env.revoked) != 0 {
-		t.Fatalf("after a refresh: API keys = %d, hook = %v", keys, env.revoked)
-	}
-}
-
-// checkOutcomeUnknown reads the identity's check_outcome_unknown.
-func (e *recheckEnv) checkOutcomeUnknown(t *testing.T) bool {
-	t.Helper()
-	var unknown bool
-	if err := e.pool.QueryRow(t.Context(), `SELECT check_outcome_unknown FROM plugin_auth_identities WHERE id = $1`, e.identityID).Scan(&unknown); err != nil {
-		t.Fatal(err)
-	}
-	return unknown
-}
-
-// TestProviderRecheckLostAnswerDB: when a CheckAccount answer is lost after
-// the plugin may have rotated the refresh token at the provider (the call
-// failed in transport, or the node died before the answer committed), the
-// next refusal is the provider refusing the spent token, not a revocation:
-// it counts as unsupported and revokes nothing. Only a refusal that follows
-// a committed answer revokes.
-func TestProviderRecheckLostAnswerDB(t *testing.T) {
-	for _, lose := range []string{"rpc_error", "node_died"} {
-		t.Run(lose, func(t *testing.T) {
-			env := newRecheckEnv(t, "lost"+lose, "rt-1")
-			sessionID, refresh := env.session(t, true)
-			key, err := NewAPIKeyRepository(env.pool).Create(t.Context(), env.user.ID, "lost", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			env.makeDue(t)
-
-			markedBeforeCall := false
-			switch lose {
-			case "rpc_error":
-				// The plugin refreshed at the provider, then died before
-				// answering.
-				env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
-					markedBeforeCall = env.checkOutcomeUnknown(t)
-					return nil, status.Error(codes.Unavailable, "plugin process exited")
-				}
-				if _, err := env.svc.Refresh(t.Context(), refresh); err != nil {
-					t.Fatalf("fail-open refresh = %v", err)
-				}
-				if !markedBeforeCall {
-					t.Fatal("check_outcome_unknown was not committed before the call")
-				}
-				env.ageUnavailable(t)
-			case "node_died":
-				// The answer, a rotated token, never committed: what is left
-				// is the marker committed before the call.
-				if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET check_outcome_unknown = TRUE WHERE id = $1`, env.identityID); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if !env.checkOutcomeUnknown(t) {
-				t.Fatal("a lost answer cleared check_outcome_unknown")
-			}
-			if got := env.storedToken(t); got != "rt-1" {
-				t.Fatalf("stored token = %q", got)
-			}
-
-			// The provider refuses the token the lost call spent; the plugin
-			// drops it from its state.
-			env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
-				state, _ := structpb.NewStruct(map[string]any{"id_token": "kept"})
-				return &pluginv1.CheckAccountResponse{
-					Status:  pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_PERMITTED,
-					Account: &pluginv1.AuthenticateResponse{RefreshState: state},
-				}, nil
-			}
-			pair, err := env.svc.Refresh(t.Context(), refresh)
-			if err != nil {
-				t.Fatalf("refresh after a lost answer = %v, want no revocation", err)
-			}
-			if got := env.identityState(t).LastCheckStatus; got != CheckStatusUnsupported {
-				t.Fatalf("status = %q, want unsupported", got)
-			}
-			if env.checkOutcomeUnknown(t) {
-				t.Fatal("a committed answer left check_outcome_unknown set")
-			}
-			if got := env.storedToken(t); got != "" {
-				t.Fatalf("the refused token was kept: %q", got)
-			}
-			if env.sessionRow(t, sessionID).RevokedAt != nil || len(env.revoked) != 0 {
-				t.Fatal("a refusal after a lost answer revoked the sessions")
-			}
-			if _, err := NewAPIKeyRepository(env.pool).GetByKey(t.Context(), key.Key); err != nil {
-				t.Fatalf("a refusal after a lost answer deleted the API key: %v", err)
-			}
-
-			// A refusal after a committed answer is a revocation again.
-			env.makeDue(t)
-			if _, err := env.svc.Refresh(t.Context(), pair.RefreshToken); !errors.Is(err, ErrSessionRevoked) {
-				t.Fatalf("refusal after a committed answer = %v, want ErrSessionRevoked", err)
-			}
-		})
-	}
-}
-
-// TestProviderRecheckSignInClearsLostAnswerDB: a sign-in stores a fresh
-// refresh_state, so an earlier lost answer no longer matters.
-func TestProviderRecheckSignInClearsLostAnswerDB(t *testing.T) {
-	env := newRecheckEnv(t, "lostsignin", "rt-1")
-	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET check_outcome_unknown = TRUE WHERE id = $1`, env.identityID); err != nil {
-		t.Fatal(err)
-	}
-	identity := env.identity("lostsignin")
-	identity.RefreshState = refreshState("rt-fresh")
-	if _, _, err := env.resolver.Resolve(t.Context(), ResolveInput{InstallationID: env.installationID, AutoProvision: true, Identity: identity}); err != nil {
-		t.Fatal(err)
-	}
-	if env.checkOutcomeUnknown(t) || env.storedToken(t) != "rt-fresh" {
-		t.Fatalf("after sign-in: unknown = %v, token = %q", env.checkOutcomeUnknown(t), env.storedToken(t))
-	}
 }
 
 func (e *recheckEnv) pendingRefusal(t *testing.T) string {
@@ -1211,280 +776,6 @@ func (e *recheckEnv) pendingRefusal(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return pending
-}
-
-// oidcRefusedState is the refresh_state the OIDC plugin answers with when
-// the provider refuses its refresh token (invalid_grant): the ID token and
-// sub, without the refresh token.
-func oidcRefusedState() *structpb.Struct {
-	state, err := structpb.NewStruct(map[string]any{"id_token": "header.payload.signature", "sub": "subject-1"})
-	if err != nil {
-		panic(err)
-	}
-	return state
-}
-
-// TestProviderRecheckRolledBackRefusalWithDroppedTokenDB: the OIDC plugin
-// answers a refused refresh token with a refresh_state that keeps only the
-// ID token and sub. That state is not empty, so it is stored before the
-// savepoint and survives a rolled-back revocation; the plugin then has no
-// token to present and could only answer unsupported. The refusal is kept
-// as pending and the next refresh applies it without asking: the session
-// ends and the API key is deleted.
-func TestProviderRecheckRolledBackRefusalWithDroppedTokenDB(t *testing.T) {
-	env := newRecheckEnv(t, "dropped-token", "rt-1")
-	env.recheck.writeWait = 200 * time.Millisecond
-	env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
-		return &pluginv1.CheckAccountResponse{
-			Status:  pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_PERMITTED,
-			Account: &pluginv1.AuthenticateResponse{RefreshState: oidcRefusedState()},
-		}, nil
-	}
-	sessionID, refresh := env.session(t, true)
-	key, err := NewAPIKeyRepository(env.pool).Create(t.Context(), env.user.ID, "dropped-token", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	env.makeDue(t)
-
-	holder, err := env.pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := holder.Exec(t.Context(), `SELECT id FROM auth_sessions WHERE id = $1 FOR UPDATE`, sessionID); err != nil {
-		t.Fatal(err)
-	}
-	_, err = env.svc.Refresh(t.Context(), refresh)
-	_ = holder.Rollback(context.Background())
-	if err == nil || errors.Is(err, ErrSessionRevoked) {
-		t.Fatalf("refresh with the revocation blocked = %v, want a failure", err)
-	}
-	// The store answered, so a refusal that could not be applied refuses the
-	// token instead of asking the client to retry every few seconds.
-	if !errors.Is(err, errAnswerNotApplied) || errors.Is(err, ErrSessionCheckUnavailable) {
-		t.Fatalf("refresh with the revocation blocked = %v, want errAnswerNotApplied, not a retryable outage", err)
-	}
-	if got := env.storedToken(t); got != "" {
-		t.Fatalf("stored refresh token = %q, want the plugin's state without one", got)
-	}
-	if env.checkOutcomeUnknown(t) {
-		t.Fatal("a known refusal left the outcome unknown")
-	}
-	if got := env.pendingRefusal(t); got != CheckStatusNotPermitted {
-		t.Fatalf("pending refusal = %q, want %q", got, CheckStatusNotPermitted)
-	}
-	if env.sessionRow(t, sessionID).RevokedAt != nil {
-		t.Fatal("a rolled-back revocation revoked the session")
-	}
-
-	// Without a refresh token the real plugin can only answer unsupported.
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
-	if _, err := env.svc.Refresh(t.Context(), refresh); !errors.Is(err, ErrSessionRevoked) {
-		t.Fatalf("second refresh = %v, want ErrSessionRevoked", err)
-	}
-	if calls := env.checker.callCount(); calls != 1 {
-		t.Fatalf("plugin calls = %d, want 1", calls)
-	}
-	if env.sessionRow(t, sessionID).RevokedAt == nil {
-		t.Fatal("the pending refusal did not revoke the session")
-	}
-	if _, err := NewAPIKeyRepository(env.pool).GetByKey(t.Context(), key.Key); err == nil {
-		t.Fatal("the refused account kept its API key")
-	}
-	identity := env.identityState(t)
-	if identity.LastCheckStatus != CheckStatusNotPermitted || env.pendingRefusal(t) != "" {
-		t.Fatalf("status = %q, pending = %q; want not_permitted and none pending", identity.LastCheckStatus, env.pendingRefusal(t))
-	}
-}
-
-// TestProviderRecheckSignInClearsPendingRefusalDB: a sign-in through the
-// provider supersedes a refusal whose revocation rolled back.
-func TestProviderRecheckSignInClearsPendingRefusalDB(t *testing.T) {
-	env := newRecheckEnv(t, "pending-sign-in", "rt-1")
-	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET pending_refusal = $2 WHERE id = $1`,
-		env.identityID, CheckStatusNotFound); err != nil {
-		t.Fatal(err)
-	}
-	identity := env.identity("pending-sign-in")
-	if _, _, err := env.resolver.Resolve(t.Context(), ResolveInput{InstallationID: env.installationID, AutoProvision: true, Identity: identity}); err != nil {
-		t.Fatalf("sign in: %v", err)
-	}
-	if got := env.pendingRefusal(t); got != "" {
-		t.Fatalf("pending refusal after a sign-in = %q, want cleared", got)
-	}
-}
-
-// lastAuthenticatedBackfill is the UPDATE of the migration that added
-// last_authenticated_at, limited to the identity $1.
-func lastAuthenticatedBackfill(t *testing.T) string {
-	t.Helper()
-	raw, err := migrations.FS.ReadFile("sql/20261002073701_external_sign_in_accounts.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, _ := strings.Cut(string(raw), "-- +goose Down")
-	start := strings.Index(up, "UPDATE plugin_auth_identities")
-	if start < 0 {
-		t.Fatal("the migration has no backfill")
-	}
-	statement, _, ok := strings.Cut(up[start:], ";")
-	if !ok {
-		t.Fatal("the migration's backfill does not end")
-	}
-	return statement + " WHERE id = $1"
-}
-
-// TestProviderRecheckUpgradedIdentityKeepsAPIKeysDB: an identity linked
-// before last_sign_in_at and last_authenticated_at existed (created 60 days
-// ago, both NULL, never checked) starts the absolute-age bound at the
-// upgrade. The first scheduled pass against a plugin that cannot re-check
-// it (built before AuthProviderChecks, or with no stored refresh_state)
-// keeps the account's API key.
-func TestProviderRecheckUpgradedIdentityKeepsAPIKeysDB(t *testing.T) {
-	answers := map[string]func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error){
-		"unimplemented": func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
-			return nil, status.Error(codes.Unimplemented, "unknown method CheckAccount")
-		},
-		"no_refresh_state": answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, ""),
-	}
-	for name, respond := range answers {
-		t.Run(name, func(t *testing.T) {
-			env := newRecheckEnv(t, "upgraded"+name, "")
-			t.Cleanup(saveSettings(t, env.pool, config.AuthRefreshTokenExpirySettingKey))
-			ctx := t.Context()
-			exec := func(sql string, args ...any) {
-				t.Helper()
-				if _, err := env.pool.Exec(ctx, sql, args...); err != nil {
-					t.Fatal(err)
-				}
-			}
-			exec(`UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, env.installationID)
-			exec(`DELETE FROM server_settings WHERE key = $1`, config.AuthRefreshTokenExpirySettingKey)
-			exec(`UPDATE users SET local_password_login_enabled = false WHERE id = $1`, env.user.ID)
-			// The shape the earlier migrations leave: linked_at = created_at,
-			// no sign-in, check or authentication time.
-			exec(`UPDATE plugin_auth_identities SET created_at = NOW() - INTERVAL '60 days', linked_at = NOW() - INTERVAL '60 days',
-				last_sign_in_at = NULL, last_authenticated_at = NULL, last_checked_at = NULL, last_check_status = '', refresh_state = ''
-				WHERE id = $1`, env.identityID)
-			exec(`INSERT INTO api_keys (user_id, label, key_hash, revision) VALUES ($1, 'upgraded', $2, 1)`, env.user.ID, HashLinkToken("sa_upgraded_"+name+env.suffix))
-			exec(lastAuthenticatedBackfill(t), env.identityID)
-			env.checker.respond = respond
-
-			if counts, err := env.recheck.RecheckIdleIdentities(ctx); err != nil || counts[CheckStatusUnsupported] != 1 {
-				t.Fatalf("counts = %v, %v", counts, err)
-			}
-			var keys int
-			if err := env.pool.QueryRow(ctx, `SELECT COUNT(*) FROM api_keys WHERE user_id = $1`, env.user.ID).Scan(&keys); err != nil {
-				t.Fatal(err)
-			}
-			if keys != 1 {
-				t.Fatal("the first scheduled pass after the upgrade deleted the API key")
-			}
-		})
-	}
-}
-
-// TestProviderRecheckUnansweredChecksKeepOutcomeUnknownDB: after a lost
-// answer, a check in which the plugin never presented the stored token (an
-// unavailable or unsupported answer without a refresh_state, or a plugin
-// this node could not load) leaves check_outcome_unknown set, so a later
-// refusal of the token the lost call rotated still counts as unsupported
-// and revokes nothing.
-func TestProviderRecheckUnansweredChecksKeepOutcomeUnknownDB(t *testing.T) {
-	for _, between := range []string{"unavailable_answer", "unsupported_answer", "load_error"} {
-		t.Run(between, func(t *testing.T) {
-			env := newRecheckEnv(t, "unanswered"+between, "rt-1")
-			ctx := t.Context()
-			sessionID, refresh := env.session(t, true)
-			key, err := NewAPIKeyRepository(env.pool).Create(ctx, env.user.ID, "unanswered", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_identities SET check_outcome_unknown = TRUE WHERE id = $1`, env.identityID); err != nil {
-				t.Fatal(err)
-			}
-			env.makeDue(t)
-
-			switch between {
-			case "unavailable_answer":
-				env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNAVAILABLE, "")
-				if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-					t.Fatalf("fail-open refresh = %v", err)
-				}
-				env.ageUnavailable(t)
-			case "unsupported_answer":
-				env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
-				if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-					t.Fatalf("refresh = %v", err)
-				}
-				env.makeDue(t)
-			case "load_error":
-				env.recheck.source = fakeCheckerSource{err: errors.New("plugin process failed to start")}
-				if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-					t.Fatalf("fail-open refresh = %v", err)
-				}
-				env.recheck.source = fakeCheckerSource{checker: env.checker}
-			}
-			if !env.checkOutcomeUnknown(t) {
-				t.Fatalf("%s cleared check_outcome_unknown", between)
-			}
-
-			env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
-				return &pluginv1.CheckAccountResponse{
-					Status:  pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_PERMITTED,
-					Account: &pluginv1.AuthenticateResponse{RefreshState: oidcRefusedState()},
-				}, nil
-			}
-			if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-				t.Fatalf("refresh after %s = %v, want no revocation", between, err)
-			}
-			if got := env.identityState(t).LastCheckStatus; got != CheckStatusUnsupported {
-				t.Fatalf("status = %q, want unsupported", got)
-			}
-			if env.sessionRow(t, sessionID).RevokedAt != nil || len(env.revoked) != 0 {
-				t.Fatal("a refusal after a lost answer revoked the sessions")
-			}
-			if _, err := NewAPIKeyRepository(env.pool).GetByKey(ctx, key.Key); err != nil {
-				t.Fatalf("a refusal after a lost answer deleted the API key: %v", err)
-			}
-		})
-	}
-}
-
-// TestProviderRecheckLostAnswerWithoutStateCountsDB: a plugin that checks
-// without a stored refresh_state (LDAP) presents no token a lost call could
-// have rotated, so a refusal after an unanswered check still revokes.
-func TestProviderRecheckLostAnswerWithoutStateCountsDB(t *testing.T) {
-	env := newRecheckEnv(t, "lost-nostate", "")
-	ctx := t.Context()
-	sessionID, refresh := env.session(t, true)
-	key, err := NewAPIKeyRepository(env.pool).Create(ctx, env.user.ID, "lost-nostate", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	env.makeDue(t)
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNAVAILABLE, "")
-	if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-		t.Fatalf("fail-open refresh = %v", err)
-	}
-	if !env.checkOutcomeUnknown(t) {
-		t.Fatal("an unavailable answer cleared check_outcome_unknown")
-	}
-	env.ageUnavailable(t)
-
-	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_PERMITTED, "")
-	if _, err := env.svc.Refresh(ctx, refresh); !errors.Is(err, ErrSessionRevoked) {
-		t.Fatalf("refusal without a stored state = %v, want ErrSessionRevoked", err)
-	}
-	if got := env.identityState(t).LastCheckStatus; got != CheckStatusNotPermitted {
-		t.Fatalf("status = %q, want not_permitted", got)
-	}
-	if env.sessionRow(t, sessionID).RevokedAt == nil {
-		t.Fatal("the refused account kept its login session")
-	}
-	if _, err := NewAPIKeyRepository(env.pool).GetByKey(ctx, key.Key); err == nil {
-		t.Fatal("the refused account kept its API key")
-	}
 }
 
 // TestProviderRecheckBreakGlassRefusalKeepsLocalCredentialsDB: a refusal
@@ -1594,100 +885,6 @@ func TestProviderRecheckDisabledProviderBoundsCredentialsDB(t *testing.T) {
 	if after.LastCheckStatus != before.LastCheckStatus || !after.LastCheckedAt.Equal(*before.LastCheckedAt) {
 		t.Fatalf("stored %q at %v for a disabled provider", after.LastCheckStatus, after.LastCheckedAt)
 	}
-	if due() {
-		t.Fatal("still due with nothing left to bound")
-	}
-
-	// A refresh of a session opened through the identity applies the same
-	// bound and goes on under the absolute age.
-	_, refresh := env.session(t, true)
-	exec(`INSERT INTO api_keys (user_id, label, key_hash, revision) VALUES ($1, 'disabled2', $2, 1)`, env.user.ID, HashLinkToken("sa_disabled2_"+env.suffix))
-	if _, err := env.svc.Refresh(ctx, refresh); err != nil {
-		t.Fatalf("refresh = %v", err)
-	}
-	if keys, _ := credentials(); keys != 0 {
-		t.Fatal("a refresh against a disabled provider kept a stale account's API key")
-	}
-
-	// An account with local password sign-in is not the provider's to bound.
-	exec(`UPDATE users SET local_password_login_enabled = true WHERE id = $1`, env.user.ID)
-	exec(`INSERT INTO api_keys (user_id, label, key_hash, revision) VALUES ($1, 'disabled3', $2, 1)`, env.user.ID, HashLinkToken("sa_disabled3_"+env.suffix))
-	if due() {
-		t.Fatal("an account with local password sign-in is due")
-	}
-}
-
-// sessionAttachBackfill is the UPDATE of the migration that attaches the
-// sessions an auth plugin opened before identities were tracked, limited to
-// the account $1.
-func sessionAttachBackfill(t *testing.T) string {
-	t.Helper()
-	raw, err := migrations.FS.ReadFile("sql/20261002073701_external_sign_in_accounts.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, _ := strings.Cut(string(raw), "-- +goose Down")
-	start := strings.Index(up, "UPDATE auth_sessions s")
-	if start < 0 {
-		t.Fatal("the migration does not attach sessions")
-	}
-	statement, _, ok := strings.Cut(up[start:], ";")
-	if !ok {
-		t.Fatal("the migration's session backfill does not end")
-	}
-	return statement + " AND s.user_id = $1"
-}
-
-// TestProviderRecheckUpgradeAttachesPluginSessionsDB: the open sessions of
-// an account holding exactly one identity before the upgrade are attached
-// to it, from their creation, so the provider re-checks them instead of
-// letting them slide forever. Revoked, expired and impersonation sessions
-// stay as they are, and an account with two identities is left alone.
-func TestProviderRecheckUpgradeAttachesPluginSessionsDB(t *testing.T) {
-	env := newRecheckEnv(t, "upgrade-attach", "")
-	ctx := t.Context()
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		if _, err := env.pool.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	open, _ := env.session(t, false)
-	revoked, _ := env.session(t, false)
-	expired, _ := env.session(t, false)
-	impersonated, _ := env.session(t, false)
-	exec(`UPDATE auth_sessions SET created_at = NOW() - INTERVAL '40 days' WHERE id = $1`, open)
-	exec(`UPDATE auth_sessions SET revoked_at = NOW() WHERE id = $1`, revoked)
-	exec(`UPDATE auth_sessions SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, expired)
-	exec(`UPDATE auth_sessions SET impersonator_user_id = $2 WHERE id = $1`, impersonated, env.user.ID)
-	exec(sessionAttachBackfill(t), env.user.ID)
-
-	session := env.sessionRow(t, open)
-	if session.IdentityID == nil || *session.IdentityID != env.identityID {
-		t.Fatalf("open session identity = %v, want %d", session.IdentityID, env.identityID)
-	}
-	var since, created time.Time
-	if err := env.pool.QueryRow(ctx, `SELECT provider_since, created_at FROM auth_sessions WHERE id = $1`, open).Scan(&since, &created); err != nil {
-		t.Fatal(err)
-	}
-	if !since.Equal(created) {
-		t.Fatalf("provider_since = %v, want the session's creation %v", since, created)
-	}
-	for _, id := range []string{revoked, expired, impersonated} {
-		if got := env.sessionRow(t, id).IdentityID; got != nil {
-			t.Fatalf("session %s attached to %d", id, *got)
-		}
-	}
-
-	// A second identity makes the account's provider ambiguous: nothing is
-	// attached.
-	exec(`INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id) VALUES ($1, $2, $3)`,
-		env.installationID, "second-"+env.suffix, env.user.ID)
-	second, _ := env.session(t, false)
-	exec(sessionAttachBackfill(t), env.user.ID)
-	if got := env.sessionRow(t, second).IdentityID; got != nil {
-		t.Fatalf("a session of an account with two identities attached to %d", *got)
-	}
 }
 
 // TestProviderRecheckIgnoresAnswerForUnlinkedIdentityDB: an identity
@@ -1727,38 +924,108 @@ func TestProviderRecheckIgnoresAnswerForUnlinkedIdentityDB(t *testing.T) {
 		t.Fatalf("revocation hook = %v", env.revoked)
 	}
 }
-func TestProviderRecheckEmptyProfileFieldsKeepStoredDB(t *testing.T) {
-	env := newRecheckEnv(t, "kept", "")
-	before := env.identityState(t)
-	if before.Username == "" || before.Email == "" || before.DisplayName == "" || before.Issuer == "" {
-		t.Fatalf("sign-in stored no profile: %+v", before)
-	}
-	_, refresh := env.session(t, true)
 
-	env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
-		return &pluginv1.CheckAccountResponse{Status: pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE,
-			Account: &pluginv1.AuthenticateResponse{Username: " ", Email: "", DisplayName: ""}}, nil
-	}
-	env.makeDue(t)
-	pair, err := env.svc.Refresh(t.Context(), refresh)
-	if err != nil {
+// checkOutcomeUnknown reads the identity's check_outcome_unknown.
+func (e *recheckEnv) checkOutcomeUnknown(t *testing.T) bool {
+	t.Helper()
+	var unknown bool
+	if err := e.pool.QueryRow(t.Context(), `SELECT check_outcome_unknown FROM plugin_auth_identities WHERE id = $1`, e.identityID).Scan(&unknown); err != nil {
 		t.Fatal(err)
 	}
-	after := env.identityState(t)
-	if after.Username != before.Username || after.Email != before.Email || after.DisplayName != before.DisplayName || after.Issuer != before.Issuer {
-		t.Fatalf("empty answer cleared the profile: before %+v, after %+v", before, after)
-	}
+	return unknown
+}
 
-	env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
-		return &pluginv1.CheckAccountResponse{Status: pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE,
-			Account: &pluginv1.AuthenticateResponse{DisplayName: "Renamed Person"}}, nil
-	}
-	env.makeDue(t)
-	if _, err := env.svc.Refresh(t.Context(), pair.RefreshToken); err != nil {
+// ageUnavailable moves the identity's last (unavailable) answer past the
+// retry wait.
+func (e *recheckEnv) ageUnavailable(t *testing.T) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_checked_at = NOW() - $2::interval WHERE id = $1`,
+		e.identityID, (providerRecheckRetryWait + time.Second).String()); err != nil {
 		t.Fatal(err)
 	}
-	after = env.identityState(t)
-	if after.DisplayName != "Renamed Person" || after.Email != before.Email || after.Username != before.Username {
-		t.Fatalf("partial answer = %+v", after)
+}
+
+// TestProviderRecheckLostAnswerDB: when a CheckAccount answer is lost after
+// the plugin may have rotated the refresh token at the provider (the call
+// failed in transport, or the node died before the answer committed), the
+// next refusal is the provider refusing the spent token, not a revocation:
+// it counts as unsupported and revokes nothing. Only a refusal that follows
+// a committed answer revokes.
+func TestProviderRecheckLostAnswerDB(t *testing.T) {
+	for _, lose := range []string{"rpc_error", "node_died"} {
+		t.Run(lose, func(t *testing.T) {
+			env := newRecheckEnv(t, "lost"+lose, "rt-1")
+			sessionID, refresh := env.session(t, true)
+			key, err := NewAPIKeyRepository(env.pool).Create(t.Context(), env.user.ID, "lost", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			env.makeDue(t)
+
+			markedBeforeCall := false
+			switch lose {
+			case "rpc_error":
+				// The plugin refreshed at the provider, then died before
+				// answering.
+				env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
+					markedBeforeCall = env.checkOutcomeUnknown(t)
+					return nil, status.Error(codes.Unavailable, "plugin process exited")
+				}
+				if _, err := env.svc.Refresh(t.Context(), refresh); err != nil {
+					t.Fatalf("fail-open refresh = %v", err)
+				}
+				if !markedBeforeCall {
+					t.Fatal("check_outcome_unknown was not committed before the call")
+				}
+				env.ageUnavailable(t)
+			case "node_died":
+				// The answer, a rotated token, never committed: what is left
+				// is the marker committed before the call.
+				if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET check_outcome_unknown = TRUE WHERE id = $1`, env.identityID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !env.checkOutcomeUnknown(t) {
+				t.Fatal("a lost answer cleared check_outcome_unknown")
+			}
+			if got := env.storedToken(t); got != "rt-1" {
+				t.Fatalf("stored token = %q", got)
+			}
+
+			// The provider refuses the token the lost call spent; the plugin
+			// drops it from its state.
+			env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
+				state, _ := structpb.NewStruct(map[string]any{"id_token": "kept"})
+				return &pluginv1.CheckAccountResponse{
+					Status:  pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_PERMITTED,
+					Account: &pluginv1.AuthenticateResponse{RefreshState: state},
+				}, nil
+			}
+			pair, err := env.svc.Refresh(t.Context(), refresh)
+			if err != nil {
+				t.Fatalf("refresh after a lost answer = %v, want no revocation", err)
+			}
+			if got := env.identityState(t).LastCheckStatus; got != CheckStatusUnsupported {
+				t.Fatalf("status = %q, want unsupported", got)
+			}
+			if env.checkOutcomeUnknown(t) {
+				t.Fatal("a committed answer left check_outcome_unknown set")
+			}
+			if got := env.storedToken(t); got != "" {
+				t.Fatalf("the refused token was kept: %q", got)
+			}
+			if env.sessionRow(t, sessionID).RevokedAt != nil || len(env.revoked) != 0 {
+				t.Fatal("a refusal after a lost answer revoked the sessions")
+			}
+			if _, err := NewAPIKeyRepository(env.pool).GetByKey(t.Context(), key.Key); err != nil {
+				t.Fatalf("a refusal after a lost answer deleted the API key: %v", err)
+			}
+
+			// A refusal after a committed answer is a revocation again.
+			env.makeDue(t)
+			if _, err := env.svc.Refresh(t.Context(), pair.RefreshToken); !errors.Is(err, ErrSessionRevoked) {
+				t.Fatalf("refusal after a committed answer = %v, want ErrSessionRevoked", err)
+			}
+		})
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/logthrottle"
 	"github.com/Silo-Server/silo-server/internal/pace"
 )
 
@@ -23,6 +24,14 @@ const (
 	historyWriteAttempts         = 3
 	defaultShutdownDrainTimeout  = 5 * time.Second
 )
+
+// failureLogInterval spaces the log lines of a task that keeps failing with
+// the same error. Some tasks run every few seconds.
+const failureLogInterval = 15 * time.Minute
+
+// taskFailure is one task ending in one status with one error text. The status
+// keeps a canceled run from silencing a later failure with the same text.
+type taskFailure struct{ key, status, message string }
 
 // TriggerFactory is a function that creates a live Trigger from a TriggerConfig.
 type TriggerFactory func(TriggerConfig) Trigger
@@ -39,6 +48,7 @@ type TaskManager struct {
 	triggerFactory TriggerFactory
 	quietMode      bool
 	logger         *slog.Logger
+	failureLogs    *logthrottle.Throttle[taskFailure]
 	observers      []Observer
 	libraryTypes   LibraryTypesFunc
 	firingClaims   FiringClaims
@@ -72,6 +82,7 @@ func New(triggerRepo TriggerRepository, historyRepo ExecutionRepository, trigger
 		historyRepo:          historyRepo,
 		triggerFactory:       triggerFactory,
 		logger:               logger,
+		failureLogs:          logthrottle.New[taskFailure](failureLogInterval),
 		tracker:              tracker,
 		leaseRenewInterval:   defaultRunLeaseRenewInterval,
 		leaseStaleAfter:      defaultRunLeaseStaleAfter,
@@ -678,11 +689,6 @@ func (m *TaskManager) executeAndRecord(w *taskWorker, execCtx context.Context, c
 	stopRenewing := m.renewRunLease(writeCtx, key, leaseID)
 	result := *w.executeReserved(execCtx, cancel)
 	stopRenewing()
-
-	if result.Status == ExecutionStatusFailed && m.shuttingDown() {
-		// Shutdown canceled the run; the task didn't fail on its own.
-		result.ErrorMessage = InterruptedExecutionMessage
-	}
 	m.recordRun(writeCtx, leaseID, result)
 }
 

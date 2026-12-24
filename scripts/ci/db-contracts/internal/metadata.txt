@@ -1,0 +1,3 @@
+# A TV file whose first match moves it to another ID and then fails to save
+# gets no episode, and one that joined a matched show stays hidden.
+./internal/metadata TestFailedSaveAfterMoveKeepsFileVisibleDB

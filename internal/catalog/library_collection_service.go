@@ -907,25 +907,6 @@ func pickCandidatesByPriority(lookup *ExternalIDLookup, entry collectionutil.MDB
 	return candidates
 }
 
-func slugifyCollectionTitle(title string) string {
-	title = strings.ToLower(strings.TrimSpace(title))
-	title = strings.ReplaceAll(title, "'", "")
-	var builder strings.Builder
-	lastHyphen := false
-	for _, r := range title {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			builder.WriteRune(r)
-			lastHyphen = false
-			continue
-		}
-		if !lastHyphen {
-			builder.WriteByte('-')
-			lastHyphen = true
-		}
-	}
-	return strings.Trim(builder.String(), "-")
-}
-
 // MaybeGenerateCollage builds the collage an unrestricted viewer sees after a
 // sync, unless the collection has an uploaded or template poster, so the
 // common case is ready before anyone asks. For a smart collection, saved
