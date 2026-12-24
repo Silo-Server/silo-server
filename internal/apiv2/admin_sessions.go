@@ -259,7 +259,7 @@ type AdminPlaybackSessionCapabilitiesOutputBody struct {
 	AdaptationReasons         bool     `json:"adaptation_reasons" doc:"Rows may carry adaptation_reasons"`
 	Subtitle                  bool     `json:"subtitle" doc:"Rows and admin playback history entries carry subtitle"`
 	Egress                    bool     `json:"egress" doc:"Stream telemetry is enabled: the list accepts include_egress and rows may then carry egress"`
-	MediaTransfers            bool     `json:"media_transfers" doc:"This server records media sent outside a playback session, and GET /admin/media-transfers lists it"`
+	MediaTransfers            bool     `json:"media_transfers,omitempty" doc:"This server records media sent outside a playback session, and GET /admin/media-transfers lists it"`
 	AdaptationReasonValues    []string `json:"adaptation_reason_values" doc:"Every adaptation_reasons value this server emits, in the order it reports them. A later server may add values."`
 }
 

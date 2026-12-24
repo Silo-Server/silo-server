@@ -26917,7 +26917,7 @@ export interface components {
       /** @description The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq */
       lifecycle_events: boolean;
       /** @description This server records media sent outside a playback session, and GET /admin/media-transfers lists it */
-      media_transfers: boolean;
+      media_transfers?: boolean;
       /** @description Rows may carry media_transport */
       media_transport?: boolean;
       network_access_route: boolean;

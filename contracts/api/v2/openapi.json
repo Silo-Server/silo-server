@@ -24543,7 +24543,6 @@
           "adaptation_reasons",
           "subtitle",
           "egress",
-          "media_transfers",
           "adaptation_reason_values",
           "revision",
           "state",

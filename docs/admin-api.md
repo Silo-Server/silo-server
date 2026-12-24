@@ -3226,7 +3226,7 @@ download transfers remain in the `download_egress_kbps` series of
 `GET /api/v2/admin/media-transfers` returns `{items, page}` for acting
 administrators, newest first. Discover it from `media_transfers: true` in
 `GET /api/v2/admin/sessions/capabilities`; when stream telemetry is off,
-`media_transfers` is `false` and the endpoint answers 503. It lists files sent
+`media_transfers` is absent and the endpoint answers 503. It lists files sent
 outside a playback session, chiefly downloads. Playback sessions stay in
 `GET /api/v2/admin/sessions` and [playback history](#playback-history). It
 enforces nothing: a row does not mean a limit was applied.

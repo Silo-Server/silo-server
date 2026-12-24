@@ -354,6 +354,7 @@ GET /api/v2/admin/markers/items/{id}/history	non-media
 GET /api/v2/admin/markers/providers	non-media
 PUT /api/v2/admin/markers/providers/{provider}	non-media
 POST /api/v2/admin/markers/providers/{provider}/validate	non-media
+GET /api/v2/admin/media-transfers	non-media
 GET /api/v2/admin/metadata/items	non-media
 POST /api/v2/admin/network-access/{provider}/connect	non-media
 POST /api/v2/admin/network-access/{provider}/disconnect	non-media
@@ -1643,6 +1644,7 @@ GET /api/v2/admin/markers/items/{id}/history	non-media
 GET /api/v2/admin/markers/providers	non-media
 PUT /api/v2/admin/markers/providers/{provider}	non-media
 POST /api/v2/admin/markers/providers/{provider}/validate	non-media
+GET /api/v2/admin/media-transfers	non-media
 GET /api/v2/admin/metadata/items	non-media
 POST /api/v2/admin/network-access/{provider}/connect	non-media
 POST /api/v2/admin/network-access/{provider}/disconnect	non-media
