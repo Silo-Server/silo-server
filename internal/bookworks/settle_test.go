@@ -39,6 +39,11 @@ type world struct {
 	after []worldBook
 	// refreshed holds other provider IDs for the third state.
 	refreshed []worldBook
+	// oneISBN means that every book carries the same ISBN, as the volumes of a
+	// box set often do.
+	oneISBN bool
+	// real holds the number of the real book that each one is, if that is known.
+	real []int
 }
 
 func pick[T any](r *rand.Rand, from ...T) T { return from[r.IntN(len(from))] }
@@ -61,12 +66,13 @@ func randomWorld(seed uint64) world {
 			b.series, b.index = "Roads", pick(r, 0, 1, 1, 2)
 		}
 		ids(&b)
-		// A type holds each ISBN once.
 		b.isbn = pick(r, 0, 0, 0, 1, 2)
-		if slices.ContainsFunc(w.books, func(o worldBook) bool { return o.kind == b.kind && o.isbn == b.isbn }) {
-			b.isbn = 0
-		}
 		w.books = append(w.books, b)
+	}
+	if w.oneISBN = r.IntN(4) == 0; w.oneISBN {
+		for i := range w.books {
+			w.books[i].isbn = 1
+		}
 	}
 	pairs := func(chance int) (pairs [][2]int) {
 		for i := range w.books {
@@ -124,19 +130,24 @@ func (w world) plain() world {
 		return slices.Index(real, b.title) + 1
 	}
 	p := world{books: slices.Clone(w.books), after: slices.Clone(w.after), refreshed: slices.Clone(w.refreshed)}
-	hasISBN, byAdmin := make(map[string]bool), make(map[int]bool)
+	byAdmin := make(map[int]bool)
 	for i, b := range w.books {
 		n := number(b)
+		p.real = append(p.real, n)
 		if b.index != 0 {
 			b.index = n
 		}
+		if b.isbn != 0 {
+			b.isbn = n
+		}
+		if w.oneISBN {
+			// Only a position tells the books apart that are named after the series.
+			if b.isbn = 1; strings.HasPrefix(b.title, "Roads") {
+				b.series, b.index = "Roads", n
+			}
+		}
 		if b.author == "Ben Ford" {
 			b.author, b.title = "Ada Marsh", b.title+" Special"
-		}
-		if key := fmt.Sprint(b.kind, n); b.isbn != 0 && !hasISBN[key] {
-			b.isbn, hasISBN[key] = n, true
-		} else {
-			b.isbn = 0
 		}
 		b.dir = fmt.Sprint(n, b.dir)
 		openLibrary, hardcover := 0, 0
@@ -148,7 +159,7 @@ func (w world) plain() world {
 				hardcover = n
 			}
 			now := &state[i]
-			now.title, now.author, now.index, now.isbn, now.dir = b.title, b.author, b.index, b.isbn, b.dir
+			now.title, now.author, now.series, now.index, now.isbn, now.dir = b.title, b.author, b.series, b.index, b.isbn, b.dir
 			now.openLibrary, now.hardcover = openLibrary, hardcover
 		}
 	}
@@ -534,7 +545,7 @@ func (r memoryReader) related(_ context.Context, editions []*edition, workIDs []
 	for _, o := range r.memoryLibrary.editions {
 		if slices.ContainsFunc(workIDs, o.names) || slices.ContainsFunc(editions, func(e *edition) bool {
 			return slices.ContainsFunc(e.claims, func(c claim) bool { return o.names(c.contentID) }) ||
-				e.editionIDs["isbn"] != "" && e.editionIDs["isbn"] == o.editionIDs["isbn"] ||
+				e.editionIDs["isbn"] != "" && e.editionIDs["isbn"] == o.editionIDs["isbn"] && !tellsApart(ruleEditionID, e, o) ||
 				e.author != "" && e.author == o.author && (e.title == o.title && !differentPositions(e.seriesIndex, o.seriesIndex) ||
 					e.series != "" && e.series == o.series && e.seriesIndex != nil && o.seriesIndex != nil && *e.seriesIndex == *o.seriesIndex)
 		}) {
@@ -729,6 +740,34 @@ func TestDecideGroups(t *testing.T) {
 			groups: "0 1 0", works: []string{"book-ol-5", "", "book-ol-5"},
 		},
 		{
+			// The first says nothing about its place, so it joins one volume only.
+			name: "every volume of a series carries one ISBN",
+			before: []worldBook{
+				road("Roads", func(b *worldBook) { b.isbn = 1 }),
+				road("Roads Harbor", func(b *worldBook) { b.series, b.index, b.isbn = "Roads", 1, 1 }),
+				road("Roads Harbor II", func(b *worldBook) { b.series, b.index, b.isbn = "Roads", 2, 1 }),
+			},
+			groups: "0 0 2",
+		},
+		{
+			name: "a short title joins one of two books with its ISBN that hold it",
+			before: []worldBook{
+				road("Roads", func(b *worldBook) { b.isbn = 1 }),
+				road("Roads Harbor", func(b *worldBook) { b.isbn = 1 }),
+				road("Roads Tides", func(b *worldBook) { b.isbn = 1 }),
+			},
+			groups: "0 0 2",
+		},
+		{
+			name: "one of two authors joins an edition that names none",
+			before: []worldBook{
+				road("One", func(b *worldBook) { b.author, b.isbn = "", 1 }),
+				road("One", func(b *worldBook) { b.isbn = 1 }),
+				road("One", func(b *worldBook) { b.author, b.isbn = "Ben Ford", 1 }),
+			},
+			groups: "0 0 2",
+		},
+		{
 			name:   "a file moves one of two editions to another book",
 			before: []worldBook{road("One", work(1, 0)), road("Two", work(1, 0)), road("Three", work(2, 0))},
 			after:  []worldBook{road("One", func(b *worldBook) { b.openLibrary, b.fromFile = 2, true }), road("Two", work(0, 0)), road("Three", work(2, 0))},
@@ -793,9 +832,6 @@ func TestDecideSettles(t *testing.T) {
 			}
 		})
 	}
-	// From further on: a work without a place, whose editions went to several
-	// books, takes that of one that can be merged.
-	checkWorld(t, 2680)
 }
 
 func checkWorld(t *testing.T, seed uint64) {
@@ -857,6 +893,13 @@ func settleWorld(t *testing.T, seed uint64, w world, oneByOne, more bool) (outco
 		}
 		l.loseFiles(r)
 		settled()
+		for i, e := range l.editions {
+			for j, o := range l.editions[:i] {
+				if w.real != nil && e.workID != "" && e.workID == o.workID && w.real[i] != w.real[j] {
+					fail(fmt.Sprintf("editions %s and %s are two real books in one", o.id, e.id))
+				}
+			}
+		}
 		outcome += groupsOf(l.workIDs()) + "; "
 		if problem := l.comeAndGo(t, r); problem != "" {
 			fail(problem)
@@ -886,9 +929,6 @@ func settleWorld(t *testing.T, seed uint64, w world, oneByOne, more bool) (outco
 func (l *memoryLibrary) grow(r *rand.Rand) (i int, weakest rule) {
 	i = r.IntN(len(l.editions))
 	e := l.editions[i]
-	free := func(kind, isbn string) bool { // a type holds each ISBN once
-		return !slices.ContainsFunc(l.editions, func(o *edition) bool { return o.kind == kind && o.editionIDs["isbn"] == isbn })
-	}
 	switch r.IntN(3) {
 	case 0:
 		ids := worldBook{openLibrary: pick(r, 1, 2, 3), hardcover: pick(r, 1, 2)}.claims(nil, l.tick())
@@ -897,16 +937,13 @@ func (l *memoryLibrary) grow(r *rand.Rand) (i int, weakest rule) {
 			return i, ruleEditionID
 		}
 	case 1:
-		if isbn := pick(r, "1", "2"); e.editionIDs["isbn"] == "" && free(e.kind, isbn) {
-			e.editionIDs["isbn"] = isbn
+		if e.editionIDs["isbn"] == "" {
+			e.editionIDs["isbn"] = pick(r, "1", "2")
 			return i, ruleTitleAuthor
 		}
 	}
 	e = newMemoryLibrary(randomWorld(r.Uint64())).editions[0]
 	e.id, e.createdAt, e.inLibrary = fmt.Sprintf("e%d", len(l.editions)), l.tick(), true
-	if !free(e.kind, e.editionIDs["isbn"]) {
-		delete(e.editionIDs, "isbn")
-	}
 	l.editions = append(l.editions, e)
 	return len(l.editions) - 1, ruleTitleAuthor
 }
@@ -935,7 +972,8 @@ func (l *memoryLibrary) rules(t *testing.T) map[pair]rule {
 // heldTogether returns the pairs of editions that were in one book and may not
 // part when the rules that hold go from before to after: what tied them, directly
 // or through others in it, still does. No stronger rule changed, or ties the book
-// to an edition outside it.
+// to an edition outside it. A rule that two of its editions speak against ties
+// nothing in it.
 func (s snapshot) heldTogether(before, after map[pair]rule, weakest rule) (pairs []pair) {
 	for p, r := range after {
 		if old, ok := before[p]; !ok || r != old {
@@ -960,7 +998,7 @@ func (s snapshot) heldTogether(before, after map[pair]rule, weakest rule) (pairs
 		}
 		for p, r := range after {
 			a, b := bookOf[p[0]], bookOf[p[1]]
-			if old, ok := before[p]; a == "" || b == "" || !ok || r > old || old > weakest {
+			if old, ok := before[p]; a == "" || b == "" || !ok || r > old || old > weakest || speaksAgainst(members, r) {
 				continue
 			}
 			for id, book := range bookOf {
@@ -1135,6 +1173,12 @@ func (l *memoryLibrary) lost(before snapshot, w *work) (lost *edition) {
 		}
 	}
 	return lost
+}
+
+func speaksAgainst(members []*edition, r rule) bool {
+	return slices.ContainsFunc(members, func(a *edition) bool {
+		return slices.ContainsFunc(members, func(b *edition) bool { return tellsApart(r, a, b) })
+	})
 }
 
 func never(*work) bool { return false }

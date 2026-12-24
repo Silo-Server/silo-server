@@ -109,6 +109,8 @@ type book struct {
 	index                         float64
 	path                          string
 	ids                           map[string]string
+	// fileISBN is what its own files give.
+	fileISBN string
 	// openLibrary and hardcover are book numbers, and source who named them.
 	openLibrary, hardcover int
 	source                 string
@@ -143,8 +145,8 @@ func (s *shelf) add(b book) string {
 		s.exec(`INSERT INTO `+b.kind+`_series (content_id, series_name, series_index) VALUES ($1, $2, NULLIF($3::numeric, 0))`, id, b.series+" "+s.tag, b.index)
 	}
 	for provider, value := range b.ids {
-		// One item of a type holds an ID, so a second recording that carries the
-		// same print ISBN is stored without it, as the scanner does.
+		// One item of a type holds an ID, so a second one that carries it is stored
+		// without, as the scanner does.
 		s.exec(`INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type) VALUES ($1, $2, $3, $4)
 			ON CONFLICT DO NOTHING`, id, provider, value, b.kind)
 	}
@@ -160,7 +162,17 @@ func (s *shelf) add(b book) string {
 	s.exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, canonical_root_path, observed_root_path)
 		VALUES ($1, $2, $3, $4, $4)`, id, s.library, path, root)
 	s.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, s.library)
+	if b.fileISBN != "" {
+		s.readISBN(id, path, b.fileISBN)
+	}
 	return id
+}
+
+// readISBN stores the ISBN that a read of the edition's file at path gave.
+func (s *shelf) readISBN(id, path, isbn string) {
+	s.t.Helper()
+	s.exec(`INSERT INTO book_info_files (media_folder_id, root_path, content_id, isbn, updated_at) VALUES ($1, $2, $3, $4, clock_timestamp())`,
+		s.library, path, id, isbn)
 }
 
 // claims sets the work IDs of an edition to the book's.
@@ -191,7 +203,10 @@ func (s *shelf) worldBook(i int, b worldBook) book {
 		out.source = claimSourceFile
 	}
 	if b.isbn != 0 {
-		out.ids = map[string]string{"isbn": s.isbn(b.isbn)}
+		// The scanner copies an ebook's to its provider IDs.
+		if out.fileISBN = s.isbn(b.isbn); b.kind == kindEbook {
+			out.ids = map[string]string{"isbn": out.fileISBN}
+		}
 	}
 	if b.author == "" {
 		// Without an author nothing ties the title to this shelf.
@@ -291,12 +306,11 @@ func (s *shelf) wantTogether(a, b string) {
 func TestEnsureWorkJoinsEditionsOfOneBookDB(t *testing.T) {
 	s := newShelf(t)
 	// Audio files often carry the ISBN of the print edition, so both recordings
-	// and the ebook have one ISBN. Only that ties the ebook to the others.
+	// and the ebook have one ISBN. Only that ties the three.
 	isbn := s.isbn(1)
-	ids := map[string]string{"isbn": isbn}
-	first := s.add(book{title: "The Long Road", author: "Ada Marsh", narrator: "Nell Reed", ids: ids})
-	second := s.add(book{title: "The long road", author: "Marsh, Ada", narrator: "Tom Hale", ids: ids})
-	ebook := s.add(book{kind: kindEbook, title: "Long Road, Illustrated", author: "Ada Marsh", ids: ids})
+	first := s.add(book{title: "The Long Road", author: "Ada Marsh", narrator: "Nell Reed", fileISBN: isbn})
+	second := s.add(book{title: "The Long Road: A Journey, Illustrated", author: "Marsh, Ada", narrator: "Tom Hale", fileISBN: isbn})
+	ebook := s.add(book{kind: kindEbook, title: "Long Road, Illustrated", author: "Ada Marsh", ids: map[string]string{"isbn": isbn}, fileISBN: isbn})
 	for _, id := range []string{first, second, ebook} {
 		s.ensure(id)
 	}
@@ -337,6 +351,22 @@ func TestEnsureWorkJoinsEditionsOfOneBookDB(t *testing.T) {
 	if after := stamp(); !slices.Equal(before, after) {
 		t.Fatalf("repeated EnsureWork wrote again: %q then %q", before, after)
 	}
+}
+
+// An edition has one ISBN: its own, or else the one that its files gave last.
+// What they gave before ties nothing any more.
+func TestEnsureWorkReadsOneISBNOfAnEditionDB(t *testing.T) {
+	s := newShelf(t)
+	isbn := func(n int) map[string]string { return map[string]string{"isbn": s.isbn(n)} }
+	own, first, last := s.add(book{kind: kindEbook, title: "Harbor", ids: isbn(1)}), s.add(book{kind: kindEbook, title: "Lanterns", ids: isbn(2)}), s.add(book{kind: kindEbook, title: "Tides", ids: isbn(3)})
+	matched := s.add(book{title: "Harbor (Unabridged)", ids: isbn(1), fileISBN: s.isbn(2)})
+	twice := s.add(book{title: "The Tides", fileISBN: s.isbn(3)})
+	s.readISBN(twice, "/"+s.tag+"/other", s.isbn(2))
+	s.exec(`UPDATE book_info_files SET updated_at = updated_at - interval '1 hour' WHERE content_id = $1 AND isbn = $2`, twice, s.isbn(2))
+	for _, id := range []string{own, first, last, matched, twice} {
+		s.ensure(id)
+	}
+	s.wantGroups([]string{own, matched}, []string{first}, []string{last, twice})
 }
 
 // A copied rating would decide access for every edition of the book.

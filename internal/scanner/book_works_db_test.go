@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -132,6 +133,40 @@ func TestBookOutlivesScansUntilItsLastEditionDB(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM media_items WHERE content_id = ANY($1)`, []string{workID, first, second}); n != 0 {
 		t.Fatalf("%d of the book and its editions outlived their library", n)
+	}
+}
+
+// The files of an audiobook and an ebook tie them by their ISBN alone. The
+// volumes of a series that all carry one ISBN, as box sets do, stay apart.
+func TestScannedISBNTiesEditionsOfOneBookDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "books")
+	lib.scanner.SetLiteraryWorkLinker(bookworks.NewService(lib.pool))
+	const audio, ebook = "Audio/Road/road.mp3", "Text/Journey/journey.epub"
+	isbn := `{"isbn":"` + lib.uniqueISBN(1) + `"}`
+	lib.audio(audio, `"album":"The Long Road","artist":"Ada Marsh"`)
+	lib.write("Audio/Road/metadata.json", isbn)
+	lib.epub(ebook, epubInfo("The Long Road: A Journey", "Ada Marsh"))
+	lib.write("Text/Journey/metadata.json", isbn)
+	var volumes []string
+	// Only their positions tell these from each other.
+	for i, title := range []string{"Coast", "Coast Harbor", "Coast Harbor Lights"} {
+		volumes = append(volumes, "Audio/"+title+"/book.mp3")
+		lib.audio(volumes[i], `"album":"`+title+`","artist":"Ben Ford"`)
+		lib.write("Audio/"+title+"/metadata.json", fmt.Sprintf(`{"isbn":"%s","series":["Coast #%d"]}`, lib.uniqueISBN(2), i+1))
+	}
+	if _, err := lib.scanner.ScanFolder(t.Context(), lib.folder); err != nil {
+		t.Fatal(err)
+	}
+	const book = `SELECT be.work_content_id FROM book_editions be WHERE be.edition_content_id = mi.content_id`
+	if a, b := lib.value(audio, book), lib.value(ebook, book); a == "" || a != b {
+		t.Errorf("audiobook and ebook with one ISBN are in books %q and %q, want one", a, b)
+	}
+	seen := make(map[string]bool)
+	for _, volume := range volumes {
+		seen[lib.value(volume, book)] = true
+	}
+	if len(seen) != len(volumes) || seen[""] {
+		t.Errorf("the volumes of a series with one ISBN are in books %v, want one each", seen)
 	}
 }
 

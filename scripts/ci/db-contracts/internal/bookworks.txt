@@ -14,6 +14,8 @@
 ./internal/bookworks TestEnsureWorkNeverCopiesRatingsDB
 ./internal/bookworks TestEnsureWorkNeverMovesManualLinksDB
 ./internal/bookworks TestEnsureWorkPromotesAndMergesDB
+# An edition joins a book by an ISBN that its files no longer give.
+./internal/bookworks TestEnsureWorkReadsOneISBNOfAnEditionDB
 ./internal/bookworks TestEnsureWorkReevaluatesLinksDB
 # A book splits and joins again on every scan, and its ID changes each time.
 ./internal/bookworks TestEnsureWorkSettlesDB

@@ -26,7 +26,7 @@ rules, and refreshes the work.
 ## Content IDs
 
 `book-ol-<n>` for OpenLibrary work `OL<n>W`, `book-hc-<n>` for a Hardcover
-book, else `local-<hash>` over the first free of `book:isbn:<isbn13>`,
+book, else `local-<hash>` over the first free of `book:isbn:<isbn13>` (see rule 3),
 `book:asin:<asin>` and `book:path:<root path>` of the edition that created the
 work. The scheme is frozen with `contentid.SchemeVersion`. See
 [deterministic-content-id.md](deterministic-content-id.md).
@@ -49,10 +49,12 @@ Two editions are one book when one of these holds. The first that applies wins:
 
 1. An admin's link, or a confirmed match in `literary_work_match_decisions`.
 2. A work ID both name in the same catalog.
-3. An edition ID both hold, other than an ASIN. In practice this is an ISBN that
-   an audiobook and an ebook share. `media_item_provider_ids` stores an ID for one
-   item of each type, so two recordings with the same print ISBN never both hold
-   it, and join by the other rules.
+3. An edition ID both hold, other than an ASIN. In practice this is an ISBN: the one
+   in `media_item_provider_ids`, or else the one the edition's files gave last
+   (`book_info_files.isbn`). `media_item_provider_ids` stores an ID for one item of
+   each type, and none that an audiobook's files give, because they often carry that
+   of the printed book. So two recordings, or an ebook and the one that replaces it,
+   find each other by their files.
 4. The same title folder: an audiobook and an ebook are the only books in it, one
    directly in it and the other there too or one folder down. The author's folder
    does not count.
@@ -71,13 +73,22 @@ groups unless something between them forbids it:
 - two works with different IDs in one catalog. No refresh merges those, nor one
   after the other into a third, as long as its editions name the first one's ID;
 - for rules 4 to 6, editions that name different works in one catalog;
-- for rules 5 and 6, any two editions with different series positions, a box set
-  and one of its books, or two titles that differ only in a number.
+- for rules 3, 5 and 6, any two editions with different series positions, a box
+  set and one of its books, or two titles that differ only in a number;
+- for rule 3, any two editions that name different first authors, or whose titles
+  each have a word that the other lacks. Articles and words such as "unabridged"
+  do not count.
+
+The last two keep the volumes of a series apart when their files all carry the ISBN
+of the box set or of the first book. The titles of one book differ by a subtitle or
+by the name of its series, which leaves one title part of the other. A translation
+has an ISBN of its own. A volume without a position still joins one whose title
+holds its own, as "Coast" does "Coast Harbor".
 
 So every edition of the set gives the same answer. A changed or removed ID moves
 an automatic link at the next call. Two bounds are the exception: past 2,000 books
-with one title or series position, or 500 files in a folder, an edition may not
-find all the others.
+with one title, series position or ISBN, or 500 files in a folder, an edition may
+not find all the others.
 
 A newcomer never parts a book that the same rule or a stronger one holds together.
 Where the matches contradict each other, the groups therefore depend on which
