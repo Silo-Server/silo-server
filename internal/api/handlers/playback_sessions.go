@@ -624,9 +624,9 @@ func sessionComponentDecision(playMethod string, transcodeAudio bool, targetVide
 
 // effectivePlayMethod reduces the per-stream decisions to the single bucket
 // the admin activity views aggregate on. Raw play_method is misleading there:
-// an HLS repackage reports play_method "transcode" with a copied video stream,
-// and an audio-only re-encode reports "remux" — the decisions carry what
-// actually costs CPU.
+// an older server's HLS repackage can report play_method "transcode" with a
+// copied video stream, and an audio-only re-encode reports "remux" — the
+// decisions carry what actually costs CPU.
 //   - video re-encoded        -> "transcode"
 //   - only audio re-encoded   -> "audio" (the native API reports "direct_stream")
 //   - streams only repackaged -> "remux"

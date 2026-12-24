@@ -369,6 +369,16 @@ state. `silo_subprocess_cpu_seconds_total` reports user and system CPU at
 completion, `silo_subprocess_exits_total` counts bounded workload and outcome
 categories, and `silo_subprocess_peak_rss_bytes` is a distribution of per-child
 maximum RSS, normalized to bytes and omitted on unsupported platforms.
+On Linux, Go's `os/exec` shares Silo's address space until `execve`, so the
+kernel carries Silo's own peak into the child's `ru_maxrss`. When the child
+exits, Silo compares `ru_maxrss` with its own peak and records RSS only if the
+child's value is higher; CPU time and exit counts are still recorded. The
+kernel's counts are approximate, so Silo's peak is the higher of `VmHWM` and
+`getrusage`. Because Silo's peak never falls before restart, children at or
+below it have no RSS sample (leaving quantiles empty or describing only runs
+larger than Silo), and a genuine reading is also dropped if Silo's peak passes
+the child's while it runs. A recorded value can also be the peak of a process
+the child itself started.
 Instrumented owners are playback transcodes and restarts, progressive remux,
 scanner probes, plugin shutdown and failed startup, and media analysis,
 chapter thumbnail, and trickplay runs through `internal/mediasample`
@@ -488,6 +498,21 @@ kept. A raw response that already sent its status is broken with
 `http.ErrAbortHandler` instead and recorded as aborted. A hijacked connection
 is recorded as aborted too, but net/http leaves it open: the handler that
 hijacked it must close it.
+
+The native and Jellyfin-compatible listeners' own recoverer (`apimw.Recoverer`)
+logs a panic once as `panic serving request`, with its value masked by
+`logredact.SanitizeText`. If the handler has not sent its status, the client
+gets an empty 500 without the header fields that described the handler's body. A
+response that already sent its status is broken with `http.ErrAbortHandler`
+instead. Unlike `recoverRaw`, it does not abort a hijacked connection: its 500
+never reaches the client (net/http discards it), and the handler must close the
+connection. The native listener's activity log records that 500; the
+Jellyfin-compatible listener's request metrics and span record the request as
+hijacked, while its log line and activity row say 200. On the
+Jellyfin-compatible listener, the compressor sits inside the recoverer, so a
+response it still holds counts as not sent; a broken request is recorded as
+aborted. On the native listener, a held response is broken too, and a broken
+request leaves nothing in the activity log, request log or request metrics.
 
 ## Native API v2 request durations
 
