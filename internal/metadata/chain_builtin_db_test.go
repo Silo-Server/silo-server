@@ -228,7 +228,13 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	f := newProvidersOffFixture(t)
 	ctx := t.Context()
 	debts := NewRefreshDebtRepository(f.pool)
-	off, on, unset := f.library(t, false, "movie"), f.library(t, true, "movie"), f.library(t, false)
+	// Another level's list decides nothing for a movie: it neither rescues the
+	// library whose movie level is off nor silences the one without a movie list.
+	off, on, unset := f.library(t, false, "movie"), f.library(t, true, "movie"), f.library(t, false, "series")
+	if _, err := f.pool.Exec(ctx, `INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, content_level, priority, enabled)
+		VALUES ($1, $2, $3, 'series', 0, TRUE)`, off, f.installation, f.capability); err != nil {
+		t.Fatal(err)
+	}
 
 	// Above every other row, so a claim of this size takes only these.
 	const priority = 1_000_000

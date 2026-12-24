@@ -75,17 +75,46 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 	)`
 
 // metadataRefreshDebtProvidersPredicate leaves out a target when every library
-// that could refresh it has a provider list with every entry switched off: its
-// refresh would ask nobody and only record a failure. The row stays, so the
-// target is due again once a provider is switched on. A library without a list
-// uses the default providers (see ResolveChain).
-var metadataRefreshDebtProvidersPredicate = strings.ReplaceAll(metadataRefreshDebtEnabledAccessPredicate,
-	"folders.enabled = TRUE", `folders.enabled = TRUE
-			  AND (EXISTS (
-				SELECT 1 FROM library_provider_chains c WHERE c.media_folder_id = folders.id AND c.enabled
-			  ) OR NOT EXISTS (
-				SELECT 1 FROM library_provider_chains c WHERE c.media_folder_id = folders.id
-			  ))`)
+// that could refresh it has all providers switched off at the target's content
+// level: the refresh would ask nobody and only record a failure. The row stays,
+// so the target is due again once a provider is switched on. The first check
+// keeps a server with nothing switched off from looking at each target.
+var metadataRefreshDebtProvidersPredicate = `(
+		NOT EXISTS (
+			SELECT 1 FROM media_folders f, ` + refreshDebtLevels + `
+			WHERE NOT ` + LibraryAsksProvidersSQL("f.id", "l.level") + `
+		)
+		OR (d.target_type = 'item' AND EXISTS (
+			SELECT 1
+			FROM media_items mi
+			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
+			WHERE mi.content_id = d.content_id
+			  AND mil.media_folder_id = COALESCE(d.match_folder_id, mil.media_folder_id)
+			  AND (mil.media_folder_id, mi.type) IN ` + refreshDebtAskingLibraries + `
+		))
+		OR (d.target_type = 'season' AND EXISTS (
+			SELECT 1
+			FROM seasons s
+			JOIN media_item_libraries mil ON mil.content_id = s.series_id
+			WHERE s.content_id = d.content_id
+			  AND (mil.media_folder_id, 'season') IN ` + refreshDebtAskingLibraries + `
+		))
+		OR (d.target_type = 'episode' AND EXISTS (
+			SELECT 1
+			FROM episode_libraries el
+			WHERE el.episode_id = d.content_id
+			  AND (el.media_folder_id, 'episode') IN ` + refreshDebtAskingLibraries + `
+		))
+	)`
+
+const refreshDebtLevels = `(VALUES ('movie'), ('series'), ('season'), ('episode')) AS l(level)`
+
+// refreshDebtAskingLibraries lists the enabled libraries and the content levels
+// at which each asks a provider.
+var refreshDebtAskingLibraries = `(
+				SELECT f.id, l.level FROM media_folders f, ` + refreshDebtLevels + `
+				WHERE f.enabled AND ` + LibraryAsksProvidersSQL("f.id", "l.level") + `
+			  )`
 
 const matchFolderAvailable = `(d.match_folder_id IS NULL OR EXISTS (
 	SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id
@@ -316,6 +345,7 @@ func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*mod
 			FROM metadata_refresh_debt d
 			WHERE d.next_refresh_at <= NOW()
 			  AND (d.lease_expires_at IS NULL OR d.lease_expires_at < NOW())
+			  AND `+metadataRefreshDebtEnabledAccessPredicate+`
 			  AND `+metadataRefreshDebtProvidersPredicate+`
 			  AND `+matchFolderAvailable+`
 			ORDER BY d.priority DESC, d.next_refresh_at ASC, d.updated_at ASC
@@ -836,13 +866,18 @@ func (r *RefreshDebtRepository) GetMetrics(ctx context.Context, sampleLimit int)
 	}
 
 	if err := r.pool.QueryRow(ctx, `
+		WITH due AS (
+			SELECT COUNT(*) AS due, MIN(d.next_refresh_at) AS oldest_due_at
+			FROM metadata_refresh_debt d
+			WHERE d.next_refresh_at <= NOW() AND `+metadataRefreshDebtProvidersPredicate+`
+		)
 		SELECT
 			COUNT(*) AS total,
-			COUNT(*) FILTER (WHERE next_refresh_at <= NOW() AND `+metadataRefreshDebtProvidersPredicate+`) AS due,
+			(SELECT due FROM due),
 			COUNT(*) FILTER (WHERE lease_expires_at IS NOT NULL AND lease_expires_at >= NOW()) AS leased,
-			MIN(next_refresh_at) FILTER (WHERE next_refresh_at <= NOW() AND `+metadataRefreshDebtProvidersPredicate+`) AS oldest_due_at,
+			(SELECT oldest_due_at FROM due),
 			MIN(lease_expires_at) FILTER (WHERE lease_expires_at IS NOT NULL AND lease_expires_at >= NOW()) AS oldest_lease_expires_at
-		FROM metadata_refresh_debt d
+		FROM metadata_refresh_debt
 	`).Scan(
 		&metrics.Total,
 		&metrics.Due,

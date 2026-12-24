@@ -108,3 +108,53 @@ func TestMangaEnrichmentKeepsFieldsLockedDuringProviderCallsDB(t *testing.T) {
 		t.Fatalf("after enrichment:\n got %s\nwant %s", got, want)
 	}
 }
+
+// Items of a library with every provider switched off are never stamped, so a
+// sweep that claimed them would never reach another library's items.
+func TestMangaSweepPassesLibraryWithEveryProviderOffDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+
+	// Older than any other row, the switched-off library's first.
+	add := func(enabled bool, created string) string {
+		id := "manga-off-" + uuid.NewString()
+		var folder int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('manga', $1, true) RETURNING id`, id).Scan(&folder); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id)
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
+		})
+		if _, err := pool.Exec(ctx, `WITH item AS (
+				INSERT INTO media_items (content_id, type, title, status, created_at) VALUES ($1, 'manga', $1, 'pending', $4::timestamptz)
+			), entry AS (
+				INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, content_level, priority, enabled)
+				SELECT $2, id, 'test', 'manga', 0, $3 FROM plugin_installations WHERE kind = 'builtin' LIMIT 1
+			) SELECT 1`, id, folder, enabled, created); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, folder); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	add(false, "1970-01-01")
+	want := add(true, "1970-01-02")
+
+	items, err := (&Enricher{pool: pool, batchSize: 1}).claimBatch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ContentID != want {
+		t.Fatalf("claimed %+v, want %s", items, want)
+	}
+}

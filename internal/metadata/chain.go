@@ -399,6 +399,17 @@ func ResolveChainWithChecker(
 	return resolveChainEntries(ctx, chainEntries, resolver, chainRepo.pool, checker), nil
 }
 
+// LibraryAsksProvidersSQL is false when ResolveChain finds every entry of the
+// library switched off at the content level: the level's own entries decide,
+// then the legacy flat ones, and a library with neither uses the default
+// providers. Both arguments are SQL expressions.
+func LibraryAsksProvidersSQL(folder, level string) string {
+	enabled := func(level string) string {
+		return `(SELECT bool_or(c.enabled) FROM library_provider_chains c WHERE c.media_folder_id = ` + folder + ` AND c.content_level = ` + level + `)`
+	}
+	return `COALESCE(` + enabled(level) + `, ` + enabled(`''`) + `, TRUE)`
+}
+
 // capabilityKey identifies one installation's metadata capability.
 type capabilityKey struct {
 	installationID int

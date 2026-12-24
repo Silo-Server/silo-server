@@ -257,8 +257,9 @@ func (e *Enricher) runBatch(
 // Stamping after the attempt keeps items whose provider has no banner/status
 // from being re-claimed within the same backfill. Retryable failures wait until
 // next_attempt_at; deterministic failures at/above enrichFailureCap are
-// skipped, so permanently failing items cannot occupy every sweep.
-const claimBatchQuery = `
+// skipped, so permanently failing items cannot occupy every sweep. Neither can
+// those of a library with every provider switched off, which are never stamped.
+var claimBatchQuery = `
 	SELECT
 		mi.content_id,
 		mi.title,
@@ -291,6 +292,7 @@ const claimBatchQuery = `
 	      OR ees.last_error_class IN ('transient', 'rate_limited')
 	  )
 	  AND (ees.next_attempt_at IS NULL OR ees.next_attempt_at <= now())
+	  AND ` + metadata.LibraryAsksProvidersSQL("mil.media_folder_id", "'manga'") + `
 	ORDER BY COALESCE(ees.next_attempt_at, '-infinity'::timestamptz) ASC,
 	         COALESCE(ees.failures, 0) ASC,
 	         mi.created_at ASC
