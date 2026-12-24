@@ -101,6 +101,11 @@ for a single item does not take the lock.
    withdrawals to that pass, which can compare the whole group.
 2. **Chromaprint with silence edges** (`chromaprint:v5`). Remaining files are
    grouped by library, season, and presentation (edition and audio language).
+   A file whose audio has no language joins the language most episodes of its
+   season and edition have, or the first by name on a tie. Only when no file
+   has a language do the untagged files form a group of their own. An untagged
+   dub with its own theme still matches only its own episodes, but counts in
+   the group's usual intro duration.
    One ffmpeg pass over each file's opening audio (25 percent of the runtime,
    at most ten minutes, with the [late chapter exception](#recap-offsets))
    computes a Chromaprint fingerprint and runs
