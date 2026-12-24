@@ -864,9 +864,9 @@ func (w *Worker) doCowatch(ctx context.Context, held clusterLock) (cowatchResult
 	if err != nil {
 		return res, fmt.Errorf("get item watchers: %w", err)
 	}
-	res.Items = len(watchers)
+	res.Items = len(watchers.Titles) + len(watchers.Books)
 
-	pairs, err := computeCowatchMatrix(ctx, watchers, DefaultMinWatchers, DefaultMinShared, DefaultTopN)
+	pairs, err := cowatchPairs(ctx, watchers, DefaultMinWatchers, DefaultMinShared, DefaultTopN)
 	if err != nil {
 		return res, fmt.Errorf("compute co-watch matrix: %w", err)
 	}

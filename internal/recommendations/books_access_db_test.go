@@ -1,13 +1,16 @@
 package recommendations
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/shelftest"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // The IDs a recommendation row keeps include a book when the viewer may see one
@@ -62,8 +65,8 @@ func TestRecommendationsCountBooksDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(watchers[book]) != 1 || len(watchers[heard]) != 0 || len(watchers[read]) != 0 {
-		t.Errorf("watchers of the book %q and of its editions %q and %q, want one of the book", watchers[book], watchers[heard], watchers[read])
+	if len(watchers.Books[book]) != 1 || len(watchers.Books[heard]) != 0 || len(watchers.Books[read]) != 0 || len(watchers.Titles[book]) != 0 {
+		t.Errorf("watchers of the book %q and of its editions %q and %q, want one of the book", watchers.Books[book], watchers.Books[heard], watchers.Books[read])
 	}
 	ids := []string{heard, read, book, loose, shelf.ID("movie fine")}
 	refs, err := repo.ResolveCanonicalContentRefs(ctx, ids)
@@ -114,4 +117,86 @@ func TestRecommendationsCountBooksDB(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Books take no places from movies in what the co-watch matrix is made of: neither
+// among the titles a watcher counts with nor among a movie's neighbors.
+func TestBooksTakeNoPlacesFromMoviesDB(t *testing.T) {
+	shelf := shelftest.New(t)
+	ctx := t.Context()
+	movies := []string{shelf.ID("movie fine"), shelf.ID("movie adult")}
+	books := []string{shelf.Edition("fine", 0), shelf.ID("loose fine")}
+	const watchers = `SELECT u.id FROM users u WHERE u.username LIKE $1 || '-watcher%'`
+	shelf.Exec(t, `INSERT INTO users (username, role) SELECT $1 || '-watcher' || g, 'user' FROM generate_series(1, 3) g`, shelf.Prefix)
+	t.Cleanup(func() {
+		_, _ = shelf.Pool.Exec(context.Background(), `DELETE FROM users WHERE username LIKE $1 || '-watcher%'`, shelf.Prefix)
+	})
+	shelf.Exec(t, `INSERT INTO user_profiles (user_id, id, name) SELECT u.id, 'p', 'P' FROM (`+watchers+`) u`, shelf.Prefix)
+	// Each heard both books after watching the movies, and a fourth saw one movie, so
+	// that the books are closer to a movie than the other movie is.
+	shelf.Exec(t, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
+		SELECT u.id, 'p', item, 0, 600, true, now() - CASE WHEN item = ANY($3) THEN interval '1 hour' ELSE interval '0' END
+		FROM (`+watchers+`) u CROSS JOIN unnest($2::text[] || $3::text[]) AS item`, shelf.Prefix, books, movies)
+	shelf.Exec(t, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed) VALUES ($1, $2, $3, 0, 600, true)`,
+		shelf.UserID, shelf.ProfileID, movies[1])
+
+	found, err := NewRepo(shelf.Pool).GetItemWatchers(ctx, 3, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairs, err := cowatchPairs(ctx, found, 3, 3, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	neighbor := map[string]string{}
+	for _, pair := range pairs {
+		neighbor[pair.ItemID] = pair.SimilarItemID
+	}
+	for id, want := range map[string]string{movies[0]: movies[1], movies[1]: movies[0], shelf.ID("fine"): books[1], books[1]: shelf.ID("fine")} {
+		if neighbor[id] != want {
+			t.Errorf("the neighbor of %s is %q, want %s", id, neighbor[id], want)
+		}
+	}
+}
+
+// The genres of a book that a profile is known by are those of the edition it used,
+// or of one it may see when it only rated the book.
+func TestTasteNamesNoGenreOfAHiddenEditionDB(t *testing.T) {
+	shelf := shelftest.New(t)
+	ctx := t.Context()
+	pool := newEngineTestPool(t)
+	const name = "rating or library"
+	book, hidden, seen := shelf.ID(name), shelf.Edition(name, 0), shelf.Edition(name, 1)
+	shelf.Exec(t, `INSERT INTO book_works (work_content_id, source_edition_id) VALUES ($1, $2)`, book, hidden)
+	shelf.Exec(t, `UPDATE media_items SET genres = CASE content_id WHEN $1 THEN '{Seen}'::text[] ELSE '{Hidden}' END WHERE content_id = ANY($2)`, seen, []string{book, hidden, seen})
+	ratings := catalog.NewRatingsRepo(pool)
+	engine := NewEngine(pool, ratings, catalog.NewItemRepository(pool), catalog.NewPersonRepository(pool), pgstore.NewPostgresProvider(pool), config.RecommendationsConfig{}).
+		WithScopeResolver(oneLibrary(shelf.Libraries["b"]))
+	if err := engine.repo.UpsertEmbedding(ctx, book, axisVector(2700, nil), "test-model", book); err != nil {
+		t.Fatal(err)
+	}
+	genres := func(when, want string) {
+		t.Helper()
+		if err := engine.RefreshTasteProfile(ctx, shelf.UserID, shelf.ProfileID); err != nil {
+			t.Fatal(err)
+		}
+		summary, err := engine.GetTasteProfileSummary(ctx, shelf.UserID, shelf.ProfileID)
+		if err != nil || !slices.Equal(summary.TopGenres, []string{want}) {
+			t.Errorf("%s, the profile's genres are %+v, %v; want %s", when, summary, err, want)
+		}
+	}
+	if err := ratings.Set(ctx, shelf.UserID, shelf.ProfileID, seen, 10); err != nil {
+		t.Fatal(err)
+	}
+	genres("after rating the book", "Seen")
+	// It heard the other edition while it still could.
+	shelf.Exec(t, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
+		VALUES ($1, $2, $3, 0, 600, true, now())`, shelf.UserID, shelf.ProfileID, hidden)
+	genres("after listening to an edition", "Hidden")
+}
+
+type oneLibrary int
+
+func (l oneLibrary) Resolve(context.Context, access.ResolveInput) (access.Scope, error) {
+	return access.Scope{AllowedLibraryIDs: []int{int(l)}}, nil
 }

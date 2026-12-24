@@ -341,6 +341,13 @@ type implicitSignalBuilder struct {
 	completed        map[string]struct{}
 	series           map[string]map[string]*seasonBuilder
 	positiveEpisodes map[string]int
+	// editions is the edition of each book that the profile used last.
+	editions map[string]usedEdition
+}
+
+type usedEdition struct {
+	id string
+	at time.Time
 }
 
 type seasonBuilder struct {
@@ -361,6 +368,7 @@ func newImplicitSignalBuilder(ebooks []WatchProgressRow, rewatches []RewatchCoun
 		completed:        make(map[string]struct{}),
 		series:           make(map[string]map[string]*seasonBuilder),
 		positiveEpisodes: make(map[string]int),
+		editions:         make(map[string]usedEdition),
 	}
 	pending := func(sourceID string, ref canonicalContentRef) *rawImplicitSignal {
 		signal := b.pending[sourceID]
@@ -390,12 +398,24 @@ func newImplicitSignalBuilder(ebooks []WatchProgressRow, rewatches []RewatchCoun
 		if lastWatchedAt.After(signal.Timestamp) {
 			signal.Timestamp = lastWatchedAt
 		}
+		b.useEdition(rc.MediaItemID, ref, lastWatchedAt)
 	}
 	return b
 }
 
+// useEdition notes that the profile used the item id at the given time, if it is
+// an edition of a book.
+func (b *implicitSignalBuilder) useEdition(id string, ref canonicalContentRef, at time.Time) {
+	if ref.Kind != canonicalKindBook || id == ref.CanonicalID {
+		return
+	}
+	if last, used := b.editions[ref.CanonicalID]; !used || at.After(last.at) {
+		b.editions[ref.CanonicalID] = usedEdition{id: id, at: at}
+	}
+}
+
 // watchWeight is a watch's weight, and false when it says nothing or its item
-// is gone. It records the title's strongest watch.
+// is gone. It records the title's strongest watch and a book's edition.
 func (b *implicitSignalBuilder) watchWeight(wp WatchProgressRow, ref canonicalContentRef) (float64, bool) {
 	if ref.CanonicalID == "" {
 		return 0, false
@@ -407,6 +427,7 @@ func (b *implicitSignalBuilder) watchWeight(wp WatchProgressRow, ref canonicalCo
 	if best, seen := b.strongest[ref.CanonicalID]; !seen || weight > best {
 		b.strongest[ref.CanonicalID] = weight
 	}
+	b.useEdition(wp.MediaItemID, ref, wp.UpdatedAt)
 	return weight, true
 }
 
