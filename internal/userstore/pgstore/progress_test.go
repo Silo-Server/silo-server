@@ -317,8 +317,8 @@ func TestListHistoryPageWalksEveryVisiblePlayDB(t *testing.T) {
 
 // A page reads its own plays and looks up their hidden items by key, at the
 // start of a long history and far down. The session asks for generic plans, as
-// a connection settles on after a few pages, and one made while no item is
-// hidden must not serve the pages after some are.
+// a connection settles on after a few pages, and one made for the first few
+// plays must not serve the pages after many more arrive.
 func TestListHistoryPageReadsOnlyThePageDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {

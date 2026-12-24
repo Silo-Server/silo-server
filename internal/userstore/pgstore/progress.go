@@ -1909,8 +1909,9 @@ func (s *PostgresUserStore) ListHistory(ctx context.Context, profileID string, l
 // or sort all of its own, so each asks for raw order. FreeRandomReads makes the
 // walk cheaper than a sort. NoSeqScan prices each play visited with a lookup of
 // its hidden item, so the index on watched_at alone, which holds every
-// profile's plays, can win only for a profile with most of them. CustomPlan
-// drops a plan kept from when the history was small or all one profile's.
+// profile's plays, can win only for a profile the statistics give most of them.
+// CustomPlan drops a plan kept from when the history was small or all one
+// profile's.
 func (s *PostgresUserStore) ListHistoryPage(ctx context.Context, profileID string, after *userstore.HistoryKey, limit int) ([]userstore.WatchHistoryEntry, error) {
 	args := []any{s.userID, profileID}
 	keyset := ""
