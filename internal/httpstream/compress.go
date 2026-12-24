@@ -213,8 +213,9 @@ type compressWriter struct {
 
 func (w *compressWriter) WriteHeader(status int) {
 	// Informational statuses precede the final header and decide nothing;
-	// net/http would keep the first final status.
-	if w.decided || status < http.StatusOK {
+	// net/http would keep the first final status. It rejects a code over 999
+	// with a panic, which holding the response would put off.
+	if w.decided || status < http.StatusOK || status > 999 {
 		if !w.holding() {
 			w.ResponseWriter.WriteHeader(status)
 		}
