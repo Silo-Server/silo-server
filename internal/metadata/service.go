@@ -10182,13 +10182,16 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	item.ImdbID = res.ImdbID
 	item.TvdbID = res.TvdbID
 
-	// A group override can force the ID of an item that is already matched. The
-	// lookup above reads only the IDs in the path, so it does not find that item,
-	// and Upsert would reset it to a skeleton. Keep its row. The file is still
-	// matched, so a new season's episodes get their titles.
+	// A group override can force the ID of an item that is already matched.
+	// Upsert would reset that item to a skeleton, so keep its row. Except for a
+	// flat series file, the match still runs and adds a new season's episodes.
 	var alreadyMatched bool
 	if groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID) {
-		_, alreadyMatched = s.confirmedOwnershipItem(ctx, contentID)
+		existing, err := s.itemRepo.GetByID(ctx, contentID)
+		if err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
+			return nil, fmt.Errorf("loading the item a group override names: %w", err)
+		}
+		alreadyMatched = existing != nil && isConfirmedOwnershipStatus(existing.Status)
 	}
 
 	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok && flatSeriesGroup {
