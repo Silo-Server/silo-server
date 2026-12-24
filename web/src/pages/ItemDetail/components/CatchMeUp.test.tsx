@@ -449,7 +449,7 @@ describe("the dialog of a title page", () => {
         titleRead({ previously: previouslyReady, so_far: soFarReady, target: target(1213.4) }),
       recapped: [
         detail(8, "The Race", "The north crew cheated at the start."),
-        detail(7, "Low Tide", "The harbor flooded overnight."),
+        detail(7, "Episode 7", "The harbor flooded overnight."),
       ],
     });
     const user = userEvent.setup();
@@ -461,6 +461,8 @@ describe("the dialog of a title page", () => {
       screen.getAllByRole("listitem").map((stop) => stop.textContent?.match(/^Episode \d+/)?.[0]),
       "the stops of the timeline",
     ).toEqual(["Episode 7", "Episode 8", "Episode 10"]);
+
+    expect(screen.queryByText("Episode 7: Episode 7"), "an untitled episode").toBeNull();
 
     await user.click(race);
     await user.click(screen.getByRole("button", { name: "The north crew cheated at the start." }));

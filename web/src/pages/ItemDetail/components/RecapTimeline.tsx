@@ -62,9 +62,12 @@ function EpisodeStop({
   const [open, setOpen] = useState(false);
   const { episode, summary, detail } = entry;
   const number = codeNumber(episode.number);
-  const heading = episode.title
-    ? t("web.detail.catchMeUp.episodeTitled", { episode: number, title: episode.title })
-    : t("web.detail.catchMeUp.episode", { episode: number });
+  const plain = t("web.detail.catchMeUp.episode", { episode: number });
+  // An unmatched episode is titled "Episode 3" itself, in English whatever the interface's language.
+  const titled = episode.title && episode.title !== `Episode ${episode.number}`;
+  const heading = titled
+    ? t("web.detail.catchMeUp.episodeTitled", { episode: number, title: episode.title ?? "" })
+    : plain;
   const sentences = detail?.events ?? (detail?.synopsis ? [{ text: detail.synopsis }] : []);
   const translation = detail?.translation?.state;
   const translating = translation === "ready" ? undefined : translation;
