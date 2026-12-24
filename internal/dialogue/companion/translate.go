@@ -135,9 +135,9 @@ func (s *Service) writeTranslation(ctx context.Context, claim *Claim, plan Recap
 	return nil
 }
 
-const translateSystem = `You translate the bullets of a TV recap into %s.
+const translateSystem = `You translate the bullets of a TV recap into %[1]s.
 Translate each numbered bullet on its own, keeping its meaning and its past tense. Add nothing, drop nothing and merge nothing.
-Spell every name exactly as the bullet spells it.
+Spell every name exactly as the bullet spells it. Only when %[1]s uses another script than the bullet, write the name as it is usually written in %[1]s, or by its sound when it has no usual form; leave no name in the bullet's script.
 Reply with one JSON object and nothing else: {"bullets":[{"ref":<number of the bullet>,"text":"<the translation>"}]}
 Give exactly one item for each bullet, with the number of the bullet it translates.`
 
