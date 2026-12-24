@@ -818,10 +818,15 @@ func TestCombineBesideOtherWritersDB(t *testing.T) {
 	})
 	write("editing a library", func(n int) error {
 		library := []int{p.source, p.target}[n%2]
-		_, err := p.pool.Exec(ctx, []string{
-			`UPDATE media_folders SET name = name || 'x' WHERE id = $1`,
-			`UPDATE media_folder_paths SET path = path || 'x' WHERE media_folder_id = $1`,
-		}[n/2%2], library)
+		// As FolderRepository.Update does: a folder is locked before its library here,
+		// and the job locks them the other way round.
+		err := catalog.RetryOnDeadlock(ctx, func() error {
+			_, err := p.pool.Exec(ctx, []string{
+				`UPDATE media_folders SET name = name || 'x' WHERE id = $1`,
+				`UPDATE media_folder_paths SET path = path || 'x' WHERE media_folder_id = $1`,
+			}[n/2%2], library)
+			return err
+		})
 		var finished bool
 		if err == nil {
 			err = p.pool.QueryRow(ctx, `SELECT finished_at IS NOT NULL FROM library_combines WHERE id = $1`, id).Scan(&finished)

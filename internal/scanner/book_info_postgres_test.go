@@ -1362,6 +1362,13 @@ func TestMangaChapterReadsRepairedInfoFileDB(t *testing.T) {
 	lib.write("Series/Series Ch. 1.opf", "<package><metadata>")
 	lib.scan()
 	lib.wantValue("broken", chapter, "mi.title", "Chapter 1")
+	// As when the scan stopped between storing the chapter and linking it.
+	const link = "(SELECT count(*) FROM manga_chapters mc WHERE mc.chapter_content_id = mi.content_id)::text"
+	if _, err := lib.pool.Exec(t.Context(), `DELETE FROM manga_chapters WHERE chapter_content_id = $1`, lib.id(chapter)); err != nil {
+		t.Fatal(err)
+	}
+	lib.scan()
+	lib.wantValue("linked by the next scan", chapter, link, "1")
 	lib.write("Series/Series Ch. 1.opf", `<package><metadata><title>From the file</title></metadata></package>`)
 	lib.scan()
 	lib.wantValue("repaired", chapter, "mi.title", "From the file")
