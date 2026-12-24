@@ -80529,6 +80529,18 @@
       "value": "General"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Desa els títols de pel·lícules i sèries dels proveïdors en tots els idiomes perquè els perfils els vegin i els cerquin en el seu idioma. Ocupa uns 4 MB d’espai de la base de dades per cada 1,000 elements. Els elements existents s’actualitzaran en la pròxima actualització."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Desa els títols en tots els idiomes"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

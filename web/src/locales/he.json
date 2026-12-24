@@ -79662,6 +79662,18 @@
       "value": "כללי"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "שמירת השמות של סרטים וסדרות מהספקים בכל השפות, כך שכל פרופיל יראה אותם ויוכל לחפש אותם בשפה שלו. נדרשים כ-4 MB של שטח במסד הנתונים לכל 1,000 פריטים. פריטים קיימים יתעדכנו ברענון הבא שלהם."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "שמירת שמות בכל השפות"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,

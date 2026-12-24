@@ -87917,6 +87917,18 @@
       "value": "Splošno"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+    {
+      "type": 0,
+      "value": "Shrani naslove filmov in serij, ki jih navajajo ponudniki, v vseh jezikih, da jih lahko profili vidijo in iščejo v svojem jeziku. Porabi približno 4 MB prostora v zbirki podatkov na 1000 elementov. Obstoječi elementi se posodobijo ob naslednji osvežitvi."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+    {
+      "type": 0,
+      "value": "Shranjevanje naslovov v vseh jezikih"
+    }
+  ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
     {
       "type": 0,
