@@ -569,7 +569,7 @@ func TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.requestSeasonListRefresh(ctx, series, 1); err != nil {
+	if err := debts.RequestDue(ctx, RefreshTargetSeason, season.ContentID, 300, RefreshDebtReasonEpisodeIncomplete, time.Now().UTC(), 0); err != nil {
 		t.Fatal(err)
 	}
 	batchCtx, flush := f.service.BeginScheduledRefreshBatch(ctx)
