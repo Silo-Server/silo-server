@@ -206,7 +206,7 @@ migrations, and repository layout, including how to iterate against
 While iterating, run the focused tests for what you touched:
 
 ```sh
-go test ./internal/<package>/...
+go test -trimpath -count=1 ./internal/<package>/...
 cd web && pnpm exec vitest run path/to/changed.test.tsx
 ```
 
@@ -219,10 +219,10 @@ pull request take effect only after it merges.
 ```sh
 # Go
 make embed-stub
-go build ./...
+go build -trimpath ./...              # shares compiled packages with make and other worktrees
 gofmt -l .                      # must print nothing
 go mod tidy -diff               # must print nothing
-go vet ./...
+go vet -trimpath ./...
 make lint-changed                   # BASE_REF=origin/<pr-base> when not main
 make test-go
 
@@ -245,7 +245,7 @@ make verify-apiv2-openapi
 make verify-apiv2-web-types
 make verify-apiv2-contract          # BASE_REF=origin/<pr-base> when not main
 make verify-apiv2-fixtures
-go test -count=1 -run '^TestCommittedArtifactMatchesRouter$' ./internal/apiv2/
+go test -trimpath -count=1 -run '^TestCommittedArtifactMatchesRouter$' ./internal/apiv2/
 make verify-darwin-node             # type-checks the macOS node
 make verify-local-paths
 make verify-case-collisions
