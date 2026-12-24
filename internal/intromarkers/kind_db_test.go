@@ -268,7 +268,9 @@ func TestInterruptedRunsReachEverySeasonPostgres(t *testing.T) {
 		}
 	}
 	var tried int
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM intro_season_analysis_state WHERE starts_with(season_id, $1)`, f.prefix).Scan(&tried); err != nil {
+	// An attempt must not replace the group's analysis, which can still count on
+	// a server with other capabilities.
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM intro_season_analysis_state WHERE starts_with(season_id, $1) AND starts_with(config_hash, 'attempt:')`, f.prefix).Scan(&tried); err != nil {
 		t.Fatal(err)
 	}
 	if tried != groups {
