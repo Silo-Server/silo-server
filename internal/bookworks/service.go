@@ -298,15 +298,9 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 	if s == nil || s.pool == nil {
 		return nil
 	}
-	due, err := s.list(ctx, `
-		SELECT r.edition_content_id
-		FROM book_link_retries r
-		WHERE r.next_attempt_at <= now()
-		  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = r.edition_content_id AND mil.media_folder_id = $1)
-		ORDER BY r.next_attempt_at, r.edition_content_id
-		LIMIT $2`, folderID, s.batch)
+	due, err := s.dueRetries(ctx, folderID, s.batch)
 	if err != nil {
-		return fmt.Errorf("listing editions to link again: %w", err)
+		return err
 	}
 	missing, err := s.EditionsWithoutWork(ctx, folderID, "", s.batch)
 	if err != nil {
@@ -315,29 +309,68 @@ func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
 	return s.ensureAll(ctx, append(due, missing...))
 }
 
+// dueRetries returns up to limit editions in a library whose link failed and
+// that are due for another attempt. folderID 0 means every library.
+func (s *Service) dueRetries(ctx context.Context, folderID, limit int) ([]string, error) {
+	due, err := s.list(ctx, `
+		SELECT r.edition_content_id
+		FROM book_link_retries r
+		WHERE r.next_attempt_at <= now()
+		  AND EXISTS (SELECT 1 FROM media_item_libraries mil
+		              WHERE mil.content_id = r.edition_content_id AND ($1 = 0 OR mil.media_folder_id = $1))
+		ORDER BY r.next_attempt_at, r.edition_content_id
+		LIMIT $2`, folderID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing editions to link again: %w", err)
+	}
+	return due, nil
+}
+
 // EditionsWithoutWork returns up to limit audiobooks and ebooks in a library
 // that have no work, in ID order from the one after afterID ("" for the first).
 // folderID 0 means every library. Those whose link failed are left out: they
 // wait for LinkMissing. A caller that walks a whole server passes the last ID
 // it got.
 func (s *Service) EditionsWithoutWork(ctx context.Context, folderID int, afterID string, limit int) ([]string, error) {
-	editions, err := s.list(ctx, `
-		SELECT mi.content_id
+	return s.editions(ctx, unlinkedEditions, folderID, afterID, limit)
+}
+
+// editionSet is the SQL condition for a set of editions mi.
+type editionSet string
+
+const (
+	allEditions      editionSet = `true`
+	unlinkedEditions editionSet = `NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)
+		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = mi.content_id)`
+)
+
+// from selects the set's audiobooks and ebooks in library $1, or in any when
+// that is 0, whose ID comes after $2.
+func (set editionSet) from() string {
+	return `
 		FROM media_items mi
 		WHERE mi.type IN ('audiobook', 'ebook')
 		  AND mi.content_id > $2
-		  AND NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)
-		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = mi.content_id)
+		  AND ` + string(set) + `
 		  AND EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
 		              WHERE mil.content_id = mi.content_id AND lower(btrim(f.type)) <> 'manga'
 		                AND ($1 = 0 OR mil.media_folder_id = $1))
-		  AND `+catalog.MangaChapterExclusionWhere("mi")+`
-		ORDER BY mi.content_id
-		LIMIT $3`, folderID, afterID, limit)
+		  AND ` + catalog.MangaChapterExclusionWhere("mi")
+}
+
+func (s *Service) editions(ctx context.Context, set editionSet, folderID int, afterID string, limit int) ([]string, error) {
+	editions, err := s.list(ctx, `SELECT mi.content_id`+set.from()+` ORDER BY mi.content_id LIMIT $3`, folderID, afterID, limit)
 	if err != nil {
-		return nil, fmt.Errorf("listing editions without a book: %w", err)
+		return nil, fmt.Errorf("listing editions: %w", err)
 	}
 	return editions, nil
+}
+
+func (s *Service) countEditions(ctx context.Context, set editionSet, folderID int, afterID string) (count int, err error) {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*)`+set.from(), folderID, afterID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting editions: %w", err)
+	}
+	return count, nil
 }
 
 func (s *Service) list(ctx context.Context, sql string, args ...any) ([]string, error) {

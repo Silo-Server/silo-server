@@ -271,7 +271,23 @@ CREATE TRIGGER trg_book_edition_cover
           AND (OLD.poster_path, OLD.poster_thumbhash) IS DISTINCT FROM (NEW.poster_path, NEW.poster_thumbhash))
     EXECUTE FUNCTION public.sync_book_work_cover();
 
+-- A work repeats the cached cover of its edition, whose own row already asked
+-- for any size that is missing. Checking the work too would lock the one row of
+-- the artwork backfill's state for every book, and could start that backfill
+-- again.
+DROP TRIGGER media_items_reopen_image_ladder ON public.media_items;
+CREATE TRIGGER media_items_reopen_image_ladder
+    AFTER INSERT OR UPDATE OF poster_path, logo_path, backdrop_path ON public.media_items
+    FOR EACH ROW
+    WHEN (NEW.type <> 'book')
+    EXECUTE FUNCTION public.reopen_image_ladder_backfill('3', 'poster_path', 'poster', '%/w1000.%', 'logo_path', 'logo', '%/w1280.%', 'backdrop_path', 'backdrop', '%/w2560.%');
+
 -- +goose Down
+DROP TRIGGER IF EXISTS media_items_reopen_image_ladder ON public.media_items;
+CREATE TRIGGER media_items_reopen_image_ladder
+    AFTER INSERT OR UPDATE OF poster_path, logo_path, backdrop_path ON public.media_items
+    FOR EACH ROW
+    EXECUTE FUNCTION public.reopen_image_ladder_backfill('3', 'poster_path', 'poster', '%/w1000.%', 'logo_path', 'logo', '%/w1280.%', 'backdrop_path', 'backdrop', '%/w2560.%');
 DROP TRIGGER IF EXISTS trg_book_edition_cover ON public.media_items;
 DROP TRIGGER IF EXISTS trg_book_edition_library_moved_to ON public.media_item_libraries;
 DROP TRIGGER IF EXISTS trg_book_edition_library_moved_from ON public.media_item_libraries;

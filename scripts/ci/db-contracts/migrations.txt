@@ -1,6 +1,8 @@
 # Audiobook and ebook libraries, however their type was spelled, become books
 # libraries that hold the same one format; nothing else about them changes.
 ./migrations TestBooksLibraryTypeConversionPostgres
+# Books an admin linked by hand come apart with the update, or ones they kept apart are joined.
+./migrations TestManualBookLinksBecomeConfirmedPostgres
 # Profile 10 Dolby Vision tracks scanned before profile 10 was mapped get the
 # range type a fresh scan stores; other tracks keep their values and order.
 ./migrations TestProfile10RangeTypeBackfillPostgres

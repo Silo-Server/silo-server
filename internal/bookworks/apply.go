@@ -43,7 +43,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 		}
 	}
 	var own *work
-	var editions, works, sources []string
+	var editions, works, sources, linked []string
 	var confidences []float64
 	for _, g := range groups {
 		to := g.work
@@ -67,6 +67,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 			}
 			editions, works = append(editions, e.id), append(works, id)
 			sources, confidences = append(sources, source), append(confidences, confidence)
+			if e.workID == "" {
+				linked = append(linked, e.id)
+			}
 			if moved {
 				touched[to], changed = true, true
 				if left := st.works[e.workID]; left != nil && !dissolved(groups, left) {
@@ -86,6 +89,10 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, st *state, groups []*gro
 			    created_at = CASE WHEN book_editions.work_content_id = EXCLUDED.work_content_id THEN book_editions.created_at ELSE now() END`,
 			editions, works, sources, confidences); err != nil {
 			return "", fmt.Errorf("linking editions: %w", err)
+		}
+		// The search index lists the book instead of an edition from now on.
+		if err := catalog.EnqueueSearchIndexUpserts(ctx, tx, linked); err != nil {
+			return "", fmt.Errorf("queueing the search update of linked editions: %w", err)
 		}
 	}
 	ids := make([]string, 0, len(touched))

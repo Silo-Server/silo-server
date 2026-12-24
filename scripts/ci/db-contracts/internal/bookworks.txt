@@ -30,4 +30,7 @@
 ./internal/bookworks TestRacingMergesKeepBookStateDB
 # Books keep the text and cover of a hidden or deleted edition.
 ./internal/bookworks TestRefreshPendingWorksOffEveryBatchDB
+# The update leaves old audiobooks and ebooks without a book, lists them as new,
+# or pays for their embeddings again.
+./internal/bookworks TestUpgradeFinishesWhereItStoppedDB
 ./internal/bookworks TestWorkFollowsItsEditionsDB

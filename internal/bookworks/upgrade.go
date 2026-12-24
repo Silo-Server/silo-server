@@ -1,0 +1,229 @@
+package bookworks
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+)
+
+const (
+	// progressInterval spaces the counts of what is left.
+	progressInterval = 5 * time.Second
+	// refreshInterval spaces the refreshes of caches and clients. Each makes
+	// every open app read its lists again.
+	refreshInterval = time.Minute
+	// searchPause is how long Upgrade leaves the search index alone after it
+	// failed. The events wait, and the server's own sync works them off as well.
+	searchPause = 5 * time.Minute
+)
+
+// Upgrade gives the audiobooks and ebooks of a server their books: after the
+// update that introduced books, after an older backup was restored, and for
+// whatever scans left over.
+//
+// It keeps no state of its own. What is left to do is what has no book yet, so
+// it can stop at any point, on any server, and the next run goes on from there.
+// Each edition is one EnsureWork call, a short transaction of its own that is
+// safe beside scans and other servers. Lists hide an edition from the moment
+// that shows its book, so each book appears once throughout.
+type Upgrade struct {
+	Books *Service
+	// Library limits it to one library. 0 means every library.
+	Library int
+	// Search, when set, brings the search index up to date as the books are
+	// made, rather than leave it an event for each of them at the end.
+	Search SearchIndex
+	// Refresh, when set, tells caches and clients that a library's books changed.
+	Refresh func(ctx context.Context, libraryID int)
+}
+
+// SearchIndex works off the events of catalog changes, one batch for each call.
+// *catalog.CatalogSearchIndexer implements it.
+type SearchIndex interface {
+	SyncOutbox(ctx context.Context, progress catalog.SearchIndexProgressReporter) (catalog.CatalogSearchIndexSyncStats, error)
+}
+
+// UpgradeResult says what a run did. An edition that failed is tried again by
+// the next run and the next full scan of its library.
+type UpgradeResult struct {
+	Linked int `json:"linked"`
+	Failed int `json:"failed"`
+}
+
+// Needed reports whether Run has anything to do.
+func (u *Upgrade) Needed(ctx context.Context) (bool, error) {
+	if unlinked, err := u.Books.EditionsWithoutWork(ctx, u.Library, "", 1); err != nil || len(unlinked) > 0 {
+		return err == nil, err
+	}
+	if due, err := u.Books.dueRetries(ctx, u.Library, 1); err != nil || len(due) > 0 {
+		return err == nil, err
+	}
+	waiting, _, err := u.Books.pendingWorks(ctx, "")
+	return len(waiting) > 0, err
+}
+
+// Run links every edition that has no book. With everything set, it goes through
+// the linked ones as well, which changes nothing unless EnsureWork has learned
+// something since they were linked.
+//
+// report is called now and then with the number of editions done and to do.
+func (u *Upgrade) Run(ctx context.Context, everything bool, report func(done, total int)) (UpgradeResult, error) {
+	r := &upgradeRun{Upgrade: u, set: unlinkedEditions, report: report, refreshed: time.Now(), changed: make(map[int]bool)}
+	if everything {
+		r.set = allEditions
+	}
+	err := r.run(ctx)
+	// What was linked is committed, however the run ends.
+	r.refresh(context.WithoutCancel(ctx))
+	return r.result, err
+}
+
+type upgradeRun struct {
+	*Upgrade
+	set    editionSet
+	report func(done, total int)
+	total  int
+	result UpgradeResult
+	// changed holds the libraries whose books changed since they were refreshed.
+	changed     map[int]bool
+	refreshed   time.Time
+	counted     time.Time
+	searchAfter time.Time
+}
+
+func (r *upgradeRun) run(ctx context.Context) error {
+	// First what a stopped server left half done. A book that fails is logged
+	// and waits for the next call.
+	if err := r.Books.RefreshPending(ctx); err != nil && ctx.Err() != nil {
+		return err
+	}
+	if err := r.Books.copyMissedEmbeddings(ctx); err != nil {
+		return err
+	}
+	for after := ""; ; {
+		if err := r.progress(ctx, after); err != nil {
+			return err
+		}
+		editions, err := r.Books.editions(ctx, r.set, r.Library, after, r.Books.batch)
+		if err != nil {
+			return err
+		}
+		if len(editions) == 0 {
+			break
+		}
+		if err := r.link(ctx, editions); err != nil {
+			return err
+		}
+		after = editions[len(editions)-1]
+	}
+	due, err := r.Books.dueRetries(ctx, r.Library, r.Books.batch)
+	if err != nil {
+		return err
+	}
+	return r.link(ctx, due)
+}
+
+// progress counts what is left rather than what was done: linking one edition
+// links the others of its book too.
+func (r *upgradeRun) progress(ctx context.Context, after string) error {
+	if time.Since(r.counted) < progressInterval {
+		return nil
+	}
+	left, err := r.Books.countEditions(ctx, r.set, r.Library, after)
+	if err != nil {
+		return err
+	}
+	r.counted, r.total = time.Now(), max(r.total, left)
+	r.report(r.total-left, r.total)
+	return nil
+}
+
+// link gives a batch of editions their books, and then does for the whole batch
+// what does not belong in the transactions that hold books.
+func (r *upgradeRun) link(ctx context.Context, editions []string) error {
+	works := make(map[string]bool, len(editions))
+	for _, id := range editions {
+		work, err := r.Books.EnsureWork(ctx, id)
+		switch {
+		case err != nil && ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil:
+			r.result.Failed++
+			slog.WarnContext(ctx, "bookworks: linking an edition to its book failed", "component", "bookworks", "content_id", id, "error", err)
+		case work != "":
+			r.result.Linked++
+			works[work] = true
+		}
+	}
+	if len(works) == 0 {
+		return nil
+	}
+	ids := slices.Sorted(maps.Keys(works))
+	libraries, err := r.Books.librariesOf(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range libraries {
+		r.changed[id] = true
+	}
+	if err := r.Books.copyEmbeddings(ctx, ids); err != nil {
+		return err
+	}
+	r.syncSearch(ctx)
+	if time.Since(r.refreshed) >= refreshInterval {
+		r.refresh(ctx)
+	}
+	return ctx.Err()
+}
+
+// syncSearch works off the events of the batch. A server without a search index
+// has none.
+func (r *upgradeRun) syncSearch(ctx context.Context) {
+	if r.Search == nil || time.Now().Before(r.searchAfter) {
+		return
+	}
+	// A batch of editions makes at most three events for each, and other
+	// changes come in meanwhile.
+	for range 5 {
+		stats, err := r.Search.SyncOutbox(ctx, nil)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.WarnContext(ctx, "bookworks: updating the search index failed, leaving it to the next sync", "component", "bookworks", "error", err)
+			}
+			r.searchAfter = time.Now().Add(searchPause)
+			return
+		}
+		if stats.Skipped || stats.Events == 0 {
+			return
+		}
+	}
+}
+
+func (r *upgradeRun) refresh(ctx context.Context) {
+	if r.Refresh != nil {
+		for _, id := range slices.Sorted(maps.Keys(r.changed)) {
+			r.Refresh(ctx, id)
+		}
+	}
+	clear(r.changed)
+	r.refreshed = time.Now()
+}
+
+func (s *Service) librariesOf(ctx context.Context, ids []string) ([]int, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT media_folder_id FROM media_item_libraries WHERE content_id = ANY($1::text[])`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading the libraries of books: %w", err)
+	}
+	libraries, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("reading the libraries of books: %w", err)
+	}
+	return libraries, nil
+}

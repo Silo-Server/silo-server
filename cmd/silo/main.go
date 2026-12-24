@@ -3711,6 +3711,18 @@ func main() {
 		}
 		taskMgr.Register(tasks.NewSyncCatalogSearchIndexTask(catalogSearchIndexer))
 		taskMgr.Register(tasks.NewRebuildCatalogSearchIndexTask(catalogSearchIndexer))
+		taskMgr.Register(tasks.NewLinkBookEditionsTask(deps.DB, &bookworks.Upgrade{
+			Books:  bookWorkService,
+			Search: catalogSearchIndexer,
+			Refresh: func(ctx context.Context, libraryID int) {
+				if err := eventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: strconv.Itoa(libraryID)}); err != nil {
+					slog.WarnContext(ctx, "publishing grouped book editions failed", "component", "app", "library_id", libraryID, "error", err)
+				}
+				if err := realtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{LibraryID: libraryID, Reason: "book_editions_linked"}); err != nil {
+					slog.WarnContext(ctx, "publishing grouped book editions to clients failed", "component", "app", "library_id", libraryID, "error", err)
+				}
+			},
+		}))
 		maintenanceSteps = append(maintenanceSteps, tasks.NewCatalogSearchEventRetentionTask(catalog.NewSearchIndexEventRepository(deps.DB)))
 		if deps.IntroAnalyzer != nil {
 			taskMgr.Register(tasks.NewDetectIntroMarkersTask(deps.DB, deps.IntroAnalyzer, settingsRepo))

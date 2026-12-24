@@ -215,8 +215,27 @@ deletes a work must lock the work first.
 
 ## Upgrading a library
 
-`EnsureWork` is idempotent and needs only the edition's ID.
-`EditionsWithoutWork` lists the unlinked editions in ID order and in batches, so a
-job can walk them and resume anywhere. It leaves out those in
-`book_link_retries`, which the next full scan links. Until an edition is linked, lists
-keep showing it, so each book appears once throughout.
+The editions from before books existed get theirs from the task Group Book
+Editions (`bookworks.Upgrade`, `link_book_editions`). It runs shortly after a
+server starts and then hourly, and only when an edition has no work, a failed
+link is due, or a work waits for a refresh.
+
+- **No saved state.** What is left to do is what has no work yet. So it goes on
+  where a stopped server left it, runs again after an older backup is restored,
+  and needs no reset. An advisory lock keeps it on one server.
+- **Every book shows once.** Each edition is one `EnsureWork` call, a short
+  transaction. Until it commits, lists show the edition, and after that the work.
+- **Quiet.** A work has the earliest dates of its editions and is never announced.
+  Caches and clients refresh at most once a minute.
+- **Search index.** Linking an edition queues an event for it and its work, so the
+  index drops one and lists the other. The task works the events off batch by
+  batch, and waits for Meilisearch as it goes, instead of leaving hundreds of
+  thousands of them to a sync that takes one batch a minute.
+- **Embeddings.** The work gets a copy of its source edition's vector when that is
+  of the edition's current text and the work says the same. No provider is asked.
+- **Links by hand.** A migration turns the manual links of `literary_work_items`
+  into confirmed matches. Automatic ones carry nothing over. Nothing reads the
+  `literary_works` tables afterwards; a later release drops them.
+
+A manual run goes through the editions that have a work too. That changes nothing
+unless `EnsureWork` has learned something since they were linked.
