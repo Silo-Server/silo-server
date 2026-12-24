@@ -1109,6 +1109,9 @@ func epubOPFPath(container []byte) (string, error) {
 }
 
 func parseEPUBOPFMetadata(opf []byte, book *parsedEbook) error {
+	if err := checkBookInfoEntries(opfMetadataPart(opf)); err != nil {
+		return err
+	}
 	var parsed opfPackage
 	if err := decodeEbookXML(opf, &parsed); err != nil {
 		return err

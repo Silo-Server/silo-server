@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,10 +30,13 @@ type bookInfoLibrary struct {
 	folder   *models.MediaFolder
 	scanner  *Scanner
 	probes   string
-	enriched int
+	enriched atomic.Int64
 }
 
-func (l *bookInfoLibrary) Enqueue(context.Context, string, int) error { l.enriched++; return nil }
+func (l *bookInfoLibrary) Enqueue(context.Context, string, int) error {
+	l.enriched.Add(1)
+	return nil
+}
 func (l *bookInfoLibrary) ReconcileMissing(context.Context, int, int, int) (reconciled, inspected int, wrapped bool, err error) {
 	return 0, 0, false, nil
 }
@@ -347,10 +351,10 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.chmod("Emma/metadata.opf", 0)
 	lib.scan()
 	lib.want("edited while unreadable", book, "Edited Emma / Jane Austen / Calibre overview / OL1W")
-	enriched := lib.enriched
+	enriched := lib.enriched.Load()
 	lib.scan()
-	if lib.enriched != enriched {
-		t.Errorf("an unreadable info file queued %d enrichments", lib.enriched-enriched)
+	if lib.enriched.Load() != enriched {
+		t.Errorf("an unreadable info file queued %d enrichments", lib.enriched.Load()-enriched)
 	}
 	lib.chmod("Emma/metadata.opf", 0o644)
 	lib.scan()
@@ -361,7 +365,7 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.forget()
 	lib.chmod("Emma/emma.opf", 0)
 	lib.write("Emma/metadata.opf", opfInfo("New Calibre Emma", "", "New overview", "OL3W"))
-	enriched = lib.enriched
+	enriched = lib.enriched.Load()
 	lib.scan()
 	lib.scan()
 	lib.want("unreadable and never recorded", book, "Edited Emma / Jane Austen / Edited overview")
@@ -377,8 +381,8 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	if lib.id(book) != id {
 		t.Error("an ebook that could not be read lost its item on the way")
 	}
-	if lib.enriched != enriched {
-		t.Errorf("an ebook left as it was queued %d enrichments", lib.enriched-enriched)
+	if lib.enriched.Load() != enriched {
+		t.Errorf("an ebook left as it was queued %d enrichments", lib.enriched.Load()-enriched)
 	}
 	lib.write("Emma/emma.opf", `<package><metadata/></package>`)
 	lib.scan()

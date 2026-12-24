@@ -257,6 +257,23 @@ func checkBookInfoEntries(data []byte) error {
 	return nil
 }
 
+var (
+	opfMetadataStartRE = regexp.MustCompile(`<(?:[\w.-]+:)?metadata[\s/>]`)
+	opfMetadataEndRE   = regexp.MustCompile(`</(?:[\w.-]+:)?metadata\s*>`)
+)
+
+// opfMetadataPart cuts an EPUB's package document down to its metadata. The
+// manifest and spine around it list every file of the book, which can be many.
+func opfMetadataPart(opf []byte) []byte {
+	if start := opfMetadataStartRE.FindIndex(opf); start != nil {
+		opf = opf[start[0]:]
+	}
+	if ends := opfMetadataEndRE.FindAllIndex(opf, -1); len(ends) > 0 {
+		opf = opf[:ends[len(ends)-1][1]]
+	}
+	return opf
+}
+
 // openBookInfoFile opens an info file. It never follows a symlink, so metadata
 // cannot be read from outside the library root.
 func openBookInfoFile(path string) (*os.File, error) {
@@ -561,21 +578,22 @@ func opfSeries(meta []opfMeta) (series, index string) {
 		}
 		return m.value(), ""
 	}
+	kinds, positions := make(map[string]string), make(map[string]string) // by "#" and the collection's id
+	for _, m := range meta {
+		switch m.key() {
+		case "collection-type":
+			kinds[m.Refines] = strings.ToLower(m.value())
+		case "group-position":
+			positions[m.Refines] = m.value()
+		}
+	}
 	for _, m := range meta {
 		if m.key() != "belongs-to-collection" || m.value() == "" {
 			continue
 		}
 		kind, position := "", ""
-		for _, refine := range meta {
-			if m.ID == "" || refine.Refines != "#"+m.ID {
-				continue
-			}
-			switch refine.key() {
-			case "collection-type":
-				kind = strings.ToLower(refine.value())
-			case "group-position":
-				position = refine.value()
-			}
+		if m.ID != "" {
+			kind, position = kinds["#"+m.ID], positions["#"+m.ID]
 		}
 		if kind == "" || kind == "series" {
 			return m.value(), position
