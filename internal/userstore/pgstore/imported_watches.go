@@ -22,7 +22,8 @@ const maxImportedWatchCheck = 500
 //
 // The rows are read once for all the watches, not looked up per watch: before
 // the tables' statistics include the profile, as in a first import, the planner
-// serves each lookup from an index on the profile alone and reads all its rows.
+// serves each progress lookup from an index on the profile alone and reads all
+// its rows.
 // Of an item's plays in one second only the newest matters: if a removal hides
 // that one, it hides the rest.
 func (s *PostgresUserStore) CheckImportedWatches(ctx context.Context, profileID string, watches []userstore.ImportedWatch) ([]userstore.ImportedWatchState, error) {

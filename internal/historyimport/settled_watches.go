@@ -15,6 +15,11 @@ import (
 // Only a completed play with one date for its progress and its history is
 // checked; the rest are written as before. So is everything when the check
 // fails, since the writes decide for themselves.
+//
+// Another write can change a play between the check and its turn in the batch.
+// The run then ends as if that write had landed just after the batch, and the
+// next import that reads the play writes it. Holding the profile's history lock
+// for the batch would close the gap but block the viewer's own progress writes.
 func (a *runApplier) settledWatches(ctx context.Context, records []Record, matches []*Match) []bool {
 	settled := make([]bool, len(records))
 	var watches []userstore.ImportedWatch
