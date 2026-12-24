@@ -206,7 +206,7 @@ const signedOutDownloadMessage = "Stopped because the device is signed out"
 // prepared file, on devices that are signed out and were last seen before
 // cutoff, and returns them. They keep server files, or a download slot, for
 // nobody. They fail rather than go, because a device that signs in again can
-// retry a failed download, and a series monitor registers an episode whose row
+// create a failed download again, and a series monitor registers an episode whose row
 // is gone a second time.
 func (r *Repository) FailUnfinishedOnSignedOutDevices(ctx context.Context, cutoff time.Time) ([]*Download, error) {
 	rows, err := r.pool.Query(ctx, `UPDATE downloads d

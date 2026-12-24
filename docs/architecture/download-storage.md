@@ -182,8 +182,9 @@ know about them.
 
 Once a signed-out device is also unseen for 14 days, the stale sweep fails its unfinished
 downloads that need a prepared file, which releases the file and the download slot. It
-deletes nothing: a device that signs in again can retry a failed download, still deletes
-its revoked copies, and doesn't get finished episodes a second time from a series monitor.
+deletes nothing: a device that signs in again can create a failed download again, still
+deletes its revoked copies, and doesn't get finished episodes a second time from a series
+monitor.
 
 ## Metrics
 

@@ -129,14 +129,18 @@ func TestSweepStopsUnfinishedDownloadsOfSignedOutDevicesDB(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `INSERT INTO download_artifacts (id, media_file_id, format, params_hash, status) VALUES ($1, $2, 'transcode', $1, 'ready')`, artifact, f.fileID); err != nil {
 		t.Fatal(err)
 	}
-	for i, status := range []string{StatusReady, StatusCompleted, StatusRevoked} {
+	for i, status := range []string{StatusReady, StatusCompleted, StatusRevoked, StatusDownloading} {
 		d := f.fenceDownload(status+f.contentID, f.fileID, f.contentID, true)
 		d.EpisodeID = fmt.Sprintf("%s-e%d", f.contentID, i)
+		linked := &artifact
+		if status == StatusDownloading {
+			linked = nil // An original-quality download keeps no server file.
+		}
 		d.MediaFileID = f.episodeFile(t, d.EpisodeID)
 		if err := f.repo.Create(ctx, d); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.pool.Exec(ctx, `UPDATE downloads SET status = $2, artifact_id = $3, updated_at = $4 WHERE id = $1`, d.ID, status, artifact, cutoff.Add(-time.Hour)); err != nil {
+		if _, err := f.pool.Exec(ctx, `UPDATE downloads SET status = $2, artifact_id = $3, updated_at = $4 WHERE id = $1`, d.ID, status, linked, cutoff.Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,7 +163,7 @@ func TestSweepStopsUnfinishedDownloadsOfSignedOutDevicesDB(t *testing.T) {
 		slices.Sort(statuses)
 		return statuses
 	}
-	untouched := []string{StatusCompleted, StatusReady, StatusRevoked}
+	untouched := []string{StatusCompleted, StatusDownloading, StatusReady, StatusRevoked}
 	if got := sweep(cutoff.Add(time.Hour)); !slices.Equal(got, untouched) {
 		t.Fatalf("a device seen within the grace period has %v", got)
 	}
@@ -168,7 +172,7 @@ func TestSweepStopsUnfinishedDownloadsOfSignedOutDevicesDB(t *testing.T) {
 		t.Fatalf("a signed-in device has %v", got)
 	}
 	signOut()
-	if got, want := sweep(cutoff.Add(-time.Hour)), []string{StatusCompleted, StatusFailed, StatusRevoked}; !slices.Equal(got, want) {
+	if got, want := sweep(cutoff.Add(-time.Hour)), []string{StatusCompleted, StatusDownloading, StatusFailed, StatusRevoked}; !slices.Equal(got, want) {
 		t.Fatalf("a signed-out device has %v, want %v", got, want)
 	}
 }
