@@ -1266,6 +1266,7 @@ GET /api/v2/watch-together/rooms/{room_id}/ws	non-media
 POST /api/v2/watch-together/rooms/{room_id}/ws-ticket	non-media
 GET /api/v2/watch/{id}	non-media
 GET /api/v2/watch/{id}/companion	non-media
+POST /api/v2/watch/{id}/companion/ask	non-media
 GET /api/v2/watch/{id}/companion/earlier	non-media
 POST /api/v2/watch/{id}/companion/recaps	non-media
 GET /api/v2/watch/{id}/dialogue/lines	non-media
@@ -2560,6 +2561,7 @@ GET /api/v2/watch-together/rooms/{room_id}/ws	non-media
 POST /api/v2/watch-together/rooms/{room_id}/ws-ticket	non-media
 GET /api/v2/watch/{id}	non-media
 GET /api/v2/watch/{id}/companion	non-media
+POST /api/v2/watch/{id}/companion/ask	non-media
 GET /api/v2/watch/{id}/companion/earlier	non-media
 POST /api/v2/watch/{id}/companion/recaps	non-media
 GET /api/v2/watch/{id}/dialogue/lines	non-media

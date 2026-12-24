@@ -29429,6 +29429,44 @@
       "value": "Detecta les marques de crèdits (sense garanties)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
+    {
+      "type": 0,
+      "value": "Processament dels diàlegs"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
+    {
+      "type": 0,
+      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA (ara, "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Escriu els resums, els tradueix a l’idioma de l’aplicació de qui ho mira i els desa en aquest servidor. La funció Què acaben de dir funciona sense aquesta opció."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
+    {
+      "type": 0,
+      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA. Escriu els resums, els tradueix a l’idioma de l’aplicació de qui ho mira i els desa en aquest servidor. La funció Què acaben de dir funciona sense aquesta opció."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
+    {
+      "type": 0,
+      "value": "No hi ha cap proveïdor de text configurat, així que no s’envia res. Configura’n un a Serveis d’IA."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingUnavailable": [
+    {
+      "type": 0,
+      "value": "Primer configura un proveïdor de text a Serveis d’IA."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.introCreditsDescription": [
     {
       "type": 0,
@@ -55246,6 +55284,12 @@
       "value": "No hi ha ús d’IA en aquest període."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueRecap": [
+    {
+      "type": 0,
+      "value": "Resums de Watch Companion"
+    }
+  ],
   "web.admin.insights.ai.feature.embeddings": [
     {
       "type": 0,
@@ -77302,6 +77346,12 @@
     {
       "type": 0,
       "value": "Tradueix subtítols, descripcions i eslògans"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecaps": [
+    {
+      "type": 0,
+      "value": "Tradueix subtítols i descripcions, i escriu resums"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -131373,6 +131423,12 @@
       "value": "Explora la sèrie"
     }
   ],
+  "web.detail.actions.catchMeUp": [
+    {
+      "type": 0,
+      "value": "Posa’m al dia"
+    }
+  ],
   "web.detail.actions.download": [
     {
       "type": 0,
@@ -132416,6 +132472,258 @@
     {
       "type": 0,
       "value": "Guió"
+    }
+  ],
+  "web.detail.catchMeUp.bulletTime": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.citedLine": [
+    {
+      "type": 0,
+      "value": "Línia de subtítols · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.currentEpisode": [
+    {
+      "type": 0,
+      "value": "Episodi "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ", fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.episode": [
+    {
+      "type": 0,
+      "value": "Episodi "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.episodeTitled": [
+    {
+      "type": 0,
+      "value": "Episodi "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.firstEpisodeOfSeason": [
+    {
+      "type": 0,
+      "value": "Aquest és el primer episodi de la temporada "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.catchMeUp.offerEpisode": [
+    {
+      "type": 0,
+      "value": "Posa’t al dia abans de l’episodi "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.offerMovie": [
+    {
+      "type": 0,
+      "value": "Resum fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.playEpisode": [
+    {
+      "type": 0,
+      "value": "Reprodueix "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Anteriorment · Episodi "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Anteriorment · Episodis "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.catchMeUp.resumeEpisode": [
+    {
+      "type": 0,
+      "value": "Reprèn "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.soFarEpisode": [
+    {
+      "type": 0,
+      "value": "Fins ara en aquest episodi · Fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarMovie": [
+    {
+      "type": 0,
+      "value": "Fins ara · Fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarPart": [
+    {
+      "type": 0,
+      "value": "Fins ara en aquesta part · Fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisode": [
+    {
+      "type": 0,
+      "value": "Abans de l’episodi "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisodeWithTitle": [
+    {
+      "type": 0,
+      "value": "Abans de l’episodi "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeEpisode": [
+    {
+      "type": 0,
+      "value": "Abans de reprendre l’episodi "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeMovie": [
+    {
+      "type": 0,
+      "value": "Abans de reprendre la reproducció a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.title": [
+    {
+      "type": 0,
+      "value": "Posa’m al dia"
     }
   ],
   "web.detail.duration.hoursMinutes": [
@@ -152528,6 +152836,1041 @@
     {
       "type": 0,
       "value": "Capítols"
+    }
+  ],
+  "web.player.companion.bullet.citedLine": [
+    {
+      "type": 0,
+      "value": "Línia de subtítols · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.citedLineSeason": [
+    {
+      "type": 0,
+      "value": "Línia de subtítols · T"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.episodeDescription": [
+    {
+      "type": 0,
+      "value": "Descripció de l’episodi"
+    }
+  ],
+  "web.player.companion.bullet.episodeTime": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.seasonEpisodeTime": [
+    {
+      "type": 0,
+      "value": "T"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.footer.plain": [
+    {
+      "type": 0,
+      "value": "Resum dels subtítols fet amb IA."
+    }
+  ],
+  "web.player.companion.footer.previously": [
+    {
+      "type": 0,
+      "value": "Resum dels subtítols fet amb IA. Selecciona una línia per comprovar-la."
+    }
+  ],
+  "web.player.companion.footer.soFar": [
+    {
+      "type": 0,
+      "value": "Resum dels subtítols fet amb IA. Selecciona un moment per saltar-hi."
+    }
+  ],
+  "web.player.companion.justSaid.empty": [
+    {
+      "type": 0,
+      "value": "No s’ha dit res en els últims 30 segons."
+    }
+  ],
+  "web.player.companion.justSaid.failed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut llegir els subtítols d’aquest vídeo. Torna-ho a provar més tard."
+    }
+  ],
+  "web.player.companion.justSaid.guestNote": [
+    {
+      "type": 0,
+      "value": "En una Watch Party, només l’amfitrió pot avançar o retrocedir."
+    }
+  ],
+  "web.player.companion.justSaid.hint": [
+    {
+      "type": 0,
+      "value": "Selecciona una línia per tornar-la a reproduir."
+    }
+  ],
+  "web.player.companion.justSaid.noSubtitles": [
+    {
+      "type": 0,
+      "value": "Aquest vídeo no té subtítols de text."
+    }
+  ],
+  "web.player.companion.justSaid.preparing": [
+    {
+      "type": 0,
+      "value": "S’estan llegint els subtítols…"
+    }
+  ],
+  "web.player.companion.justSaid.replayAria": [
+    {
+      "type": 0,
+      "value": "Torna a reproduir des del minut "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": «"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.player.companion.justSaid.scope": [
+    {
+      "type": 0,
+      "value": "Abans del minut "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.justSaid.scopeFallback": [
+    {
+      "type": 0,
+      "value": "Abans del minut "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Dels subtítols en "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.lastSeason.collapsedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últim episodi · Mostra"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últims "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis · Mostra"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últims "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis · Mostra"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.expandedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últim episodi · Amaga"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últims "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis · Amaga"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últims "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis · Amaga"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.title": [
+    {
+      "type": 0,
+      "value": "Temporada anterior"
+    }
+  ],
+  "web.player.companion.lastSeasonRecap": [
+    {
+      "type": 0,
+      "value": "Resum de la temporada "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.player.companion.openButton": [
+    {
+      "type": 0,
+      "value": "Obre Watch Companion"
+    }
+  ],
+  "web.player.companion.pauseCard.justSaidCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Acabat de dir "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " línia"
+                }
+              ]
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Acabat de dir "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " de línies"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Acabat de dir "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " línies"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.lastSeasonMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últim episodi · Obre per veure-ho"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últims "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis · Obre per veure-ho"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Últims "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis · Obre per veure-ho"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Anteriorment "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Anteriorment "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarUpTo": [
+    {
+      "type": 0,
+      "value": "Fins ara "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Fins al minut "
+        },
+        {
+          "type": 1,
+          "value": "time"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarWriting": [
+    {
+      "type": 0,
+      "value": "Fins ara "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· S’està escrivint…"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.title": [
+    {
+      "type": 0,
+      "value": "Posa’m al dia"
+    }
+  ],
+  "web.player.companion.previously.backToRecap": [
+    {
+      "type": 0,
+      "value": "Torna al resum"
+    }
+  ],
+  "web.player.companion.previously.earlierButton": [
+    {
+      "type": 0,
+      "value": "Episodis anteriors"
+    }
+  ],
+  "web.player.companion.previously.earlierEmpty": [
+    {
+      "type": 0,
+      "value": "No hi ha episodis anteriors disponibles."
+    }
+  ],
+  "web.player.companion.previously.earlierFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar els episodis anteriors."
+    }
+  ],
+  "web.player.companion.previously.earlierLoading": [
+    {
+      "type": 0,
+      "value": "S’estan carregant els episodis anteriors…"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeEpisode": [
+    {
+      "type": 0,
+      "value": "Episodis anteriors · E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeRange": [
+    {
+      "type": 0,
+      "value": "Episodis anteriors · E"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.previously.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "Temporada "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Episodi "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.scopeRange": [
+    {
+      "type": 0,
+      "value": "Temporada "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Episodis "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.soFar.notStarted": [
+    {
+      "type": 0,
+      "value": "Fes una pausa un moment per resumir el que ha passat fins ara."
+    }
+  ],
+  "web.player.companion.soFar.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "Aquest episodi · Fins al minut "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopeMovie": [
+    {
+      "type": 0,
+      "value": "Aquesta pel·lícula · Fins al minut "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopePart": [
+    {
+      "type": 0,
+      "value": "Aquesta part · Fins al minut "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.seekAria": [
+    {
+      "type": 0,
+      "value": "Salta al minut "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "web.player.companion.soFar.tooEarly": [
+    {
+      "type": 0,
+      "value": "Disponible a partir del minut 2:00."
+    }
+  ],
+  "web.player.companion.soFar.writingEpisode": [
+    {
+      "type": 0,
+      "value": "Aquest episodi · S’està escrivint…"
+    }
+  ],
+  "web.player.companion.soFar.writingMovie": [
+    {
+      "type": 0,
+      "value": "Aquesta pel·lícula · S’està escrivint…"
+    }
+  ],
+  "web.player.companion.soFar.writingPart": [
+    {
+      "type": 0,
+      "value": "Aquesta part · S’està escrivint…"
+    }
+  ],
+  "web.player.companion.soFar.writingUpTo": [
+    {
+      "type": 0,
+      "value": "S’està escrivint fins al minut "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "…"
+    }
+  ],
+  "web.player.companion.startChip.lastSeasonAria": [
+    {
+      "type": 0,
+      "value": "Resum de la temporada "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Obre el resum de la temporada anterior."
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "Anteriorment "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· T"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeAria": [
+    {
+      "type": 0,
+      "value": "Anteriorment: temporada "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", episodi "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ". Obre el resum."
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeCompact": [
+    {
+      "type": 0,
+      "value": "Anteriorment "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRange": [
+    {
+      "type": 0,
+      "value": "Anteriorment "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· T"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeAria": [
+    {
+      "type": 0,
+      "value": "Anteriorment: temporada "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", episodis "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Obre el resum."
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeCompact": [
+    {
+      "type": 0,
+      "value": "Anteriorment "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· E"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–E"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.state.failed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut escriure el resum. Torna-ho a provar més tard."
+    }
+  ],
+  "web.player.companion.state.noEarlierSeason": [
+    {
+      "type": 0,
+      "value": "No hi ha cap temporada anterior per resumir."
+    }
+  ],
+  "web.player.companion.state.notAPremiere": [
+    {
+      "type": 0,
+      "value": "Disponible al primer episodi d’una temporada."
+    }
+  ],
+  "web.player.companion.state.nothingEarlier": [
+    {
+      "type": 0,
+      "value": "No hi ha res anterior en aquesta temporada."
+    }
+  ],
+  "web.player.companion.state.nothingSoFar": [
+    {
+      "type": 0,
+      "value": "Encara no hi ha res per resumir."
+    }
+  ],
+  "web.player.companion.state.off": [
+    {
+      "type": 0,
+      "value": "Els resums no estan disponibles per a aquesta biblioteca."
+    }
+  ],
+  "web.player.companion.state.preparingLastSeason": [
+    {
+      "type": 0,
+      "value": "S’està escrivint el resum de la temporada anterior…"
+    }
+  ],
+  "web.player.companion.state.preparingPreviously": [
+    {
+      "type": 0,
+      "value": "S’estan preparant els episodis anteriors…"
+    }
+  ],
+  "web.player.companion.state.preparingSoFar": [
+    {
+      "type": 0,
+      "value": "S’està escrivint el resum…"
+    }
+  ],
+  "web.player.companion.tabs.justSaid": [
+    {
+      "type": 0,
+      "value": "Acabat de dir"
+    }
+  ],
+  "web.player.companion.tabs.label": [
+    {
+      "type": 0,
+      "value": "Seccions de Watch Companion"
+    }
+  ],
+  "web.player.companion.tabs.previously": [
+    {
+      "type": 0,
+      "value": "Anteriorment"
+    }
+  ],
+  "web.player.companion.tabs.soFar": [
+    {
+      "type": 0,
+      "value": "Fins ara"
+    }
+  ],
+  "web.player.companion.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion"
+    }
+  ],
+  "web.player.companion.translation.failed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut traduir el resum. Es mostra l’original."
+    }
+  ],
+  "web.player.companion.translation.from": [
+    {
+      "type": 0,
+      "value": "Traduït de l’idioma "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.translation.originalFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar l’original. Torna-ho a provar."
+    }
+  ],
+  "web.player.companion.translation.showOriginal": [
+    {
+      "type": 0,
+      "value": "Mostra l’original"
+    }
+  ],
+  "web.player.companion.translation.showTranslation": [
+    {
+      "type": 0,
+      "value": "Mostra la traducció"
+    }
+  ],
+  "web.player.companion.translation.translating": [
+    {
+      "type": 0,
+      "value": "S’està traduint el resum…"
     }
   ],
   "web.player.compatibility.firefoxRejected": [

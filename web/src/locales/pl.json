@@ -32608,6 +32608,44 @@
       "value": "Wykrywaj znaczniki napisów końcowych (w miarę możliwości)"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
+    {
+      "type": 0,
+      "value": "Przetwarzanie dialogów"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
+    {
+      "type": 0,
+      "value": "Gdy ktoś rozpoczyna odcinek, wstrzymuje odcinek lub film albo otwiera okno „Nadrób zaległości”, Silo wysyła tekst napisów z tego tytułu i z wcześniejszych odcinków, które streszcza, a także opisy tych odcinków, do dostawcy tekstowej AI ustawionego w sekcji Usługi AI (obecnie: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Na tej podstawie tworzy streszczenia, tłumaczy je na język aplikacji osoby oglądającej i zapisuje je na tym serwerze. Funkcja Just said działa bez tej opcji."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
+    {
+      "type": 0,
+      "value": "Gdy ktoś rozpoczyna odcinek, wstrzymuje odcinek lub film albo otwiera okno „Nadrób zaległości”, Silo wysyła tekst napisów z tego tytułu i z wcześniejszych odcinków, które streszcza, a także opisy tych odcinków, do dostawcy tekstowej AI ustawionego w sekcji Usługi AI. Na tej podstawie tworzy streszczenia, tłumaczy je na język aplikacji osoby oglądającej i zapisuje je na tym serwerze. Funkcja Just said działa bez tej opcji."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
+    {
+      "type": 0,
+      "value": "Nie ustawiono dostawcy tekstowej AI, więc nic nie jest wysyłane. Skonfiguruj go w sekcji Usługi AI."
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueProcessingUnavailable": [
+    {
+      "type": 0,
+      "value": "Najpierw skonfiguruj dostawcę tekstowej AI w sekcji Usługi AI."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.introCreditsDescription": [
     {
       "type": 0,
@@ -61527,6 +61565,12 @@
       "value": "Brak użycia AI w tym okresie."
     }
   ],
+  "web.admin.insights.ai.feature.dialogueRecap": [
+    {
+      "type": 0,
+      "value": "Streszczenia Watch Companion"
+    }
+  ],
   "web.admin.insights.ai.feature.embeddings": [
     {
       "type": 0,
@@ -85452,6 +85496,12 @@
     {
       "type": 0,
       "value": "Tłumaczy napisy, opisy i slogany"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecaps": [
+    {
+      "type": 0,
+      "value": "Tłumaczy napisy i opisy oraz tworzy streszczenia"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -142693,6 +142743,12 @@
       "value": "Przeglądaj serial"
     }
   ],
+  "web.detail.actions.catchMeUp": [
+    {
+      "type": 0,
+      "value": "Nadrób zaległości"
+    }
+  ],
   "web.detail.actions.download": [
     {
       "type": 0,
@@ -143807,6 +143863,258 @@
     {
       "type": 0,
       "value": "Scenariusz"
+    }
+  ],
+  "web.detail.catchMeUp.bulletTime": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.citedLine": [
+    {
+      "type": 0,
+      "value": "Wiersz napisów · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.currentEpisode": [
+    {
+      "type": 0,
+      "value": "Odcinek "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ", do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.episode": [
+    {
+      "type": 0,
+      "value": "Odcinek "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.episodeTitled": [
+    {
+      "type": 0,
+      "value": "Odcinek "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.firstEpisodeOfSeason": [
+    {
+      "type": 0,
+      "value": "To pierwszy odcinek sezonu "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.catchMeUp.offerEpisode": [
+    {
+      "type": 0,
+      "value": "Nadrób zaległości przed "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.offerMovie": [
+    {
+      "type": 0,
+      "value": "Streszczenie do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.playEpisode": [
+    {
+      "type": 0,
+      "value": "Odtwórz "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "W poprzednim odcinku · Odcinek "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.catchMeUp.previouslyRange": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach · Odcinki "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.catchMeUp.resumeEpisode": [
+    {
+      "type": 0,
+      "value": "Wznów "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.soFarEpisode": [
+    {
+      "type": 0,
+      "value": "Dotychczas w tym odcinku · Do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarMovie": [
+    {
+      "type": 0,
+      "value": "Dotychczas · Do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.soFarPart": [
+    {
+      "type": 0,
+      "value": "Dotychczas w tej części · Do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisode": [
+    {
+      "type": 0,
+      "value": "Przed "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleEpisodeWithTitle": [
+    {
+      "type": 0,
+      "value": "Przed "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeEpisode": [
+    {
+      "type": 0,
+      "value": "Zanim wznowisz "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.subtitleResumeMovie": [
+    {
+      "type": 0,
+      "value": "Zanim wznowisz od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.detail.catchMeUp.title": [
+    {
+      "type": 0,
+      "value": "Nadrób zaległości"
     }
   ],
   "web.detail.duration.hoursMinutes": [
@@ -165191,6 +165499,1111 @@
     {
       "type": 0,
       "value": "Rozdziały"
+    }
+  ],
+  "web.player.companion.bullet.citedLine": [
+    {
+      "type": 0,
+      "value": "Wiersz napisów · O"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.citedLineSeason": [
+    {
+      "type": 0,
+      "value": "Wiersz napisów · S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · O"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.episodeDescription": [
+    {
+      "type": 0,
+      "value": "Opis odcinka"
+    }
+  ],
+  "web.player.companion.bullet.episodeTime": [
+    {
+      "type": 0,
+      "value": "O"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.bullet.seasonEpisodeTime": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · O"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.footer.plain": [
+    {
+      "type": 0,
+      "value": "Streszczenie napisów utworzone przez AI."
+    }
+  ],
+  "web.player.companion.footer.previously": [
+    {
+      "type": 0,
+      "value": "Streszczenie napisów utworzone przez AI. Wybierz wiersz, aby go sprawdzić."
+    }
+  ],
+  "web.player.companion.footer.soFar": [
+    {
+      "type": 0,
+      "value": "Streszczenie napisów utworzone przez AI. Wybierz moment, aby do niego przejść."
+    }
+  ],
+  "web.player.companion.justSaid.empty": [
+    {
+      "type": 0,
+      "value": "Brak dialogów w ostatnich 30 sekundach."
+    }
+  ],
+  "web.player.companion.justSaid.failed": [
+    {
+      "type": 0,
+      "value": "Nie udało się odczytać napisów tego wideo. Spróbuj ponownie później."
+    }
+  ],
+  "web.player.companion.justSaid.guestNote": [
+    {
+      "type": 0,
+      "value": "Podczas Watch Party przewijać może tylko osoba prowadząca."
+    }
+  ],
+  "web.player.companion.justSaid.hint": [
+    {
+      "type": 0,
+      "value": "Wybierz wiersz, aby odtworzyć go ponownie."
+    }
+  ],
+  "web.player.companion.justSaid.noSubtitles": [
+    {
+      "type": 0,
+      "value": "Brak napisów tekstowych dla tego wideo."
+    }
+  ],
+  "web.player.companion.justSaid.preparing": [
+    {
+      "type": 0,
+      "value": "Odczytywanie napisów…"
+    }
+  ],
+  "web.player.companion.justSaid.replayAria": [
+    {
+      "type": 0,
+      "value": "Odtwórz ponownie od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": „"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.player.companion.justSaid.scope": [
+    {
+      "type": 0,
+      "value": "Przed "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.justSaid.scopeFallback": [
+    {
+      "type": 0,
+      "value": "Przed "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Z napisów: "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.lastSeason.collapsedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatni odcinek · Pokaż"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinki · Pokaż"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnich "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinków · Pokaż"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinka · Pokaż"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.expandedMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatni odcinek · Ukryj"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinki · Ukryj"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnich "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinków · Ukryj"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinka · Ukryj"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.lastSeason.title": [
+    {
+      "type": 0,
+      "value": "Poprzedni sezon"
+    }
+  ],
+  "web.player.companion.lastSeasonRecap": [
+    {
+      "type": 0,
+      "value": "Streszczenie sezonu "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.player.companion.openButton": [
+    {
+      "type": 0,
+      "value": "Otwórz Watch Companion"
+    }
+  ],
+  "web.player.companion.pauseCard.justSaidCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Przed chwilą "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " wiersz"
+                }
+              ]
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Przed chwilą "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " wiersze"
+                }
+              ]
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Przed chwilą "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " wierszy"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Przed chwilą "
+            },
+            {
+              "type": 8,
+              "value": "sub",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "· "
+                },
+                {
+                  "type": 7
+                },
+                {
+                  "type": 0,
+                  "value": " wiersza"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.lastSeasonMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatni odcinek · Otwórz, aby zobaczyć"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinki · Otwórz, aby zobaczyć"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnich "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinków · Otwórz, aby zobaczyć"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ostatnie "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinka · Otwórz, aby zobaczyć"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· O"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.previouslyRange": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· O"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–O"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarUpTo": [
+    {
+      "type": 0,
+      "value": "Dotychczas "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Do "
+        },
+        {
+          "type": 1,
+          "value": "time"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.soFarWriting": [
+    {
+      "type": 0,
+      "value": "Dotychczas "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· Tworzenie…"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.pauseCard.title": [
+    {
+      "type": 0,
+      "value": "Nadrób zaległości"
+    }
+  ],
+  "web.player.companion.previously.backToRecap": [
+    {
+      "type": 0,
+      "value": "Wróć do streszczenia"
+    }
+  ],
+  "web.player.companion.previously.earlierButton": [
+    {
+      "type": 0,
+      "value": "Wcześniejsze odcinki"
+    }
+  ],
+  "web.player.companion.previously.earlierEmpty": [
+    {
+      "type": 0,
+      "value": "Brak wcześniejszych odcinków."
+    }
+  ],
+  "web.player.companion.previously.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać wcześniejszych odcinków."
+    }
+  ],
+  "web.player.companion.previously.earlierLoading": [
+    {
+      "type": 0,
+      "value": "Wczytywanie wcześniejszych odcinków…"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeEpisode": [
+    {
+      "type": 0,
+      "value": "Wcześniejsze odcinki · O"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.earlierScopeRange": [
+    {
+      "type": 0,
+      "value": "Wcześniejsze odcinki · O"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–O"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.previously.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "Sezon "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Odcinek "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.player.companion.previously.scopeRange": [
+    {
+      "type": 0,
+      "value": "Sezon "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · Odcinki "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.player.companion.soFar.notStarted": [
+    {
+      "type": 0,
+      "value": "Wstrzymaj odtwarzanie na chwilę, aby streścić to, co wydarzyło się do tej pory."
+    }
+  ],
+  "web.player.companion.soFar.scopeEpisode": [
+    {
+      "type": 0,
+      "value": "Ten odcinek · Do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopeMovie": [
+    {
+      "type": 0,
+      "value": "Ten film · Do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.scopePart": [
+    {
+      "type": 0,
+      "value": "Ta część · Do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.player.companion.soFar.seekAria": [
+    {
+      "type": 0,
+      "value": "Przejdź do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "web.player.companion.soFar.tooEarly": [
+    {
+      "type": 0,
+      "value": "Dostępne po 2:00."
+    }
+  ],
+  "web.player.companion.soFar.writingEpisode": [
+    {
+      "type": 0,
+      "value": "Ten odcinek · Tworzenie…"
+    }
+  ],
+  "web.player.companion.soFar.writingMovie": [
+    {
+      "type": 0,
+      "value": "Ten film · Tworzenie…"
+    }
+  ],
+  "web.player.companion.soFar.writingPart": [
+    {
+      "type": 0,
+      "value": "Ta część · Tworzenie…"
+    }
+  ],
+  "web.player.companion.soFar.writingUpTo": [
+    {
+      "type": 0,
+      "value": "Tworzenie streszczenia do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "…"
+    }
+  ],
+  "web.player.companion.startChip.lastSeasonAria": [
+    {
+      "type": 0,
+      "value": "Streszczenie sezonu "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Otwiera streszczenie poprzedniego sezonu."
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisode": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· S"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · O"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeAria": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach: sezon "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", odcinek "
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": ". Otwiera streszczenie."
+    }
+  ],
+  "web.player.companion.startChip.previouslyEpisodeCompact": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· O"
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRange": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· S"
+        },
+        {
+          "type": 1,
+          "value": "season"
+        },
+        {
+          "type": 0,
+          "value": " · O"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–O"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeAria": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach: sezon "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", odcinki od "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " do "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Otwiera streszczenie."
+    }
+  ],
+  "web.player.companion.startChip.previouslyRangeCompact": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach "
+    },
+    {
+      "type": 8,
+      "value": "sub",
+      "children": [
+        {
+          "type": 0,
+          "value": "· O"
+        },
+        {
+          "type": 1,
+          "value": "first"
+        },
+        {
+          "type": 0,
+          "value": "–O"
+        },
+        {
+          "type": 1,
+          "value": "last"
+        }
+      ]
+    }
+  ],
+  "web.player.companion.state.failed": [
+    {
+      "type": 0,
+      "value": "Nie udało się utworzyć streszczenia. Spróbuj ponownie później."
+    }
+  ],
+  "web.player.companion.state.noEarlierSeason": [
+    {
+      "type": 0,
+      "value": "Brak wcześniejszego sezonu do streszczenia."
+    }
+  ],
+  "web.player.companion.state.notAPremiere": [
+    {
+      "type": 0,
+      "value": "Dostępne w pierwszym odcinku sezonu."
+    }
+  ],
+  "web.player.companion.state.nothingEarlier": [
+    {
+      "type": 0,
+      "value": "Brak wcześniejszych odcinków w tym sezonie."
+    }
+  ],
+  "web.player.companion.state.nothingSoFar": [
+    {
+      "type": 0,
+      "value": "Na razie nie ma czego streszczać."
+    }
+  ],
+  "web.player.companion.state.off": [
+    {
+      "type": 0,
+      "value": "Streszczenia nie są dostępne w tej bibliotece."
+    }
+  ],
+  "web.player.companion.state.preparingLastSeason": [
+    {
+      "type": 0,
+      "value": "Tworzenie streszczenia poprzedniego sezonu…"
+    }
+  ],
+  "web.player.companion.state.preparingPreviously": [
+    {
+      "type": 0,
+      "value": "Przygotowywanie wcześniejszych odcinków…"
+    }
+  ],
+  "web.player.companion.state.preparingSoFar": [
+    {
+      "type": 0,
+      "value": "Tworzenie streszczenia…"
+    }
+  ],
+  "web.player.companion.tabs.justSaid": [
+    {
+      "type": 0,
+      "value": "Przed chwilą"
+    }
+  ],
+  "web.player.companion.tabs.label": [
+    {
+      "type": 0,
+      "value": "Sekcje Watch Companion"
+    }
+  ],
+  "web.player.companion.tabs.previously": [
+    {
+      "type": 0,
+      "value": "W poprzednich odcinkach"
+    }
+  ],
+  "web.player.companion.tabs.soFar": [
+    {
+      "type": 0,
+      "value": "Dotychczas"
+    }
+  ],
+  "web.player.companion.title": [
+    {
+      "type": 0,
+      "value": "Watch Companion"
+    }
+  ],
+  "web.player.companion.translation.failed": [
+    {
+      "type": 0,
+      "value": "Nie udało się przetłumaczyć streszczenia. Wyświetlany jest oryginał."
+    }
+  ],
+  "web.player.companion.translation.from": [
+    {
+      "type": 0,
+      "value": "Przetłumaczono z języka: "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    }
+  ],
+  "web.player.companion.translation.originalFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać oryginału. Spróbuj ponownie."
+    }
+  ],
+  "web.player.companion.translation.showOriginal": [
+    {
+      "type": 0,
+      "value": "Pokaż oryginał"
+    }
+  ],
+  "web.player.companion.translation.showTranslation": [
+    {
+      "type": 0,
+      "value": "Pokaż tłumaczenie"
+    }
+  ],
+  "web.player.companion.translation.translating": [
+    {
+      "type": 0,
+      "value": "Tłumaczenie streszczenia…"
     }
   ],
   "web.player.compatibility.firefoxRejected": [

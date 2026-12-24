@@ -863,6 +863,82 @@
     }
   }
 
+  /* The way back from a cited line: one pill of two buttons in the top bar,
+     after Exit. A label too long for the row wraps inside the pill, which
+     keeps its height. */
+  .hud-back-chip {
+    flex-shrink: 1;
+    min-width: 0;
+    gap: 0;
+  }
+  .hud-back-chip > button {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    border-radius: 9999px;
+  }
+  .hud-back-chip > button:hover {
+    background: var(--hud-hover);
+  }
+  .hud-back-chip-go {
+    min-width: 0;
+    gap: 0.5rem;
+    padding-inline: 0.875rem 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    text-align: start;
+  }
+  .hud-back-chip-x {
+    flex-shrink: 0;
+    justify-content: center;
+    width: 2.75rem;
+  }
+  .hud-back-chip > button > svg {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    stroke-width: 1.9;
+  }
+  .hud-top-chrome:has(.hud-back-chip) {
+    max-width: calc(
+      100% - max(1rem, env(safe-area-inset-left)) - max(1rem, env(safe-area-inset-right))
+    );
+  }
+  @media (min-width: 40rem) {
+    .hud-top-chrome:has(.hud-back-chip) {
+      max-width: calc(
+        100% - max(2rem, env(safe-area-inset-left)) - max(2rem, env(safe-area-inset-right))
+      );
+    }
+  }
+  /* A narrow screen gives the chip a second row under Minimize and Exit... */
+  @media (width < 40rem) {
+    .hud-top-chrome:has(.hud-back-chip) {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr);
+    }
+    .hud-top-chrome .hud-back-chip {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+  }
+  /* ...but a short landscape one keeps a single row: a second would cover the
+     play controls. */
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .hud-top-chrome:has(.hud-back-chip) {
+      display: flex;
+    }
+  }
+  /* On both, the chip takes the place of the start chip and the pause card,
+     which stay mounted: the start chip also asks for the recap. */
+  @media (width < 40rem), (orientation: landscape) and (max-height: 32rem) {
+    .player-container:has(.hud-back-chip) :is(.hud-companion-pill, .hud-companion-card) {
+      display: none;
+    }
+  }
+
   @container player-controls (min-width: 48rem) {
     .player-controls[data-compact="true"][data-touch="false"][data-companion-crowded="false"]
       .player-compact-transport {

@@ -85,6 +85,7 @@ vi.mock("../hooks/usePlaybackRealtime", () => ({
 // One flush function for every render, as the hook's is.
 const flushWatchProgress = vi.hoisted(() => vi.fn(async () => undefined));
 const progressSession = vi.hoisted(() => vi.fn<(sessionId: string | null) => void>());
+const reportNow = vi.hoisted(() => vi.fn<() => Promise<AcceptedProgressReport>>());
 // The callback the player hands the hook, which the hook calls when the server accepts a report.
 const reportAccepted = vi.hoisted(() => ({
   current: undefined as undefined | ((report: AcceptedProgressReport) => void),
@@ -106,7 +107,7 @@ vi.mock("../hooks/useWatchProgress", () => ({
     progressSession(sessionId);
     reportAccepted.current = onReportAccepted;
     pauseBegan.current = onPauseBegan;
-    return flushWatchProgress;
+    return { flushProgress: flushWatchProgress, reportCurrentProgress: reportNow };
   },
 }));
 // Opted into per test: plans whose original the browser engine plays.
@@ -153,8 +154,23 @@ vi.mock("../bandwidth-probe", async (importOriginal) => {
 vi.mock("../hooks/useKeyboardShortcuts", () => ({ useKeyboardShortcuts: vi.fn() }));
 // The server's Watch Companion capability, set by the test that wants the panel.
 const companionCapability = vi.hoisted(() => ({
-  current: undefined as undefined | { state: string; allowed: boolean; recaps?: boolean },
+  current: undefined as
+    | undefined
+    | { state: string; allowed: boolean; recaps?: boolean; ask?: boolean },
 }));
+// The answer to a question, for the test that asks one. Every other request goes out as it would.
+const askReply = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock("@/api/v2/request", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/v2/request")>();
+  const send = actual.v2 as (operation: string, args: unknown) => Promise<unknown>;
+  return {
+    ...actual,
+    v2: (operation: string, args: unknown) =>
+      operation === "POST /api/v2/watch/{id}/companion/ask"
+        ? Promise.resolve(askReply.current)
+        : send(operation, args),
+  };
+});
 // Where the recaps stand, and the requests the player sends for them.
 const companionRecaps = vi.hoisted(() => ({
   read: undefined as unknown,
@@ -1316,6 +1332,112 @@ describe("VideoPlayer session end", () => {
   // must still leave the minimized player once the minimize is done (#5253).
 });
 
+describe("VideoPlayer recap auto-skip", () => {
+  const recap = { start: 100, end: 160 };
+  // The player reports each seek it takes to its host through onSeek.
+  const onSeek = vi.fn();
+
+  beforeEach(() => {
+    onSeek.mockClear();
+    controls.current = null;
+    hlsJS.supported = false;
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  // Plays a file with auto-skip recap on until its first frame, then moves the
+  // playhead to `at` and reports it, as playback does. A seek the player makes
+  // is reported to `onSeek`.
+  async function playTo(at: number, overrides: Partial<Parameters<typeof VideoPlayer>[0]> = {}) {
+    const rendered = renderPlayer({ recap, autoSkipRecap: true, onSeek, ...overrides });
+    const video = rendered.container.querySelector("video")!;
+    await waitFor(() => expect(video.src).not.toBe(""));
+    fireEvent.loadedMetadata(video);
+    fireFrameTimeUpdate(video);
+    fireEvent.playing(video);
+    onSeek.mockClear();
+    video.currentTime = at;
+    fireFrameTimeUpdate(video);
+    return video;
+  }
+
+  it("skips a recap that playback runs into", async () => {
+    await playTo(101);
+
+    expect(onSeek).toHaveBeenCalledExactlyOnceWith(recap.end);
+  });
+
+  it("does not skip the recap a jumped-to line is in, though the jump starts before it", async () => {
+    // The jump starts two seconds before the line, as Play does, and the line
+    // is in the recap: playback runs into the recap and stays in it.
+    const video = await playTo(98, { initialPosition: 98, lineSeconds: 100.5 });
+    video.currentTime = 101;
+    fireFrameTimeUpdate(video);
+
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it("still skips a recap that the jumped-to line is not in", async () => {
+    await playTo(101, { initialPosition: 20, lineSeconds: 22 });
+
+    expect(onSeek).toHaveBeenCalledExactlyOnceWith(recap.end);
+  });
+});
+
+describe("VideoPlayer intro auto-skip", () => {
+  const intro = { start: 100, end: 160 };
+  // The player reports each seek it takes to its host through onSeek.
+  const onSeek = vi.fn();
+
+  beforeEach(() => {
+    onSeek.mockClear();
+    controls.current = null;
+    hlsJS.supported = false;
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  // Plays a file whose profile skips intros on its own until the first frame,
+  // then moves the playhead to `at` and reports it, as playback does.
+  async function playTo(at: number, overrides: Partial<Parameters<typeof VideoPlayer>[0]> = {}) {
+    const rendered = renderPlayer({ intro, introSkipMode: "always", onSeek, ...overrides });
+    const video = rendered.container.querySelector("video")!;
+    await waitFor(() => expect(video.src).not.toBe(""));
+    fireEvent.loadedMetadata(video);
+    fireFrameTimeUpdate(video);
+    fireEvent.playing(video);
+    onSeek.mockClear();
+    video.currentTime = at;
+    fireFrameTimeUpdate(video);
+  }
+
+  it("skips an intro that playback runs into", async () => {
+    await playTo(101);
+
+    expect(onSeek).toHaveBeenCalledExactlyOnceWith(intro.end);
+  });
+
+  it("does not skip the intro a jumped-to line is in", async () => {
+    await playTo(101, { lineSeconds: 100.5 });
+
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+});
+
 describe("VideoPlayer Watch Companion", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -1410,6 +1532,128 @@ describe("VideoPlayer Watch Companion", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Watch Companion" }));
 
     expect(card.getAttribute("aria-hidden"), "the card while the panel is open").toBe("true");
+  });
+
+  // The way back holds the file and the moment the question was asked at.
+  it("goes back to the file and moment the question was asked at", () => {
+    const onStartPlayback = vi.fn();
+    renderPlayer({
+      returnTarget: {
+        contentId: "episode:s02e06",
+        fileId: 48213,
+        seconds: 1213,
+        season: 2,
+        episode: 6,
+      },
+      onStartPlayback,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to S2 · E6 · 20:13" }));
+
+    expect(onStartPlayback.mock.calls, "the start the Back chip asks for").toEqual([
+      [
+        {
+          contentId: "episode:s02e06",
+          fileId: 48213,
+          versionPicked: true,
+          startSeconds: 1213,
+          lineSeconds: 1213,
+        },
+      ],
+    ]);
+  });
+
+  // Ask's Replay starts two seconds before its line, at 0:19. A recap that ends before the line is
+  // still skipped, which is nobody's seek, and an intro that holds the line is left to play. An
+  // intro that starts after the line is skipped as playback reaches it.
+  it.each([
+    {
+      marker: "recap",
+      overrides: { recap: { start: 0, end: 20 }, autoSkipRecap: true },
+      playsOn: [],
+      seeks: [19, 20],
+    },
+    {
+      marker: "intro",
+      overrides: { intro: { start: 15, end: 25 }, introSkipMode: "always" as const },
+      playsOn: [],
+      seeks: [19],
+    },
+    {
+      marker: "intro after the line",
+      overrides: { intro: { start: 23, end: 28 }, introSkipMode: "always" as const },
+      playsOn: [19, 20, 21, 22, 23],
+      seeks: [19, 28],
+    },
+  ])("keeps Ask's answer when its Replay runs into the $marker", async (row) => {
+    const { marker, overrides, playsOn, seeks } = row;
+    companionCapability.current = { state: "available", allowed: true, ask: true };
+    companionRecaps.read = {
+      previously: { state: "empty", reason: "nothing_earlier" },
+      last_season: { state: "empty", reason: "not_a_premiere" },
+      chip_hidden: true,
+      earlier_available: false,
+    };
+    reportNow.mockResolvedValue({
+      sessionId: "session-1",
+      position: 30.4,
+      isPaused: false,
+      pauseId: 0,
+    });
+    askReply.current = {
+      state: "ready",
+      answer: "Oren lied to protect Sana [1].",
+      coverage: { episodes_read: 1, episodes_total: 1, partial: false, playing_subtitles: "ready" },
+      sources: [
+        {
+          n: 1,
+          file_id: "7",
+          content_id: "episode:1",
+          season: 1,
+          episode: 2,
+          start_seconds: 21,
+          text: "Say it was me.",
+        },
+      ],
+    };
+    playerSeek.mockClear();
+    const { container } = renderPlayer({
+      companionContentId: "episode:1",
+      playbackAttemptId: "attempt-1",
+      initialPosition: 30,
+      ...overrides,
+    });
+    const video = container.querySelector("video")!;
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.loadedMetadata(video);
+    video.currentTime = 30;
+    fireFrameTimeUpdate(video);
+    fireEvent.playing(video);
+    fireEvent.click(screen.getByRole("button", { name: "Open Watch Companion" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Ask" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask about what happened" }), {
+      target: { value: "Why did Oren lie?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send question" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    playerSeek.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Replay from 0:19: “Say it was me.”" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    for (const seconds of playsOn) {
+      video.currentTime = seconds;
+      fireFrameTimeUpdate(video);
+    }
+
+    expect(
+      playerSeek.mock.calls.map(([seconds]) => seconds),
+      `the seeks of a Replay into the ${marker}`,
+    ).toEqual(seeks);
+    expect(
+      screen.queryByText(/Oren lied to protect Sana/),
+      `the answer after a Replay into the ${marker}`,
+    ).not.toBeNull();
+    companionRecaps.read = undefined;
   });
 
   describe("start of play", () => {

@@ -29370,6 +29370,26 @@
       "value": "⟦Đéţéçţ çŕéđîţš ɱåŕķéŕš (ƀéšţ éƒƒöŕţ)~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥéñ šöɱéöñé šţåŕţš åñ éþîšöđé, þåûšéš åñ éþîšöđé öŕ ɱöṽîé, öŕ öþéñš Çåţçĥ ɱé ûþ, Šîļö šéñđš šûƀţîţļé ţéẋţ ƒŕöɱ ţĥåţ ţîţļé åñđ ţĥé éåŕļîéŕ éþîšöđéš îţ ŕéçåþš, þļûš ţĥöšé éþîšöđéš’ đéšçŕîþţîöñš, ţö ţĥé ţéẋţ þŕöṽîđéŕ šéţ îñ ÅÎ Šéŕṽîçéš (ñöŵ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "). Îţ ŵŕîţéš ŕéçåþš, ţŕåñšļåţéš ţĥéɱ îñţö ţĥé ṽîéŵéŕ’š åþþ ļåñĝûåĝé, åñđ šţöŕéš ţĥéɱ öñ ţĥîš šéŕṽéŕ. Ŵĥéñ å ṽîéŵéŕ åšķš å ǫûéšţîöñ îñ Åšķ, Šîļö šéñđš ţĥé ǫûéšţîöñ åñđ šûƀţîţļé ţéẋţ ûþ ţö ŵĥéŕé ţĥéý åŕé îñ ţĥåţ ţîţļé åñđ îţš éåŕļîéŕ éþîšöđéš ţö ţĥé šåɱé þŕöṽîđéŕ. Šîļö đöéš ñöţ šţöŕé ţĥé ǫûéšţîöñ öŕ ţĥé åñšŵéŕ. Ĵûšţ šåîđ ŵöŕķš ŵîţĥöûţ ţĥîš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥéñ šöɱéöñé šţåŕţš åñ éþîšöđé, þåûšéš åñ éþîšöđé öŕ ɱöṽîé, öŕ öþéñš Çåţçĥ ɱé ûþ, Šîļö šéñđš šûƀţîţļé ţéẋţ ƒŕöɱ ţĥåţ ţîţļé åñđ ţĥé éåŕļîéŕ éþîšöđéš îţ ŕéçåþš, þļûš ţĥöšé éþîšöđéš’ đéšçŕîþţîöñš, ţö ţĥé ţéẋţ þŕöṽîđéŕ šéţ îñ ÅÎ Šéŕṽîçéš. Îţ ŵŕîţéš ŕéçåþš, ţŕåñšļåţéš ţĥéɱ îñţö ţĥé ṽîéŵéŕ’š åþþ ļåñĝûåĝé, åñđ šţöŕéš ţĥéɱ öñ ţĥîš šéŕṽéŕ. Ŵĥéñ å ṽîéŵéŕ åšķš å ǫûéšţîöñ îñ Åšķ, Šîļö šéñđš ţĥé ǫûéšţîöñ åñđ šûƀţîţļé ţéẋţ ûþ ţö ŵĥéŕé ţĥéý åŕé îñ ţĥåţ ţîţļé åñđ îţš éåŕļîéŕ éþîšöđéš ţö ţĥé šåɱé þŕöṽîđéŕ. Šîļö đöéš ñöţ šţöŕé ţĥé ǫûéšţîöñ öŕ ţĥé åñšŵéŕ. Ĵûšţ šåîđ ŵöŕķš ŵîţĥöûţ ţĥîš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
@@ -54125,6 +54145,12 @@
       "value": "⟦Ñö ÅÎ ûšåĝé îñ ţĥîš þéŕîöđ.~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.insights.ai.feature.dialogueAsk": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåţçĥ Çöɱþåñîöñ Åšķ~~~~~~~~⟧"
+    }
+  ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
@@ -76288,6 +76314,12 @@
     {
       "type": 0,
       "value": "⟦Ţŕåñšļåţéš šûƀţîţļéš åñđ đéšçŕîþţîöñš, åñđ ŵŕîţéš ŕéçåþš~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.ai.text.taglineWithRecapsAndQuestions": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåñšļåţéš šûƀţîţļéš åñđ đéšçŕîþţîöñš, ŵŕîţéš ŕéçåþš, åñđ åñšŵéŕš ṽîéŵéŕš' ǫûéšţîöñš~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.ai.text.test": [
@@ -152933,6 +152965,620 @@
       "value": "⟦Çĥåþţéŕš~~~~⟧"
     }
   ],
+  "web.player.companion.ask.answerLabel": [
+    {
+      "type": 0,
+      "value": "⟦ÅÎ åñšŵéŕ~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.answering": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîñđîñĝ åñ åñšŵéŕ…~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.backToTime": [
+    {
+      "type": 0,
+      "value": "⟦Ɓåçķ ţö "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.coverageEpisodes": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ɓåšéđ öñ "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " öƒ "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " éåŕļîéŕ éþîšöđé.~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ɓåšéđ öñ "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " öƒ "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " éåŕļîéŕ éþîšöđéš.~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.coverageParts": [
+    {
+      "type": 6,
+      "value": "total",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ɓåšéđ öñ "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " öƒ "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " éåŕļîéŕ þåŕţ.~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ɓåšéđ öñ "
+            },
+            {
+              "type": 1,
+              "value": "read"
+            },
+            {
+              "type": 0,
+              "value": " öƒ "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " éåŕļîéŕ þåŕţš.~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.disclosure": [
+    {
+      "type": 0,
+      "value": "⟦Šéñđš ýöûŕ ǫûéšţîöñ åñđ šûƀţîţļéš ûþ ţö "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ţö ýöûŕ šéŕṽéŕ’š ÅÎ þŕöṽîđéŕ. Šîļö đöéš ñöţ šåṽé ýöûŕ ǫûéšţîöñš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.emptyEpisode": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéš éåŕļîéŕ éþîšöđéš åñđ ţĥîš éþîšöđé ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.emptyMovie": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéš ţĥîš ɱöṽîé ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.emptyPart": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéš éåŕļîéŕ þåŕţš åñđ ţĥîš þåŕţ ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.failed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ĝéţ åñ åñšŵéŕ. Ţŕý åĝåîñ îñ å ɱöɱéñţ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.noAnswerEpisode": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé éþîšöđéš šö ƒåŕ đöñ’ţ šåý. Åšķ åƀöûţ šöɱéţĥîñĝ ţĥåţ ĥåš åļŕéåđý ĥåþþéñéđ ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.noAnswerMovie": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ɱöṽîé šö ƒåŕ đöéšñ’ţ šåý. Åšķ åƀöûţ šöɱéţĥîñĝ ţĥåţ ĥåš åļŕéåđý ĥåþþéñéđ ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.noAnswerPart": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þåŕţš šö ƒåŕ đöñ’ţ šåý. Åšķ åƀöûţ šöɱéţĥîñĝ ţĥåţ ĥåš åļŕéåđý ĥåþþéñéđ ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.off": [
+    {
+      "type": 0,
+      "value": "⟦Åšķ îšñ’ţ åṽåîļåƀļé ŕîĝĥţ ñöŵ. Åñ åđɱîñîšţŕåţöŕ çåñ çĥéçķ ÅÎ åñđ ļîƀŕåŕý šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.pinAria": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ šöûŕçé "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.placeholder": [
+    {
+      "type": 0,
+      "value": "⟦Åšķ åƀöûţ ŵĥåţ ĥåþþéñéđ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.playEpisodeAria": [
+    {
+      "type": 0,
+      "value": "⟦Þļåý Š"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · É"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " ƒŕöɱ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.playPartAria": [
+    {
+      "type": 0,
+      "value": "⟦Þļåý Þåŕţ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " ƒŕöɱ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ": “"
+    },
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": "”~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedBody": [
+    {
+      "type": 0,
+      "value": "⟦Šéñđ åĝåîñ ţö åšķ ƒŕöɱ ŵĥéŕé ýöû åŕé ñöŵ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.pollStoppedTitle": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļéš åŕé šţîļļ ƀéîñĝ þŕéþåŕéđ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.positionMismatch": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ ɱåţçĥ ŵĥéŕé ýöû åŕé îñ ţĥé ṽîđéö. Ţŕý åšķîñĝ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.preparingNote": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţĥîñĝ ĥåš ƀééñ šéñţ ţö ţĥé ÅÎ þŕöṽîđéŕ ýéţ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedBody": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ţŕý åĝåîñ îñ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " šéçöñđ.~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ţŕý åĝåîñ îñ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " šéçöñđš.~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.player.companion.ask.rateLimitedTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ţöö ɱåñý ǫûéšţîöñš~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.replayingBanner": [
+    {
+      "type": 0,
+      "value": "⟦Åñšŵéŕéđ åţ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · ŕéþļåýîñĝ "
+    },
+    {
+      "type": 1,
+      "value": "line_time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.send": [
+    {
+      "type": 0,
+      "value": "⟦Šéñđ ǫûéšţîöñ~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.skippedEpisodes": [
+    {
+      "type": 0,
+      "value": "⟦Åñšŵéŕš çåñ ûšé åñý éåŕļîéŕ éþîšöđé, îñçļûđîñĝ öñéš ýöû ĥåṽéñ’ţ ŵåţçĥéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisode": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš éþîšöđé · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.sourceEpisodeReplaying": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš éþîšöđé · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Ŕéþļåýîñĝ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.sourceMovie": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ɱöṽîé · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.sourceMovieReplaying": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ɱöṽîé · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Ŕéþļåýîñĝ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.sourcePart": [
+    {
+      "type": 0,
+      "value": "⟦Þåŕţ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.sourcePartReplaying": [
+    {
+      "type": 0,
+      "value": "⟦Þåŕţ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · Ŕéþļåýîñĝ~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.sourcesHeading": [
+    {
+      "type": 0,
+      "value": "⟦Šöûŕçéš~~~⟧"
+    }
+  ],
+  "web.player.companion.ask.subtitlesFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ŕéåđ šûƀţîţļéš ƒöŕ ţĥîš ṽîđéö.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.backChip.dismiss": [
+    {
+      "type": 0,
+      "value": "⟦Đîšɱîšš~~~⟧"
+    }
+  ],
+  "web.player.companion.backChip.episode": [
+    {
+      "type": 0,
+      "value": "⟦Ɓåçķ ţö Š"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " · É"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.backChip.part": [
+    {
+      "type": 0,
+      "value": "⟦Ɓåçķ ţö Þåŕţ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~⟧"
+    }
+  ],
   "web.player.companion.bullet.citedLine": [
     {
       "type": 0,
@@ -153926,6 +154572,12 @@
     {
       "type": 0,
       "value": "⟦Ŵŕîţîñĝ ŕéçåþ…~~~~~~⟧"
+    }
+  ],
+  "web.player.companion.tabs.ask": [
+    {
+      "type": 0,
+      "value": "⟦Åšķ~~⟧"
     }
   ],
   "web.player.companion.tabs.justSaid": [

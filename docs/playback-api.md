@@ -428,12 +428,14 @@ capability document of the profile's session: `state` is `available`, `disabled`
 operator left the variable off, or `not_configured` when the server cannot serve it.
 `just_said` is `true` when `state` is `available`. `recaps` is `true` when `state` is
 `available`, an AI text provider is set and working, and the session may ask for a recap (a
-granted app may not). `text_provider` says whether the server has a provider, for clients that
-disclose what recaps send: `none` (the settings were read and name no usable text provider: none is
-selected, or the selected one lacks a model or endpoint, so no subtitle text is sent), `set` (one is
-selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible, so
-`recaps` can be `false`) or `unknown` (the provider settings could not be read; disclose as for
-`set`). The response carries a weak `ETag` and answers `304` to `If-None-Match`.
+granted app may not). `ask` is `true` under the same conditions for a question; see "Ask" below.
+`text_provider` says whether the server has a provider, for clients that disclose what recaps
+and questions send: `none` (the settings were read and name no usable text provider: none is
+selected, or the selected one lacks a model or endpoint, so no subtitle text is sent), `set`
+(one is selected, including a ChatGPT account that is usage-paused, needs sign-in or is
+plan-ineligible, so `recaps` and `ask` can be `false`) or `unknown` (the provider settings
+could not be read; disclose as for `set`). The response carries a weak `ETag` and answers `304`
+to `If-None-Match`.
 A granted app may read it.
 
 `GET /api/v2/watch/{id}/dialogue/lines?file_id=&at=&language=` (`getWatchDialogueLines`)
@@ -621,10 +623,11 @@ language (`pt-BR` on a `pt` recap, compared by language and script, not region),
 
 `POST .../companion/recaps` for a ready recap with `translation.state` `not_started` starts the
 translation and answers `202` with `Retry-After`, the section `ready` and its translation
-`preparing`. It is one call for the whole recap and takes an AI slot ahead of digest and
-combining calls, under the same limit, queue, library and provider checks, claim, consent gate
-and cooldown as a recap. A reply that is not exactly one translated item for each bullet is a
-failed call. A stored translation answers `200` and spends nothing.
+`preparing`. It is one call for the whole recap and takes an AI slot in the
+[slot order](architecture/watch-companion.md#spend-and-order), under the same limit, queue,
+library and provider checks, claim, consent gate and cooldown as a recap. A reply that is not
+exactly one translated item for each bullet is a failed call. A stored translation answers `200`
+and spends nothing.
 
 A translation is read only while its recap is the one it was translated from. When a recap is
 written again, its old translation is not shown (`translation.state` is `not_started`) and a
@@ -638,6 +641,88 @@ answers `202` with `Retry-After` while the translation is being written and `200
 never generates new events; an episode with no stored digest answers `not_started`. A missing
 `episode_id`, an episode outside the `recapped=true` list, or an `episode_id` sent with another
 `kind` answers `422` at `body.episode_id`.
+
+### Ask
+
+`POST /api/v2/watch/{id}/companion/ask` (`askWatchCompanion`) answers a question about the story
+up to the playhead. It sends the question and subtitle text up to that point, of the playing file
+and of the earlier episodes, or a split movie's earlier parts, to the AI provider. For an episode
+split across several files it reads the playing part and the earlier episodes, not that episode's
+earlier parts. Neither the question nor the answer is stored. A client offers it while the
+capability's `ask` is `true`. How the server chooses what to read is in
+[Watch Companion](architecture/watch-companion.md#ask).
+
+A client drops an answer when a seek of the viewer's, or a Watch Party that moves back, takes
+playback to before the asked moment (the answer's own replays aside), when it learns that the
+account's access changed, and on another profile, playback attempt or file. Automatic intro and
+recap skips keep it, and so does a reconnect: an access change made while the connection was down
+does not clear an answer already on screen.
+
+`{id}` is the movie or episode playing, or its series. The body is `{file_id,
+playback_attempt_id, at_seconds, question}`, and every member is required:
+
+| Member | Rule |
+| --- | --- |
+| `file_id` | The file playing, one the viewer may play under `{id}` by the access rule of `just_said` |
+| `playback_attempt_id` | The viewer's own live playback attempt at `file_id`, one that has reported progress; 1 to 200 characters |
+| `at_seconds` | The playhead in seconds, 0 to 1000000. It must not be ahead of the last progress report the attempt accepted, nor more than 30 seconds behind it |
+| `question` | 3 to 300 characters (Unicode code points), not counting spaces at either end; valid UTF-8 |
+
+A client that asks at the current position reports progress there first, because a playhead even
+slightly ahead of the last report is refused. The rule holds for a repeated request too: after
+`preparing`, while playback goes on, the first `at_seconds` is refused once it is more than 30
+seconds behind.
+
+The answer is `200` with `{state, retry_after_seconds, answer, sources, coverage}`:
+
+| `state` | Meaning |
+| --- | --- |
+| `ready` | The server has finished with the question. `retry_after_seconds` is `null` |
+| `preparing` | The server is reading the playing file's subtitles and has sent nothing to the AI provider. Send the question again after `retry_after_seconds` (3). `answer` is `null` and `sources` is empty |
+
+`answer` is plain text. The model is asked to write it in the question's language. Each claim ends
+with its pins, such as `[1]` or `[1][2]`, before the closing punctuation, and each pin is the `n` of
+one entry in `sources`. `answer` is `null` when the lines do not answer the question or there is
+nothing to read; `sources` is then empty, never `null`.
+
+`sources` holds `{n, file_id, content_id, season, episode, part, start_seconds, text}` for each
+cited line, in the order first cited, with `n` from 1. `file_id` is the file the line is in, which
+can be an earlier episode's, and `start_seconds` is when the line appears in that file. `content_id`
+is the episode that file plays, or the movie. `season` and `episode` are absent for a movie, and
+`part` is present only when the movie is split across files. `text` is the line as it was sent to
+the provider, markup removed.
+
+`coverage` is `{episodes_total, episodes_read, partial, playing_subtitles}`. `episodes_total`
+counts the earlier regular episodes of the series, in every season, that have a file the viewer may
+play in the playing file's library; for a split movie, its earlier parts. It is 0 for a movie in one
+file. `episodes_read` counts those with at least one line or stored summary sent to the provider for
+this question, less any whose subtitles turned out to have changed since the server read them.
+`partial` is `true` when it is below `episodes_total`. While `state` is `preparing` both counts are
+0 and say nothing about the series. `playing_subtitles` is the state of the playing file's
+subtitles: `ready`, `preparing`, `none` (it has no text subtitles) or `failed` (they could not be
+read). With `none` or `failed`, `state` is `ready` and the answer rests on earlier episodes or parts
+alone.
+
+A question counts against a per-account limit of 2 a second and 10 a minute, and a `preparing`
+answer against a separate one of 5 a second and 30 a minute. A question that has been counted stays
+counted when it fails or its `answer` is `null`.
+
+| Status | When |
+| --- | --- |
+| `403 permission_denied` | A granted app asks |
+| `404 not_found` | The viewer may not play the title or the file |
+| `409 capability_disabled` | The operator left the Watch Companion off, or the library is disabled or not opted in |
+| `409 capability_not_configured` | The server cannot serve the Watch Companion, no AI provider is set, or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible |
+| `422 validation_failed` | A member breaks its rule. A position outside the window answers at `body.playback_attempt_id`, as a refused attempt does |
+| `429 rate_limited` | The limit is spent; `Retry-After` says when to ask again |
+| `503 dependency_unavailable` | The server cannot answer now: it already holds eight questions, its subtitle queue is full, the provider failed or was changed, a source file went away, the database could not answer for a passing reason, or the answer took more than 60 seconds. `Retry-After` gives the seconds to wait |
+| `500 internal_error` | A failure that does not pass by itself, such as a read the database refuses |
+
+A question counts against no limit when it is refused for its title, file, library, provider or
+attempt, or because the server holds eight questions or its subtitle queue is full. The library and
+the provider are checked again at each send, so a `409` can also end a question that was counted. The
+operation is not safe to repeat automatically after a lost response: each request is a new question
+and is paid for again.
 
 ## Start
 
