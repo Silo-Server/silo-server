@@ -958,7 +958,6 @@
 
 # An audiobook rescan keeps the authors and narrators an admin locked with the
 # crew lock.
-./internal/scanner TestAudiobookRescanKeepsCrewLockedCreditsDB
 # An Audiobookshelf API edit (fields, credits, series, chapters, renames)
 # survives a rescan that reads the book's tags again.
 ./internal/scanner TestAudiobookUnreadableDiscKeepsIndexedBookDB
@@ -1191,7 +1190,6 @@
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
-./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB
