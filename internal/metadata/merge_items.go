@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -92,7 +93,8 @@ func MovedStateTargets(report *reattribute.Report, targetID string, episodePairs
 // reattribution engine inside rebindItemToExistingItem) move to the target and
 // the source row is deleted. Both items must exist and share a type. This is
 // the admin-facing repair for a wrong split — two catalog items that are one
-// logical title.
+// logical title. Books are refused: their editions decide which book they
+// belong to, so moving one book's row onto another would not last.
 func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toContentID string) error {
 	if s == nil {
 		return fmt.Errorf("metadata service unavailable")
@@ -117,15 +119,18 @@ func (s *MetadataService) MergeItems(ctx context.Context, fromContentID, toConte
 	if from.Type != to.Type {
 		return fmt.Errorf("cannot merge %s item into %s item", from.Type, to.Type)
 	}
+	if from.Type == "book" {
+		return errors.New("cannot merge books: link their editions to one book instead")
+	}
 
 	// V2's acting-admin gate has already authorized this explicit operation.
 	// Still use the transaction guard for current existence and type checks.
 	if !access.HasMetadataCurationAuthorizer(ctx) {
 		ctx = access.WithMetadataCurationAuthorizer(ctx, func(ctx context.Context, _ []int) error { return ctx.Err() })
 	}
-	// allowMatchedSource: an operator merging duplicates typically merges two
-	// fully matched items; the source row must still be deletable.
-	if err := s.rebindItemToExistingItem(ctx, fromContentID, toContentID, true); err != nil {
+	// An operator merging duplicates typically merges two fully matched items,
+	// or two audiobooks, which have no status; the source row must go.
+	if err := s.rebindItem(ctx, fromContentID, toContentID, rebindOptions{explicit: true}); err != nil {
 		return err
 	}
 	s.linkBook(ctx, toContentID, to.Type)
