@@ -31,6 +31,11 @@ func EpisodeHasActionableMetadataDebt(ep *models.Episode, now time.Time) bool {
 	if strings.EqualFold(strings.TrimSpace(ep.MetadataSource), "scanner_fallback") {
 		return true
 	}
+	// Stored from another episode's refresh, usually before it aired. Its own
+	// refresh brings its final text and the season's next episodes.
+	if ep.MetadataSource == episodeSourceSeasonList {
+		return true
+	}
 	if !episodeHasProviderMatch(ep) {
 		return true
 	}

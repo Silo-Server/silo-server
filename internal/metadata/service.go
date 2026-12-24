@@ -5797,7 +5797,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if siblings != nil {
 			// A row another language adds has no text of its own, and only a
 			// refresh of the season or series would fill it.
-			siblings.open = canonical || s.lendsBaseText(ctx, seriesID, canonicalLanguage, language)
+			siblings.canAdd = canonical || s.lendsBaseText(ctx, seriesID, canonicalLanguage, language)
 		}
 		answer := ownAnswer
 		if answer == nil || !ownText {
@@ -7826,6 +7826,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					"series_id", seriesID, "season", ep.SeasonNumber, "episode", ep.EpisodeNumber, "error", err)
 				return preparedEpisodeWrite{}, false
 			}
+			if ep.sibling.skips(existingEpisode) {
+				return preparedEpisodeWrite{}, false
+			}
 			// Only the canonical pass renumbers, so a localization pass
 			// writes only rows that already are this order's episode.
 			if !isCanonicalWrite && structureKey != "" && !rowIsStructureEpisode(existingEpisode, ep, structureKey) {
@@ -7899,6 +7902,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				StillSourcePath:         providerEpisode.StillSourcePath,
 				StillThumbhash:          providerEpisode.StillThumbhash,
 				MetadataSource:          "provider",
+			}
+			if ep.sibling != siblingNone {
+				dbEp.MetadataSource = episodeSourceSeasonList
 			}
 			if existingEpisode != nil {
 				dbEp.ContentID = existingEpisode.ContentID

@@ -688,6 +688,8 @@ type EpisodeResult struct {
 	titleLocal bool
 	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
 	artworkOnly bool
+	// sibling is set when a refresh of another episode stores this one.
+	sibling siblingWrite
 	// originalLanguage is SeasonResult.originalLanguage.
 	originalLanguage string
 }

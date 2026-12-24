@@ -51,7 +51,8 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 	tmdb := &languageTextProvider{
 		slug: "tmdb", types: []string{"series"},
 		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
-		episodes: map[string][]EpisodeResult{"en": {
+		// The French answer gives S1E5 the ID stored on S1E3.
+		episodes: map[string][]EpisodeResult{"fr": {{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: id("tmdb", "m3")}}, "en": {
 			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: id("tmdb", "m1")},
 			{SeasonNumber: 1, EpisodeNumber: 7, Title: "TMDB numbering", AirDate: "2099-01-19", ProviderIDs: id("tmdb", "m7")},
 		}},
@@ -102,11 +103,12 @@ func TestEpisodeRefreshAddsNewSiblingsDB(t *testing.T) {
 	if added.Title != "Next week" || added.Unlisted || !dated || french != "La semaine prochaine" {
 		t.Errorf("S1E5 = %q (unlisted %v, dated %v, French %q), want the listed episode in both languages", added.Title, added.Unlisted, dated, french)
 	}
-	moved, err := f.episodes.GetByID(ctx, fx.epS2E1)
-	if err != nil {
+	var tvdbKept, tmdbKept string
+	if err := pool.QueryRow(ctx, `SELECT a.tvdb_id, b.tmdb_id FROM episodes a, episodes b WHERE a.content_id = $1 AND b.content_id = $2`,
+		fx.epS2E1, fx.epS1E3Linked).Scan(&tvdbKept, &tmdbKept); err != nil {
 		t.Fatal(err)
 	}
-	if moved.TvdbID != "t21"+fx.tvdbID {
-		t.Errorf("S2E1 TVDB ID = %q, want it kept", moved.TvdbID)
+	if tvdbKept != "t21"+fx.tvdbID || tmdbKept != "m3"+fx.tvdbID {
+		t.Errorf("S2E1 TVDB ID = %q, S1E3 TMDB ID = %q; want both kept", tvdbKept, tmdbKept)
 	}
 }

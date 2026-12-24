@@ -192,6 +192,18 @@ func TestEpisodeRefreshStoresNewSeasonEpisodes(t *testing.T) {
 			if added.Title != "Next week" || added.AirDate == nil {
 				t.Fatalf("S05E05 = (%q, %v), want the provider's title and air date", added.Title, added.AirDate)
 			}
+			// Once its file arrives it gets its own refresh, which looks for
+			// the episodes after it.
+			added.StillPath = "https://image.invalid/still.jpg"
+			if !EpisodeHasActionableMetadataDebt(added, *added.AirDate) {
+				t.Fatal("S05E05 owes no refresh of its own")
+			}
+			if err := h.service.RefreshScheduledTargetForLibrary(t.Context(), RefreshTargetEpisode, added.ContentID, 0, ""); err != nil {
+				t.Fatal(err)
+			}
+			if own, err := h.service.episodeRepo.GetByID(t.Context(), added.ContentID); err != nil || own.MetadataSource != "provider" {
+				t.Fatalf("S05E05 after its own refresh = %+v, %v; want source provider", own, err)
+			}
 		})
 	}
 }

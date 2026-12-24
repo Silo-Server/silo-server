@@ -3,8 +3,39 @@ package metadata
 import (
 	"context"
 	"log/slog"
-	"slices"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+// episodeSourceSeasonList is the metadata source of an episode stored by a
+// refresh of another episode in its season. It lasts until the episode's own,
+// season's or series' refresh, which it is due once a library holds its file
+// (EpisodeHasActionableMetadataDebt).
+const episodeSourceSeasonList = "season_list"
+
+// siblingWrite is what an episode refresh does with another episode.
+type siblingWrite int
+
+const (
+	siblingNone siblingWrite = iota
+	// siblingAdd stores an episode that has no row.
+	siblingAdd
+	// siblingTranslate writes another language of a row siblingAdd stored.
+	siblingTranslate
+)
+
+// skips reports whether existing, the stored row or nil, is not this write's
+// to change: another refresh or a scan stored it in the meantime.
+func (w siblingWrite) skips(existing *models.Episode) bool {
+	switch w {
+	case siblingAdd:
+		return existing != nil
+	case siblingTranslate:
+		return existing == nil || existing.MetadataSource != episodeSourceSeasonList
+	default:
+		return false
+	}
+}
 
 // newSiblings are the other episodes of the season that an episode refresh
 // stores with its target. The providers answer with the whole season, so the
@@ -16,38 +47,49 @@ type newSiblings struct {
 	seriesID string
 	// preferred is the provider that numbers the series.
 	preferred string
-	// added holds the episode numbers this refresh adds.
-	added map[int]struct{}
-	// open is true while a language that writes the rows' own text is fetched.
-	// The other languages only translate the episodes already in added.
-	open bool
+	// added holds the episode numbers this refresh adds, and what the current
+	// language does with them.
+	added map[int]siblingWrite
+	// canAdd is true while a language that writes the rows' own text is
+	// fetched. The other languages only translate the episodes in added.
+	canAdd bool
 }
 
 func newSiblingsFor(seriesID, preferred string) *newSiblings {
-	return &newSiblings{seriesID: seriesID, preferred: preferred, added: make(map[int]struct{})}
+	return &newSiblings{seriesID: seriesID, preferred: preferred, added: make(map[int]siblingWrite)}
 }
 
 // retainTarget returns the target and the siblings to add from a season's
 // episodes. A sibling must be listed by the series' numbering provider
 // (defaultOrderListingFor), since another provider may number it differently.
 func (s *MetadataService) retainTarget(ctx context.Context, episodes []EpisodeResult, structures *providerStructures, episodeNumber int, siblings *newSiblings) []EpisodeResult {
-	if siblings != nil && siblings.open {
+	if siblings != nil {
+		for number := range siblings.added {
+			siblings.added[number] = siblingTranslate
+		}
+	}
+	if siblings != nil && siblings.canAdd {
 		if err := s.findNewSiblings(ctx, episodes, structures, episodeNumber, siblings); err != nil {
 			slog.WarnContext(ctx, "metadata: checking a season for new episodes failed; refreshing only the target", "component", "metadata",
 				"series_id", siblings.seriesID, "episode", episodeNumber, "error", err)
 		}
 	}
-	return slices.DeleteFunc(episodes, func(e EpisodeResult) bool {
-		if e.EpisodeNumber == episodeNumber {
-			return false
-		}
-		if siblings != nil {
-			if _, ok := siblings.added[e.EpisodeNumber]; ok {
-				return false
+	kept := episodes[:0]
+	for _, episode := range episodes {
+		if episode.EpisodeNumber != episodeNumber {
+			if siblings == nil || siblings.added[episode.EpisodeNumber] == siblingNone {
+				continue
+			}
+			episode.sibling = siblings.added[episode.EpisodeNumber]
+			if episode.sibling == siblingTranslate {
+				// Its IDs were checked when it was added. This language's
+				// answer can carry one that another row holds.
+				episode.ProviderIDs = nil
 			}
 		}
-		return true
-	})
+		kept = append(kept, episode)
+	}
+	return kept
 }
 
 // findNewSiblings records which of episodes can be added.
@@ -61,14 +103,20 @@ func (s *MetadataService) findNewSiblings(ctx context.Context, episodes []Episod
 	if err != nil {
 		return err
 	}
-	stored := make(map[int]struct{}, len(rows))
+	missing := make(map[int]bool, len(numbers))
+	for _, number := range numbers {
+		missing[int(number)] = true
+	}
+	missing[episodeNumber] = false
 	for _, row := range rows {
-		stored[row.EpisodeNumber] = struct{}{}
+		missing[row.EpisodeNumber] = false
+	}
+	for number := range siblings.added {
+		missing[number] = false
 	}
 	var candidates []EpisodeResult
 	for _, episode := range episodes {
-		if _, ok := stored[episode.EpisodeNumber]; !ok && episode.EpisodeNumber != episodeNumber &&
-			slices.ContainsFunc(numbers, func(n int32) bool { return int(n) == episode.EpisodeNumber }) {
+		if missing[episode.EpisodeNumber] {
 			candidates = append(candidates, episode)
 		}
 	}
@@ -77,9 +125,12 @@ func (s *MetadataService) findNewSiblings(ctx context.Context, episodes []Episod
 		return err
 	}
 	for _, episode := range candidates {
-		if !held.holdsAny(episode.ProviderIDs) {
-			siblings.added[episode.EpisodeNumber] = struct{}{}
+		if held.holdsAny(episode.ProviderIDs) {
+			slog.DebugContext(ctx, "metadata: new episode left out; another episode holds its provider ID", "component", "metadata",
+				"series_id", siblings.seriesID, "season", episode.SeasonNumber, "episode", episode.EpisodeNumber)
+			continue
 		}
+		siblings.added[episode.EpisodeNumber] = siblingAdd
 	}
 	return nil
 }
@@ -114,7 +165,7 @@ func (s *MetadataService) heldEpisodeProviderIDs(ctx context.Context, episodes [
 			}
 		}
 	}
-	// The <> '' tests let each lookup use its column's partial unique index.
+	// The columns are those of uniqueEpisodeProviderIDs. The <> '' tests let each lookup use its column's partial unique index.
 	rows, err := s.dbPool.Query(ctx, `
 		SELECT 'imdb', imdb_id FROM episodes WHERE imdb_id <> '' AND imdb_id = ANY($1::text[])
 		UNION ALL
