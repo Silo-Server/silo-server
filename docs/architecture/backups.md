@@ -1936,13 +1936,14 @@ another key needs `--accept-lost-credentials`: its encrypted settings and creden
 read with this key. Silo refuses to start on a setting it cannot decrypt, so
 after verification such a restore deletes, from the restored database, every
 encrypted `server_settings` row this key cannot open. It then prints the key
-names (never values) of the settings the admin has to enter again. That list
-leaves out:
+names (never values) of the settings the admin has to enter or set up again.
+That list leaves out:
 
-- The web push key pair. Silo generates a new one when it next needs it. A
-  browser that subscribed with the old pair gets no more notifications, even
-  after the web app registers it again at sign-in, until its owner turns them
-  off and on again in Settings.
+- The web push key pair, which Silo generates itself. After a separate restore
+  it makes a new pair when it starts, and a browser still subscribed with the
+  old one gets no push notifications. The web app registers that old
+  subscription again at sign-in, so its owner has to turn push off and on again
+  in Settings.
 - A staged storage change, which the restore drops.
 - On a replace, every server-specific setting: the replace gives it the live
   server's value or none (below). The command names only the outside services
