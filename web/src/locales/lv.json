@@ -34407,6 +34407,36 @@
       "value": "darbojas"
     }
   ],
+  "web.admin.common.taskStatus.skipReason.disabled": [
+    {
+      "type": 0,
+      "value": "Tiešsaistes marķieru meklēšana ir izslēgta. Lai to ieslēgtu, mainiet iestatījumu „Marķieru avots”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.no_providers": [
+    {
+      "type": 0,
+      "value": "Nav iespējots neviens marķieru nodrošinātājs, kas iegūtu marķierus. To var mainīt sadaļā „Marķieru nodrošinātāji”."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.not_stored": [
+    {
+      "type": 0,
+      "value": "Iestatījumam „Saglabāt tiešsaistes marķierus” nav atlasīta opcija „Saglabāt bibliotēkā”. Marķieri joprojām tiek iegūti, kad tie ir nepieciešami."
+    }
+  ],
+  "web.admin.common.taskStatus.skipReason.setup_incomplete": [
+    {
+      "type": 0,
+      "value": "Tiešsaistes marķieru meklēšana ir apturēta, līdz pabeigsiet iestatīšanu adresē /setup."
+    }
+  ],
+  "web.admin.common.taskStatus.skipped": [
+    {
+      "type": 0,
+      "value": "izlaists"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,
@@ -81662,16 +81692,64 @@
       "value": "Vispārīgi"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.description": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.all": [
     {
       "type": 0,
-      "value": "Saglabā nodrošinātāju sniegtos filmu un seriālu nosaukumus visās valodās, lai katrā profilā tos varētu redzēt un meklēt profila valodā. Izmanto aptuveni 4 MB datubāzes vietas uz katriem 1000 vienumiem. Esošie vienumi tiks atjaunināti nākamajā atsvaidzināšanas reizē."
+      "value": "Visas valodas"
     }
   ],
-  "web.admin.settings.libraryMetadata.general.localizedTitles.label": [
+  "web.admin.settings.libraryMetadata.general.savedLanguages.allSize": [
     {
       "type": 0,
-      "value": "Saglabāt nosaukumus visās valodās"
+      "value": "Izmanto aptuveni 10 MB datubāzes vietas uz katriem 1000 vienumiem."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.description": [
+    {
+      "type": 0,
+      "value": "Saglabā nodrošinātāju sniegtos nosaukumus un aprakstus jūsu izvēlētajās valodās, lai profili tos varētu redzēt un meklēt nosaukumus savā valodā. AI tulkošana tikai aizpilda trūkstošos aprakstus. Esošie vienumi tiks atjaunināti nākamajā atsvaidzināšanas reizē."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.label": [
+    {
+      "type": 0,
+      "value": "Nosaukumi un apraksti citās valodās"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.description": [
+    {
+      "type": 0,
+      "value": "Katra valoda izmanto aptuveni 0,5 MB datubāzes vietas uz katriem 1000 vienumiem."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.empty": [
+    {
+      "type": 0,
+      "value": "Izvēlieties vismaz vienu valodu. Līdz tam šis iestatījums paliek izslēgts."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.label": [
+    {
+      "type": 0,
+      "value": "Saglabājamās valodas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.list.placeholder": [
+    {
+      "type": 0,
+      "value": "Izvēlieties valodas"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.off": [
+    {
+      "type": 0,
+      "value": "Izslēgts"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.savedLanguages.selected": [
+    {
+      "type": 0,
+      "value": "Atlasītās valodas"
     }
   ],
   "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
@@ -100378,6 +100456,12 @@
     {
       "type": 0,
       "value": "Izpildes vēsture"
+    }
+  ],
+  "web.admin.tasks.detail.history.columns.details": [
+    {
+      "type": 0,
+      "value": "Informācija"
     }
   ],
   "web.admin.tasks.detail.history.columns.duration": [
@@ -158046,6 +158130,12 @@
     {
       "type": 0,
       "value": "Konfigurējiet privātu S3 avatāru krātuvi, lai iespējotu augšupielādētus profilu avatārus."
+    }
+  ],
+  "web.profiles.editor.useInitials": [
+    {
+      "type": 0,
+      "value": "Izmantot iniciāļus"
     }
   ],
   "web.profiles.excludedTags.hint": [
