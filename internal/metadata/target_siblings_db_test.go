@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -142,6 +143,21 @@ func (r *afterPrefetchEpisodeRepo) ListBySeriesAndNumbers(ctx context.Context, s
 	return rows, err
 }
 
+// beforePrefetchSeasonRepo runs a hook once, after the check for missing
+// episodes and before a refresh's child write reads the stored rows.
+type beforePrefetchSeasonRepo struct {
+	*catalog.SeasonRepository
+	hook func()
+}
+
+func (r *beforePrefetchSeasonRepo) ListBySeriesAndNumbers(ctx context.Context, seriesID string, numbers []int32) ([]*models.Season, error) {
+	if hook := r.hook; hook != nil {
+		r.hook = nil
+		hook()
+	}
+	return r.SeasonRepository.ListBySeriesAndNumbers(ctx, seriesID, numbers)
+}
+
 // Another refresh of the season can store an episode, or give its provider ID
 // to another number, after an episode refresh found it missing. The refresh
 // that writes last leaves the stored rows alone, on the calendar too, and adds
@@ -153,6 +169,7 @@ func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 	}{
 		{"same number", 5},
 		{"provider ID at another number", 6},
+		{"provider ID at the target", 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			pool := chainBuiltinTestPool(t)
@@ -170,6 +187,12 @@ func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 			if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, fx.series, english); err != nil {
 				t.Fatal(err)
 			}
+			if tt.number == 1 {
+				// A refresh gives a row only a provider ID it lacks.
+				if _, err := pool.Exec(ctx, `UPDATE episodes SET tvdb_id = '' WHERE content_id = $1`, fx.epS1E1); err != nil {
+					t.Fatal(err)
+				}
+			}
 			target := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}}
 			sibling := func(number int, title string) EpisodeResult {
 				return EpisodeResult{SeasonNumber: 1, EpisodeNumber: number, Title: title, AirDate: "2099-01-05",
@@ -177,7 +200,7 @@ func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 			}
 			older := map[string][]EpisodeResult{
 				"en": {target, sibling(5, "Older answer")},
-				"fr": {target, sibling(5, "Ancienne réponse")},
+				"fr": {sibling(5, "Ancienne réponse")},
 			}
 			tvdb := &languageTextProvider{
 				slug: "tvdb", types: []string{"series"},
@@ -194,19 +217,28 @@ func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 					t.Fatalf("episode refresh: %v", err)
 				}
 			}
-			repo := &afterPrefetchEpisodeRepo{EpisodeRepository: f.episodes}
-			repo.hook = func() {
-				tvdb.episodes = map[string][]EpisodeResult{"en": {target, sibling(tt.number, "Newer answer")}}
+			refreshMeanwhile := func() {
+				newer := []EpisodeResult{sibling(tt.number, "Newer answer")}
+				if tt.number != target.EpisodeNumber {
+					newer = append(newer, target)
+				}
+				tvdb.episodes = map[string][]EpisodeResult{"en": newer}
 				refresh()
 				tvdb.episodes = older
 			}
-			f.service.episodeRepo = repo
+			if tt.number == target.EpisodeNumber {
+				// The write must read the target with the ID it just got.
+				f.service.seasonRepo = &beforePrefetchSeasonRepo{SeasonRepository: f.seasons, hook: refreshMeanwhile}
+			} else {
+				f.service.episodeRepo = &afterPrefetchEpisodeRepo{EpisodeRepository: f.episodes, hook: refreshMeanwhile}
+			}
 			refresh()
 
 			rows, err := pool.Query(ctx, `
 				SELECT e.episode_number, e.title, e.tvdb_id, COALESCE(l.title, ''), e.unlisted
 				FROM episodes e LEFT JOIN episode_localizations l ON l.episode_content_id = e.content_id AND l.language = 'fr'
-				WHERE e.series_id = $1 AND e.season_number = 1 AND e.episode_number > 3`, fx.series)
+				WHERE e.series_id = $1 AND e.season_number = 1 AND e.episode_number NOT IN (2, 3)
+				ORDER BY e.episode_number`, fx.series)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -219,9 +251,14 @@ func TestEpisodeRefreshLeavesSiblingsStoredMeanwhileDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := stored{Number: tt.number, Title: "Newer answer", TVDB: "t5" + fx.tvdbID}
-			if len(got) != 1 || got[0] != want {
-				t.Errorf("added episodes = %+v, want only %+v", got, want)
+			want := []stored{{Number: 1, Title: "Ep 1", TVDB: "t1" + fx.tvdbID}}
+			if tt.number == target.EpisodeNumber {
+				want[0].TVDB = "t5" + fx.tvdbID
+			} else {
+				want = append(want, stored{Number: tt.number, Title: "Newer answer", TVDB: "t5" + fx.tvdbID})
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("target and added episodes = %+v, want %+v", got, want)
 			}
 		})
 	}

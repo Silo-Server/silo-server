@@ -34,7 +34,8 @@ its own season (`listScoped`). An episode refresh also stores the season's
 episodes that provider lists and Silo has no row for, unless another row holds
 their provider ID (`retainTarget`), and changes no other row's metadata. Such
 a row keeps the source `season_list` and owes its own refresh once its file
-arrives. A localization write, full or scoped, leaves
+arrives. When another writer stores such an episode or its provider ID first,
+the refresh leaves that row and the season's marks alone. A localization write, full or scoped, leaves
 the other rows alone and unlists only the ones it created that the provider
 doesn't list (`unlistCreatedEpisodes`). A row with an `episode_libraries` link
 is always listed. Unlisted rows keep their text and IDs. The calendar,

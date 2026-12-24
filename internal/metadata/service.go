@@ -8103,13 +8103,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					freshEpisodeIDs = append(freshEpisodeIDs, ep.ProviderIDs)
 				}
 			}
-			batch, batchIDs := slices.Clone(modelsToPersist), freshEpisodeIDs
-			for _, write := range siblings {
-				if write.created {
-					batch, batchIDs = append(batch, write.model), append(batchIDs, write.provider.ProviderIDs)
-				}
-			}
-			releaseInheritedEpisodeProviderIDs(ctx, seriesID, batch, batchIDs)
+			releaseInheritedEpisodeProviderIDs(ctx, seriesID, modelsToPersist, freshEpisodeIDs)
 			s.freeTakenEpisodeIDs(ctx, modelsToPersist)
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
@@ -8142,12 +8136,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// one is inserted unless a row took its number or a provider ID since
 		// it was prepared, and an earlier language's gets only its translation.
 		var missing []*models.Episode
+		var missingIDs []map[string]string
 		for _, write := range siblings {
 			if write.created {
 				missing = append(missing, write.model)
+				missingIDs = append(missingIDs, write.provider.ProviderIDs)
 			}
 		}
 		if len(missing) > 0 {
+			releaseInheritedEpisodeProviderIDs(ctx, seriesID, missing, missingIDs)
 			s.freeTakenEpisodeIDs(ctx, missing)
 			inserted, err := s.episodeRepo.InsertMissing(ctx, seriesID, missing)
 			if err != nil {
