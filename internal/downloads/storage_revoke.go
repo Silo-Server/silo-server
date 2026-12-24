@@ -128,6 +128,11 @@ func (r *Repository) RevokeManaged(ctx context.Context, req RevokeRequest, batch
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if req.Remove {
+		// A new session references the account row, so holding it keeps the
+		// device from signing in between the check and the delete.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, req.UserID); err != nil {
+			return nil, fmt.Errorf("locking the device's account: %w", err)
+		}
 		var signedOut bool
 		if err := tx.QueryRow(ctx, `SELECT `+fmt.Sprintf(signedOutDeviceSQL, "d")+`
 			FROM (SELECT $1::int AS user_id, $2::text AS device_id) d`, req.UserID, req.DeviceID).Scan(&signedOut); err != nil {
@@ -174,8 +179,7 @@ func (r *Repository) RevokeManaged(ctx context.Context, req RevokeRequest, batch
 		result.PausedMonitors = int(tag.RowsAffected())
 	}
 	if req.Remove {
-		// Every row was revoked above or earlier. One that is not was registered
-		// since, so the device is signed in again and keeps it.
+		// Every row was revoked above or earlier.
 		if _, err := tx.Exec(ctx, `DELETE FROM downloads
 			WHERE user_id = $1 AND profile_id = $2 AND device_id = $3 AND status = 'revoked'`,
 			req.UserID, req.ProfileID, req.DeviceID); err != nil {

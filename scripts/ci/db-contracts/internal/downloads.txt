@@ -5,6 +5,7 @@
 ./internal/downloads TestDeviceSignedOutStateDB
 # Removing a device drops the downloads of one that is signed in.
 ./internal/downloads TestRemoveSignedOutDeviceDB
+./internal/downloads TestRemoveWaitsForSignInDB
 # The hourly clean-up stops the downloads of a device still in use, or touches
 # finished ones, which a returning device then fetches again.
 ./internal/downloads TestSweepStopsUnfinishedDownloadsOfSignedOutDevicesDB

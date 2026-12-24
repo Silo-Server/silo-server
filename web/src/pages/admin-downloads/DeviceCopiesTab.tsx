@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import type { AdminDownloadDevice, AdminDownloadEntry } from "@/api/v2/adminDownloadStorage";
@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -80,6 +81,7 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
   const [expanded, setExpanded] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<RevokeIntent | null>(null);
   const [removing, setRemoving] = useState<AdminDownloadDevice | null>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
 
   return (
     <div className="space-y-4">
@@ -290,7 +292,10 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
                               aria-label={t("web.admin.downloads.deviceCopies.removeLabel", {
                                 device: device.device_name || device.device_id,
                               })}
-                              onClick={() => setRemoving(device)}
+                              onClick={(event) => {
+                                removeButton.current = event.currentTarget;
+                                setRemoving(device);
+                              }}
                             >
                               {t("web.admin.downloads.deviceCopies.remove")}
                             </Button>
@@ -324,7 +329,7 @@ export default function DeviceCopiesTab({ initialStale = false }: { initialStale
         cacheHours={storage.data?.cache_hours}
         onClose={() => setRevoking(null)}
       />
-      <RemoveDialog device={removing} onClose={() => setRemoving(null)} />
+      <RemoveDialog device={removing} opener={removeButton} onClose={() => setRemoving(null)} />
     </div>
   );
 }
@@ -652,9 +657,12 @@ function RevokeDialog({
 /** Drops a signed-out device's downloads from the server without waiting for it. */
 function RemoveDialog({
   device,
+  opener,
   onClose,
 }: {
   device: AdminDownloadDevice | null;
+  /** The button that opened the dialog, which takes focus back. */
+  opener: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   const t = useT();
@@ -683,34 +691,24 @@ function RemoveDialog({
             t("web.admin.downloads.deviceCopies.removeDialog.removed", { device: name }),
           ),
         onError: () => toast.error(t("web.admin.downloads.deviceCopies.removeDialog.failed")),
-        // A device that signed in meanwhile is refused, and the reloaded list says so.
-        onSettled: onClose,
       },
     );
   }
 
   return (
-    <AlertDialog open={device !== null} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {t("web.admin.downloads.deviceCopies.removeDialog.title", { device: name })}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("web.admin.downloads.deviceCopies.removeDialog.description")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button variant="destructive" disabled={revoke.isPending} onClick={confirm}>
-            {revoke.isPending
-              ? t("web.admin.downloads.deviceCopies.removeDialog.removing")
-              : t("web.admin.downloads.deviceCopies.removeDialog.confirm")}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      open={device !== null}
+      onOpenChange={(open) => !open && onClose()}
+      title={t("web.admin.downloads.deviceCopies.removeDialog.title", { device: name })}
+      description={t("web.admin.downloads.deviceCopies.removeDialog.description")}
+      confirmLabel={t("web.admin.downloads.deviceCopies.removeDialog.confirm")}
+      variant="destructive"
+      isPending={revoke.isPending}
+      onConfirm={confirm}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        opener.current?.focus();
+      }}
+    />
   );
 }

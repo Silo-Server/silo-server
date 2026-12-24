@@ -117,6 +117,41 @@ func TestRemoveSignedOutDeviceDB(t *testing.T) {
 	}
 }
 
+// A sign-in that is still committing when an administrator removes the device
+// wins: its session is seen, and the downloads stay.
+func TestRemoveWaitsForSignInDB(t *testing.T) {
+	ctx := t.Context()
+	f := seedManagedFixture(t)
+	if err := f.repo.Create(ctx, f.fenceDownload("remove-race-"+f.contentID, f.fileID, f.contentID, true)); err != nil {
+		t.Fatal(err)
+	}
+	signIn, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = signIn.Rollback(ctx) }()
+	if _, err := signIn.Exec(ctx, `INSERT INTO auth_sessions (id, user_id, device_id, expires_at)
+		VALUES ($1, $2, $3, now() + interval '30 days')`, uuid.NewString(), f.userID, f.deviceA); err != nil {
+		t.Fatal(err)
+	}
+	removed := make(chan error, 1)
+	go func() {
+		_, err := f.repo.RevokeManaged(ctx, RevokeRequest{UserID: f.userID, ProfileID: f.profileA, DeviceID: f.deviceA, Remove: true}, newStorageBatchID())
+		removed <- err
+	}()
+	select {
+	case err := <-removed:
+		t.Fatalf("removal did not wait for the sign-in: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := signIn.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-removed; !errors.Is(err, ErrDeviceSignedIn) {
+		t.Fatalf("removal after the sign-in = %v, want ErrDeviceSignedIn", err)
+	}
+}
+
 // The sweep stops only unfinished prepared downloads, on a device that is
 // signed out and unseen for the whole grace period. A finished or revoked row
 // it changed would make a returning device download the file again, or keep a
