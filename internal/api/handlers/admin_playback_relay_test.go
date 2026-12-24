@@ -53,9 +53,9 @@ func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, conn
 	if o.ready == nil {
 		o.ready = map[string]bool{}
 	}
-	cleared := o.ready[sessionID] && !ready
+	changed := o.ready[sessionID] != ready
 	o.ready[sessionID] = ready
-	return cleared, nil
+	return changed, nil
 }
 
 func (o *relayTestOwners) Release(_ context.Context, sessionID, owner string) error {

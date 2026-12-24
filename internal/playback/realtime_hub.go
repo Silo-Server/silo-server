@@ -242,17 +242,25 @@ func (h *RealtimeHub) SetLaneObserver(observer func(sessionID string, open bool)
 
 // Send writes a message to the active connection for the given session.
 func (h *RealtimeHub) Send(sessionID string, message any) error {
-	return h.send(sessionID, message, false)
+	return h.send(sessionID, message, nil)
 }
 
 // SendReady is Send for a message that only a player that said hello acts on.
 // The check covers the connection the message is written to, whichever took the
-// lane meanwhile.
-func (h *RealtimeHub) SendReady(sessionID string, message any) error {
-	return h.send(sessionID, message, true)
+// lane meanwhile. beforeWrite runs once the check passed, with the lane held: a
+// refused message never runs it, however long the lane was busy. It must not
+// block or call the hub.
+func (h *RealtimeHub) SendReady(sessionID string, message any, beforeWrite func()) error {
+	return h.send(sessionID, message, func() error {
+		if !h.Ready(sessionID) {
+			return ErrRealtimeConnectionNotReady
+		}
+		beforeWrite()
+		return nil
+	})
 }
 
-func (h *RealtimeHub) send(sessionID string, message any, needsReady bool) error {
+func (h *RealtimeHub) send(sessionID string, message any, admit func() error) error {
 	if h == nil || sessionID == "" {
 		return ErrRealtimeConnectionNotFound
 	}
@@ -266,15 +274,14 @@ func (h *RealtimeHub) send(sessionID string, message any, needsReady bool) error
 	h.mu.RUnlock()
 
 	lane.mu.Lock()
+	defer lane.mu.Unlock()
 	if lane.closed || lane.conn == nil {
-		lane.mu.Unlock()
 		return ErrRealtimeConnectionNotFound
 	}
-	if needsReady && !h.Ready(sessionID) {
-		lane.mu.Unlock()
-		return ErrRealtimeConnectionNotReady
+	if admit != nil {
+		if err := admit(); err != nil {
+			return err
+		}
 	}
-	err := lane.conn.WriteJSON(message)
-	lane.mu.Unlock()
-	return err
+	return lane.conn.WriteJSON(message)
 }

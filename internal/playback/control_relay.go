@@ -119,9 +119,9 @@ type ControlRelayOwners interface {
 	// extends the key's TTL, unless the key names another replica with a
 	// newer connection (equal times go to the greater owner id). The newest
 	// connection wins whatever order the claims arrive in. ready says whether
-	// that connection's player said hello, so it takes commands. cleared reports
-	// that a connection recorded as ready before no longer is.
-	Claim(ctx context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (cleared bool, err error)
+	// that connection's player said hello, so it takes commands. changed reports
+	// that Ready now answers differently for the session.
+	Claim(ctx context.Context, sessionID, owner string, connectedAt time.Time, ready bool) (changed bool, err error)
 	// Release deletes the key, and the readiness, if it still names owner.
 	Release(ctx context.Context, sessionID, owner string) error
 	// Owner returns the replica holding the lane, or "" when none does.
@@ -556,20 +556,20 @@ func (r *ControlRelay) reclaim(ctx context.Context, sessionID string) {
 // claim records this replica's lane and whether its player said hello.
 func (r *ControlRelay) claim(ctx context.Context, sessionID string, connectedAt time.Time) error {
 	ready := r.hub.Ready(sessionID)
-	cleared, err := r.owners.Claim(ctx, sessionID, r.id, connectedAt, ready)
+	changed, err := r.owners.Claim(ctx, sessionID, r.id, connectedAt, ready)
 	if err != nil {
 		return err
 	}
-	r.recordReady(sessionID, ready, cleared)
+	r.recordReady(sessionID, ready, changed)
 	return nil
 }
 
 // recordReady notes what this replica last wrote about the session's player and
-// reports a change. cleared says the write took back what another replica had
-// recorded.
-func (r *ControlRelay) recordReady(sessionID string, ready, cleared bool) {
+// reports a change. changed says the write replaced what another replica had
+// recorded, or what had expired.
+func (r *ControlRelay) recordReady(sessionID string, ready, changed bool) {
 	r.mu.Lock()
-	changed := cleared || r.ready[sessionID] != ready
+	changed = changed || r.ready[sessionID] != ready
 	if ready {
 		r.ready[sessionID] = true
 	} else {
@@ -615,7 +615,7 @@ var (
 	// controlRelayClaimScript writes the caller's claim unless the key names
 	// another replica whose connection is newer (equal times go to the greater
 	// owner id). The claim also records whether its connection is ready, and
-	// returns 1 when it removed the readiness recorded before.
+	// returns 1 when that differs from what was recorded before.
 	// ARGV: owner, connected-at microseconds, TTL milliseconds, ready ('1').
 	controlRelayClaimScript = redis.NewScript(`
 local current = redis.call('GET', KEYS[1])
@@ -632,8 +632,9 @@ if current then
 end
 redis.call('SET', KEYS[1], ARGV[2] .. ' ' .. ARGV[1], 'PX', ARGV[3])
 if ARGV[4] == '1' then
+  local known = redis.call('EXISTS', KEYS[2])
   redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[3])
-  return 0
+  return 1 - known
 end
 return redis.call('DEL', KEYS[2])`)
 	// controlRelayReleaseScript deletes each key only if it names the caller.

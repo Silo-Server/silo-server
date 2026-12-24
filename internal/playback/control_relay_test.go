@@ -73,9 +73,9 @@ func (o *relayTestOwners) Claim(_ context.Context, sessionID, owner string, conn
 		(current.connectedAt.After(connectedAt) || (current.connectedAt.Equal(connectedAt) && current.owner > owner)) {
 		return false, nil
 	}
-	cleared := o.owners[sessionID].ready && !ready
+	changed := o.owners[sessionID].ready != ready
 	o.owners[sessionID] = relayTestClaim{owner: owner, connectedAt: connectedAt, ready: ready}
-	return cleared, nil
+	return changed, nil
 }
 
 func (o *relayTestOwners) Release(_ context.Context, sessionID, owner string) error {
@@ -319,9 +319,9 @@ func TestControlRelayLaneOwnershipFollowsTheNewestConnection(t *testing.T) {
 	waitForRelayOwner(t, owners, "s1", "")
 }
 
-// A connection that takes the lane from a ready one is not ready itself, so the
-// replica that claims it tells the observer the readiness is gone.
-func TestControlRelayReportsAnUnreadyTakeover(t *testing.T) {
+// A connection that takes the lane from a ready one is not ready itself, and the
+// ready one can get the lane back. The observer learns of both.
+func TestControlRelayReportsEveryReadinessChange(t *testing.T) {
 	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
 	t.Cleanup(func() { _ = client.Close() })
 	a, b := NewControlRelay(NewRealtimeHub(), client), NewControlRelay(NewRealtimeHub(), client)
@@ -331,14 +331,21 @@ func TestControlRelayReportsAnUnreadyTakeover(t *testing.T) {
 
 	a.hub.MarkReady(a.hub.Register("s", registrationTestConn{}))
 	a.applyLaneEvent(t.Context(), "s")
-	b.hub.Register("s", registrationTestConn{})
+	unready := b.hub.Register("s", registrationTestConn{})
 	b.applyLaneEvent(t.Context(), "s")
 	b.refresh(t.Context())
 	if a.ConnectedPlayers(t.Context(), []string{"s"})["s"] {
 		t.Fatal("still shown as ready")
 	}
-	if !slices.Equal(told, []bool{true, false}) {
-		t.Fatalf("told %v, want connected and then gone once", told)
+	b.hub.Unregister(unready)
+	b.applyLaneEvent(t.Context(), "s")
+	a.refresh(t.Context())
+	a.refresh(t.Context())
+	if !a.ConnectedPlayers(t.Context(), []string{"s"})["s"] {
+		t.Fatal("not shown as ready again")
+	}
+	if !slices.Equal(told, []bool{true, false, true}) {
+		t.Fatalf("told %v, want connected, gone and connected, once each", told)
 	}
 }
 
@@ -349,11 +356,11 @@ func TestRealtimeHubIgnoresTheHelloOfAReplacedConnection(t *testing.T) {
 	old := hub.Register("s", registrationTestConn{})
 	current := hub.Register("s", registrationTestConn{})
 	hub.MarkReady(old)
-	if hub.Ready("s") || !errors.Is(hub.SendReady("s", "pause"), ErrRealtimeConnectionNotReady) {
+	if hub.Ready("s") || !errors.Is(hub.SendReady("s", "pause", func() { t.Error("a refused command ran its write hook") }), ErrRealtimeConnectionNotReady) {
 		t.Fatal("the replaced connection's hello made the new one ready")
 	}
 	hub.MarkReady(current)
-	if err := hub.SendReady("s", "pause"); err != nil {
+	if err := hub.SendReady("s", "pause", func() {}); err != nil {
 		t.Fatal(err)
 	}
 }

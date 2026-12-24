@@ -1009,7 +1009,7 @@ func TestOvertakenRegistrationLeavesTheNewestConnectionOpen(t *testing.T) {
 	if _, _, err := older.ReadMessage(); err == nil || strings.Contains(err.Error(), "timeout") {
 		t.Fatalf("the overtaken connection = %v, want closed", err)
 	}
-	if err := f.hub.SendReady(f.session.ID, map[string]string{"type": "probe"}); err != nil {
+	if err := f.hub.SendReady(f.session.ID, map[string]string{"type": "probe"}, func() {}); err != nil {
 		t.Fatalf("send to the newest connection: %v", err)
 	}
 	_ = newest.SetReadDeadline(time.Now().Add(5 * time.Second))

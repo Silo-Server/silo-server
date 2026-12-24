@@ -61,15 +61,22 @@ func (d *CommandDispatcher) DispatchToSession(
 		result.DispatchErr = err
 		return result
 	}
-	if deadline > 0 && d.tracker != nil {
-		d.tracker.Track(command.CommandID, deadline, fallback)
-		result.Tracked = true
+	track := func() {
+		if deadline > 0 && d.tracker != nil {
+			d.tracker.Track(command.CommandID, deadline, fallback)
+			result.Tracked = true
+		}
 	}
-	send := d.hub.Send
+	var err error
 	if command.Name.NeedsReadyPlayer() {
-		send = d.hub.SendReady
+		// The deadline starts with the write, so a command that is refused after
+		// waiting for the lane has no fallback that could end the play.
+		err = d.hub.SendReady(command.SessionID, command, track)
+	} else {
+		track()
+		err = d.hub.Send(command.SessionID, command)
 	}
-	if err := send(command.SessionID, command); err != nil {
+	if err != nil {
 		if result.Tracked && d.tracker != nil {
 			d.tracker.Result(command.CommandID)
 		}
