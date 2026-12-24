@@ -73,7 +73,7 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 	args := []any{collectionIDs, CollectionCollageSourceLimit}
 	argIdx := 3
 	var memberWhere strings.Builder
-	for _, condition := range itemAccessConditions(access, &args, &argIdx) {
+	for _, condition := range listedItemAccessConditions(access, &args, &argIdx) {
 		memberWhere.WriteString("\n\t\t\t  AND " + condition)
 	}
 	return `
@@ -84,8 +84,7 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 			FROM library_collection_items lci
 			JOIN media_items mi ON mi.content_id = lci.media_item_id
 			WHERE lci.collection_id = c.id
-			  AND mi.poster_path <> ''
-			  AND ` + LinkedEditionExclusionWhere("mi") + memberWhere.String() + `
+			  AND mi.poster_path <> ''` + memberWhere.String() + `
 			ORDER BY lci.position, lci.source_rank, lci.media_item_id
 			LIMIT $2
 		) src

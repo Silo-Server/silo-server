@@ -146,7 +146,6 @@ what the query already guarantees:
   nothing for books.
 - `InLibrary`, when the query joins a library. The filter must then name that
   library, so a book appears there only for an edition the viewer may see in it.
-
 - `ByKey`, when the query finds its items by ID, person or search term.
 
 A read by key tests each book it finds with a subquery. A read of a library uses an
@@ -154,10 +153,13 @@ anti-join on the books that have no visible edition instead: PostgreSQL cannot j
 a subquery under `OR`, so it would run it for every row of a count, or build the set
 of all visible books for one page.
 
-Either join would slow a movies library that is read without an item type, as the
-web app's library page does. `catalog.ExcludeAbsentBooks` looks up whether the
-libraries of a read hold books, and excludes the type when none does. Call it before
-such a read.
+Either join would double the time to count a movies library that is read without an
+item type, as the web app's library page does. Only a books library holds books, so
+`ApplyItemAccess` leaves the joins out when none of the read's libraries is one, and
+excludes the type. It knows the library types from a snapshot that each node keeps
+(`catalog.TrackBooksLibraries`). A snapshot counts for nothing once a library on the
+node changed or after a minute, and never for a library it does not hold. If it is
+wrong, books are missing for a moment; none is shown that should be hidden.
 
 A viewer without limits needs no edition test in a list, because a work's
 libraries are its editions'. A read by ID does, for books whose format is switched
@@ -166,7 +168,18 @@ off: see [books-library.md](books-library.md#switching-a-format-off).
 `ApplySectionAccessFilter`, `ApplyMaturityLimits` and `ApplyLibraryAccessFilter`
 serve queries that have not moved to `ApplyItemAccess`. They cannot judge one
 edition by all limits, so they hide more: every book from a viewer with a rating,
-age or tag limit, and a book with any edition in a disabled library.
+age or tag limit or with an edition's type excluded, and a book with any edition in a
+disabled library.
+
+A copy of the filter with a field emptied, to check that field elsewhere, breaks the
+rule: a book is judged by its editions under all limits together. Empty a field only
+where the query returns no books.
+
+A search index cannot apply the rule. It knows the libraries of all of a book's
+editions, but not which one passes every limit. So a Meilisearch search asks the
+database which hits the viewer may see before it reads anything else off them
+(`dropHiddenHits`). Otherwise the total, the next page, or how well the best hit
+matches would tell of a hidden title.
 
 ## Lists
 

@@ -1,12 +1,9 @@
 package catalog
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
@@ -72,28 +69,8 @@ func (r ItemRead) inLibrary(libraryID int, filter AccessFilter) (ItemRead, Acces
 // limit stays hidden unless one of the two is both. An edition is judged by its
 // own row, like a movie.
 func ApplyItemAccess(alias string, read ItemRead, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
+	binds := accessBinds{filter: filter.withoutAbsentBooks(read.Types), args: args, argIdx: argIdx}
 	*conditions = append(*conditions, binds.itemConditions(alias, read)...)
-}
-
-// ExcludeAbsentBooks returns the filter for a read of libraryIDs that names no
-// item type, with the book type excluded when none of those libraries is a
-// books library. The read then costs what it did before there were books; the
-// joins that judge a book by its editions would double the time to count a large
-// movies library. Only books libraries hold books, because a book is in the
-// libraries of its editions, and should one turn up elsewhere, it stays hidden.
-func ExcludeAbsentBooks(ctx context.Context, pool *pgxpool.Pool, filter AccessFilter, libraryIDs []int) (AccessFilter, error) {
-	if pool == nil || len(libraryIDs) == 0 || slices.Contains(filter.ExcludedMediaTypes, bookItemType) {
-		return filter, nil
-	}
-	var holdsBooks bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_folders WHERE id = ANY($1) AND type = 'books')`, libraryIDs).Scan(&holdsBooks); err != nil {
-		return filter, fmt.Errorf("checking for a books library: %w", err)
-	}
-	if !holdsBooks {
-		filter.ExcludedMediaTypes = append(slices.Clone(filter.ExcludedMediaTypes), bookItemType)
-	}
-	return filter, nil
 }
 
 // rowsJudged says which rows of a query are judged by their own columns.

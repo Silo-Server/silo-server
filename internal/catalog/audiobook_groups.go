@@ -234,7 +234,6 @@ func runAudiobookGroupsPlan(ctx context.Context, pool *pgxpool.Pool, q Audiobook
 // a query joined to their memberships in libraryID.
 func appendAudiobookGroupAccess(libraryID int, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	read, viewer := ItemRead{Listed: true, Types: []string{detailTypeAudiobook}}.inLibrary(libraryID, filter)
-	viewer.ExcludedMediaTypes = nil
 	ApplyItemAccess("mi", read, viewer, conditions, args, argIdx)
 }
 

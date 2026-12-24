@@ -833,9 +833,13 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 		*argIdx = *argIdx + 1
 	}
 	// Episode access follows the parent series, while scope and excluded
-	// media types describe the credited item itself.
+	// media types describe the credited item itself. The types of books and
+	// their editions go along: an episode's series is neither, and a book is
+	// judged by the editions the excluded types leave.
 	viewer := filter
-	viewer.ExcludedMediaTypes = nil
+	viewer.ExcludedMediaTypes = slices.DeleteFunc(slices.Clone(filter.ExcludedMediaTypes), func(excluded string) bool {
+		return excluded != bookItemType && !slices.Contains(editionItemTypes, excluded)
+	})
 	read := ItemRead{Listed: scope.Listed, ByKey: true, OnePerBook: true, Types: types} // an episode's series is no book either
 	if scope.LibraryID > 0 {
 		read, viewer = read.inLibrary(scope.LibraryID, viewer) // the condition below

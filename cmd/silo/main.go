@@ -1548,6 +1548,7 @@ func main() {
 	// One statement a second tells every worker below whether its durable
 	// queue holds work, in place of a poll by each.
 	workQueues := workpoll.Start(appCtx, pool)
+	catalog.TrackBooksLibraries(appCtx, pool)
 	deps := api.Dependencies{
 		WorkQueues:                   workQueues,
 		DemoMode:                     demomode.New(settingsRepo),

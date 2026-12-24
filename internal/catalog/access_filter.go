@@ -197,9 +197,10 @@ func advisoryAgeLimitSQL(alias string, hideUnadvised bool, argIdx int) string {
 // limits appends nothing. It is for a query that applies library limits of its
 // own; prefer ApplyItemAccess, which applies all of them.
 //
-// It hides every book from a viewer with such limits. A book passes when one
-// edition passes the library limits too, which this function cannot know, and
-// its own empty rating would show it to everyone.
+// It hides every book from a viewer with such limits, or with a type of books or
+// editions excluded, which this function does not apply otherwise. A book passes
+// when one edition passes every limit, the library limits too, which it cannot
+// know, and the book's own empty rating would show it to everyone.
 //
 // A title in AllowedTitleIDs passes the rating limits whatever its rating:
 // "(limits) OR alias.content_id = ANY(allowed)". Episode rows pass through
@@ -207,13 +208,21 @@ func advisoryAgeLimitSQL(alias string, hideUnadvised bool, argIdx int) string {
 // uses ApplyEpisodeMaturityLimits, and episodeCatalogBaseRelation rows use
 // applyEpisodeRelationAccessFilter.
 func ApplyMaturityLimits(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	excluded := filter.ExcludedMediaTypes
 	filter.ExcludedMediaTypes = nil
-	ApplySectionAccessFilter(alias, filter, conditions, args, argIdx)
+	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
+	*conditions = append(*conditions, binds.limitConditions(alias, alias+".content_id", everyRow)...)
+	filter.ExcludedMediaTypes = excluded
+	if slices.Contains(excluded, bookItemType) || (&accessBinds{filter: filter}).limitsEditions() {
+		*conditions = append(*conditions, alias+".type <> '"+bookItemType+"'")
+	}
 }
 
 // ApplyEpisodeMaturityLimits is ApplyMaturityLimits for episode rows that
 // carry their own copy of the series' rating and a series_id
 // (episode_catalog_entries): an episode passes through its series' allowance.
+// Like it, it leaves the excluded types to the caller. The rows are episodes, so
+// no book needs them here.
 func ApplyEpisodeMaturityLimits(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	filter.ExcludedMediaTypes = nil
 	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}

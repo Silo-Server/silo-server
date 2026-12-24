@@ -132,25 +132,7 @@ func (r *BrowseRepository) BrowsePage(ctx context.Context, filters BrowseFilters
 	return r.browse(ctx, filters, includeTotal)
 }
 
-// excludeAbsentBooks is ExcludeAbsentBooks for a browse.
-func (r *BrowseRepository) excludeAbsentBooks(ctx context.Context, filters BrowseFilters) (BrowseFilters, error) {
-	if filters.Type != "" {
-		return filters, nil
-	}
-	libraryIDs := filters.LibraryIDs
-	if filters.LibraryID > 0 {
-		libraryIDs = []int{filters.LibraryID}
-	}
-	viewer, err := ExcludeAbsentBooks(ctx, r.pool, AccessFilter{ExcludedMediaTypes: filters.ExcludedMediaTypes}, libraryIDs)
-	filters.ExcludedMediaTypes = viewer.ExcludedMediaTypes
-	return filters, err
-}
-
 func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, includeTotal bool) (*BrowseResult, error) {
-	filters, err := r.excludeAbsentBooks(ctx, filters)
-	if err != nil {
-		return nil, err
-	}
 	plan, earlyEmpty, err := r.buildBrowsePlan(filters)
 	if err != nil {
 		return nil, err
@@ -211,10 +193,6 @@ func (r *BrowseRepository) BrowseCount(ctx context.Context, filters BrowseFilter
 	// BY, so leave it out: recently_added would join and group every
 	// membership row only to order them.
 	filters.Sort = ""
-	filters, err := r.excludeAbsentBooks(ctx, filters)
-	if err != nil {
-		return 0, err
-	}
 	plan, earlyEmpty, err := r.buildBrowsePlan(filters)
 	if err != nil {
 		return 0, err

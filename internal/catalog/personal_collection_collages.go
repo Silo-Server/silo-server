@@ -374,7 +374,7 @@ func buildPersonalCollectionCollageSourcesSQL(userID int, collectionIDs []string
 	args := []any{userID, collectionIDs, CollectionCollageSourceLimit}
 	argIdx := 4
 	var memberWhere strings.Builder
-	for _, condition := range itemAccessConditions(access, &args, &argIdx) {
+	for _, condition := range listedItemAccessConditions(access, &args, &argIdx) {
 		memberWhere.WriteString("\n\t\t\t  AND " + condition)
 	}
 	return `
@@ -388,8 +388,7 @@ func buildPersonalCollectionCollageSourcesSQL(userID int, collectionIDs []string
 			  AND upci.collection_id = c.id
 			  AND upci.sub_item_id = ''
 			  AND mi.poster_path <> ''
-			  AND ` + MangaChapterExclusionWhere("mi") + `
-			  AND ` + LinkedEditionExclusionWhere("mi") + memberWhere.String() + `
+			  AND ` + MangaChapterExclusionWhere("mi") + memberWhere.String() + `
 			ORDER BY COALESCE(upci.position, 0), upci.media_item_id
 			LIMIT $3
 		) src

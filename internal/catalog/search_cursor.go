@@ -630,8 +630,10 @@ func (r *ItemRepository) groupSearchCandidates(ctx context.Context, candidates [
 	return result, nil
 }
 
-// searchCandidatesExecutor accepts a trusted candidate-ID relation. Each media
-// branch applies the definition and access rules before the shared sort runs.
+// searchCandidatesExecutor accepts a trusted candidate-ID relation, of titles
+// the viewer may see. Each media branch applies the definition and access rules
+// before the shared sort runs, except that a definition without rules or a scope
+// adds none, so there the relation alone has decided access.
 func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access AccessFilter, sourceSQL string, sourceArgs []any) (*QueryExecutor, QueryDefinition, AccessFilter, error) {
 	if def.MediaScope != "" {
 		executor := &QueryExecutor{Pool: r.pool, Scope: def.MediaScope, SourceWhere: "mi.content_id IN (" + sourceSQL + ")", SourceArgs: sourceArgs}
@@ -682,6 +684,7 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 	// Source arguments normally bind SourceWhere, while our trusted relation
 	// references them as well. No additional filter args may precede them.
 	outer := QueryDefinition{Sort: def.Sort, Limit: def.Limit}
+	// Access was applied below this query, which only sorts and pages.
 	outerAccess := access
 	outerAccess.AllowedLibraryIDs = nil
 	outerAccess.DisabledLibraryIDs = nil

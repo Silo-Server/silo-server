@@ -1,6 +1,12 @@
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB
+# A child profile learns from a search's total, its pages or its poorer matches
+# that a book they may not see exists.
+./internal/catalog TestMeilisearchNeverTellsOfAHiddenTitleDB
+# A library that has just become a books library shows none of its books, or a
+# book is shown on nothing but its own empty rating.
+./internal/catalog TestReadsOfLibrariesWithoutBooksSkipThemDB
 # A letter jump inside a search lists titles filed under other letters, or
 # titles the search without the letter never finds.
 ./internal/catalog TestSearchNamePrefixNarrowsTextSearchDB
