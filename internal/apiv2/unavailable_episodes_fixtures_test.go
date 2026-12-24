@@ -28,7 +28,7 @@ func unavailableEpisodesFixtureCases() []fixtureCase {
 			status: http.StatusUnauthorized, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 		{name: "list_catalog_item_unavailable_seasons_ok", operationID: "listCatalogItemUnavailableSeasons",
 			scenario: "A series' seasons with no file, split at the viewer's local date: a missing season and an upcoming one.",
-			method:   http.MethodGet, path: "/api/v2/catalog/items/series:signal-harbor/unavailable-seasons?today=2027-01-06", headers: viewer,
+			method:   http.MethodGet, path: "/api/v2/catalog/items/series:signal-harbor/unavailable-seasons?today=2025-01-18", headers: viewer,
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/UnavailableSeasonCollection"},
 		{name: "list_catalog_item_unavailable_seasons_not_found", operationID: "listCatalogItemUnavailableSeasons",
 			scenario: "A series the viewer cannot see, or that does not exist, answers 404 like its season list.",

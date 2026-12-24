@@ -183,21 +183,26 @@ func (f *fakeCatalog) ItemUnavailableEpisodes(_ context.Context, _ handlers.Item
 	return []handlers.EpisodeView{missing, upcoming}, nil
 }
 
-// SeriesUnavailableSeasons answers Signal Harbor with a missing season 2 and an
-// upcoming season 3.
-func (f *fakeCatalog) SeriesUnavailableSeasons(_ context.Context, _ handlers.ItemViewer, id string, _ time.Time) ([]handlers.UnavailableSeasonView, error) {
+// SeriesUnavailableSeasons answers Signal Harbor's seasons 2 and 3, each
+// missing or upcoming by the date it is asked for.
+func (f *fakeCatalog) SeriesUnavailableSeasons(_ context.Context, _ handlers.ItemViewer, id string, today time.Time) ([]handlers.UnavailableSeasonView, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	if id != "series:signal-harbor" {
 		return nil, notFoundItem()
 	}
-	return []handlers.UnavailableSeasonView{
-		{ContentID: "series:signal-harbor-S02", SeasonNumber: 2, Title: "Season 2", PosterURL: "https://images.example/season.webp", PosterThumbhash: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w", State: handlers.UnavailableSeasonMissing,
-			FirstAirDate: "2025-01-17", AiredEpisodeCount: 9},
-		{ContentID: "series:signal-harbor-S03", SeasonNumber: 3, Title: "Season 3", State: handlers.UnavailableSeasonUpcoming,
-			FirstAirDate: "2027-01-16"},
-	}, nil
+	seasons := []handlers.UnavailableSeasonView{
+		{ContentID: "series:signal-harbor-S02", SeasonNumber: 2, Title: "Season 2", FirstAirDate: "2025-01-17", PosterURL: "https://images.example/season.webp", PosterThumbhash: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w"},
+		{ContentID: "series:signal-harbor-S03", SeasonNumber: 3, Title: "Season 3", FirstAirDate: "2025-06-13"},
+	}
+	for i := range seasons {
+		seasons[i].State = handlers.UnavailableSeasonUpcoming
+		if seasons[i].FirstAirDate < today.Format(time.DateOnly) {
+			seasons[i].State, seasons[i].AiredEpisodeCount = handlers.UnavailableSeasonMissing, 1
+		}
+	}
+	return seasons, nil
 }
 
 func (f *fakeCatalog) SeasonRequestTitle(_ context.Context, _ handlers.ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {

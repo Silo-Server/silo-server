@@ -850,49 +850,48 @@ client: the web app reads the seasons on screen at once and the others when they
 `state: available` on servers that offer the list and the request state. A client checks it before
 calling either and shows no such cards on servers without it.
 
-The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
-off server-wide, seasons included. Off, the capability reports `state: disabled` without
-`unavailable_seasons`, and the episode and season lists answer an empty `200` without looking up
-the item or checking its ID (an unknown or hidden item id also gets one). The request state answers
-`none`. All of this applies without a restart. The request state still checks that the viewer can
-see the season, so it keeps answering `404` for one they cannot. A client still holding an earlier
-`available` answer reads those empty answers, so it shows no new cards either. Query validation
-done before the handler still applies while the setting is off: an invalid artwork parameter such
-as `image_size` or `still_width`, or a malformed `today`, still gets a `422`.
+The administrator setting `catalog.show_unavailable_episodes` (default `true`) controls the feature
+server-wide, seasons included. Changes apply without a restart. When off, the capability reports
+`state: disabled` without `unavailable_seasons`. The episode and season lists return an empty `200`
+without looking up the item or checking its ID, even for unknown or hidden IDs. The request state
+returns `none`. It still checks visibility and returns `404` for a season the viewer cannot see. A
+client holding an earlier `available` response receives empty lists and shows no new cards. Query
+validation still runs while the setting is off: an invalid artwork parameter such as `image_size`
+or `still_width`, or a malformed `today`, returns `422`.
 
 ### Missing and upcoming seasons
 
-`GET /api/v2/catalog/items/{id}/unavailable-seasons` (`listCatalogItemUnavailableSeasons`) lists
-the seasons of a series item that no library has a file for, in season order. A season picker shows
-them beside the seasons `listSeriesSeasons` returns, which leaves them out. A season is listed when
-all of these hold:
+`GET /api/v2/catalog/items/{id}/unavailable-seasons` (`listCatalogItemUnavailableSeasons`) lists a
+series item's seasons with no episode file in any library, in season order. A season picker shows
+them beside the seasons from `listSeriesSeasons`, which omits them. A season is listed when all of
+these hold:
 
 - it has a season row with a number above 0 (specials stay hidden);
 - at least one of its listed episodes has an `air_date`;
-- no episode in any library belongs to it, by the season row (`season_id`) or by its season number.
-  Matching both keeps a season off the list when an admin edited its number and its episodes still
-  carry the old one.
+- no episode file in any library belongs to it, matched by season row (`season_id`) or season
+  number. Checking both keeps a season off the list when an admin edits its number and its episodes
+  still carry the old one.
 
-"Any library" includes libraries the viewer cannot open, as in `listSeriesSeasons`, so a season one
-of those holds is not reported missing.
+"Any library" includes libraries the viewer cannot open, as in `listSeriesSeasons`, so seasons held
+in those libraries are omitted.
 
-Each entry carries `content_id`, `season_number`, `title`, `poster_url`, `poster_thumbhash`,
-`first_air_date` (its first dated episode), `aired_episode_count` and `state`. `state` is `missing`
-when an episode aired before today and `upcoming` when every dated episode airs today or later. The
-optional `today` query parameter (`YYYY-MM-DD`) is the viewer's local date and defaults to the
-server's UTC date. Clients send it so the split matches the one season pages make for episodes.
+Each entry includes `content_id`, `season_number`, `title`, `poster_url`, `poster_thumbhash`,
+`first_air_date` (its earliest `air_date`), `aired_episode_count` (episodes aired before today) and
+`state`. `state` is `missing` when an episode aired before today, and `upcoming` when every dated
+episode airs today or later. The optional `today` query parameter (`YYYY-MM-DD`) is the viewer's
+local date and defaults to the server's UTC date. Clients send it so this split matches the episode
+split on season pages.
 
 Season metadata comes from the database, with no metadata-provider call. `poster_url` is resolved
-as in the other season lists: a presigned, short-lived URL for cached artwork, or the stored remote
-URL unchanged. A poster stored on a plugin path may be resolved through that plugin's image
-resolver, as on other catalog reads. `poster_url` and `poster_thumbhash` are omitted when the season
-has no poster. The list takes the series' visibility rules and `library_id`: a series the viewer
-cannot open answers `404`.
+as in other season lists: a presigned, short-lived URL for cached artwork, or the stored remote URL
+unchanged. A poster on a plugin path may use that plugin's image resolver, as on other catalog
+reads. `poster_url` and `poster_thumbhash` are omitted when the season has no poster. The list
+follows the series' visibility rules and `library_id`. A series the viewer cannot open returns
+`404`.
 
-A listed season's `content_id` works with the season reads above: item detail, its episodes (an
-empty list), `unavailable-episodes` (its aired and upcoming episodes) and `request-state`. The
-capability's `unavailable_seasons: true` tells clients the list exists. Servers that predate it
-leave the field out.
+A listed season's `content_id` works with the season reads above: item detail, episodes (an empty
+list), `unavailable-episodes` (its aired and upcoming episodes) and `request-state`. The
+capability's `unavailable_seasons: true` shows the list is available. Older servers omit the field.
 
 ## External IDs on cards
 

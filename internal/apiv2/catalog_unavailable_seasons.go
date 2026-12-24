@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 )
 
@@ -15,6 +17,14 @@ type CatalogItemUnavailableSeasonsInput struct {
 	ArtworkQuery
 	LibraryID ID     `query:"library_id" doc:"The library the series is being viewed in; picks its presentation when the series is in several"`
 	Today     string `query:"today" format:"date" doc:"The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. Send it so the list agrees with the season page's own split." example:"2027-01-06"`
+	// todaySent tells an empty today, which is malformed, from an omitted one.
+	todaySent bool
+}
+
+func (in *CatalogItemUnavailableSeasonsInput) Resolve(ctx huma.Context) []error {
+	u := ctx.URL()
+	in.todaySent = u.Query().Has("today")
+	return nil
 }
 
 // UnavailableSeason is a season of a series that no library has a file for.
@@ -49,17 +59,17 @@ func (reg *Registry) listCatalogItemUnavailableSeasons(ctx context.Context, in *
 	if p != nil {
 		return nil, p
 	}
-	if !reg.unavailableEpisodesShown(ctx) {
-		return &UnavailableSeasonCollectionOutput{Body: UnavailableSeasonCollection{Collection: NewCollection([]UnavailableSeason{})}}, nil
-	}
 	today := time.Now().UTC()
-	if in.Today != "" {
+	if in.todaySent {
 		// The format check lets year 0 through, which Postgres can't store.
 		parsed, err := time.Parse(time.DateOnly, in.Today)
 		if err != nil || parsed.Year() < 1 {
 			return nil, validationProblem("query.today", codeInvalidType, "today must be a date, YYYY-MM-DD.")
 		}
 		today = parsed
+	}
+	if !reg.unavailableEpisodesShown(ctx) {
+		return &UnavailableSeasonCollectionOutput{Body: UnavailableSeasonCollection{Collection: NewCollection([]UnavailableSeason{})}}, nil
 	}
 	viewer, p := reg.itemViewer(ctx, in.Artwork(), in.LibraryID, "")
 	if p != nil {
