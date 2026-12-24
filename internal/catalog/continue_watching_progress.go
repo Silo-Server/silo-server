@@ -45,8 +45,8 @@ func NewContinueWatchingProgressFilter(pool *pgxpool.Pool) *ContinueWatchingProg
 // SupersededEpisodeProgressIDs returns the content IDs of in-progress entries
 // whose series has a later episode completed more recently than the entry's
 // own progress. Those entries are stale: the viewer already moved past them.
-// Non-episode entries never match. However long the profile's history is, no
-// completed episode is left out.
+// Non-episode entries never match. The length of the profile's history does
+// not limit the answer.
 func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store ContinueWatchingProgressStore, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
 	superseded := make(map[string]struct{})
 	if f == nil || f.pool == nil {
@@ -111,10 +111,11 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx contex
 // its hidden items, for each series.
 //
 // Run it on one generic plan without sequential scans or sorts. Until ANALYZE
-// follows a large import, the planner takes the profile for empty and picks
-// any index on it, or none, so each seek would read the whole history.
-// completedProgressSinceSQL orders by item ID, which only the primary key
-// supplies without a sort.
+// follows a large import, the planner takes the tables for empty and picks any
+// index, or none, so each seek would read far too much. The progress reads and
+// the episode lookups therefore order by the ID they seek, which only an index
+// that leads with it supplies without a sort. They write one ID as a range,
+// because an equality would make the ORDER BY redundant.
 var supersededEpisodesPostgresQuery = `
 		WITH resume AS MATERIALIZED (
 			SELECT ip.content_id, ip_progress.updated_at, ip.series_id, ip.season_number, ip.episode_number
@@ -122,8 +123,9 @@ var supersededEpisodesPostgresQuery = `
 			CROSS JOIN LATERAL (
 				SELECT e.content_id, e.series_id, e.season_number, e.episode_number
 				FROM episodes e
-				WHERE e.content_id = ip_progress.content_id
-				OFFSET 0
+				WHERE e.content_id >= ip_progress.content_id AND e.content_id <= ip_progress.content_id
+				ORDER BY e.content_id
+				LIMIT 1
 			) ip
 		), series AS MATERIALIZED (
 			SELECT series_id, min(updated_at) AS since,
@@ -138,8 +140,9 @@ var supersededEpisodesPostgresQuery = `
 			CROSS JOIN LATERAL (
 				SELECT e.series_id, e.season_number, e.episode_number
 				FROM episodes e
-				WHERE e.content_id = p.media_item_id
-				OFFSET 0
+				WHERE e.content_id >= p.media_item_id AND e.content_id <= p.media_item_id
+				ORDER BY e.content_id
+				LIMIT 1
 			) e
 			WHERE e.series_id = series.series_id
 			UNION ALL
@@ -165,8 +168,7 @@ var supersededEpisodesPostgresQuery = `
 		)`
 
 // completedProgressSinceSQL reads the profile's visible completed rows that
-// match a media item range and are newer than series.since. A single item is
-// written as a range too: an equality would make the ORDER BY redundant.
+// match a media item range and are newer than series.since.
 func completedProgressSinceSQL(itemRange string) string {
 	return `
 				SELECT p.media_item_id, date_trunc('second', p.updated_at) AS updated_at
