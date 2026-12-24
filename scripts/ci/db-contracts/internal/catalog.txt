@@ -12,4 +12,5 @@
 ./internal/catalog TestSemanticCoverageKeepsTitlesWithoutEmbeddingDB
 # Viewers see a title from a wrong match, lose a translated description, or
 # can't search for a title they see.
+./internal/catalog TestUpsertDescriptionsForIdentityDB
 ./internal/catalog TestUpsertTitlesForIdentityDB
