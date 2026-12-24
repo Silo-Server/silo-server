@@ -4449,7 +4449,7 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 	if result == nil || !result.Updated {
 		item, itemErr := s.itemRepo.GetByID(ctx, contentID)
 		if itemErr != nil || item == nil ||
-			!s.refreshAskedNobody(ctx, RefreshTargetItem, contentID, contentID, parseProcessFolderID(req.FolderID), item.Type) {
+			!s.refreshAskedNobody(ctx, RefreshTargetItem, contentID, contentID, item.Type, parseProcessFolderID(req.FolderID)) {
 			s.recordRefreshFailure(ctx, contentID, ErrMetadataNotFound, incrementDebtAttempt)
 		}
 		return ErrMetadataNotFound
@@ -5181,17 +5181,23 @@ func refreshFailureLeavesNoDebt(err error) bool {
 		errors.Is(err, access.ErrMetadataCurationScope)
 }
 
-// refreshAskedNobody reports that a refresh found nothing because no provider is
-// on at any of levels for the item (the series, for a season or episode). That
-// is not a failure to record. A refresh serving a claimed attempt still records
-// it, or the queue would hand the row out again when its claim expires.
-func (s *MetadataService) refreshAskedNobody(ctx context.Context, targetType, contentID, itemID string, folderID int, levels ...string) bool {
+// refreshAskedNobody reports that a refresh found nothing because the item (the
+// series, for a season or episode) has no provider on at any level the refresh
+// asks. That is not a failure to record. A refresh serving a claimed attempt
+// still records it, or the queue would hand the row out again when its claim
+// expires.
+func (s *MetadataService) refreshAskedNobody(ctx context.Context, targetType, contentID, itemID, itemType string, folderID int) bool {
 	if s.chainRepo == nil || refreshAttemptCounted(ctx, targetType, contentID) {
 		return false
 	}
 	ctx, err := s.withItemChainScope(ctx, itemID, folderID)
 	if err != nil {
 		return false
+	}
+	levels := []string{itemType}
+	if itemType == matchContentTypeSeries {
+		// A refresh of any part of a series asks all three.
+		levels = append(levels, "season", "episode")
 	}
 	for _, level := range levels {
 		if chain, err := s.resolveChainCached(ctx, folderID, level); err != nil || len(chain) > 0 {
@@ -5203,7 +5209,7 @@ func (s *MetadataService) refreshAskedNobody(ctx context.Context, targetType, co
 
 func (s *MetadataService) recordChildRefreshFailure(ctx context.Context, targetType, contentID, seriesID string, folderID int, refreshErr error, incrementDebtAttempt bool) {
 	if errors.Is(refreshErr, ErrMetadataNotFound) && seriesID != "" &&
-		s.refreshAskedNobody(ctx, targetType, contentID, seriesID, folderID, "season", "episode") {
+		s.refreshAskedNobody(ctx, targetType, contentID, seriesID, matchContentTypeSeries, folderID) {
 		return
 	}
 	s.recordRefreshTargetFailure(ctx, targetType, contentID, refreshErr, incrementDebtAttempt)

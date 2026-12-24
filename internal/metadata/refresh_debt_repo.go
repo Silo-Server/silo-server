@@ -74,9 +74,9 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 		))
 	)`
 
-// metadataRefreshDebtProvidersPredicate leaves out a target whose refresh would
-// ask nobody, because every library holding it has all providers switched off,
-// and would only record a failure. The row stays, so the target is due again
+// metadataRefreshDebtProvidersPredicate leaves out a target whose refresh has no
+// provider to find it, because every library holding it has them all switched
+// off, and would only record a failure. The row stays, so the target is due again
 // once a provider is switched on. The first check keeps a server with nothing
 // switched off from looking at each target.
 const metadataRefreshDebtProvidersPredicate = `(

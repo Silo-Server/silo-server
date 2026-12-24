@@ -298,22 +298,31 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 }
 
 // Refreshing an item by hand with every provider off finds nothing, which is
-// not a failure to count or retry. A provider that ran and found nothing is.
+// not a failure to count or retry. A provider that ran and found nothing is, at
+// any level the refresh asks, or each page view would ask it again.
 func TestRefreshWithEveryProviderOffRecordsNoFailure(t *testing.T) {
 	f := newProvidersOffFixture(t)
-	for _, enabled := range []bool{false, true} {
+	for _, tc := range []struct {
+		name, kind string
+		library    int
+		recorded   bool
+	}{
+		{"movie off", "movie", f.library(t, false, "movie"), false},
+		{"movie on", "movie", f.library(t, true, "movie"), true},
+		{"series off, episodes on", "series", f.library(t, false, "series", "season"), true},
+	} {
 		h := newTestHarness()
 		h.service.chainRepo = NewChainRepository(f.pool)
 		h.service.chainCache = map[string]chainCacheEntry{}
 		debts := newFakeRefreshDebtRepo()
 		h.service.refreshDebtRepo = debts
-		h.itemRepo.items["movie"] = &models.MediaItem{ContentID: "movie", Type: "movie", Title: "Movie", Status: "matched"}
-		err := h.service.RefreshTargetForLibrary(t.Context(), RefreshTargetItem, "movie", f.library(t, enabled, "movie"))
+		h.itemRepo.items["item"] = &models.MediaItem{ContentID: "item", Type: tc.kind, Title: "Item", Status: "matched"}
+		err := h.service.RefreshTargetForLibrary(t.Context(), RefreshTargetItem, "item", tc.library)
 		if !errors.Is(err, ErrMetadataNotFound) {
-			t.Fatalf("enabled=%t: err = %v, want %v", enabled, err, ErrMetadataNotFound)
+			t.Fatalf("%s: err = %v, want %v", tc.name, err, ErrMetadataNotFound)
 		}
-		if recorded := len(debts.debts) > 0; recorded != enabled {
-			t.Errorf("enabled=%t: failure recorded = %t", enabled, recorded)
+		if recorded := len(debts.debts) > 0; recorded != tc.recorded {
+			t.Errorf("%s: failure recorded = %t", tc.name, recorded)
 		}
 	}
 }
