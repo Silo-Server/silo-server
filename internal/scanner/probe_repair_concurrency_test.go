@@ -178,47 +178,119 @@ func TestPlaybackProbeEnsurerCoalescesRepairWithoutLeaderCancellationPoison(t *t
 	}
 }
 
-// A file whose probe outlasts its deadline holds up one page, not every later
-// one, and the probe that then runs behind a page is still saved.
-func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		file := &models.MediaFile{ID: 43, FilePath: "/library/slow.mkv", FileSize: 1_000_000}
-		repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{file.ID: file}}
-		probeTook := time.Minute
-		ensurer := &PlaybackProbeEnsurer{
-			fileRepo:    repo,
-			ffprobePath: "ffprobe",
-			timeout:     10 * time.Second,
-			probeFile: func(ctx context.Context, _, _ string) (*ProbeData, error) {
-				select {
-				case <-time.After(probeTook):
-					return completeProbeRepairTestData(), nil
-				case <-ctx.Done():
-					return nil, ctx.Err()
-				}
-			},
-		}
-		open := func() (*models.MediaFile, time.Duration) {
-			row, err := repo.GetByID(t.Context(), file.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			start := time.Now()
-			got, _ := ensurer.EnsureProbeForPage(t.Context(), row)
-			return got, time.Since(start)
-		}
+// pageRepairHarness opens pages of files whose probe behaves as probe says.
+type pageRepairHarness struct {
+	*PlaybackProbeEnsurer
+	repo  *probeRepairTestRepository
+	probe func(context.Context) (*ProbeData, error)
+}
 
-		if _, waited := open(); waited != ensurer.timeout {
-			t.Fatalf("first page waited %v, want the probe's %v", waited, ensurer.timeout)
+func newPageRepairHarness(files int) *pageRepairHarness {
+	h := &pageRepairHarness{repo: &probeRepairTestRepository{files: map[int]*models.MediaFile{}}}
+	for id := 1; id <= files; id++ {
+		h.repo.files[id] = &models.MediaFile{ID: id, FilePath: "/library/movie.mkv", FileSize: int64(id)}
+	}
+	h.PlaybackProbeEnsurer = NewPlaybackProbeEnsurer(nil, "ffprobe", "", 10*time.Second)
+	h.fileRepo = h.repo
+	h.probeFile = func(ctx context.Context, _, _ string) (*ProbeData, error) { return h.probe(ctx) }
+	return h
+}
+
+// open opens the page of a stored file and reports whether its details are
+// complete and how long the page waited for them.
+func (h *pageRepairHarness) open(t *testing.T, id int) (complete bool, waited time.Duration) {
+	t.Helper()
+	row, err := h.repo.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	got, _ := h.EnsureProbeForPage(t.Context(), row)
+	return !NeedsCriticalProbeRepair(got), time.Since(start)
+}
+
+// letRun gives repairs behind pages d of fake time and waits until they rest.
+func letRun(d time.Duration) {
+	time.Sleep(d) //nolint:forbidigo // synctest's fake clock
+	synctest.Wait()
+}
+
+func probeTaking(d time.Duration) func(context.Context) (*ProbeData, error) {
+	return func(ctx context.Context) (*ProbeData, error) {
+		select {
+		case <-time.After(d):
+			return completeProbeRepairTestData(), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
-		probeTook = 5 * time.Second
-		if got, waited := open(); waited != 0 || got.ID != file.ID {
-			t.Fatalf("second page waited %v, want the stored row at once", waited)
+	}
+}
+
+// A file that cannot be probed holds up one page, not every later one, and a
+// probe that succeeds behind a page is saved.
+func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
+	for name, probe := range map[string]func(context.Context) (*ProbeData, error){
+		"probe outlasts its deadline": probeTaking(time.Minute),
+		"probe cannot be killed": func(context.Context) (*ProbeData, error) {
+			time.Sleep(time.Minute) //nolint:forbidigo // synctest's fake clock
+			return nil, errProbeTimeout
+		},
+		"probe saves a row without a duration": func(context.Context) (*ProbeData, error) {
+			time.Sleep(8 * time.Second) //nolint:forbidigo // synctest's fake clock
+			data := completeProbeRepairTestData()
+			data.Duration = 0
+			return data, nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newPageRepairHarness(1)
+				h.probe = probe
+				if _, waited := h.open(t, 1); waited == 0 || waited > pageProbeTimeout {
+					t.Fatalf("first page waited %v, want one probe and at most %v", waited, pageProbeTimeout)
+				}
+				for range 2 {
+					if _, waited := h.open(t, 1); waited != 0 {
+						t.Fatalf("later page waited %v, want the stored row at once", waited)
+					}
+					letRun(5 * time.Minute)
+				}
+				h.probe = probeTaking(5 * time.Second)
+				h.open(t, 1)
+				letRun(time.Minute)
+				if complete, waited := h.open(t, 1); waited != 0 || !complete {
+					t.Fatalf("page after a good probe waited %v, complete = %v; want its details at once", waited, complete)
+				}
+			})
+		})
+	}
+}
+
+// Repairs behind pages run one at a time, so a page full of files that could
+// not be probed does not take the probe slots a play needs.
+func TestRepairsBehindPagesLeaveSlotsForPlayback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const broken = 12
+		h := newPageRepairHarness(broken + 1)
+		h.probe = probeTaking(time.Minute)
+		for id := 1; id <= broken; id++ {
+			h.open(t, id)
 		}
-		time.Sleep(probeTook) //nolint:forbidigo // synctest's fake clock
-		synctest.Wait()
-		if got, waited := open(); waited != 0 || NeedsCriticalProbeRepair(got) {
-			t.Fatalf("third page waited %v, incomplete = %v; want the details the last probe saved", waited, NeedsCriticalProbeRepair(got))
+		h.probe = probeTaking(6 * time.Second)
+		for id := 1; id <= broken; id++ {
+			h.open(t, id)
+		}
+		letRun(time.Second)
+
+		start := time.Now()
+		if _, err := h.EnsureCopySafetyCached(t.Context(), h.repo.files[broken+1]); err != nil || time.Since(start) != 6*time.Second {
+			t.Fatalf("play of another file took %v, error = %v; want only its own probe", time.Since(start), err)
+		}
+		letRun(5 * time.Minute)
+		for id := 1; id <= broken; id++ {
+			if complete, _ := h.open(t, id); !complete {
+				t.Errorf("file %d was not repaired behind its page", id)
+			}
 		}
 	})
 }

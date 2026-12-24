@@ -53,12 +53,15 @@ type batchDurationFetcher interface {
 // PlaybackProbeEnsurer repairs probe metadata for catalog responses. Neither
 // half of it runs the H.264 bitstream scan: no catalog surface may block on it.
 type PlaybackProbeEnsurer interface {
-	// EnsureProbeForPage does the probe repair alone, and does not wait again
-	// for a file that could not be probed. Every surface uses it — see
-	// prepareFiles.
+	// EnsureProbeForPage does the probe repair alone, without waiting again
+	// for a file that could not be probed. It returns the best row it has, with
+	// an error while that row is incomplete.
 	EnsureProbeForPage(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
+	// EnsureProbeOnly does the probe repair alone and always waits for it. A
+	// read that prepares a play uses it — see WithPlaybackProbes.
+	EnsureProbeOnly(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
 	// EnsureCopySafetyCached adds the copy-safety verdict when it is already
-	// known, and never execs ffmpeg. Watch surfaces add it — see
+	// known, and never execs ffmpeg. Watch surfaces use it — see
 	// preparePlaybackFiles.
 	EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error)
 }
@@ -5166,6 +5169,16 @@ func (s *DetailService) prepareBrowseFiles(ctx context.Context, files []*models.
 	return s.prepareFiles(ctx, files, false)
 }
 
+type playbackProbesKey struct{}
+
+// WithPlaybackProbes marks a detail read that prepares a play. It waits for a
+// probe repair every time, as native playback does, where a page answers with
+// what is stored once a file could not be probed. Jellyfin clients start
+// playback from the item detail and have no other probe.
+func WithPlaybackProbes(ctx context.Context) context.Context {
+	return context.WithValue(ctx, playbackProbesKey{}, true)
+}
+
 func (s *DetailService) prepareFiles(ctx context.Context, files []*models.MediaFile, withCopySafety bool) []*models.MediaFile {
 	if len(files) == 0 {
 		return files
@@ -5177,14 +5190,19 @@ func (s *DetailService) prepareFiles(ctx context.Context, files []*models.MediaF
 			continue
 		}
 		if s.probeEnsurer != nil {
-			ensured, err := s.probeEnsurer.EnsureProbeForPage(ctx, file)
-			// A file marked damaged has no codec to judge, and asking would
-			// probe it again.
-			if err == nil && withCopySafety && !ensured.ProbeRejected() {
-				ensured, err = s.probeEnsurer.EnsureCopySafetyCached(ctx, ensured)
+			ensure := s.probeEnsurer.EnsureProbeForPage
+			if ctx.Value(playbackProbesKey{}) != nil {
+				ensure = s.probeEnsurer.EnsureProbeOnly
 			}
-			if err == nil && ensured != nil {
+			ensured, err := ensure(ctx, file)
+			if ensured != nil {
 				file = ensured
+			}
+			// Asking about an incomplete row would probe the file again.
+			if err == nil && withCopySafety {
+				if ensured, err = s.probeEnsurer.EnsureCopySafetyCached(ctx, file); err == nil && ensured != nil {
+					file = ensured
+				}
 			}
 		}
 		if withCopySafety && s.copySafetyRacer != nil && file.ID > 0 && file.VideoCopySafetyUnknown() {
