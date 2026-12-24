@@ -275,16 +275,25 @@ func (e *edit) record(ctx context.Context) (err error) {
 	return nil
 }
 
+// editionsOfChangeSQL selects the editions $1 of a change and those that the
+// books $2, where they are and were, have now. An undo writes to all of these
+// books.
+const editionsOfChangeSQL = `
+	SELECT id FROM unnest($1::text[]) AS id
+	UNION SELECT edition_content_id FROM book_editions WHERE work_content_id = ANY($2::text[])`
+
 // readUndo returns the last change of the book, or nil when the admin cannot
-// undo it: it is too old, or one of its editions is in a library that they may
-// not edit.
+// undo it: it is too old, or a book that it would write to has an edition in a
+// library that they may not edit.
 func readUndo(ctx context.Context, q querier, bookID string) (*BookChange, error) {
 	var change BookChange
-	var editions []string
+	var editions, books []string
 	err := q.QueryRow(ctx, `
-		SELECT id, action, edition_content_id, created_at, editions FROM book_edition_changes
+		SELECT id, action, edition_content_id, created_at, editions,
+		       ARRAY(SELECT link->>'work' FROM jsonb_array_elements((before->'links') || (before->'after')) AS link)
+		FROM book_edition_changes
 		WHERE work_content_id = $1 AND created_at > now() - `+undoWindow+`
-		ORDER BY id DESC LIMIT 1`, bookID).Scan(&change.ID, &change.Action, &change.EditionID, &change.At, &editions)
+		ORDER BY id DESC LIMIT 1`, bookID).Scan(&change.ID, &change.Action, &change.EditionID, &change.At, &editions, &books)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -296,7 +305,7 @@ func readUndo(ctx context.Context, q querier, bookID string) (*BookChange, error
 	}
 	rows, err := q.Query(ctx, `
 		SELECT ARRAY(SELECT held.media_folder_id FROM `+catalog.LibraryMembershipsWithHidden+` held WHERE held.content_id = e.id)
-		FROM unnest($1::text[]) AS e(id)`, editions)
+		FROM (`+editionsOfChangeSQL+`) AS e(id)`, editions, books)
 	if err != nil {
 		return nil, fmt.Errorf("reading the libraries of the last change of book %s: %w", bookID, err)
 	}
@@ -330,7 +339,7 @@ func (e *edit) undo(ctx context.Context, changeID int64) error {
 	if err := json.Unmarshal(stored, &was); err != nil {
 		return fmt.Errorf("decoding change %d of book %s: %w", changeID, e.book.BookID, err)
 	}
-	if err := e.lockAsLeft(ctx, was.After); err != nil {
+	if err := e.lockAsLeft(ctx, was); err != nil {
 		return err
 	}
 	if was.Other != nil {
@@ -396,22 +405,34 @@ func (e *edit) undo(ctx context.Context, changeID int64) error {
 	return nil
 }
 
-// lockAsLeft locks the editions of a change and their books, checks that the
-// admin may edit them, and that each is still where the change left it.
-func (e *edit) lockAsLeft(ctx context.Context, left []recordedLink) error {
+// lockAsLeft locks the editions of a change, the books they are in and were in,
+// and every edition that those have now. It checks that the admin may edit them
+// all, and that each edition of the change is still where the change left it.
+func (e *edit) lockAsLeft(ctx context.Context, was changeRecord) error {
+	var books []string
+	for _, link := range slices.Concat(was.Links, was.After) {
+		books = append(books, link.Work)
+	}
 	if _, err := e.tx.Exec(ctx, `
-		SELECT 1 FROM media_items WHERE type = 'book' AND content_id IN (
-			SELECT work_content_id FROM book_editions WHERE edition_content_id = ANY($1::text[])) ORDER BY content_id FOR UPDATE`, e.editions); err != nil {
+		SELECT 1 FROM media_items WHERE content_id = ANY($1::text[]) ORDER BY content_id FOR UPDATE`, books); err != nil {
 		return fmt.Errorf("locking books: %w", err)
 	}
-	if _, err := catalog.LockMetadataCurationItems(ctx, e.tx, e.editions...); err != nil {
+	rows, err := e.tx.Query(ctx, editionsOfChangeSQL, e.editions, books)
+	if err != nil {
+		return fmt.Errorf("reading the editions of a change: %w", err)
+	}
+	involved, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("reading the editions of a change: %w", err)
+	}
+	if _, err := catalog.LockMetadataCurationItems(ctx, e.tx, involved...); err != nil {
 		return err
 	}
 	now, err := readLinks(ctx, e.tx, e.editions)
 	if err != nil {
 		return err
 	}
-	if !slices.EqualFunc(now, left, func(a, b recordedLink) bool { return a.Edition == b.Edition && a.Work == b.Work }) {
+	if !slices.EqualFunc(now, was.After, func(a, b recordedLink) bool { return a.Edition == b.Edition && a.Work == b.Work }) {
 		return ErrChangedSince
 	}
 	return nil

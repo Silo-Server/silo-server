@@ -277,6 +277,22 @@ func TestEditionChangesAreRefusedDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.wantTogether(road, taleEbook)
+
+	// Undone, it goes back to the book it was taken from. That one has got an
+	// edition in the other library since.
+	s.exec(`DELETE FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`, taleEbook, elsewhere)
+	late := s.add(book{title: "A Walker's Tale", author: "Ben Ford"})
+	s.exec(`UPDATE media_item_libraries SET media_folder_id = $2 WHERE content_id = $1`, late, elsewhere)
+	s.exec(`INSERT INTO book_editions (edition_content_id, work_content_id, link_source) VALUES ($1, $2, 'title_author')`, late, taleBook)
+	taken := s.edited(s.service.Editions(t.Context(), roadBook))
+	if _, err := s.service.UndoChange(curator, Change{BookID: roadBook}, taken.Undo.ID); !errors.Is(err, access.ErrMetadataCurationScope) {
+		t.Errorf("undoing into a book with an edition the curator lacks = %v, want %v", err, access.ErrMetadataCurationScope)
+	}
+	if shown := s.edited(s.service.Editions(curator, roadBook)); shown.Undo != nil {
+		t.Error("the curator is offered an undo that is refused")
+	}
+	s.edited(s.service.UndoChange(t.Context(), Change{BookID: roadBook}, taken.Undo.ID))
+	s.wantTogether(tale, taleEbook)
 }
 
 // The user store in files follows a book by the moves noted for it. The lists
