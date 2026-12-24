@@ -3,6 +3,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -65,6 +66,7 @@ func newBookTable(t *testing.T) *bookTable {
 	b.details = catalog.NewDetailService(catalog.NewItemRepository(pool), catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
 		catalog.NewPersonRepository(pool), scanner.NewFileRepository(pool))
 	b.details.SetUserStoreProvider(pgstore.NewPostgresProvider(pool))
+	b.details.SetFolderRepository(catalog.NewFolderRepository(pool))
 	return b
 }
 
@@ -176,7 +178,7 @@ func (b *bookTable) hidingRecording() map[string]catalog.AccessFilter {
 // other books share its author, genre or series.
 func (b *bookTable) addBooks() {
 	b.add("book",
-		tableEdition{name: "print", kind: "ebook", library: "open", author: "print author", series: "saga", index: 2, genres: []string{b.tag + " print genre"}, age: 8},
+		tableEdition{name: "print", kind: "ebook", library: "open", author: "print author", series: "saga", index: 2, genres: []string{b.tag + " print genre", b.tag + " other genre"}, age: 8},
 		tableEdition{name: "secret", kind: "audiobook", library: "closed", author: "shared author, secret author", narrator: "secret narrator", series: "secret saga", index: 7,
 			genres: []string{b.tag + " secret genre"}, age: 17, tags: []string{"gore"}, matched: true},
 		tableEdition{name: "second", kind: "audiobook", library: "open", author: "second author", narrator: "second narrator", genres: []string{b.tag + " print genre"}, age: 8})
@@ -232,6 +234,26 @@ func (b *bookTable) surfaces() map[string]func(context.Context, catalog.AccessFi
 			}
 			cards, err := b.details.LocalizeItemModels(ctx, items, f)
 			return []any{cards, authors}, err
+		},
+		"home cards": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			items, err := stored(ctx)
+			if err != nil {
+				return nil, err
+			}
+			cards, _, err := b.details.LocalizeSectionItems(ctx, items, f)
+			return cards, err
+		},
+		// Callers show their own items when these fail, so they must not.
+		"cards that cannot be translated": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
+			items, err := stored(ctx)
+			if err != nil {
+				return nil, err
+			}
+			missing := -1
+			f.PresentationLibraryID = &missing
+			listed, listErr := b.details.LocalizeItemModels(ctx, items, f)
+			home, _, homeErr := b.details.LocalizeSectionItems(ctx, items, f)
+			return []any{listed, home}, errors.Join(listErr, homeErr)
 		},
 		"library collage": func(ctx context.Context, f catalog.AccessFilter) (any, error) {
 			return catalog.NewLibraryCollectionRepository(b.pool).ListCollectionCollageSources(ctx, ids, f)
@@ -488,6 +510,7 @@ func TestBooksBesideABookDB(t *testing.T) {
 	b := newBookTable(t)
 	b.addBooks()
 	b.add("read since", tableEdition{name: "read recording", kind: "audiobook", library: "open", author: "print author", age: 8})
+	b.add("more alike", tableEdition{name: "more alike print", kind: "ebook", library: "open", author: "other author", genres: []string{b.tag + " other genre", b.tag + " print genre"}, age: 8})
 	b.exec(`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress)
 		SELECT $1, 'reader', content_id, id, '', 1 FROM media_files WHERE content_id = $2`, b.userID, b.id("prequel"))
 	limited := b.hidingRecording()["rating"]
@@ -525,7 +548,7 @@ func TestBooksBesideABookDB(t *testing.T) {
 		if got := row(related.AlsoByAuthor); got != "read since, first of saga (played)" {
 			t.Errorf("%s: also by the author: %s", page, got)
 		}
-		if got := row(related.Similar); got != "alike" {
+		if got := row(related.Similar); got != "more alike, alike" {
 			t.Errorf("%s: similar: %s", page, got)
 		}
 	}
@@ -543,7 +566,7 @@ func TestBooksBesideABookDB(t *testing.T) {
 		return strings.Join(names, ", ")
 	}
 	check := func(t *testing.T) {
-		if got, want := groups(t, catalog.AudiobookGroupByAuthor, b.viewer(nil)), "other author 1 books 0 s 0 finished, print author 2 books 200 s 1 finished, "+
+		if got, want := groups(t, catalog.AudiobookGroupByAuthor, b.viewer(nil)), "other author 2 books 0 s 0 finished, print author 2 books 200 s 1 finished, "+
 			"secret author 1 books 100 s 0 finished, shared author 2 books 100 s 0 finished, third author 1 books 100 s 0 finished"; got != want {
 			t.Errorf("authors: %s\nwant %s", got, want)
 		}

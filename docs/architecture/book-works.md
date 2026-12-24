@@ -136,8 +136,9 @@ comes from that edition is then replaced by the next one in the same order that 
 may see: title, overview, genres, dates, cover, authors and series. An admin's
 edits of the book itself stay. `DetailService.ShowBooksTo` does this for a finished page of
 items, in one step for the page, and costs a viewer without limits nothing.
-`LocalizeItemModels` and the reads of detail pages and cards call it. **Code that turns
-items into cards without them must call it itself.** A query that reads only covers uses
+`LocalizeItemModels`, `LocalizeSectionItems` and the reads of detail pages and cards call
+it. **Code that turns items into cards, or resolves their covers, without them must call
+it itself.** A query that reads only covers uses
 `shownPosterSQL`, and `ListBookAuthors` reads the authors of the shown edition.
 
 Lists still filter and sort by the book's own row. So a book can be found by a genre, or

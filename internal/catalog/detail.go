@@ -1585,7 +1585,9 @@ func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language s
 // LocalizeItemModels applies presentation-language localization to a batch of
 // media items with a single lookup, after ShowBooksTo. Items without a
 // localization row are returned unchanged; the result preserves input order and
-// length.
+// length. A lookup that fails is logged and leaves the items untranslated: callers
+// answer an error with their own items, which may have the text of an edition the
+// viewer may not see.
 func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
@@ -1596,8 +1598,8 @@ func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.
 		localized[i] = cloneMediaItem(item)
 	}
 	targets, locs, err := s.loadItemLocalizations(ctx, items, filter)
-	if err != nil || s.itemLocRepo == nil {
-		return localized, err
+	if err != nil {
+		logUntranslated(ctx, "items", err)
 	}
 	for i, item := range items {
 		if item == nil {
@@ -1608,6 +1610,10 @@ func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.
 		}
 	}
 	return localized, nil
+}
+
+func logUntranslated(ctx context.Context, what string, err error) {
+	slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "shown without translation", "component", "catalog", "what", what, "error", err)
 }
 
 func (s *DetailService) LocalizeSeasonModel(ctx context.Context, season *models.Season, filter AccessFilter) (*models.Season, error) {
