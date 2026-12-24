@@ -584,3 +584,57 @@ func (r *SeasonRepository) UpdateArtworkIfSourceMatches(ctx context.Context, con
 	}
 	return tag.RowsAffected() > 0, nil
 }
+
+// FilelessSeasonSummary is a listed season of a series with no file in any
+// library, with the air date of its first dated episode.
+type FilelessSeasonSummary struct {
+	ContentID    string
+	SeasonNumber int
+	FirstAirDate time.Time
+	// Aired counts the dated episodes before the date the list was asked for.
+	Aired int
+}
+
+// ListFilelessSummaries returns, in season order, the series' stored seasons
+// other than specials that have at least one listed, dated episode and no
+// episode in any library, whether it belongs to the season by ID or by number
+// (an admin can edit a season's number without its episodes'; two checks, so
+// each uses its own index). Aired counts the episodes before today (a calendar
+// date), of those ListFilelessBySeasonID lists.
+func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID string, today time.Time) ([]FilelessSeasonSummary, error) {
+	query := `
+		SELECT s.content_id, s.season_number, MIN(e.air_date),
+		       COUNT(*) FILTER (WHERE e.air_date < $2::date)
+		FROM seasons s
+		JOIN episodes e ON e.season_id = s.content_id AND NOT e.unlisted AND e.air_date IS NOT NULL
+		WHERE s.series_id = $1
+		  AND s.season_number > 0
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM episodes
+			WHERE episodes.season_id = s.content_id
+			  AND ` + episodeAvailabilityPredicate + `
+		  )
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM episodes
+			WHERE episodes.series_id = s.series_id AND episodes.season_number = s.season_number
+			  AND ` + episodeAvailabilityPredicate + `
+		  )
+		GROUP BY s.content_id, s.season_number
+		ORDER BY s.season_number ASC`
+	rows, err := r.pool.Query(ctx, query, seriesID, today.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("listing fileless seasons: %w", err)
+	}
+	defer rows.Close()
+	var out []FilelessSeasonSummary
+	for rows.Next() {
+		var s FilelessSeasonSummary
+		if err := rows.Scan(&s.ContentID, &s.SeasonNumber, &s.FirstAirDate, &s.Aired); err != nil {
+			return nil, fmt.Errorf("scanning fileless season: %w", err)
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}

@@ -681,6 +681,7 @@ func registerCatalogItems(reg *Registry) {
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/unavailable-episodes", "listCatalogItemUnavailableEpisodes", "catalog",
 		"The episodes of a season item that no library has a file for, aired or not, in episode order: episodes still to air and aired ones still missing. Only episodes with an air_date are listed; a client compares it with its own local date to tell the two apart. still_is_episode_still tells an episode's own still from series artwork.")), grantedCatalogRead), reg.listCatalogItemUnavailableEpisodes)
 	registerCatalogItemRequestState(reg)
+	registerCatalogItemUnavailableSeasons(reg)
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/manga-files", "listCatalogItemMangaFiles", "catalog",
 		"The chapter files of a manga series, as file descriptors.")), grantedCatalogRead), reg.listCatalogItemMangaFiles)
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/versions", "listCatalogItemVersions", "catalog",

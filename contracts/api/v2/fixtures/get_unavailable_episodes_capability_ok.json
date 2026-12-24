@@ -1,5 +1,6 @@
 {
-  "revision": "bf11658a0185510397141448cc1c92b3044966db254c5812d92719228912de32",
+  "revision": "297beabbf67790558c19b4d459ce4462feb7a355ce3d4d834ff849cce4c6b9cd",
   "state": "available",
-  "allowed": true
+  "allowed": true,
+  "unavailable_seasons": true
 }

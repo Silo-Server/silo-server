@@ -687,7 +687,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getProgressCapabilities allowed":              {governs: []string{"syncProgress", "listProgress"}},
 	"getRatingsCapability allowed":                 {governs: []string{"setRating"}},
 	"getSubtitleFontsCapability allowed":           {governs: []string{"getCJKSubtitleFont"}},
-	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "getCatalogItemRequestState"}},
+	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "listCatalogItemUnavailableSeasons", "getCatalogItemRequestState"}},
 	"getSettingsContractCapabilities allowed":      {governs: []string{"getSettingsContract"}},
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},

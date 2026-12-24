@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
@@ -180,6 +181,28 @@ func (f *fakeCatalog) ItemUnavailableEpisodes(_ context.Context, _ handlers.Item
 	missing := handlers.EpisodeView{ContentID: "episode:signal-harbor-s01e08", SeasonNumber: 1, EpisodeNumber: 8, Title: "The Last Beacon", AirDate: "2022-03-25"}
 	upcoming := handlers.EpisodeView{ContentID: "episode:signal-harbor-s01e10", SeasonNumber: 1, EpisodeNumber: 10, Title: "Next Week", AirDate: "2099-01-07"}
 	return []handlers.EpisodeView{missing, upcoming}, nil
+}
+
+// SeriesUnavailableSeasons answers Signal Harbor's seasons 2 and 3, each
+// missing or upcoming by the date it is asked for.
+func (f *fakeCatalog) SeriesUnavailableSeasons(_ context.Context, _ handlers.ItemViewer, id string, today time.Time) ([]handlers.UnavailableSeasonView, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if id != "series:signal-harbor" {
+		return nil, notFoundItem()
+	}
+	seasons := []handlers.UnavailableSeasonView{
+		{ContentID: "series:signal-harbor-S02", SeasonNumber: 2, Title: "Season 2", FirstAirDate: "2025-01-17", PosterURL: "https://images.example/season.webp", PosterThumbhash: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w"},
+		{ContentID: "series:signal-harbor-S03", SeasonNumber: 3, Title: "Season 3", FirstAirDate: "2025-06-13"},
+	}
+	for i := range seasons {
+		seasons[i].State = handlers.UnavailableSeasonUpcoming
+		if seasons[i].FirstAirDate < today.Format(time.DateOnly) {
+			seasons[i].State, seasons[i].AiredEpisodeCount = handlers.UnavailableSeasonMissing, 1
+		}
+	}
+	return seasons, nil
 }
 
 func (f *fakeCatalog) SeasonRequestTitle(_ context.Context, _ handlers.ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
