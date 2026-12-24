@@ -339,7 +339,8 @@ func (r dbReader) editions(ctx context.Context, ids []string) ([]*edition, error
 
 // relatedSQL has one branch per link rule, each on its own index, so that the
 // plan stays the same once PostgreSQL caches it for any parameters. The series
-// and title branches also return the author and which edition asked.
+// and title branches also return the author and which of them was asked for,
+// counting the series positions first.
 var relatedSQL = `
 	SELECT w.content_id, 0, ''
 	FROM unnest($1::text[], $2::text[]) AS k(provider, id)
@@ -357,7 +358,7 @@ var relatedSQL = `
 		(SELECT content_id FROM ebook_series WHERE lower(series_name) = b.series AND series_index = b.position::numeric LIMIT ` + fmt.Sprint(maxTitleMatches) + `)
 	) s
 	UNION ALL
-	SELECT t.content_id, b.n, ` + firstAuthorSQL("t.content_id") + `
+	SELECT t.content_id, b.n + COALESCE(cardinality($5::text[]), 0), ` + firstAuthorSQL("t.content_id") + `
 	FROM unnest($7::text[]) WITH ORDINALITY AS b(title, n)
 	CROSS JOIN LATERAL (
 		SELECT content_id FROM media_items WHERE title_normalized = b.title AND type IN ('audiobook', 'ebook') LIMIT ` + fmt.Sprint(maxTitleMatches) + `
@@ -384,21 +385,35 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 			workKeys, workValues = append(workKeys, key), append(workValues, id)
 		}
 	}
-	// Without an author the metadata rules cannot hold: NULL matches no row.
-	series, titles, positions := make([]*string, len(editions)), make([]*string, len(editions)), make([]*float64, len(editions))
-	for i, e := range editions {
+	// Editions of one book ask the same, so each question is asked once.
+	type place struct {
+		series, author string
+		position       float64
+	}
+	type name struct{ title, author string }
+	places, names := make(map[place]bool), make(map[name]bool)
+	for _, e := range editions {
 		for provider, value := range e.editionIDs {
 			editionKeys, editionValues = append(editionKeys, provider), append(editionValues, value)
 		}
+		// Without an author the metadata rules cannot hold.
 		if e.author == "" {
 			continue
 		}
 		if e.series != "" && e.seriesIndex != nil {
-			series[i], positions[i] = &e.series, e.seriesIndex
+			places[place{e.series, e.author, *e.seriesIndex}] = true
 		}
 		if e.title != "" {
-			titles[i] = &e.title
+			names[name{e.title, e.author}] = true
 		}
+	}
+	var series, titles, authors []string
+	var positions []float64
+	for p := range places {
+		series, positions, authors = append(series, p.series), append(positions, p.position), append(authors, p.author)
+	}
+	for n := range names {
+		titles, authors = append(titles, n.title), append(authors, n.author)
 	}
 	rows, err := r.tx.Query(ctx, relatedSQL, workKeys, workValues, editionKeys, editionValues, series, positions, titles) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
@@ -408,7 +423,7 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 	var id, author string
 	var n int
 	_, err = pgx.ForEachRow(rows, []any{&id, &n, &author}, func() error {
-		if n == 0 || personKey(author) == editions[n-1].author {
+		if n == 0 || personKey(author) == authors[n-1] {
 			ids = append(ids, id)
 		}
 		return nil

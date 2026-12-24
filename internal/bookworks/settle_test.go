@@ -374,6 +374,91 @@ func (r memoryReader) decisions(_ context.Context, ids []string) (confirmed, ign
 	return with(r.confirmed), with(r.ignored), nil
 }
 
+// Settling says nothing about whether the grouping is right. Each case is a
+// library, what changes in it, and the groups and works wanted after both.
+func TestDecideGroups(t *testing.T) {
+	road := func(title string, change func(*worldBook)) worldBook {
+		b := worldBook{kind: kindAudiobook, title: title, author: "Ada Marsh", dir: title}
+		change(&b)
+		return b
+	}
+	work := func(openLibrary, hardcover int) func(*worldBook) {
+		return func(b *worldBook) { b.openLibrary, b.hardcover = openLibrary, hardcover }
+	}
+	inSeries := func(b *worldBook) { b.series, b.index = "Roads", 1 }
+	tests := []struct {
+		name          string
+		before, after []worldBook
+		manual        [][2]int
+		groups        string
+		works         []string // checked where not empty
+	}{
+		{
+			name:   "one book cannot join the parts of another recording",
+			before: []worldBook{road("Roads", inSeries), road("Roads Part 1", inSeries), road("Roads Part 2", inSeries)},
+			groups: "0 0 2",
+		},
+		{
+			name:   "a refresh names the work of another book",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(2, 0))},
+			after:  []worldBook{road("One", work(2, 0)), road("Two", work(2, 0))},
+			groups: "0 1", works: []string{"book-ol-1", "book-ol-2"},
+		},
+		{
+			name:   "a refresh ties two works of one catalog through another",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(2, 0))},
+			after:  []worldBook{road("One", work(1, 5)), road("Two", work(2, 5))},
+			groups: "0 1", works: []string{"book-ol-1", "book-ol-2"},
+		},
+		{
+			name:   "a refresh ties works of two catalogs",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(0, 5))},
+			after:  []worldBook{road("One", work(1, 5)), road("Two", work(0, 5))},
+			groups: "0 0", works: []string{"book-ol-1", "book-ol-1"},
+		},
+		{
+			name:   "no edition names the work any more",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(1, 0))},
+			after:  []worldBook{road("One", work(2, 0)), road("Two", work(0, 0))},
+			groups: "0 0", works: []string{"book-ol-1", "book-ol-1"},
+		},
+		{
+			name:   "a file names the work of another book",
+			before: []worldBook{road("One", work(1, 0)), road("Two", work(2, 0))},
+			after:  []worldBook{road("One", func(b *worldBook) { b.openLibrary, b.fromFile = 2, true }), road("Two", work(2, 0))},
+			groups: "0 0", works: []string{"book-ol-2", "book-ol-2"},
+		},
+		{
+			name:   "an ID ties two books that an admin linked by hand",
+			before: []worldBook{road("One", work(0, 0)), road("Two", work(0, 0))},
+			after:  []worldBook{road("One", work(3, 0)), road("Two", work(3, 0))},
+			manual: [][2]int{{0, 0}, {1, 1}},
+			groups: "0 1", works: []string{"book-ol-3"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := world{books: tt.before, after: tt.after, manual: tt.manual}
+			l := newMemoryLibrary(w)
+			for _, step := range []func(){func() {}, func() { l.change(w) }} {
+				step()
+				for _, e := range l.editions {
+					l.ensure(t, e.id)
+				}
+			}
+			got := l.workIDs()
+			if groupsOf(got) != tt.groups {
+				t.Fatalf("groups = %q, want %q", groupsOf(got), tt.groups)
+			}
+			for i, want := range tt.works {
+				if got[i] != want {
+					t.Errorf("work of book %d = %s, want %s", i, got[i], want)
+				}
+			}
+		})
+	}
+}
+
 // Whatever a library holds, processing its editions in any order must reach
 // one grouping, with the same works, and stay there. Each random library is
 // settled, changed the way refreshes and an admin change one, and settled

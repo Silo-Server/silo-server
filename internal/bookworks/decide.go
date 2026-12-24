@@ -386,7 +386,7 @@ func (st *state) apart(a, b *edition, r rule) bool {
 // two parts of one recording.
 func differentBooks(a, b *edition) bool {
 	return a.seriesIndex != nil && b.seriesIndex != nil && *a.seriesIndex != *b.seriesIndex ||
-		isBoxSet(a.title) != isBoxSet(b.title) || differentParts(a.title, b.title)
+		a.title != b.title && (isBoxSet(a.title) != isBoxSet(b.title) || differentParts(a.title, b.title))
 }
 
 // conflicting reports whether a and b name different works in one catalog.
