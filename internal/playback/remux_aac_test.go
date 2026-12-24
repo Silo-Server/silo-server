@@ -46,7 +46,7 @@ func TestRemuxCopiesAACIntoFragmentedMP4(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	outputPath := filepath.Join(dir, "remux.mp4")
-	args := buildRemuxArgsWithLeadingPictureDropV3(sourcePath, "mp4", 0, false, -1, 0, false, false, 0, 0, 0, false, "aac", nil)
+	args := buildRemuxArgsWithLeadingPictureDropV3(sourcePath, "mp4", 0, false, -1, 0, false, false, 0, 0, 0, false, "aac", nil, false)
 	args[len(args)-1] = outputPath
 	if output, err := exec.CommandContext(ctx, ffmpegPath, args...).CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg remux failed: %v\n%s", err, output)

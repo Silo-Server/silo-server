@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
@@ -697,6 +698,82 @@ func TestPrepareTransportV3RunsProgressiveRemuxOnTranscodeNodeThroughProxy(t *te
 	stored, ok := recipes.cards[transport.transportID]
 	if !ok || stored.TranscodeTransportID != transport.transportID || stored.RoutingExecutionNodeID != transcode.ID || stored.InputPath == "" {
 		t.Fatalf("durable remux authority = %#v, want active transport %q", stored, transport.transportID)
+	}
+}
+
+// Regression (#3663): a browser can't seek past a progressive remux's lead-in,
+// so a short skip played from the keyframe before the target and went back.
+// The stream starts at the target only when the process running FFmpeg knows
+// how. With an older node the plan has to name the keyframe the stream really
+// starts at, or subtitles and progress are off by the lead-in.
+func TestWebProgressiveRemuxStartsAtTheRequestedPosition(t *testing.T) {
+	const requested, keyframe = 25.5, 19.4
+	node := func(features ...string) *nodepool.Node {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, playback.HWAccelInfo{TransportFeatures: features})
+		}))
+		t.Cleanup(server.Close)
+		return &nodepool.Node{ID: 42, URL: server.URL}
+	}
+	const relay, execute, exact = playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureProgressiveRemuxExecutionV1, playback.TransportFeatureRemuxExactStartV1
+	for _, tc := range []struct {
+		name, platform   string
+		proxy, transcode *nodepool.Node
+		wantOrigin       float64
+	}{
+		{"served here", "web", nil, nil, requested},
+		{"a native player skips the lead-in itself", "android", nil, nil, keyframe},
+		{"an older proxy", "web", node(relay), nil, keyframe},
+		{"an older transcode node behind a current proxy", "web", node(relay, exact), node(execute), keyframe},
+		{"a current transcode node behind an older proxy", "web", node(relay), node(execute, exact), requested},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler.JWTSecret = "test-secret"
+			handler.NodeRecipeStore = &recordingRecipeCardStoreV3{}
+			handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) { return keyframe, 0, nil }
+			policy := config.DefaultPlaybackRoutingPolicy()
+			if tc.transcode != nil {
+				policy.RemuxExecution = config.PlaybackExecutionPreferTranscode
+			}
+			handler.PlaybackConfig = func() config.PlaybackConfig { return config.PlaybackConfig{Routing: policy} }
+			handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{ProxyNode: tc.proxy, TranscodeNode: tc.transcode}}
+			start := v3HandlerStartRequest()
+			start.ClientPlaybackContext.Device.Platform = tc.platform
+			mode := withNativeDeliveryFeaturesV3(headerAuthenticatedMediaV3(nil), start)
+			// Planning reads each node's capabilities before it picks a route.
+			for target, n := range map[nodeauth.Target]*nodepool.Node{nodeauth.TargetProxy: tc.proxy, nodeauth.TargetTranscode: tc.transcode} {
+				if n != nil {
+					if _, err := handler.lookupRemoteCapabilitiesV3(t.Context(), target, n.URL, false); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			plan := identityProxyPlanV3(playback.DeliveryRemuxProgressiveV3)
+			plan.Timeline.SourceStartSeconds = requested
+			transport, transportErr := handler.prepareTransportV3(httptest.NewRequest(http.MethodPost, "/", nil),
+				&playback.Session{ID: "session-exact-start", UserID: 7, ProfileID: "profile-1"}, v3HandlerFixtureFile(t),
+				playback.PlannerResultV3{Plan: plan, PlayMethod: playback.PlayRemux, TargetAudioCodec: "aac"}, mode)
+			if transportErr != nil {
+				t.Fatal(transportErr)
+			}
+			defer transport.rollback()
+			if served := tc.proxy != nil && strings.HasPrefix(transport.url, tc.proxy.URL); served != (tc.proxy != nil) {
+				t.Fatalf("stream url = %q, want it served by proxy %v", transport.url, tc.proxy)
+			}
+			parsed, err := url.Parse(transport.url)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := playback.RemuxStartsExactly(parsed.Query()); got != (tc.wantOrigin == requested) {
+				t.Errorf("stream url = %q, exact start = %v", transport.url, got)
+			}
+			timeline := plan.Timeline
+			if timeline.StreamOriginSeconds != tc.wantOrigin || timeline.TimelineOffsetSeconds != tc.wantOrigin ||
+				*timeline.SeekWindowStartSeconds != tc.wantOrigin || timeline.PlayerStartSeconds != requested-tc.wantOrigin {
+				t.Errorf("timeline = %+v, want origin %v", timeline, tc.wantOrigin)
+			}
+		})
 	}
 }
 

@@ -310461,6 +310461,17 @@
             }
           },
           {
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "in": "query",
+            "name": "remux_start",
+            "schema": {
+              "enum": [
+                "exact"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Set by the server when the attempt negotiated progressive_range_refusal_v1: a GET whose Range starts past byte 0, or is a suffix range, answers 409 instead of streaming from the origin.",
             "in": "query",
             "name": "remux_range",
@@ -310616,6 +310627,17 @@
             }
           },
           {
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "in": "query",
+            "name": "remux_start",
+            "schema": {
+              "enum": [
+                "exact"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Set by the server when the attempt negotiated progressive_range_refusal_v1: a GET whose Range starts past byte 0, or is a suffix range, answers 409 instead of streaming from the origin.",
             "in": "query",
             "name": "remux_range",
@@ -310686,6 +310708,17 @@
             "in": "query",
             "name": "origin",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "in": "query",
+            "name": "remux_start",
+            "schema": {
+              "enum": [
+                "exact"
+              ],
               "type": "string"
             }
           },
@@ -310841,6 +310874,17 @@
             "in": "query",
             "name": "origin",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "in": "query",
+            "name": "remux_start",
+            "schema": {
+              "enum": [
+                "exact"
+              ],
               "type": "string"
             }
           },
@@ -311281,6 +311325,17 @@
             }
           },
           {
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "in": "query",
+            "name": "remux_start",
+            "schema": {
+              "enum": [
+                "exact"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Set by the server when the attempt negotiated progressive_range_refusal_v1: a GET whose Range starts past byte 0, or is a suffix range, answers 409 instead of streaming from the origin.",
             "in": "query",
             "name": "remux_range",
@@ -311453,6 +311508,17 @@
             "in": "query",
             "name": "origin",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by the server beside seek for a web client when the node that runs the remux advertises remux_exact_start_v1: the MP4 marks the pictures before the seek position as not to be shown, so playback starts at that position. Without it playback starts at the keyframe before it.",
+            "in": "query",
+            "name": "remux_start",
+            "schema": {
+              "enum": [
+                "exact"
+              ],
               "type": "string"
             }
           },
@@ -311940,6 +312006,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "The MP4 marks the pictures before seek as not to be shown, so playback starts there and not at the keyframe before it. This node advertises remux_exact_start_v1.",
+            "in": "query",
+            "name": "remux_start",
+            "schema": {
+              "enum": [
+                "exact"
+              ],
+              "type": "string"
+            }
           }
         ],
         "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After. A GET for a playback session the node runs a session or progressive remux for, or served a progressive remux for within the last ten minutes (a seek or a reconnect) continues a job the node holds and skips the cap on arrival; one transport may overlap another. A request that skipped the cap is checked again before registering: if the playback session has neither a running transport nor a progressive remux served in the last ten minutes, the request needs a free slot like other new work and is refused at the cap.",
@@ -312082,6 +312159,17 @@
             "in": "query",
             "name": "seek",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The MP4 marks the pictures before seek as not to be shown, so playback starts there and not at the keyframe before it. This node advertises remux_exact_start_v1.",
+            "in": "query",
+            "name": "remux_start",
+            "schema": {
+              "enum": [
+                "exact"
+              ],
               "type": "string"
             }
           }

@@ -350,6 +350,9 @@ type mediaAuthModeV3 struct {
 	// mid-stream range instead of restarting at its origin. It changes the
 	// stream URL only, so it is not part of plan identity.
 	progressiveRangeRefusal bool
+	// remuxExactStart is playback.RemuxExactStartV3: a seeked progressive
+	// remux starts at the requested position when its executor supports it.
+	remuxExactStart bool
 	// hlsTransportMarker is the hls delivery's hls_transport_marker_v1
 	// feature: the plan's HLS URL carries playback.TransportQueryParam, so a
 	// request from a playlist a replan replaced is refused instead of driving
@@ -370,6 +373,7 @@ func withNativeDeliveryFeaturesV3(mode mediaAuthModeV3, req playback.StartReques
 	mode.hlsQueryStreamToken = mode.hlsVariableSubstitution || playback.CastSinkV3(req)
 	mode.progressiveRangeRefusal = playback.ProgressiveRangeRefusalV3(req)
 	mode.hlsTransportMarker = playback.HLSTransportMarkerV3(req)
+	mode.remuxExactStart = playback.RemuxExactStartV3(req)
 	return mode
 }
 
@@ -466,6 +470,18 @@ func (h *PlaybackHandler) egressRefusesRemuxRangeV3(ctx context.Context, servedB
 	}
 	capabilities, err := h.lookupRemoteCapabilitiesV3(ctx, nodeauth.TargetProxy, proxyNode.URL, true)
 	return err == nil && slices.Contains(capabilities.transportFeatures, playback.TransportFeatureRemuxRangeRefusalV1)
+}
+
+// remuxStartsExactlyV3 reports whether the process that runs a progressive
+// remux honors playback.RemuxStartQueryParam: this server when node is nil,
+// otherwise a node that advertises TransportFeatureRemuxExactStartV1. Like
+// egressRefusesRemuxRangeV3 it reads the snapshot planning used.
+func (h *PlaybackHandler) remuxStartsExactlyV3(ctx context.Context, target nodeauth.Target, node *nodepool.Node) bool {
+	if node == nil {
+		return true
+	}
+	capabilities, err := h.lookupRemoteCapabilitiesV3(ctx, target, node.URL, true)
+	return err == nil && slices.Contains(capabilities.transportFeatures, playback.TransportFeatureRemuxExactStartV1)
 }
 
 // recipeCardStoreV3 is the shared control-plane store central keeps a recipe
@@ -3954,6 +3970,13 @@ func (h *PlaybackHandler) prepareIdentityTransportV3(r *http.Request, session *p
 			if result.RemuxResumeLeadingPictureDrop && timeline.copySeekAnchorResolved {
 				streamURL = appendPlaybackQueryV3(streamURL, playback.RemuxStreamOriginQueryParam, strconv.FormatFloat(timeline.streamOriginSeconds, 'f', -1, 64))
 			}
+			if !servedByProxy {
+				executorNode = nil // the local fallback runs the remux here
+			}
+			if mode.remuxExactStart && timeline.copySeekAnchorResolved && h.remuxStartsExactlyV3(r.Context(), executorTarget, executorNode) {
+				streamURL = appendPlaybackQueryV3(streamURL, playback.RemuxStartQueryParam, playback.RemuxStartExact)
+				configureCopyRemuxTimelineV3(result.Plan, seek)
+			}
 		}
 		if mode.progressiveRangeRefusal && h.egressRefusesRemuxRangeV3(r.Context(), servedByProxy, proxyNode) {
 			streamURL = appendPlaybackQueryV3(streamURL, playback.RemuxRangeQueryParam, playback.RemuxRangeRefuse)
@@ -4701,7 +4724,9 @@ func (h *PlaybackHandler) savedProgressV3(ctx context.Context, userID int, profi
 // A copy remux starts at the preceding keyframe selected by the demuxer, not
 // necessarily at the requested source position. Its player clock therefore
 // begins at the resolved stream origin and advances through the copied pre-roll
-// before reaching the requested position. Neither progressive nor growing HLS
+// before reaching the requested position. A web client's progressive remux
+// starts at the requested position instead (playback.RemuxStartQueryParam), and
+// passes that as the origin. Neither progressive nor growing HLS
 // copy transports can seek arbitrarily inside their current response.
 func configureCopyRemuxTimelineV3(plan *playback.PlanV3, origin float64) {
 	if plan == nil {

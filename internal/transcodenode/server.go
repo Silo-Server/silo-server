@@ -1848,7 +1848,7 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	if s.nodeRowID != nil && s.core != nil && s.opener != nil {
 		if nodeID, ok := s.nodeRowID(); ok && nodeID > 0 {
 			info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxExecutionV1,
-				playback.TransportFeatureThemeAudioExecutionV1}
+				playback.TransportFeatureThemeAudioExecutionV1, playback.TransportFeatureRemuxExactStartV1}
 		}
 	}
 	info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeaturePreparedTracksV1,
@@ -3067,6 +3067,7 @@ func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 		DVMode: playback.RemuxDVMode(claims.RemuxDVMode), FFmpegPath: cfg.Playback.FFmpegPath,
 		DropResumeLeadingPictures: claims.RemuxResumeLeadingPictureDrop,
 		StreamOriginSeconds:       playback.RemuxStreamOrigin(r.URL.Query()),
+		ExactStart:                playback.RemuxStartsExactly(r.URL.Query()),
 		ContentType:               playback.RemuxContentType(claims.AudioOnly), AudioOnly: claims.AudioOnly,
 		SourceAudioChannels: claims.SourceAudioChannels, TargetAudioChannels: claims.TargetAudioChannels,
 		TargetAudioBitrateKbps: claims.TargetAudioBitrateKbps, CopyAudioCodec: claims.CopyAudioCodec,

@@ -34,7 +34,8 @@ func hevcSliceNALTypes(annexB []byte) []int {
 // the seek's CRA and decode cleanly; B-pyramid reordering is what lets extra
 // frames, a keyframe among them, past the concat outpoint. The primer starts
 // on the plan's origin keyframe, read from the Matroska Cues. A seek into the
-// first GOP gets the plain copy.
+// first GOP gets the plain copy. Either way an exact start (#3663) puts the
+// requested picture at time zero, with the lead-in from the keyframe before it.
 func TestPrimedRemuxStartsOnTheSourceIDRThenTheSeekKeyframe(t *testing.T) {
 	if testing.Short() {
 		t.Skip("real FFmpeg integration test")
@@ -83,7 +84,7 @@ func TestPrimedRemuxStartsOnTheSourceIDRThenTheSeekKeyframe(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			session, err := startRemuxWithOptions(ctx, openGOP, "mp4", test.seek, true, -1, 0, RemuxDVRejectP7V3, ffmpeg, false, 2, 2, 128, true, "", &origin)
+			session, err := startRemuxWithOptions(ctx, openGOP, "mp4", test.seek, true, -1, 0, RemuxDVRejectP7V3, ffmpeg, false, 2, 2, 128, true, "", &origin, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -103,6 +104,13 @@ func TestPrimedRemuxStartsOnTheSourceIDRThenTheSeekKeyframe(t *testing.T) {
 			}
 			if decode := run(t, "-v", "error", "-i", output, "-f", "null", "-"); bytes.Contains(decode, []byte("[hevc @")) {
 				t.Fatalf("decoding the primed stream failed:\n%s", decode)
+			}
+			frame := func(args ...string) string {
+				return string(run(t, append(append([]string{"-v", "error"}, args...), "-frames:v", "1", "-f", "md5", "-")...))
+			}
+			if got, want := frame("-copyts", "-i", output, "-map", "0:v", "-vf", `select=gte(t\,-0.01)`),
+				frame("-ss", strconv.FormatFloat(test.seek, 'f', 3, 64), "-i", openGOP, "-map", "0:V:0"); got != want {
+				t.Fatalf("frame at time zero = %s, want the source frame at %gs = %s", got, test.seek, want)
 			}
 			if test.want[1] != cra {
 				return

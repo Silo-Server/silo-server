@@ -1003,6 +1003,9 @@ URL carries `remux_range=refuse` (`progressive_range_refusal_v1`) only when its
 proxy advertises it, because an older proxy streams a mid-stream range from the
 origin. The proxy refuses before it relays, so a transcode node needs no marker
 for it.
+Proxies and transcode nodes publish `remux_exact_start_v1`: a web client's remux
+URL carries `remux_start=exact` only when the node that runs FFmpeg advertises
+it.
 The transcode-executed shape also requires the shared node-recipe store. The API
 writes the plan-scoped transport record before publishing the proxy URL; the
 API's resolve checks it before the transcode node starts each progressive
@@ -1452,7 +1455,16 @@ carries, since its origin is read from a served segment.
 
 **Progressive remux** is a freshly generated chunked response with no byte-range
 support, so it uses the same resolved keyframe origin and player pre-roll offset;
-the window is open-ended and seeks go through the server. The response ends
+the window is open-ended and seeks go through the server. A browser cannot seek
+in such a response, so it would ignore `player_start_seconds` and play from the
+keyframe. A web client's remux therefore starts at the requested position
+(`remux_start=exact` on the stream URL): the MP4 keeps the pictures from the
+keyframe on, with an edit list that tells the browser to decode them without
+showing them. `stream_origin` and `timeline_offset` then equal the requested
+position and `player_start` is 0. The plan uses this only when the process
+running FFmpeg supports it: this server, or a node that advertises
+`remux_exact_start_v1`. On an older node the plan names the keyframe, and
+playback starts there. The response ends
 cleanly only when FFmpeg read the source to its end. If reading the source fails
 partway, or FFmpeg fails, the server aborts the response instead (no final chunk
 on HTTP/1.1, a stream reset on HTTP/2). A client must treat an incomplete

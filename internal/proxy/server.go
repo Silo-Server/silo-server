@@ -449,7 +449,7 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 		return playback.HWAccelInfo{}, err
 	}
 	info.Transformations = registry.Advertised()
-	info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureRemuxRangeRefusalV1}
+	info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureRemuxRangeRefusalV1, playback.TransportFeatureRemuxExactStartV1}
 	// A probe token is bound to this node and a probe receipt names it, so a
 	// proxy that has not learned its node ID would refuse the one and send none
 	// of the other: it advertises neither, and the API measures through a
@@ -1198,6 +1198,7 @@ func (s *Server) serveRemuxClaims(w http.ResponseWriter, r *http.Request, claims
 		FFmpegPath:                s.watcher.Config().Playback.FFmpegPath,
 		DropResumeLeadingPictures: claims.RemuxResumeLeadingPictureDrop,
 		StreamOriginSeconds:       playback.RemuxStreamOrigin(r.URL.Query()),
+		ExactStart:                playback.RemuxStartsExactly(r.URL.Query()),
 		ContentType:               playback.RemuxContentType(claims.AudioOnly),
 		AudioOnly:                 claims.AudioOnly,
 		SourceAudioChannels:       claims.SourceAudioChannels,
