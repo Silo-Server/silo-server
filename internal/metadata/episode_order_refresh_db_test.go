@@ -403,9 +403,16 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	checkUnlisted(1, 2, false, "relisted S1E2")
 }
 
+// sidecarProvider is a languageTextProvider of the local tier, as the NFO
+// provider is.
+type sidecarProvider struct{ *languageTextProvider }
+
+func (sidecarProvider) IdentityHints(context.Context, SearchQuery) map[string]string { return nil }
+
 // A library that switched from TVDB to a plugin keeps by-date files on TVDB's
 // episodes. A refresh moves each to the plugin's episode for its date with its
-// watch progress, and leaves files it can't place for certain, files named by
+// watch progress, although the file's NFO is read at the numbers it is linked
+// at. It leaves files it can't place for certain, files named by
 // number, and every file while a library of the series still asks TVDB.
 func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
@@ -481,6 +488,9 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 			{SeasonNumber: 1, EpisodeNumber: 4, Title: "Third upload", AirDate: "2020-01-04"},
 		}},
 	}
+	nfo := sidecarProvider{&languageTextProvider{slug: "nfo", types: []string{"series"},
+		episodes: map[string][]EpisodeResult{"en": {{SeasonNumber: 2020, EpisodeNumber: 1, Title: "First upload", AirDate: "2020-01-02"}}},
+	}}
 	check := func(label string, want map[string]string) {
 		t.Helper()
 		for name, episode := range want {
@@ -496,11 +506,11 @@ func TestRefreshMovesDatedFilesOffASwitchedOffProviderDB(t *testing.T) {
 	}
 
 	setTVDB(true)
-	refreshSeriesWith(t, f, series, videos)
+	refreshSeriesWith(t, f, series, nfo, videos)
 	check("TVDB on", files)
 
 	setTVDB(false)
-	refreshSeriesWith(t, f, series, videos)
+	refreshSeriesWith(t, f, series, nfo, videos)
 	upload, err := f.episodes.GetBySeriesAndNumber(ctx, series, 1, 1)
 	if err != nil {
 		t.Fatal(err)

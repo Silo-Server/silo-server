@@ -26,10 +26,13 @@ import (
 // numbering of the provider that numbers the series: the episodes it lists
 // (with the local providers', which are numbered like the files), the seasons
 // it returned episodes for, and, when its seasons call answered, every season
-// it shows (nil otherwise). provider is that provider's slug.
+// it shows (nil otherwise). provider is that provider's slug and own the
+// episodes it lists itself: a local provider answers at the numbers a file is
+// linked at now, so its answer can't tell that a file is on the wrong episode.
 type defaultOrderListing struct {
 	provider      string
 	listed        []EpisodeResult
+	own           []EpisodeResult
 	loadedSeasons []int32
 	shownSeasons  []int32
 }
@@ -47,7 +50,7 @@ func defaultOrderListingFor(structures *providerStructures, preferred string) (d
 	if failed || structure == nil || (preferred != "" && structure.slug != preferred) || structure.artworkOnly() {
 		return defaultOrderListing{}, false
 	}
-	listing := defaultOrderListing{provider: structure.slug, loadedSeasons: targetSeasonNumbers(nil, structure.episodes)}
+	listing := defaultOrderListing{provider: structure.slug, own: structure.episodes, loadedSeasons: targetSeasonNumbers(nil, structure.episodes)}
 	var seasons []SeasonResult
 	for i := range structures.list {
 		if p := &structures.list[i]; p.local || p == structure {
@@ -440,9 +443,13 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 	if err != nil {
 		return err
 	}
-	moved, err := s.moveFilesOffDisabledProviders(ctx, tx, seriesID, listing)
-	if err != nil {
-		return err
+	moved := 0
+	// A season refresh (lockOrder) sees one season, which can't rule out
+	// another episode of the same day.
+	if !lockOrder && listing.shownSeasons != nil {
+		if moved, err = s.moveFilesOffDisabledProviders(ctx, tx, seriesID, listing.own); err != nil {
+			return err
+		}
 	}
 	if marked == 0 && moved == 0 {
 		return nil
@@ -530,18 +537,19 @@ func disabledEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) (
 
 // moveFilesOffDisabledProviders moves by-date files from episodes only a
 // switched-off provider numbered to the episode the series' numbering provider
-// (listing) has for the file's date, inside tx, with the episode's user state.
+// has for the file's date (own, every episode it lists), inside tx, with the
+// episode's user state.
 // The link pass reads only unlinked files, so nothing else would move them. An
 // episode moves whole or not at all: every file on it must be named by date
 // and pick the same listed episode by the link pass's own rules. The row it
 // leaves stays stored, unlisted. It returns how many episodes moved.
-func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx pgx.Tx, seriesID string, listing defaultOrderListing) (int, error) {
+func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx pgx.Tx, seriesID string, own []EpisodeResult) (int, error) {
 	off, err := disabledEpisodeProviders(ctx, tx, seriesID)
 	if err != nil || len(off) == 0 {
 		return 0, err
 	}
-	numbered := make(map[episodeSlot]bool, len(listing.listed))
-	for _, ep := range listing.listed {
+	numbered := make(map[episodeSlot]bool, len(own))
+	for _, ep := range own {
 		numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] = true
 	}
 	rows, err := tx.Query(ctx, `
@@ -561,11 +569,11 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 			rows.Close()
 			return 0, fmt.Errorf("scanning an episode of %s: %w", seriesID, err)
 		}
-		if !numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] && (ep.TvdbID != "" || ep.TmdbID != "") &&
+		if numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] {
+			byDate[airDate] = append(byDate[airDate], ep)
+		} else if (ep.TvdbID != "" || ep.TmdbID != "") &&
 			(ep.TvdbID == "" || off[contentid.ProviderTVDB]) && (ep.TmdbID == "" || off[contentid.ProviderTMDB]) {
 			stale[ep.ContentID] = true
-		} else if airDate != "" {
-			byDate[airDate] = append(byDate[airDate], ep)
 		}
 	}
 	rows.Close()
@@ -586,10 +594,7 @@ func (s *MetadataService) moveFilesOffDisabledProviders(ctx context.Context, tx 
 		}
 		var to *models.Episode
 		if file.Dated.airDate != "" {
-			if ep, ok := selectAirDateEpisodeCandidate(byDate[file.Dated.airDate], nil, file.Dated); ok &&
-				numbered[episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}] {
-				to = ep
-			}
+			to, _ = selectAirDateEpisodeCandidate(byDate[file.Dated.airDate], nil, file.Dated)
 		}
 		if before, seen := target[file.EpisodeID]; seen && before != to {
 			to = nil
