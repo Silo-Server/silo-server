@@ -633,6 +633,7 @@ type MetadataService struct {
 	dbPool                  *pgxpool.Pool
 	orderWriteSlots         chan struct{} // see lockEpisodeOrderWrites; nil without a bound
 	recsStaler              RecommendationStaler
+	bookWorks               BookWorkLinker
 
 	dedupLocks         keyedDedupLocks
 	onDemandRefresh    keyedRefreshSet
@@ -4060,6 +4061,7 @@ func (s *MetadataService) mergeAndPersist(
 		// Only a successful write can record applied files.
 		req.sidecarMatch.storeChildRecords(ctx, item, created)
 	}
+	s.linkBook(ctx, contentID, contentType)
 
 	return &ProcessResult{
 		ContentID: contentID,
@@ -10761,6 +10763,9 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 	})
 	if err != nil {
 		return fmt.Errorf("reattributing user state %s -> %s: %w", fromContentID, toContentID, err)
+	}
+	if err := catalog.MoveBookLinksTx(ctx, tx, fromContentID, toContentID); err != nil {
+		return err
 	}
 
 	for _, step := range steps {

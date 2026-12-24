@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	pgvector "github.com/pgvector/pgvector-go"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/lang"
@@ -59,7 +61,14 @@ type Service struct {
 	// libraryCreated sets up each library an import created, as creating a
 	// library in the editor does. It runs after the import commits.
 	libraryCreated LibraryCreatedFunc
+	// ensureBook gives an imported audiobook or ebook its book. It runs after
+	// the import commits.
+	ensureBook EnsureBookFunc
 }
+
+// EnsureBookFunc links an audiobook or ebook to its book, creating the book
+// when it has none (bookworks.Service.EnsureWork).
+type EnsureBookFunc func(ctx context.Context, editionContentID string) (string, error)
 
 // LibraryCreatedFunc adds what a new library starts with beyond its catalog,
 // such as its Home rows.
@@ -92,6 +101,60 @@ func (s *Service) WithLibraryCreated(fn LibraryCreatedFunc) *Service {
 		s.libraryCreated = fn
 	}
 	return s
+}
+
+// WithBooks sets how an import gives the audiobooks and ebooks it brought
+// their books, which a bundle does not carry, and returns the service.
+func (s *Service) WithBooks(fn EnsureBookFunc) *Service {
+	if s != nil {
+		s.ensureBook = fn
+	}
+	return s
+}
+
+// dropBooks removes the books of a bundle, which hold no links to their
+// editions, and what refers to them.
+func dropBooks(bundle *Bundle) {
+	books := make(map[string]bool)
+	bundle.Items = slices.DeleteFunc(bundle.Items, func(item ItemRecord) bool {
+		if item.Type == "book" {
+			books[item.ContentID] = true
+		}
+		return books[item.ContentID]
+	})
+	if len(books) == 0 {
+		return
+	}
+	bundle.People = slices.DeleteFunc(bundle.People, func(p PersonRecord) bool { return books[p.ContentID] })
+	bundle.Embeddings = slices.DeleteFunc(bundle.Embeddings, func(e EmbeddingRecord) bool { return books[e.MediaItemID] })
+	bundle.Files = slices.DeleteFunc(bundle.Files, func(f FileRecord) bool { return books[f.ContentID] })
+	bundle.LibraryLinks = slices.DeleteFunc(bundle.LibraryLinks, func(l LibraryLinkRecord) bool { return books[l.ContentID] })
+}
+
+// importedEditions returns the content IDs of the audiobooks and ebooks in
+// items.
+func importedEditions(items []ItemRecord) []string {
+	var ids []string
+	for _, item := range items {
+		if bookid.HasWorkIDs(item.Type) {
+			ids = append(ids, item.ContentID)
+		}
+	}
+	return ids
+}
+
+// linkImportedBooks gives each edition its book once the import committed. A
+// failed one is logged, and linked when the edition is next scanned or refreshed.
+func (s *Service) linkImportedBooks(ctx context.Context, editions []string) {
+	if s.ensureBook == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	for _, id := range editions {
+		if _, err := s.ensureBook(ctx, id); err != nil {
+			slog.WarnContext(ctx, "link imported edition to its book", "component", "catalogseed", "content_id", id, "error", err)
+		}
+	}
 }
 
 // createdLibrary is a library an import created, by its local ID.
@@ -166,10 +229,13 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	if bundle.Manifest.FormatVersion != CurrentBundleVersion {
 		return nil, ErrUnsupportedBundleVersion
 	}
+	dropBooks(bundle)
 	for i := range bundle.Items {
 		bundle.Items[i].OriginalLanguage = lang.Canonical(bundle.Items[i].OriginalLanguage)
 		bundle.Items[i].Countries = lang.CanonicalCountries(bundle.Items[i].Countries)
 	}
+
+	editions := importedEditions(bundle.Items)
 
 	totalWork := len(bundle.Libraries) + len(bundle.Items) + len(bundle.Embeddings) + len(bundle.Seasons) + len(bundle.Episodes) + len(bundle.Files) + len(bundle.LibraryLinks) + 1
 	if totalWork <= 0 {
@@ -408,6 +474,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 			return nil, fmt.Errorf("committing catalog seed import: %w", err)
 		}
 		s.setUpCreatedLibraries(ctx, createdLibraries)
+		s.linkImportedBooks(ctx, editions)
 
 		reportProgress("Catalog import completed", totalWork, totalWork)
 		return result, nil
@@ -628,6 +695,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		return nil, fmt.Errorf("committing catalog seed import: %w", err)
 	}
 	s.setUpCreatedLibraries(ctx, createdLibraries)
+	s.linkImportedBooks(ctx, editions)
 
 	reportProgress("Catalog import completed", totalWork, totalWork)
 	return result, nil

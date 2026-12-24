@@ -1,0 +1,2 @@
+# Every run of the embedding job pays to embed every book again.
+./internal/recommendations TestBookEmbeddingTextMatchesItsSQLPostgres

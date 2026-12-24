@@ -255,7 +255,7 @@ func (s *Service) loadExportTotals(ctx context.Context, folderIDs []int) (export
 		return totals, fmt.Errorf("counting export files: %w", err)
 	}
 	if err := s.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM media_item_libraries WHERE media_folder_id = ANY($1)`,
+		SELECT COUNT(*) FROM media_item_libraries WHERE media_folder_id = ANY($1) AND `+notABookSQL,
 		folderIDs,
 	).Scan(&totals.Links); err != nil {
 		return totals, fmt.Errorf("counting export library links: %w", err)
@@ -302,11 +302,19 @@ func (s *Service) loadExportTotals(ctx context.Context, folderIDs []int) (export
 	return totals, nil
 }
 
+// notABookSQL leaves out the memberships of books (type 'book'). A bundle
+// carries their editions but not the links between them, and an import makes
+// the books anew from the editions.
+const notABookSQL = `NOT EXISTS (
+			SELECT 1 FROM media_items book
+			WHERE book.content_id = media_item_libraries.content_id AND book.type = 'book'
+		)`
+
 const exportContentIDsCTE = `
 	WITH exported_content_ids AS (
 		SELECT DISTINCT content_id
 		FROM media_item_libraries
-		WHERE media_folder_id = ANY($1)
+		WHERE media_folder_id = ANY($1) AND ` + notABookSQL + `
 		UNION
 		SELECT DISTINCT content_id
 		FROM media_files
@@ -320,7 +328,7 @@ const exportSeriesIDsCTE = `
 	WITH exported_content_ids AS (
 		SELECT DISTINCT content_id
 		FROM media_item_libraries
-		WHERE media_folder_id = ANY($1)
+		WHERE media_folder_id = ANY($1) AND ` + notABookSQL + `
 		UNION
 		SELECT DISTINCT content_id
 		FROM media_files
@@ -745,7 +753,7 @@ func (s *Service) streamLibraryLinkRecords(ctx context.Context, folderIDs []int,
 	rows, err := s.pool.Query(ctx, `
 		SELECT content_id, media_folder_id, first_seen_at
 		FROM media_item_libraries
-		WHERE media_folder_id = ANY($1)
+		WHERE media_folder_id = ANY($1) AND `+notABookSQL+`
 		ORDER BY media_folder_id ASC, content_id ASC`,
 		folderIDs,
 	)

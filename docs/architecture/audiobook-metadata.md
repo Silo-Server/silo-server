@@ -319,9 +319,11 @@ keys the target lacks.
 Because work keys never reach a plugin, an admin can no longer search for or
 look up a book by a Hardcover id.
 
-Literary work linking scores a shared work id at 0.90 (link source
-`external_id`), below a shared edition id and a shared series, and above an
-author conflict. The evidence is shown in the candidate, not scored.
+A work id links editions into one book and gives the book its content ID; see
+[book-works.md](book-works.md). The admin candidate list still scores a shared
+work id at 0.90 (link source `external_id`), below a shared edition id and a
+shared series, and above an author conflict. The evidence is shown in the
+candidate, not scored.
 
 ## Unmatched audiobooks and `status`
 

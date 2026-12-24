@@ -46,6 +46,16 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 		return 0, 0, 0, err
 	}
 	s.deleteOrphanedBookArtwork(ctx, orphanedImageDirs)
+	if s.literaryWorkLinker != nil {
+		if err := s.literaryWorkLinker.RefreshPending(ctx); err != nil {
+			slog.WarnContext(ctx, "refreshing books after removing missing files failed", "component", "scanner", "folder_id", folder.ID, "error", err)
+		}
+		if scope.Full {
+			if err := s.literaryWorkLinker.LinkMissing(ctx, folder.ID); err != nil {
+				slog.WarnContext(ctx, "linking editions without a book failed", "component", "scanner", "folder_id", folder.ID, "error", err)
+			}
+		}
+	}
 	if trashErr != nil {
 		return 0, removedMemberships, deletedItems, &TrashError{
 			Err:                fmt.Errorf("emptying trash for folder %d: %w", folder.ID, trashErr),

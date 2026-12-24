@@ -142,8 +142,10 @@ type WorkSummaryProvider interface {
 	GetSummaryForContentID(ctx context.Context, contentID string, filter AccessFilter) (*WorkSummary, error)
 }
 
+// LiteraryWorkLinker links an audiobook or ebook to its book and refreshes the
+// book. *bookworks.Service implements it.
 type LiteraryWorkLinker interface {
-	AutoLinkContent(ctx context.Context, contentID string) (string, bool, error)
+	EnsureWork(ctx context.Context, editionContentID string) (string, error)
 }
 
 type WorkSummaryBatchProvider interface {

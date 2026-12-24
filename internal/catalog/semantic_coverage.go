@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -50,25 +52,28 @@ type catalogTypeCoverage struct {
 	Ready      bool
 }
 
+// embeddingEligibleSQL is the shared embed-eligibility predicate over
+// media_items aliased mi.
+var embeddingEligibleSQL = embeddingvectors.ItemEligibilityWhereClause("mi")
+
 // semanticCoverageByTypeSQL counts, per media type, the embed-eligible items
 // (the coverage denominator) and those that already carry a current-model
 // embedding (the numerator). The eligibility predicate is shared with the
-// recommendations population via embeddingvectors.ItemEligibilityWhereClause;
-// it is inlined here as a literal so the count stays a single round trip.
+// recommendations population via embeddingvectors.ItemEligibilityWhereClause.
 // Counting both over one read of the catalog makes the numerator a subset of
 // the denominator, so a stale embedding left on a now-unmatched item can never
 // push a per-type ratio above 1. The model filter belongs in the join: in WHERE
 // it would drop titles without a current embedding from the denominator and
 // every type would look covered. media_item_id is the embeddings' primary key,
 // so the join adds no rows.
-const semanticCoverageByTypeSQL = `
+var semanticCoverageByTypeSQL = `
 SELECT mi.type, COUNT(*) AS eligible, COUNT(e.media_item_id) AS vectorized
 FROM media_items mi
 LEFT JOIN media_item_embeddings e
   ON e.media_item_id = mi.content_id AND ($2 = '' OR e.model = $2)
 WHERE ` + catalogSearchExcludeMangaChaptersSQL + `
   AND ($1::text[] IS NULL OR mi.type = ANY($1))
-  AND (mi.status = 'matched' OR mi.type IN ('audiobook','ebook'))
+  AND ` + embeddingEligibleSQL + `
 GROUP BY mi.type`
 
 // catalogSemanticCoverageByType returns per-type eligible and vectorized counts

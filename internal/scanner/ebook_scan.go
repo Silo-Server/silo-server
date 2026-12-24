@@ -773,13 +773,8 @@ func (s *Scanner) autoLinkLiteraryWork(ctx context.Context, contentID string) {
 	if s == nil || s.literaryWorkLinker == nil || strings.TrimSpace(contentID) == "" {
 		return
 	}
-	workID, linked, err := s.literaryWorkLinker.AutoLinkContent(ctx, contentID)
-	if err != nil {
-		slog.WarnContext(ctx, "literary work auto-link failed", "component", "scanner", "content_id", contentID, "error", err)
-		return
-	}
-	if linked {
-		slog.InfoContext(ctx, "literary work auto-linked", "component", "scanner", "content_id", contentID, "work_id", workID)
+	if _, err := s.literaryWorkLinker.EnsureWork(ctx, contentID); err != nil {
+		slog.WarnContext(ctx, "linking an edition to its book failed", "component", "scanner", "content_id", contentID, "error", err)
 	}
 }
 

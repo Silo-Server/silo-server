@@ -37,6 +37,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/autoscan"
 	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/bookworks"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -1120,7 +1121,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		detailSvc.SetRootClaimRepository(rootClaimRepo)
 		detailSvc.SetGroupClaimRepository(groupClaimRepo)
 		detailSvc.SetWorkSummaryProvider(literaryRepo)
-		detailSvc.SetLiteraryWorkLinker(literaryService)
+		detailSvc.SetLiteraryWorkLinker(bookworks.NewService(deps.DB))
 		detailSvc.SetProbeEnsurer(deps.ProbeEnsurer)
 		detailSvc.SetChapterThumbnailQueuer(deps.ChapterThumbnailQueuer)
 		if deps.TrickplayReader != nil {
@@ -2108,7 +2109,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			privateStore = api
 		}
 		catalogSeedService := catalogseed.NewService(deps.DB, deps.PersonRepo, recommendations.NewRepo(deps.DB)).
-			WithLibraryCreated(sections.NewRepository(deps.DB).SeedNewLibrarySections)
+			WithLibraryCreated(sections.NewRepository(deps.DB).SeedNewLibrarySections).
+			WithBooks(bookworks.NewService(deps.DB).EnsureWork)
 		if deps.Config != nil {
 			catalogSeedService.WithEmbeddingModel(deps.Config.Recommendations.EmbeddingModel)
 		}

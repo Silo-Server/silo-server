@@ -1541,6 +1541,18 @@ func MangaChapterExclusionWhere(alias string) string {
 	return "NOT EXISTS (SELECT 1 FROM manga_chapters mc WHERE mc.chapter_content_id = " + alias + ".content_id)"
 }
 
+// LinkedEditionExclusionWhere returns a WHERE predicate that hides an
+// audiobook or ebook linked to a book (type='book') in book_editions, which
+// lists show in its place. An edition not linked yet passes, so while the
+// upgrade links an existing library every book appears exactly once. Reads that
+// address an edition by its ID, and Audiobookshelf's, must not call it.
+//
+// It probes the primary key of book_editions, like MangaChapterExclusionWhere,
+// and a movie or series has no row there.
+func LinkedEditionExclusionWhere(alias string) string {
+	return "NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = " + alias + ".content_id)"
+}
+
 // browseGroupByColumns returns the columns needed for GROUP BY when joining
 // with the junction table.
 func browseGroupByColumns(alias string) string {

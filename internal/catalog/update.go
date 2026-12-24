@@ -165,7 +165,7 @@ func (u *MetadataUpdate) clearedRatingSources() []string {
 // UpdateMediaItemMetadata updates specific metadata fields on a media_items row.
 func (s *DetailService) UpdateMediaItemMetadata(ctx context.Context, contentID string, upd *MetadataUpdate) error {
 	relinkWork := false
-	if (s.workLinker != nil && upd.Title != nil) || upd.CustomTags != nil {
+	if s.workLinker != nil || upd.CustomTags != nil {
 		item, err := s.itemRepo.GetByID(ctx, contentID)
 		if errors.Is(err, ErrItemNotFound) && upd.CustomTags != nil {
 			return s.customTagsTargetMissing(ctx, contentID)
@@ -173,7 +173,7 @@ func (s *DetailService) UpdateMediaItemMetadata(ctx context.Context, contentID s
 		if err != nil {
 			return err
 		}
-		relinkWork = s.workLinker != nil && upd.Title != nil && (item.Type == searchTypeEbook || item.Type == detailTypeAudiobook)
+		relinkWork = s.workLinker != nil && (item.Type == searchTypeEbook || item.Type == detailTypeAudiobook)
 		if upd.CustomTags != nil && item.Type != AdminCatalogTypeMovie && item.Type != AdminCatalogTypeSeries {
 			return ErrCustomTagsUnsupported
 		}
@@ -184,11 +184,12 @@ func (s *DetailService) UpdateMediaItemMetadata(ctx context.Context, contentID s
 	if err := s.itemRepo.UpdateMetadata(ctx, contentID, upd); err != nil {
 		return err
 	}
-	// Every explicit book-title save retries best-effort linking, including
-	// resubmitting a saved title after an earlier linking failure.
+	// Every save of an edition reaches its book: a new title can move it to
+	// another one, and the book may show the edition's text. A save repeated
+	// after a failure here tries again.
 	if relinkWork {
-		if _, _, err := s.workLinker.AutoLinkContent(ctx, contentID); err != nil {
-			slog.WarnContext(ctx, "catalog: literary work auto-link after metadata update failed", "content_id", contentID, "error", err)
+		if _, err := s.workLinker.EnsureWork(ctx, contentID); err != nil {
+			slog.WarnContext(ctx, "catalog: linking the edition to its book after a metadata update failed", "content_id", contentID, "error", err)
 		}
 	}
 	return nil

@@ -120,6 +120,9 @@ func (l *PGLibraryRefreshItemLister) ListLibraryItems(ctx context.Context, libra
 		JOIN media_folders f ON f.id = mil.media_folder_id
 		JOIN media_items mi ON mi.content_id = mil.content_id
 		WHERE mil.media_folder_id = $1
+		  -- A book has no files or provider of its own; its editions are
+		  -- listed here themselves, and refresh it.
+		  AND mi.type <> 'book'
 		  -- An item an admin ignored is left unmatched on purpose; refreshing
 		  -- it would only rescan its folder for nothing. An ignored audiobook
 		  -- still has its tags read again.

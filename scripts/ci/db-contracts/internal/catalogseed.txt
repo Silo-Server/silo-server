@@ -1,0 +1,2 @@
+# An imported library shows empty books beside the real ones.
+./internal/catalogseed TestSeedLeavesBooksToTheReceiverDB

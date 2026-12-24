@@ -865,7 +865,9 @@ The result reports counts and capped ambiguous-history samples using string
 account IDs and canonical watched-at instants.
 
 `POST /api/v2/admin/items/{id}/merge` retains the `into` target and waits for the
-existing merge and best-effort target refresh. Neither mutation supplies a
+existing merge and best-effort target refresh. It answers 400 for books,
+audiobooks and ebooks: two recordings or files of one book are its editions, and
+are linked instead of merged. Neither mutation supplies a
 whole-request replay receipt; both are non-retryable. The split web action
 disables mutation retries and authentication replay, including dry runs. All
 three operations require acting-administrator access.

@@ -1,0 +1,332 @@
+// Package bookworks keeps one catalog item per book. The item, a work, is a
+// media_items row of type "book"; the audiobooks and ebooks people have of it
+// are its editions, linked in book_editions, and keep their own IDs, files and
+// progress.
+//
+// EnsureWork is the only writer of works and links. Database triggers from the
+// same migration as the tables keep what other writers change on editions in
+// step: a work's library memberships are the union of its editions', its cover
+// follows its source edition's, and it is deleted with its last edition.
+//
+// See docs/architecture/book-works.md.
+package bookworks
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
+)
+
+const (
+	// ensureAttempts bounds how often EnsureWork starts over.
+	ensureAttempts = 10
+	ensureBackoff  = 25 * time.Millisecond
+	lockWait       = 250 * time.Millisecond
+	// noteWait bounds how long a failure may take to be noted.
+	noteWait = 2 * time.Second
+
+	// catchUpBatch bounds each list that RefreshPending or LinkMissing works off.
+	catchUpBatch = 500
+)
+
+// errBooksChanged means another transaction changed the books between reading
+// and locking them. EnsureWork starts over.
+var errBooksChanged = errors.New("books changed while they were being linked")
+
+// Service links editions to works and keeps the works current.
+type Service struct {
+	pool  *pgxpool.Pool
+	items *catalog.ItemRepository
+}
+
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, items: catalog.NewItemRepository(pool)}
+}
+
+// EnsureWork gives an audiobook or ebook the work it belongs to, and returns
+// that work's content ID. It applies the link rules to the stored data of the
+// edition and of every edition related to it, so call it after that data is
+// committed. It may create, promote or merge works, move editions out of one
+// they no longer match, and refresh the affected works' own fields. Calling it
+// again, or for another of those editions, changes nothing.
+//
+// It is safe on several servers at once. Each call is one transaction that
+// locks the works in ID order, then the editions, then their library
+// memberships, reads everything again, and starts over if it found a book it
+// has not locked. An edition's data is committed before its call, so of two
+// servers adding the same book at once, the later one sees the earlier one's
+// edition and waits for its link.
+//
+// Every other writer goes from an edition or a membership to its work, through
+// the triggers, so waiting for one could deadlock. EnsureWork never waits
+// longer than lockWait, well before PostgreSQL looks for deadlocks, and then
+// gives way and starts over.
+//
+// When it gives up, it notes the edition for LinkMissing to try again.
+//
+// An edition in no library, such as one the file removal grace holds, keeps
+// the link it has and gets no new one. EnsureWork returns "" for it when it
+// has none, and for an ID that is not an audiobook or ebook, including a manga
+// chapter.
+func (s *Service) EnsureWork(ctx context.Context, editionContentID string) (string, error) {
+	editionContentID = strings.TrimSpace(editionContentID)
+	if s == nil || s.pool == nil || editionContentID == "" {
+		return "", nil
+	}
+	workID, err := s.ensureRetrying(ctx, editionContentID)
+	if err != nil {
+		err = fmt.Errorf("linking edition %s to its book: %w", editionContentID, err)
+		return "", errors.Join(err, s.retryLater(ctx, editionContentID))
+	}
+	return workID, nil
+}
+
+// ensureRetrying starts over while another writer changes the same books.
+func (s *Service) ensureRetrying(ctx context.Context, editionID string) (string, error) {
+	for attempt := 1; ; attempt++ {
+		workID, err := s.ensureOnce(ctx, editionID)
+		if err == nil || attempt == ensureAttempts || !retryable(err) {
+			return workID, err
+		}
+		// The jitter keeps two servers from meeting again.
+		pause := time.Duration(attempt) * ensureBackoff
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(pause/2 + rand.N(pause)): //nolint:gosec // G404: retry jitter needs no secrecy
+		}
+	}
+}
+
+// retryLater notes an edition that could not be linked. It waits a minute, and
+// twice as long after each further failure, up to a day. A canceled scan notes
+// it too, since the next one skips the book as unchanged.
+func (s *Service) retryLater(ctx context.Context, editionID string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), noteWait)
+	defer cancel()
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO book_link_retries (edition_content_id, next_attempt_at)
+		SELECT content_id, now() + interval '1 minute' FROM media_items
+		WHERE content_id = $1 AND type IN ('audiobook', 'ebook')
+		ON CONFLICT (edition_content_id) DO UPDATE
+		SET failures = book_link_retries.failures + 1,
+		    next_attempt_at = now() + LEAST(interval '1 day', interval '1 minute' * 2 ^ LEAST(book_link_retries.failures, 11))`, editionID); err != nil {
+		return fmt.Errorf("noting edition %s for another attempt: %w", editionID, err)
+	}
+	return nil
+}
+
+// retryable reports a conflict with another writer: a lock it holds, a
+// deadlock, a serialization failure, or a row that appeared or went away
+// meanwhile.
+func retryable(err error) bool {
+	if errors.Is(err, errBooksChanged) {
+		return true
+	}
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && slices.Contains([]string{"55P03", "40P01", "40001", "23503", "23505"}, pgErr.Code)
+}
+
+func (s *Service) ensureOnce(ctx context.Context, editionID string) (workID string, err error) {
+	// The second read must see what other transactions committed while this
+	// one waited for its locks.
+	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		if workID, err = s.ensureTx(ctx, tx, editionID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM book_link_retries WHERE edition_content_id = $1`, editionID); err != nil {
+			return fmt.Errorf("clearing the retry of edition %s: %w", editionID, err)
+		}
+		return nil
+	})
+	return workID, err
+}
+
+func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, editionID string) (string, error) {
+	// Every statement here probes indexes by ID, so one cached plan fits all
+	// values. Left to choose, PostgreSQL plans each of them again on every
+	// call, which takes three times as long as running them.
+	if _, err := tx.Exec(ctx, readtx.GenericPlan); err != nil {
+		return "", fmt.Errorf("choosing cached plans: %w", err)
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d", lockWait.Milliseconds())); err != nil {
+		return "", fmt.Errorf("limiting lock waits: %w", err)
+	}
+	before, err := load(ctx, dbReader{tx}, editionID)
+	if err != nil || before == nil {
+		return "", err
+	}
+	if e := before.editions[editionID]; !e.takesPart() {
+		return e.workID, nil
+	}
+	if err := before.lock(ctx, tx); err != nil {
+		return "", err
+	}
+	st, err := load(ctx, dbReader{tx}, editionID)
+	if err != nil {
+		return "", err
+	}
+	if st == nil || !st.editions[editionID].takesPart() || !before.locked(st) {
+		return "", errBooksChanged
+	}
+	return s.apply(ctx, tx, st, st.decide(), editionID)
+}
+
+// lock takes the works, the editions and their library memberships, in that
+// order and each in ID order.
+//
+// A new membership needs the edition's row (its foreign key), and a removed
+// one its own. So with these locks, a writer that changes a membership either
+// committed before the second read, or waits and then finds the link in the
+// trigger that keeps the work in step.
+func (st *state) lock(ctx context.Context, tx pgx.Tx) error {
+	works, editions := slices.Collect(maps.Keys(st.works)), slices.Collect(maps.Keys(st.editions))
+	for _, step := range []struct {
+		what, sql string
+		ids       []string
+	}{
+		{"works", `SELECT 1 FROM media_items WHERE content_id = ANY($1::text[]) ORDER BY content_id FOR UPDATE`, works},
+		{"editions", `SELECT 1 FROM media_items WHERE content_id = ANY($1::text[]) ORDER BY content_id FOR UPDATE`, editions},
+		{"library memberships", `SELECT 1 FROM media_item_libraries WHERE content_id = ANY($1::text[])
+			ORDER BY content_id, media_folder_id FOR KEY SHARE`, slices.Concat(works, editions)},
+	} {
+		if len(step.ids) == 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, step.sql, step.ids); err != nil {
+			return fmt.Errorf("locking %s: %w", step.what, err)
+		}
+	}
+	return nil
+}
+
+// locked reports whether the locks taken from st cover everything after reads.
+func (st *state) locked(after *state) bool {
+	for id := range after.works {
+		if st.works[id] == nil {
+			return false
+		}
+	}
+	for id := range after.editions {
+		if st.editions[id] == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// RefreshPending gives works a new source for their text and cover when the
+// edition they came from was deleted or left every library. Scans call it
+// after they removed missing books. A failed work stays pending for the next
+// call.
+func (s *Service) RefreshPending(ctx context.Context) error {
+	if s == nil || s.pool == nil {
+		return nil
+	}
+	editions, err := s.list(ctx, `
+		SELECT remaining.id
+		FROM book_works bw
+		CROSS JOIN LATERAL (
+			SELECT be.edition_content_id AS id FROM book_editions be
+			WHERE be.work_content_id = bw.work_content_id
+			  AND `+inBookLibrarySQL("be.edition_content_id")+`
+			  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = be.edition_content_id)
+			ORDER BY be.edition_content_id
+			LIMIT 1
+		) remaining
+		WHERE bw.source_edition_id IS NULL
+		ORDER BY bw.work_content_id
+		LIMIT $1`, catchUpBatch)
+	if err != nil {
+		return fmt.Errorf("listing books waiting for a refresh: %w", err)
+	}
+	return s.ensureAll(ctx, editions)
+}
+
+// LinkMissing tries the editions of a library again whose link failed and that
+// are due, and links those that have no work, a bounded number of each. Later
+// scans skip these books as unchanged, so a full scan ends with this. One that
+// fails again waits longer, and does not keep the next call from the others.
+func (s *Service) LinkMissing(ctx context.Context, folderID int) error {
+	if s == nil || s.pool == nil {
+		return nil
+	}
+	due, err := s.list(ctx, `
+		SELECT r.edition_content_id
+		FROM book_link_retries r
+		WHERE r.next_attempt_at <= now()
+		  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = r.edition_content_id AND mil.media_folder_id = $1)
+		ORDER BY r.next_attempt_at, r.edition_content_id
+		LIMIT $2`, folderID, catchUpBatch)
+	if err != nil {
+		return fmt.Errorf("listing editions to link again: %w", err)
+	}
+	missing, err := s.EditionsWithoutWork(ctx, folderID, "", catchUpBatch)
+	if err != nil {
+		return err
+	}
+	return s.ensureAll(ctx, append(due, missing...))
+}
+
+// EditionsWithoutWork returns up to limit audiobooks and ebooks in a library
+// that have no work, in ID order from the one after afterID ("" for the first).
+// folderID 0 means every library. Those whose link failed are left out: they
+// wait for LinkMissing. A caller that walks a whole server passes the last ID
+// it got.
+func (s *Service) EditionsWithoutWork(ctx context.Context, folderID int, afterID string, limit int) ([]string, error) {
+	editions, err := s.list(ctx, `
+		SELECT mi.content_id
+		FROM media_items mi
+		WHERE mi.type IN ('audiobook', 'ebook')
+		  AND mi.content_id > $2
+		  AND NOT EXISTS (SELECT 1 FROM book_editions be WHERE be.edition_content_id = mi.content_id)
+		  AND NOT EXISTS (SELECT 1 FROM book_link_retries r WHERE r.edition_content_id = mi.content_id)
+		  AND EXISTS (SELECT 1 FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
+		              WHERE mil.content_id = mi.content_id AND lower(btrim(f.type)) <> 'manga'
+		                AND ($1 = 0 OR mil.media_folder_id = $1))
+		  AND `+catalog.MangaChapterExclusionWhere("mi")+`
+		ORDER BY mi.content_id
+		LIMIT $3`, folderID, afterID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing editions without a book: %w", err)
+	}
+	return editions, nil
+}
+
+func (s *Service) list(ctx context.Context, sql string, args ...any) ([]string, error) {
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// ensureAll runs EnsureWork for each edition. A failure is logged and does not
+// stop the others; the first one is returned.
+func (s *Service) ensureAll(ctx context.Context, editions []string) error {
+	var failed error
+	for _, id := range editions {
+		if _, err := s.EnsureWork(ctx, id); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			slog.WarnContext(ctx, "bookworks: linking an edition to its book failed", "component", "bookworks", "content_id", id, "error", err)
+			failed = cmp.Or(failed, err)
+		}
+	}
+	return failed
+}

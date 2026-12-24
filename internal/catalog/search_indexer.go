@@ -1651,7 +1651,7 @@ func countCatalogSearchVectorDocuments(ctx context.Context, q coverageQuerier, i
 		JOIN media_items mi ON mi.content_id = e.media_item_id
 		WHERE `+catalogSearchExcludeMangaChaptersSQL+`
 		  AND ($1::text[] IS NULL OR mi.type = ANY($1))
-		  AND (mi.status = 'matched' OR mi.type IN ('audiobook','ebook'))
+		  AND `+embeddingEligibleSQL+`
 		  AND ($2 = '' OR e.model = $2)
 	`, typeArg, model).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count catalog search vector documents: %w", err)
