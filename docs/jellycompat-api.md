@@ -322,8 +322,9 @@ series', and premiere dates are the episodes' air dates.
 `IsFavorite=false` on `/Items` leaves out the profile's favorites, as in
 Jellyfin. `Filters=IsFavorite` wins over it. Like the other filters, it moves a
 search or played list with a type filter to the catalog browse, which matches
-titles only and uses the browse sort. Silo ignores `false` for a collection
-`ParentId`, a resume list, and a search or played list without a type filter.
+titles only and uses the browse sort. An `Ids` lookup also comes back in the
+browse sort. Silo ignores `false` for a collection `ParentId`, a resume list,
+and a search or played list without a type filter.
 
 A recursive `/Items` browse that lists `Episode` beside other types (such as
 `IncludeItemTypes=Episode,Movie&Recursive=true`) returns the other types first,
