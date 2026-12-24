@@ -24,6 +24,8 @@
 ./internal/scanner TestBooksLibraryChangedDuringScanDB
 # One library holding both formats never loses one because of the other.
 ./internal/scanner TestBooksLibraryScansBothFormatsDB
+# A booklet does not become a book because its audiobook could not be read for a while.
+./internal/scanner TestBooksPDFBesideUnreadAudioDB
 # An emptied books library keeps its catalog until an admin confirms, once.
 ./internal/scanner TestBooksScanEmptiedLibraryNeedsConfirmationDB
 # Deleting the last book of one format removes it without a confirmation.

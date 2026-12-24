@@ -112,6 +112,20 @@ func FileIgnored(file string, libraryRoots []string) (bool, error) {
 	return ignored, err
 }
 
+// dirContentIgnoreRules returns the rules that apply to the entries of dir, read
+// once for all of them, and whether a library walk skips dir.
+func dirContentIgnoreRules(dir string, libraryRoots []string) ([]ignoreRules, bool, error) {
+	rules, ignored, err := ancestorIgnoreRules(dir, libraryRoots, ignoreFileEntries, false, nil)
+	if err != nil || ignored {
+		return rules, ignored, err
+	}
+	entries, err := ignoreFileEntries(dir)
+	if err != nil {
+		return nil, false, fmt.Errorf("read ignore files in %s: %w", dir, err)
+	}
+	return dirIgnoreRules(rules, dir, dir, entries)
+}
+
 // ignoreFileEntries lists only the ignore files in dir. FileIgnored runs for
 // single file changes, and listing a flat library root that holds thousands
 // of files for each of them would cost far more than three lookups.

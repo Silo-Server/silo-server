@@ -131,6 +131,7 @@ func (p *bookProbes) takes(ctx context.Context, q bookQueryer, file, row *models
 // copiesOf returns file and the exact copies of it that the walk found and the
 // library does not have at their path. A copy that is back where it went missing
 // from has a row to return to, unless the row has no claim on its item any more.
+// Every worker that asks before the first has the answer reads the walked files too.
 func (p *bookProbes) copiesOf(ctx context.Context, q bookQueryer, file *models.MediaFile) ([]string, error) {
 	p.mu.Lock()
 	known := p.newFiles != nil
@@ -138,6 +139,7 @@ func (p *bookProbes) copiesOf(ctx context.Context, q bookQueryer, file *models.M
 	left := make(map[string]fileStamp) // by path without a present row, what went missing there
 	if !known {
 		// Not under the lock: who waits for it can hold the connection this needs.
+		//nolint:rowserrcheck // pgx.ForEachRow checks Err
 		rows, err := q.Query(ctx, `
 			SELECT path, COALESCE(mf.file_size, 0), COALESCE(mf.file_modified_at, 'epoch')
 			FROM unnest($2::text[]) AS path LEFT JOIN media_files mf ON mf.media_folder_id = $1 AND mf.file_path = path

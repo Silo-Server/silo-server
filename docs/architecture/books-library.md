@@ -68,6 +68,10 @@ audiobooks, a PDF belongs to the audiobook, and is not an ebook, when it is:
 Only audio the scan accepts counts. Audio that a `.siloignore` file or an
 ignore rule leaves out makes no folder an audiobook's.
 
+When the scan cannot read all of the audio in such a place, a PDF that is not
+cataloged yet stays undecided. Nothing is stored, nothing counts as failed, and
+the first scan that can read the audio decides.
+
 A PDF in any other place is an ebook. That includes one a level above the
 audiobook, in an author's or a series' folder. EPUB, MOBI, AZW, AZW3 and FB2
 files are always editions, wherever they are.

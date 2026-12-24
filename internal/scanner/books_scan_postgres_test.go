@@ -438,6 +438,65 @@ func TestBooksCompanionPDFsDB(t *testing.T) {
 	}
 }
 
+// A PDF beside audio that cannot be read now is left undecided: nothing is
+// cataloged and nothing fails. Once the audio is back the PDF is its booklet, and
+// when there turns out to be none it is an ebook.
+func TestBooksPDFBesideUnreadAudioDB(t *testing.T) {
+	for _, tc := range []struct{ name, unread, audio, pdf string }{
+		{"an audio file", "Title/part.m4b", "Title/part.m4b", "Title/map.pdf"},
+		{"a disc folder", "Title/CD1", "Title/CD1/part.m4b", "Title/map.pdf"},
+		{"the disc folder of an extras folder's book", "Title/CD1", "Title/CD1/part.m4b", "Title/Bonus/map.pdf"},
+		{"a loose audio file", "Title.m4b", "Title.m4b", "Title.pdf"},
+	} {
+		for _, back := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, back %v", tc.name, back), func(t *testing.T) {
+				l := newBooksLibrary(t)
+				l.write(t, l.root(), "Other/part.m4b")
+				loose := l.write(t, l.root(), "Unrelated.pdf")
+				pdf, unread := l.write(t, l.root(), tc.pdf), filepath.Join(l.root(), tc.unread)
+				if err := os.Symlink(filepath.Join(t.TempDir(), "offline"), unread); err != nil {
+					t.Fatal(err)
+				}
+				if err := l.scanner.ScanFile(t.Context(), pdf, l.folder); err != nil {
+					t.Fatalf("event of the PDF: %v", err)
+				}
+				l.scan(t)
+				if row, ok := l.row(t, pdf); ok || l.warningCode(t) != "partial_walk" {
+					t.Fatalf("cataloged %v, row %+v, warning %q; want the PDF undecided and a partial walk", ok, row, l.warningCode(t))
+				}
+				l.requireListed(t, loose, "ebook")
+				if err := os.Remove(unread); err != nil {
+					t.Fatal(err)
+				}
+				if back {
+					l.write(t, l.root(), tc.audio)
+				}
+				l.scan(t)
+				if !back {
+					l.requireListed(t, pdf, "ebook")
+				} else if row, ok := l.row(t, pdf); ok {
+					t.Fatalf("the booklet was cataloged: %+v", row)
+				}
+			})
+		}
+	}
+	t.Run("in a folder above", func(t *testing.T) {
+		l := newBooksLibrary(t)
+		cataloged := l.write(t, l.root(), "Author/Title/Title.pdf")
+		l.scan(t)
+		l.write(t, l.root(), "Author/Title/part.m4b")
+		pdf := l.write(t, l.root(), "Author/Title/map.pdf")
+		if err := os.Symlink(filepath.Join(t.TempDir(), "offline"), filepath.Join(l.root(), "Author/Series")); err != nil {
+			t.Fatal(err)
+		}
+		l.scan(t)
+		if row, ok := l.row(t, pdf); ok {
+			t.Fatalf("the booklet was cataloged: %+v", row)
+		}
+		l.requireListed(t, cataloged, "ebook")
+	})
+}
+
 // reader is a profile with reading progress, settings and a highlight in one
 // ebook of the library.
 type bookReader struct {
