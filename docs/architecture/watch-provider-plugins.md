@@ -336,31 +336,32 @@ connection has scrobbling off or is rate limited. One server sweeps at a time,
 under a PostgreSQL advisory lock.
 
 Simkl and MDBList keep the pause of an ended session, so they get that pause
-rather than a stop, and nothing when they already have it. They file an event
-when they receive it, so the sweep takes only plays whose lifecycle row
+rather than a stop, and nothing when they already have it. They date an event
+to when it arrives, so the sweep takes only plays whose lifecycle row
 ([playback lifecycle](playback-lifecycle.md)) says they ended between two and a
 half minutes and an hour ago, and skips one whose title was started again since.
 An older open session stays open and nothing is sent for it. The exception is
 the undelivered stop of a finished play on a connection with watched export
-off: nothing else would report that watch, so it is sent however old, and once
-any newer play of the title has ended. The provider files it when it arrives.
+off: nothing else would report that watch, so it is sent however old, once any
+newer play of the title has ended. The provider dates it to when it arrives.
 
 Any other plugin provider may show live sessions and drop one only on its stop,
 so it gets a stop for every ended session, however old, except a Jellyfin
 client's staged stop that was dropped after its hour. The event's
-`occurred_at` is when the play ended. The sweep keeps that time as the session's
-`updated_at` before it sends, because the lifecycle row is pruned after a day,
-and a failed attempt does not change it. Only a Watch Party stop differs: the
-party recovery worker retries it, dated to the retry. When the title was started again on the
-connection, the stop waits until that newer play has ended, then carries the
-profile's saved position: a provider that keys by title would otherwise end its
-current session or go back to the old position. A finished play is still sent as
-finished.
+`occurred_at` is when the play ended. The sweep stores that time as the
+session's `updated_at` before it sends, because the lifecycle row is pruned
+after a day, and a failed attempt does not change it. Only a Watch Party stop
+differs: the party recovery worker retries it, dated to the retry. When the
+title was started again on the connection, the stop waits until that newer play
+has ended, then carries the profile's saved position: a provider that keys by
+title would otherwise end its current session or go back to the old position. A
+finished play is still sent as finished.
 
 A play cut off without a final event is reported at the profile's saved position.
-The sweep uses that position only when a play the connection was told about saved
-it. After a play with scrobbling off, or a position set by hand, Simkl and MDBList
-get nothing, and any other provider gets its stop at the last position it was sent.
+The sweep uses that position only when it was saved by a play the connection was
+told about. After a play with scrobbling off, or a position set by hand, Simkl
+and MDBList get nothing, and any other provider gets its stop at the last
+position it was sent.
 
 A viewing that moves to another screen keeps one scrobble session, under the ID of
 the first screen's play. It has ended when the plays on all its screens have.
