@@ -48,12 +48,19 @@ type reader interface {
 	related(ctx context.Context, editions []*edition, workIDs []string) ([]string, error)
 	// folderBooks returns the books in or under each folder, and leaves out a
 	// folder that is a library's root or holds too many files.
-	folderBooks(ctx context.Context, folders []string) (map[string][]string, error)
+	folderBooks(ctx context.Context, folders []string) (map[string][]folderBook, error)
 	// works returns the works among ids, and which of ids any item has.
 	works(ctx context.Context, ids []string) (works []*work, held []string, err error)
 	// decisions returns the pairs with one of ids that an admin confirmed as
 	// one book, and those they said are not.
 	decisions(ctx context.Context, ids []string) (confirmed, ignored []pair, err error)
+}
+
+// folderBook is a book with files in a folder. missing means that none of them is
+// there any more.
+type folderBook struct {
+	id, kind string
+	missing  bool
 }
 
 // load reads the edition and every edition connected to it: by a rule, by an
@@ -78,8 +85,7 @@ func load(ctx context.Context, r reader, id string) (*state, error) {
 	seen := map[string]bool{id: true}
 	var newWorks []string
 	for {
-		// An edition without files or a work leads nowhere.
-		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.inLibrary && e.workID == "" })
+		fresh = slices.DeleteFunc(fresh, func(e *edition) bool { return !e.takesPart() })
 		if len(fresh) == 0 && len(newWorks) == 0 {
 			return st, nil
 		}
@@ -120,7 +126,8 @@ func load(ctx context.Context, r reader, id string) (*state, error) {
 
 // followFolders returns the books that are alone in a folder with one of
 // editions. That folder is the edition's own or the one above it, so that
-// "Title/book.epub" and "Title/audio/book.m4b" find each other.
+// "Title/book.epub" and "Title/audio/book.m4b" find each other. A book whose
+// files are missing still counts, unless another of its type has replaced it.
 func (st *state) followFolders(ctx context.Context, r reader, editions []*edition) ([]string, error) {
 	var folders []string
 	for _, e := range editions {
@@ -140,7 +147,17 @@ func (st *state) followFolders(ctx context.Context, r reader, editions []*editio
 		return nil, err
 	}
 	var found []string
-	for folder, ids := range books {
+	for folder, all := range books {
+		here := make(map[string]bool) // by type
+		for _, b := range all {
+			here[b.kind] = here[b.kind] || !b.missing
+		}
+		var ids []string
+		for _, b := range all {
+			if !b.missing || !here[b.kind] {
+				ids = append(ids, b.id)
+			}
+		}
 		if len(ids) != 2 {
 			continue
 		}
@@ -282,7 +299,7 @@ var editionsSQL = `
 	       COALESCE((SELECT jsonb_object_agg(p.provider, p.provider_id)
 	                 FROM ` + editionIDsSQL + ` p WHERE p.content_id = mi.content_id), '{}'::jsonb),
 	       COALESCE(file.file_path, ''), COALESCE(NULLIF(file.canonical_root_path, ''), file.file_path, ''), COALESCE(file.observed_root_path, ''),
-	       ` + inBookLibrarySQL("mi.content_id") + `,
+	       ` + inBookLibrarySQL("mi.content_id") + `, COALESCE(file.missing, true),
 	       COALESCE(be.work_content_id, ''), COALESCE(be.link_source, ''), COALESCE(be.created_at, now())
 	FROM media_items mi
 	LEFT JOIN book_editions be ON be.edition_content_id = mi.content_id
@@ -293,7 +310,7 @@ var editionsSQL = `
 		LIMIT 1
 	) s ON true
 	LEFT JOIN LATERAL (
-		SELECT mf.file_path, mf.canonical_root_path, mf.observed_root_path
+		SELECT mf.file_path, mf.canonical_root_path, mf.observed_root_path, mf.missing_since IS NOT NULL AS missing
 		FROM media_files mf WHERE mf.content_id = mi.content_id
 		ORDER BY mf.missing_since IS NOT NULL, mf.id
 		LIMIT 1
@@ -312,7 +329,7 @@ func (r dbReader) editions(ctx context.Context, ids []string) ([]*edition, error
 		var author, filePath, observedRoot string
 		var claims, editionIDs []byte
 		if err := row.Scan(&e.id, &e.kind, &e.title, &e.createdAt, &e.identifiedAt, &author, &e.series, &e.seriesIndex,
-			&claims, &editionIDs, &filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.workID, &e.linkSource, &e.linkedAt); err != nil {
+			&claims, &editionIDs, &filePath, &e.rootPath, &observedRoot, &e.inLibrary, &e.missing, &e.workID, &e.linkSource, &e.linkedAt); err != nil {
 			return nil, err
 		}
 		e.author, e.folder = personKey(author), titleFolder(filePath, observedRoot)
@@ -448,34 +465,37 @@ func (r dbReader) related(ctx context.Context, editions []*edition, workIDs []st
 	return ids, nil
 }
 
-// folderBooksSQL lists the books with a present file under each folder. The
-// range operators let the text_pattern_ops index serve any plan ('0' is the
-// byte after '/').
+// folderBooksSQL lists the books with files under each folder, and how many
+// files it read there. The range operators let the text_pattern_ops index serve
+// any plan ('0' is the byte after '/').
 var folderBooksSQL = `
-	SELECT t.folder, array_agg(DISTINCT files.content_id)
+	SELECT t.folder, mi.content_id, mi.type, bool_and(files.missing), sum(count(*)) OVER (PARTITION BY t.folder)::int
 	FROM unnest($1::text[]) AS t(folder)
 	CROSS JOIN LATERAL (
-		SELECT mf.content_id
+		SELECT mf.content_id, mf.missing_since IS NOT NULL AS missing
 		FROM media_folders f
 		JOIN media_files mf ON mf.media_folder_id = f.id
 		 AND mf.file_path ~>=~ (t.folder || '/') AND mf.file_path ~<~ (t.folder || '0')
-		WHERE lower(btrim(f.type)) <> 'manga' AND mf.missing_since IS NULL AND mf.content_id IS NOT NULL
+		WHERE lower(btrim(f.type)) <> 'manga' AND mf.content_id IS NOT NULL
 		LIMIT ` + fmt.Sprint(maxFolderFiles) + `
 	) files
+	JOIN media_items mi ON mi.content_id = files.content_id
 	WHERE NOT EXISTS (SELECT 1 FROM media_folder_paths root WHERE rtrim(root.path, '/') = t.folder)
-	GROUP BY t.folder
-	HAVING count(*) < ` + fmt.Sprint(maxFolderFiles)
+	GROUP BY t.folder, mi.content_id, mi.type`
 
-func (r dbReader) folderBooks(ctx context.Context, folders []string) (map[string][]string, error) {
+func (r dbReader) folderBooks(ctx context.Context, folders []string) (map[string][]folderBook, error) {
 	rows, err := r.tx.Query(ctx, folderBooksSQL, folders) //nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
 	if err != nil {
 		return nil, fmt.Errorf("reading title folders: %w", err)
 	}
-	books := make(map[string][]string)
+	books := make(map[string][]folderBook)
 	var folder string
-	var ids []string
-	if _, err := pgx.ForEachRow(rows, []any{&folder, &ids}, func() error {
-		books[folder] = ids
+	var b folderBook
+	var files int
+	if _, err := pgx.ForEachRow(rows, []any{&folder, &b.id, &b.kind, &b.missing, &files}, func() error {
+		if files < maxFolderFiles {
+			books[folder] = append(books[folder], b)
+		}
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("reading title folders: %w", err)
