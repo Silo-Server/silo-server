@@ -927,13 +927,6 @@ type MediaItemLibrary struct {
 	FirstSeenAt   time.Time
 }
 
-// EpisodeLibrary represents a row in the episode_libraries junction table.
-type EpisodeLibrary struct {
-	EpisodeID     string
-	MediaFolderID int
-	FirstSeenAt   time.Time
-}
-
 // Localization field provenance values. Precedence when writing:
 // manual beats provider beats ai — a provider refresh may overwrite an AI
 // translation but never a manual edit, and AI never overwrites either, not

@@ -12,8 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 // ---------------------------------------------------------------------------
@@ -52,6 +53,12 @@ const (
 	// ChannelPlayback so plugin event consumers and cache invalidators never
 	// see administrator commands.
 	ChannelPlaybackControl = "silo:playback:control"
+
+	// ChannelRemotePlayback tells the other API nodes that a viewer's Remote
+	// devices changed. It names the viewer only, so a node that holds none of
+	// their devices ignores it. Only a server with Remote enabled subscribes,
+	// and a refusal only slows delivery, so eventBusChannels leaves it out.
+	ChannelRemotePlayback = "silo:playback:remote"
 )
 
 // ---------------------------------------------------------------------------
@@ -136,6 +143,11 @@ const EventTranscodeMoveRequested = "transcode_move_requested"
 // server rechecks that node instead of waiting for its next health sweep.
 // Draining means the node takes no new work; see nodepool.DrainState.
 const EventNodeDrainChanged = "node_drain_changed"
+
+// EventRemotePlaybackChanged is the only event on ChannelRemotePlayback. The
+// payload is the publishing node, the user ID and the profile ID, separated
+// by spaces. Nodes still poll, so a lost event only delays a device.
+const EventRemotePlaybackChanged = "remote_playback_changed"
 
 // ---------------------------------------------------------------------------
 // Event
@@ -741,13 +753,6 @@ func (r *RedisEventBus) Close() error {
 // ---------------------------------------------------------------------------
 // Redis client factory
 // ---------------------------------------------------------------------------
-
-// NewRedisClient creates a Redis client based on the config.
-// Returns nil and no error if no Redis URL is provided.
-// Returns an error if configuration is present but invalid.
-func NewRedisClient(cfg config.RedisConfig) (*redis.Client, error) {
-	return NewRedisClientForRole(cfg, "application")
-}
 
 // NewRedisClientForRole associates all standalone or Sentinel operations and
 // pool pressure with a bounded operational role.

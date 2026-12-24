@@ -68,7 +68,7 @@ func (s *IssuePlaybackSessions) liveSession(ctx context.Context, sessionID strin
 func liveIssueSnapshot(session *playback.Session) *issues.SessionSnapshot {
 	audio := session.AudioTrackIndex
 	pc := issues.PlaybackContext{
-		PlayMethod: string(session.PlayMethod), ClientName: session.ClientName, ClientVersion: session.ClientVersion,
+		PlayMethod: string(session.PlayMethod), ClientName: session.ClientName, ClientVersion: session.ClientVersion, ClientBuild: session.ClientBuild,
 		DevicePlatform: session.DevicePlatform, AdaptationReasons: append([]string(nil), session.AdaptationReasons...),
 		AudioTrackIndex: &audio, TargetResolution: session.TargetResolution, TargetVideoCodec: session.TargetVideoCodec,
 		TargetAudioCodec: session.TargetAudioCodec, TargetBitrateKbps: session.TargetBitrateKbps,
@@ -89,7 +89,7 @@ func (s *IssuePlaybackSessions) endedSnapshot(ctx context.Context, sessionID str
 	pc := issues.PlaybackContext{Ended: true}
 	err := s.pool.QueryRow(ctx, `
 		SELECT user_id, COALESCE(profile_id, ''), COALESCE(effective_media_file_id, media_file_id, 0),
-		       COALESCE(play_method, ''), COALESCE(client_name, ''), COALESCE(client_version, ''), COALESCE(device_platform, ''),
+		       COALESCE(play_method, ''), COALESCE(client_name, ''), COALESCE(client_version, ''), COALESCE(client_build, ''), COALESCE(device_platform, ''),
 		       COALESCE(adaptation_reasons, '{}'), audio_track_index, subtitle,
 		       COALESCE(target_resolution, ''), COALESCE(target_video_codec, ''), COALESCE(target_audio_codec, ''),
 		       COALESCE(target_bitrate_kbps, 0), COALESCE(output_container, ''), COALESCE(output_protocol, ''),
@@ -97,7 +97,7 @@ func (s *IssuePlaybackSessions) endedSnapshot(ctx context.Context, sessionID str
 		       COALESCE(video_decision, ''), COALESCE(audio_decision, ''), COALESCE(end_reason, '')
 		FROM admin_playback_history WHERE session_id = $1
 		ORDER BY started_at DESC LIMIT 1`, sessionID).
-		Scan(&out.UserID, &out.ProfileID, &out.MediaFileID, &pc.PlayMethod, &pc.ClientName, &pc.ClientVersion, &pc.DevicePlatform,
+		Scan(&out.UserID, &out.ProfileID, &out.MediaFileID, &pc.PlayMethod, &pc.ClientName, &pc.ClientVersion, &pc.ClientBuild, &pc.DevicePlatform,
 			&pc.AdaptationReasons, &audio, &subtitle, &pc.TargetResolution, &pc.TargetVideoCodec, &pc.TargetAudioCodec,
 			&pc.TargetBitrateKbps, &pc.OutputContainer, &pc.OutputProtocol, &pc.HardwareAccel, &pc.ToneMapMode,
 			&pc.VideoDecision, &pc.AudioDecision, &pc.EndReason)

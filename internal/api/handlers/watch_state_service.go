@@ -81,10 +81,13 @@ func (h *ItemsHandler) populateWatchMarkers(ctx context.Context, detail *catalog
 	if selected == nil {
 		return
 	}
-	file, err := h.MarkerFileResolver.GetByID(ctx, selectedFileID)
-	if err != nil {
-		slog.WarnContext(ctx, "watch marker file lookup failed", "file_id", selectedFileID, "error", err)
-		return
+	file := detail.File(selectedFileID)
+	if file == nil {
+		var err error
+		if file, err = h.MarkerFileResolver.GetByID(ctx, selectedFileID); err != nil {
+			slog.WarnContext(ctx, "watch marker file lookup failed", "file_id", selectedFileID, "error", err)
+			return
+		}
 	}
 	file = populateFileMarkers(ctx, h.MarkerPopulation, file)
 	if file == nil {

@@ -48,13 +48,6 @@ type mp4ProbeTrack struct {
 	firstEAC3                 []byte
 }
 
-// ProbeMP4 reads the movie and sample tables of a self-contained ISO BMFF
-// file. When tailSeek is present, only verify reachability at that timestamp.
-func ProbeMP4(source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) (*ContainerProbe, bool) {
-	res := probeMP4Result(context.Background(), source, size, tailSeconds, tailSeek)
-	return res.Probe, res.Whole
-}
-
 func probeMP4Result(ctx context.Context, source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
 	r := newProbeReader(source, size)
 	defer r.release()

@@ -300,6 +300,12 @@ present; responses carry `Cache-Control: no-store`. Loopback binding trusts ever
 process in the network namespace; it does not isolate tenants sharing a host or
 pod.
 
+Heap profile sampling runs only while the listener is on. Go keeps a record of
+every distinct sampled stack for the life of the process, so a process that
+serves no profiles samples nothing. `GODEBUG=memprofilerate=N` changes the rate,
+one sample per `N` bytes allocated. Go reads it at startup, so set it in the
+process environment, not in `.env`.
+
 Captures are bounded per process:
 
 | Profile | Bound |
@@ -373,7 +379,11 @@ claiming coverage. No second waiter or reaper is installed.
 
 `internal/nodemetrics` samples CPU, memory, disk, network and GPU in every
 serving process every five seconds and keeps only the current sample; trends and
-alerts belong to Prometheus. The sample feeds the admin Nodes page, each node's
+alerts belong to Prometheus. After five minutes without a reader, the API
+process samples once a minute. The next read or scrape waits for a new sample,
+whose rates cover half a second, and concurrent readers share it. After two
+seconds they get the old sample with the time it was taken. Proxy and transcode
+nodes keep the five-second pace. The sample feeds the admin Nodes page, each node's
 `/api/v1/health` and `/status`, `GET /api/v2/admin/system/resources`, and
 `streamapp_node_*` gauges. Proxy and transcode nodes serve `/metrics` on their
 application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
@@ -397,10 +407,14 @@ application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
   FFmpeg processes. NVIDIA exposes no fdinfo, so `nvidia-smi` supplies
   whole-GPU utilization, encoder and decoder utilization, and VRAM, including
   other tenants; a missing or repeatedly failing binary reports
-  `source: unavailable`. Whole-GPU Intel sampling would need `intel_gpu_top`
-  with `CAP_PERFMON` and a permissive `kernel.perf_event_paranoid`, which a
-  default container should not get, so Intel `total_busy_pct` is absent rather
-  than zero. Every device reports its `source`.
+  `source: unavailable`. Each sample runs `nvidia-smi` once, except on WSL2
+  (`/dev/dxg`), where one process stays running because the kernel logs an error
+  on every start. There, each GPU's latest reading can be up to two intervals
+  old (under 10 seconds at the five-second pace); readings from GPUs silent that
+  long are omitted. Whole-GPU Intel sampling would need `intel_gpu_top` with
+  `CAP_PERFMON` and a permissive `kernel.perf_event_paranoid`, which a default
+  container should not get, so Intel `total_busy_pct` is absent rather than
+  zero. Every device reports its `source`.
 - **Container scope.** `/proc/stat` and `/proc/meminfo` describe the host, so
   the sampler corrects both against the process's cgroup. Memory is the cgroup
   limit and working set without page cache, the OOM basis. CPU is the cgroup's

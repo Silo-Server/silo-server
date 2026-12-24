@@ -371,7 +371,7 @@ which a player reads as a network error. Its retry meets the marker.
 - Without Redis there is no marker: only a revoked login session ends a
   response in flight.
 
-**Lookup cache.** Each process caches a lookup's answer per id for two
+**Lookup cache.** Each process caches a "not denied" answer per id for two
 seconds. That bounds Redis load to one GET per session per window, and is the
 longest a deny written on another server can lag on a process that has just
 checked the same session. HLS segments are two seconds long by default, so
@@ -379,21 +379,55 @@ most segment requests read Redis; a GET is sub-millisecond.
 
 - A lookup that failed is kept as "not denied" for the same two seconds, so a
   broken Redis costs one attempt per id per window.
+- A denial is final, so a process that wrote or read one keeps it for the token
+  lifetime and refuses the session without asking Redis again. Past 8,192
+  entries it keeps new denials for 32 seconds only.
 - The cache is swept of expired answers once it holds 1,024, and past 16,384
   it stops caching "not denied" answers for ids it does not hold.
 
 **Fail-open on absence.** The normal case is *no* marker, which serves; a Redis
-error or a lookup past the one-second timeout also serves, with a warning logged
-at most once a minute; only a present deny withholds bytes. This is a deliberate
+error or a lookup past the one-second wait also serves, with a warning logged
+at most once a minute; only a present deny withholds bytes. The read itself runs
+for up to 30 seconds, so a marker that arrives after the wait refuses the next
+request, and one read per session is in flight at a time. The recheck of open
+responses has the same 30 seconds. A proxy's revocation sync and relay permits,
+and a transcode move, need the answer and wait up to five; a proxy that gave up
+still gets the answer at a later sync. This is a deliberate
 reliability-first choice: availability over revocation latency. A deployment
 without Redis keeps the token TTL as its only bound.
+
+**A stop while Redis stalls.** The server that ends a session refuses it at
+once. The stop waits up to two seconds for the marker, and the write is retried for
+up to 30, through a graceful shutdown too. Until it lands, the other servers
+can serve the session.
+
+**A marker that never lands.** The server can die before its write does. The end
+is still in PostgreSQL: a native stop is recorded on its attempt row, or, if that
+write fails, an administrator's end on its lifecycle row. So every API server
+compares recent ends with their markers every 15 seconds
+(`playback_stop_markers.go`): stopped native attempts, and native and Jellyfin
+plays an administrator ended. For each missing marker it refuses the session and writes
+the marker again. While Redis cannot be read, it refuses them from the database
+alone. One pass refuses at most the newest 4,096 and writes at most 512. Once
+those are written, the next pass takes older ones; while Redis fails, it takes the
+same ones again. A pass covers the ends since the last one that found every
+marker; the first pass after a start covers a token's whole life.
+
+Three gaps remain:
+
+- A Jellyfin play that an administrator ended is found only if its end reached
+  the admin history. One ended before it made any progress records none.
+- Markers that Redis loses after a complete pass come back only when an API
+  server restarts.
+- While Redis cannot be read, a proxy's revocation sync still fails, so only the
+  API servers refuse these sessions.
 
 **Why this shape.** It keeps token-carried reconstruction's single-box and
 verify-anywhere properties and adds revocation with no client coordination (G12)
 and essentially no steady-state cost — the marker is written only on a
-session-ending event, never on a timer, and the only periodic read is each API
-server's two-second recheck of the markers behind its open responses, which
-reads nothing while none is open. It is, in effect, **TR-24 plus a single
+session-ending event, or when one is found missing, and the periodic reads are
+each API server's two-second recheck of the markers behind its open responses,
+which reads nothing while none is open, and its 15-second look at recent stops. It is, in effect, **TR-24 plus a single
 session-scoped kill switch**.
 
 ---
@@ -441,7 +475,7 @@ package.
 - `playback.StreamDeny` (`internal/playback/streamdeny.go`): a deny-only Redis
   store — `Deny(sessionID)` writes `silo:streamauth:<session_id>` with a TTL of
   `MaxTokenTTL`, and `Denied(sessionID)` is a fail-open reader with a ~2s
-  in-process cache and a one-second lookup timeout. No poller, no allow-leases,
+  in-process cache of "not denied" answers and a one-second wait. No poller, no allow-leases,
   no access re-resolver. A nil `*StreamDeny` (no Redis configured) is a no-op.
 - The write happens on every session-ending event: user stop
   (`stopPlaybackSessionWithResult`, `finishStopV2`), session expiry
@@ -837,7 +871,7 @@ flowchart TD
 Invariants:
 - No steady-state writes: the marker is set only when a session ends, never on a
   timer. The normal serve path finds *no* key and serves.
-- Fail-open: absent key, Redis error, or a lookup past its one-second timeout →
+- Fail-open: absent key, Redis error, or a lookup past its one-second wait →
   serve. The only hard stop is a present deny.
 - The integrated box tears the session down with the producer-kill + session
   removal; the marker is what additionally stops a still-valid token from
@@ -1250,7 +1284,9 @@ API egress) and cannot reach the session's node, it moves the transcode itself:
   writes also read the session's stream deny marker, uncached, before and
   after writing. That stop sets the marker before it deletes the card: a write
   that finds the marker skips, and one that finds it only afterwards deletes
-  the card itself, because the stop's delete already ran. A marker that cannot
+  the card itself, because the stop's delete already ran. While Redis stalls,
+  the stop can delete the card before its marker lands; a card written then
+  serves nothing once it does. A marker that cannot
   be read skips a write but never undoes one. The move also reads the session's
   and the transport's deny markers just before it commits and again before it
   serves from the new executor: a stop that lands while the new node starts
