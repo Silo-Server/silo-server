@@ -10,3 +10,5 @@
 ./internal/sections TestRowsShowBooksOnceDB
 # The first library with ebooks adds no row to Home, or a second library adds another.
 ./internal/sections TestStoredHomeGetsContinueRowsOfBooksDB
+# Returning Shows leaves out a season that just arrived, or shows one that didn't.
+./internal/sections TestReturningShowsGoesBySeasonArrivalPostgres

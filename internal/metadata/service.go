@@ -4630,6 +4630,11 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 		return s.refreshItemTarget(ctx, contentID, folderID, mode, incrementDebtAttempt, reset)
 	case RefreshTargetSeason:
 		seriesID, err := s.refreshSeasonTarget(ctx, contentID, folderID, mode, reset)
+		if errors.Is(err, errSeasonListUnread) && mode != ModeScheduledRefresh {
+			// A manual refresh is done with what the other providers sent, but a
+			// season queued for this list stays queued.
+			return nil
+		}
 		if err != nil {
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
@@ -5726,8 +5731,12 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// child write when they are held by more than one library.
 	ctx = withChildArtworkViews(ctx, folderID)
 	// A series without an explicit order lists only its numbering
-	// provider's episodes; a failed lookup only skips that marking.
+	// provider's episodes. A refresh also needs that provider to notice new
+	// episodes and an unread list; a Reset to Provider only skips the marking.
 	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
+	if err != nil && reset == nil {
+		return err
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: resolving the default-order listing failed", "component", "metadata",
 			"series_id", seriesID, "error", err)
@@ -5735,7 +5744,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// A Reset to Provider empties its target row once, after the providers
 	// answered, and in the series' own language when the refresh fetches it.
 	seriesLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
-	resetLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
+	seriesLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
 	if reset != nil {
 		// Its lookups come first, so one that fails leaves the row as it was.
 		slices.SortStableFunc(languages, func(a, b string) int {
@@ -5768,6 +5777,11 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// earlier pass had to ask for it.
 	var ownAnswer *targetAnswer
 	resetApplied := false
+	seasonQueued := false
+	// listUnread reports that the provider that numbers the series failed or
+	// isn't in this library's chain. Its answer in the series' own language
+	// counts, when the refresh asks for that.
+	listUnread := false
 	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
 		if canonicalLanguage == "" {
@@ -5784,7 +5798,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		// empty, so a lookup that fails there can't empty anything and fails as
 		// softly, even after the reset committed.
 		ownText := reset != nil && ownsBaseText(reset.language, language)
-		resets := reset != nil && !resetApplied && (canonical || ownText || !resetLanguageListed)
+		resets := reset != nil && !resetApplied && (canonical || ownText || !seriesLanguageListed)
 
 		answer := ownAnswer
 		if answer == nil || !ownText {
@@ -5793,6 +5807,16 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			}
 		}
 		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
+		if scoped.preferred != "" && (canonical || !seriesLanguageListed) && !numberingProviderAnswered(answer.structures, scoped.preferred) {
+			listUnread = true
+		}
+		if episodeNumber > 0 && reset == nil && !seasonQueued {
+			// Before the write: once the episode is complete, nothing would
+			// retry a request that failed.
+			if seasonQueued, err = s.queueSeasonForNewEpisodes(ctx, seriesID, seasonNumber, scoped, answer.structures); err != nil {
+				return err
+			}
+		}
 		if len(seasons) == 0 && len(episodes) == 0 {
 			continue
 		}
@@ -5860,6 +5884,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	}
 	if !updated {
 		return ErrMetadataNotFound
+	}
+	if listUnread && episodeNumber == 0 && reset == nil {
+		return fmt.Errorf("season %d: %w from %s", seasonNumber, errSeasonListUnread, scoped.preferred)
 	}
 	// The providers listed nothing in the series' own language or the row's, but
 	// did in another, whose write leaves the base row alone: the target was not
@@ -7941,6 +7968,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
+			if awaitsFile(existingEpisode, dbEp) {
+				dbEp.MetadataSource = episodeSourceAwaitingFile
+			}
 			return preparedEpisodeWrite{model: dbEp, provider: ep, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}
 
@@ -9055,6 +9085,7 @@ func (s *MetadataService) refreshSeriesEpisodeMetadataState(ctx context.Context,
 	}
 
 	s.syncVisibleEpisodeRefreshDebts(ctx, seriesID, actionableEpisodes, now)
+	s.queueSeasonsForArrivedEpisodes(ctx, seriesID, episodes)
 
 	// A by-date file has no episode number to build a scanner_fallback
 	// placeholder from, so the episode debt above never sees it. One that aired
@@ -10154,6 +10185,18 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	item.ImdbID = res.ImdbID
 	item.TvdbID = res.TvdbID
 
+	// A group override can force the ID of an item that is already matched.
+	// Upsert would reset that item to a skeleton, so keep its row. Except for a
+	// flat series file, the match still runs and adds a new season's episodes.
+	var alreadyMatched bool
+	if groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID) {
+		existing, err := s.itemRepo.GetByID(ctx, contentID)
+		if err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
+			return nil, fmt.Errorf("loading the item a group override names: %w", err)
+		}
+		alreadyMatched = existing != nil && isConfirmedOwnershipStatus(existing.Status)
+	}
+
 	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok && flatSeriesGroup {
 		// Another node may have created, and even matched, this group's item
 		// after the group check above. Upsert would reset it to a skeleton, so
@@ -10172,8 +10215,10 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			res.ContentID = contentID
 			return res, nil
 		}
-	} else if err := s.itemRepo.Upsert(ctx, item); err != nil {
-		return nil, fmt.Errorf("creating skeleton item: %w", err)
+	} else if !alreadyMatched {
+		if err := s.itemRepo.Upsert(ctx, item); err != nil {
+			return nil, fmt.Errorf("creating skeleton item: %w", err)
+		}
 	}
 
 	// Link file, claim root, and create library membership.
@@ -10215,6 +10260,9 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 
 	res.ContentID = contentID
 	res.IsNew = true
+	if alreadyMatched {
+		res.ItemStatus = string(MatchOutcomeMatched)
+	}
 	return res, nil
 }
 

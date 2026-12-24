@@ -62,6 +62,7 @@
 ./internal/scanner TestMovedAudiobookKeepsItsItemDB
 # A scan that publishes a book never waits for a second connection.
 ./internal/scanner TestMovedBookNeedsOneConnectionDB
+
 # Two servers reading one ebook end with one item that says what its info file says now.
 ./internal/scanner TestOverlappingEbookReadsDB
 # A manga chapter keeps ignoring its info file after the file was repaired.

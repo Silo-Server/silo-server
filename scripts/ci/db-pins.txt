@@ -228,3 +228,7 @@
 # Recently Released on a books library stops at its last card instead of sorting
 # every book.
 ./internal/sections TestReleasedBooksComeInTheirIndexOrderDB
+# Smart collections matching any of several file rules count each rule as a join
+# the planner can choose an index for, not as a subplan of the OR, and the split
+# count equals the whole OR's for every viewer and item limit.
+./internal/catalog TestSplitCountsMatchTheWholeOrDB
