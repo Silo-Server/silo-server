@@ -386,7 +386,14 @@ func (r *CatalogResolver) resolveQuerySource(ctx context.Context, req CatalogReq
 	if NormalizeQuerySort(req.Query.Sort).Field == "relevance" {
 		items = filterCatalogSearchItems(items, req.SearchQuery)
 		items = filterCatalogNamePrefix(items, req.NamePrefix)
-		items = filterCatalogItems(items, req.Query)
+		if req.Query.namesBookType() {
+			// Only the database knows the formats a book has.
+			if items, err = r.filterExactSourceItemsByQuery(ctx, items, req.Query, access); err != nil {
+				return nil, err
+			}
+		} else {
+			items = filterCatalogItems(items, req.Query)
+		}
 		total := len(items)
 		paged := paginateCatalogItems(items, req.Offset, req.Limit)
 		return &CatalogResult{
@@ -1932,7 +1939,7 @@ func catalogQueryHasFilter(def QueryDefinition) bool {
 func validateCatalogOverlayQuery(req CatalogRequest, ruleFields, sortFields map[string]bool, allowRelevance bool) error {
 	def := req.Query
 	if !IsValidMediaScope(def.MediaScope) {
-		return fmt.Errorf("%w: media_scope must be 'movie', 'series', 'episode', 'audiobook', 'ebook', 'manga', or 'video'", ErrInvalidCatalogRequest)
+		return fmt.Errorf("%w: media_scope must be %s", ErrInvalidCatalogRequest, mediaScopeNames)
 	}
 	if def.Match != "" && def.Match != "all" && def.Match != "any" {
 		return fmt.Errorf("%w: match must be 'all' or 'any'", ErrInvalidCatalogRequest)

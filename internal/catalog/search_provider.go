@@ -93,6 +93,12 @@ type CatalogSearchRequest struct {
 	SessionAccount int
 }
 
+// hitAccess is the viewer's access for a read of the hits by ID, which does not
+// name the item types that the search keeps to.
+func (r CatalogSearchRequest) hitAccess() AccessFilter {
+	return r.Access.inFormatOf(compactNonEmptyStrings(r.ItemTypes))
+}
+
 // sessionAccount is the account whose search sessions hold the ranking.
 func (r CatalogSearchRequest) sessionAccount() int {
 	if r.SessionAccount != 0 {

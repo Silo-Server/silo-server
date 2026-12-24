@@ -392,10 +392,6 @@ func (p previewPagePlan) cursorIDsSQL(after *QueryCursor) (string, []any, error)
 }
 
 func (p previewPagePlan) cursorSQLWithColumns(after *QueryCursor, baseColumns string) (string, []any, error) {
-	seek, args, err := p.seekAfter(after)
-	if err != nil {
-		return "", nil, err
-	}
 	columns := baseColumns
 	for _, term := range p.cursorTerms {
 		columns += ", (" + term.expression + ")::text"
@@ -403,6 +399,17 @@ func (p previewPagePlan) cursorSQLWithColumns(after *QueryCursor, baseColumns st
 	queryLimit := p.limit + 1
 	if p.maxResults > 0 {
 		queryLimit = min(queryLimit, p.maxResults)
+	}
+	if len(p.parts) > 0 {
+		var err error
+		if p.fromClausePaged, p.args, err = p.partsRelation(after, queryLimit); err != nil {
+			return "", nil, err
+		}
+		after = nil // applied to each part
+	}
+	seek, args, err := p.seekAfter(after)
+	if err != nil {
+		return "", nil, err
 	}
 	args = append(args, queryLimit)
 	from, where := p.fromClausePaged, andWhere(p.whereClause, seek)

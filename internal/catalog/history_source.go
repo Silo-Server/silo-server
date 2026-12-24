@@ -71,6 +71,7 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 	if err != nil {
 		return previewPagePlan{}, err
 	}
+	build.parts = nil // the history below joins the rows of all parts together
 	if useHistoryOrder {
 		build.fromClausePaged = build.fromClauseCount
 		build.limitArgIdx -= len(build.sortArgs)

@@ -595,7 +595,7 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 		}
 		branches = append(branches, "SELECT "+qualifiedItemColumns("mi")+", mi.last_air_date_at, mi."+latestAvailableAirDateColumn+", mi."+latestEpisodeAddedColumn+", mi.content_rating_age FROM "+relation+" WHERE "+condition)
 	}
-	executor := &QueryExecutor{Pool: r.pool, BaseRelationSQL: "(" + strings.Join(branches, " UNION ALL ") + ") mi"}
+	executor := &QueryExecutor{Pool: r.pool, BaseRelationSQL: "(" + strings.Join(branches, " UNION ALL ") + ") mi", EditionAccess: &access}
 	// The full access/definition predicate has already been applied in the
 	// mixed relation; repeating a media_items library join would drop episodes.
 	// Only the name prefix is left to the outer query, whose title key is the

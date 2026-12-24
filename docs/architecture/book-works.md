@@ -194,6 +194,38 @@ A book holds its own people, genres and dates, so facets and counts read them fr
 its row and count books. The search index has a document for the book and none for
 its editions.
 
+### Scopes, rules and sorts
+
+The media scopes and `type` values `audiobook` and `ebook` mean the books with an
+edition in that format, and `book` means either. That edition must be one the viewer
+may see: a viewer who sees only the ebook of a book does not find it under
+`audiobook`. Smart collections and rows stored before there were books keep working,
+and list books.
+
+A book has no files, length or progress of its own. Rules and sorts on these read its
+editions:
+
+| Rule or sort | A book |
+| --- | --- |
+| `resolution`, `hdr`, `dolby_vision`, `bitrate`, `audio_language`, `subtitle_language`, `runtime` | matches when one edition does, and sorts by the highest value of any |
+| `watched`, `last_watched`, `date_viewed` | is finished when any edition is, at the latest date of any |
+| `in_progress`, `progress` | is in progress when any edition is, and sorts by the one used last |
+| `plays` | has the plays of all its editions |
+| `author`, `narrator`, `series`, `favorited`, `in_watchlist` | has these itself |
+
+Rules on files and length read the editions that the list shows the book for: under
+`audiobook`, its audiobooks. Rules on what a profile did read every edition the viewer
+may see, because a book finished as an ebook is finished.
+
+PostgreSQL cannot use a join for "a file of this item, or of one of its editions". So a
+definition that needs editions is read in parts (`query_parts.go`): the books, by
+rules that look at editions, and everything else, by the query as it was before there
+were books. A page merges the first rows of each part, and a count adds them up.
+
+A scope that names books also has to find the audiobooks and ebooks that have no book
+yet. That takes a pass over all of them, so each node notes for a minute whether there
+are any, and leaves the search out when there are none.
+
 ## What keeps works in step
 
 Many writers change editions: scans, relinks, item merges, library deletes.
