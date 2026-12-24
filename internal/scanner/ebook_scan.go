@@ -623,7 +623,7 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 			)
 		}
 	}
-	unchangedID, fileUnchanged := unchangedEbookFile(skipState[filePath], filePath, size, modifiedAt)
+	indexedID, fileUnchanged := unchangedEbookFile(skipState[filePath], filePath, size, modifiedAt)
 	skip := func() bool {
 		if !s.confirmUnchangedFiles(ctx, folder.ID, []string{filePath}) {
 			return false
@@ -642,26 +642,22 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		return err
 	}
 	read := candidate.info.read(ctx, stored)
-	indexedID := ""
 	if indexed := skipState[filePath]; len(indexed) == 1 {
 		indexedID = indexed[0].contentID
 	}
-	if own := read.file(filepath.Base(candidate.info.own)); indexedID != "" && (candidate.info.unlisted || own.Unreadable && own.Info == nil) {
-		// What the item shows may come from an info file Silo cannot read now
-		// and has no record of, as after an upgrade. Reading the ebook without
-		// it would lose that, so the item stays as it is until the file reads.
-		if candidate.info.unlisted {
-			return nil
+	if indexedID != "" && (candidate.info.unlisted || stored == nil && read.unreadable()) {
+		// Something the item shows may come from an info file Silo cannot read
+		// now and has no record of. Reading the ebook without it would lose
+		// that, so the item stays as it is until the file reads.
+		if !candidate.info.unlisted {
+			if err := s.fileRepo.recordBookInfoTry(ctx, folder.ID, filePath, indexedID, read.fingerprint); err != nil {
+				return err
+			}
 		}
-		return s.fileRepo.settleBookInfo(ctx, folder.ID, filePath, indexedID, stored, read)
-	}
-	if fileUnchanged && read.saysSame(stored) {
-		if err := s.fileRepo.settleBookInfo(ctx, folder.ID, filePath, unchangedID, stored, read); err != nil {
-			return err
+		if fileUnchanged {
+			skip()
 		}
-		if skip() {
-			return nil
-		}
+		return nil
 	}
 
 	parsed, err := parseEbookFile(filePath)
@@ -712,7 +708,10 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		if err != nil {
 			return err
 		}
-		book.previousInfo = stored.previous()
+		var gaveISBN string
+		if stored != nil {
+			book.previousInfo, gaveISBN = stored.merged(), stored.isbn
+		}
 		var curated bool
 		if curated, added, err = s.writeEbookTx(ctx, tx, file, &book, authors, movedFrom != ""); err != nil {
 			return err
@@ -720,10 +719,10 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		if err := upsertEbookSeriesTx(ctx, tx, file.ContentID, &book, curated); err != nil {
 			return fmt.Errorf("upsert ebook series: %w", err)
 		}
-		if err := setBookFileIDTx(ctx, tx, file.ContentID, "ebook", bookid.ISBNProvider, book.ISBN, book.previousInfo.ISBN, curated); err != nil {
+		if err := storeBookInfoTx(ctx, tx, folder.ID, filePath, file.ContentID, read, book.WorkIDs, book.ISBN, nil); err != nil {
 			return err
 		}
-		return storeBookInfoTx(ctx, tx, folder.ID, filePath, file.ContentID, read, book.WorkIDs, nil)
+		return syncEbookISBNTx(ctx, tx, file.ContentID, curated, gaveISBN)
 	}
 
 	file := buildEbookMediaFile(folder, "", filePath, size, modifiedAt, &parsed, groupKey)

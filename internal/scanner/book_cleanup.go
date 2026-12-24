@@ -22,7 +22,7 @@ import (
 func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFolder, scope *catalog.BookCleanupScope) (trashed, removedMemberships, deletedItems int, err error) {
 	var orphanedImageDirs []string
 	var trashErr error
-	s.dropMissingBookInfo(ctx, folder.ID, scope.ExactPath)
+	s.dropMissingBookInfo(ctx, folder.ID, scope)
 	if s.emptyTrashAfterScan {
 		s.finishDepartures(ctx, folder, departureCleanup{sweep: true})
 	}

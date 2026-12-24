@@ -1,12 +1,11 @@
 -- +goose NO TRANSACTION
 
 -- +goose Up
--- What a scan read from the files that describe a book: its info files
--- (<book name>.opf, metadata.json, metadata.opf), the work id tags in its
--- folder or file name and, for an audiobook, its tags. Every audiobook read has
--- a row; an ebook has one only when its files give something kept here. The scan
--- compares fingerprint to notice an info file that was added, edited or
--- removed. See docs/architecture/audiobook-metadata.md, "Info files".
+-- The last read of a book's own files that was applied to its item: its info
+-- files (<book name>.opf, metadata.json, metadata.opf), the work id tags in its
+-- folder or file name and, for an audiobook, its tags. The scan compares
+-- fingerprint to notice an info file that was added, edited or removed. See
+-- docs/architecture/audiobook-metadata.md, "Info files".
 CREATE TABLE IF NOT EXISTS public.book_info_files (
     media_folder_id INTEGER NOT NULL REFERENCES public.media_folders(id) ON DELETE CASCADE,
     -- The book's media_files.observed_root_path: an ebook file, an audiobook
@@ -15,14 +14,16 @@ CREATE TABLE IF NOT EXISTS public.book_info_files (
     content_id      TEXT COLLATE "C" NOT NULL
         REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
     fingerprint     TEXT NOT NULL DEFAULT '',
-    -- What each info file said when it was last readable, and the name tags' ids.
-    info            JSONB NOT NULL DEFAULT '{}'::jsonb,
+    -- What each info file said, and the name tags' ids. NULL when no read was
+    -- applied yet, because an info file could not be read and an earlier build
+    -- may have used it; fingerprint is then what was tried.
+    info            JSONB,
     -- What an audiobook's tags said, so a changed info file does not need the
     -- audio probed again. NULL for an ebook.
     tags            JSONB,
-    -- The ISBN-13 an audiobook's files give. It is no provider identity: files
-    -- often carry the print edition's. NULL for an ebook, whose ISBN is in
-    -- media_item_provider_ids.
+    -- The ISBN-13 the book's files give. An ebook's is copied to
+    -- media_item_provider_ids; an audiobook's is no provider identity, since files
+    -- often carry the print edition's.
     isbn            TEXT,
     -- The work ids the files name, by key. media_item_work_ids holds the
     -- item's claims, which its files share.
@@ -33,6 +34,11 @@ CREATE TABLE IF NOT EXISTS public.book_info_files (
 
 CREATE INDEX IF NOT EXISTS idx_book_info_files_content ON public.book_info_files (content_id);
 CREATE INDEX IF NOT EXISTS idx_book_info_files_isbn ON public.book_info_files (isbn) WHERE isbn IS NOT NULL;
+
+-- Scans look for claims their files no longer make. A failed concurrent build
+-- leaves an invalid index, so drop before building.
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_item_work_ids_file;
+CREATE INDEX CONCURRENTLY idx_media_item_work_ids_file ON public.media_item_work_ids (content_id) WHERE source = 'file';
 
 -- NOT VALID holds the table's ACCESS EXCLUSIVE lock only to record the
 -- constraint; VALIDATE scans under SHARE UPDATE EXCLUSIVE, which lets reads and
@@ -56,4 +62,5 @@ ALTER TABLE public.media_item_work_ids
 ALTER TABLE public.media_item_work_ids
     VALIDATE CONSTRAINT media_item_work_ids_evidence_check;
 
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_item_work_ids_file;
 DROP TABLE IF EXISTS public.book_info_files;

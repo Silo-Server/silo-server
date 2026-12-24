@@ -161,18 +161,18 @@ type unchangedAudiobook struct {
 	rejected  []string            // parts ffprobe already rejected
 	files     []*models.MediaFile // the book's rows
 	parts     []string            // the book's files on disk
-	stored    *storedBookInfo     // the last read, loaded only with info; nil for none
-	// info is the new read of its info files when they say something else than
-	// at the last one, and nil otherwise.
-	info *bookInfoRead
+	// info is the new read of its info files when they changed since stored, the
+	// last applied one, and nil otherwise.
+	info   *bookInfoRead
+	stored *storedBookInfo
 }
 
 // audiobookFolderShouldSkip returns the book when every part of the one rooted at
 // folderPath (see audiobookBookParts) matches an existing media_files row by size + mtime AND the
 // linked media_items row is in a non-unmatched status. Drift, a missing
 // row, or unmatched status sends the book through the full reconcile path, and
-// nil is returned. A book of which only what its info files say changed is
-// returned with info set.
+// nil is returned. A book of which only the info files changed is returned with
+// info set.
 //
 // Errors are returned but the worker loop treats them as "do not skip".
 //
@@ -262,11 +262,11 @@ func (s *Scanner) audiobookFolderShouldSkip(ctx context.Context, folder *models.
 			return nil, err
 		}
 		read := source.read(ctx, book.stored)
-		if !read.saysSame(book.stored) {
+		if book.stored != nil || !read.unreadable() {
 			book.info = &read
 			return book, nil
 		}
-		if err := s.fileRepo.settleBookInfo(ctx, folder.ID, folderPath, contentID, book.stored, read); err != nil {
+		if err := s.fileRepo.recordBookInfoTry(ctx, folder.ID, folderPath, contentID, read.fingerprint); err != nil {
 			return nil, err
 		}
 	}
@@ -1330,7 +1330,14 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	if err != nil {
 		return outcome, err
 	}
-	parsed.previousInfo = stored.previous()
+	gaveASIN := []string{parsed.tags.ASIN}
+	if stored != nil {
+		parsed.previousInfo = stored.merged()
+		gaveASIN = append(gaveASIN, parsed.previousInfo.ASIN)
+		if stored.tags != nil {
+			gaveASIN = append(gaveASIN, stored.tags.ASIN)
+		}
+	}
 	previousIDs, err := previousAudiobookFileLinks(ctx, tx, folder.ID, contentID, parsed.Files)
 	if err != nil {
 		return outcome, err
@@ -1357,18 +1364,13 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 	if err != nil {
 		return outcome, err
 	}
-	previousASIN := parsed.previousInfo.ASIN
-	if stored != nil && stored.tags != nil {
-		previousASIN = firstNonEmpty(previousASIN, stored.tags.ASIN)
-	}
-	if err := setBookFileIDTx(ctx, tx, contentID, "audiobook", "asin", parsed.ASIN, previousASIN, matched); err != nil {
+	if err := setBookFileIDTx(ctx, tx, contentID, "audiobook", "asin", parsed.ASIN, matched, gaveASIN...); err != nil {
 		return outcome, err
 	}
 	if err := s.writeBookCreditsTx(ctx, tx, contentID, people, matched, lockedFieldCrew); err != nil {
 		return outcome, fmt.Errorf("upsert audiobook people: %w", err)
 	}
-	if err := storeBookInfoTx(ctx, tx, folder.ID, folderPath, contentID, parsed.read, parsed.WorkIDs,
-		&audiobookFileInfo{tags: parsed.tags, isbn: parsed.ISBN}); err != nil {
+	if err := storeBookInfoTx(ctx, tx, folder.ID, folderPath, contentID, parsed.read, parsed.WorkIDs, parsed.ISBN, &parsed.tags); err != nil {
 		return outcome, err
 	}
 	if err := tx.Commit(ctx); err != nil {

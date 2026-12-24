@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/bookid"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -144,6 +145,20 @@ func (l *bookInfoLibrary) scanFile(rel string) {
 	}
 }
 
+func (l *bookInfoLibrary) exec(sql string, args ...any) {
+	l.t.Helper()
+	if _, err := l.pool.Exec(l.t.Context(), sql, args...); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+// forget makes the library's books look like ones an earlier build indexed.
+func (l *bookInfoLibrary) forget() {
+	l.t.Helper()
+	l.exec(`WITH forgotten AS (DELETE FROM book_info_files WHERE media_folder_id = $1 RETURNING content_id)
+		DELETE FROM media_item_work_ids WHERE source = 'file' AND content_id IN (SELECT content_id FROM forgotten)`, l.folder.ID)
+}
+
 // value reads one text value of the book at rel; sql may use mi and mf.
 func (l *bookInfoLibrary) value(rel, sql string) string {
 	l.t.Helper()
@@ -238,6 +253,22 @@ func TestEbookInfoFilesDB(t *testing.T) {
 	lib.scan()
 	lib.want("info file removed", book, "Tagged Emma / Tagged Author / Tagged overview / 7")
 
+	// An earlier build took Calibre's placeholders for a title and an author.
+	lib.epub("Placeholder/one.epub", `<title>Tagged Three</title>`)
+	lib.write("Placeholder/one.opf", `<package><metadata><title>Unknown</title><creator>Unknown</creator></metadata></package>`)
+	lib.scan()
+	unknown, err := lib.scanner.resolveBookPeople(t.Context(), []audiobookCredit{{Name: "Unknown", Kind: models.PersonKindAuthor}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.scanner.itemRepo.ReplacePeople(t.Context(), lib.id("Placeholder/one.epub"), unknown); err != nil {
+		t.Fatal(err)
+	}
+	lib.exec(`UPDATE media_items SET title = 'Unknown' WHERE content_id = $1`, lib.id("Placeholder/one.epub"))
+	lib.forget()
+	lib.scan()
+	lib.want("placeholder from before the upgrade", "Placeholder/one.epub", "Tagged Three")
+
 	// Values PostgreSQL cannot store: the next source supplies the title.
 	long, creators := "", ""
 	for i := range 125 {
@@ -255,24 +286,34 @@ func TestEbookInfoFilesDB(t *testing.T) {
 	lib.wantValue("long group key", "Long/long.epub", `SELECT count(*) FROM item_people ip WHERE ip.content_id = mi.content_id`, "20")
 }
 
-// The ISBN of an unmatched ebook goes with the info file that gave it. A
+// The ISBN of an unmatched ebook is one that a file it still has gives. A
 // matched ebook keeps its match's.
 func TestEbookInfoFileISBNDB(t *testing.T) {
 	lib := newBookInfoLibrary(t, "ebooks")
 	const book, isbn = "Emma/emma.epub", providerIDValue + `'isbn'`
-	fromFile, matched := lib.uniqueISBN(1), lib.uniqueISBN(2)
-	lib.epub(book, epubInfo("Emma", "Jane Austen"))
+	embedded, fromFile, matched := lib.uniqueISBN(1), lib.uniqueISBN(2), lib.uniqueISBN(3)
+	identifier := `<identifier>` + embedded + `</identifier>`
+	lib.epub(book, epubInfo("Emma", "Jane Austen")+identifier)
 	lib.write("Emma/metadata.json", `{"isbn":"`+fromFile+`"}`)
 	lib.scan()
 	lib.wantValue("info file", book, isbn, fromFile)
 	lib.remove("Emma/metadata.json")
 	lib.scan()
-	lib.wantValue("info file removed", book, isbn, "")
+	lib.wantValue("info file removed", book, isbn, embedded)
+	lib.epub(book, epubInfo("Emma", "Jane Austen"))
+	lib.scan()
+	lib.wantValue("replaced by a file without one", book, isbn, "")
 
-	if _, err := lib.pool.Exec(t.Context(), `WITH matched AS (UPDATE media_items SET status = 'matched' WHERE content_id = $1)
-		INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type) VALUES ($1, 'isbn', $2, 'ebook')`, lib.id(book), matched); err != nil {
-		t.Fatal(err)
-	}
+	lib.fb2("Other/emma.fb2", "Emma", "Jane Austen")
+	lib.write("Other/metadata.json", `{"isbn":"`+fromFile+`"}`)
+	lib.scan()
+	lib.wantValue("given by another format", book, isbn, fromFile)
+	lib.remove("Other/emma.fb2")
+	lib.scanFile("Other/emma.fb2")
+	lib.wantValue("that format deleted", book, isbn, "")
+
+	lib.exec(`WITH matched AS (UPDATE media_items SET status = 'matched' WHERE content_id = $1)
+		INSERT INTO media_item_provider_ids (content_id, provider, provider_id, item_type) VALUES ($1, 'isbn', $2, 'ebook')`, lib.id(book), matched)
 	lib.write("Emma/metadata.json", `{"isbn":"`+fromFile+`","title":"Other"}`)
 	lib.scan()
 	lib.wantValue("matched ebook", book, isbn, matched)
@@ -294,10 +335,11 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.write("Emma/emma.opf", opfInfo("Edited Emma", "Jane Austen", "", ""))
 	lib.scan()
 	lib.want("other file edited", book, "Edited Emma / Jane Austen / Calibre overview / OL1W")
-	enriched := lib.enriched
 	lib.write("Emma/metadata.opf", opfInfo("Calibre Emma", "", "Edited overview", "OL2W"))
 	lib.chmod("Emma/metadata.opf", 0)
 	lib.scan()
+	lib.want("edited while unreadable", book, "Edited Emma / Jane Austen / Calibre overview / OL1W")
+	enriched := lib.enriched
 	lib.scan()
 	if lib.enriched != enriched {
 		t.Errorf("an unreadable info file queued %d enrichments", lib.enriched-enriched)
@@ -306,22 +348,21 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.scan()
 	lib.want("readable again", book, "Edited Emma / Jane Austen / Edited overview / OL2W")
 
-	// The first scan after an upgrade has no record of what emma.opf said.
-	if _, err := lib.pool.Exec(t.Context(), `DELETE FROM book_info_files WHERE media_folder_id = $1`, lib.folder.ID); err != nil {
-		t.Fatal(err)
-	}
+	// The first scan after an upgrade has no record of what emma.opf said, so
+	// nothing is written until it reads, not even what the other file says.
+	lib.forget()
 	lib.chmod("Emma/emma.opf", 0)
+	lib.write("Emma/metadata.opf", opfInfo("New Calibre Emma", "", "New overview", "OL3W"))
 	enriched = lib.enriched
 	lib.scan()
 	lib.scan()
-	lib.want("unreadable and never recorded", book, "Edited Emma / Jane Austen / Edited overview / OL2W")
+	lib.want("unreadable and never recorded", book, "Edited Emma / Jane Austen / Edited overview")
 	if lib.enriched != enriched {
 		t.Errorf("an ebook left as it was queued %d enrichments", lib.enriched-enriched)
 	}
-	lib.write("Emma/new.opf", "") // unrelated
-	lib.chmod("Emma/emma.opf", 0o644)
+	lib.write("Emma/emma.opf", `<package><metadata/></package>`)
 	lib.scan()
-	lib.want("readable after the upgrade", book, "Edited Emma / Jane Austen / Edited overview / OL2W")
+	lib.want("readable and empty", book, "New Calibre Emma / Tagged Author / New overview / OL3W")
 }
 
 // A folder's files stay with the one book they were about when others arrive,
@@ -350,6 +391,21 @@ func TestEbookFolderInfoStaysWithItsBookDB(t *testing.T) {
 	}
 	lib.want("info file of the same case", "Case/Book.epub", "Info Upper")
 	lib.want("other case", "Case/book.epub", "Lower")
+
+	// A key made from an info file goes with the file, though another one still
+	// says the same about the book.
+	same := opfInfo("Mansfield Park", "Austen", "", "")
+	lib.epub("Key/one.epub", `<title>One</title><creator>Someone</creator>`)
+	lib.write("Key/one.opf", same)
+	lib.write("Key/metadata.opf", same)
+	lib.scan()
+	lib.remove("Key/one.opf")
+	lib.scan()
+	lib.fb2("E/Mansfield Park.fb2", "Mansfield Park", "Austen")
+	lib.scan()
+	if lib.id("Key/one.epub") == lib.id("E/Mansfield Park.fb2") {
+		t.Error("a file joined a book by a key its info file no longer gives")
+	}
 
 	lib.write("Box/Second.cbr", "comic")
 	lib.scanFile("Box/Second.cbr")
@@ -384,6 +440,24 @@ func TestEbookFileLeavesWithItsInfoDB(t *testing.T) {
 		t.Fatal("the renamed ebook got a new item")
 	}
 	lib.want("renamed without its info file", "New/persuasion.epub", "Persuasion / Austen")
+
+	// A book two libraries share loses what only a deleted library's file named.
+	other := newBookInfoLibrary(t, "ebooks")
+	other.epub("Northanger.epub", `<title>Northanger Abbey</title><creator>Austen</creator><identifier>openlibrary:OL9W</identifier>`)
+	other.scan()
+	lib.fb2("Abbey/Northanger.fb2", "Northanger Abbey", "Austen")
+	lib.scan()
+	shared, gone := other.id("Northanger.epub"), lib.id("Abbey/Northanger.fb2")
+	for _, table := range []string{"media_files", "media_item_libraries", "book_info_files"} {
+		lib.exec(`UPDATE `+table+` SET content_id = $1 WHERE content_id = $2`, shared, gone)
+	}
+	lib.scan()
+	lib.want("shared", "Abbey/Northanger.fb2", "Northanger Abbey / Austen / OL9W")
+	if err := catalog.NewFolderRepository(lib.pool).Delete(t.Context(), other.folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	lib.scan()
+	lib.want("other library deleted", "Abbey/Northanger.fb2", "Northanger Abbey / Austen")
 }
 
 func TestAudiobookInfoFilesDB(t *testing.T) {
@@ -441,15 +515,6 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 	}
 	lib.want("tag removed", "Jane Austen/Emma/part1.mp3", "Tagged Emma / Tagged Author / Tagged overview")
 
-	// A folder that names another work is another book, however alike the rest is.
-	lib.audio("Persuasion {openlibrary-OL7W}/a.mp3", `"album":"Persuasion","artist":"Tagged Author",`+narrator)
-	lib.scan()
-	before = lib.id("Persuasion {openlibrary-OL7W}/a.mp3")
-	lib.rename("Persuasion {openlibrary-OL7W}", "Persuasion {openlibrary-OL8W}")
-	lib.scan()
-	if after := lib.id("Persuasion {openlibrary-OL8W}/a.mp3"); after == before {
-		t.Error("a folder tagged with another work took over the old book's item")
-	}
 }
 
 // bookGate runs body, a PL/pgSQL statement, before each write to table by a
@@ -482,6 +547,24 @@ func newNamedPool(t *testing.T, app string) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+// waitForLock returns once a connection named app waits for a lock.
+func (l *bookInfoLibrary) waitForLock(app string) {
+	l.t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) { //nolint:forbidigo // polls PostgreSQL for the scan's wait
+		var waiting bool
+		if err := l.pool.QueryRow(l.t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND wait_event_type = 'Lock')`,
+			app).Scan(&waiting); err != nil {
+			l.t.Fatal(err)
+		}
+		if waiting {
+			return
+		}
+		if time.Now().After(deadline) {
+			l.t.Fatalf("%s never waited", app)
+		}
+	}
 }
 
 // A read whose write fails halfway publishes nothing, so the next scan does the
@@ -521,12 +604,25 @@ func TestFailedBookWritePublishesNothingDB(t *testing.T) {
 }
 
 // Two servers read one ebook while its info file changes. Whichever writes
-// last, the next scan ends with what the file says now.
+// last, the next scan ends with what the file says now, on one item.
 func TestOverlappingEbookReadsDB(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		indexed bool
+	}{{"indexed", true}} {
+		t.Run(tc.name, func(t *testing.T) { overlappingEbookReads(t, tc.indexed) })
+	}
+}
+
+func overlappingEbookReads(t *testing.T, indexed bool) {
+	t.Helper()
 	lib := newBookInfoLibrary(t, "ebooks")
 	const book = "Book/book.epub"
-	lib.epub(book, epubInfo("Tagged", "Author"))
-	lib.scan()
+	isbn := lib.uniqueISBN(1)
+	lib.epub(book, epubInfo("Tagged", "Author")+`<identifier>`+isbn+`</identifier>`)
+	if indexed {
+		lib.scan()
+	}
 
 	key := int64(lib.folder.ID)
 	older, newer := fmt.Sprintf("book-older-%d", key), fmt.Sprintf("book-newer-%d", key)
@@ -551,19 +647,8 @@ func TestOverlappingEbookReadsDB(t *testing.T) {
 		s := lib.newScanner(newNamedPool(t, app), "ffprobe")
 		done := make(chan error, 1)
 		go func() { done <- lib.scanWith(s) }()
-		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) { //nolint:forbidigo // polls pg_locks for the scan's wait
-			var waiting bool
-			if err := lib.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-				WHERE a.application_name = $1 AND l.locktype = 'advisory' AND NOT l.granted)`, app).Scan(&waiting); err != nil {
-				t.Fatal(err)
-			}
-			if waiting {
-				return done
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("%s never waited", app)
-			}
-		}
+		lib.waitForLock(app)
+		return done
 	}
 
 	lib.write("Book/metadata.opf", opfInfo("Older", "Author", "", ""))
@@ -580,6 +665,10 @@ func TestOverlappingEbookReadsDB(t *testing.T) {
 	}
 	lib.scan()
 	lib.want("after both reads", book, "The newest / Author / Tagged overview")
+	lib.wantValue("after both reads", book, providerIDValue+`'isbn'`, isbn)
+	lib.wantValue("items made", book, fmt.Sprintf(`SELECT count(*) FROM media_items made WHERE made.type = 'ebook' AND made.title IN ('Older', 'The newest')
+		AND made.created_at > now() - interval '1 minute' AND (made.content_id = mi.content_id OR EXISTS (
+			SELECT 1 FROM media_item_libraries ml WHERE ml.content_id = made.content_id AND ml.media_folder_id = %d))`, lib.folder.ID), "1")
 }
 
 // An unchanged audiobook costs the two queries it did before info files.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -275,8 +273,8 @@ func (s bookInfoSource) unchanged(fingerprint string) bool {
 	return strings.Join(still, unreadableMark) == unreadable
 }
 
-// bookInfoRead is what a book's info source said at one read. It is stored as
-// book_info_files.info, its fingerprint beside it.
+// bookInfoRead is what a book's info source said at one read. The last one
+// applied to the item is stored as book_info_files.info, its fingerprint beside it.
 type bookInfoRead struct {
 	Files       []readInfoFile    `json:"files,omitempty"` // most trusted first
 	TagIDs      map[string]string `json:"tag_ids,omitempty"`
@@ -284,38 +282,35 @@ type bookInfoRead struct {
 }
 
 type readInfoFile struct {
-	Name string `json:"name"`
-	// Info is what the file said when it was last readable, nil when Silo has
-	// never read it.
-	Info       *bookInfo `json:"info,omitempty"`
-	Unreadable bool      `json:"unreadable,omitempty"`
+	Name       string   `json:"name"`
+	Info       bookInfo `json:"info"`
+	unreadable bool     // Info is what was applied last
 }
 
 // read reads the info files. One that is broken, too large or a symlink is
 // logged and says nothing. One that cannot be read now is no evidence that its
-// values are gone: what stored holds from the last read stands.
+// values are gone: what it last gave stored stands.
 func (s bookInfoSource) read(ctx context.Context, stored *storedBookInfo) bookInfoRead {
 	read := bookInfoRead{TagIDs: s.tagIDs}
 	// Taken first, so a file edited during the read counts as changed.
 	read.fingerprint = s.digest()
 	for _, path := range s.paths {
-		file := readInfoFile{Name: filepath.Base(path), Info: new(bookInfo)}
-		info, err := readBookInfoFile(path)
+		file := readInfoFile{Name: filepath.Base(path)}
+		var err error
+		file.Info, err = readBookInfoFile(path)
 		switch {
-		case err == nil:
-			file.Info = &info
-		case errors.Is(err, errBookInfoRejected):
-			slog.WarnContext(ctx, "book scan: info file ignored", "component", "scanner", "path", path, "error", err)
-		case isBookInfoUnreadable(err):
-			last := stored.file(file.Name)
-			if !last.Unreadable {
-				slog.WarnContext(ctx, "book scan: info file could not be read; keeping what it last said", "component", "scanner",
-					"path", path, "error", err)
-			}
-			file.Info, file.Unreadable = last.Info, true
-			read.fingerprint += unreadableMark + file.Name
-		default: // gone since the folder was listed
+		case errors.Is(err, os.ErrNotExist): // gone since the folder was listed
 			continue
+		case isBookInfoUnreadable(err):
+			slog.WarnContext(ctx, "book scan: info file could not be read; keeping what it last said", "component", "scanner",
+				"path", path, "error", err)
+			file.unreadable = true
+			if stored != nil {
+				file.Info = stored.file(file.Name).Info
+			}
+			read.fingerprint += unreadableMark + file.Name
+		case err != nil:
+			slog.WarnContext(ctx, "book scan: info file ignored", "component", "scanner", "path", path, "error", err)
 		}
 		read.Files = append(read.Files, file)
 	}
@@ -324,10 +319,7 @@ func (s bookInfoSource) read(ctx context.Context, stored *storedBookInfo) bookIn
 
 // own is what the info file named after the book says.
 func (r bookInfoRead) own(source bookInfoSource) bookInfo {
-	if file := r.file(filepath.Base(source.own)); file.Info != nil {
-		return *file.Info
-	}
-	return bookInfo{}
+	return r.file(filepath.Base(source.own)).Info
 }
 
 // file returns the read of the info file name, or an empty one.
@@ -341,7 +333,7 @@ func (r bookInfoRead) file(name string) readInfoFile {
 }
 
 func (r bookInfoRead) unreadable() bool {
-	return slices.ContainsFunc(r.Files, func(file readInfoFile) bool { return file.Unreadable })
+	return slices.ContainsFunc(r.Files, func(file readInfoFile) bool { return file.unreadable })
 }
 
 // merged is what the info files say together. A field comes from the most
@@ -349,59 +341,26 @@ func (r bookInfoRead) unreadable() bool {
 func (r bookInfoRead) merged() bookInfo {
 	var info bookInfo
 	for _, file := range r.Files {
-		if file.Info != nil {
-			info.fill(*file.Info)
-		}
+		info.fill(file.Info)
 	}
 	return info
 }
 
-// saysSame reports whether nothing the source says changed since stored, though
-// a file was touched, broken or became unreadable.
-func (r bookInfoRead) saysSame(stored *storedBookInfo) bool {
-	encode := func(read bookInfoRead) string {
-		encoded, _ := json.Marshal(struct {
-			Info   bookInfo
-			TagIDs map[string]string
-		}{read.merged(), read.TagIDs})
-		return string(encoded)
-	}
-	if stored == nil {
-		stored = new(storedBookInfo)
-	}
-	return encode(r) == encode(stored.bookInfoRead)
-}
-
-// storedBookInfo is a book's book_info_files row.
+// storedBookInfo is the last read of a book that was applied to its item.
 type storedBookInfo struct {
 	bookInfoRead
-	tags      *bookInfo // what an audiobook's tags said; nil when not known
-	updatedAt time.Time
+	tags *bookInfo // what an audiobook's tags said; nil for an ebook
+	isbn string
 }
 
-func (b *storedBookInfo) file(name string) readInfoFile {
-	if b == nil {
-		return readInfoFile{}
-	}
-	return b.bookInfoRead.file(name)
-}
-
-// previous is what the book's info files said at its last read.
-func (b *storedBookInfo) previous() bookInfo {
-	if b == nil {
-		return bookInfo{}
-	}
-	return b.merged()
-}
-
-// loadBookInfo returns what the last read of the book rooted at root stored, or
-// nil.
+// loadBookInfo returns the last applied read of the book rooted at root, or nil
+// when this table has none, as for a book an earlier build indexed.
 func loadBookInfo(ctx context.Context, q fileQueryer, folderID int, root string) (*storedBookInfo, error) {
 	var stored storedBookInfo
 	err := q.QueryRow(ctx, `
-		SELECT fingerprint, info, tags, updated_at FROM book_info_files
-		WHERE media_folder_id = $1 AND root_path = $2
-	`, folderID, root).Scan(&stored.fingerprint, &stored.bookInfoRead, &stored.tags, &stored.updatedAt)
+		SELECT fingerprint, info, tags, COALESCE(isbn, '') FROM book_info_files
+		WHERE media_folder_id = $1 AND root_path = $2 AND info IS NOT NULL
+	`, folderID, root).Scan(&stored.fingerprint, &stored.bookInfoRead, &stored.tags, &stored.isbn)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -438,58 +397,37 @@ func carryBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, contentID, ol
 	return nil
 }
 
-// audiobookFileInfo is what book_info_files keeps of an audiobook's own files.
-type audiobookFileInfo struct {
-	tags bookInfo
-	isbn string // merged from the info files and the tags
-}
-
-// storeBookInfoTx records a read of the book rooted at root and sets the work id
-// claims of contentID to what its files now name. workIDs are the ids of this
-// book's files; audio is nil for an ebook. The caller holds lockBookInfoTx and
-// the item's row lock, and has written the book's file rows.
-func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, contentID string, read bookInfoRead, workIDs map[string]string, audio *audiobookFileInfo) error {
+// storeBookInfoTx records a read of the book rooted at root as applied to
+// contentID, and sets the item's work id claims to what its files now name.
+// workIDs and isbn are what this book's files give; tags is what an audiobook's
+// tags said. The caller holds the locks lockBookInfoTx names and has written the
+// file rows.
+func storeBookInfoTx(ctx context.Context, tx pgx.Tx, folderID int, root, contentID string, read bookInfoRead, workIDs map[string]string, isbn string, tags *bookInfo) error {
 	if workIDs == nil {
 		workIDs = map[string]string{}
 	}
-	var err error
-	if audio == nil && read.fingerprint == "" && len(workIDs) == 0 {
-		_, err = tx.Exec(ctx, `DELETE FROM book_info_files WHERE media_folder_id = $1 AND root_path = $2`, folderID, root)
-	} else {
-		var tags *bookInfo
-		var isbn string
-		if audio != nil {
-			tags, isbn = &audio.tags, audio.isbn
-		}
-		_, err = tx.Exec(ctx, `
-			INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint, info, tags, isbn, work_ids, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, clock_timestamp())
-			ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
-				content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint, info = EXCLUDED.info, tags = EXCLUDED.tags,
-				isbn = EXCLUDED.isbn, work_ids = EXCLUDED.work_ids, updated_at = EXCLUDED.updated_at
-		`, folderID, root, contentID, read.fingerprint, read, tags, isbn, workIDs)
-	}
-	if err != nil {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint, info, tags, isbn, work_ids, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, clock_timestamp())
+		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
+			content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint, info = EXCLUDED.info, tags = EXCLUDED.tags,
+			isbn = EXCLUDED.isbn, work_ids = EXCLUDED.work_ids, updated_at = EXCLUDED.updated_at
+	`, folderID, root, contentID, read.fingerprint, read, tags, isbn, workIDs); err != nil {
 		return fmt.Errorf("store book info: %w", err)
 	}
 	return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)
 }
 
-// settleBookInfo records a read that changes nothing about the book, so the next
-// scan does not repeat it. A read another scan published meanwhile stays.
-func (r *FileRepository) settleBookInfo(ctx context.Context, folderID int, root, contentID string, stored *storedBookInfo, read bookInfoRead) error {
-	var updatedAt *time.Time
-	if stored != nil {
-		updatedAt = &stored.updatedAt
-	}
+// recordBookInfoTry notes that a book without an applied read has an info file
+// that cannot be read. What the item shows may come from that file, so nothing is
+// written to it; later scans only try to open the file again.
+func (r *FileRepository) recordBookInfoTry(ctx context.Context, folderID int, root, contentID, fingerprint string) error {
 	if _, err := r.pool.Exec(ctx, `
-		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint, info, updated_at)
-		VALUES ($1, $2, $3, $4, $5, clock_timestamp())
-		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
-			fingerprint = EXCLUDED.fingerprint, info = EXCLUDED.info, updated_at = EXCLUDED.updated_at
-		WHERE book_info_files.updated_at = $6
-	`, folderID, root, contentID, read.fingerprint, read, updatedAt); err != nil {
-		return fmt.Errorf("settle book info: %w", err)
+		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET fingerprint = EXCLUDED.fingerprint
+		WHERE book_info_files.info IS NULL
+	`, folderID, root, contentID, fingerprint); err != nil {
+		return fmt.Errorf("record book info try: %w", err)
 	}
 	return nil
 }
@@ -503,79 +441,100 @@ func otherWorkWhere(contentIDExpr, idsExpr string) string {
 		  AND other_work.provider_id <> ` + idsExpr + `::jsonb ->> other_work.provider)`
 }
 
-// dropMissingBookInfo takes back the work ids that only a file now missing
-// named, on items that still have another file, and deletes the rows of paths
-// that hold no file row any more. Renaming a tagged folder leaves its old path's
-// id on the item until the old path is marked missing, after the new one was
-// read. exactPath limits it to one file's book. Failures are logged: the next
-// scan tries again.
-func (s *Scanner) dropMissingBookInfo(ctx context.Context, folderID int, exactPath string) {
-	var roots []string // nil for every book
-	if exactPath != "" {
-		// An audiobook is rooted at its file, folder, or disc folder's parent.
-		dir := filepath.Dir(exactPath)
-		roots = []string{exactPath, dir, filepath.Dir(dir)}
-	}
+// dropMissingBookInfo takes back the work ids and the ISBN that only files now
+// gone gave the library's books, while a book has another file. The files may be
+// missing, as the old path of a renamed folder is once the new one was read. After
+// a full scan it also looks for work ids no file backs, as those of a library
+// deleted since. Failures are logged: the next scan tries again.
+func (s *Scanner) dropMissingBookInfo(ctx context.Context, folderID int, scope *catalog.BookCleanupScope) {
 	pool := s.fileRepo.Pool()
-	rows, err := pool.Query(ctx, `
-		WITH missing AS (
-			SELECT b.root_path, b.content_id, b.work_ids,
-			       NOT EXISTS (SELECT 1 FROM media_files mf WHERE mf.media_folder_id = b.media_folder_id AND mf.observed_root_path = b.root_path) AS gone
-			FROM book_info_files b
-			WHERE b.media_folder_id = $1 AND ($2::text[] IS NULL OR b.root_path = ANY($2))
-			  AND NOT EXISTS (
-				SELECT 1 FROM media_files mf
-				WHERE mf.media_folder_id = b.media_folder_id AND mf.observed_root_path = b.root_path
-				  AND mf.content_id = b.content_id AND mf.missing_since IS NULL)
-		), deleted AS (
-			DELETE FROM book_info_files b USING missing m
-			WHERE b.media_folder_id = $1 AND b.root_path = m.root_path AND m.gone AND m.work_ids = '{}'::jsonb
-		)
-		SELECT DISTINCT m.content_id FROM missing m
-		WHERE m.work_ids <> '{}'::jsonb
-		  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.content_id = m.content_id AND mf.missing_since IS NULL)
-	`, folderID, roots)
+	query := `
+		SELECT mf.content_id FROM media_files mf
+		JOIN book_info_files b ON b.media_folder_id = mf.media_folder_id AND b.root_path = mf.observed_root_path AND b.content_id = mf.content_id
+		WHERE mf.media_folder_id = $1 AND mf.missing_since IS NOT NULL AND ($2 = '' OR mf.file_path = $2)
+		  AND NOT ` + presentBookInfoWhere + `
+		  AND EXISTS (SELECT 1 FROM media_files other WHERE other.content_id = mf.content_id AND other.missing_since IS NULL)`
+	if scope.Full {
+		query += `
+		UNION
+		SELECT w.content_id FROM media_item_work_ids w
+		WHERE w.source = 'file'
+		  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.content_id = w.content_id AND mf.media_folder_id = $1 AND mf.missing_since IS NULL)
+		  AND NOT EXISTS (SELECT 1 FROM book_info_files b
+			WHERE b.content_id = w.content_id AND b.work_ids ->> w.provider = w.provider_id AND ` + presentBookInfoWhere + `)`
+	}
+	rows, err := pool.Query(ctx, query, folderID, scope.ExactPath)
 	var contentIDs []string
 	if err == nil {
 		contentIDs, err = pgx.CollectRows(rows, pgx.RowTo[string])
 	}
 	for _, contentID := range contentIDs {
 		err = errors.Join(err, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID); err != nil {
+			var ebook, matched bool
+			if err := tx.QueryRow(ctx, `SELECT type = 'ebook', lower(btrim(COALESCE(status, ''))) = 'matched' FROM media_items WHERE content_id = $1 FOR UPDATE`,
+				contentID).Scan(&ebook, &matched); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `
-				DELETE FROM book_info_files b
-				WHERE b.content_id = $1 AND NOT EXISTS (
-					SELECT 1 FROM media_files mf
-					WHERE mf.media_folder_id = b.media_folder_id AND mf.observed_root_path = b.root_path)
-			`, contentID); err != nil {
+			rows, err := tx.Query(ctx, `DELETE FROM book_info_files b WHERE b.content_id = $1 AND NOT `+presentBookInfoWhere+` RETURNING COALESCE(b.isbn, '')`, contentID)
+			if err != nil {
 				return err
+			}
+			gone, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			if ebook {
+				if err := syncEbookISBNTx(ctx, tx, contentID, matched, gone...); err != nil {
+					return err
+				}
 			}
 			return catalog.SyncFileWorkClaimsTx(ctx, tx, contentID)
 		}))
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "book scan: clearing work ids of missing files failed", "component", "scanner",
+		slog.WarnContext(ctx, "book scan: clearing ids of missing files failed", "component", "scanner",
 			"folder_id", folderID, "error", err)
 	}
 }
 
-// setBookFileIDTx stores the ASIN or ISBN a book's files give. On a matched book
-// it only fills a missing one. On an unmatched book it replaces the stored one,
-// even when another item of the type holds value and this book ends without:
-// the superseded ID would go on steering the match. Without a value, previous,
-// which the info files gave before, goes unless another file of the item
-// carries it.
-func setBookFileIDTx(ctx context.Context, tx pgx.Tx, contentID, itemType, provider, value, previous string, matched bool) error {
-	if !matched && value+previous != "" {
+// presentBookInfoWhere is true when the files that gave the book_info_files row
+// b are present.
+const presentBookInfoWhere = `EXISTS (SELECT 1 FROM media_files present
+	WHERE present.media_folder_id = b.media_folder_id AND present.observed_root_path = b.root_path
+	  AND present.content_id = b.content_id AND present.missing_since IS NULL)`
+
+// syncEbookISBNTx sets an ebook's ISBN to the one its present files give, the one
+// read last when they differ. gave are ISBNs its files gave before. The caller
+// holds the item's row lock.
+func syncEbookISBNTx(ctx context.Context, tx pgx.Tx, contentID string, matched bool, gave ...string) error {
+	var isbn string
+	// A file an earlier build indexed has its ISBN only in its group key.
+	err := tx.QueryRow(ctx, `
+		SELECT isbn FROM (
+			SELECT b.isbn, b.updated_at FROM book_info_files b WHERE b.content_id = $1 AND b.isbn IS NOT NULL AND `+presentBookInfoWhere+`
+			UNION ALL
+			SELECT substr(mf.content_group_key, length($2) + 1), '-infinity' FROM media_files mf
+			WHERE mf.content_id = $1 AND mf.missing_since IS NULL AND starts_with(mf.content_group_key, $2)
+		) given ORDER BY updated_at DESC LIMIT 1
+	`, contentID, ebookISBNKeyPrefix).Scan(&isbn)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("read ISBN of the files of %s: %w", contentID, err)
+	}
+	return setBookFileIDTx(ctx, tx, contentID, "ebook", bookid.ISBNProvider, isbn, matched, gave...)
+}
+
+// setBookFileIDTx stores the ASIN or ISBN a book's files give now, "" for none.
+// On a matched book it only fills a missing one. On an unmatched book it takes the
+// place of the ones the files gave before, and of any ISBN of an ebook. The
+// superseded ID goes even when another item of the type holds value and this
+// book ends without: it would go on steering the match. An ID the files never
+// gave is someone else's and stays.
+func setBookFileIDTx(ctx context.Context, tx pgx.Tx, contentID, itemType, provider, value string, matched bool, gave ...string) error {
+	if !matched {
 		if _, err := tx.Exec(ctx, `
-			DELETE FROM media_item_provider_ids p
-			WHERE p.content_id = $1 AND p.provider = $2 AND p.provider_id <> $3
-			  AND ($3 <> '' OR p.provider_id = $4 AND NOT EXISTS (
-				SELECT 1 FROM media_files mf
-				WHERE mf.content_id = $1 AND mf.missing_since IS NULL AND mf.content_group_key = $5 || p.provider_id))
-		`, contentID, provider, value, previous, ebookISBNKeyPrefix); err != nil {
+			DELETE FROM media_item_provider_ids
+			WHERE content_id = $1 AND provider = $2 AND provider_id <> $3 AND (provider_id = ANY($4) OR $5)
+		`, contentID, provider, value, gave, itemType == "ebook" && value != ""); err != nil {
 			return fmt.Errorf("withdraw %s of %s: %w", provider, contentID, err)
 		}
 	}
@@ -607,12 +566,11 @@ func (s *Scanner) resolveBookPeople(ctx context.Context, credits []audiobookCred
 
 // writeBookCreditsTx stores the authors and narrators a book's files credit. On a
 // book without a match, people that differ from the stored credits replace them.
-// On a matched one they only add a kind the book has no credit for. A lock in
-// locks on the item keeps its credits. The caller holds the item's row lock.
+// On a matched one they only add a kind the book has no credit for. Files that
+// credit nobody leave the stored credits, but for a placeholder an earlier build
+// took for an author. A lock in locks on the item keeps its credits. The caller
+// holds the item's row lock.
 func (s *Scanner) writeBookCreditsTx(ctx context.Context, tx pgx.Tx, contentID string, people []models.ItemPerson, matched bool, locks ...int) error {
-	if len(people) == 0 {
-		return nil
-	}
 	var locked bool
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(locked_fields, '{}'::integer[]) && $2::integer[] FROM media_items WHERE content_id = $1`,
 		contentID, locks).Scan(&locked); err != nil {
@@ -625,7 +583,12 @@ func (s *Scanner) writeBookCreditsTx(ctx context.Context, tx pgx.Tx, contentID s
 	if err != nil {
 		return fmt.Errorf("read credits of %s: %w", contentID, err)
 	}
-	stored, kinds := credits[contentID], []models.PersonKind{models.PersonKindAuthor, models.PersonKindNarrator}
+	stored := credits[contentID]
+	if len(people) == 0 && (matched || len(stored) == 0 ||
+		slices.ContainsFunc(stored, func(p models.ItemPerson) bool { return !isCalibreUnknown(p.Name) })) {
+		return nil
+	}
+	kinds := []models.PersonKind{models.PersonKindAuthor, models.PersonKindNarrator}
 	if matched {
 		people = slices.DeleteFunc(slices.Clone(people), func(p models.ItemPerson) bool {
 			return slices.ContainsFunc(stored, func(s models.ItemPerson) bool { return s.Kind == p.Kind })
