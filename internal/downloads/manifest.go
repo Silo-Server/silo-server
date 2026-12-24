@@ -216,7 +216,7 @@ func episodeSeriesID(dl *Download, detail *catalog.ItemDetail) string {
 // batch shares one series, so the batch endpoint resolves its detail once
 // instead of once per episode.
 func (b *ManifestBuilder) build(ctx context.Context, dl *Download, filter catalog.AccessFilter, seriesCache map[string]*catalog.ItemDetail, populateMarkers bool) (*OfflineManifest, error) {
-	detail, err := b.detail.GetItemDetail(ctx, manifestContentID(dl), filter)
+	detail, err := b.detail.GetItemDetail(catalog.WithPlaybackProbes(ctx), manifestContentID(dl), filter)
 	if err != nil {
 		return nil, err
 	}

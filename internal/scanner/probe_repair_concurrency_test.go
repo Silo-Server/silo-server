@@ -3,6 +3,8 @@ package scanner
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -229,23 +231,43 @@ func probeTaking(d time.Duration) func(context.Context) (*ProbeData, error) {
 // A file that cannot be probed holds up one page, not every later one, and a
 // probe that succeeds behind a page is saved.
 func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
-	for name, probe := range map[string]func(context.Context) (*ProbeData, error){
-		"probe outlasts its deadline": probeTaking(time.Minute),
-		"probe cannot be killed": func(context.Context) (*ProbeData, error) {
+	replacement := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := os.WriteFile(replacement, make([]byte, 5), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outlasts := probeTaking(time.Minute)
+	for name, tc := range map[string]struct {
+		probe func(context.Context) (*ProbeData, error)
+		setup func(*pageRepairHarness)
+	}{
+		"probe outlasts its deadline": {probe: outlasts},
+		"probe cannot be killed": {probe: func(context.Context) (*ProbeData, error) {
 			time.Sleep(time.Minute) //nolint:forbidigo // synctest's fake clock
 			return nil, errProbeTimeout
-		},
-		"probe saves a row without a duration": func(context.Context) (*ProbeData, error) {
+		}},
+		"probe saves a row without a duration": {probe: func(context.Context) (*ProbeData, error) {
 			time.Sleep(8 * time.Second) //nolint:forbidigo // synctest's fake clock
 			data := completeProbeRepairTestData()
 			data.Duration = 0
 			return data, nil
-		},
+		}},
+		"no probe slot comes free": {probe: outlasts, setup: func(h *pageRepairHarness) {
+			for range cap(h.probeSlots) {
+				h.probeSlots <- struct{}{}
+			}
+		}},
+		"damaged file replaced by another one": {probe: outlasts, setup: func(h *pageRepairHarness) {
+			marked := time.Now()
+			h.repo.files[1].FilePath, h.repo.files[1].ProbeFailedAt = replacement, &marked
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				h := newPageRepairHarness(1)
-				h.probe = probe
+				h.probe = tc.probe
+				if tc.setup != nil {
+					tc.setup(h)
+				}
 				if _, waited := h.open(t, 1); waited == 0 || waited > pageProbeTimeout {
 					t.Fatalf("first page waited %v, want one probe and at most %v", waited, pageProbeTimeout)
 				}
@@ -256,6 +278,9 @@ func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
 					letRun(5 * time.Minute)
 				}
 				h.probe = probeTaking(5 * time.Second)
+				for range len(h.probeSlots) {
+					<-h.probeSlots
+				}
 				h.open(t, 1)
 				letRun(time.Minute)
 				if complete, waited := h.open(t, 1); waited != 0 || !complete {

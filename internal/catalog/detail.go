@@ -5171,10 +5171,10 @@ func (s *DetailService) prepareBrowseFiles(ctx context.Context, files []*models.
 
 type playbackProbesKey struct{}
 
-// WithPlaybackProbes marks a detail read that prepares a play. It waits for a
-// probe repair every time, as native playback does, where a page answers with
-// what is stored once a file could not be probed. Jellyfin clients start
-// playback from the item detail and have no other probe.
+// WithPlaybackProbes marks a detail read that prepares a play or an offline
+// copy. It waits for a probe repair every time, as native playback does, where
+// a page answers with what is stored once a file could not be probed. Jellyfin
+// clients start playback from the item detail and have no other probe.
 func WithPlaybackProbes(ctx context.Context) context.Context {
 	return context.WithValue(ctx, playbackProbesKey{}, true)
 }
