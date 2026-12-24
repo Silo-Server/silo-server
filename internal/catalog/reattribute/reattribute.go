@@ -470,8 +470,8 @@ func moveProgressPairs(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) 
 // destination, so a save to one of them is either seen by the move or waits
 // for it. A row a player first saves on the destination during the move can't
 // be locked: the move never replaces it when it is newer, and fails if it
-// can't keep both. The keys are joined, not matched with IN: Postgres would run
-// an IN subquery again for every row saved while the lock waits.
+// can't keep both. Keep UNION: with UNION ALL, Postgres runs the key query again
+// for every row saved while the lock waits.
 func lockProgress(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string, fileIDs []int) error {
 	if _, err := tx.Exec(ctx, `
 		WITH src AS (
