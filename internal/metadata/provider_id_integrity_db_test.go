@@ -229,9 +229,123 @@ func TestPersistRecoverySkipsUnrelatedHolderPostgres(t *testing.T) {
 	ctx := access.WithMetadataCurationAuthorizer(t.Context(), func(context.Context, []int) error {
 		return errors.New("holder is outside curation scope")
 	})
-	kept, err := clearProvisionalProviderIDsLocked(ctx, db.pool, owner, "movie", []providerIDEntry{{Provider: "tmdb", ProviderID: "old"}})
-	if err != nil || len(kept) != 0 || db.ownerOf(t, "tmdb", current) != owner {
-		t.Fatalf("unrelated holder should keep its current ID and leave the request intact, got %v, %v", kept, err)
+	tx, err := db.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background()) //nolint:errcheck // a no-op once committed
+	kept, err := clearProvisionalProviderIDsTx(ctx, tx, owner, "movie", []providerIDEntry{{Provider: "tmdb", ProviderID: "old"}})
+	if err != nil || len(kept) != 0 {
+		t.Fatalf("release kept %v, %v, want the request intact", kept, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := db.ownerOf(t, "tmdb", current); got != owner {
+		t.Fatalf("unrelated holder's current ID is on %q, want %q", got, owner)
+	}
+}
+
+// A retry refused because the source changed must leave a provisional holder
+// the ID it would have given up: otherwise no item holds it.
+func TestPersistRecoveryKeepsHolderWhenRetryIsRefusedPostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	ctx := t.Context()
+	suffix := uuid.NewString()
+	source, holder := "source-"+suffix, "holder-"+suffix
+	tmdb, imdb := "tmdb-"+suffix, "imdb-"+suffix
+	t.Cleanup(func() {
+		_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, holder})
+	})
+	db.exec(t, `INSERT INTO media_items (content_id, type, title, status)
+		VALUES ($1, 'movie', 'Source', 'pending'), ($2, 'movie', 'Holder', 'pending')`, source, holder)
+	db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+		VALUES ($1, 'movie', 'tmdb', $2)`, holder, tmdb)
+	svc := db.service()
+	svc.itemRepo = &recoveryLookupRepo{ItemRepository: db.items, onLookup: func() {
+		db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+			VALUES ($1, 'movie', 'imdb', $2)`, source, imdb)
+	}}
+	item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Replacement", Status: "matched", TmdbID: tmdb}
+	got, err := svc.persistItemAndProviderIDsTx(ctx, db.items, db.providers, item, map[string]string{"tmdb": tmdb}, false, nil, false, "movie", itemWriteSteps{})
+	if err == nil || !strings.Contains(err.Error(), "provider identity of "+source+" changed during conflict recovery") {
+		t.Fatalf("persist returned %q, %v, want the changed source refused", got, err)
+	}
+	if owner := db.ownerOf(t, "tmdb", tmdb); owner != holder {
+		t.Fatalf("TMDB owner after the refused retry = %q, want %q", owner, holder)
+	}
+}
+
+// The merge waits for another writer to finish with the item that owns the
+// ID, then judges what that writer committed: it must not overwrite a new
+// secondary ID, nor delete an edition because the owner had no library before.
+func TestPersistRecoveryRechecksOwnerAfterLockWaitPostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	for _, tc := range []struct{ change, sourceStatus, wantErr string }{
+		{"secondary ID", "pending", "changed during conflict recovery"},
+		{"secondary ID", "matched", "changed during conflict recovery"},
+		{"library", "pending", "both have files or library memberships"},
+		{"library", "matched", "both have files or library memberships"},
+	} {
+		t.Run(tc.change+" "+tc.sourceStatus, func(t *testing.T) {
+			ctx := t.Context()
+			suffix := uuid.NewString()
+			source, owner := "source-"+suffix, "owner-"+suffix
+			tmdb, tvdb, edited := "tmdb-"+suffix, "tvdb-"+suffix, "edited-"+suffix
+			var folder int
+			if err := db.pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, suffix).Scan(&folder); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, owner})
+				_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
+			})
+			db.exec(t, `INSERT INTO media_items (content_id, type, title, status, tmdb_id, tvdb_id)
+				VALUES ($1, 'movie', 'Source', $3, '', ''), ($2, 'movie', 'Owner', 'matched', $4, $5)`,
+				source, owner, tc.sourceStatus, tmdb, tvdb)
+			db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+				VALUES ($1, 'movie', 'tmdb', $2), ($1, 'movie', 'tvdb', $3)`, owner, tmdb, tvdb)
+			db.exec(t, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, source, folder)
+
+			writer, err := db.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer writer.Rollback(context.Background()) //nolint:errcheck // a no-op once committed
+			write := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := writer.Exec(ctx, sql, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.change == "library" {
+				write(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, owner, folder)
+			} else {
+				write(`UPDATE media_items SET tvdb_id = $2 WHERE content_id = $1`, owner, edited)
+				write(`UPDATE media_item_provider_ids SET provider_id = $2 WHERE content_id = $1 AND provider = 'tvdb'`, owner, edited)
+			}
+			item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Replacement", Status: "matched", TmdbID: tmdb}
+			done := make(chan error, 1)
+			go func() {
+				_, err := db.service().persistItemAndProviderIDs(ctx, item, map[string]string{"tmdb": tmdb}, false, nil, false, "movie", itemWriteSteps{})
+				done <- err
+			}()
+			waitForMediaItemLockWait(t, db.pool, done)
+			if err := writer.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("persist returned %v, want %q", err, tc.wantErr)
+			}
+			for id, title := range map[string]string{source: "Source", owner: "Owner"} {
+				if saved, err := db.items.GetByID(ctx, id); err != nil || saved.Title != title {
+					t.Errorf("%s after the refused merge = %v, %v, want it unchanged", title, saved, err)
+				}
+			}
+			if tc.change != "library" && db.ownerOf(t, "tvdb", edited) != owner {
+				t.Error("the owner lost the TVDB ID the edit gave it")
+			}
+		})
 	}
 }
 

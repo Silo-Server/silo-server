@@ -11,16 +11,19 @@
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
 # A match fails while two items hold its provider IDs, or resolving that
-# conflict merges it into another title, strips an item's IDs for a merge it
-# then refuses, or overwrites an edit saved meanwhile.
+# conflict merges it into another title, strips an item's IDs for a merge or
+# write it then refuses, overwrites an edit saved meanwhile, or deletes an
+# edition whose twin joined a library meanwhile.
 ./internal/metadata TestPersistKeepsProviderIDEditedDuringWritePostgres
 ./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
 ./internal/metadata TestPersistRecoveryChecksMergeSourcePostgres
 ./internal/metadata TestPersistRecoveryChecksSourcePostgres
+./internal/metadata TestPersistRecoveryKeepsHolderWhenRetryIsRefusedPostgres
 ./internal/metadata TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres
 ./internal/metadata TestPersistRecoveryLeavesOtherTitlesAlonePostgres
 ./internal/metadata TestPersistRecoveryPreservesEditedSurvivorPostgres
 ./internal/metadata TestPersistRecoveryRechecksOwnerAfterEditPostgres
+./internal/metadata TestPersistRecoveryRechecksOwnerAfterLockWaitPostgres
 ./internal/metadata TestPersistRecoveryReportsMergeOnReleaseFailurePostgres
 ./internal/metadata TestPersistRecoverySkipsUnrelatedHolderPostgres
 # Two passes matching one new show at once leave an empty copy that holds its

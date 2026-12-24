@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -453,22 +454,47 @@ func heldProviderIDKeys(ctx context.Context, tx pgx.Tx, contentID, itemType stri
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// clearProvisionalProviderIDsLocked clears IDs and their work claims only if the
+// providerIDHolders are the items other than the merge target that held a
+// requested ID at lookup. The write retry settles them in its own transaction:
+// if it is refused, they keep their IDs.
+type providerIDHolders struct {
+	contentIDs []string // sorted
+	itemType   string
+}
+
+// release clears the provisional holders' IDs and returns the entries of
+// providerIDs that stay with a holder matched by now. The caller has locked the
+// item it writes: an admin's ID edit and a drift repair also lock the item
+// before the holders of its IDs.
+func (h providerIDHolders) release(ctx context.Context, tx pgx.Tx, providerIDs map[string]string) (map[string]string, error) {
+	if len(h.contentIDs) == 0 {
+		return nil, nil
+	}
+	var entries []providerIDEntry
+	for _, entry := range catalog.NormalizeDurableProviderIDs(providerIDs) {
+		entries = append(entries, providerIDEntry{Provider: entry.Provider, ProviderID: entry.ProviderID})
+	}
+	left := make(map[string]string)
+	for _, holder := range h.contentIDs {
+		kept, err := clearProvisionalProviderIDsTx(ctx, tx, holder, h.itemType, entries)
+		if err != nil {
+			return nil, err
+		}
+		for key, value := range providerIDs {
+			if slices.Contains(kept, strings.TrimSpace(key)) {
+				left[key] = value
+			}
+		}
+	}
+	return left, nil
+}
+
+// clearProvisionalProviderIDsTx clears IDs and their work claims only if the
 // locked item still holds a requested ID and is still provisional. If it was
 // matched since lookup, return the requested keys it keeps instead.
-func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, contentID, itemType string, entries []providerIDEntry) ([]string, error) {
-	contentID = strings.TrimSpace(contentID)
-	if contentID == "" {
-		return nil, errors.New("content_id is required")
-	}
-	tx, err := pool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
-	if err != nil {
-		return nil, fmt.Errorf("begin provisional provider-id clear: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
+func clearProvisionalProviderIDsTx(ctx context.Context, tx pgx.Tx, contentID, itemType string, entries []providerIDEntry) ([]string, error) {
 	var status string
-	err = tx.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID).Scan(&status)
+	err := tx.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID).Scan(&status)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -488,13 +514,7 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 		return nil, fmt.Errorf("clearing provisional provider IDs from %s: %w", contentID, err)
 	}
 	// The work id claims that came with a book's provider IDs go with them.
-	if err := catalog.DeleteWorkClaimsTx(ctx, tx, contentID); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit provisional provider-id clear: %w", err)
-	}
-	return nil, nil
+	return nil, catalog.DeleteWorkClaimsTx(ctx, tx, contentID)
 }
 
 // providerOwnerRequest records what qualified the selected owner. A durable
@@ -503,6 +523,10 @@ type providerOwnerRequest struct {
 	itemType       string
 	ids            map[string]string
 	columnFallback bool
+	// selected is the owner's identity as the lookup judged it. The write
+	// retry replaces all of the survivor's IDs, so an edit since then to any
+	// of them refuses the merge. Drift repair, which has no retry, leaves it nil.
+	selected *providerIdentitySnapshot
 }
 
 func (r providerOwnerRequest) eligible(item *models.MediaItem, stored map[string]string) bool {
@@ -531,9 +555,10 @@ func (r providerOwnerRequest) eligible(item *models.MediaItem, stored map[string
 	return false
 }
 
-// providerIdentitySnapshot describes the source before the first write or
-// the survivor after a merge. Either winner can inherit columns and provider
-// rows from the other item. A zero snapshot means the source was absent.
+// providerIdentitySnapshot describes the source before the first write, the
+// owner when recovery selects it, or the survivor after a merge. Either winner
+// can inherit columns and provider rows from the other item. A zero snapshot
+// means the source was absent.
 type providerIdentitySnapshot struct {
 	row struct {
 		contentID, itemType, status string
@@ -541,6 +566,18 @@ type providerIdentitySnapshot struct {
 		createdAt, chosenAt         pgtype.Timestamptz
 	}
 	stored map[string]string
+}
+
+func (before providerIdentitySnapshot) item() *models.MediaItem {
+	row := before.row
+	return &models.MediaItem{ContentID: row.contentID, Type: row.itemType, Status: row.status, TmdbID: row.tmdb, ImdbID: row.imdb, TvdbID: row.tvdb}
+}
+
+// providerIdentityReader is a transaction, or the pool for a lookup that takes
+// no lock.
+type providerIdentityReader interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 // lockProviderIdentity holds the item against every other write, including new
@@ -565,10 +602,10 @@ func lockProviderIdentityForWrite(ctx context.Context, tx pgx.Tx, contentID stri
 
 // Read the durable rows in a separate statement after acquiring the item
 // lock, so we see any edits committed while the lock was pending.
-func loadProviderIdentity(ctx context.Context, tx pgx.Tx, contentID, lock string) (providerIdentitySnapshot, error) {
+func loadProviderIdentity(ctx context.Context, db providerIdentityReader, contentID, lock string) (providerIdentitySnapshot, error) {
 	var identity providerIdentitySnapshot
 	row := &identity.row
-	err := tx.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		SELECT content_id, type, status, COALESCE(tmdb_id, ''), COALESCE(imdb_id, ''), COALESCE(tvdb_id, ''),
 		       created_at, identity_chosen_at
 		FROM media_items WHERE content_id = $1 `+lock, contentID).
@@ -576,7 +613,7 @@ func loadProviderIdentity(ctx context.Context, tx pgx.Tx, contentID, lock string
 	if err != nil {
 		return identity, fmt.Errorf("loading provider ID owner %s: %w", contentID, err)
 	}
-	rows, err := tx.Query(ctx, `
+	rows, err := db.Query(ctx, `
 		SELECT provider, provider_id FROM media_item_provider_ids
 		WHERE content_id = $1 AND item_type = $2 `+lock, contentID, row.itemType)
 	if err != nil {
@@ -599,12 +636,17 @@ func (r providerOwnerRequest) checkLocked(ctx context.Context, tx pgx.Tx, conten
 	if err != nil {
 		return identity, err
 	}
-	row := identity.row
-	item := models.MediaItem{Type: row.itemType, Status: row.status, TmdbID: row.tmdb, ImdbID: row.imdb, TvdbID: row.tvdb}
-	if !r.eligible(&item, identity.stored) {
+	if !r.eligible(identity.item(), identity.stored) {
 		return identity, fmt.Errorf("provider ID owner %s no longer qualifies for the merge", contentID)
 	}
+	if r.selected != nil && !r.selected.matches(identity) {
+		return identity, identityChangedError(contentID)
+	}
 	return identity, nil
+}
+
+func identityChangedError(contentID string) error {
+	return fmt.Errorf("provider identity of %s changed during conflict recovery", contentID)
 }
 
 // A merge moves provider IDs and a retry replaces the whole set. Agreement
@@ -619,7 +661,7 @@ func (before providerIdentitySnapshot) checkUnchanged(ctx context.Context, tx pg
 		return err
 	}
 	if !before.matches(current) {
-		return fmt.Errorf("provider identity of %s changed during conflict recovery", contentID)
+		return identityChangedError(contentID)
 	}
 	return nil
 }
@@ -786,38 +828,9 @@ func canonicalizeProviderIDDuplicateInto(
 		return "", err
 	}
 
-	candidates := make(map[string]canonicalCandidate, 2)
-	rows, err := tx.Query(ctx, `
-		SELECT mi.content_id,
-		       mi.status,
-		       mi.created_at,
-		       (SELECT COUNT(*) FROM media_files mf WHERE mf.content_id = mi.content_id AND mf.missing_since IS NULL) AS active_files,
-		       (SELECT COUNT(*) FROM media_item_libraries mil WHERE mil.content_id = mi.content_id) AS library_count
-		FROM media_items mi
-		WHERE mi.content_id = ANY($1::text[])
-		ORDER BY mi.content_id
-		FOR UPDATE
-	`, []string{sourceID, canonicalID})
+	source, canonical, err := lockCanonicalCandidates(ctx, tx, sourceID, canonicalID)
 	if err != nil {
-		return "", fmt.Errorf("locking duplicate provider owners: %w", err)
-	}
-	for rows.Next() {
-		var candidate canonicalCandidate
-		if err := rows.Scan(&candidate.ContentID, &candidate.Status, &candidate.CreatedAt, &candidate.ActiveFiles, &candidate.LibraryCount); err != nil {
-			rows.Close()
-			return "", fmt.Errorf("scanning duplicate provider owner lock: %w", err)
-		}
-		candidates[candidate.ContentID] = candidate
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return "", fmt.Errorf("iterating duplicate provider owner locks: %w", err)
-	}
-	rows.Close()
-	source, sourceOK := candidates[sourceID]
-	canonical, canonicalOK := candidates[canonicalID]
-	if !sourceOK || !canonicalOK {
-		return "", fmt.Errorf("expected two duplicate provider owners, got %d", len(candidates))
+		return "", err
 	}
 	if err := merge.checkLocked(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", err
@@ -859,6 +872,30 @@ func canonicalizeProviderIDDuplicateInto(
 }
 
 func chooseCanonicalProviderOwner(ctx context.Context, tx pgx.Tx, leftContentID, rightContentID string) (canonical canonicalCandidate, source canonicalCandidate, err error) {
+	best, other, err := lockCanonicalCandidates(ctx, tx, leftContentID, rightContentID)
+	if err != nil {
+		return canonicalCandidate{}, canonicalCandidate{}, err
+	}
+	if betterCanonicalCandidate(other, best) {
+		best, other = other, best
+	}
+	return best, other, nil
+}
+
+// lockCanonicalCandidates locks both items in content ID order, then counts
+// their files and library memberships in a second statement. Counts taken by
+// the locking statement would keep its snapshot from before any lock wait and
+// miss a membership committed meanwhile, so the merge could delete an edition.
+func lockCanonicalCandidates(ctx context.Context, tx pgx.Tx, leftContentID, rightContentID string) (left, right canonicalCandidate, err error) {
+	ids := []string{leftContentID, rightContentID}
+	if _, err := tx.Exec(ctx, `
+		SELECT 1 FROM media_items mi
+		WHERE mi.content_id = ANY($1::text[])
+		ORDER BY mi.content_id
+		FOR UPDATE
+	`, ids); err != nil {
+		return left, right, fmt.Errorf("locking duplicate provider owners: %w", err)
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT mi.content_id,
 		       mi.status,
@@ -867,35 +904,21 @@ func chooseCanonicalProviderOwner(ctx context.Context, tx pgx.Tx, leftContentID,
 		       (SELECT COUNT(*) FROM media_item_libraries mil WHERE mil.content_id = mi.content_id) AS library_count
 		FROM media_items mi
 		WHERE mi.content_id = ANY($1::text[])
-		ORDER BY mi.content_id
-		FOR UPDATE
-	`, []string{leftContentID, rightContentID})
+	`, ids)
 	if err != nil {
-		return canonicalCandidate{}, canonicalCandidate{}, fmt.Errorf("loading duplicate provider owners: %w", err)
+		return left, right, fmt.Errorf("loading duplicate provider owners: %w", err)
 	}
-	defer rows.Close()
-
-	candidates := make([]canonicalCandidate, 0, 2)
-	for rows.Next() {
-		var c canonicalCandidate
-		if err := rows.Scan(&c.ContentID, &c.Status, &c.CreatedAt, &c.ActiveFiles, &c.LibraryCount); err != nil {
-			return canonicalCandidate{}, canonicalCandidate{}, fmt.Errorf("scanning duplicate provider owner: %w", err)
-		}
-		candidates = append(candidates, c)
-	}
-	if err := rows.Err(); err != nil {
-		return canonicalCandidate{}, canonicalCandidate{}, fmt.Errorf("iterating duplicate provider owners: %w", err)
+	candidates, err := pgx.CollectRows(rows, pgx.RowToStructByPos[canonicalCandidate])
+	if err != nil {
+		return left, right, fmt.Errorf("reading duplicate provider owners: %w", err)
 	}
 	if len(candidates) != 2 {
-		return canonicalCandidate{}, canonicalCandidate{}, fmt.Errorf("expected two duplicate provider owners, got %d", len(candidates))
+		return left, right, fmt.Errorf("expected two duplicate provider owners, got %d", len(candidates))
 	}
-
-	best := candidates[0]
-	other := candidates[1]
-	if betterCanonicalCandidate(other, best) {
-		best, other = other, best
+	if candidates[0].ContentID == leftContentID {
+		return candidates[0], candidates[1], nil
 	}
-	return best, other, nil
+	return candidates[1], candidates[0], nil
 }
 
 // bothCandidatesHaveContent reports whether both items appear to hold real

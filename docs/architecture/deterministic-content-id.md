@@ -233,17 +233,21 @@ neighboring titles, and merging on such an ID folded a folder tagged
 
 When the items disagree and the item that already holds the shared ID is
 matched, it keeps the ID, and the other item is persisted without it
-(`recoverProviderIDConflict` logs `left a provider ID with the other title that
-holds it`). A holder that is not yet matched gives up its provider IDs instead,
-as for any provisional owner. A persist conflict can involve several holders,
-so recovery settles every requested ID before its one retry: it merges onto
-the first matched holder of the same title in anchor order, leaves each ID
-that another matched item holds with that item, and releases unconfirmed
-holders' IDs only after the merge goes through. Under each holder's row lock,
-recovery checks which requested IDs it still holds. If it holds none, it
-keeps its new IDs. If it became matched, the retry omits only the requested
-IDs it still holds. If a release fails after the merge commits, the
-caller receives the surviving content ID with the error. A TMDB, IMDb or
+(the write logs `left a provider ID with the other title that holds it`). A
+holder that is not yet matched gives up its provider IDs instead, as for any
+provisional owner. A persist conflict can involve several holders.
+`recoverProviderIDConflict` merges onto the first matched holder of the same
+title in anchor order, and the one write retry settles the others: it leaves
+each ID that another matched item holds with that item and releases
+unconfirmed holders' IDs. The merge checks both items after locking them. It
+is refused if any provider ID of the source or the chosen holder changed since
+recovery read them, or if both items have files or library memberships by then.
+The retry locks its item and then the remaining holders, in content ID order,
+and runs again after a deadlock. If a holder has none of the requested IDs any
+more, it keeps its new IDs. If it became matched, the retry omits only the requested IDs it still
+holds. The releases commit with the retry, so a retry that fails leaves those
+holders their IDs. If it fails after a merge committed, the caller receives the
+surviving content ID with the error. A TMDB, IMDb or
 TVDB column can identify a matched merge target only if its stored provider
 IDs agree. A column alone never causes a provisional item to give up its IDs.
 When the tag lookup refuses an item, the file
