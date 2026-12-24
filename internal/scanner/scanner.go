@@ -3383,6 +3383,11 @@ const (
 // confirms the cleanup.
 func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFolder, filePath string) (vanishedFileOutcome, error) {
 	const attempts = 2
+	if err := s.formatShown(ctx, folder, bookFormatOf(filePath)); errors.Is(err, catalog.ErrFormatNotShown) {
+		return vanishedFileUncataloged, nil
+	} else if err != nil {
+		return vanishedFileNeedsSweep, err
+	}
 	for attempt := 1; attempt <= attempts; attempt++ {
 		// The caller found the file gone before this check. Look for it again
 		// after, so a root that comes back in between shows the file present.

@@ -64,6 +64,17 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 	return trashed, removedMemberships, deletedItems, nil
 }
 
+// formatShown returns catalog.ErrFormatNotShown when folder is a books library
+// that does not show the format.
+func (s *Scanner) formatShown(ctx context.Context, folder *models.MediaFolder, format string) error {
+	if !librarykind.IsBooks(folder.Type) {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+		return catalog.LockShownFormatTx(ctx, tx, folder.ID, format)
+	})
+}
+
 // markFileMissing is MarkMissingWrittenBefore for a scan of folder. In a books
 // library it returns catalog.ErrFormatNotShown once the format is not shown.
 func (s *Scanner) markFileMissing(ctx context.Context, folder *models.MediaFolder, format string, id int, path string, since, before time.Time) error {

@@ -665,6 +665,19 @@ func TestBooksLibraryChangedDuringScanDB(t *testing.T) {
 			if err := l.scanner.ScanFile(t.Context(), paths[off], started); err != nil {
 				t.Fatalf("scan of the deleted file alone: %v", err)
 			}
+			// An emptied library root is no reason to keep reporting a hidden file.
+			if err := os.Rename(l.root(), l.root()+".away"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(l.root(), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.scanner.ScanFile(t.Context(), paths[off], started); err != nil {
+				t.Fatalf("scan of the deleted file in an emptied library: %v", err)
+			}
+			if err := errors.Join(os.Remove(l.root()), os.Rename(l.root()+".away", l.root())); err != nil {
+				t.Fatal(err)
+			}
 			if after := l.snapshot(t, gone.contentID); after != before {
 				t.Fatalf("the hidden book changed from %q to %q", before, after)
 			}
