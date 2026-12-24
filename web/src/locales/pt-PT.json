@@ -150183,7 +150183,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Esta ação remove os marcadores que definiu ou removeu nesta versão, para que a deteção e os fornecedores de marcadores os possam voltar a colocar."
+      "value": "Esta ação descarta todas as alterações aos marcadores feitas manualmente nesta versão. Esses marcadores continuam em falta até que a deteção ou um fornecedor de marcadores os encontre, o que pode não acontecer."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

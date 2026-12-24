@@ -126440,7 +126440,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Tindakan ini menghapus penanda yang Anda atur atau hapus pada versi ini, sehingga deteksi dan penyedia penanda dapat menempatkannya lagi."
+      "value": "Tindakan ini membuang semua perubahan penanda yang dibuat secara manual pada versi ini. Penanda tersebut tetap tidak ada sampai deteksi atau penyedia penanda menemukannya, dan itu mungkin tidak terjadi."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

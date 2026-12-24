@@ -162668,7 +162668,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Odstránia sa značky, ktoré ste v tejto verzii nastavili alebo odstránili, aby ich rozpoznávanie a poskytovatelia značiek mohli znova umiestniť."
+      "value": "Týmto sa zahodia všetky ručne vykonané zmeny značiek v tejto verzii. Tieto značky budú chýbať, kým ich nenájde rozpoznávanie alebo poskytovateľ značiek, a to sa nemusí stať."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

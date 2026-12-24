@@ -1,7 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t } from "@/i18n";
-import type { FileMarkersResponse, MarkerKind, SetMarkersRequest } from "@/api/types";
+import type { MarkerKind, SetMarkersRequest } from "@/api/types";
 import {
   getFileMarkerHistory,
   getFileMarkers,
@@ -51,16 +51,8 @@ export function useSetFileMarkers(itemId: string) {
   return useMutation({
     mutationFn: ({ fileId, body }: { fileId: string; body: SetMarkersRequest }) =>
       setFileMarkers(fileId, body),
-    onSuccess: (data) => {
+    onSuccess: () => {
       toast.success(t("web.common.toast.markers.saved"));
-      queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
-      // A reopened form takes its initial values from the cache before the
-      // refetch can tell us whether the primary file changed.
-      const itemKey = itemKeys.markers(itemId);
-      queryClient.setQueryData<FileMarkersResponse>(itemKey, (current) =>
-        current?.file_id === data.file_id ? data : undefined,
-      );
-      void queryClient.invalidateQueries({ queryKey: itemKey, exact: true });
       invalidateItemMarkerViews(queryClient, itemId);
     },
     onError: (error: unknown) => {
@@ -76,11 +68,10 @@ export function useSetFileMarkers(itemId: string) {
  * The web app can be newer than the server that answers, which would refuse
  * the request.
  */
-export function useManualMarkerReset(enabled: boolean) {
+export function useManualMarkerReset() {
   const { data } = useQuery({
     queryKey: ["playback", "connection-capabilities"],
     queryFn: () => v2("GET /api/v2/playback/capabilities"),
-    enabled,
   });
   return data?.features.includes("manual_marker_reset_v1") === true;
 }

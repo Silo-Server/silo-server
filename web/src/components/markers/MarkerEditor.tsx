@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Loader2, RotateCcw, Trash2 } from "lucide-react";
 import {
   Dialog,
@@ -158,21 +158,14 @@ function fieldsFromResponse(data: FileMarkersResponse): FieldState {
  */
 export function MarkerEditor({ open, onOpenChange, ...body }: MarkerEditorProps) {
   const t = useT();
-  const canReset = useManualMarkerReset(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("web.markers.editTitle")}</DialogTitle>
-          <DialogDescription>
-            {t(
-              canReset
-                ? "web.markers.dialog.descriptionWithReset"
-                : "web.markers.dialog.description",
-            )}
-          </DialogDescription>
+          <DialogDescription>{t("web.markers.dialog.description")}</DialogDescription>
         </DialogHeader>
-        <MarkerEditorBody {...body} canReset={canReset} onClose={() => onOpenChange(false)} />
+        <MarkerEditorBody {...body} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
@@ -188,12 +181,8 @@ function MarkerEditorBody({
   versions,
   playbackVariants,
   defaultFileId,
-  canReset,
   onClose,
-}: Omit<MarkerEditorProps, "open" | "onOpenChange"> & {
-  canReset: boolean;
-  onClose: () => void;
-}) {
+}: Omit<MarkerEditorProps, "open" | "onOpenChange"> & { onClose: () => void }) {
   const t = useT();
   const isAdmin = useIsActingAdmin();
   const options = useMemo(
@@ -215,6 +204,7 @@ function MarkerEditorBody({
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setFileMarkers = useSetFileMarkers(itemId);
   const resetFileMarkers = useResetFileMarkers(itemId);
+  const canReset = useManualMarkerReset();
   const saving = setFileMarkers.isPending || resetFileMarkers.isPending;
   const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;
@@ -316,6 +306,7 @@ function MarkerEditorForm({
   const [fields, setFields] = useState<FieldState>(() => fieldsFromResponse(initialMarkers));
   const [error, setError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const resetButton = useRef<HTMLButtonElement>(null);
   // Set or removed by hand: detection and providers leave these alone.
   const manualKinds = MARKER_KINDS.filter((kind) => initialMarkers[kind].source === "manual");
 
@@ -405,9 +396,10 @@ function MarkerEditorForm({
 
       {showHistory && <MarkerHistory rows={history} isLoading={historyLoading} />}
 
-      <DialogFooter>
+      <DialogFooter className="sm:flex-wrap">
         {reset && manualKinds.length > 0 && (
           <Button
+            ref={resetButton}
             variant="ghost"
             className="sm:me-auto"
             disabled={saving}
@@ -435,6 +427,10 @@ function MarkerEditorForm({
         variant="destructive"
         irreversible
         isPending={saving}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          resetButton.current?.focus();
+        }}
         onConfirm={() => reset?.(manualKinds)}
       />
     </>

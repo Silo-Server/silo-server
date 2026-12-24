@@ -145005,12 +145005,6 @@
       "value": "\u200F\u202ESet intro, recap, credits, and preview times. Use m:ss or h:mm:ss; leave both fields empty to remove a marker. Removed markers stay absent through detection and rescans until you set them again.\u202C"
     }
   ],
-  "web.markers.dialog.descriptionWithReset": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESet intro, recap, credits, and preview times. Use m:ss or h:mm:ss; leave both fields empty to remove a marker. Removed markers stay absent through detection and rescans until you set them again or use automatic markers.\u202C"
-    }
-  ],
   "web.markers.dialog.endBeforeStart": [
     {
       "type": 0,

@@ -128,15 +128,6 @@ func TestMarkerServiceAcceptsLongMovieCredits(t *testing.T) {
 	}
 }
 
-type markerResetWriter struct {
-	markerServiceWriter
-	wrote bool
-}
-
-func (w *markerResetWriter) UpsertAndClearMarkers(context.Context, int, scanner.MarkerUpdate, []string) (bool, error) {
-	return w.wrote, nil
-}
-
 type markerResetProviders struct{ refreshed chan int }
 
 func (p markerResetProviders) Populate(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
@@ -149,20 +140,22 @@ func (p markerResetProviders) Refresh(_ context.Context, file *models.MediaFile)
 }
 
 // A reset leaves the kind empty, so the providers must be asked again at once.
-// One that found nothing manual must not spend a request at every provider.
+// Naming a kind that is not manual must not spend a request at every provider,
+// even when the same request saves another kind.
 func TestMarkerServiceResetAsksProvidersOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		for _, wrote := range []bool{true, false} {
+		for source, want := range map[string]int{models.MarkerSourceManual: 1, models.MarkerSourceOnline: 0} {
 			h, _, _ := markerServiceFixture()
-			h.Writer = &markerResetWriter{wrote: wrote}
+			file, _ := h.Files.GetByID(t.Context(), 5)
+			file.IntroMarkersSource = &source
 			providers := markerResetProviders{refreshed: make(chan int, 2)}
 			h.MarkerPopulation = providers
-			if _, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"intro": {Automatic: true}}); err != nil {
+			if _, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"intro": {Automatic: true}, "recap": {End: new(10.0)}}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
-			if asked := len(providers.refreshed) == 1; asked != wrote {
-				t.Fatalf("reset wrote=%v: provider lookups=%d", wrote, len(providers.refreshed))
+			if got := len(providers.refreshed); got != want {
+				t.Fatalf("reset of a %s intro asked the providers %d times, want %d", source, got, want)
 			}
 		}
 	})

@@ -138036,7 +138036,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Det här tar bort de markörer du har angett eller tagit bort i den här versionen, så att identifiering och markörleverantörer kan placera ut dem igen."
+      "value": "Det här förkastar alla markörändringar som har gjorts för hand i den här versionen. De markörerna saknas sedan tills identifieringen eller en markörleverantör hittar dem, vilket kanske aldrig sker."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

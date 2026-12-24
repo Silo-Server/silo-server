@@ -137738,7 +137738,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Ez eltávolítja az Ön által ezen a verzión beállított vagy eltávolított jelölőket, így az észlelés és a jelölőszolgáltatók újra elhelyezhetik őket."
+      "value": "Ez elveti az összes jelölőmódosítást, amelyet ezen a verzión kézzel végzett. Ezek a jelölők addig hiányoznak, amíg az észlelés vagy egy jelölőszolgáltató meg nem találja őket, és előfordulhat, hogy ez nem történik meg."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

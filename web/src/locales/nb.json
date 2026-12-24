@@ -138152,7 +138152,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Dette fjerner markørene du har angitt eller fjernet på denne versjonen, slik at gjenkjenning og markørleverandører kan plassere dem igjen."
+      "value": "Dette forkaster alle markørendringer som er gjort manuelt på denne versjonen. Disse markørene forblir borte til gjenkjenning eller en markørleverandør finner dem, og det er ikke sikkert det skjer."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

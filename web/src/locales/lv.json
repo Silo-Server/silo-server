@@ -152113,7 +152113,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Tādējādi tiks noņemtas atzīmes, ko iestatījāt vai noņēmāt šajā versijā, lai noteikšana un atzīmju nodrošinātāji tās varētu izvietot atkal."
+      "value": "Tādējādi tiks atmestas visas šajā versijā manuāli veiktās atzīmju izmaiņas. Šo atzīmju nebūs, līdz tās atradīs noteikšana vai atzīmju nodrošinātājs, un tas var arī nenotikt."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

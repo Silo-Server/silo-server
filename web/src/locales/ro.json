@@ -150327,7 +150327,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Această acțiune elimină marcajele pe care le-ați setat sau eliminat pentru această versiune, astfel încât detectarea și furnizorii de marcaje să le poată plasa din nou."
+      "value": "Astfel se renunță la toate modificările de marcaje făcute manual pentru această versiune. Marcajele respective vor lipsi până când le găsește detectarea sau un furnizor de marcaje, lucru care s-ar putea să nu se întâmple."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

@@ -136690,7 +136690,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Bu işlem, bu sürümde ayarladığınız veya kaldırdığınız işaretçileri geri alır; böylece algılama ve işaretçi sağlayıcıları bunları yeniden ekleyebilir."
+      "value": "Bu işlem, bu sürümde elle yapılan tüm işaretçi değişikliklerini siler. Bu işaretçiler, algılama veya bir işaretçi sağlayıcısı onları bulana kadar eksik kalır; bu hiç gerçekleşmeyebilir."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

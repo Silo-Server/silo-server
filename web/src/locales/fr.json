@@ -149415,7 +149415,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Cette action supprime les marqueurs que vous avez définis ou supprimés sur cette version, afin que la détection et les fournisseurs de marqueurs puissent à nouveau les placer."
+      "value": "Cette action annule toutes les modifications de marqueurs faites manuellement sur cette version. Ces marqueurs restent absents jusqu’à ce que la détection ou un fournisseur de marqueurs les trouve, ce qui n’arrivera peut-être pas."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

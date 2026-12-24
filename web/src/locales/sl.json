@@ -162016,7 +162016,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "S tem odstranite oznake, ki ste jih nastavili ali odstranili v tej različici, tako da jih lahko zaznavanje in ponudniki oznak znova postavijo."
+      "value": "S tem zavržete vse ročne spremembe oznak v tej različici. Te oznake bodo manjkale, dokler jih ne najde zaznavanje ali ponudnik oznak, do česar morda ne bo prišlo."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

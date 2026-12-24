@@ -150237,7 +150237,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Això elimina els marcadors que has definit o eliminat en aquesta versió perquè la detecció i els proveïdors de marcadors els puguin tornar a col·locar."
+      "value": "Això descarta tots els canvis de marcadors fets manualment en aquesta versió. Aquests marcadors no hi seran fins que la detecció o un proveïdor de marcadors els trobi, cosa que potser no passarà."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

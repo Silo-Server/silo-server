@@ -162318,7 +162318,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Tím se u této verze odeberou ručně nastavené nebo odebrané značky, takže je detekce a poskytovatelé značek budou moci znovu umístit."
+      "value": "Tím se zahodí všechny ručně provedené změny značek u této verze. Tyto značky budou chybět, dokud je nenajde detekce nebo poskytovatel značek, k čemuž nemusí dojít."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

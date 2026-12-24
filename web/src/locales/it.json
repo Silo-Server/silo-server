@@ -149693,7 +149693,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Questa operazione rimuove i marcatori che hai impostato o rimosso in questa versione, così il rilevamento e i provider di marcatori possono inserirli di nuovo."
+      "value": "Questa operazione annulla tutte le modifiche manuali ai marcatori di questa versione. Quei marcatori resteranno mancanti finché il rilevamento o un provider di marcatori non li troverà, cosa che potrebbe non accadere."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

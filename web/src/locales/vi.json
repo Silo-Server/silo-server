@@ -138534,7 +138534,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Thao tác này sẽ xóa các điểm đánh dấu bạn đã đặt hoặc đã xóa trên phiên bản này, để tính năng phát hiện và nhà cung cấp điểm đánh dấu có thể đặt chúng một lần nữa."
+      "value": "Thao tác này sẽ bỏ mọi thay đổi điểm đánh dấu được thực hiện thủ công trên phiên bản này. Các điểm đánh dấu đó sẽ vẫn bị thiếu cho đến khi tính năng phát hiện hoặc một nhà cung cấp điểm đánh dấu tìm thấy chúng, và điều này có thể không xảy ra."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

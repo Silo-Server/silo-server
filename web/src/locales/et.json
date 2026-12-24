@@ -139080,7 +139080,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "See eemaldab märgised, mille selles versioonis määrasite või eemaldasite, et tuvastus ja märgiste teenusepakkujad saaksid need uuesti paigutada."
+      "value": "See tühistab kõik selles versioonis käsitsi tehtud märgiste muudatused. Need märgised jäävad puuduma, kuni tuvastus või märgiste teenusepakkuja need leiab, mis ei pruugi juhtuda."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

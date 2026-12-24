@@ -127180,7 +127180,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "이 버전에서 직접 설정하거나 제거한 마커를 지워서 감지 기능과 마커 제공자가 마커를 다시 배치할 수 있게 해요."
+      "value": "이 버전에서 직접 수정한 마커 변경 사항을 모두 취소해요. 해당 마커는 감지 기능이나 마커 제공자가 찾을 때까지 비어 있게 되고, 끝내 찾지 못할 수도 있어요."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

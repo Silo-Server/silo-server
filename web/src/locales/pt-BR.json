@@ -149697,7 +149697,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Isso remove os marcadores que você definiu ou removeu nesta versão, para que a detecção e os provedores de marcadores possam posicioná-los novamente."
+      "value": "Isso descarta todas as alterações de marcadores feitas manualmente nesta versão. Esses marcadores continuam ausentes até que a detecção ou um provedor de marcadores os encontre, o que pode não acontecer."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

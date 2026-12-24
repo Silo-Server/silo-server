@@ -110,6 +110,7 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 	}
 	update := scanner.MarkerUpdate{MarkersSource: models.MarkerSourceManual, MarkersConfidence: &manualMarkerConfidence, MarkersAlgorithm: markers.ManualAlgorithm}
 	var clears, sets []string
+	refill := false
 	// Intro comes before credits in markerSegmentNames, so by the credits
 	// check this is the intro the change leaves the file with.
 	introEnd := file.IntroEnd
@@ -126,10 +127,13 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 			continue
 		}
 		if value.Automatic {
-			// A reset keeps an intro that is not manual, and the credits
-			// still have to clear it.
-			if source := file.IntroMarkersSource; segment == models.MarkerSegmentIntro && source != nil && *source == models.MarkerSourceManual {
-				introEnd = nil
+			// A reset keeps a kind that is not manual: credits still have to
+			// clear that intro, and providers have nothing new to answer.
+			if holdsManualMarker(file, segment) {
+				refill = true
+				if segment == models.MarkerSegmentIntro {
+					introEnd = nil
+				}
 			}
 			update.ResetSegments = append(update.ResetSegments, segment)
 			continue
@@ -170,10 +174,19 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 	}
 	// A clear goes to providers that accept absent submissions.
 	h.maybeContribute(refreshed, slices.Concat(sets, clears))
-	if wrote && len(update.ResetSegments) > 0 {
+	if wrote && refill {
 		h.refillFromProviders(refreshed)
 	}
 	return h.fileMarkersView(ctx, refreshed), nil
+}
+
+// holdsManualMarker reports whether a person set or deleted the kind on file.
+func holdsManualMarker(file *models.MediaFile, segment string) bool {
+	source := map[string]*string{
+		models.MarkerSegmentIntro: file.IntroMarkersSource, models.MarkerSegmentCredits: file.CreditsMarkersSource,
+		models.MarkerSegmentRecap: file.RecapMarkersSource, models.MarkerSegmentPreview: file.PreviewMarkersSource,
+	}[segment]
+	return source != nil && *source == models.MarkerSourceManual
 }
 
 // refillFromProviders asks the online marker providers about a file whose

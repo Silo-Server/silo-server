@@ -19,7 +19,7 @@ func TestResetHandsManualMarkersBackToAutomaticSourcesDB(t *testing.T) {
 	repo := NewFileRepository(pool)
 	folderID := seedDeadRootTestFolder(t, pool, "movies", "Marker reset")
 	var fileID int
-	// The preview came with a catalog import, which records no source.
+	// The preview has bounds and no source, as a catalog import leaves them.
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO media_files (media_folder_id, file_path, file_size, duration, preview_start, preview_end)
 		VALUES ($1, '/media/marker-reset.mkv', 1024, 3600, 3300, 3360)

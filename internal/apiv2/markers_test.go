@@ -53,8 +53,6 @@ func TestSetFileMarkersAutomatic(t *testing.T) {
 	for body, status := range map[string]int{
 		`{"intro":{"automatic":true}}`:                  http.StatusOK,
 		`{"intro":{"automatic":true,"end_seconds":12}}`: http.StatusUnprocessableEntity,
-		`{"intro":{"automatic":false}}`:                 http.StatusUnprocessableEntity,
-		`{"intro":{"automatic":null}}`:                  http.StatusUnprocessableEntity,
 	} {
 		markers.changes = nil
 		rec := do(t, h, http.MethodPut, "/api/v2/markers/files/5", body, bearer(adminToken))

@@ -150190,7 +150190,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Time se uklanjaju oznake koje ste postavili ili uklonili na ovoj verziji kako bi ih detekcija i pružatelji oznaka mogli ponovno postaviti."
+      "value": "Time se odbacuju sve ručno napravljene promjene oznaka na ovoj verziji. Te će oznake nedostajati dok ih detekcija ili pružatelj oznaka ne pronađe, a to se možda neće dogoditi."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

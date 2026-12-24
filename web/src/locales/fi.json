@@ -138406,7 +138406,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Tämä poistaa tässä versiossa asettamasi tai poistamasi merkit, jotta tunnistus ja merkkipalvelut voivat asettaa ne uudelleen."
+      "value": "Tämä hylkää kaikki tähän versioon käsin tehdyt merkkimuutokset. Merkit puuttuvat, kunnes tunnistus tai merkkipalvelu löytää ne, eikä niin välttämättä käy."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

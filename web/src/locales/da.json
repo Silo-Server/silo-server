@@ -138010,7 +138010,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "Dette fjerner de markører, du har angivet eller fjernet i denne version, så registrering og markørudbydere kan placere dem igen."
+      "value": "Dette forkaster alle markørændringer, der er foretaget manuelt i denne version. Disse markører forbliver væk, indtil registrering eller en markørudbyder finder dem, og det sker måske ikke."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

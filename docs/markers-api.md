@@ -169,10 +169,11 @@ source keeps its marker. The response shows the file right after the change,
 usually without a marker of that kind. The server then asks the enabled online
 providers about the file in the background and tells active playback what they
 return. Local detection analyzes the file on its next scheduled run. If the
-provider lookup fails in `stored` mode, **Sync online markers** retries it; in
-`on_demand` mode the next read does. Nothing guarantees that a source finds the
-marker again. A manual marker already shared with a provider stays there, so
-that provider can return it.
+provider lookup fails, it waits out that provider's backoff. Then
+**Sync online markers** retries it in `stored` mode, and the next read does in
+`on_demand` mode. Nothing guarantees that a source finds the marker again. A
+manual marker already shared with a provider stays there, so that provider can
+return it.
 
 Manual writes require a Movie or Series library, including their mixed-library
 variants. Unsupported library kinds return `422 validation_failed` without

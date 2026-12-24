@@ -127356,7 +127356,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "这会移除你在此版本上设置或移除的标记，以便检测和标记提供商重新放置它们。"
+      "value": "这会丢弃你在此版本上手动做出的所有标记更改。这些标记将一直缺失，直到检测或标记提供商找到它们，但这未必会发生。"
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [
