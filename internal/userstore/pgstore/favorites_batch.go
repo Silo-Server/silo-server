@@ -76,6 +76,10 @@ func (s *PostgresUserStore) updateFavoritesBatchOnce(
 	); err != nil {
 		return nil, nil, fmt.Errorf("lock favorites batch: %w", err)
 	}
+	state, err := lockBookState(ctx, tx, slices.Concat(addIDs, removeIDs))
+	if err != nil {
+		return nil, nil, err
+	}
 
 	var added []string
 	if len(addIDs) > 0 {
@@ -86,7 +90,7 @@ func (s *PostgresUserStore) updateFavoritesBatchOnce(
 			ORDER BY id
 			ON CONFLICT (user_id, profile_id, media_item_id) DO NOTHING
 			RETURNING media_item_id`,
-			s.userID, profileID, addIDs, addedAt,
+			s.userID, profileID, state.all(addIDs), addedAt,
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("inserting favorites batch: %w", err)
@@ -103,7 +107,7 @@ func (s *PostgresUserStore) updateFavoritesBatchOnce(
 			DELETE FROM user_favorites
 			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
 			RETURNING media_item_id`,
-			s.userID, profileID, removeIDs,
+			s.userID, profileID, state.all(removeIDs),
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("deleting favorites batch: %w", err)
@@ -117,5 +121,5 @@ func (s *PostgresUserStore) updateFavoritesBatchOnce(
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, fmt.Errorf("commit update favorites batch: %w", err)
 	}
-	return added, removed, nil
+	return state.named(addIDs, added), state.named(removeIDs, removed), nil
 }

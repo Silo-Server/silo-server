@@ -76,6 +76,10 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 	); err != nil {
 		return nil, nil, fmt.Errorf("lock watchlist batch: %w", err)
 	}
+	state, err := lockBookState(ctx, tx, slices.Concat(addIDs, removeIDs))
+	if err != nil {
+		return nil, nil, err
+	}
 
 	var added []string
 	if len(addIDs) > 0 {
@@ -86,7 +90,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 			ORDER BY id
 			ON CONFLICT (user_id, profile_id, media_item_id) DO NOTHING
 			RETURNING media_item_id`,
-			s.userID, profileID, addIDs, addedAt,
+			s.userID, profileID, state.all(addIDs), addedAt,
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("inserting watchlist batch: %w", err)
@@ -111,7 +115,7 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 				WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = r.media_item_id
 			)
 			SELECT media_item_id FROM removed`,
-			s.userID, profileID, removeIDs,
+			s.userID, profileID, state.all(removeIDs),
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("deleting watchlist batch: %w", err)
@@ -125,5 +129,5 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, fmt.Errorf("commit update watchlist batch: %w", err)
 	}
-	return added, removed, nil
+	return state.named(addIDs, added), state.named(removeIDs, removed), nil
 }

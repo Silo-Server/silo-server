@@ -27,8 +27,8 @@ func (s *PostgresUserStore) MarkNotInterested(ctx context.Context, profileID, me
 }
 
 func (s *PostgresUserStore) UnmarkNotInterested(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`DELETE FROM user_not_interested WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+	tag, err := s.execOnState(ctx,
+		`DELETE FROM user_not_interested WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+lockedStateSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	)
 	if err != nil {
@@ -46,8 +46,8 @@ func (s *PostgresUserStore) GetNotInterested(ctx context.Context, profileID, med
 }
 
 // notInterestedSQL reads one item's mark: $1 user, $2 profile, $3 media item.
-const notInterestedSQL = `SELECT profile_id, media_item_id, added_at FROM user_not_interested
-		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`
+var notInterestedSQL = `SELECT profile_id, $3::text, added_at FROM user_not_interested
+		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ` + stateOfSQL("$3")
 
 // scanNotInterested reads the row notInterestedSQL selects, nil when there
 // is none.
@@ -97,8 +97,8 @@ func (s *PostgresUserStore) ListNotInterestedByMediaItems(ctx context.Context, p
 		return result, nil
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT media_item_id FROM user_not_interested
-		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)`,
+		`SELECT want.id FROM `+wantedStateSQL("$3")+`
+		 WHERE `+listedSQL("user_not_interested"),
 		s.userID, profileID, mediaItemIDs,
 	)
 	if err != nil {

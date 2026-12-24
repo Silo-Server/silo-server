@@ -24,8 +24,16 @@
 # A scan or a match fails because the other one is changing the same book.
 ./internal/bookworks TestItemMergeAndRemovalDoNotDeadlockDB
 # Merging two items loses a book's favorites.
+./internal/bookworks TestItemMergeKeepsStateOfUnlinkedEditionsDB
 ./internal/bookworks TestItemMergeKeepsTheBookDB
 # A book stays in a library, or keeps a cover, that its editions left.
 ./internal/bookworks TestNewWorkSeesRacingLibrariesDB
 ./internal/bookworks TestRacingMergesKeepBookStateDB
+# Linking, renaming, merging or splitting a book loses someone's favorites,
+# rating or collection, or copies them.
+./internal/bookworks TestStateFollowsTheBookDB
+# A favorite set while a book is linked or renamed is lost, or a removed one
+# comes back.
+./internal/bookworks TestStateWritesRaceLinksDB
+./internal/bookworks TestStateWritesRaceRenamesDB
 ./internal/bookworks TestWorkFollowsItsEditionsDB

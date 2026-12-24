@@ -13,7 +13,8 @@ var _ userstore.ItemUserFlagStore = (*PostgresUserStore)(nil)
 // the ListFavoritesByMediaItems, ListWatchlistByMediaItems and
 // ListNotInterestedByMediaItems reads. The played branch applies the
 // visibility rules of ListProgressByMediaItems and ListCompletedHistoryItems
-// one ID at a time. OFFSET 0 keeps each EXISTS a per-ID index probe: without
+// one ID at a time. An edition of a book has the book's list memberships and
+// its own played state. OFFSET 0 keeps each EXISTS a per-ID index probe: without
 // it the planner may hash every completed row the profile has, which for a
 // long watch history costs far more than the page's probes, and the probe
 // keeps one plan for every profile, so a cached generic plan is safe. The
@@ -21,14 +22,12 @@ var _ userstore.ItemUserFlagStore = (*PostgresUserStore)(nil)
 // match) because completed alone matches the partial index
 // idx_uwp_profile_completed_cursor, which cannot seek the item; a generic plan
 // that chose it read the profile's completed history for each played ID.
-var itemUserFlagsSQL = `SELECT 'favorite', media_item_id FROM user_favorites
-	WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
+var itemUserFlagsSQL = `WITH want AS MATERIALIZED (SELECT want.id, want.state_id FROM ` + wantedStateSQL("$3") + `)
+SELECT 'favorite', want.id FROM want WHERE ` + listedSQL("user_favorites") + `
 UNION ALL
-SELECT 'watchlist', media_item_id FROM user_watchlist
-	WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
+SELECT 'watchlist', want.id FROM want WHERE ` + listedSQL("user_watchlist") + `
 UNION ALL
-SELECT 'not_interested', media_item_id FROM user_not_interested
-	WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
+SELECT 'not_interested', want.id FROM want WHERE ` + listedSQL("user_not_interested") + `
 UNION ALL
 SELECT 'played', t.media_item_id FROM unnest($4::text[]) AS t(media_item_id)
 	WHERE EXISTS (

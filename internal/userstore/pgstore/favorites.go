@@ -31,8 +31,8 @@ func (s *PostgresUserStore) AddFavoriteAt(ctx context.Context, profileID, mediaI
 }
 
 func (s *PostgresUserStore) RemoveFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`DELETE FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+	tag, err := s.execOnState(ctx,
+		`DELETE FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+lockedStateSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	)
 	if err != nil {
@@ -124,17 +124,17 @@ func (s *PostgresUserStore) IsFavorite(ctx context.Context, profileID, mediaItem
 
 // isFavoriteSQL and inWatchlistSQL count one item's row: $1 user, $2
 // profile, $3 media item.
-const (
-	isFavoriteSQL  = `SELECT COUNT(*) FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`
-	inWatchlistSQL = `SELECT COUNT(*) FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`
+var (
+	isFavoriteSQL  = `SELECT COUNT(*) FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ` + stateOfSQL("$3")
+	inWatchlistSQL = `SELECT COUNT(*) FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ` + stateOfSQL("$3")
 )
 
 func (s *PostgresUserStore) GetFavorite(ctx context.Context, profileID, mediaItemID string) (*userstore.Favorite, error) {
 	var f userstore.Favorite
 	var addedAt time.Time
 	err := s.pool.QueryRow(ctx,
-		`SELECT profile_id, media_item_id, added_at FROM user_favorites
-		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+		`SELECT profile_id, $3::text, added_at FROM user_favorites
+		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+stateOfSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	).Scan(&f.ProfileID, &f.MediaItemID, &addedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -151,8 +151,8 @@ func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, me
 	var e userstore.WatchlistEntry
 	var addedAt time.Time
 	err := s.db.QueryRow(ctx,
-		`SELECT profile_id, media_item_id, added_at, COALESCE(promotion_source, xmin::text) FROM user_watchlist
-		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+		`SELECT profile_id, $3::text, added_at, COALESCE(promotion_source, xmin::text) FROM user_watchlist
+		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+stateOfSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt, &e.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -173,8 +173,8 @@ func (s *PostgresUserStore) ListFavoritesByMediaItems(ctx context.Context, profi
 
 	// One statement shape for every batch size, as ListProgressByMediaItems.
 	rows, err := s.pool.Query(ctx,
-		`SELECT media_item_id FROM user_favorites
-		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])`,
+		`SELECT want.id FROM `+wantedStateSQL("$3")+`
+		 WHERE `+listedSQL("user_favorites"),
 		s.userID, profileID, mediaItemIDs,
 	)
 	if err != nil {
@@ -216,15 +216,15 @@ func (s *PostgresUserStore) AddPromotedWatchlistEntry(ctx context.Context, profi
 }
 
 func (s *PostgresUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM user_watchlist
-        WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3
-          AND COALESCE(promotion_source, xmin::text)=$4`, s.userID, profileID, mediaItemID, version)
+	tag, err := s.execOnState(ctx, `DELETE FROM user_watchlist
+        WHERE user_id=$1 AND profile_id=$2 AND media_item_id=`+lockedStateSQL("$4")+`
+          AND COALESCE(promotion_source, xmin::text)=$3`, s.userID, profileID, version, mediaItemID)
 	return tag.RowsAffected() > 0, err
 }
 
 func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+	tag, err := s.execOnState(ctx,
+		`DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+lockedStateSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	)
 	if err != nil {
@@ -367,8 +367,8 @@ func (s *PostgresUserStore) ListWatchlistByMediaItems(ctx context.Context, profi
 
 	// One statement shape for every batch size, as ListProgressByMediaItems.
 	rows, err := s.pool.Query(ctx,
-		`SELECT media_item_id FROM user_watchlist
-		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])`,
+		`SELECT want.id FROM `+wantedStateSQL("$3")+`
+		 WHERE `+listedSQL("user_watchlist"),
 		s.userID, profileID, mediaItemIDs,
 	)
 	if err != nil {

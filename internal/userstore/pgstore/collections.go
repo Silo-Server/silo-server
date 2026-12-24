@@ -367,6 +367,10 @@ func (s *PostgresUserStore) AppendCollectionItems(ctx context.Context, collectio
 		return nil, fmt.Errorf("beginning collection append: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	state, err := s.lockCollectionMembers(ctx, tx, collectionID, mediaItemIDs)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.lockExistingCollectionRow(ctx, tx, collectionID); err != nil {
 		return nil, err
 	}
@@ -389,7 +393,7 @@ func (s *PostgresUserStore) AppendCollectionItems(ctx context.Context, collectio
 		FROM wanted, last
 		ON CONFLICT (user_id, collection_id, media_item_id, sub_item_id) DO NOTHING
 		RETURNING media_item_id`,
-		s.userID, collectionID, mediaItemIDs, nowUTC(),
+		s.userID, collectionID, state.all(mediaItemIDs), nowUTC(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("appending collection items: %w", err)
@@ -401,7 +405,7 @@ func (s *PostgresUserStore) AppendCollectionItems(ctx context.Context, collectio
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing collection append: %w", err)
 	}
-	return inRequestOrder(mediaItemIDs, inserted), nil
+	return inRequestOrder(mediaItemIDs, state.named(mediaItemIDs, inserted)), nil
 }
 
 // inRequestOrder returns the ids of requested that are in got, in the order
@@ -440,6 +444,11 @@ func (s *PostgresUserStore) reorderCollectionItems(ctx context.Context, collecti
 		return fmt.Errorf("beginning collection item reorder: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+	state, err := s.lockCollectionMembers(ctx, tx, collectionID, orderedMediaItemIDs)
+	if err != nil {
+		return err
+	}
+	orderedMediaItemIDs = state.all(orderedMediaItemIDs)
 	if err := s.lockCollectionRow(ctx, tx, collectionID); err != nil {
 		return err
 	}
@@ -589,8 +598,12 @@ func (s *PostgresUserStore) ReorderCollectionGroupsIfRevision(context.Context, [
 }
 
 func (s *PostgresUserStore) RemoveCollectionItem(ctx context.Context, collectionID, mediaItemID string) error {
-	_, err := s.pool.Exec(ctx,
-		`DELETE FROM user_personal_collection_items WHERE user_id = $1 AND collection_id = $2 AND media_item_id = $3 AND sub_item_id = ''`,
+	// AddCollectionItem's conflict check and this delete both see the member as
+	// the collection keeps it: a native one holds the book.
+	_, err := s.execOnState(ctx,
+		`DELETE FROM user_personal_collection_items i
+		 WHERE i.user_id = $1 AND i.collection_id = $2 AND i.sub_item_id = '' AND i.media_item_id = CASE
+		   WHEN `+isNativeCollectionSQL("$1", "$2")+` THEN `+lockedStateSQL("$3")+` ELSE $3 END`,
 		s.userID, collectionID, mediaItemID,
 	)
 	return err
@@ -629,23 +642,32 @@ func (s *PostgresUserStore) ListCollectionItems(ctx context.Context, collectionI
 // occurrence of a repeated media item wins. The statement count does not grow
 // with the list size.
 func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collectionID string, items []userstore.CollectionItemReplacement) error {
-	ids := make([]string, 0, len(items))
-	positions := make([]int, 0, len(items))
-	seen := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		if _, dup := seen[item.MediaItemID]; dup {
-			continue
-		}
-		seen[item.MediaItemID] = struct{}{}
-		ids = append(ids, item.MediaItemID)
-		positions = append(positions, item.Position)
-	}
-
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("beginning collection items replace: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+
+	named := make([]string, 0, len(items))
+	for _, item := range items {
+		named = append(named, item.MediaItemID)
+	}
+	state, err := s.lockCollectionMembers(ctx, tx, collectionID, named)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(items))
+	positions := make([]int, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		id := state.of(item.MediaItemID)
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+		positions = append(positions, item.Position)
+	}
 
 	// Concurrent replaces of one collection must not interleave their diffs.
 	// The items have no foreign key to the collection, so a replace that
