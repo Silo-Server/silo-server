@@ -515,6 +515,7 @@ members even where RFC 9457 makes them optional:
 
 Validation failures add an `errors` array. Each entry contains `location` using the documented
 `body.*`, `query.*`, `path.*`, or `header.*` grammar, a stable `code`, and a safe `detail`.
+A conflict about one member of the request can carry the same entry for it.
 When a validation failure has no explanation beyond its field errors, its `detail` is the
 summary "The request did not pass validation; see errors.", except that with exactly one field
 error the server sends that error's `detail` instead, so a client that shows only the problem

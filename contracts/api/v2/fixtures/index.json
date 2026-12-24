@@ -17680,6 +17680,27 @@
       "body_file": "update_library_playback_preference_validation_failed.json"
     },
     {
+      "name": "update_library_type_conflict",
+      "operation_id": "updateLibrary",
+      "scenario": "A library that holds files cannot become a books library: a conflict whose errors[] entry names body.type.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/libraries/1",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"type\":\"books\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "update_library_type_conflict.json"
+    },
+    {
       "name": "update_library_unknown_member",
       "operation_id": "updateLibrary",
       "scenario": "A member the schema does not declare is a validation failure naming it.",

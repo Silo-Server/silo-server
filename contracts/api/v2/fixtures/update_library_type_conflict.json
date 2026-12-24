@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/conflict",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "A library that holds files cannot change to or from the books type; create a new library instead",
+  "instance": "urn:silo:request:00000000000000000000038f",
+  "errors": [
+    {
+      "location": "body.type",
+      "code": "invalid",
+      "detail": "A library that holds files cannot change to or from the books type; create a new library instead"
+    }
+  ]
+}

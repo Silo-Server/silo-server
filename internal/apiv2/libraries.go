@@ -1047,21 +1047,24 @@ func (reg *Registry) libraryAdmin() (LibraryAdminService, *Problem) {
 	return reg.deps.LibraryAdmin, nil
 }
 
-// libraryProblem maps the v1 decision onto problem types: a rejected member
-// is a validation failure naming it, a bare 400 a validation failure on the
-// body, and the rest follow the status.
+// libraryProblem maps the v1 decision onto problem types: a 400 is a
+// validation failure on the member it rejects, or on the body when it names
+// none, and the rest follow the status. A conflict over one member names it
+// too, so a form can show the refusal there.
 func libraryProblem(err error) *Problem {
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // the seams return the value directly
 	if !ok {
 		return serviceProblem(err)
 	}
+	rejected := ProblemError{Location: locationBody, Code: codeInvalid, Detail: apiErr.Message}
+	if apiErr.Field != "" {
+		rejected.Location += "." + apiErr.Field
+	}
 	switch {
-	case apiErr.Field != "":
-		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: locationBody + "." + apiErr.Field, Code: codeInvalid, Detail: apiErr.Message})
 	case apiErr.Status == http.StatusBadRequest:
-		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: apiErr.Message})
+		return NewProblem(TypeValidationFailed, validationSummary).WithErrors(rejected)
+	case apiErr.Status == http.StatusConflict && apiErr.Field != "":
+		return serviceProblem(err).WithErrors(rejected)
 	case apiErr.Status == http.StatusServiceUnavailable:
 		// v1 answers 503 when the store behind a command is not configured
 		// (delete jobs, provider chains); that is the fail-closed problem,
