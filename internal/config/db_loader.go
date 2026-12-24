@@ -345,6 +345,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 	if cfg.Metadata.FallbackLanguage == MetadataFallbackOriginal {
 		cfg.Metadata.FallbackLanguage = ""
 	}
+	cfg.Metadata.SavedLanguages = stringOr(m, MetadataSavedLanguagesSettingKey, "")
 	detectionWorkers, err := intOr(m, MarkersDetectionWorkersSettingKey, 1)
 	if err != nil {
 		return nil, err

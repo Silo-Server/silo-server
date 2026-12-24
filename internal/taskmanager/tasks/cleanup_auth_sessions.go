@@ -63,7 +63,6 @@ func (t *AuthSessionCleanupTask) Execute(ctx context.Context, progress taskmanag
 		progress.SetResultData(data)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "login session cleanup failed", "component", "taskmanager", "task", t.Key(), "error", err)
 		progress.Report(100, "Login session cleanup failed")
 		return err
 	}

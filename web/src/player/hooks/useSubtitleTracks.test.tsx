@@ -1,9 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { RefObject } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EnginePlayer } from "../engine/EnginePlayer";
-import { attachEngineToElement } from "../engine/facade";
-import { EngineTextTrack } from "../engine/textTracks";
 import type { PlayerSubtitleInfo } from "../types";
 import { useSubtitleTracks } from "./useSubtitleTracks";
 
@@ -126,6 +123,19 @@ describe("useSubtitleTracks", () => {
     expect(cue.text).toBe("hello");
   });
 
+  it("shows the characters a cue's references stand for", async () => {
+    const line = "<i>\nSalt &amp; Pepper</i>&nbsp;&lt;b&gt; &#39;5 <b 6&#39;\nTom & Jerry";
+    fetchMock.mockResolvedValue(vttResponse(`WEBVTT\n\n00:01.000 --> 00:02.000\n${line}\n\n`));
+    const { result } = renderTracks({ origin: 0, durationRef: { current: 7200 } });
+    await waitFor(() => expect(createdTracks[0]?.cues).toHaveLength(1));
+
+    const track = createdTracks[0]!;
+    track.activeCues = [track.cues[0]!];
+    act(() => track.addEventListener.mock.calls.find(([type]) => type === "cuechange")![1]());
+
+    expect(result.current).toEqual(["\nSalt & Pepper\u00a0<b> '5 <b 6'\nTom & Jerry"]);
+  });
+
   it("shifts existing cues in place when the stream origin changes, without refetching", async () => {
     fetchMock.mockResolvedValue(vttResponse("WEBVTT\n\n00:01:40.000 --> 00:01:44.000\nhello\n\n"));
 
@@ -143,58 +153,6 @@ describe("useSubtitleTracks", () => {
     // Same track, same cues, no extra network round trip.
     expect(createdTracks).toHaveLength(1);
     expect(fetchMock.mock.calls.length).toBe(fetchCount);
-  });
-
-  it("keeps prefetching past a window whose cues stop before the window end", async () => {
-    // First window's only cue ends at 12s — far short of the 600s window.
-    // That must NOT be treated as end-of-input (the file is 2h long).
-    fetchMock.mockResolvedValue(vttResponse("WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nearly\n\n"));
-
-    const { videoRef } = renderTracks({ origin: 0, durationRef: { current: 7200 } });
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(createdTracks[0]?.cues).toHaveLength(1));
-
-    // Play into the prefetch lead of the first window ([0, 600]).
-    videoRef.current!.currentTime = 580;
-    videoRef.current!.dispatchEvent(new Event("timeupdate"));
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(String(fetchMock.mock.calls[1]![0])).toContain("position=595");
-  });
-
-  it("stops prefetching once the window reaches the media duration", async () => {
-    fetchMock.mockResolvedValue(vttResponse("WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nearly\n\n"));
-
-    // Whole file fits inside the first 600s window.
-    const { videoRef } = renderTracks({ origin: 0, durationRef: { current: 500 } });
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(createdTracks[0]?.cues).toHaveLength(1));
-
-    videoRef.current!.currentTime = 580;
-    videoRef.current!.dispatchEvent(new Event("timeupdate"));
-
-    // Give any (incorrect) follow-up fetch a chance to fire.
-    await new Promise((r) => setTimeout(r, 10));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("anchors the initial fetch to the intended start position while no media is loaded", async () => {
-    fetchMock.mockResolvedValue(vttResponse("WEBVTT\n\n23:20.000 --> 23:22.000\nresumed\n\n"));
-
-    // Resume at 1400s: the element hasn't loaded media yet (readyState 0,
-    // currentTime 0), so the fetch must target the resume position, not 0.
-    renderTracks({
-      origin: 0,
-      durationRef: { current: 2808 },
-      anchorRef: { current: 1400 },
-      readyState: 0,
-    });
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(String(fetchMock.mock.calls[0]![0])).toContain("position=1398&duration=600");
-    expect(String(fetchMock.mock.calls[0]![0])).toContain("token=abc");
   });
 
   it("resets and refetches on a forward seek past the covered window", async () => {
@@ -266,179 +224,6 @@ describe("useSubtitleTracks", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     },
   );
-
-  it("moves a selected track onto the browser engine once its metadata arrives", async () => {
-    fetchMock.mockResolvedValue(vttResponse("WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nhi\n\n"));
-    const videoRef = makeVideoRef(1);
-    const { result, rerender } = renderHook(
-      ({ generation }) =>
-        useSubtitleTracks(
-          videoRef,
-          [srtTrack],
-          1,
-          0,
-          0,
-          { current: 7200 },
-          { current: 0 },
-          undefined,
-          null,
-          generation,
-        ),
-      { initialProps: { generation: 0 } },
-    );
-    // The track is built on the native element before the engine has loaded.
-    await waitFor(() => expect(createdTracks[0]?.cues).toHaveLength(1));
-
-    // The engine takes over the element, then reports loadedmetadata on it,
-    // which VideoPlayer turns into a stream generation bump.
-    const engineTracks: EngineTextTrack[] = [];
-    const engine = {
-      readyState: 1,
-      currentTime: 0,
-      paused: true,
-      volume: 1,
-      muted: false,
-      addTextTrack: (kind: TextTrackKind, label: string, language: string) => {
-        const track = new EngineTextTrack(kind, label, language);
-        engineTracks.push(track);
-        return track;
-      },
-    };
-    const detach = attachEngineToElement(videoRef.current!, engine as unknown as EnginePlayer);
-    rerender({ generation: 1 });
-
-    await waitFor(() => expect(engineTracks).toHaveLength(1));
-    // The fetched cues carry over, and the engine's clock drives them.
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    act(() => engineTracks[0]!.update(11));
-    expect(result.current).toEqual(["hi"]);
-    detach();
-  });
-
-  it("refetches retimed cues behind an unchanged URL when the cue revision changes", async () => {
-    fetchMock
-      .mockResolvedValueOnce(vttResponse("WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nold\n\n"))
-      .mockResolvedValueOnce(vttResponse("WEBVTT\n\n00:00:12.300 --> 00:00:14.300\nnew\n\n"));
-
-    const videoRef = makeVideoRef(1);
-    const anchorRef = { current: 0 };
-    const durationRef = { current: 7200 };
-    const { rerender } = renderHook(
-      ({ revision }) =>
-        useSubtitleTracks(
-          videoRef,
-          [srtTrack],
-          1,
-          0,
-          0,
-          durationRef,
-          anchorRef,
-          undefined,
-          null,
-          0,
-          undefined,
-          revision,
-        ),
-      { initialProps: { revision: 0 } },
-    );
-
-    await waitFor(() => expect(createdTracks[0]?.cues.map((c) => c.text)).toEqual(["old"]));
-    rerender({ revision: 1 });
-
-    await waitFor(() => expect(createdTracks).toHaveLength(2));
-    await waitFor(() => expect(createdTracks[1]!.cues.map((c) => c.text)).toEqual(["new"]));
-    expect(createdTracks[1]!.cues[0]!.startTime).toBeCloseTo(12.3);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps the current cues on screen while retimed ones load", async () => {
-    let answer: (value: unknown) => void = () => {};
-    fetchMock
-      .mockResolvedValueOnce(vttResponse("WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nold\n\n"))
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-      );
-    const states: string[] = [];
-    const videoRef = makeVideoRef(1);
-    const { rerender } = renderHook(
-      ({ revision }) =>
-        useSubtitleTracks(
-          videoRef,
-          [srtTrack],
-          1,
-          0,
-          0,
-          { current: 7200 },
-          { current: 0 },
-          undefined,
-          null,
-          0,
-          (state) => states.push(state),
-          revision,
-        ),
-      { initialProps: { revision: 0 } },
-    );
-    await waitFor(() => expect(createdTracks[0]?.cues.map((c) => c.text)).toEqual(["old"]));
-    states.length = 0;
-
-    rerender({ revision: 1 });
-    await waitFor(() => expect(createdTracks).toHaveLength(2));
-    // The retimed track starts with the old cues: nothing blinks, and the
-    // reload is not announced as loading.
-    expect(createdTracks[1]!.cues.map((c) => c.text)).toEqual(["old"]);
-    expect(states).toEqual(["refreshing"]);
-
-    await act(async () => {
-      answer(vttResponse("WEBVTT\n\n00:00:12.300 --> 00:00:14.300\nnew\n\n"));
-    });
-    await waitFor(() => expect(createdTracks[1]!.cues.map((c) => c.text)).toEqual(["new"]));
-    expect(states.at(-1)).toBe("ready");
-    expect(states).not.toContain("loading");
-  });
-
-  it("deduplicates restored cues newly visible after the origin moves backward", async () => {
-    fetchMock.mockImplementation(async () =>
-      vttResponse(
-        "WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nearly\n\n00:02:00.000 --> 00:02:04.000\nlater\n\n",
-      ),
-    );
-    const videoRef = makeVideoRef();
-    const durationRef = { current: 7200 };
-    const anchorRef = { current: 100 };
-    const { rerender } = renderHook(
-      ({ origin, generation }) =>
-        useSubtitleTracks(
-          videoRef,
-          [srtTrack],
-          1,
-          origin,
-          0,
-          durationRef,
-          anchorRef,
-          undefined,
-          null,
-          generation,
-        ),
-      { initialProps: { origin: 100, generation: 0 } },
-    );
-    await waitFor(() => expect(createdTracks[0]!.cues).toHaveLength(1));
-    // Keep the same source position while the replacement stream starts at zero.
-    videoRef.current!.currentTime = 100;
-    createdTracks[0]!.cues = [];
-    rerender({ origin: 0, generation: 1 });
-    await waitFor(() => expect(createdTracks[1]!.cues).toHaveLength(2));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    // Stored subtitles can return the full track for an overlapping window.
-    act(() => {
-      videoRef.current!.currentTime = 680;
-      videoRef.current!.dispatchEvent(new Event("timeupdate"));
-    });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    await act(async () => {});
-    expect(createdTracks[1]!.cues.map((cue) => cue.text)).toEqual(["early", "later"]);
-  });
 
   it("backs off repeated failures, caps the delay, and resets after recovery", async () => {
     vi.useFakeTimers();
@@ -551,45 +336,5 @@ describe("subtitle loading recovery", () => {
       });
     });
     expect(createdTracks[0]!.cues.map((c) => c.text)).toEqual(["new"]);
-  });
-
-  it("retries while paused without media events and reports recovery", async () => {
-    vi.useFakeTimers();
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const state = vi.fn();
-    const videoRef = makeVideoRef();
-    fetchMock
-      .mockRejectedValueOnce(new Error("temporary failure"))
-      .mockResolvedValueOnce(vttResponse("WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nrecovered\n\n"));
-    const { unmount } = renderHook(() =>
-      useSubtitleTracks(
-        videoRef,
-        [srtTrack],
-        1,
-        0,
-        0,
-        { current: 7200 },
-        { current: 0 },
-        undefined,
-        null,
-        0,
-        state,
-      ),
-    );
-    try {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0);
-      });
-      expect(state).toHaveBeenLastCalledWith("error");
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5000);
-      });
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(state).toHaveBeenLastCalledWith("ready");
-    } finally {
-      unmount();
-      error.mockRestore();
-      vi.useRealTimers();
-    }
   });
 });

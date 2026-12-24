@@ -8,6 +8,7 @@ type AdminInsightsClientVersionRow struct {
 	ClientName       string          `json:"client_name"`
 	DevicePlatform   string          `json:"device_platform"`
 	ClientVersion    string          `json:"client_version"`
+	ClientBuild      string          `json:"client_build,omitempty" doc:"Build of that version the client reported, an opaque identifier; each build is its own row. Absent when unknown, which includes sessions recorded before builds were kept"`
 	IsJellyfinClient bool            `json:"is_jellyfin_client"`
 	Sessions         int64           `json:"sessions"`
 	LastSeenAt       NullableInstant `json:"last_seen_at"`

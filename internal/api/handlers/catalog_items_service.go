@@ -33,21 +33,12 @@ type SearchDiagnosticsView = searchDiagnostics
 // EffectiveSortView is the order a saved/default sort resolved to.
 type EffectiveSortView = effectiveSortResponse
 
-// SortMetricsView is what a sorted listing sorted on.
-type SortMetricsView = sortMetricsResponse
-
 // CatalogFiltersView is the facet document of a catalog scope.
 type CatalogFiltersView = catalogFiltersResponse
 
 // CatalogFacetSearchView is a v2 facet typeahead answer; see
 // catalog.CatalogFacetSearchResult for what each field holds.
 type CatalogFacetSearchView = catalog.CatalogFacetSearchResult
-
-// CatalogQueryView is one page of the JSON-body catalog query.
-type CatalogQueryView = browseResponse
-
-// CatalogQueryRequest is the JSON-body catalog query.
-type CatalogQueryRequest = filterItemsRequest
 
 // AudiobookGroupsView is one page of grouped audiobooks.
 type AudiobookGroupsView = audiobookGroupsResponse
@@ -298,6 +289,16 @@ func (h *CatalogResourceHandler) ItemDetail(ctx context.Context, v ItemViewer, i
 			return syntheticDetail, nil
 		}
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to get item detail")
+	}
+	// A curator's Edit Metadata form starts from these tags and saves the
+	// whole list, so a detail that silently left them out would let the
+	// next save erase them. A viewer the curation lookup refused gets none
+	// and no tag field.
+	if curates {
+		if err := h.items.detailSvc.AttachCustomTags(ctx, detail); err != nil {
+			slog.ErrorContext(ctx, "catalog: reading custom tags failed", "component", "api", "content_id", detail.ContentID, "error", err)
+			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to get item detail")
+		}
 	}
 	h.enrichItemDetail(ctx, v, detail, curates)
 	h.items.maybeRequestStaleDetailMetadataRefresh(ctx, detail)

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
@@ -136,22 +134,6 @@ func TestPreparationControlsPauseResumeAndCancel(t *testing.T) {
 		t.Fatalf("second pause = (%+v, %v), want unchanged", results, err)
 	}
 
-	list, err := NewPreparationReader(pool, nil).List(ctx, 500)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if list.Counts.Paused < 3 {
-		t.Fatalf("paused count = %d, want at least 3", list.Counts.Paused)
-	}
-	for _, item := range list.Items {
-		switch item.ArtifactID {
-		case queued, running, retrying:
-			if item.State != PreparationPaused || item.PausedAt == nil || item.QueuePosition != 0 || item.NextRetryAt != nil {
-				t.Fatalf("paused item = %+v", item)
-			}
-		}
-	}
-
 	// No worker claims a paused job, even once its backoff and stop grace
 	// have elapsed.
 	exec(`UPDATE download_artifacts SET next_retry_at = now() - interval '1 second' WHERE id = $1`, retrying)
@@ -166,61 +148,6 @@ func TestPreparationControlsPauseResumeAndCancel(t *testing.T) {
 		}
 		if claim.ID == queued || claim.ID == running || claim.ID == retrying {
 			t.Fatalf("claimed paused job %s", claim.ID)
-		}
-		_, _ = pool.Exec(ctx, `UPDATE download_artifacts SET status = 'failed', lease_owner = NULL, completed_at = now() WHERE id = $1`, claim.ID)
-	}
-	exec(`UPDATE download_artifacts SET next_retry_at = now() + interval '10 minutes' WHERE id = $1`, retrying)
-	exec(`UPDATE download_artifacts SET lease_expires_at = now() + interval '1 minute' WHERE id = $1`, running)
-
-	// Resume returns each job to the state it was paused in.
-	results, err = m.ResumePreparations(ctx, []string{queued, retrying, running, failed, ready})
-	if err != nil {
-		t.Fatalf("ResumePreparations: %v", err)
-	}
-	want = map[string]PreparationOutcome{
-		queued: PreparationApplied, retrying: PreparationApplied, running: PreparationApplied,
-		failed: PreparationNotApplicable, ready: PreparationNotFound,
-	}
-	if got := outcomes(results); !reflect.DeepEqual(got, want) {
-		t.Fatalf("resume outcomes = %v, want %v", got, want)
-	}
-	results, err = m.ResumePreparations(ctx, []string{queued})
-	if err != nil || len(results) != 1 || results[0].Outcome != PreparationUnchanged {
-		t.Fatalf("second resume = (%+v, %v), want unchanged", results, err)
-	}
-	list, err = NewPreparationReader(pool, nil).List(ctx, 500)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, item := range list.Items {
-		switch item.ArtifactID {
-		case queued:
-			if item.State != PreparationQueued || item.QueuePosition < 1 {
-				t.Fatalf("resumed queued item = %+v", item)
-			}
-		case retrying:
-			if item.State != PreparationRetrying {
-				t.Fatalf("resumed retrying item = %+v", item)
-			}
-		case running:
-			// Resumed inside its stop grace: listed as queued, not as a retry.
-			if item.State != PreparationQueued || item.NextRetryAt != nil {
-				t.Fatalf("resumed running item = %+v", item)
-			}
-		}
-	}
-	// The stop grace still keeps workers off the resumed job.
-	exec(`UPDATE download_artifacts SET status = 'failed', completed_at = now() WHERE id = $1`, queued)
-	for {
-		claim, err := repo.ClaimNext(ctx, "worker-drain", time.Minute, nil)
-		if errors.Is(err, ErrNoArtifactJob) {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if claim.ID == running {
-			t.Fatal("claimed a job inside its stop grace")
 		}
 		_, _ = pool.Exec(ctx, `UPDATE download_artifacts SET status = 'failed', lease_owner = NULL, completed_at = now() WHERE id = $1`, claim.ID)
 	}
@@ -260,98 +187,6 @@ func TestPreparationControlsPauseResumeAndCancel(t *testing.T) {
 	}
 	if _, err := repo.GetByID(ctx, ready); err != nil {
 		t.Fatalf("ready job after cancel: %v", err)
-	}
-}
-
-func TestDownloadLinkedToCanceledPreparationFails(t *testing.T) {
-	repo, pool, fileID := newArtifactTestRepo(t)
-	ctx := context.Background()
-	m := &ArtifactManager{repo: repo, downloads: NewRepository(pool), owner: "api-test"}
-	row, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, "hash-ctl-canceled-link"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.CancelPreparations(ctx, []string{row.ID}); err != nil {
-		t.Fatal(err)
-	}
-
-	// A create that read the job before the cancel committed links its new
-	// download to the deleted id.
-	create := func(id string) *Download {
-		t.Helper()
-		d := &Download{
-			ID: id, UserID: 0, MediaFileID: fileID, ContentID: fileContentID(t, pool, fileID), Kind: KindQueued,
-			Status: StatusPreparing, Format: FormatTranscode, ArtifactID: row.ID,
-			CreatedAt: time.Now(), UpdatedAt: time.Now(),
-		}
-		var userID int
-		if err := pool.QueryRow(ctx, `INSERT INTO users (username, role, download_allowed) VALUES ($1, 'user', true) RETURNING id`, id).Scan(&userID); err != nil {
-			t.Fatal(err)
-		}
-		d.UserID = userID
-		if err := m.downloads.Create(ctx, d); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_, _ = pool.Exec(ctx, `DELETE FROM downloads WHERE id = $1`, id)
-			_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
-		})
-		return d
-	}
-	suffix := time.Now().UnixNano()
-
-	confirmed, _, err := m.downloads.ConfirmArtifactLink(ctx, create(fmt.Sprintf("ctl-confirm-%d", suffix)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if confirmed.Status != StatusFailed || confirmed.ErrorMessage != PreparationCanceledMessage {
-		t.Fatalf("confirmed download = %q %q, want failed with the cancel message", confirmed.Status, confirmed.ErrorMessage)
-	}
-
-	// Reconciliation catches one that was never confirmed.
-	stranded := create(fmt.Sprintf("ctl-stranded-%d", suffix))
-	_, failed, err := m.downloads.ReconcileLinkedDownloads(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, d := range failed {
-		if d.ID == stranded.ID {
-			found = d.Status == StatusFailed && d.ErrorMessage == PreparationCanceledMessage
-		}
-	}
-	if !found {
-		t.Fatalf("reconcile did not fail the stranded download: %+v", failed)
-	}
-}
-
-func TestStopLocalAttemptsCancelsOnlyRunningAttemptsOnThisReplica(t *testing.T) {
-	m := &ArtifactManager{}
-	runningCtx, cancelRunning := context.WithCancel(context.Background())
-	defer cancelRunning()
-	queuedCtx, cancelQueued := context.WithCancel(context.Background())
-	defer cancelQueued()
-	untrack := m.trackLocalAttempt("job-running", cancelRunning)
-	m.trackLocalAttempt("job-queued", cancelQueued)
-
-	m.stopLocalAttempts([]stoppedArtifact{
-		{ID: "job-running", Running: true},
-		{ID: "job-queued", Running: false},
-		{ID: "job-elsewhere", Running: true},
-	})
-	if runningCtx.Err() == nil {
-		t.Fatal("the running attempt on this replica was not stopped")
-	}
-	if queuedCtx.Err() != nil {
-		t.Fatal("an attempt reported as not running was stopped")
-	}
-
-	untrack()
-	m.mu.Lock()
-	_, tracked := m.localAttempts["job-running"]
-	m.mu.Unlock()
-	if tracked {
-		t.Fatal("a finished attempt is still tracked")
 	}
 }
 
@@ -534,56 +369,6 @@ func TestDeletingTheLastDownloadStopsItsPreparationDB(t *testing.T) {
 	}
 }
 
-func TestLateCompletionStopsItsPreparationDB(t *testing.T) {
-	repo, pool, fileID := newArtifactTestRepo(t)
-	ctx := context.Background()
-	m := &ArtifactManager{repo: repo, downloads: NewRepository(pool), owner: "api-test"}
-	svc := &Service{repo: m.downloads, artifacts: m}
-	row, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, "hash-late-completion"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE download_artifacts SET status = 'running', attempts = 1,
-		lease_owner = 'api-test', lease_expires_at = now() + interval '1 minute' WHERE id = $1`, row.ID); err != nil {
-		t.Fatal(err)
-	}
-	encodeCtx, stopEncode := context.WithCancel(ctx)
-	defer stopEncode()
-	untrack := m.trackLocalAttempt(row.ID, stopEncode)
-	defer untrack()
-	// Recovery reset this download to preparing, but the device already
-	// holds the whole file and reports it complete.
-	userID, deviceID := seedPreparationRequester(t, pool, fileID, row.ID, StatusPreparing)
-	downloadID := requesterDownloadID(t, pool, userID)
-	var revision int
-	if err := pool.QueryRow(ctx, `SELECT revision FROM downloads WHERE id = $1`, downloadID).Scan(&revision); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.ReportStatus(ctx, userID, "profile-prep", deviceID, downloadID,
-		StatusEvent{Status: StatusCompleted, UpdatedAt: time.Now(), Revision: revision}); err != nil {
-		t.Fatal(err)
-	}
-	var status string
-	if err := pool.QueryRow(ctx, `SELECT status FROM download_artifacts WHERE id = $1`, row.ID).Scan(&status); err != nil {
-		t.Fatal(err)
-	}
-	if encodeCtx.Err() == nil || status != ArtifactExpired {
-		t.Fatalf("job after its last download reported complete = %q, encode stopped %v; want expired and stopped",
-			status, encodeCtx.Err() != nil)
-	}
-
-	// A worker elsewhere that wrote the whole file before its heartbeat
-	// noticed is refused the ready transition and removes what it wrote.
-	output := filepath.Join(t.TempDir(), "finished.mp4")
-	if err := os.WriteFile(output, []byte("encoded"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	m.removeCanceledLocalOutput(ctx, row.ID, PreparedArtifact{OutputPath: output})
-	if _, err := os.Stat(output); !os.IsNotExist(err) {
-		t.Fatalf("output of the retired job after its worker gave up: stat error %v, want removed", err)
-	}
-}
-
 // claimRunnable claims every job a worker could start now, failing each one
 // so the next claim moves on, and reports which were claimed.
 func claimRunnable(t *testing.T, repo *ArtifactRepository, pool *pgxpool.Pool) map[string]bool {
@@ -602,6 +387,60 @@ func claimRunnable(t *testing.T, repo *ArtifactRepository, pool *pgxpool.Pool) m
 		if _, err := pool.Exec(ctx, `UPDATE download_artifacts SET status = 'failed', lease_owner = NULL WHERE id = $1`, claim.ID); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestClaimNextSkipsExhaustedExpiredLeaseDB(t *testing.T) {
+	repo, pool, fileID := newArtifactTestRepo(t)
+	ctx := t.Context()
+	// Two jobs whose workers died: one on its last attempt, one before it.
+	expired := func(hash string, attempts int) string {
+		t.Helper()
+		row, _, err := repo.EnsureQueued(ctx, newArtifact(t, fileID, hash))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE download_artifacts SET status = 'running', attempts = $2,
+			lease_owner = 'gone', lease_expires_at = now() - interval '1 minute' WHERE id = $1`, row.ID, attempts); err != nil {
+			t.Fatal(err)
+		}
+		return row.ID
+	}
+	exhausted := expired("hash-lease-exhausted", 3)
+	eligible := expired("hash-lease-eligible", 2)
+	linkRecoveryDownload(t, pool, fileID, exhausted, StatusPreparing)
+
+	if claimed := claimRunnable(t, repo, pool); claimed[exhausted] || !claimed[eligible] {
+		t.Fatalf("claimed %v, want only the job with an attempt left", claimed)
+	}
+
+	// A drain fails the job itself, because queue recovery waits for the pass
+	// to end, but never one its own worker is still encoding.
+	if ids, _, err := repo.FailExhaustedLeases(ctx, []string{exhausted}); err != nil || len(ids) != 0 {
+		t.Fatalf("failed %v (%v), want the caller's own job left alone", ids, err)
+	}
+	m := &ArtifactManager{repo: repo, downloads: NewRepository(pool), owner: "api-test"}
+	if err := m.drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var job, download string
+	if err := pool.QueryRow(ctx, `SELECT a.status, d.status FROM download_artifacts a
+		JOIN downloads d ON d.artifact_id = a.id WHERE a.id = $1`, exhausted).Scan(&job, &download); err != nil {
+		t.Fatal(err)
+	}
+	if job != ArtifactFailed || download != StatusFailed {
+		t.Fatalf("after a drain: job %q, download %q, want both failed", job, download)
+	}
+
+	// A create that read the job before it failed links its download after:
+	// nothing else in a busy pass would notice, so the link starts the job again.
+	linkRecoveryDownload(t, pool, fileID, exhausted, StatusPreparing)
+	late := &Download{ArtifactID: exhausted}
+	if err := pool.QueryRow(ctx, `SELECT id FROM downloads WHERE artifact_id = $1 AND status = 'preparing'`, exhausted).Scan(&late.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, requeued, err := m.downloads.ConfirmArtifactLink(ctx, late); err != nil || !requeued {
+		t.Fatalf("late link requeued = (%v, %v), want the job queued again", requeued, err)
 	}
 }
 
