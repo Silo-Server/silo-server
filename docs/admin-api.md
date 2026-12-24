@@ -3532,7 +3532,8 @@ sync and then deletes the entries (see
 
 With `remove`, a whole-device revoke also deletes the device's entries at once, earlier
 revoked ones included. The device never hears of it, so files still on it stay there. A
-device that is signed in answers `409`, because it can still delete them itself.
+device that is signed in answers `409`, because it can still delete them itself. A device
+that syncs with an API key counts as signed out.
 
 The `download_preparations` channel also carries `download_storage.changed` (`{}`)
 after a clean-up pass that freed bytes or any of these actions; re-read the

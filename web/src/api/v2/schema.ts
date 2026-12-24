@@ -21480,7 +21480,7 @@ export interface components {
        * @description Revoked and waiting for the device to delete its copy
        */
       revoked: number;
-      /** @description No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again */
+      /** @description No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again. A device that syncs with an API key also counts as signed out, and can confirm */
       signed_out?: boolean;
       /** @description Not seen within stale_device_days */
       stale: boolean;

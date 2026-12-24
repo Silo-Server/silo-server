@@ -228,7 +228,7 @@ type AdminDownloadDevice struct {
 	Platform      string   `json:"platform"`
 	LastSeenAt    *Instant `json:"last_seen_at,omitempty" doc:"Last registry sync or download request"`
 	Stale         bool     `json:"stale" doc:"Not seen within stale_device_days"`
-	SignedOut     bool     `json:"signed_out" required:"false" doc:"No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again"`
+	SignedOut     bool     `json:"signed_out" required:"false" doc:"No live session or app key on the account can be this device, so it cannot confirm a revoke until someone signs in on it again. A device that syncs with an API key also counts as signed out, and can confirm"`
 	Copies        int      `json:"copies" minimum:"0" doc:"Downloads that are not revoked"`
 	Finished      int      `json:"finished" minimum:"0"`
 	Waiting       int      `json:"waiting" minimum:"0" doc:"Preparing, ready or downloading"`
