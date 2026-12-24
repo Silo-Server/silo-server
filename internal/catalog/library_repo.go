@@ -292,7 +292,7 @@ func filterAccessibleContentIDs(ctx context.Context, db interface {
 	}
 
 	// access.HasCeiling, not a trimmed emptiness test, so this agrees with
-	// ApplyMaturityLimits: a stored " " is a set ceiling that resolves to
+	// ApplyItemAccess: a stored " " is a set ceiling that resolves to
 	// nothing, and it must block here too. These callers are the progress list
 	// and sync paths, so treating it as absent would let a viewer read and
 	// write progress for titles the catalog hides from them.

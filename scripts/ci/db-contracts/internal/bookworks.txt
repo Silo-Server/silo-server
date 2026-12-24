@@ -46,6 +46,8 @@
 ./internal/bookworks TestMoveEditionOutKeepsFileStateDB
 # A book stays in a library, or keeps a cover, that its editions left.
 ./internal/bookworks TestNewWorkSeesRacingLibrariesDB
+# Linking books that are years old announces them to everyone as new, or a new edition is not announced.
+./internal/bookworks TestOnlyNewEditionsAreAnnouncedDB
 ./internal/bookworks TestRacingMergesKeepBookStateDB
 # Replacing a file loses the favorites and ratings of its book.
 ./internal/bookworks TestReplacedFileKeepsTheBookDB

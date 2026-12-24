@@ -1,3 +1,7 @@
+# A book's card offers a format out of reach, or the position of another edition.
+./internal/api/handlers TestBookCardsDescribeTheEditionUsedLastDB
+# A row or list shows a limited viewer the title or cover of an edition they may not see.
+./internal/api/handlers TestCardsSayNothingOfAHiddenEditionDB
 # A book that got its catalog ID cannot be added to a collection from a page
 # opened before, or a hidden edition's ID answers unlike an unknown one.
 ./internal/api/handlers TestCollectionsFollowOldBookIDsDB
@@ -5,6 +9,10 @@
 ./internal/api/handlers TestBookFormatRoundTripKeepsBooksDB
 # An admin deletes or edits a library whose books are partly in another one.
 ./internal/api/handlers TestCombiningLibraryRefusesChangesDB
+# A Continue card is in the wrong language, or names an edition out of reach.
+./internal/api/handlers TestContinueCardShowsItsBookDB
+# An admin corrects an edition's title or authors, and the book keeps the old ones.
+./internal/api/handlers TestEditingAnEditionUpdatesItsBookDB
 # A library that hides a book's format offers none of its files, though another library shows the book.
 ./internal/api/handlers TestFilesOfHiddenBooksDB
 # A finished book stays on the watchlist.
@@ -21,6 +29,8 @@
 # Marking a book marks the wrong edition, one the viewer may not see, or leaves
 # it finished after an unmark.
 ./internal/api/handlers TestMarkingABookMarksItsEditionsDB
+# Match on a book replaces the book with one of a provider's titles.
+./internal/api/handlers TestMatchRefusesBooksDB
 # A rating given on an edition does not show on its book.
 ./internal/api/handlers TestRatingAnEditionRatesTheBookDB
 # Removing a book from history also removes plays of editions out of reach.

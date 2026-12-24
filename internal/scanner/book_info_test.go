@@ -137,6 +137,23 @@ func TestReadBookInfoFileRejects(t *testing.T) {
 	if info, err := readBookInfoFile(column); err != nil || len(info.Narrators) != 0 {
 		t.Errorf("crowded column: read narrators %q, error %v; want it left out", info.Narrators, err)
 	}
+
+	// The document inside an EPUB has the same limit, but its list of files does not count.
+	for _, tc := range []struct {
+		name, end string // what stands in place of the metadata's end
+		fails     bool
+	}{
+		{"many files", "</metadata><manifest>" + strings.Repeat("<item/>", maxBookInfoEntries) + "</manifest>", false},
+		{"crowded metadata", strings.Repeat("<meta/>", maxBookInfoEntries) + "</metadata>", true},
+		{"crowded element", "<meta" + strings.Repeat(` a=""`, maxBookInfoEntries+1) + "/></metadata>", true},
+		{"second metadata, never closed", "</metadata><é:metadata>" + strings.Repeat("<meta/>", maxBookInfoEntries), true},
+	} {
+		var book parsedEbook
+		err := parseEPUBOPFMetadata([]byte(strings.Replace(calibreOPF, "</metadata>", tc.end, 1)), &book)
+		if tc.fails != (err != nil && strings.Contains(err.Error(), "more than")) || !tc.fails && book.Title != "Persuasion" {
+			t.Errorf("EPUB with %s: title %q, error %v", tc.name, book.Title, err)
+		}
+	}
 }
 
 // What the files say changes a field only when it changed since the last read,

@@ -156,14 +156,7 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		}
 	}
 
-	if h.EventBus != nil {
-		_ = h.EventBus.Publish(ctx, cache.ChannelAdmin,
-			cache.Event{Type: cache.EventItemUpdated, Payload: contentID})
-	}
-	publishCatalogItemChanged(ctx, h.EventBus, contentID)
-	if h.RealtimeHub != nil {
-		publishEventMetadataUpdate(ctx, h.RealtimeHub.EventsHub(), 0, contentID)
-	}
+	h.publishItemEdit(ctx, contentID)
 
 	detail, err := h.DetailSvc.GetItemDetail(ctx, contentID, catalog.AccessFilter{})
 	if err != nil {
@@ -175,6 +168,26 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Updated but failed to fetch result")
 	}
 	return detail, nil
+}
+
+// publishItemEdit announces an admin's edit of an item's metadata, so caches and
+// clients read it again.
+func (h *AdminHandler) publishItemEdit(ctx context.Context, contentID string) {
+	if h.EventBus != nil {
+		if err := h.EventBus.Publish(ctx, cache.ChannelAdmin, cache.Event{Type: cache.EventItemUpdated, Payload: contentID}); err != nil {
+			slog.WarnContext(ctx, "admin: failed to publish item update", "component", "api", "content_id", contentID, "error", err)
+		}
+	}
+	changed := []string{contentID}
+	if h.pool != nil {
+		changed = withBooks(ctx, catalog.NewItemRepository(h.pool), contentID)
+	}
+	publishCatalogItemChanged(ctx, h.EventBus, changed...)
+	if h.RealtimeHub != nil {
+		for _, id := range changed {
+			publishEventMetadataUpdate(ctx, h.RealtimeHub.EventsHub(), 0, id)
+		}
+	}
 }
 
 func customTagsUnsupported() error {

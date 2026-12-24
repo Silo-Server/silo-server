@@ -1515,6 +1515,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if detailSvc != nil {
 			collectionHandler.ItemPosters = detailSvc
 		}
+		collectionHandler.Books = bookEditions
 		collectionHandler.CollectionOwners = collectionOwners
 		collectionHandler.Collages = personalCollages
 		collectionHandler.MemberCounts = personalMemberCounts
@@ -2601,6 +2602,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
 		libraryCollectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
 		libraryCollectionHandler.EpisodeRepo = episodeRepo
+		libraryCollectionHandler.Books = bookEditions
 		libraryCollectionHandler.SectionRepo = sectionRepo
 		libraryCollectionHandler.UserCollectionPool = deps.DB
 		libraryCollectionHandler.CollectionOwners = collectionOwners
@@ -2720,6 +2722,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		recsHandler.CalendarRepo = calendarRepo
 		recsHandler.EpisodeRepo = episodeRepo
+		recsHandler.Books = bookEditions
 		if ebookProgressStore != nil {
 			recsHandler.EbookProgress = ebookProgressStore
 		}

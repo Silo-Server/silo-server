@@ -2733,6 +2733,7 @@ func main() {
 			}
 			if itemRepo != nil {
 				itemRefreshExecutor.SetItemStatusReader(itemRepo)
+				itemRefreshExecutor.SetBooks(itemRepo, bookWorkService)
 			}
 			if seriesQueueRepo != nil {
 				itemRefreshExecutor.SetSeriesRootWaker(seriesQueueRepo)

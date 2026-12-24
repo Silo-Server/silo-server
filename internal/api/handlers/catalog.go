@@ -103,10 +103,14 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 		playTargets      map[string]string
 		authors          map[string][]string
 		positions        map[string]userstore.WatchProgress
+		books            map[string]*BookCardView
 	)
 	var enrichWG sync.WaitGroup
 	enrichWG.Go(func() { authors = h.itemsH.listBookAuthors(ctx, resultItems, accessFilter) })
 	enrichWG.Go(func() { positions = h.itemsH.listInProgressPositions(ctx, v, resultItems) })
+	enrichWG.Go(func() {
+		books = h.itemsH.books.bookCards(ctx, resultItems, libraryIDs, accessFilter, h.itemsH.editionProgressStore(ctx, v.accountID(ctx), v.ProfileID))
+	})
 	enrichWG.Add(5)
 	go func() {
 		defer enrichWG.Done()
@@ -193,6 +197,7 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 		if p, ok := positions[item.ContentID]; ok && (resp.UserState == nil || !resp.UserState.Played) {
 			resp.PositionSeconds, resp.DurationSeconds = new(p.PositionSeconds), new(p.DurationSeconds)
 		}
+		resp.applyBookCard(books[item.ContentID])
 		items = append(items, resp)
 	}
 	if h.itemsH != nil && v.IncludeCardAvailability {

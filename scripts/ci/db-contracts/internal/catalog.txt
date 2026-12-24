@@ -16,6 +16,8 @@
 # A child profile learns from a search's total, its pages or its poorer matches
 # that a book they may not see exists.
 ./internal/catalog TestMeilisearchNeverTellsOfAHiddenTitleDB
+# Next in Your Series offers a book that was read as an ebook, or one out of reach.
+./internal/catalog TestNextBookInSeriesDB
 # A library that has just become a books library shows none of its books, or a
 # book is shown on nothing but its own empty rating.
 ./internal/catalog TestReadsOfLibrariesWithoutBooksSkipThemDB

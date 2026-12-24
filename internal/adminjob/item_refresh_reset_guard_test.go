@@ -9,7 +9,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-type resetGuardItemRepo struct{}
+type resetGuardItemRepo struct{ itemRefreshItemRepo }
 
 func (resetGuardItemRepo) GetByID(context.Context, string) (*models.MediaItem, error) {
 	return nil, catalog.ErrItemNotFound

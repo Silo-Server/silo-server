@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -78,6 +79,9 @@ type ItemRefreshRequest struct {
 	// The metadata refresh runs under it, so a merge it would perform is held
 	// to the curator's libraries as match, split and merge are.
 	CurationScope *access.MetadataCurationScope `json:"curation_scope,omitempty"`
+	// Editions are the refreshes a book's stands for, one for each edition. A
+	// book has no files, so its own scan fields are empty.
+	Editions []ItemRefreshRequest `json:"editions,omitempty"`
 }
 
 type ItemRefreshResult struct {
@@ -94,6 +98,7 @@ type ItemRefreshResult struct {
 
 type itemRefreshItemRepo interface {
 	GetByID(ctx context.Context, contentID string) (*models.MediaItem, error)
+	EditionsOfBooks(ctx context.Context, ids []string) (map[string][]catalog.BookEdition, error)
 }
 
 type itemRefreshSeasonRepo interface {
@@ -174,8 +179,11 @@ func (r *ItemRefreshResolver) ResolveForLibrary(ctx context.Context, contentID s
 func (r *ItemRefreshResolver) ResolveScope(ctx context.Context, contentID string, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
 	mode = normalizeItemRefreshMode(mode)
 	if item, err := r.itemRepo.GetByID(ctx, contentID); err == nil {
-		if item.Type == "series" {
+		switch item.Type {
+		case "series":
 			return r.resolveSeries(ctx, item, libraryID, mode)
+		case itemTypeBook:
+			return r.resolveBook(ctx, item, libraryID, mode)
 		}
 		return r.resolveMovie(ctx, item, libraryID, mode)
 	} else if !errors.Is(err, catalog.ErrItemNotFound) {
@@ -223,6 +231,42 @@ func (r *ItemRefreshResolver) resolveMovie(ctx context.Context, item *models.Med
 		return r.buildCompleteRequest(ctx, file, req)
 	}
 	return r.buildRequest(ctx, file.MediaFolderID, filepath.Dir(file.FilePath), req)
+}
+
+// resolveBook resolves the refresh of each edition of a book. An edition
+// without a file in the requested library, or whose library is off, is left out.
+func (r *ItemRefreshResolver) resolveBook(ctx context.Context, book *models.MediaItem, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
+	editions, err := r.itemRepo.EditionsOfBooks(ctx, []string{book.ContentID})
+	if err != nil {
+		return nil, err
+	}
+	req := &ItemRefreshRequest{
+		RequestedContentID: book.ContentID,
+		RequestedType:      book.Type,
+		RefreshTargetType:  "item",
+		RefreshContentID:   book.ContentID,
+		Mode:               bookRefreshMode(book.Type, mode),
+	}
+	for _, edition := range editions[book.ContentID] {
+		one, err := r.resolveMovie(ctx, &models.MediaItem{ContentID: edition.ContentID, Type: edition.Type}, libraryID, mode)
+		if _, noFile := errors.AsType[*ScopeResolutionError](err); noFile {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		folder, err := r.folderRepo.GetByID(ctx, one.ScanFolderID)
+		if err != nil {
+			return nil, err
+		}
+		if folder.Enabled {
+			req.Editions = append(req.Editions, *one)
+		}
+	}
+	if len(req.Editions) == 0 {
+		return nil, noFilesError()
+	}
+	return req, nil
 }
 
 func (r *ItemRefreshResolver) resolveSeries(ctx context.Context, item *models.MediaItem, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
@@ -450,6 +494,9 @@ type ItemRefreshExecutor struct {
 	itemStatuses itemRefreshItemStatusReader
 	// seriesRoots wakes a complete refresh's series roots; see wakeSeriesRoots.
 	seriesRoots itemRefreshSeriesRootWaker
+	// books and bookWorks finish the refresh of an edition's book; see SetBooks.
+	books     itemRefreshBookRepo
+	bookWorks catalog.LiteraryWorkLinker
 }
 
 // A complete refresh resolves the rebuilt item from the files its scope links
@@ -473,6 +520,14 @@ var errRebuiltTargetNotFound = errors.New("target not found")
 // errRebuiltItemMatching is a scope whose files are linked to a series
 // skeleton that the match worker hasn't matched yet.
 var errRebuiltItemMatching = errors.New("rebuilt series is still being matched")
+
+// itemRefreshBookRepo is what the refresh of an edition needs of its book
+// (catalog.ItemRepository).
+type itemRefreshBookRepo interface {
+	BooksOfEditions(ctx context.Context, ids []string) (map[string]string, error)
+	BookCreatedAt(ctx context.Context, bookID string) (time.Time, error)
+	UnlockBook(ctx context.Context, bookID string, created time.Time) (bool, error)
+}
 
 // itemRefreshItemStatusReader reads catalog item statuses.
 type itemRefreshItemStatusReader interface {
@@ -539,7 +594,16 @@ func (e *ItemRefreshExecutor) SetItemStatusReader(reader itemRefreshItemStatusRe
 	e.itemStatuses = reader
 }
 
+// SetBooks lets the refresh of an edition reach its book. Without it, a book
+// cannot be reset, and Home shows its old text until the rows load again.
+func (e *ItemRefreshExecutor) SetBooks(books itemRefreshBookRepo, works catalog.LiteraryWorkLinker) {
+	e.books, e.bookWorks = books, works
+}
+
 func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshRequest, progress func(current, total int, message string)) (*ItemRefreshResult, error) {
+	if req.RequestedType == itemTypeBook {
+		return e.executeBook(ctx, req, progress)
+	}
 	if e.folderRepo == nil || e.ingester == nil || e.scanRuns == nil || e.refresher == nil {
 		return nil, fmt.Errorf("resolve scan scope: item refresh executor is not fully configured")
 	}
@@ -739,6 +803,13 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	if req.RequestedContentID != "" && req.RequestedContentID != refreshContentID {
 		changed = append(changed, req.RequestedContentID)
 	}
+	// Rows and pages show the book of an edition, with the edition's text.
+	bookID := ""
+	if req.RequestedType == itemTypeAudiobook || req.RequestedType == itemTypeEbook {
+		if bookID = e.booksOf(ctx, refreshContentID)[refreshContentID]; bookID != "" {
+			changed = append(changed, bookID)
+		}
+	}
 	if e.evictRails != nil {
 		e.evictRails(changed...)
 	}
@@ -756,11 +827,16 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 				MatchedFiles: matched,
 			})
 		}
-		_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
-			LibraryID: req.ScanFolderID,
-			ContentID: refreshContentID,
-			Change:    metadataUpdatedChange,
-		})
+		for _, contentID := range []string{refreshContentID, bookID} {
+			if contentID == "" {
+				continue
+			}
+			_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
+				LibraryID: req.ScanFolderID,
+				ContentID: contentID,
+				Change:    metadataUpdatedChange,
+			})
+		}
 	}
 
 	if err := cmp.Or(refreshErr, audiobookErr); err != nil {
@@ -777,14 +853,121 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	}, nil
 }
 
-// media_items.type of an audiobook and an ebook.
+// executeBook refreshes the editions of a book one after another. One that fails
+// does not stop the others, but it fails the job. Each of them passes its new
+// values on to the book. A reset also drops the book's own locks, once every
+// edition was reset, so the book shows its edition's values again. A book that
+// this one was merged into meanwhile keeps its locks: nobody asked to reset it.
+func (e *ItemRefreshExecutor) executeBook(ctx context.Context, req ItemRefreshRequest, progress func(current, total int, message string)) (*ItemRefreshResult, error) {
+	result := &ItemRefreshResult{RequestedContentID: req.RequestedContentID, ScanResult: &scanner.ScanResult{}}
+	reset := req.Mode == ItemRefreshModeReset && e.books != nil && e.bookWorks != nil
+	var created time.Time
+	if reset {
+		var err error
+		if created, err = e.books.BookCreatedAt(ctx, req.RequestedContentID); err != nil {
+			return nil, fmt.Errorf("refresh metadata: %w", err)
+		}
+	}
+	var editions []string
+	var failed []error
+	var warnings []string
+	for i, edition := range req.Editions {
+		edition.JobID, edition.CurationScope = req.JobID, req.CurationScope
+		one, err := e.Execute(ctx, edition, func(current, total int, message string) {
+			if progress != nil {
+				progress(i*total+current, len(req.Editions)*total, message)
+			}
+		})
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		editions = append(editions, edition.RefreshContentID)
+		if err != nil {
+			failed = append(failed, fmt.Errorf("%s %s: %w", edition.RequestedType, edition.RefreshContentID, err))
+			continue
+		}
+		result.MatchedFiles += one.MatchedFiles
+		if one.ScanResult != nil {
+			result.ScanResult.New += one.ScanResult.New
+			result.ScanResult.Updated += one.ScanResult.Updated
+		}
+		if one.ArtworkCacheWarning != "" {
+			warnings = append(warnings, one.ArtworkCacheWarning)
+		}
+	}
+	if len(failed) > 0 {
+		return nil, errors.Join(failed...)
+	}
+
+	// New values can have moved editions to another book. The page of the
+	// requested one stays when any edition is left in it.
+	bookID, edition := req.RequestedContentID, ""
+	books := e.booksOf(ctx, editions...)
+	for _, id := range editions {
+		if books[id] == req.RequestedContentID {
+			bookID, edition = books[id], id
+			break
+		}
+		if edition == "" && books[id] != "" {
+			bookID, edition = books[id], id
+		}
+	}
+	if reset && edition != "" {
+		if err := e.unlockBook(ctx, req, bookID, created, edition); err != nil {
+			return nil, fmt.Errorf("refresh metadata: %w", err)
+		}
+	}
+	result.RefreshContentID, result.DetailContentID = bookID, bookID
+	result.ArtworkCacheWarning = strings.Join(warnings, "; ")
+	return result, nil
+}
+
+// unlockBook drops the locks of the book created at the given time and gives it
+// the values of its editions, of which edition is one. It leaves another book
+// alone.
+func (e *ItemRefreshExecutor) unlockBook(ctx context.Context, req ItemRefreshRequest, bookID string, created time.Time, edition string) error {
+	if req.CurationScope != nil {
+		ctx = access.WithMetadataCurationAuthorizer(ctx, req.CurationScope.Authorizer())
+	}
+	unlocked, err := e.books.UnlockBook(ctx, bookID, created)
+	if err != nil {
+		return fmt.Errorf("dropping the locks of book %s: %w", bookID, err)
+	}
+	if !unlocked {
+		return nil
+	}
+	if _, err := e.bookWorks.EnsureWork(ctx, edition); err != nil {
+		return fmt.Errorf("resetting book %s to its editions: %w", bookID, err)
+	}
+	if e.evictRails != nil {
+		e.evictRails(bookID)
+	}
+	e.publish(cache.EventCatalogItemChanged, bookID)
+	return nil
+}
+
+// booksOf returns the book of each edition. A failed lookup only leaves what
+// shows the books as it is until its normal refresh.
+func (e *ItemRefreshExecutor) booksOf(ctx context.Context, editions ...string) map[string]string {
+	if e.books == nil {
+		return nil
+	}
+	books, err := e.books.BooksOfEditions(ctx, editions)
+	if err != nil {
+		slog.WarnContext(ctx, "item refresh: reading the books of editions failed", "component", "adminjob", "content_ids", editions, "error", err)
+	}
+	return books
+}
+
+// media_items.type of an audiobook, an ebook and the book they are editions of.
 const (
 	itemTypeAudiobook = "audiobook"
 	itemTypeEbook     = "ebook"
+	itemTypeBook      = "book"
 )
 
-// bookRefreshMode runs a complete refresh of an audiobook or an ebook as a
-// reset. A complete refresh clears the scope's content links, and the book
+// bookRefreshMode runs a complete refresh of a book, an audiobook or an ebook as
+// a reset. A complete refresh clears the scope's content links, and the book
 // scanners find an existing book only through a linked file, so the book
 // would come back under a new content ID while its progress, favorites and
 // provider IDs stayed on the old one. A reset keeps the item: an audiobook's
@@ -792,7 +975,7 @@ const (
 // looks the book up again through its providers on the item it already has.
 // Other types and modes pass through.
 func bookRefreshMode(itemType string, mode ItemRefreshMode) ItemRefreshMode {
-	if mode == ItemRefreshModeComplete && (itemType == itemTypeAudiobook || itemType == itemTypeEbook) {
+	if mode == ItemRefreshModeComplete && slices.Contains([]string{itemTypeAudiobook, itemTypeEbook, itemTypeBook}, itemType) {
 		return ItemRefreshModeReset
 	}
 	return mode

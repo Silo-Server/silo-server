@@ -44,7 +44,7 @@ type AccessFilter struct {
 	// policy, and advisory-age limit, copied from access.Scope as one value.
 	// Code that narrows a filter to its maturity restrictions copies this
 	// whole field (AccessFilter{MaturityLimits: f.MaturityLimits}) so no limit
-	// can be dropped along the way. ApplyMaturityLimits turns it into SQL.
+	// can be dropped along the way. ApplyItemAccess turns it into SQL.
 	access.MaturityLimits
 	MaxPlaybackQuality string
 	SelectedFileID     int
@@ -191,38 +191,13 @@ func advisoryAgeLimitSQL(alias string, hideUnadvised bool, argIdx int) string {
 	return fmt.Sprintf("(%s IS NULL OR %s <= $%d)", column, column, argIdx)
 }
 
-// ApplyMaturityLimits appends the filter's maturity limits for the media_items
-// row alias: the content-rating ceiling, the advisory-age limit and the
-// excluded tags, ANDed, each limit bound as an argument. A filter with no
-// limits appends nothing. It is for a query that applies library limits of its
-// own; prefer ApplyItemAccess, which applies all of them.
-//
-// It hides every book from a viewer with such limits, or with a type of books or
-// editions excluded, which this function does not apply otherwise. A book passes
-// when one edition passes every limit, the library limits too, which it cannot
-// know, and the book's own empty rating would show it to everyone.
-//
-// A title in AllowedTitleIDs passes the rating limits whatever its rating:
-// "(limits) OR alias.content_id = ANY(allowed)". Episode rows pass through
-// their series' allowance instead: the episode_catalog_entries read model
-// uses ApplyEpisodeMaturityLimits, and episodeCatalogBaseRelation rows use
-// applyEpisodeRelationAccessFilter.
-func ApplyMaturityLimits(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
-	excluded := filter.ExcludedMediaTypes
-	filter.ExcludedMediaTypes = nil
-	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
-	*conditions = append(*conditions, binds.limitConditions(alias, alias+".content_id", everyRow)...)
-	filter.ExcludedMediaTypes = excluded
-	if slices.Contains(excluded, bookItemType) || (&accessBinds{filter: filter}).limitsEditions() {
-		*conditions = append(*conditions, alias+".type <> '"+bookItemType+"'")
-	}
-}
-
-// ApplyEpisodeMaturityLimits is ApplyMaturityLimits for episode rows that
-// carry their own copy of the series' rating and a series_id
-// (episode_catalog_entries): an episode passes through its series' allowance.
-// Like it, it leaves the excluded types to the caller. The rows are episodes, so
-// no book needs them here.
+// ApplyEpisodeMaturityLimits appends the filter's maturity limits for episode rows
+// that carry their own copy of the series' rating and a series_id
+// (episode_catalog_entries): the content-rating ceiling, the advisory-age limit
+// and the excluded tags, ANDed, each limit bound as an argument. A filter with no
+// limits appends nothing. An episode passes the rating limits through its series'
+// allowance: "(limits) OR alias.series_id = ANY(allowed)". It leaves the library
+// limits and excluded types to the caller.
 func ApplyEpisodeMaturityLimits(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	filter.ExcludedMediaTypes = nil
 	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
@@ -294,8 +269,14 @@ func appendEpisodeParentLibraryAccessByEpisodeID(episodeIDExpr string, filter Ac
 	appendEpisodeParentLibraryAccess(episodeParentSeriesIDExpr(episodeIDExpr), filter, conditions, args, argIdx)
 }
 
-// ApplySectionAccessFilter is ApplyMaturityLimits plus the filter's excluded
-// media types, for section queries with library conditions of their own.
+// ApplySectionAccessFilter appends the filter's maturity limits and excluded media
+// types for the media_items row alias, for a query with library conditions of its
+// own. Prefer ApplyItemAccess, which applies all of them.
+//
+// It hides every book from a viewer with such limits, or with a type of books or
+// editions excluded. A book passes when one edition passes every limit, the
+// library limits too, which it cannot know, and the book's own empty rating would
+// show it to everyone.
 func ApplySectionAccessFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	binds := accessBinds{filter: filter, args: args, argIdx: argIdx}
 	*conditions = append(*conditions, binds.limitConditions(alias, alias+".content_id", everyRow)...)

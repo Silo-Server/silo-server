@@ -546,6 +546,7 @@ func (s *Scanner) dropMissingBookInfo(ctx context.Context, folderID int, scope *
 					WHERE b.content_id = $1 AND (b.isbn IS NOT NULL OR b.work_ids <> '{}') AND NOT `+presentBookInfoWhere+`)
 				UPDATE book_info_files b SET isbn = NULL, work_ids = '{}' FROM gone
 				WHERE b.media_folder_id = gone.media_folder_id AND b.root_path = gone.root_path
+				  AND b.content_id = $1 -- another book may have taken the place meanwhile
 				RETURNING COALESCE(gone.isbn, '')`, contentID)
 			if err != nil {
 				return err

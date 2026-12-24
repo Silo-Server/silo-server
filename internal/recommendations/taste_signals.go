@@ -15,7 +15,7 @@ const (
 	canonicalKindSeries  canonicalContentKind = "series"
 	canonicalKindSeason  canonicalContentKind = "season"
 	canonicalKindEpisode canonicalContentKind = "episode"
-	canonicalKindEbook   canonicalContentKind = "ebook"
+	canonicalKindBook    canonicalContentKind = "book"
 )
 
 const (
@@ -53,7 +53,7 @@ type canonicalContentRef struct {
 }
 
 func (r canonicalContentRef) isCanonicalTasteItem() bool {
-	return r.Kind == canonicalKindMovie || r.Kind == canonicalKindSeries
+	return r.Kind == canonicalKindMovie || r.Kind == canonicalKindSeries || r.Kind == canonicalKindBook
 }
 
 func (r canonicalContentRef) seasonKey() string {
@@ -475,12 +475,18 @@ func (b *implicitSignalBuilder) fold(signal *rawImplicitSignal) {
 		if timestamp.After(builder.lastSignalAt) {
 			builder.lastSignalAt = timestamp
 		}
-	case canonicalKindMovie, canonicalKindSeries, canonicalKindEbook:
-		// Ebooks are their own canonical entity. Reader progress rows carry
-		// progress as position with duration 1, so implicitWatchWeight
-		// treats the reading ratio exactly like a movie's
-		// position/duration ratio (finished book == finished movie).
+	case canonicalKindMovie, canonicalKindSeries:
 		b.signals[signal.Ref.CanonicalID] += signal.Weight * timeDecay(timestamp, b.now, b.halfLife)
+	case canonicalKindBook:
+		// Reader progress rows carry progress as position with duration 1, so a
+		// finished book weighs what a finished movie does. Of several editions
+		// the one that says most in the book's favor counts: a book both heard
+		// and read is one book, and leaving the ebook for the audiobook is not
+		// leaving the book.
+		weight := signal.Weight * timeDecay(timestamp, b.now, b.halfLife)
+		if best, seen := b.signals[signal.Ref.CanonicalID]; !seen || weight > best {
+			b.signals[signal.Ref.CanonicalID] = weight
+		}
 	}
 }
 

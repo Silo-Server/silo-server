@@ -505,7 +505,7 @@ func (h *RecommendationsHandler) TasteSeedItems(ctx context.Context, userID int,
 	if len(candidateIDs) == 0 {
 		return []SectionItemView{}, 0, nil
 	}
-	mediaItems, err := h.Fetcher.FetchItemsByContentIDs(ctx, candidateIDs, filter)
+	mediaItems, err := h.fetchItems(ctx, candidateIDs, filter)
 	if err != nil {
 		slog.ErrorContext(ctx, "TasteSeedItems: hydrate failed", "component", "api", "user_id", userID, "profile_id", profileID, "error", err)
 		return nil, 0, recommendationsUnavailable("Failed to hydrate taste seed items")

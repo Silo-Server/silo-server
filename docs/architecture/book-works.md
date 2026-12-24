@@ -234,8 +234,8 @@ A viewer without limits needs no edition test in a list, because a work's
 libraries are its editions'. A read by ID does, for books whose format is switched
 off: see [books-library.md](books-library.md#switching-a-format-off).
 
-`ApplySectionAccessFilter`, `ApplyMaturityLimits` and `ApplyLibraryAccessFilter`
-serve queries that have not moved to `ApplyItemAccess`. They cannot judge one
+`ApplySectionAccessFilter` and `ApplyLibraryAccessFilter` serve queries that have not
+moved to `ApplyItemAccess`: the shuffle pool and Audiobookshelf, which show no books. They cannot judge one
 edition by all limits, so they hide more: every book from a viewer with a rating,
 age or tag limit or with an edition's type excluded, and a book with any edition in a
 disabled library.
@@ -256,6 +256,7 @@ a search returns a bounded number of hits, and hidden books could take up all of
 
 Every list, count and facet shows a book once, in place of its editions. An edition
 that has no book yet shows as itself, so nothing is missing while the upgrade runs.
+Rows on Home and library pages do the same (`applyRowItems` in `internal/sections`).
 `ItemRead.OnePerBook` asks `ApplyItemAccess` for this; a query that does not use it
 adds `catalog.LinkedEditionExclusionWhere`. Continue rows and Audiobookshelf list
 editions, and leave both out. History shows a play of an edition as its book, as it
@@ -314,6 +315,58 @@ editions alone decide which books match, a count reads only them (`countBooksSQL
 A scope that names books also has to find the audiobooks and ebooks that have no book
 yet. That takes a pass over all of them, so each node notes for a minute whether there
 are any, and leaves the search out when there are none.
+
+### Continue rows
+
+Continue Listening and Continue Reading list editions, because the position belongs
+to an edition and that is what opens. Each book still has one card, in the row of the
+edition the profile used last (`internal/sections/continue_books.go`):
+
+- Finished editions count as used. A book finished as an ebook leaves Continue
+  Listening.
+- Only editions the viewer may see count, and on a library page only those in that
+  library.
+- Dismissing the card dismisses the book: its other editions were used earlier.
+
+The card has the edition's `content_id`, the book's `work_id`, and the book's title and
+cover, in the book's translation. When these come from an edition the viewer may not
+see, the card has the edition's own.
+
+### Other rows
+
+- Trending, Most Watched and What Others Watched add the plays of all editions up for
+  the book. Reading an ebook records no play, so only audiobooks count.
+- Next in Your Series shows the first book after the ones the profile finished that it
+  has not opened in any edition and may see.
+- A curated list saved with an edition's ID, or an ID that a book gave up, shows the
+  book.
+- Similar titles compare books. Audiobookshelf clients get the audiobooks of the nearest
+  books, each recording for itself.
+- The people and studios that editorial rows pick from are those of movies and series.
+  Books credit no director or actor, and a publisher belongs to an edition.
+
+A new books library gets a Continue row for each format it holds and one row of every
+other kind, since a book in both formats would be in both. Rows stored with the scope
+`audiobook` or `ebook` stay as they are.
+
+### Cards
+
+A book's card describes the edition that its play button opens (`catalog.PlayEdition`):
+the one the profile used last, else the one the viewer is shown the book's text from, else
+the first (`internal/api/handlers/book_cards.go`). It names the formats of
+the book and that edition's format, length or page count, and progress. Only editions the
+viewer may see count, and on a library page only those in that library. A finished book has
+no progress. A page of cards reads its editions with one query and their progress with
+another.
+
+Rows, recommendations, personal lists and collections pass their finished page through
+`BookEditions.shownTo`, which calls `ShowBooksTo`. A new list of cards must do the same.
+
+### Announcements
+
+A new audiobook or ebook is announced for itself, also when it is the second edition of
+a known book (`internal/notifications/item_kind.go`). A book is never announced, so
+linking, renaming and merging books is no news.
 
 ## What a person keeps
 
@@ -424,6 +477,26 @@ When Match or Identify merges an edition into another item, the book's favorites
 and ratings go along (`catalog.MoveBookLinksTx`). An admin cannot merge books,
 audiobooks or ebooks as items: two recordings of one book are its editions, each
 with its own chapters and bookmarks.
+
+## Admin actions on a book
+
+A book has no file and no match of its own, so actions that need one go to its
+editions:
+
+- **Refresh** runs on each edition that has a file, one after another, and counts as one
+  job. A failed edition does not stop the others, but the job fails. A complete refresh
+  resets each edition. When all of them succeeded, it also drops the book's own locks.
+- **Match** is refused. An admin matches the audiobook or the ebook.
+- **Edit** works on both. An edit of the book locks the field on the book. An edit of an
+  edition's text or credits ends in `EnsureWork` and shows on the book unless the book has
+  that field locked.
+
+Each of these on an edition also clears cached copies of its book and tells clients that
+the book changed.
+
+A curator needs access to every library that holds an edition of the book, also one that
+hides it because its format is switched off (`LockMetadataCurationItems`). When a book is
+merged into another one during its reset, the other one keeps its locks.
 
 ## Concurrency
 
