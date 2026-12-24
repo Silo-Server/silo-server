@@ -106,6 +106,8 @@ export function DeleteRowsDialog({
           <DialogTitle>{t("web.home.rows.deleteMany.title", { count })}</DialogTitle>
           <DialogDescription>
             {t("web.home.rows.deleteMany.description", {
+              // Until the synced catalog selects on `amount`, this message reads `count`.
+              count,
               amount: exactAmount(count),
               page: pageLabel,
             })}

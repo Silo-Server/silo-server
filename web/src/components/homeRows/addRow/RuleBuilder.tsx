@@ -216,6 +216,8 @@ export function RuleBuilder({
               ? "web.home.addRow.rules.sentencePicked"
               : "web.home.addRow.rules.sentenceAll",
           {
+            // Until the synced catalog selects on `amount`, sentenceNamed reads `count`.
+            count: value.library_ids.length,
             amount: exactAmount(value.library_ids.length),
             rules: groups.length > 0 ? "yes" : "no",
             w: word,
