@@ -118,18 +118,20 @@ describe("startPlaybackV2", () => {
       .fn()
       .mockResolvedValueOnce(json(capabilities))
       .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
       .mockResolvedValueOnce(problem(503, "dependency_unavailable"))
       .mockRejectedValueOnce(new TypeError("network"))
       .mockResolvedValueOnce(json(wireDecision(), 201));
     vi.stubGlobal("fetch", fetcher);
     const pending = startPlaybackV2(config, fixtureStartRequestV3());
-    await vi.advanceTimersByTimeAsync(500);
-    await vi.advanceTimersByTimeAsync(1000);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(25_000);
     const decision = await pending;
     expect(decision.playback_plan).toBeDefined();
-    expect(fetcher).toHaveBeenCalledTimes(5);
-    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[4]![1].body);
+    expect(fetcher).toHaveBeenCalledTimes(9);
+    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[8]![1].body);
   });
 
   it("gives up on a start that keeps answering 500 long before the whole budget", async () => {
@@ -140,7 +142,7 @@ describe("startPlaybackV2", () => {
     vi.stubGlobal("fetch", fetcher);
     let error: unknown;
     void startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => (error = e));
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(15_000);
     expect(error).toMatchObject({ status: 500, code: "internal_error" });
   });
 

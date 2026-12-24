@@ -39,9 +39,9 @@ const START_BUDGET_MS = 60_000;
 const START_TIMEOUT_MS = 45_000;
 const CAPABILITIES_TIMEOUT_MS = 5_000;
 // A 500 is usually a fault that stays, but the server also answers it while its
-// database or a media drive is away for a moment. With the backoff below, the
-// fifth 500 comes about 7.5 seconds after the first.
-const START_MAX_SERVER_FAILURES = 5;
+// database or a media drive is away for a moment. When every answer is a quick
+// 500, the backoff below puts the sixth about 12.5 seconds after the first.
+const START_MAX_SERVER_FAILURES = 6;
 
 const capabilitiesCache = new Map<string, { at: number; cap: PlaybackCapabilitiesV2 }>();
 
@@ -140,9 +140,10 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
 /**
  * Starts playback through `POST /api/v2/playback/start` and registers the
  * session for sequenced progress and stop. Throws PlayerFetchError for a
- * refused start (4xx, including `installation_changed`), for repeated 500s and
- * for a temporary failure that outlasts the retry budget, and a plain Error
- * when capabilities rule out v2 playback. The start goes out once the plan
+ * refused start (4xx, including `installation_changed`), repeated 500s, and
+ * another 5xx that outlasts the retry budget; the network or timeout error
+ * itself when no answer came within the budget; and a plain Error when
+ * capabilities rule out v2 playback. The start goes out once the plan
  * summaries already sent are answered, for at most PLAN_SUMMARY_WAIT_MS, so
  * the server plans with the ending plan's recovery evidence.
  */
