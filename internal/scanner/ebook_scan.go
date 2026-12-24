@@ -168,6 +168,7 @@ type ebookWalk struct {
 	scans       []ebookRootScan
 	warning     catalog.ScanWarning // the library's warning before the walk
 	inventoryAt time.Time           // the database time before the walk
+	maybeMoved  map[string]bool     // companion PDFs that may be moved ebooks
 }
 
 // candidates lists every file the walk found, including files under roots
@@ -207,12 +208,13 @@ func (s *Scanner) walkEbooks(ctx context.Context, folder *models.MediaFolder, ro
 	if err != nil {
 		return nil, err
 	}
+	walk := &ebookWalk{warning: warning, inventoryAt: inventoryAt}
 	if folder.HasAudiobooks() {
-		if err := s.dropCompanionPDFs(ctx, folder, scans, audiobooks); err != nil {
+		if walk.maybeMoved, err = s.dropCompanionPDFs(ctx, folder, scans, audiobooks); err != nil {
 			return nil, err
 		}
 	}
-	walk := &ebookWalk{scans: append(scans, vanished...), warning: warning, inventoryAt: inventoryAt}
+	walk.scans = append(scans, vanished...)
 	if audiobooks != nil {
 		// The audiobook walk listed the folders this one reused, so rows
 		// written since it began may name files neither walk saw.
@@ -313,7 +315,7 @@ func (s *Scanner) finishEbookScan(ctx context.Context, folder *models.MediaFolde
 		}
 		for _, p := range batch {
 			select {
-			case ch <- ebookScanCandidate{path: p, skipState: skipState}:
+			case ch <- ebookScanCandidate{path: p, skipState: skipState, companion: walk.maybeMoved[p]}:
 			case <-ctx.Done():
 				close(ch)
 				wg.Wait()
@@ -719,6 +721,9 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 		return fmt.Errorf("relink moved ebook: %w", err)
 	}
 	moved := contentID != ""
+	if candidate.companion && !moved && !ambiguous {
+		return nil
+	}
 	var curated bool
 	if moved {
 		files.wrote(false)

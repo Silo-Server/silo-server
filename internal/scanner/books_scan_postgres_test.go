@@ -453,6 +453,32 @@ func TestBooksScanKeepsEbookAddedBetweenWalksDB(t *testing.T) {
 	l.requireKept(t, reader, epub)
 }
 
+// A cataloged PDF moves to another folder, and audio appears beside it before
+// the next scan. It is the same ebook, not the audiobook's booklet. A PDF of
+// the same size that did come with the audiobook stays out of the catalog.
+func TestBooksScanKeepsPDFMovedBesideAudioDB(t *testing.T) {
+	l := newBooksLibrary(t)
+	pdf := l.write(t, l.root(), "Ada Writer/Original/Guide - Ada Writer.pdf")
+	l.write(t, l.root(), "Other.epub")
+	l.scan(t)
+	reader := l.reader(t, pdf)
+
+	if err := os.Rename(filepath.Join(l.root(), "Ada Writer/Original"), filepath.Join(l.root(), "Ada Writer/Reissued")); err != nil {
+		t.Fatal(err)
+	}
+	l.write(t, l.root(), "Ada Writer/Reissued/part.m4b")
+	booklet := l.write(t, l.root(), "Ada Writer/Reissued/Extra - Ada Writer.pdf")
+	for range 2 {
+		if result := l.scan(t); result.Missing != 0 {
+			t.Fatalf("scan %+v, want nothing missing", result)
+		}
+		l.requireKept(t, reader, filepath.Join(l.root(), "Ada Writer/Reissued/Guide - Ada Writer.pdf"))
+		if row, ok := l.row(t, booklet); ok {
+			t.Fatalf("the audiobook's own PDF was cataloged: %+v", row)
+		}
+	}
+}
+
 // Switching a format off hides its books everywhere a viewer can look and
 // changes nothing else. Scans in between leave them alone. Switching it on
 // again brings them back with their added date and progress, without reading a

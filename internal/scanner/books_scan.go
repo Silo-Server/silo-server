@@ -458,13 +458,18 @@ func (c *companionPDFs) addAudioNear(pdf string, libraryRoots []string) error {
 // dropCompanionPDFs takes the companion PDFs out of the files an ebook walk
 // found. A PDF that is already an ebook in the library keeps its edition:
 // audio added beside it later must not take away a book someone is reading.
+// The same ebook moved to a folder with audio is not cataloged at its new path
+// yet, so a companion the size of a cataloged PDF this walk did not find stays
+// in and is returned: the scan catalogs it only if it is that ebook.
+//
 // Without an audiobook walk, as when one file is scanned, the folder is read,
 // and a PDF whose folder cannot be read is left for the next scan.
-func (s *Scanner) dropCompanionPDFs(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, audiobooks *audiobookWalk) error {
+func (s *Scanner) dropCompanionPDFs(ctx context.Context, folder *models.MediaFolder, scans []ebookRootScan, audiobooks *audiobookWalk) (maybeMoved map[string]bool, err error) {
 	companions := newCompanionPDFs(folder.Paths, audiobooks)
-	dropped := make(map[string]bool)
+	dropped, walked := make(map[string]bool), make(map[string]bool)
 	for i := range scans {
 		for _, path := range scans[i].files {
+			walked[path] = true
 			if !isPDF(path) {
 				continue
 			}
@@ -480,45 +485,44 @@ func (s *Scanner) dropCompanionPDFs(ctx context.Context, folder *models.MediaFol
 			}
 		}
 	}
-	if len(dropped) == 0 {
-		return nil
-	}
-	cataloged, err := s.catalogedPaths(ctx, folder.ID, dropped)
-	if err != nil {
-		return err
-	}
-	for i := range scans {
-		scans[i].files = slices.DeleteFunc(scans[i].files, func(path string) bool {
-			return dropped[path] && !cataloged[path]
-		})
-	}
-	return nil
-}
-
-// catalogedPaths returns the paths that have a row linked to an item in the
-// folder.
-func (s *Scanner) catalogedPaths(ctx context.Context, folderID int, paths map[string]bool) (map[string]bool, error) {
-	cataloged := make(map[string]bool)
-	if s.fileRepo == nil {
-		return cataloged, nil
-	}
-	list := make([]string, 0, len(paths))
-	for path := range paths {
-		list = append(list, path)
+	if len(dropped) == 0 || s.fileRepo == nil {
+		return nil, nil
 	}
 	rows, err := s.fileRepo.Pool().Query(ctx, `
-		SELECT file_path FROM media_files
-		WHERE media_folder_id = $1 AND file_path = ANY($2) AND content_id IS NOT NULL`, folderID, list)
+		SELECT mf.file_path, mf.file_size
+		FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+		WHERE mf.media_folder_id = $1 AND mi.type = 'ebook' AND lower(mf.container) = 'pdf'`, folder.ID)
 	if err != nil {
 		return nil, fmt.Errorf("finding cataloged PDFs: %w", err)
 	}
 	defer rows.Close()
+	notFound := make(map[int64]bool) // sizes of the cataloged PDFs the walk did not find
 	for rows.Next() {
 		var path string
-		if err := rows.Scan(&path); err != nil {
+		var size int64
+		if err := rows.Scan(&path, &size); err != nil {
 			return nil, fmt.Errorf("reading cataloged PDF: %w", err)
 		}
-		cataloged[path] = true
+		delete(dropped, path)
+		if !walked[path] {
+			notFound[size] = true
+		}
 	}
-	return cataloged, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading cataloged PDFs: %w", err)
+	}
+	maybeMoved = make(map[string]bool)
+	for path := range dropped {
+		if len(notFound) == 0 {
+			break
+		}
+		if info, err := fspath.Stat(path); err == nil && notFound[info.Size()] {
+			maybeMoved[path] = true
+			delete(dropped, path)
+		}
+	}
+	for i := range scans {
+		scans[i].files = slices.DeleteFunc(scans[i].files, func(path string) bool { return dropped[path] })
+	}
+	return maybeMoved, nil
 }
