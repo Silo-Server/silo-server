@@ -478,6 +478,16 @@ type itemRefreshItemStatusReader interface {
 	GetStatusByIDs(ctx context.Context, ids []string) (map[string]string, error)
 }
 
+// isSeriesTarget reports whether a refresh of requestedType rebuilds a series
+// root, which the TV match queue matches.
+func isSeriesTarget(requestedType string) bool {
+	switch requestedType {
+	case "series", "season", "episode":
+		return true
+	}
+	return false
+}
+
 func NewItemRefreshExecutor(
 	folderRepo itemRefreshFolderRepo,
 	fileRepo itemRefreshFileRepo,

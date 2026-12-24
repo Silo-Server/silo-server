@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
 )
@@ -146,6 +147,7 @@ func newSeriesRefreshHarness(t *testing.T, dsn string, providers ...metadata.Pro
 	refresh := adminjob.NewItemRefreshExecutor(folders, files, rootClaims, catalog.NewGroupClaimRepository(pool), skipped,
 		seasons, episodes, ingest, scanqueue.NewRepository(pool), refreshed, nil, nil)
 	refresh.SetItemStatusReader(items)
+	refresh.SetSeriesRootWaker(seriesQueue)
 	return &seriesRefreshHarness{
 		pool: pool, service: service, items: items, folders: folders, scan: scan, worker: worker,
 		resolver:  adminjob.NewItemRefreshResolver(items, seasons, episodes, folders, files),
@@ -362,6 +364,123 @@ func (h *seriesRefreshHarness) rejectStaleRefreshAfterClear(t *testing.T, stale 
 	}
 	if _, err := h.refresh.Execute(ctx, stale, nil); err == nil || h.refreshed.contentID != "" {
 		t.Fatal("obsolete job resumed a different series' cleared scope")
+	}
+}
+
+// unlistedTVDB knows its show by ID, but its search never finds it.
+type unlistedTVDB struct{ stubTVDB }
+
+func (p *unlistedTVDB) Search(context.Context, metadata.SearchQuery) ([]metadata.SearchResult, error) {
+	return nil, nil
+}
+
+// TestCompleteRefreshKeepsHandMatchedFolderVisibleDB covers #5337: an admin
+// matches a folder no provider finds, whose failed first match is still backed
+// off. A Complete Refresh clears the match and must return the folder to
+// Unmatched Items instead of leaving its files unlinked until the back-off
+// ends, also when a worker holds the root meanwhile.
+func TestCompleteRefreshKeepsHandMatchedFolderVisibleDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	show := &unlistedTVDB{stubTVDB{tvdb: strconv.FormatInt(800_000_000+time.Now().UnixNano()%100_000_000, 10), title: "Real Title", year: 2020}}
+	h := newSeriesRefreshHarness(t, dsn, show)
+	root := t.TempDir()
+	const file = "Odd Folder - S01E01.mkv"
+	writeMovieFile(t, filepath.Join(root, "Odd Folder", "Season 01"), file)
+	folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Unlisted " + show.tvdb, Type: "series", Paths: []string{root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seriesID := "series-tvdb-" + show.tvdb
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = h.pool.Exec(cleanup, `
+			DELETE FROM media_items WHERE content_id = $2
+				OR content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folder.ID, seriesID)
+		_, _ = h.pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+	})
+	wantUnmatched := func(when string) (contentID string) {
+		t.Helper()
+		contentID = h.links(t, folder.ID)[file][0]
+		statuses, err := h.items.GetStatusByIDs(ctx, []string{contentID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if statuses[contentID] != "unmatched" {
+			t.Fatalf("%s: file linked to %q with status %q, want an unmatched series", when, contentID, statuses[contentID])
+		}
+		return contentID
+	}
+
+	if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.worker.FlushTVQuietWindow(ctx, folder.ID, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.service.Process(ctx, metadata.ProcessRequest{
+		ContentID: wantUnmatched("after the first match"), FolderID: strconv.Itoa(folder.ID),
+		ProviderIDs: map[string]string{"tvdb": show.tvdb}, Mode: metadata.ModeIdentify,
+	}); err != nil {
+		t.Fatalf("match by hand: %v", err)
+	}
+	if got := h.links(t, folder.ID)[file][0]; got != seriesID {
+		t.Fatalf("file linked to %q after the hand match, want %q", got, seriesID)
+	}
+
+	req, err := h.resolver.ResolveScope(ctx, seriesID, folder.ID, adminjob.ItemRefreshModeComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.refresh.Execute(ctx, *req, nil); err != nil {
+		t.Fatalf("complete refresh: %v", err)
+	}
+	wantUnmatched("after the complete refresh")
+
+	// The refresh's matcher can claim the woken root before its scan queues it
+	// again, which starts a quiet window. If the scan comes first, ending that
+	// window must still make the root due.
+	queue := metadata.NewSeriesRootMatchQueueRepository(h.pool)
+	claim := func() []models.SeriesRootMatchJob {
+		t.Helper()
+		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, req.ScanPath, 1, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return jobs
+	}
+	wake := func() {
+		t.Helper()
+		if err := queue.WakeInScope(ctx, folder.ID, req.ScanPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wake()
+	if err := queue.SyncInScope(ctx, folder.ID, req.ScanPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := queue.FlushQuietWindow(ctx, folder.ID, req.ScanPath); err != nil {
+		t.Fatal(err)
+	}
+	held := claim()
+	if len(held) != 1 {
+		t.Fatalf("claimed %d woken roots after the scan queued them again, want 1", len(held))
+	}
+
+	// A worker that already holds the root when a refresh wakes it must not
+	// put it back into back-off.
+	wake()
+	if err := queue.UpdateFailure(ctx, folder.ID, held[0].ObservedRootPath, held[0].LeaseToken, metadata.MatchFailure{Kind: metadata.MatchOutcomeNoCandidates}); err != nil {
+		t.Fatal(err)
+	}
+	if len(claim()) != 1 {
+		t.Fatal("the worker's failure backed the woken root off again")
 	}
 }
 

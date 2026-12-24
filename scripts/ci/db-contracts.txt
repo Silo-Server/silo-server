@@ -1414,6 +1414,3 @@
 ./internal/playback/planstore TestReleasedMultipartHoldSurvivesAReplanDB
 ./internal/playback/planstore TestOlderServersReplanKeepsTheMultipartStartDB
 ./internal/api/handlers TestOvertakenReportAppliesTheLatestSampleDB
-./internal/metadata TestSeriesRootQueueWakeInScopeDB
-./internal/metadata TestSeriesRootQueueWakeInScopeRerunsALeasedRowDB
-./internal/metadata TestSeriesRootQueueWakeInScopeSurvivesTheScanDB

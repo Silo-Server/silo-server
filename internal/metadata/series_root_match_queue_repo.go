@@ -327,18 +327,10 @@ func (r *SeriesRootMatchQueueRepository) WakeRoot(ctx context.Context, folderID 
 	return err
 }
 
-// WakeInScope returns the parked or backed-off row of every series root in a
-// scope to pending, as WakeRoot does for one root: the roots at or under
-// scopePath, and those with a present file under it, as a season folder's
-// root. A complete item refresh calls it once it has cleared the scope's
-// content links, so its own scan matches a root that an earlier failure
-// backed off, such as a hand-matched folder no provider finds on its own
-// (#5337). It counts the next attempt as the first, so FlushQuietWindow makes
-// the root due once that scan has queued it again.
-// Like WakeRoot it requests no rerun of a row that is not leased. A
-// leased row keeps its available_at and is asked to rerun instead, so the
-// worker holding it makes it due again when it finishes or fails, rather than
-// restoring a back-off.
+// WakeInScope is WakeRoot for every root a scan of scopePath covers. It counts
+// the next attempt as the first, so FlushQuietWindow still ends the quiet
+// window that the scan's own enqueue starts. A row a worker holds runs again
+// when that worker finishes, instead of going back into back-off.
 func (r *SeriesRootMatchQueueRepository) WakeInScope(ctx context.Context, folderID int, scopePath string) error {
 	if err := requirePositiveID("folder id", folderID); err != nil {
 		return err
