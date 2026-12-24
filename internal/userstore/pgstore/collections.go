@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -600,10 +601,10 @@ func (s *PostgresUserStore) ReorderCollectionGroupsIfRevision(context.Context, [
 func (s *PostgresUserStore) RemoveCollectionItem(ctx context.Context, collectionID, mediaItemID string) error {
 	// AddCollectionItem's conflict check and this delete both see the member as
 	// the collection keeps it: a native one holds the book.
-	_, err := s.execOnState(ctx,
+	_, err := reattribute.ExecOnState(ctx, s.pool,
 		`DELETE FROM user_personal_collection_items i
 		 WHERE i.user_id = $1 AND i.collection_id = $2 AND i.sub_item_id = '' AND i.media_item_id = CASE
-		   WHEN `+isNativeCollectionSQL("$1", "$2")+` THEN `+lockedStateSQL("$3")+` ELSE $3 END`,
+		   WHEN `+isNativeCollectionSQL("$1", "$2")+` THEN `+reattribute.LockedStateSQL("$3")+` ELSE $3 END`,
 		s.userID, collectionID, mediaItemID,
 	)
 	return err

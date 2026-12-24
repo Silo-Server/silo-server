@@ -16,6 +16,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -345,9 +346,125 @@ func TestRatingAnEditionRatesTheBookDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("after a delete by the other edition", 0)
+
+	// While a delete by the ebook waits for the rating, someone moves the ebook to
+	// another book. That waits for the delete, which takes one of the two ratings.
+	other := f.profile + "-other-book"
+	f.exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'book', 'Another Road')`, other)
+	for _, book := range []string{f.book, other} {
+		if err := f.ratings.Set(ctx, f.user, f.profile, book, 7); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gate, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gate.Rollback(context.Background()) }()
+	if _, err := gate.Exec(ctx, `SELECT 1 FROM user_ratings WHERE user_id = $1 AND media_item_id = $2 FOR UPDATE`, f.user, f.book); err != nil {
+		t.Fatal(err)
+	}
+	deleted, moved := make(chan error, 1), make(chan error, 1)
+	go func() { deleted <- f.ratings.Delete(ctx, f.user, f.profile, f.ebook) }()
+	deleter := f.waitingFor(gate.Conn().PgConn().PID())
+	go func() {
+		moved <- pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, f.ebook); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `UPDATE book_editions SET work_content_id = $2 WHERE edition_content_id = $1`, f.ebook, other)
+			return err
+		})
+	}()
+	f.waitingFor(deleter)
+	if err := gate.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(<-deleted, <-moved); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	f.scan(&left, `SELECT count(*) FROM user_ratings WHERE user_id = $1`, f.user)
+	if left != 1 {
+		t.Fatalf("%d ratings are left after one delete, want 1", left)
+	}
 }
 
-// A server collection holds the book, whichever edition an admin names.
+// waitingFor returns a backend that waits for a lock pid holds, once there is one.
+func (f *bookFixture) waitingFor(pid uint32) (waiting uint32) {
+	f.t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); waiting == 0; time.Sleep(2 * time.Millisecond) { //nolint:forbidigo // polls pg_blocking_pids, which cannot be waited on
+		f.scan(&waiting, `SELECT COALESCE((SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) LIMIT 1), 0)`, pid)
+		if time.Now().After(deadline) {
+			f.t.Fatal("nothing waits for the lock")
+		}
+	}
+	return waiting
+}
+
+// rename gives the book another ID, as one that took its catalog ID has.
+func (f *bookFixture) rename() (now string) {
+	f.t.Helper()
+	ctx := context.Background()
+	now = f.book + "-new"
+	if err := pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
+		if err := reattribute.MoveRenamedBook(ctx, tx, f.book, now); err != nil {
+			return err
+		}
+		_, err := catalog.RenameContentIDsTx(ctx, tx, []string{f.book}, []string{now})
+		return err
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+	return now
+}
+
+// A person's collections take a book by the ID it had when they read it, and
+// tell nothing about an edition they may not see.
+func TestCollectionsFollowOldBookIDsDB(t *testing.T) {
+	f := newBookFixture(t)
+	ctx := t.Context()
+	h := NewCollectionHandler(pgstore.NewPostgresProvider(f.pool))
+	h.Executor = &catalog.QueryExecutor{Pool: f.pool}
+	shelf, err := f.store.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: f.profile, Name: "Shelf"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := f.rename()
+	want := func(when string, err error, members ...string) {
+		t.Helper()
+		items, listErr := f.store.ListCollectionItems(ctx, shelf.ID)
+		var got []string
+		for _, item := range items {
+			got = append(got, item.MediaItemID)
+		}
+		if err != nil || listErr != nil || !slices.Equal(got, members) {
+			t.Fatalf("%s = %v; members = %q, %v; want %q", when, err, got, listErr, members)
+		}
+	}
+	want("adding by the old ID", h.AddPersonalCollectionItemWithAccess(ctx, f.user, f.profile, shelf.ID, f.book, 0, f.viewer), now)
+	want("removing by it", h.RemovePersonalCollectionItemWithAccess(ctx, f.user, f.profile, shelf.ID, f.book, f.viewer))
+	added, err := h.AddPersonalCollectionItemsWithAccess(ctx, f.user, f.profile, shelf.ID, []string{f.movie, f.book, f.away, f.profile + "-none"}, f.viewer)
+	want("adding several", err, f.movie, now)
+	if !slices.Equal(added.Added, []string{f.movie, f.book}) || len(added.Skipped) != 2 {
+		t.Fatalf("adding several = %+v, want the movie and the book added, the rest not found", added)
+	}
+	want("reordering", h.ReorderPersonalCollectionItemsWithAccess(ctx, f.user, f.profile, shelf.ID, []string{f.book, f.movie}, f.viewer), now, f.movie)
+	want("taking it out", h.PatchPersonalCollectionItemsWithAccess(ctx, f.user, f.profile, shelf.ID, nil, []string{f.book}, f.viewer), f.movie)
+	want("putting it back", h.PatchPersonalCollectionItemsWithAccess(ctx, f.user, f.profile, shelf.ID, []string{f.book}, []string{f.movie}, f.viewer), now)
+	for _, viewer := range []struct {
+		id     string
+		access catalog.AccessFilter
+	}{{f.away, f.viewer}, {f.book, f.outsider}} {
+		err := h.AddPersonalCollectionItemWithAccess(ctx, f.user, f.profile, shelf.ID, viewer.id, 0, viewer.access)
+		if problem, ok := errors.AsType[*APIError](err); !ok || problem.Status != http.StatusNotFound {
+			t.Fatalf("adding %s out of reach = %v, want not found", viewer.id, err)
+		}
+	}
+}
+
+// A server collection holds the book, whichever edition an admin names, and by
+// the ID it had before.
 func TestServerCollectionsHoldBooksDB(t *testing.T) {
 	f := newBookFixture(t)
 	ctx := t.Context()
@@ -386,4 +503,36 @@ func TestServerCollectionsHoldBooksDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("after removing the ebook")
+
+	now := f.rename()
+	refs := func(ids ...string) (out []AdminCollectionItemRef) {
+		for _, id := range ids {
+			out = append(out, AdminCollectionItemRef{ContentID: id})
+		}
+		return out
+	}
+	if err := h.AddAdminCollectionItem(ctx, id, f.book, 0); err != nil {
+		t.Fatal(err)
+	}
+	want("after adding the book by its old ID", now)
+	got, err := h.ReplaceAdminCollectionItems(ctx, id, refs(f.book, f.movie, f.ebook))
+	if err != nil || got.Matched != 2 || got.Unmatched != 0 {
+		t.Fatalf("a replacement by the old ID = %+v, %v; want both titles matched", got, err)
+	}
+	want("after a replacement by the old ID", now, f.movie)
+	if err := h.ReorderAdminCollectionItems(ctx, id, []string{f.movie, f.book}); err != nil {
+		t.Fatal(err)
+	}
+	want("after a reorder by the old ID", f.movie, now)
+	if _, err := h.PatchAdminCollectionItems(ctx, id, refs(f.audiobook), refs(f.book)); err == nil {
+		t.Fatal("a patch added and removed the same book")
+	}
+	if _, err := h.PatchAdminCollectionItems(ctx, id, nil, refs(f.book)); err != nil {
+		t.Fatal(err)
+	}
+	want("after a patch removed the old ID", f.movie)
+	if _, err := h.PatchAdminCollectionItems(ctx, id, refs(f.book), nil); err != nil {
+		t.Fatal(err)
+	}
+	want("after a patch added the old ID", f.movie, now)
 }

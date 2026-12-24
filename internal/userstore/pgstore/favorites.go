@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -31,8 +32,8 @@ func (s *PostgresUserStore) AddFavoriteAt(ctx context.Context, profileID, mediaI
 }
 
 func (s *PostgresUserStore) RemoveFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.execOnState(ctx,
-		`DELETE FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+lockedStateSQL("$3"),
+	tag, err := reattribute.ExecOnState(ctx, s.pool,
+		`DELETE FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+reattribute.LockedStateSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	)
 	if err != nil {
@@ -193,15 +194,15 @@ func (s *PostgresUserStore) AddPromotedWatchlistEntry(ctx context.Context, profi
 }
 
 func (s *PostgresUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
-	tag, err := s.execOnState(ctx, `DELETE FROM user_watchlist
-        WHERE user_id=$1 AND profile_id=$2 AND media_item_id=`+lockedStateSQL("$4")+`
+	tag, err := reattribute.ExecOnState(ctx, s.pool, `DELETE FROM user_watchlist
+        WHERE user_id=$1 AND profile_id=$2 AND media_item_id=`+reattribute.LockedStateSQL("$4")+`
           AND COALESCE(promotion_source, xmin::text)=$3`, s.userID, profileID, version, mediaItemID)
 	return tag.RowsAffected() > 0, err
 }
 
 func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.execOnState(ctx,
-		`DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+lockedStateSQL("$3"),
+	tag, err := reattribute.ExecOnState(ctx, s.pool,
+		`DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+reattribute.LockedStateSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	)
 	if err != nil {

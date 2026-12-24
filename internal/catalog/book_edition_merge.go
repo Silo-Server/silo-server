@@ -16,6 +16,9 @@ import (
 // not on the edition, and would be left on an ID that goes away with its last
 // edition. Items that are not audiobooks or ebooks are left alone.
 //
+// Call it before reattribute.Run or any other move of user rows. Run would settle
+// a conflict by its own rules, and lock those rows before the items.
+//
 // Every writer but EnsureWork goes from an edition and its library memberships
 // to its book, as the triggers do. So this locks the two items and their
 // memberships, which the merge is about to change, before the books.

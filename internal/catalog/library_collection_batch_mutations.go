@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/overlays"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // ManualItemsReplaceResult summarizes a guarded manual collection replacement.
@@ -35,6 +36,16 @@ type ManualItemsPatchResult struct {
 type ManualItemLookup struct {
 	tx         pgx.Tx
 	libraryIDs []int
+}
+
+// LockBooks returns the item that stands in the collection for each of ids: the
+// book of an edition, and the present ID of a book that has another one by now.
+// A callback that checks what it was given calls this first, once and with every
+// content ID of the request: an old ID is in no library. They stay locked, as
+// reattribute.LockBookState says. The mutation does the same with what the
+// callback returns.
+func (l ManualItemLookup) LockBooks(ctx context.Context, ids []string) (userstore.BookState, error) {
+	return reattribute.LockBookState(ctx, l.tx, ids)
 }
 
 func manualItemLookup(ctx context.Context, tx pgx.Tx, id string, legacyLibraryID int) (ManualItemLookup, error) {
@@ -116,7 +127,7 @@ func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, co
 		if err != nil {
 			return err
 		}
-		state, err := reattribute.LockBookState(ctx, tx, orderedMediaItemIDs)
+		state, err := lookup.LockBooks(ctx, orderedMediaItemIDs)
 		if err != nil {
 			return err
 		}
@@ -221,7 +232,7 @@ func (r *LibraryCollectionRepository) PatchManualItems(ctx context.Context, coll
 		if err != nil {
 			return err
 		}
-		state, err := reattribute.LockBookState(ctx, tx, slices.Concat(addIDs, removeIDs))
+		state, err := lookup.LockBooks(ctx, slices.Concat(addIDs, removeIDs))
 		if err != nil {
 			return err
 		}

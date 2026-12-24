@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -27,8 +28,8 @@ func (s *PostgresUserStore) MarkNotInterested(ctx context.Context, profileID, me
 }
 
 func (s *PostgresUserStore) UnmarkNotInterested(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.execOnState(ctx,
-		`DELETE FROM user_not_interested WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+lockedStateSQL("$3"),
+	tag, err := reattribute.ExecOnState(ctx, s.pool,
+		`DELETE FROM user_not_interested WHERE user_id = $1 AND profile_id = $2 AND media_item_id = `+reattribute.LockedStateSQL("$3"),
 		s.userID, profileID, mediaItemID,
 	)
 	if err != nil {

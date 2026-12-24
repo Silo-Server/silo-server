@@ -1,0 +1,3 @@
+# Two ebooks found to be one lose a watchlist date, or setting a favorite
+# meanwhile fails.
+./internal/metadata TestMatchMergesBookStateDB

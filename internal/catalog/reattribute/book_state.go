@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -57,6 +58,32 @@ func QueueLockBookState(batch *pgx.Batch, ids []string, state *userstore.BookSta
 	})
 }
 
+// StateBatcher sends a batch of statements: a connection pool or transaction.
+type StateBatcher interface {
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
+}
+
+// ExecOnState runs a statement that finds a row by an item ID, which it takes as
+// its last parameter and compares through LockedStateSQL. The book is locked and
+// found, and the row written, once and together. The two statements go out in one
+// round trip, so an item that is not a book costs none extra.
+func ExecOnState(ctx context.Context, db StateBatcher, sql string, args ...any) (tag pgconn.CommandTag, err error) {
+	var batch pgx.Batch
+	batch.Queue(`SELECT public.lock_book_state($1)`, args[len(args)-1])
+	batch.Queue(sql, args...).Exec(func(t pgconn.CommandTag) error {
+		tag = t
+		return nil
+	})
+	// Statements sent together without BEGIN are one transaction, so the second
+	// runs under the first one's lock, and reads a snapshot taken after it.
+	err = db.SendBatch(ctx, &batch).Close()
+	return tag, err
+}
+
+// LockedStateSQL is the item that keeps the state of the item in parameter p, in
+// a statement that ExecOnState runs.
+func LockedStateSQL(p string) string { return "(SELECT public.lock_book_state(" + p + "))" }
+
 // MoveEditionsToBooks moves the state of each edition in from to its book, at
 // the same place in to, after they were linked. When several editions, or an
 // edition and the book, have the same kind of state, one stays: the newest
@@ -93,7 +120,7 @@ func MoveMergedEdition(ctx context.Context, tx pgx.Tx, from, to, book string) er
 	if err := NoteBookMove(ctx, tx, from, book); err != nil {
 		return err
 	}
-	// The caller may have put rows of from on to already.
+	// Where to got its book from this merge, it can have state of its own.
 	if err := MoveEditionsToBooks(ctx, tx, []string{to}, []string{book}); err != nil {
 		return err
 	}

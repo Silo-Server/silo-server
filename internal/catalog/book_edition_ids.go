@@ -43,6 +43,40 @@ func MissingStateSQL(table string) string {
 		ORDER BY x.state_id, x.item`
 }
 
+// MovedBookIDs returns where the state is of those ids that the catalog no longer
+// has: under a book's new ID, or on the item that an edition merged into. Any
+// other ID is left out, also that of an edition the viewer may not see.
+func MovedBookIDs(ctx context.Context, q rowQuerier, ids []string) (map[string]string, error) {
+	moved, err := queryIDPairs(ctx, q, `
+		SELECT gone.id, public.book_state_item(gone.id)
+		FROM unnest($1::text[]) AS gone(id)
+		WHERE NOT EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = gone.id)
+		  AND EXISTS (SELECT 1 FROM book_state_moves m WHERE m.from_id = gone.id)`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("following the old IDs of books: %w", err)
+	}
+	return moved, nil
+}
+
+// queryIDPairs reads the rows of a query that takes ids and returns two IDs, the
+// first as the key.
+func queryIDPairs(ctx context.Context, q rowQuerier, sql string, ids []string) (map[string]string, error) {
+	pairs := make(map[string]string)
+	rows, err := q.Query(ctx, sql, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var from, to string
+		if err := rows.Scan(&from, &to); err != nil {
+			return nil, err
+		}
+		pairs[from] = to
+	}
+	return pairs, rows.Err()
+}
+
 // BooksOfEditions is the package's BooksOfEditions on the repository's pool.
 func (r *ItemRepository) BooksOfEditions(ctx context.Context, ids []string) (map[string]string, error) {
 	return BooksOfEditions(ctx, r.pool, ids)
@@ -51,23 +85,11 @@ func (r *ItemRepository) BooksOfEditions(ctx context.Context, ids []string) (map
 // BooksOfEditions returns the book of each edition in ids. IDs that belong to
 // no book, and books themselves, are left out.
 func BooksOfEditions(ctx context.Context, q rowQuerier, ids []string) (map[string]string, error) {
-	books := make(map[string]string)
 	if len(ids) == 0 {
-		return books, nil
+		return map[string]string{}, nil
 	}
-	rows, err := q.Query(ctx, BooksOfEditionsSQL("$1::text[]"), ids)
+	books, err := queryIDPairs(ctx, q, BooksOfEditionsSQL("$1::text[]"), ids)
 	if err != nil {
-		return nil, fmt.Errorf("reading the books of editions: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var edition, book string
-		if err := rows.Scan(&edition, &book); err != nil {
-			return nil, fmt.Errorf("reading the books of editions: %w", err)
-		}
-		books[edition] = book
-	}
-	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading the books of editions: %w", err)
 	}
 	return books, nil

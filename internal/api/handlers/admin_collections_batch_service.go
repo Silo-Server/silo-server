@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/overlays"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 const (
@@ -125,11 +127,28 @@ func dedupeTrimmed(in []string) []string {
 	return out
 }
 
+// lockRefBooks finds and locks the books that the content IDs of a request name,
+// the additions and removals of a patch together.
+func lockRefBooks(ctx context.Context, lookup catalog.ManualItemLookup, refs ...AdminCollectionItemRef) (userstore.BookState, error) {
+	var ids []string
+	for _, ref := range refs {
+		if id := strings.TrimSpace(ref.ContentID); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return lookup.LockBooks(ctx, ids)
+}
+
+// resolveCollectionRefs returns the catalog items that refs name, in order.
+// books is lockRefBooks' answer: an edition stands for its book, and an old ID
+// for the present one. Editions of one book are one item.
+//
 // For removals, added contains the resolved additions in the same patch.
 // Check overlap before compacting unmatched references so errors name the input index.
 func resolveCollectionRefs(
 	ctx context.Context,
 	lookup catalog.ManualItemLookup,
+	books userstore.BookState,
 	refs []AdminCollectionItemRef,
 	locPrefix string,
 	added map[string]bool,
@@ -146,7 +165,7 @@ func resolveCollectionRefs(
 		}
 		switch {
 		case strings.TrimSpace(ref.ContentID) != "":
-			contentIDs = append(contentIDs, strings.TrimSpace(ref.ContentID))
+			contentIDs = append(contentIDs, books.Of(strings.TrimSpace(ref.ContentID)))
 		case strings.TrimSpace(ref.ImdbID) != "":
 			imdbIDs = append(imdbIDs, strings.ToLower(strings.TrimSpace(ref.ImdbID)))
 		case strings.TrimSpace(ref.TvdbID) != "":
@@ -189,7 +208,7 @@ func resolveCollectionRefs(
 	seenResolved := make(map[string]int, len(refs))
 	for i, ref := range refs {
 		loc := fmt.Sprintf("%s[%d]", locPrefix, i)
-		cid, ambiguous, refLabel := matchCollectionRef(ref, contentFound, ext)
+		cid, ambiguous, refLabel := matchCollectionRef(ref, books, contentFound, ext)
 		if ambiguous {
 			return nil, 0, nil, &AdminCollectionBatchError{
 				Location: loc,
@@ -211,7 +230,10 @@ func resolveCollectionRefs(
 				Detail:   "cannot both add and remove the same catalog item in one request",
 			}
 		}
-		if _, dup := seenResolved[cid]; dup {
+		if first, dup := seenResolved[cid]; dup {
+			if named := strings.TrimSpace(ref.ContentID); named != "" && named != strings.TrimSpace(refs[first].ContentID) {
+				continue // Another edition of the same book, or its old ID.
+			}
 			return nil, 0, nil, &AdminCollectionBatchError{
 				Location: loc,
 				Code:     "duplicate",
@@ -224,12 +246,12 @@ func resolveCollectionRefs(
 	return orderedIDs, unmatched, sample, nil
 }
 
-func matchCollectionRef(ref AdminCollectionItemRef, contentFound map[string]bool, ext overlays.ExternalRefMatches) (cid string, ambiguous bool, label string) {
+func matchCollectionRef(ref AdminCollectionItemRef, books userstore.BookState, contentFound map[string]bool, ext overlays.ExternalRefMatches) (cid string, ambiguous bool, label string) {
 	switch {
 	case strings.TrimSpace(ref.ContentID) != "":
 		k := strings.TrimSpace(ref.ContentID)
-		if contentFound == nil || contentFound[k] {
-			return k, false, k
+		if id := books.Of(k); contentFound == nil || contentFound[id] {
+			return id, false, k
 		}
 		return "", false, k
 	case strings.TrimSpace(ref.ImdbID) != "":
@@ -275,9 +297,12 @@ func (h *LibraryCollectionHandler) ReplaceAdminCollectionItems(ctx context.Conte
 	var sample []AdminCollectionUnmatchedItem
 	res, err := h.repo.ReplaceManualItems(ctx, id, adminCollectionExpectedRevision(ctx), func(lookup catalog.ManualItemLookup) ([]string, error) {
 		// Resolve again on every serialization retry, including wildcard writes.
+		books, err := lockRefBooks(ctx, lookup, refs...)
+		if err != nil {
+			return nil, err
+		}
 		var ids []string
-		var err error
-		ids, unmatched, sample, err = resolveCollectionRefs(ctx, lookup, refs, "body.items", nil)
+		ids, unmatched, sample, err = resolveCollectionRefs(ctx, lookup, books, refs, "body.items", nil)
 		if err == nil && len(refs) > 0 && len(ids) == 0 {
 			return nil, noCollectionMatches()
 		}
@@ -324,7 +349,11 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 	var addUnmatched, removeUnmatched int
 	var addSample, removeSample []AdminCollectionUnmatchedItem
 	res, err := h.repo.PatchManualItems(ctx, id, func(lookup catalog.ManualItemLookup) (addIDs, removeIDs []string, err error) {
-		addIDs, addUnmatched, addSample, err = resolveCollectionRefs(ctx, lookup, addRefs, "body.add", nil)
+		books, err := lockRefBooks(ctx, lookup, slices.Concat(addRefs, removeRefs)...)
+		if err != nil {
+			return nil, nil, err
+		}
+		addIDs, addUnmatched, addSample, err = resolveCollectionRefs(ctx, lookup, books, addRefs, "body.add", nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -332,7 +361,7 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 		for _, cid := range addIDs {
 			addSet[cid] = true
 		}
-		removeIDs, removeUnmatched, removeSample, err = resolveCollectionRefs(ctx, lookup, removeRefs, "body.remove", addSet)
+		removeIDs, removeUnmatched, removeSample, err = resolveCollectionRefs(ctx, lookup, books, removeRefs, "body.remove", addSet)
 		return addIDs, removeIDs, err
 	})
 	if err != nil {

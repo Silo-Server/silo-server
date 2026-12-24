@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -87,30 +86,6 @@ func (s *PostgresUserStore) listedItems(ctx context.Context, table, profileID st
 	}
 	return listed, nil
 }
-
-const lockOneBookStateSQL = `SELECT public.lock_book_state($1)`
-
-// execOnState runs a statement that finds its row by mediaItemID, which it
-// takes as its last parameter and compares through lockedStateSQL. The two
-// statements go out together, so an item that is not a book costs no extra round
-// trip.
-func (s *PostgresUserStore) execOnState(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	var batch pgx.Batch
-	var tag pgconn.CommandTag
-	batch.Queue(lockOneBookStateSQL, args[len(args)-1])
-	batch.Queue(sql, args...).Exec(func(t pgconn.CommandTag) error {
-		tag = t
-		return nil
-	})
-	// Statements sent together without BEGIN are one transaction, so the second
-	// runs under the first one's lock, and reads a snapshot taken after it.
-	err := s.pool.SendBatch(ctx, &batch).Close()
-	return tag, err
-}
-
-// lockedStateSQL is stateOfSQL for a statement that execOnState runs. It also
-// follows an ID that a book no longer has.
-func lockedStateSQL(p string) string { return "(SELECT public.lock_book_state(" + p + "))" }
 
 // lockListBatch takes the locks of a batch on one of the profile's lists: the
 // list's own, which keeps two batches with inverse changes apart, and those of

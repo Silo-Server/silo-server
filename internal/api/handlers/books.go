@@ -54,28 +54,6 @@ func (b *BookEditions) stateOf(ctx context.Context, ids []string) (userstore.Boo
 	return state, err
 }
 
-// onBooks runs a write that names its rows by ID, for stores that do not know
-// books. A link that commits meanwhile can move a row away from under it, so it
-// runs again when the IDs lead elsewhere afterwards; write must allow that.
-func (b *BookEditions) onBooks(ctx context.Context, ids []string, write func(userstore.BookState) error) error {
-	state, err := b.stateOf(ctx, ids)
-	if err != nil {
-		return err
-	}
-	for range 5 {
-		writeErr := write(state)
-		now, err := b.stateOf(ctx, ids)
-		if err != nil {
-			return errors.Join(writeErr, err)
-		}
-		if maps.Equal(state, now) {
-			return writeErr
-		}
-		state = now
-	}
-	return fmt.Errorf("books of %q kept changing", ids)
-}
-
 // withBooks returns ids followed by the books of the editions among them, for
 // telling clients whose state changed: it shows on both.
 func (b *BookEditions) withBooks(ctx context.Context, ids ...string) []string {
@@ -103,8 +81,8 @@ func playedAfter(played, marked bool) *bool {
 	return &played
 }
 
-// BookRatings keeps ratings on books for callers that may name an edition.
-// Inserts find the book in the database; a read or delete by ID does not.
+// BookRatings reads the rating of a book for callers that may name an edition.
+// Writes find the book themselves.
 type BookRatings struct {
 	*catalog.RatingsRepo
 	books *BookEditions
@@ -129,12 +107,6 @@ func (r *BookRatings) Get(ctx context.Context, userID int, profileID, mediaItemI
 		rating.MediaItemID = mediaItemID
 	}
 	return rating, err
-}
-
-func (r *BookRatings) Delete(ctx context.Context, userID int, profileID, mediaItemID string) error {
-	return r.books.onBooks(ctx, []string{mediaItemID}, func(state userstore.BookState) error {
-		return r.RatingsRepo.Delete(ctx, userID, profileID, state.Of(mediaItemID))
-	})
 }
 
 // bookTarget is a book in a watched-state operation. A viewer who may see none

@@ -1,11 +1,14 @@
+# A book that got its catalog ID cannot be added to a collection from a page
+# opened before, or a hidden edition's ID answers unlike an unknown one.
+./internal/api/handlers TestCollectionsFollowOldBookIDsDB
 # A library that hides a book's format offers none of its files, though another library shows the book.
 ./internal/api/handlers TestFilesOfHiddenBooksDB
+# A finished book stays on the watchlist.
+./internal/api/handlers TestFinishingAnEditionClearsTheWatchlistDB
 # Saving providers while a book format is off keeps that format's chain.
 ./internal/api/handlers TestHiddenBookFormatKeepsProviderChainDB
 # A curator gains no rights over a book because another library hides it.
 ./internal/api/handlers TestHiddenBookStillCountsForCurationDB
-# A finished book stays on the watchlist.
-./internal/api/handlers TestFinishingAnEditionClearsTheWatchlistDB
 # A library cannot be created or changed into a type or format that would
 # strand its books.
 ./internal/api/handlers TestLibraryBookFormatsDB
