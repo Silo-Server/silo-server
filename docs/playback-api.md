@@ -460,8 +460,8 @@ stream, or saves the decision answers `503 dependency_unavailable` with
 reached the database after all, that request replays the stored decision; for a
 playable one that is the `session_expired` terminal above.
 When a start holds a 90-second stream reservation that runs out before the
-decision is saved, the server instead stores and returns a `201` terminal with
-`terminal.reason: "route_preparation_failed"` and `terminal.retryable: true`, so
+decision is saved, the server usually stores and returns a `201` terminal
+instead, such as `route_preparation_failed`. When `terminal.retryable` is `true`,
 start a new attempt with a fresh ID.
 
 A start that returns a playable decision registers the device the client
