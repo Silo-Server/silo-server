@@ -1657,9 +1657,8 @@ func (f *Fetcher) fetchUserCollection(ctx context.Context, s ResolvedSection, li
 		return items, total, nil
 	}
 
-	// Exact collection: fetch stored items. The lookups below prefer the
-	// section's library scope over filter.AllowedLibraryIDs, so limit that
-	// scope to the owner-narrowed filter first.
+	// Exact collection: fetch stored items, within the owner-narrowed filter's
+	// libraries.
 	libraryIDs = narrowLibraryScope(libraryIDs, filter.AllowedLibraryIDs)
 	collectionItems, err := store.ListCollectionItems(ctx, collectionID)
 	if err != nil {
@@ -3491,14 +3490,10 @@ func scanEpisodeTargets(rows pgx.Rows) ([]*models.MediaItem, map[string]SectionI
 	return items, itemMeta, nil
 }
 
+// effectiveFetchLibraryIDs is the libraries a fetch may read: libraryIDs, which
+// can be a row's own saved filter, within the viewer's.
 func effectiveFetchLibraryIDs(libraryIDs []int, filter catalog.AccessFilter) []int {
-	if libraryIDs != nil {
-		return libraryIDs
-	}
-	if filter.AllowedLibraryIDs != nil {
-		return filter.AllowedLibraryIDs
-	}
-	return nil
+	return narrowLibraryScope(libraryIDs, filter.AllowedLibraryIDs)
 }
 
 // narrowLibraryScope limits a caller's library scope to allowed so the scope
