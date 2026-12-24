@@ -62,7 +62,7 @@ func playHLS(t *testing.T, base string, authorize func(*http.Request)) {
 // a node's 401 run on the relay's own clock and are covered where it is
 // defined (corebackend's relay tests).
 func TestKeyOnlyWorkerRelayAndRestart(t *testing.T) {
-	c := newCluster(t, clusterOptions{})
+	c := newCluster(t)
 	p := c.startProxy(t)
 	sibling := c.startProxyAs(t, otherProxyID, 0)
 	access := c.accessToken(userID, defaultLogin)
@@ -165,7 +165,7 @@ func (c *cluster) storedHLS(t *testing.T, sessionID, transportID string) playbac
 //   - a transport whose token carries its whole recipe is not store-backed
 //     and is not followed: its relay fails and nothing is moved.
 func TestWorkerMoveReplacesPermit(t *testing.T) {
-	c := newCluster(t, clusterOptions{})
+	c := newCluster(t)
 	p := c.startProxy(t)
 	second := c.addWorker(t, secondWorkerID)
 

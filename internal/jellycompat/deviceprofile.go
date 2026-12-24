@@ -616,13 +616,6 @@ func DefaultDeviceProfile() DeviceProfile {
 	}
 }
 
-// SupportsVideoCodecForDirectStream reports whether the client can accept the
-// source video codec for a remux-style stream, regardless of whether the audio
-// codec must be transcoded separately.
-func (p DeviceProfile) SupportsVideoCodecForDirectStream(version catalog.FileVersion) bool {
-	return p.SupportsVideoCodecForDirectStreamForAudioStream(version, nil)
-}
-
 func (p DeviceProfile) SupportsVideoCodecForDirectStreamForAudioStream(version catalog.FileVersion, audioStreamIndex *int) bool {
 	// Progressive remux writes MP4 even when the original is Matroska.
 	version.Container = compatContainerMP4
@@ -638,12 +631,6 @@ func (p DeviceProfile) SupportsVideoCodecForDirectStreamForAudioStream(version c
 		}
 	}
 	return false
-}
-
-// SupportsAudioCodecForDirectStream reports whether the client can accept the
-// source audio codec in a progressive MP4 remux stream.
-func (p DeviceProfile) SupportsAudioCodecForDirectStream(version catalog.FileVersion) bool {
-	return p.SupportsAudioCodecForDirectStreamForAudioStream(version, nil)
 }
 
 func (p DeviceProfile) SupportsAudioCodecForDirectStreamForAudioStream(version catalog.FileVersion, audioStreamIndex *int) bool {

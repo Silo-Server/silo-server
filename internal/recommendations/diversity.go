@@ -58,27 +58,27 @@ func applyMMR(candidates []ScoredItem, embeddings map[string][]float32, lambda f
 	// A zero vector has no direction, so it counts as no embedding: it would
 	// otherwise be similar to nothing and escape the redundancy penalty.
 	usable := make([][]float32, len(candidates))
+	norms := make([]float64, len(candidates))
 	for i, c := range candidates {
 		if emb := embeddings[c.MediaItemID]; hasDirection(emb) {
-			usable[i] = emb
+			usable[i], norms[i] = emb, l2Norm(emb)
 		}
 	}
 	embeddingOf := func(ri int) []float32 { return usable[ri] }
 
+	sims := make([]float64, len(candidates))
 	take := func(at int) {
-		pickEmb := embeddingOf(remaining[at])
-		selected = append(selected, candidates[remaining[at]])
+		pick := remaining[at]
+		selected = append(selected, candidates[pick])
 		remaining = append(remaining[:at], remaining[at+1:]...)
 		maxSim = append(maxSim[:at], maxSim[at+1:]...)
-		if len(pickEmb) == 0 {
+		if len(embeddingOf(pick)) == 0 {
 			return
 		}
-		for i, ri := range remaining {
-			candidateEmb := embeddingOf(ri)
-			if len(candidateEmb) == 0 {
-				continue
-			}
-			if sim := cosineSimilarity(candidateEmb, pickEmb); sim > maxSim[i] {
+		sims = sims[:len(remaining)]
+		cosineSimilarities(sims, remaining, pick, usable, norms)
+		for i, sim := range sims {
+			if sim > maxSim[i] {
 				maxSim[i] = sim
 			}
 		}
@@ -197,6 +197,65 @@ func distinctGenres(genres []string) []string {
 		}
 	}
 	return out
+}
+
+// cosineSimilarities sets sims[i] to the cosineSimilarity of vecs[at[i]] and
+// vecs[pick], or 0 where the first is empty. norms holds each vector's l2Norm,
+// so a pair costs only its dot product. Four products are taken side by side,
+// each summed in cosineSimilarity's order, so every value is the one it
+// returns, bit for bit.
+func cosineSimilarities(sims []float64, at []int, pick int, vecs [][]float32, norms []float64) {
+	pickVec, pickNorm := vecs[pick], norms[pick]
+	var batch [4]int
+	n := 0
+	for i, vi := range at {
+		sims[i] = 0
+		switch {
+		case len(vecs[vi]) == 0:
+		case len(vecs[vi]) != len(pickVec):
+			sims[i] = cosineSimilarity(vecs[vi], pickVec)
+		default:
+			batch[n] = i
+			n++
+		}
+		if n < len(batch) {
+			continue
+		}
+		a, b, c, d := at[batch[0]], at[batch[1]], at[batch[2]], at[batch[3]]
+		dotA, dotB, dotC, dotD := dotProducts(pickVec, vecs[a], vecs[b], vecs[c], vecs[d])
+		sims[batch[0]] = dotA / (norms[a] * pickNorm)
+		sims[batch[1]] = dotB / (norms[b] * pickNorm)
+		sims[batch[2]] = dotC / (norms[c] * pickNorm)
+		sims[batch[3]] = dotD / (norms[d] * pickNorm)
+		n = 0
+	}
+	for _, i := range batch[:n] {
+		sims[i] = cosineSimilarity(vecs[at[i]], pickVec)
+	}
+}
+
+// dotProducts returns v's dot product with each of a, b, c and d, all of v's
+// length. A sum waits for its previous addition, so four independent sums take
+// about as long as one.
+func dotProducts(v, a, b, c, d []float32) (dotA, dotB, dotC, dotD float64) {
+	a, b, c, d = a[:len(v)], b[:len(v)], c[:len(v)], d[:len(v)]
+	for i, x := range v {
+		vi := float64(x)
+		dotA += float64(a[i]) * vi
+		dotB += float64(b[i]) * vi
+		dotC += float64(c[i]) * vi
+		dotD += float64(d[i]) * vi
+	}
+	return dotA, dotB, dotC, dotD
+}
+
+// l2Norm returns v's length.
+func l2Norm(v []float32) float64 {
+	var sum float64
+	for _, x := range v {
+		sum += float64(x) * float64(x)
+	}
+	return math.Sqrt(sum)
 }
 
 // cosineSimilarity computes the cosine similarity between two float32 vectors.

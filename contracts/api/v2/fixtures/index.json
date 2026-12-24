@@ -1323,6 +1323,26 @@
       "body_file": "admin_device.json"
     },
     {
+      "name": "admin_device_accounts",
+      "operation_id": "listAdminDeviceAccounts",
+      "scenario": "Two accounts share a username and a device ID and stay separate; each totals its own devices.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/devices/accounts?summary=true",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminDeviceAccountPage",
+      "body_file": "admin_device_accounts.json"
+    },
+    {
       "name": "admin_devices",
       "operation_id": "listAdminDevices",
       "scenario": "Account/device composite identity distinguishes a shared device ID; absent profile metadata is an empty array.",
@@ -7122,7 +7142,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"da3d48a4054ce6a2f653d3710c21135fb8c31b38986285063cea15267d1f36c7\""
+        "ETag": "W/\"d6a062ef347ede9ef3acbb8acfc93a600c0530c57fbbfa8c4dce9af188b29810\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminCollectionCapabilityOutputBody",
@@ -7247,7 +7267,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"9f817210bec50b9161c44e040213a2e21d93d500b611a2cc2ef6ee744f94f1cb\""
+        "ETag": "W/\"fc801302e4e5a4044e4a1b377bf38410758977776b83eb6957405cc5dfb5300f\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -7436,7 +7456,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d670d642614086a99de73e1d46549cd0d04475605d4cb63a12f081e6523efc35\""
+        "ETag": "W/\"905f29291708a1f59db81b1953952ddae536215d8c223e3cd7ffc1837708968b\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCapabilities",
@@ -15962,6 +15982,71 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "rematch_stale_id_permission_denied.json"
+    },
+    {
+      "name": "remote_operation",
+      "operation_id": "requestRemotePlayback",
+      "scenario": "A move remains pending until the destination presents the requested file.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/operations",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"id\":\"22222222-2222-4222-8222-222222222222\",\"action\":\"move\",\"source_id\":\"33333333-3333-4333-8333-333333333333\",\"session_id\":\"44444444-4444-4444-8444-444444444444\",\"target_ids\":[\"11111111-1111-4111-8111-111111111111\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RemoteSnapshot",
+      "body_file": "remote_operation.json"
+    },
+    {
+      "name": "remote_response_expired",
+      "operation_id": "respondRemotePlayback",
+      "scenario": "A command that has expired cannot be claimed.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/responses",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"command_id\":\"22222222-2222-4222-8222-222222222222\",\"result\":\"ready\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "remote_response_expired.json"
+    },
+    {
+      "name": "remote_sync",
+      "operation_id": "syncRemotePlayback",
+      "scenario": "An idle TV registers for this profile. Every collection is present.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/sync",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"name\":\"Office\",\"platform\":\"tvos\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RemoteSnapshot",
+      "body_file": "remote_sync.json"
     },
     {
       "name": "remove_failed_request_ok",

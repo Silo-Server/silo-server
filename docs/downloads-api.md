@@ -1207,10 +1207,12 @@ Server behavior:
 - Completed is a one-way latch; a lower later position does not unwatch an item.
   A completion older than the stored progress still marks the item watched and
   leaves the newer resume position in place, unless the item was marked unwatched
-  or removed from history after it. With the PostgreSQL user store, an older
-  completion is ignored for an audiobook, whose completion Audiobookshelf clients
-  can undo, and for a movie or episode split into parts, where it may be the end
-  of an earlier part.
+  or removed from history after it. For a movie or episode split into parts, an
+  older completion may be the end of another part. The PostgreSQL user store
+  always ignores it. The SQLite store ignores it while the stored progress says
+  which part it is in, which progress from an offline play doesn't. PostgreSQL
+  also ignores it for an audiobook, whose completion Audiobookshelf clients can
+  undo.
 
 ### 7.2 Read server progress
 
