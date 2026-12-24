@@ -324,6 +324,43 @@ func TestEbookUnreadableInfoFileDB(t *testing.T) {
 	lib.want("readable after the upgrade", book, "Edited Emma / Jane Austen / Edited overview / OL2W")
 }
 
+// A folder's files stay with the one book they were about when others arrive,
+// and never draw another file to it.
+func TestEbookFolderInfoStaysWithItsBookDB(t *testing.T) {
+	lib := newBookInfoLibrary(t, "ebooks")
+	lib.epub("Box/First.epub", `<title>First</title>`)
+	lib.write("Box/metadata.opf", `<package><metadata><title>Second</title></metadata></package>`)
+	// Same title and author, but the tags name two works.
+	lib.epub("A {hardcover-1}/Emma.epub", `<title>Emma</title><creator>Austen</creator>`)
+	lib.fb2("B {hardcover-2}/Emma.fb2", "Emma", "Austen")
+	// Control: one work, or none named, is one book.
+	lib.fb2("C/Emma.fb2", "Persuasion", "Austen")
+	lib.epub("D/Emma.epub", `<title>Persuasion</title><creator>Austen</creator>`)
+	// Two files whose names differ in case, and an info file for one.
+	lib.epub("Case/Book.epub", `<title>Upper</title>`)
+	lib.epub("Case/book.epub", `<title>Lower</title>`)
+	lib.write("Case/Book.opf", `<package><metadata><title>Info Upper</title></metadata></package>`)
+	lib.scan()
+	lib.want("first, alone", "Box/First.epub", "Second")
+	if lib.id("A {hardcover-1}/Emma.epub") == lib.id("B {hardcover-2}/Emma.fb2") {
+		t.Error("two files whose tags name different works share an item")
+	}
+	if lib.id("C/Emma.fb2") != lib.id("D/Emma.epub") {
+		t.Error("two formats of one book have an item each")
+	}
+	lib.want("info file of the same case", "Case/Book.epub", "Info Upper")
+	lib.want("other case", "Case/book.epub", "Lower")
+
+	lib.write("Box/Second.cbr", "comic")
+	lib.scanFile("Box/Second.cbr")
+	if lib.id("Box/First.epub") == lib.id("Box/Second.cbr") {
+		t.Error("the new file joined the item its neighbor's metadata.opf described")
+	}
+	lib.want("first, no longer alone", "Box/First.epub", "First")
+	lib.scan()
+	lib.want("second", "Box/Second.cbr", "Second")
+}
+
 // What only one file of an ebook gave goes with that file.
 func TestEbookFileLeavesWithItsInfoDB(t *testing.T) {
 	lib := newBookInfoLibrary(t, "ebooks")
@@ -403,6 +440,16 @@ func TestAudiobookInfoFilesDB(t *testing.T) {
 		t.Fatalf("renamed folder became item %s, want %s", after, before)
 	}
 	lib.want("tag removed", "Jane Austen/Emma/part1.mp3", "Tagged Emma / Tagged Author / Tagged overview")
+
+	// A folder that names another work is another book, however alike the rest is.
+	lib.audio("Persuasion {openlibrary-OL7W}/a.mp3", `"album":"Persuasion","artist":"Tagged Author",`+narrator)
+	lib.scan()
+	before = lib.id("Persuasion {openlibrary-OL7W}/a.mp3")
+	lib.rename("Persuasion {openlibrary-OL7W}", "Persuasion {openlibrary-OL8W}")
+	lib.scan()
+	if after := lib.id("Persuasion {openlibrary-OL8W}/a.mp3"); after == before {
+		t.Error("a folder tagged with another work took over the old book's item")
+	}
 }
 
 // bookGate runs body, a PL/pgSQL statement, before each write to table by a

@@ -192,6 +192,13 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 	}
 	folders := newEbookFolders(candidates)
 	workers := ebookScanWorkers()
+	if len(infoSources) > len(candidates) {
+		// One file arrived beside another book: read that book again first, in
+		// case the folder's info files were taken to be about it.
+		candidates = slices.Concat(slices.DeleteFunc(slices.Sorted(maps.Keys(infoSources)),
+			func(file string) bool { return slices.Contains(candidates, file) }), candidates)
+		workers = 1
+	}
 
 	if len(candidates) == 0 {
 		return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, nil, fullScan, warning, result)
@@ -661,11 +668,16 @@ func (s *Scanner) reconcileEbookFileWithSkipState(ctx context.Context, folder *m
 	if err != nil {
 		return fmt.Errorf("parse ebook file %s: %w", filePath, err)
 	}
+	// Only what is about this file alone groups it with other files. A folder's
+	// info files are about whichever book was alone there when they were read.
+	keyed := parsed
+	keyed.applyInfo(read.own(candidate.info))
+	keyed.fillFromPath(filePath)
+	groupKey := ebookContentGroupKey(&keyed, filePath)
 	parsed.applyInfo(read.merged())
 	parsed.WorkIDs = fillWorkIDs(parsed.WorkIDs, read.TagIDs)
 	parsed.fillFromPath(filePath)
 
-	groupKey := ebookContentGroupKey(&parsed, filePath)
 	group := groupLocks.mutex(groupKey)
 	group.Lock()
 	defer group.Unlock()
@@ -988,7 +1000,7 @@ func applyEbookToMediaItem(item *models.MediaItem, book *parsedEbook) {
 // that already owns another file of the same format is excluded, so two
 // distinct books whose sparse metadata collides on the same key (e.g. every
 // volume carrying the series name as its title) stay separate items instead of
-// silently merging.
+// silently merging. So is one whose files name another work than book's do.
 func (s *Scanner) findEbookByContentGroupKey(ctx context.Context, folderID int, groupKey string, book *parsedEbook, filePath string) (string, error) {
 	var id string
 	err := s.fileRepo.Pool().QueryRow(ctx, `
@@ -1007,10 +1019,11 @@ func (s *Scanner) findEbookByContentGroupKey(ctx context.Context, folderID int, 
 			  AND lower(dup.container) = lower($4)
 			  AND dup.file_path <> $5
 		  )
+		  AND NOT `+otherWorkWhere("mf.content_id", "$6")+`
 		ORDER BY CASE WHEN lower(trim(mi.status)) = 'matched' THEN 0 ELSE 1 END,
 		         mf.id ASC
 		LIMIT 1
-	`, folderID, ebookGroupKeyVersion, groupKey, book.Format, filePath).Scan(&id)
+	`, folderID, ebookGroupKeyVersion, groupKey, book.Format, filePath, book.WorkIDs).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

@@ -83,13 +83,18 @@ func newBookInfoSource(dir string, names, ownNames []string, alone bool, tagged 
 		if _, ok := slices.BinarySearch(names, want); ok {
 			return want
 		}
-		// Letter case counts where it can tell two books apart.
-		if alone {
-			if i := slices.IndexFunc(names, func(name string) bool { return strings.EqualFold(name, want) }); i >= 0 {
-				return names[i]
+		// Another letter case will do when only one book and one file can be meant.
+		found := ""
+		for _, name := range names {
+			if !alone || !strings.EqualFold(name, want) {
+				continue
 			}
+			if found != "" {
+				return ""
+			}
+			found = name
 		}
-		return ""
+		return found
 	}
 	for _, own := range ownNames {
 		if path := add(find(own + ".opf")); source.own == "" {
@@ -138,13 +143,13 @@ func ebookInfoSource(filePath string, listing bookInfoListing, alone bool) bookI
 
 // ebookFolders maps each folder to the name of the one ebook in it, "" when it
 // holds several. The formats of one book ("Title.epub", "Title.mobi") share a
-// name.
+// name, letter case included: names that differ in case are two books.
 type ebookFolders map[string]string
 
 func newEbookFolders(files []string) ebookFolders {
 	folders := make(ebookFolders)
 	for _, file := range files {
-		dir, name := filepath.Dir(file), strings.ToLower(ebookTitleFromPath(file))
+		dir, name := filepath.Dir(file), ebookTitleFromPath(file)
 		if known, ok := folders[dir]; ok && known != name {
 			name = ""
 		}
@@ -154,13 +159,15 @@ func newEbookFolders(files []string) ebookFolders {
 }
 
 func (f ebookFolders) alone(file string) bool {
-	name := strings.ToLower(ebookTitleFromPath(file))
+	name := ebookTitleFromPath(file)
 	return name != "" && f[filepath.Dir(file)] == name
 }
 
 // listedEbookInfoSources is ebookInfoSource for a scan of one file, which walked
 // nothing: it reads the file's folder once, under the ignore files a library walk
-// obeys there, so both scans find the same info files.
+// obeys there, so both scans find the same info files. When one other book is in
+// the folder, it returns the source of that book's files too: that book may have
+// been alone until now, with the folder's info files taken to be about it.
 func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots []string) map[string]bookInfoSource {
 	dir := filepath.Dir(filePath)
 	var rules []ignoreRules
@@ -198,7 +205,9 @@ func listedEbookInfoSources(ctx context.Context, filePath string, libraryRoots [
 	}
 	listing := make(bookInfoListing)
 	listing.add(dir, names)
-	files = files[:1]
+	if len(titles) != 2 {
+		files = files[:1]
+	}
 	sources := make(map[string]bookInfoSource, len(files))
 	for _, file := range files {
 		sources[file] = ebookInfoSource(file, listing, len(titles) == 1)
@@ -311,6 +320,14 @@ func (s bookInfoSource) read(ctx context.Context, stored *storedBookInfo) bookIn
 		read.Files = append(read.Files, file)
 	}
 	return read
+}
+
+// own is what the info file named after the book says.
+func (r bookInfoRead) own(source bookInfoSource) bookInfo {
+	if file := r.file(filepath.Base(source.own)); file.Info != nil {
+		return *file.Info
+	}
+	return bookInfo{}
 }
 
 // file returns the read of the info file name, or an empty one.
@@ -475,6 +492,15 @@ func (r *FileRepository) settleBookInfo(ctx context.Context, folderID int, root,
 		return fmt.Errorf("settle book info: %w", err)
 	}
 	return nil
+}
+
+// otherWorkWhere is true when the files of the item contentIDExpr name another
+// work than idsExpr, a JSON object of work ids by key, does. Such an item is
+// another book, however alike the details are.
+func otherWorkWhere(contentIDExpr, idsExpr string) string {
+	return `EXISTS (SELECT 1 FROM media_item_work_ids other_work
+		WHERE other_work.content_id = ` + contentIDExpr + ` AND other_work.source = '` + bookid.SourceFile + `'
+		  AND other_work.provider_id <> ` + idsExpr + `::jsonb ->> other_work.provider)`
 }
 
 // dropMissingBookInfo takes back the work ids that only a file now missing

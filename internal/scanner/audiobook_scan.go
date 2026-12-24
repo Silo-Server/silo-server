@@ -46,7 +46,7 @@ const audiobookMultipartKind = "multipart"
 // both are materialized, and media_items is read by primary key. The type is
 // tested on the materialized rows: tested on media_items itself, it lets the
 // planner scan the partial books index once per candidate.
-const audiobookDuplicateCandidateSQL = `
+var audiobookDuplicateCandidateSQL = `
 	WITH cand AS MATERIALIZED (
 		SELECT ipa.content_id
 		FROM item_people ipa
@@ -99,6 +99,7 @@ const audiobookDuplicateCandidateSQL = `
 	   OR t.normalized_title LIKE $6 || ' %'
 	   OR $6 LIKE t.normalized_title || ' %'
 	  )
+	  AND NOT ` + otherWorkWhere("mi.content_id", "$7") + `
 	ORDER BY ABS(f.dur - $4), LENGTH(mi.title), mi.content_id
 	LIMIT 25
 `
@@ -1588,8 +1589,8 @@ func (s *Scanner) updateAudiobookMediaItemTx(ctx context.Context, tx pgx.Tx, con
 // attribute (author, narrator, year, duration) is missing — under-tagged files
 // don't qualify for automatic dedup.
 //
-// The rule, per pickAudiobookDuplicate: a moved or renamed folder keeps its
-// item; two copies on disk are two items. A candidate is reused only when it
+// Files that name another work than the item's do are another book. Otherwise the
+// rule, per pickAudiobookDuplicate: a moved or renamed folder keeps its item; two copies on disk are two items. A candidate is reused only when it
 // carries every tagged credit and none of its indexed files in this library
 // is still on disk.
 func (s *Scanner) findAudiobookDuplicate(ctx context.Context, folderID int, book *parsedAudiobook, cleanTitle string) *models.MediaItem {
@@ -1622,6 +1623,7 @@ func (s *Scanner) findAudiobookDuplicate(ctx context.Context, folderID int, book
 		totalDuration,
 		tolerance,
 		titleKey,
+		book.WorkIDs,
 	)
 	if err != nil {
 		return nil

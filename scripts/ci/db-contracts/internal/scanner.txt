@@ -6,6 +6,9 @@
 # An ebook file that leaves or moves takes along what only it or its info file gave.
 ./internal/scanner TestEbookFileLeavesWithItsInfoDB
 
+# A folder's info file never joins two different books, nor do work ids that differ.
+./internal/scanner TestEbookFolderInfoStaysWithItsBookDB
+
 # A matched ebook keeps its ISBN, an unmatched one loses the one its files dropped.
 ./internal/scanner TestEbookInfoFileISBNDB
 
