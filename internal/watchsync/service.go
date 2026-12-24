@@ -1716,7 +1716,36 @@ func (s *Service) matchResumePoints(ctx context.Context, conn Connection, rows [
 			position: duration * matched[i].ProgressPercent / 100, duration: duration,
 		})
 	}
-	return points, nil
+	return s.withoutOutdatedPoints(ctx, conn, points, result)
+}
+
+// withoutOutdatedPoints drops the points in shows the profile has watched since
+// the pause, and counts them in result. Home offers a show's unfinished episode
+// before its next one, so an old pause would hide where the viewer is now.
+func (s *Service) withoutOutdatedPoints(ctx context.Context, conn Connection, points []resumePoint, result *ImportProgressResult) ([]resumePoint, error) {
+	finder, ok := s.repo.(interface {
+		OutdatedResumePoints(ctx context.Context, userID int, profileID string, mediaItemIDs []string, pausedAt []time.Time) (map[int]bool, error)
+	})
+	if !ok || len(points) == 0 {
+		return points, nil
+	}
+	ids, pausedAt := make([]string, len(points)), make([]time.Time, len(points))
+	for i, point := range points {
+		ids[i], pausedAt[i] = point.mediaItemID, point.pausedAt
+	}
+	outdated, err := finder.OutdatedResumePoints(ctx, conn.UserID, conn.ProfileID, ids, pausedAt)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]resumePoint, 0, len(points))
+	for i, point := range points {
+		if outdated[i] {
+			result.Skipped++
+			continue
+		}
+		kept = append(kept, point)
+	}
+	return kept, nil
 }
 
 // saveResumePoint saves point unless the profile finished the title, or saved

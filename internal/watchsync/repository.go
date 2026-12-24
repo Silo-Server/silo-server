@@ -1395,6 +1395,55 @@ const mediaDurationsQuery = `
 		GROUP BY item_id
 	`
 
+// outdatedResumePointsQuery finds the pauses ($3 episodes, $4 times) older than
+// the newest progress or pause in their show. Progress counts as Home counts it:
+// a finished episode or a saved position. Watching a special doesn't move a
+// viewer's place in the regular episodes. A newer row of the paused episode
+// itself may count, because the import would not replace it either.
+const outdatedResumePointsQuery = `
+		WITH point AS (
+			SELECT p.n, p.paused_at, e.series_id, e.season_number
+			FROM unnest($3::text[], $4::timestamptz[]) WITH ORDINALITY AS p(item_id, paused_at, n)
+			JOIN episodes e ON e.content_id = p.item_id
+		), activity AS (
+			SELECT series_id, season_number, paused_at AS at FROM point
+			UNION ALL
+			SELECT e.series_id, e.season_number, uwp.updated_at
+			FROM (SELECT DISTINCT series_id FROM point) show
+			JOIN episodes e ON e.series_id = show.series_id
+			JOIN user_watch_progress uwp ON uwp.user_id = $1 AND uwp.profile_id = $2 AND uwp.media_item_id = e.content_id
+			WHERE uwp.completed OR uwp.position_seconds > 0
+		), latest AS (
+			SELECT series_id, MAX(at) AS any_episode, MAX(at) FILTER (WHERE season_number > 0) AS regular_episode
+			FROM activity
+			GROUP BY series_id
+		)
+		SELECT point.n
+		FROM point
+		JOIN latest ON latest.series_id = point.series_id
+		WHERE point.paused_at < CASE WHEN point.season_number = 0 THEN latest.any_episode ELSE latest.regular_episode END
+	`
+
+// OutdatedResumePoints reports, by index, the episode pauses the profile has
+// watched past: it has newer progress, or a newer pause among these, in the same
+// show. It reads progress from Postgres, so with the SQLite user store only the
+// other pauses count.
+func (r *PostgresRepository) OutdatedResumePoints(ctx context.Context, userID int, profileID string, mediaItemIDs []string, pausedAt []time.Time) (map[int]bool, error) {
+	rows, err := r.pool.Query(ctx, outdatedResumePointsQuery, userID, profileID, mediaItemIDs, pausedAt)
+	if err != nil {
+		return nil, fmt.Errorf("find outdated resume points: %w", err)
+	}
+	ordinals, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("read outdated resume points: %w", err)
+	}
+	outdated := make(map[int]bool, len(ordinals))
+	for _, ordinal := range ordinals {
+		outdated[ordinal-1] = true
+	}
+	return outdated, nil
+}
+
 func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports []HistoryExport) error {
 	for len(exports) > 0 {
 		n := historyExportUpsertBatchLen(exports)
