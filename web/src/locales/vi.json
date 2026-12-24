@@ -138464,7 +138464,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Đặt thời gian đoạn mở đầu, tóm tắt, danh đề và đoạn xem trước. Dùng m:ss hoặc h:mm:ss; để trống cả hai ô để xóa một điểm đánh dấu. Điểm đánh dấu đã xóa sẽ không xuất hiện lại qua các lần phát hiện và quét lại cho đến khi bạn đặt lại hoặc dùng điểm đánh dấu tự động."
+      "value": "Đặt thời gian đoạn mở đầu, tóm tắt, danh đề và đoạn xem trước. Dùng m:ss hoặc h:mm:ss; để trống cả hai ô để xóa một điểm đánh dấu. Điểm đánh dấu đã xóa sẽ vẫn vắng mặt qua các lần phát hiện và quét lại cho đến khi bạn đặt lại."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

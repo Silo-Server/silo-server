@@ -163711,7 +163711,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Nustatykite įžangos, santraukos, titrų ir peržiūros laikus. Naudokite formatą m:ss arba h:mm:ss; jei norite pašalinti žymę, palikite abu laukus tuščius. Pašalintos žymės neatsiranda per aptikimą ir pakartotinius nuskaitymus, kol vėl jų nenustatysite arba nepasirinksite parinkties „Naudoti automatines žymes“."
+      "value": "Nustatykite įžangos, santraukos, titrų ir peržiūros laikus. Naudokite formatą m:ss arba h:mm:ss; jei norite pašalinti žymę, palikite abu laukus tuščius. Pašalintos žymės neatsiranda per aptikimą ir pakartotinius nuskaitymus, kol vėl jų nenustatysite."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

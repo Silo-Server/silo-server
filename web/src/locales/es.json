@@ -149777,7 +149777,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Define los tiempos de la intro, el resumen, los créditos y el avance. Usa m:ss o h:mm:ss; deja ambos campos vacíos para quitar un marcador. Los marcadores quitados no vuelven a aparecer con la detección ni los reescaneos hasta que los definas de nuevo o uses los marcadores automáticos."
+      "value": "Define los tiempos de la intro, el resumen, los créditos y el avance. Usa m:ss o h:mm:ss; deja ambos campos vacíos para quitar un marcador. Los marcadores quitados no vuelven a aparecer con la detección ni los reescaneos hasta que los definas de nuevo."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

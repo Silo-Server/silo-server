@@ -137966,7 +137966,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Ange tider för intro, sammanfattning, eftertexter och förhandsvisning. Använd m:ss eller h:mm:ss; lämna båda fälten tomma för att ta bort en markör. Borttagna markörer förblir borta vid identifiering och omsökningar tills du anger dem igen eller använder automatiska markörer."
+      "value": "Ange tider för intro, sammanfattning, eftertexter och förhandstitt. Använd m:ss eller h:mm:ss; lämna båda fälten tomma för att ta bort en markör. Borttagna markörer förblir borta vid identifiering och omsökningar tills du anger dem igen."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

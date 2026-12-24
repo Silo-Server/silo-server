@@ -149627,7 +149627,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Defina os tempos de abertura, recapitulação, créditos e prévia. Use m:ss ou h:mm:ss; deixe os dois campos vazios para remover um marcador. Marcadores removidos continuam ausentes em detecções e novas verificações até você defini-los novamente ou usar os marcadores automáticos."
+      "value": "Defina os tempos de abertura, recapitulação, créditos e prévia. Use m:ss ou h:mm:ss; deixe os dois campos vazios para remover um marcador. Marcadores removidos continuam ausentes em detecções e novas verificações até você defini-los novamente."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

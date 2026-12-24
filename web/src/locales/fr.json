@@ -149345,7 +149345,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Définissez les temps de l’intro, du récapitulatif, du générique et de l’aperçu. Utilisez m:ss ou h:mm:ss ; laissez les deux champs vides pour supprimer un marqueur. Les marqueurs supprimés restent absents lors de la détection et des nouvelles analyses jusqu’à ce que vous les définissiez à nouveau ou que vous utilisiez les marqueurs automatiques."
+      "value": "Définissez les temps de l’intro, du récapitulatif, du générique et de l’aperçu. Utilisez m:ss ou h:mm:ss ; laissez les deux champs vides pour supprimer un marqueur. Les marqueurs supprimés restent absents lors de la détection et des nouvelles analyses jusqu’à ce que vous les définissiez à nouveau."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

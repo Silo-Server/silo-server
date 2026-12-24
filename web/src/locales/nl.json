@@ -137306,7 +137306,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Stel de tijden in voor intro, samenvatting, aftiteling en vooruitblik. Gebruik m:ss of h:mm:ss; laat beide velden leeg om een markering te verwijderen. Verwijderde markeringen blijven weg bij detectie en nieuwe scans tot je ze opnieuw instelt of automatische markeringen gebruikt."
+      "value": "Stel de tijden in voor intro, samenvatting, aftiteling en vooruitblik. Gebruik m:ss of h:mm:ss; laat beide velden leeg om een markering te verwijderen. Verwijderde markeringen blijven weg bij detectie en nieuwe scans tot je ze opnieuw instelt."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

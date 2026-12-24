@@ -145002,6 +145002,12 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
+      "value": "\u200F\u202ESet intro, recap, credits, and preview times. Use m:ss or h:mm:ss; leave both fields empty to remove a marker. Removed markers stay absent through detection and rescans until you set them again.\u202C"
+    }
+  ],
+  "web.markers.dialog.descriptionWithReset": [
+    {
+      "type": 0,
       "value": "\u200F\u202ESet intro, recap, credits, and preview times. Use m:ss or h:mm:ss; leave both fields empty to remove a marker. Removed markers stay absent through detection and rescans until you set them again or use automatic markers.\u202C"
     }
   ],
@@ -145088,7 +145094,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis removes the markers you set or removed on this version, so detection and marker providers can place them again.\u202C"
+      "value": "\u200F\u202EThis discards every marker change made by hand on this version. Those markers stay missing until detection or a marker provider finds them, which may not happen.\u202C"
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

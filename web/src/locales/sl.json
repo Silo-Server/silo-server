@@ -161946,7 +161946,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Nastavite čase za uvod, povzetek, odjavno špico in predogled. Uporabite m:ss ali h:mm:ss; za odstranitev oznake pustite obe polji prazni. Odstranjene oznake ostanejo odsotne tudi ob zaznavanju in ponovnih pregledih, dokler jih znova ne nastavite ali ne uporabite samodejnih oznak."
+      "value": "Nastavite čase za uvod, povzetek, odjavno špico in predogled. Uporabite m:ss ali h:mm:ss; za odstranitev oznake pustite obe polji prazni. Odstranjene oznake ostanejo odsotne tudi ob zaznavanju in ponovnih pregledih, dokler jih znova ne nastavite."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

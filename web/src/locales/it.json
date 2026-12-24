@@ -149623,7 +149623,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Imposta i tempi di intro, riepilogo, titoli di coda e anteprima. Usa m:ss o h:mm:ss; lascia vuoti entrambi i campi per rimuovere un marcatore. I marcatori rimossi restano assenti anche dopo rilevamenti e nuove scansioni finché non li imposti di nuovo o non usi i marcatori automatici."
+      "value": "Imposta i tempi di intro, riepilogo, titoli di coda e anteprima. Usa m:ss o h:mm:ss; lascia vuoti entrambi i campi per rimuovere un marcatore. I marcatori rimossi restano assenti anche dopo rilevamenti e nuove scansioni finché non li imposti di nuovo."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

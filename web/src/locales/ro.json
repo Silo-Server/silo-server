@@ -150257,7 +150257,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Setați timpii pentru intro, recapitulare, generic și previzualizare. Folosiți m:ss sau h:mm:ss; lăsați ambele câmpuri goale pentru a elimina un marcaj. Marcajele eliminate rămân absente după detectare și rescanări până când le setați din nou sau folosiți marcajele automate."
+      "value": "Setați timpii pentru intro, recapitulare, generic și previzualizare. Folosiți m:ss sau h:mm:ss; lăsați ambele câmpuri goale pentru a elimina un marcaj. Marcajele eliminate rămân absente după detectare și rescanări până când le setați din nou."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

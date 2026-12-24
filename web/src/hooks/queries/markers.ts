@@ -76,10 +76,11 @@ export function useSetFileMarkers(itemId: string) {
  * The web app can be newer than the server that answers, which would refuse
  * the request.
  */
-export function useManualMarkerReset() {
+export function useManualMarkerReset(enabled: boolean) {
   const { data } = useQuery({
     queryKey: ["playback", "connection-capabilities"],
     queryFn: () => v2("GET /api/v2/playback/capabilities"),
+    enabled,
   });
   return data?.features.includes("manual_marker_reset_v1") === true;
 }

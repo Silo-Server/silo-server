@@ -139010,7 +139010,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Määrake intro, kokkuvõtte, lõputiitrite ja eelvaate ajad. Kasutage vormingut m:ss või h:mm:ss; märgise eemaldamiseks jätke mõlemad väljad tühjaks. Eemaldatud märgised jäävad tuvastamisel ja uuesti skannimisel puudu, kuni need uuesti määrate või kasutate automaatseid märgiseid."
+      "value": "Määrake intro, kokkuvõtte, lõputiitrite ja eelvaate ajad. Kasutage vormingut m:ss või h:mm:ss; märgise eemaldamiseks jätke mõlemad väljad tühjaks. Eemaldatud märgised jäävad tuvastamisel ja uuesti skannimisel puudu, kuni need uuesti määrate."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

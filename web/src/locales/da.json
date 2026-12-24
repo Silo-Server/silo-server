@@ -137940,7 +137940,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Angiv tider for intro, resumé, rulletekster og forhåndsvisning. Brug m:ss eller h:mm:ss; lad begge felter være tomme for at fjerne en markør. Fjernede markører forbliver væk under registrering og genscanninger, indtil du angiver dem igen eller bruger automatiske markører."
+      "value": "Angiv tider for intro, resumé, rulletekster og forhåndsvisning. Brug m:ss eller h:mm:ss; lad begge felter være tomme for at fjerne en markør. Fjernede markører forbliver væk under registrering og genscanninger, indtil du angiver dem igen."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

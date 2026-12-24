@@ -162248,7 +162248,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Nastavte časy úvodu, shrnutí, závěrečných titulků a upoutávky. Použijte formát m:ss nebo h:mm:ss; chcete-li značku odebrat, nechte obě pole prázdná. Odebrané značky zůstanou odebrané i při detekci a opakovaném skenování, dokud je znovu nenastavíte nebo nepoužijete automatické značky."
+      "value": "Nastavte časy úvodu, rekapitulace, titulků a ukázky. Použijte formát m:ss nebo h:mm:ss; chcete-li značku odebrat, nechte obě pole prázdná. Odebrané značky zůstanou odebrané i při detekci a opakovaném skenování, dokud je znovu nenastavíte."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

@@ -136620,7 +136620,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Giriş, özet, jenerik ve önizleme zamanlarını ayarlayın. m:ss veya h:mm:ss biçimini kullanın; bir işaretçiyi kaldırmak için iki alanı da boş bırakın. Kaldırılan işaretçiler, siz yeniden ayarlayana veya “Otomatik işaretçileri kullan” düğmesini seçene kadar algılama ve yeniden taramalarda da eklenmez."
+      "value": "Giriş, özet, jenerik ve önizleme zamanlarını ayarlayın. m:ss veya h:mm:ss biçimini kullanın; bir işaretçiyi kaldırmak için iki alanı da boş bırakın. Kaldırılan işaretçiler, siz yeniden ayarlayana kadar algılama ve yeniden taramalarda da eklenmez."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

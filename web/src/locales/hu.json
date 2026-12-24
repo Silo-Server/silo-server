@@ -137668,7 +137668,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Adja meg az intró, az összefoglaló, a stáblista és az előzetes idejét. Használja az m:ss vagy a h:mm:ss formátumot; egy jelölő eltávolításához hagyja üresen mindkét mezőt. Az eltávolított jelölők az észlelés és az újraolvasás után sem jelennek meg, amíg újra be nem állítja őket, vagy nem választja az Automatikus jelölők használata lehetőséget."
+      "value": "Adja meg az intró, az összefoglaló, a stáblista és az előzetes idejét. Használja az m:ss vagy a h:mm:ss formátumot; egy jelölő eltávolításához hagyja üresen mindkét mezőt. Az eltávolított jelölők az észlelés és az újraolvasás után sem jelennek meg, amíg újra be nem állítja őket."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

@@ -162598,7 +162598,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Nastavte časy úvodu, zhrnutia, záverečných titulkov a ukážky. Použite formát m:ss alebo h:mm:ss; ak chcete značku odstrániť, nechajte obe polia prázdne. Odstránené značky sa nevrátia ani pri rozpoznávaní a opätovnom prehľadávaní, kým ich znova nenastavíte alebo nepoužijete automatické značky."
+      "value": "Nastavte časy úvodu, zhrnutia, záverečných titulkov a ukážky. Použite formát m:ss alebo h:mm:ss; ak chcete značku odstrániť, nechajte obe polia prázdne. Odstránené značky sa nevrátia ani pri rozpoznávaní a opätovnom prehľadávaní, kým ich znova nenastavíte."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

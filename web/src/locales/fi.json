@@ -138336,7 +138336,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Aseta alkutunnusten, kertausten, lopputekstien ja esikatselujen ajat. Käytä muotoa m:ss tai h:mm:ss; poista merkki jättämällä molemmat kentät tyhjiksi. Poistetut merkit pysyvät poissa tunnistuksista ja uudelleenskannauksista huolimatta, kunnes asetat ne uudelleen tai valitset Käytä automaattisia merkkejä."
+      "value": "Aseta alkutunnarin, kertauksen, lopputekstien ja ennakkokatsauksen ajat. Käytä muotoa m:ss tai h:mm:ss; jätä molemmat kentät tyhjiksi, niin merkki poistetaan. Poistetut merkit pysyvät poissa tunnistuksista ja uudelleenskannauksista huolimatta, kunnes asetat ne uudelleen."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

@@ -137516,7 +137516,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Lege die Zeiten für Intro, Rückblick, Abspann und Vorschau fest. Verwende m:ss oder h:mm:ss; lass beide Felder leer, um einen Marker zu entfernen. Entfernte Marker bleiben auch bei Erkennung und erneuten Scans entfernt, bis du sie wieder festlegst oder automatische Marker verwendest."
+      "value": "Lege die Zeiten für Intro, Rückblick, Abspann und Vorschau fest. Verwende m:ss oder h:mm:ss; lass beide Felder leer, um einen Marker zu entfernen. Entfernte Marker bleiben auch bei Erkennung und erneuten Scans entfernt, bis du sie wieder festlegst."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

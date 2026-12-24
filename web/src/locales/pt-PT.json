@@ -150113,7 +150113,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Defina os tempos de introdução, resumo, créditos e pré-visualização. Use m:ss ou h:mm:ss; deixe ambos os campos vazios para remover um marcador. Os marcadores removidos continuam ausentes durante a deteção e as novas análises até os definir novamente ou usar marcadores automáticos."
+      "value": "Defina os tempos de introdução, resumo, créditos e antevisão. Use m:ss ou h:mm:ss; deixe ambos os campos vazios para remover um marcador. Os marcadores removidos continuam ausentes durante a deteção e as novas análises até os definir novamente."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

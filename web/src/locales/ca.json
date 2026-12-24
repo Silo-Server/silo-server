@@ -150167,7 +150167,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Defineix els temps de la introducció, el resum, els crèdits i l’avançament. Utilitza m:ss o h:mm:ss; deixa els dos camps buits per eliminar un marcador. Els marcadors eliminats no tornen a aparèixer amb la detecció ni amb les reanàlisis fins que els tornis a definir o utilitzis els marcadors automàtics."
+      "value": "Defineix els temps de la introducció, el resum, els crèdits i l’avançament. Utilitza m:ss o h:mm:ss; deixa els dos camps buits per eliminar un marcador. Els marcadors eliminats no tornen a aparèixer amb la detecció ni amb les reanàlisis fins que els tornis a definir."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

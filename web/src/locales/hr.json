@@ -150120,7 +150120,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Postavite vremena za uvod, sažetak, odjavnu špicu i pretpregled. Koristite m:ss ili h:mm:ss; ostavite oba polja prazna da biste uklonili oznaku. Uklonjene oznake ostaju odsutne i nakon detekcije i ponovnih skeniranja dok ih ponovno ne postavite ili ne odaberete „Koristi automatske oznake“."
+      "value": "Postavite vremena za uvod, sažetak, odjavnu špicu i najavu. Koristite m:ss ili h:mm:ss; ostavite oba polja prazna da biste uklonili oznaku. Uklonjene oznake ostaju odsutne i nakon detekcije i ponovnih skeniranja dok ih ponovno ne postavite."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

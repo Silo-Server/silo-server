@@ -126370,7 +126370,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Atur waktu intro, rekap, kredit, dan pratinjau. Gunakan m:ss atau h:mm:ss; kosongkan kedua kolom untuk menghapus penanda. Penanda yang dihapus tetap tidak ada selama deteksi dan pemindaian ulang sampai Anda mengaturnya lagi atau menggunakan penanda otomatis."
+      "value": "Atur waktu intro, rekap, kredit, dan pratinjau. Gunakan m:ss atau h:mm:ss; kosongkan kedua kolom untuk menghapus penanda. Penanda yang dihapus tetap tidak ada selama deteksi dan pemindaian ulang sampai Anda mengaturnya lagi."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

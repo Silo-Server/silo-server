@@ -162678,7 +162678,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Ustaw czasy czołówki, streszczenia, napisów końcowych i zapowiedzi. Użyj formatu m:ss lub h:mm:ss; zostaw oba pola puste, aby usunąć znacznik. Usunięte znaczniki nie wracają przy wykrywaniu ani ponownym skanowaniu, dopóki nie ustawisz ich ponownie lub nie wybierzesz opcji „Użyj automatycznych znaczników”."
+      "value": "Ustaw czasy czołówki, streszczenia, napisów końcowych i zapowiedzi. Użyj formatu m:ss lub h:mm:ss; zostaw oba pola puste, aby usunąć znacznik. Usunięte znaczniki nie wracają przy wykrywaniu ani ponownym skanowaniu, dopóki nie ustawisz ich ponownie."
     }
   ],
   "web.markers.dialog.endBeforeStart": [

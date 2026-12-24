@@ -158,14 +158,21 @@ function fieldsFromResponse(data: FileMarkersResponse): FieldState {
  */
 export function MarkerEditor({ open, onOpenChange, ...body }: MarkerEditorProps) {
   const t = useT();
+  const canReset = useManualMarkerReset(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("web.markers.editTitle")}</DialogTitle>
-          <DialogDescription>{t("web.markers.dialog.description")}</DialogDescription>
+          <DialogDescription>
+            {t(
+              canReset
+                ? "web.markers.dialog.descriptionWithReset"
+                : "web.markers.dialog.description",
+            )}
+          </DialogDescription>
         </DialogHeader>
-        <MarkerEditorBody {...body} onClose={() => onOpenChange(false)} />
+        <MarkerEditorBody {...body} canReset={canReset} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
@@ -181,8 +188,12 @@ function MarkerEditorBody({
   versions,
   playbackVariants,
   defaultFileId,
+  canReset,
   onClose,
-}: Omit<MarkerEditorProps, "open" | "onOpenChange"> & { onClose: () => void }) {
+}: Omit<MarkerEditorProps, "open" | "onOpenChange"> & {
+  canReset: boolean;
+  onClose: () => void;
+}) {
   const t = useT();
   const isAdmin = useIsActingAdmin();
   const options = useMemo(
@@ -204,7 +215,6 @@ function MarkerEditorBody({
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setFileMarkers = useSetFileMarkers(itemId);
   const resetFileMarkers = useResetFileMarkers(itemId);
-  const canReset = useManualMarkerReset();
   const saving = setFileMarkers.isPending || resetFileMarkers.isPending;
   const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;

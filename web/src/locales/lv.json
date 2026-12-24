@@ -152043,7 +152043,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Iestatiet ievada, kopsavilkuma, titru un priekšskatījuma laikus. Izmantojiet formātu m:ss vai h:mm:ss; lai noņemtu atzīmi, atstājiet abus laukus tukšus. Noņemtās atzīmes netiek atjaunotas, arī noteikšanas un atkārtotas skenēšanas laikā, līdz tās atkal iestatāt vai izmantojat automātiskās atzīmes."
+      "value": "Iestatiet ievada, kopsavilkuma, titru un priekšskatījuma laikus. Izmantojiet formātu m:ss vai h:mm:ss; lai noņemtu atzīmi, atstājiet abus laukus tukšus. Noņemtās atzīmes netiek atjaunotas, arī noteikšanas un atkārtotas skenēšanas laikā, līdz tās atkal iestatāt."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
