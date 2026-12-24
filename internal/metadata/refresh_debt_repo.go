@@ -416,7 +416,8 @@ func (r *RefreshDebtRepository) DeleteTargetDebt(ctx context.Context, targetType
 // is not due or leased and was last attempted before attemptedBefore. Otherwise
 // the schedule stays and only the reason is added, so a running refresh retains
 // it when settling core metadata. The added reason also lifts a parked row to
-// the default priority, so a view can queue it. All conditions are evaluated against the current row atomically.
+// the default priority, so a view can queue it. All conditions are evaluated
+// against the current row atomically.
 func (r *RefreshDebtRepository) RestartTerminalEpisodeDebt(
 	ctx context.Context,
 	targetType string,

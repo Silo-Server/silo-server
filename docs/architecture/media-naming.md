@@ -127,8 +127,8 @@ matches no stored episode. Such a file shows the stored episode list is behind, 
 marks the series episode-incomplete and queues episode-incomplete debt on the series item. An
 unknown date inside that range does not count, and neither does a date after tomorrow (UTC),
 which has not aired anywhere yet. Existing episode-incomplete debt keeps its backoff. Debt with
-three or more attempts, on the episode reason or any other, restarts with no attempts only for a
-file that aired on or after the day of the debt's last attempt. The restart updates the row in
+three or more attempts, whether for the episode reason or any other, resets to zero attempts only
+for a file that aired on or after the day of the last attempt. The restart updates the row in
 place, so its other reasons stay queued and restart their backoff with it, and it skips a row that
 is due or leased. A rejected reset still records the episode reason without changing the
 schedule, attempts or lease, so settling a core-metadata refresh keeps the episode retry.

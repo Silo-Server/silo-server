@@ -548,10 +548,14 @@ func (r *fakeRefreshDebtRepo) RestartTerminalEpisodeDebt(_ context.Context, targ
 	if !ok {
 		return nil
 	}
+	added := !hasRefreshDebtReason(debt.ReasonMask, RefreshDebtReasonEpisodeIncomplete)
 	debt.ReasonMask |= RefreshDebtReasonEpisodeIncomplete
 	now := time.Now()
 	if debt.AttemptCount < refreshDebtEpisodeTerminalAttempts || debt.LastAttemptAt == nil || !debt.LastAttemptAt.Before(attemptedBefore) ||
 		!debt.NextRefreshAt.After(now) || (debt.LeaseExpiresAt != nil && !debt.LeaseExpiresAt.Before(now)) {
+		if added {
+			debt.Priority = max(debt.Priority, refreshDebtPriority(0))
+		}
 		return nil
 	}
 	debt.Priority = max(debt.Priority, refreshDebtPriority(RefreshDebtReasonEpisodeIncomplete))
