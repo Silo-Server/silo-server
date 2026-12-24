@@ -1636,7 +1636,7 @@ func countCatalogSearchVectorDocuments(ctx context.Context, q coverageQuerier, i
 		return 0, nil
 	}
 	// Shares the eligibility + model + type predicate with
-	// semanticCoverageVectorizedByTypeSQL (the per-type numerator); this is the
+	// semanticCoverageByTypeSQL (the per-type numerator); this is the
 	// same count summed across types. $1 is always referenced (the explicit
 	// ::text[] cast lets Postgres infer the type when it is NULL), so a nil type
 	// filter does not trip an "undetermined parameter" error.

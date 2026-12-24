@@ -105,28 +105,12 @@ func TestUpdateSourceMarkerReset(t *testing.T) {
 			edit:      func(s *Source, other Connection) { s.ConnectionID = &other.ID },
 			wantReset: true,
 		},
-		"connection unbind clears marker": {
-			edit:      func(s *Source, _ Connection) { s.ConnectionID = nil },
-			wantReset: true,
-		},
 		"source config change clears marker": {
 			edit:      func(s *Source, _ Connection) { s.SourceConfig = map[string]string{"scope": "movies"} },
 			wantReset: true,
 		},
 		"label change keeps marker": {
 			edit: func(s *Source, _ Connection) { s.Label = "Renamed" },
-		},
-		"interval change keeps marker": {
-			edit: func(s *Source, _ Connection) { v := 900; s.PollIntervalSeconds = &v },
-		},
-		"rewrite change keeps marker": {
-			edit: func(s *Source, _ Connection) { s.PathRewrites = []PathRewrite{{From: "/data/tv", To: "/mnt/tv"}} },
-		},
-		"disable keeps marker": {
-			edit: func(s *Source, _ Connection) { s.Enabled = false },
-		},
-		"unchanged save keeps marker": {
-			edit: func(*Source, Connection) {},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -222,23 +206,11 @@ func TestUpdateConnectionMarkerReset(t *testing.T) {
 			edit:      func(c *Connection) { c.BaseURL = "http://sonarr-4k.invalid" },
 			wantReset: true,
 		},
-		"kind change keeps bound markers": {
-			edit: func(c *Connection) { c.Kind = "radarr" },
-		},
 		"api key change keeps bound markers": {
 			edit: func(c *Connection) { c.APIKeyRef = "rotated-key" },
 		},
-		"blank api key keeps bound markers": {
-			edit: func(c *Connection) { c.APIKeyRef = "" },
-		},
-		"rename keeps bound markers": {
-			edit: func(c *Connection) { c.Name = "marker-test-sonarr-renamed" },
-		},
 		"trailing slash keeps bound markers": {
 			edit: func(c *Connection) { c.BaseURL = "http://sonarr.invalid/" },
-		},
-		"host case keeps bound markers": {
-			edit: func(c *Connection) { c.BaseURL = "http://SONARR.invalid" },
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

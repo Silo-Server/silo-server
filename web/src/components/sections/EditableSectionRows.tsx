@@ -5,11 +5,9 @@ import { rowKindLabel } from "@/lib/homeRows/catalog";
 import { queryDefinitionFromSectionConfig } from "@/api/types";
 import type { Library } from "@/api/types";
 import { matchRecipePreset, presetLabel, type RecipeCatalogResponse } from "@/lib/recipes";
-import { Eye, EyeOff, GripVertical, Pencil, Star, Trash2 } from "lucide-react";
+import { Eye, EyeOff, GripVertical, Pencil, Trash2 } from "lucide-react";
 import { CSS } from "@dnd-kit/utilities";
 import { useMotionSafeSortable } from "@/hooks/useSortableList";
-import { TableCell, TableRow } from "@/components/ui/table";
-import { BulkSelectionCheckbox } from "@/components/BulkSelectionCheckbox";
 import { useT, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -141,109 +139,6 @@ export function SectionDragOverlay({
         {recipeLabel(catalog, section.sectionType, section.config)}
       </Badge>
     </div>
-  );
-}
-
-export function SortableSectionTableRow({
-  section,
-  canReorder,
-  libraries,
-  collectionLabels,
-  catalog,
-  selected,
-  selectionLabel,
-  onSelectionChange,
-  onEdit,
-  onDelete,
-}: {
-  section: EditableSectionViewModel;
-  canReorder: boolean;
-  libraries: Library[];
-  collectionLabels: Map<string, string>;
-  catalog?: RecipeCatalogResponse;
-  selected: boolean;
-  selectionLabel: string;
-  onSelectionChange: (checked: boolean, extendRange: boolean) => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const t = useT();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useMotionSafeSortable({
-      id: section.id,
-      disabled: !canReorder,
-    });
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.4 : 1,
-  };
-
-  return (
-    <TableRow ref={setNodeRef} style={style} data-state={selected ? "selected" : undefined}>
-      <TableCell className="w-10">
-        <BulkSelectionCheckbox
-          label={selectionLabel}
-          selected={selected}
-          onSelectionChange={onSelectionChange}
-        />
-      </TableCell>
-      <TableCell>
-        {canReorder ? (
-          <button
-            type="button"
-            className="cursor-grab touch-none"
-            aria-label={t("web.home.rows.sections.drag", { section: section.title })}
-            {...attributes}
-            {...listeners}
-          >
-            <GripVertical className="text-muted-foreground h-4 w-4" />
-          </button>
-        ) : (
-          <GripVertical className="text-muted-foreground h-4 w-4" />
-        )}
-      </TableCell>
-      <TableCell className="font-medium">{section.title}</TableCell>
-      <TableCell>
-        <SectionSummaryBadges
-          section={section}
-          libraries={libraries}
-          collectionLabels={collectionLabels}
-          catalog={catalog}
-        />
-      </TableCell>
-      <TableCell>{section.itemLimit}</TableCell>
-      <TableCell>
-        {section.featured ? <Star className="h-4 w-4 fill-yellow-500 text-yellow-500" /> : null}
-      </TableCell>
-      <TableCell>
-        <Badge variant={section.enabled ? "default" : "secondary"}>
-          {section.enabled ? t("web.home.rows.sections.on") : t("web.home.rows.sections.off")}
-        </Badge>
-      </TableCell>
-      <TableCell>
-        <div className="flex gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 w-7 p-0"
-            onClick={onEdit}
-            aria-label={t("web.home.rows.sections.edit", { section: section.title })}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-destructive h-7 w-7 p-0"
-            onClick={onDelete}
-            aria-label={t("web.home.rows.sections.delete", { section: section.title })}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </TableCell>
-    </TableRow>
   );
 }
 
