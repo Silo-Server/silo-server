@@ -212,22 +212,6 @@ export function useUnreadNotificationCount(enabled = true) {
     retry: false,
   });
 }
-export function useMarkNotificationRead() {
-  const queryClient = useQueryClient();
-  const context = captureNotificationAuthority();
-  return useMutation({
-    mutationFn: (id: string) => markNotificationRead(id, context),
-    retry: false,
-    onMutate: (id: string) => {
-      requireNotificationAuthority(context);
-      applyNotificationRead(queryClient, { profile_id: context.profileId, id });
-    },
-    onError: () => {
-      toast.error(t("web.notifications.queries.markReadFailed"));
-      invalidateInbox(queryClient, notificationScope(context));
-    },
-  });
-}
 /** How many read requests a bulk mark-read keeps in flight. */
 const MARK_READ_CONCURRENCY = 6;
 /** Marks several notifications read, each through the one-notification

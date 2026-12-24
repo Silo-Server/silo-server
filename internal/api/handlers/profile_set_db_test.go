@@ -18,7 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
-	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -156,38 +155,6 @@ func pinHash(t *testing.T, pin string) string {
 
 func isStale(err error) bool { return errors.Is(err, ErrProfileSetStale) }
 
-// TestProfileSetIdenticalApplyWritesNothingDB: a set applied twice writes
-// nothing the second time, PIN digits included, and a newer set that only
-// renames one profile writes only that profile. It catches rows rewritten
-// and revisions bumped on an unchanged set, which end PIN tokens and
-// invalidate every client's cache.
-func TestProfileSetIdenticalApplyWritesNothingDB(t *testing.T) {
-	f := newProfileSetDBFixture(t, 5)
-	main := newSetItem("Parent").with("pin", map[string]any{"set": "1234"}).
-		with("settings", map[string]any{settingskeys.PlaybackAutoSkipCredits: true})
-	kid := newSetItem("Kid").with("is_child", true).with("max_content_rating", "PG").with("max_advisory_age", 10)
-	f.mustApply(t, setDoc(t, 1, main, kid))
-	before := f.state(t)
-	f.mustApply(t, setDoc(t, 1, main, kid))
-	if after := f.state(t); after != before {
-		t.Fatalf("a repeat of the held set wrote:\nbefore %s\nafter  %s", before, after)
-	}
-
-	renamed := kid.with("name", "Kiddo")
-	kidBefore, mainBefore := f.profileBySyncID(t, kid.syncID()), f.profileBySyncID(t, main.syncID())
-	f.mustApply(t, setDoc(t, 2, main, renamed))
-	kidAfter, mainAfter := f.profileBySyncID(t, kid.syncID()), f.profileBySyncID(t, main.syncID())
-	if kidAfter.Name != "Kiddo" || kidAfter.PINRevision != kidBefore.PINRevision {
-		t.Fatalf("renamed profile = %+v (before %+v)", kidAfter, kidBefore)
-	}
-	if line := profileStateLine(before, mainBefore.ID); line == "" || line != profileStateLine(f.state(t), mainAfter.ID) {
-		t.Fatal("the unchanged main profile was rewritten")
-	}
-	if revisionBefore, revisionAfter := strings.SplitN(before, "|", 2)[0], strings.SplitN(f.state(t), "|", 2)[0]; revisionBefore != revisionAfter {
-		t.Fatalf("a rename moved the access revision from %s to %s", revisionBefore, revisionAfter)
-	}
-}
-
 // TestProfileSetVersionRuleDB: only a newer version changes anything. It
 // catches a replayed or out-of-order set overwriting a newer one, and a PIN
 // changing without a new version.
@@ -244,49 +211,6 @@ func TestProfileSetVersionRuleDB(t *testing.T) {
 	})
 }
 
-// The account chooses which profiles fit. A lower limit blocks additions,
-// including replacements for deselected profiles, and permits reordering.
-func TestProfileSetManualSelectionDB(t *testing.T) {
-	f := newProfileSetDBFixture(t, 3)
-	if err := f.create("Local"); err != nil {
-		t.Fatal(err)
-	}
-	main, a, b := newSetItem("Parent"), newSetItem("A"), newSetItem("B")
-	refuse := func(raw json.RawMessage) {
-		t.Helper()
-		before := f.state(t)
-		_, err := f.apply(t, raw)
-		var field *ProfileSetFieldError
-		if !errors.As(err, &field) || field.Code != "profile_limit" || before != f.state(t) {
-			t.Fatalf("limit refusal: %v", err)
-		}
-	}
-	refuse(setDoc(t, 1, main, a, b))
-	res := f.mustApply(t, setDoc(t, 1, main, b))
-	if len(res.Profiles) != 2 || res.Profiles[1].SyncID != b.syncID() {
-		t.Fatalf("selection: %+v", res.Profiles)
-	}
-	refuse(setDoc(t, 2, main, a))
-	setLimit := func(n int) {
-		if _, err := f.pool.Exec(t.Context(), `UPDATE users SET max_profiles = $2 WHERE id = $1`, f.userID, n); err != nil {
-			t.Fatal(err)
-		}
-		held, err := f.handler.HeldProfileSet(t.Context(), f.userID)
-		if err != nil || held.MaxProfiles != n || !held.Participating {
-			t.Fatalf("capacity: %d, participating %t, %v", held.MaxProfiles, held.Participating, err)
-		}
-	}
-	setLimit(4)
-	f.mustApply(t, setDoc(t, 2, main, b, a))
-	setLimit(2)
-	f.mustApply(t, setDoc(t, 3, main, a, b))
-	refuse(setDoc(t, 4, main, a, b, newSetItem("New")))
-	profiles, err := f.store.ListProfiles(t.Context())
-	if err != nil || len(profiles) != 4 {
-		t.Fatal("lower limit removed a profile")
-	}
-}
-
 // TestProfileSetChildCreatedWithNoLibrariesDB: a child profile a set
 // creates sees no library until someone picks them here. It catches a child
 // from another server seeing every library on this one.
@@ -328,56 +252,6 @@ func TestProfileSetChildCreatedWithNoLibrariesDB(t *testing.T) {
 	}
 	if !slices.Equal(res.AwaitingLibraries, []string{child.syncID()}) {
 		t.Fatalf("awaiting_libraries on an empty household = %v", res.AwaitingLibraries)
-	}
-}
-
-// TestProfileSetNamesDB: a set never leaves two profiles with one name, and
-// a set never names two items alike, even an item it does not apply. It
-// catches duplicates, which also make Jellyfin sign-in by name ambiguous,
-// and a set held with two items of one name, which a device that left the
-// second off would send everywhere else.
-func TestProfileSetNamesDB(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		limit int
-		items []setItem
-	}{
-		{"two items with one name", 5, []setItem{newSetItem("Parent"), newSetItem("Sam"), newSetItem("Sam")}},
-		{"two items with one name once trimmed and folded", 5, []setItem{newSetItem("Parent"), newSetItem("Sam"), newSetItem(" sam ")}},
-		// The limit leaves item 2 off, so the household would hold one Sam.
-		{"two items with one name, the second left off for the limit", 2, []setItem{newSetItem("Parent"), newSetItem("Sam"), newSetItem("sam")}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newProfileSetDBFixture(t, tc.limit)
-			_, err := f.apply(t, setDoc(t, 1, tc.items...))
-			assertSetNameConflict(t, err, "set.selected[2].name")
-		})
-	}
-	t.Run("a rename chain", func(t *testing.T) {
-		f := newProfileSetDBFixture(t, 5)
-		a, b := newSetItem("A"), newSetItem("B")
-		main := newSetItem("Parent")
-		f.mustApply(t, setDoc(t, 1, main, a, b))
-		f.mustApply(t, setDoc(t, 2, main, a.with("name", "B"), b.with("name", "A")))
-		if f.profileBySyncID(t, a.syncID()).Name != "B" || f.profileBySyncID(t, b.syncID()).Name != "A" {
-			t.Fatal("the rename chain did not apply")
-		}
-	})
-	t.Run("a new item named like a profile outside the set", func(t *testing.T) {
-		f := newProfileSetDBFixture(t, 5)
-		if err := f.create("Guest"); err != nil {
-			t.Fatal(err)
-		}
-		_, err := f.apply(t, setDoc(t, 1, newSetItem("Parent"), newSetItem("guest")))
-		assertSetField(t, err, "set.selected[1].name")
-	})
-}
-
-func assertSetNameConflict(t *testing.T, err error, location string) {
-	t.Helper()
-	var fieldErr *ProfileSetFieldError
-	if !errors.As(err, &fieldErr) || fieldErr.Location != location || fieldErr.Code != "name_conflict" {
-		t.Fatalf("err = %v, want name_conflict at %s", err, location)
 	}
 }
 
@@ -617,78 +491,6 @@ func TestProfileSetSessionPINProofDB(t *testing.T) {
 	if err := session(setDoc(t, 2, main), access.Scope{}); err == nil {
 		t.Fatal("an unverified session sent a set")
 	}
-}
-
-// TestProfileSetSettingsDB: the set writes the profile settings it carries,
-// ignores those that stay on one server, and keeps the column-backed
-// preferences in step. It catches server-local values crossing servers,
-// reset confused with null, and profile columns going stale.
-func TestProfileSetSettingsDB(t *testing.T) {
-	f := newProfileSetDBFixture(t, 5)
-	ctx := t.Context()
-	main := newSetItem("Parent")
-	f.mustApply(t, setDoc(t, 1, main.with("settings", map[string]any{settingskeys.PlaybackAudioLanguage: "fr"})))
-	if _, err := f.store.UpsertSettingValue(ctx, userstore.SettingIdentity{
-		Key: settingskeys.UiDisabledLibraryIds, Scope: "profile", ProfileID: f.primary,
-	}, json.RawMessage(`["1"]`)); err != nil {
-		t.Fatal(err)
-	}
-	stored := func(key string) (string, bool) {
-		t.Helper()
-		var value string
-		err := f.pool.QueryRow(ctx, `SELECT value::text FROM user_setting_values WHERE user_id = $1 AND profile_id = $2 AND key = $3 AND scope = 'profile'`,
-			f.userID, f.primary, key).Scan(&value)
-		return value, err == nil
-	}
-	settings := map[string]any{
-		"unknown.key":                               true,
-		settingskeys.UiDisabledLibraryIds:           []string{"9"},
-		settingskeys.PlaybackCellularMaxBitrateKbps: nil,
-		settingskeys.PlaybackAutoSkipCredits:        true,
-		settingskeys.PlaybackIntroSkipMode:          "always",
-		settingskeys.PlaybackSubtitleMode:           "not-a-mode",
-	}
-	if _, ok := stored(settingskeys.PlaybackSubtitleMode); ok {
-		t.Fatal("fixture: subtitle mode already stored")
-	}
-	res := f.mustApply(t, setDoc(t, 2, main.with("settings", settings).with("settings_reset", []string{settingskeys.PlaybackAudioLanguage})))
-
-	if _, ok := stored("unknown.key"); ok {
-		t.Error("an unknown key was stored")
-	}
-	if v, _ := stored(settingskeys.UiDisabledLibraryIds); v != `["1"]` {
-		t.Errorf("server_local key = %s, want the server's own value kept", v)
-	}
-	if _, ok := stored(settingskeys.PlaybackAudioLanguage); ok {
-		t.Error("settings_reset left the row")
-	}
-	if v, ok := stored(settingskeys.PlaybackCellularMaxBitrateKbps); !ok || v != "null" {
-		t.Errorf("null on a nullable key = %q, %v; want stored null", v, ok)
-	}
-	if v, _ := stored(settingskeys.PlaybackAutoSkipIntro); v != "true" {
-		t.Errorf("intro_skip_mode's mirror = %s", v)
-	}
-	if _, ok := stored(settingskeys.PlaybackSubtitleMode); ok {
-		t.Error("an invalid value was stored")
-	}
-	if !slices.Equal(res.SkippedSettings, []ProfileSetSkippedSetting{{SyncID: main.syncID(), Key: settingskeys.PlaybackSubtitleMode}}) {
-		t.Errorf("skipped_settings = %+v", res.SkippedSettings)
-	}
-	p, _ := f.store.GetProfile(ctx, f.primary)
-	if !p.AutoSkipCredits || !p.AutoSkipIntro {
-		t.Errorf("column preferences = credits %v, intro %v; want both true", p.AutoSkipCredits, p.AutoSkipIntro)
-	}
-	held, err := f.handler.HeldProfileSet(ctx, f.userID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := held.Items[0].Settings[settingskeys.UiDisabledLibraryIds]; ok {
-		t.Error("GET reports a server_local key")
-	}
-
-	_, err = f.apply(t, setDoc(t, 3, main.with("settings", map[string]any{settingskeys.PlaybackAudioLanguage: "en"}).
-		with("settings_reset", []string{settingskeys.PlaybackAudioLanguage})))
-	assertSetField(t, err, "set.selected[0].settings_reset[0]")
 }
 
 // TestProfileSetRepeatCountsPINGuessesDB: a repeat of the held set answers

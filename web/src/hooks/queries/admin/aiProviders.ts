@@ -6,7 +6,6 @@ import { adminKeys } from "../keys";
 export type AIProvider = components["schemas"]["AdminAIProvider"];
 export type AIProviderType = components["schemas"]["AdminAIProviderType"];
 export type AIModel = components["schemas"]["AdminAIModel"];
-export type AIProviderCheck = components["schemas"]["AdminAIProviderCheck"];
 export type AICapability = AIProvider["capabilities"][number];
 
 const providersKey = ["admin", "ai", "providers"] as const;

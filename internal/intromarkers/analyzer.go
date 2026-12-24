@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/buildinfo"
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -47,6 +49,9 @@ type Analyzer struct {
 	// node names this server in recorded silence refinement failures, which
 	// only defer retries on the server that recorded them.
 	node string
+	// build names the running build in recorded season checks
+	// (buildIdentity). Empty records none and checks every season.
+	build string
 	// slotsMu guards workers and the ffmpegSlots pointer, which SetWorkers
 	// sets when the markers.detection_workers setting changes.
 	slotsMu sync.Mutex
@@ -84,8 +89,9 @@ func WithPlaybackPriority(ctx context.Context) context.Context {
 
 type introRepository interface {
 	CountEnabledLibraries(ctx context.Context) (int, error)
-	CountEligibleCandidates(ctx context.Context) (int, error)
-	ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int) ([]Candidate, *episodeCandidateCursor, error)
+	CountEpisodeSeasons(ctx context.Context) (int, error)
+	ListEligibleCandidatePage(ctx context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error)
+	RecordSeasonChecks(ctx context.Context, rules seasonCheckRules, checks []seasonCheck) error
 	ListCandidatesForEpisode(ctx context.Context, episodeID string) ([]Candidate, error)
 	ListCandidatesForGroup(ctx context.Context, mediaFolderID int, seasonID, analysisGroupKey string) ([]Candidate, error)
 	ListChapterSilenceBackfillCandidates(ctx context.Context, limit int, cfg Config, node string) ([]Candidate, error)
@@ -97,7 +103,6 @@ type introRepository interface {
 	PatchMarker(ctx context.Context, patch MarkerPatch) (bool, error)
 	WithdrawMarker(ctx context.Context, withdrawal MarkerWithdrawal) (bool, error)
 	LoadSeasonState(ctx context.Context, state SeasonState, analysisHash string) (*SeasonState, error)
-	LoadSeasonStates(ctx context.Context, groups []SeasonState, analysisHashes []string) (map[seasonStateRef]SeasonState, error)
 	UpsertSeasonState(ctx context.Context, state SeasonState, analysisHash string) error
 	UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error
 	LoadFingerprint(ctx context.Context, candidate Candidate, cfg Config) (*Fingerprint, error)
@@ -136,6 +141,7 @@ func NewAnalyzer(repo *Repository, config Config, logger *slog.Logger) *Analyzer
 		config:       config,
 		logger:       logger,
 		node:         node,
+		build:        buildIdentity(buildinfo.Current()),
 		workers:      config.MaxParallelFFmpeg,
 		ffmpegSlots:  mediasample.NewLimiter(config.MaxParallelFFmpeg),
 	}
@@ -449,15 +455,12 @@ const episodeCandidateSeasonsPerPage = 500
 // reporting progress from 0 to 100. It loads the episodes a page of seasons
 // at a time: each page gets its chapter passes, then its season groups go to
 // the workers, and the next page loads once the workers have taken them all.
+// A season nothing changed in since a run found nothing to do is not loaded.
 func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, report ProgressFunc) (RunSummary, error) {
 	summary := RunSummary{}
-	total, err := a.repo.CountEligibleCandidates(ctx)
+	total, err := a.repo.CountEpisodeSeasons(ctx)
 	if err != nil {
 		return summary, err
-	}
-	if total == 0 {
-		report(100, "No eligible episode files")
-		return summary, nil
 	}
 	seasonsPerPage := a.episodeSeasonsPerPage
 	if seasonsPerPage <= 0 {
@@ -465,21 +468,22 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 	}
 
 	// Pages and workers both report, so progress is serialized and follows
-	// the files checked so far.
+	// the seasons checked so far.
 	var progressMu sync.Mutex
 	checked := 0
 	progress := func(message string) {
 		progressMu.Lock()
 		defer progressMu.Unlock()
-		report(5+90*float64(min(checked, total))/float64(total), message)
+		report(5+90*float64(min(checked, total))/float64(max(1, total)), message)
 	}
-	progress(fmt.Sprintf("Checking %d episode files", total))
-
+	progress("Checking FFmpeg Chromaprint support")
+	supportErr := a.extractor.Preflight(ctx)
 	creditsTail := kinds.Credits && a.creditsTailReady(ctx)
+	rules := a.seasonCheckRules(kinds, creditsTail, supportErr == nil)
+	progress("Checking episode files")
 	var (
-		loadErr     error
-		sawJobs     bool
-		unsupported bool
+		loadErr error
+		sawJobs bool
 	)
 	// The feed runs on this goroutine, so it alone writes summary until
 	// analyzeGroups returns.
@@ -488,52 +492,55 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 	}, func(send func(groupJob) bool) {
 		var after *episodeCandidateCursor
 		for {
-			candidates, next, err := a.repo.ListEligibleCandidatePage(ctx, after, seasonsPerPage)
+			page, err := a.repo.ListEligibleCandidatePage(ctx, after, seasonsPerPage, rules)
 			if err != nil {
 				loadErr = err
 				return
 			}
-			pageSummary, jobs := a.checkEpisodePage(ctx, kinds, creditsTail, candidates)
+			pageSummary, jobs := a.checkEpisodePage(ctx, kinds, creditsTail, page.candidates)
 			mergeRunSummary(&summary, pageSummary)
+			mergeRunSummary(&summary, page.skipped)
 			progressMu.Lock()
-			checked += len(candidates)
+			checked += page.seasons
 			progressMu.Unlock()
-			progress(fmt.Sprintf("Checked %d/%d files", min(checked, total), total))
+			progress(fmt.Sprintf("Checked %d episode files", summary.FilesConsidered))
 			if ctx.Err() != nil {
 				return
 			}
-			if len(jobs) > 0 && !sawJobs {
-				sawJobs = true
-				progress("Checking FFmpeg Chromaprint support")
-				if err := a.extractor.Preflight(ctx); err != nil {
-					unsupported = true
-					summary.ChromaprintSupportMessage = err.Error()
-				}
-			}
 			countGroupJobs(&summary, jobs)
-			if !unsupported {
-				var skipped RunSummary
-				jobs, skipped = a.openGroupJobs(ctx, jobs, creditsTail)
-				mergeRunSummary(&summary, skipped)
-				for _, job := range jobs {
-					if !send(job) {
-						return
-					}
+			sawJobs = sawJobs || summary.SeasonGroupsConsidered+summary.CreditsSeasonGroupsConsidered > 0
+			// Without Chromaprint no group can be compared, so none is left open.
+			var triage groupTriage
+			if supportErr == nil {
+				triage = a.triageGroupJobs(page.states, jobs, creditsTail, pageSummary.failedSeasons)
+				mergeRunSummary(&summary, triage.skipped)
+			}
+			a.recordQuietSeasons(ctx, rules, quietSeasons(page, jobs, triage, pageSummary.failedSeasons))
+			for _, job := range triage.open {
+				if !send(job) {
+					return
 				}
 			}
-			if next == nil {
+			if page.next == nil {
 				return
 			}
-			after = next
+			after = page.next
 		}
 	})
 	mergeRunSummary(&summary, groupSummary)
-	summary.ChromaprintSupported = sawJobs && !unsupported
+	if sawJobs && supportErr != nil {
+		summary.ChromaprintSupportMessage = supportErr.Error()
+	}
+	summary.ChromaprintSupported = sawJobs && supportErr == nil
 	if loadErr != nil {
 		return summary, loadErr
 	}
 	if err := ctx.Err(); err != nil {
 		return summary, err
+	}
+	if summary.FilesConsidered == 0 {
+		report(100, "No eligible episode files")
+		return summary, nil
 	}
 
 	backfillSummary, err := a.runSilenceBackfill(ctx, kinds)
@@ -544,7 +551,7 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 	switch {
 	case !sawJobs:
 		report(100, "No season groups eligible for Chromaprint")
-	case unsupported:
+	case supportErr != nil:
 		report(100, "Chromaprint unsupported; chapter detection completed")
 	default:
 		report(100, "Episode marker detection completed")
@@ -926,7 +933,7 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		patch.ReplaceScannerIntro = candidate.holdsDisplacedCorrection()
 		applied, patchErr := a.repo.PatchMarker(ctx, patch)
 		if patchErr != nil {
-			summary.Errors = append(summary.Errors, patchErr.Error())
+			summary.addFileError(candidate, patchErr)
 			a.logger.WarnContext(ctx, "intro marker chapter patch failed", "file_id", candidate.FileID, "error", patchErr)
 			ownPending[candidate.FileID] = struct{}{}
 			remaining = append(remaining, i)
@@ -1046,8 +1053,7 @@ func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, candidates [
 		patch.IntroCopySource = source.candidate.expectedFile()
 		applied, patchErr := a.repo.PatchMarker(ctx, patch)
 		if patchErr != nil {
-			msg := fmt.Sprintf("file %d: %v", candidate.FileID, patchErr)
-			summary.Errors = append(summary.Errors, msg)
+			summary.addFileError(candidate, patchErr)
 			a.logger.WarnContext(ctx, "intro marker episode version copy failed", "file_id", candidate.FileID, "source_file_id", source.candidate.FileID, "error", patchErr)
 			continue
 		}
@@ -1161,7 +1167,7 @@ func (a *Analyzer) recordSilenceAttempt(ctx context.Context, candidate Candidate
 	if refineErr != nil {
 		previous, err := a.repo.LoadSilenceRefinementAttempt(ctx, candidate.FileID)
 		if err != nil {
-			summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
+			summary.addFileError(candidate, err)
 			a.logger.WarnContext(ctx, "intro marker silence attempt load failed", "file_id", candidate.FileID, "error", err)
 			return
 		}
@@ -1186,7 +1192,7 @@ func (a *Analyzer) recordSilenceAttempt(ctx context.Context, candidate Candidate
 		attempt.RetryAfter = &retryAfter
 	}
 	if err := a.repo.UpsertSilenceRefinementAttempt(ctx, attempt); err != nil {
-		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
+		summary.addFileError(candidate, err)
 		a.logger.WarnContext(ctx, "intro marker silence attempt record failed", "file_id", candidate.FileID, "error", err)
 	}
 }
@@ -1383,69 +1389,61 @@ func (a *Analyzer) analyzeJob(ctx context.Context, job groupJob, opts analyzeGro
 	return a.analyzeGroup(ctx, job.group, opts)
 }
 
-// openGroupJobs returns the jobs of a page whose group has no stored analysis
-// that still stands, and counts the others as skipped. It reads the page's
-// season states at once: most groups have not changed, and a query for each
-// would cost more than the rest of their check. analyzeJob decides again from
-// the current state, so a group it leaves in is never analyzed for nothing,
-// and one whose chapter markers this run changed always stays in.
-func (a *Analyzer) openGroupJobs(ctx context.Context, jobs []groupJob, creditsTail bool) ([]groupJob, RunSummary) {
-	var summary RunSummary
-	settled := make([]bool, len(jobs))
-	for _, kind := range allMarkerKinds.markerKinds() {
-		hashes := []string{a.config.AnalysisConfigHash()}
-		if kind == kindCredits {
-			hashes = creditsSettledHashes(creditsTail)
-		}
-		var (
-			indexes []int
-			groups  []SeasonState
-		)
-		for i, job := range jobs {
-			if job.kind != kind || job.changedByChapters() {
-				continue
-			}
-			indexes = append(indexes, i)
-			groups = append(groups, SeasonState{SeasonID: job.group.SeasonID, MediaFolderID: job.group.MediaFolderID, AnalysisGroupKey: job.group.AnalysisGroupKey})
-		}
-		if len(groups) == 0 {
-			continue
-		}
-		states, err := a.repo.LoadSeasonStates(ctx, groups, hashes)
-		if err != nil {
-			// Each job then reads its own state.
-			if ctx.Err() == nil {
-				a.logger.WarnContext(ctx, "loading marker season states failed", "kind", kind.String(), "error", err)
-			}
-			continue
-		}
-		now := time.Now()
-		for position, index := range indexes {
-			if groupStateStands(jobs[index], states, position, hashes, now) {
-				settled[index] = true
-				if kind == kindCredits {
-					summary.CreditsGroupsSkipped++
-				} else {
-					summary.GroupsSkipped++
-				}
-			}
-		}
-	}
-	open := make([]groupJob, 0, len(jobs))
-	for i, job := range jobs {
-		if !settled[i] {
-			open = append(open, job)
-		}
-	}
-	return open, summary
+// groupTriage splits a page's jobs by whether their group needs analysis.
+type groupTriage struct {
+	// open are the jobs whose group has no stored analysis that still stands.
+	open []groupJob
+	// skipped counts the others.
+	skipped RunSummary
+	// recheckAt is, by season ID, when the first partial analysis among the
+	// others stops standing.
+	recheckAt map[string]time.Time
 }
 
-// groupStateStands reports whether one of the states stored for the group at
-// position, under hashes with the run's own first, still stands for job.
-func groupStateStands(job groupJob, states map[seasonStateRef]SeasonState, position int, hashes []string, now time.Time) bool {
+// triageGroupJobs finds the jobs of a page that need analysis, from the season
+// states read with it. analyzeJob decides again from the current state, so a
+// group left open is never analyzed for nothing. A group whose chapter markers
+// this run changed, or failed to change, always stays open: the states may be
+// out of date for it.
+func (a *Analyzer) triageGroupJobs(states map[seasonStateKey]SeasonState, jobs []groupJob, creditsTail bool, failed map[string]struct{}) groupTriage {
+	triage := groupTriage{open: make([]groupJob, 0, len(jobs)), recheckAt: map[string]time.Time{}}
+	introHashes, creditsHashes := []string{a.config.AnalysisConfigHash()}, creditsSettledHashes(creditsTail)
+	now := time.Now()
+	for _, job := range jobs {
+		hashes, skipped := introHashes, &triage.skipped.GroupsSkipped
+		if job.kind == kindCredits {
+			hashes, skipped = creditsHashes, &triage.skipped.CreditsGroupsSkipped
+		}
+		seasonID := job.group.SeasonID
+		_, undone := failed[seasonID]
+		if undone || job.changedByChapters() {
+			triage.open = append(triage.open, job)
+			continue
+		}
+		state, stands := standingGroupState(job, states, hashes, now)
+		if !stands {
+			triage.open = append(triage.open, job)
+			continue
+		}
+		*skipped++
+		if state.Status == seasonStatusPartial {
+			due := state.AnalyzedAt.Add(partialSeasonRetryInterval)
+			if first, ok := triage.recheckAt[seasonID]; !ok || due.Before(first) {
+				triage.recheckAt[seasonID] = due
+			}
+		}
+	}
+	return triage
+}
+
+// standingGroupState returns the state that still stands for job among those
+// stored for its group, under hashes with the run's own first.
+func standingGroupState(job groupJob, states map[seasonStateKey]SeasonState, hashes []string, now time.Time) (SeasonState, bool) {
+	key := seasonStateKey{group: seasonGroupID{mediaFolderID: job.group.MediaFolderID, seasonID: job.group.SeasonID, analysisGroupKey: job.group.AnalysisGroupKey}}
 	signature := ""
 	for i, hash := range hashes {
-		state, ok := states[seasonStateRef{group: position, analysisHash: hash}]
+		key.analysisHash = hash
+		state, ok := states[key]
 		if !ok {
 			continue
 		}
@@ -1454,10 +1452,10 @@ func groupStateStands(job groupJob, states map[seasonStateRef]SeasonState, posit
 		}
 		if job.kind == kindCredits && creditsStateStands(&state, i == 0, signature, now) ||
 			job.kind == kindIntro && state.standsFor(signature, now) {
-			return true
+			return state, true
 		}
 	}
-	return false
+	return SeasonState{}, false
 }
 
 // analyzeGroups runs the season group jobs feed sends on workerCount workers
@@ -1794,8 +1792,7 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		applied, patchErr := a.repo.PatchMarker(ctx, patch)
 		if patchErr != nil {
 			writeFailures++
-			msg := fmt.Sprintf("file %d: %v", candidate.FileID, patchErr)
-			summary.Errors = append(summary.Errors, msg)
+			summary.addFileError(candidate, patchErr)
 			a.logger.WarnContext(ctx, "intro marker chromaprint patch failed", "file_id", candidate.FileID, "path", candidate.FilePath, "error", patchErr)
 			continue
 		}
@@ -1971,7 +1968,7 @@ func (a *Analyzer) withdrawChapterIntro(ctx context.Context, candidate Candidate
 	algorithm := *candidate.marker(kindIntro).Algorithm
 	group := SeasonState{SeasonID: candidate.SeasonID, MediaFolderID: candidate.MediaFolderID, AnalysisGroupKey: candidate.AnalysisGroupKey()}
 	if err := a.repo.UnsettleSeasonState(ctx, group, a.config.AnalysisConfigHash()); err != nil {
-		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
+		summary.addFileError(candidate, err)
 		a.logger.WarnContext(ctx, "intro season analysis reset failed; chapter intro kept", "file_id", candidate.FileID, "algorithm", algorithm, "error", err)
 		return false
 	}
@@ -1982,7 +1979,7 @@ func (a *Analyzer) withdrawChapterIntro(ctx context.Context, candidate Candidate
 		Algorithm:    algorithm,
 	})
 	if err != nil {
-		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
+		summary.addFileError(candidate, err)
 		a.logger.WarnContext(ctx, "intro chapter marker withdrawal failed", "file_id", candidate.FileID, "algorithm", algorithm, "error", err)
 		return false
 	}
@@ -2176,6 +2173,10 @@ func mergeRunSummary(dst *RunSummary, src RunSummary) {
 	dst.GroupsSkipped += src.GroupsSkipped
 	dst.FingerprintExtractionErrors += src.FingerprintExtractionErrors
 	dst.Errors = append(dst.Errors, src.Errors...)
+	if len(src.failedSeasons) > 0 && dst.failedSeasons == nil {
+		dst.failedSeasons = map[string]struct{}{}
+	}
+	maps.Copy(dst.failedSeasons, src.failedSeasons)
 	if src.ChromaprintSupported {
 		dst.ChromaprintSupported = true
 	}

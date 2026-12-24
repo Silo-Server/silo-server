@@ -523,6 +523,7 @@ GET /api/v2/admin/settings	non-media
 PUT /api/v2/admin/settings	non-media
 POST /api/v2/admin/settings/check/{kind}	non-media
 GET /api/v2/admin/settings/effective	non-media
+GET /api/v2/admin/settings/profile-metadata-languages	non-media
 GET /api/v2/admin/settings/restart-keys	non-media
 GET /api/v2/admin/settings/sensitive-status	non-media
 GET /api/v2/admin/settings/{key}	non-media
@@ -1047,6 +1048,9 @@ POST /api/v2/playback/bandwidth-probe/results	non-media
 GET /api/v2/playback/capabilities	non-media
 GET /api/v2/playback/connection	non-media
 DELETE /api/v2/playback/connection/learned-limit	non-media
+POST /api/v2/playback/remote/operations	non-media
+POST /api/v2/playback/remote/responses	non-media
+POST /api/v2/playback/remote/sync	non-media
 POST /api/v2/playback/route-events	non-media
 GET /api/v2/playback/sessions/control/capabilities	non-media
 GET /api/v2/playback/sessions/{session_id}/control/ws	non-media
@@ -1083,6 +1087,8 @@ POST /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 PUT /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 TRACE /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 GET /api/v2/policy/capability	non-media
+GET /api/v2/profile-avatars/{key}	non-media
+HEAD /api/v2/profile-avatars/{key}	non-media
 GET /api/v2/profile/export	non-media
 POST /api/v2/profile/import	non-media
 DELETE /api/v2/profile/sections	non-media
@@ -1807,6 +1813,7 @@ GET /api/v2/admin/settings	non-media
 PUT /api/v2/admin/settings	non-media
 POST /api/v2/admin/settings/check/{kind}	non-media
 GET /api/v2/admin/settings/effective	non-media
+GET /api/v2/admin/settings/profile-metadata-languages	non-media
 GET /api/v2/admin/settings/restart-keys	non-media
 GET /api/v2/admin/settings/sensitive-status	non-media
 GET /api/v2/admin/settings/{key}	non-media
@@ -2331,6 +2338,9 @@ POST /api/v2/playback/bandwidth-probe/results	non-media
 GET /api/v2/playback/capabilities	non-media
 GET /api/v2/playback/connection	non-media
 DELETE /api/v2/playback/connection/learned-limit	non-media
+POST /api/v2/playback/remote/operations	non-media
+POST /api/v2/playback/remote/responses	non-media
+POST /api/v2/playback/remote/sync	non-media
 POST /api/v2/playback/route-events	non-media
 GET /api/v2/playback/sessions/control/capabilities	non-media
 GET /api/v2/playback/sessions/{session_id}/control/ws	non-media
@@ -2367,6 +2377,8 @@ POST /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 PUT /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 TRACE /api/v2/plugin-content/plugins/{installation_id}/*	non-media
 GET /api/v2/policy/capability	non-media
+GET /api/v2/profile-avatars/{key}	non-media
+HEAD /api/v2/profile-avatars/{key}	non-media
 GET /api/v2/profile/export	non-media
 POST /api/v2/profile/import	non-media
 DELETE /api/v2/profile/sections	non-media

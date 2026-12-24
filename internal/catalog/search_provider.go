@@ -48,7 +48,7 @@ const (
 	// (catalogSearchMeilisearchIndexSettings: searchable, filterable or
 	// displayed attributes, ranking rules, typo tolerance, pagination); the
 	// sync task applies those in place.
-	SearchMeilisearchSchemaVersion = 6
+	SearchMeilisearchSchemaVersion = 7
 
 	DefaultMeilisearchSyncBatchSize    = 500
 	DefaultMeilisearchRebuildBatchSize = 5000
@@ -148,10 +148,6 @@ type CatalogSemanticModelProvider interface {
 // reason when not ready (empty when ready).
 type SemanticCoverageGate interface {
 	CoverageReady(itemTypes []string) (ready bool, reason string)
-}
-
-type CatalogSearchCandidateRetriever interface {
-	CandidateIDs(ctx context.Context, vector []float32, itemTypes []string, limit int) ([]string, error)
 }
 
 type PostgresSearchProvider struct {

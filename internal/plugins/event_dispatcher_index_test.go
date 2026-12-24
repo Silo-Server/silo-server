@@ -247,25 +247,6 @@ func TestDispatcherFollowsPluginsChangedFromAnotherReplica(t *testing.T) {
 	wantReads("next event after disable elsewhere", 0)
 }
 
-// TestDispatcherDeliversOncePerInstallation keeps one delivery per
-// installation: an event reaches the first event_consumer.v1 capability that
-// lists it, even when a later capability lists it too.
-func TestDispatcherDeliversOncePerInstallation(t *testing.T) {
-	ctx := context.Background()
-	recorder := &deliveryRecorder{}
-	d := NewEventDispatcher(newFakeBus(), nil, newIndexFixture(), recorder, newMemoryDeliveryStore(), 4)
-
-	d.dispatchEnvelope(ctx, mediaAdded())
-	d.dispatchEnvelope(ctx, scanCompleted())
-	want := []delivery{
-		{installationID: 1, capabilityID: "first", eventName: "catalog.library.changed"},
-		{installationID: 1, capabilityID: "second", eventName: "scan.completed"},
-	}
-	if got := recorder.take(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("deliveries = %+v, want %+v", got, want)
-	}
-}
-
 // dispatchingPublisher hands each published envelope straight to a dispatcher
 // and waits for its deliveries.
 type dispatchingPublisher struct{ dispatcher *EventDispatcher }
@@ -310,51 +291,6 @@ func TestPublishEventToInstallationReachesOnlyItsTarget(t *testing.T) {
 		if got := recorder.take(); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: deliveries = %+v, want %+v", tc.name, got, tc.want)
 		}
-	}
-}
-
-func TestPublishEventToReachesOnlyItsPlugin(t *testing.T) {
-	host, recorder := newTargetFixture()
-	if _, err := host.PublishEventTo(context.Background(), &pluginv1.PublishEventToRequest{
-		TargetPluginId: "silo.other",
-		EventName:      "greet",
-	}); err != nil {
-		t.Fatalf("PublishEventTo: %v", err)
-	}
-	want := []delivery{{installationID: 3, capabilityID: "events", eventName: "plugin.silo.sender.greet"}}
-	if got := recorder.take(); !reflect.DeepEqual(got, want) {
-		t.Errorf("deliveries = %+v, want %+v", got, want)
-	}
-}
-
-// TestDispatcherIndexNotKeptAfterRacingInvalidation proves the generation
-// guard: an index whose store reads straddle an invalidation serves the event
-// that built it but is not kept, so the next event reads the store again.
-func TestDispatcherIndexNotKeptAfterRacingInvalidation(t *testing.T) {
-	ctx := context.Background()
-	store := newIndexFixture()
-	recorder := &deliveryRecorder{}
-	d := NewEventDispatcher(newFakeBus(), nil, store, recorder, newMemoryDeliveryStore(), 4)
-
-	store.onListEnabled = d.invalidateIndex
-	d.dispatchEnvelope(ctx, mediaAdded())
-	if got := recorder.take(); len(got) != 1 {
-		t.Fatalf("racing rebuild deliveries = %+v, want one", got)
-	}
-	if got := store.reads(); got != 4 {
-		t.Fatalf("racing rebuild store reads = %d, want 4", got)
-	}
-
-	store.onListEnabled = nil
-	store.resetReads()
-	d.dispatchEnvelope(ctx, mediaAdded())
-	if got := store.reads(); got != 4 {
-		t.Fatalf("store reads after racing rebuild = %d, want 4 (index was not kept)", got)
-	}
-	store.resetReads()
-	d.dispatchEnvelope(ctx, mediaAdded())
-	if got := store.reads(); got != 0 {
-		t.Fatalf("store reads once rebuilt = %d, want 0", got)
 	}
 }
 

@@ -1,0 +1,3 @@
+# The apps' season picker shows a season some library has as missing, hides one
+# that is, or lists a series the viewer can't open.
+./internal/api/handlers TestSeriesUnavailableSeasonsDB
