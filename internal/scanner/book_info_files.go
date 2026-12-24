@@ -81,10 +81,13 @@ func newBookInfoSource(dir string, names, ownNames []string, alone bool, tagged 
 		if _, ok := slices.BinarySearch(names, want); ok {
 			return want
 		}
+		if !alone {
+			return ""
+		}
 		// Another letter case will do when only one book and one file can be meant.
 		found := ""
 		for _, name := range names {
-			if !alone || !strings.EqualFold(name, want) {
+			if !strings.EqualFold(name, want) {
 				continue
 			}
 			if found != "" {

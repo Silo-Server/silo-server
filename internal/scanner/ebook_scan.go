@@ -181,29 +181,33 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 	// walk partially failed: indexing is additive and safe, only the
 	// destructive reconciliation below is restricted to cleanly walked roots.
 	var candidates []string
-	infoSources := make(map[string]bookInfoSource)
 	listing := make(bookInfoListing)
+	var requested map[string]bookInfoSource // of a scan of one file
 	for i := range scans {
 		candidates = append(candidates, scans[i].files...)
 		maps.Copy(listing, scans[i].info)
 		if scans[i].fileOnly {
-			maps.Copy(infoSources, listedEbookInfoSources(ctx, scans[i].root, folder.Paths))
+			requested = listedEbookInfoSources(ctx, scans[i].root, folder.Paths)
 		}
 	}
 	folders := newEbookFolders(candidates)
-	workers := ebookScanWorkers()
-	if len(infoSources) > len(candidates) {
-		// One file arrived beside another book: read that book again first, in
+	for _, path := range slices.Sorted(maps.Keys(requested)) {
+		// The file arrived beside another book: read that book again first, in
 		// case the folder's info files were taken to be about it.
-		candidates = slices.Concat(slices.DeleteFunc(slices.Sorted(maps.Keys(infoSources)),
-			func(file string) bool { return slices.Contains(candidates, file) }), candidates)
-		workers = 1
+		if !slices.Contains(candidates, path) {
+			var unchanged int64
+			if err := s.reconcileEbookFileWithSkipState(ctx, folder, ebookScanCandidate{path: path, info: requested[path]}, &unchanged, nil, nil); err != nil {
+				slog.WarnContext(ctx, "ebook scan: file beside the requested one failed", "component", "scanner",
+					"folder_id", folder.ID, "path", path, "error", err)
+			}
+		}
 	}
 
 	if len(candidates) == 0 {
 		return s.reconcileEbookScan(ctx, folder, scans, inventoryAt, nil, fullScan, warning, result)
 	}
 
+	workers := ebookScanWorkers()
 	slog.InfoContext(ctx, "ebook scan: starting", "component", "scanner",
 		"folder_id", folder.ID,
 		"candidates", len(candidates),
@@ -281,7 +285,7 @@ func (s *Scanner) scanEbookPathsInto(ctx context.Context, folder *models.MediaFo
 			}
 		}
 		for _, p := range batch {
-			info, listed := infoSources[p]
+			info, listed := requested[p]
 			if !listed {
 				info = ebookInfoSource(p, listing, folders.alone(p))
 			}

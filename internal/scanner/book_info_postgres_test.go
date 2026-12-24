@@ -409,6 +409,11 @@ func TestEbookFolderInfoStaysWithItsBookDB(t *testing.T) {
 		t.Error("a file joined a book by a key its info file no longer gives")
 	}
 
+	lib.write("Box/Third.epub", "not a zip")
+	if err := lib.scanner.ScanFile(t.Context(), lib.path("Box/Third.epub"), lib.folder); err == nil {
+		t.Error("the scan of a broken file succeeded because its neighbor was read")
+	}
+	lib.remove("Box/Third.epub")
 	lib.write("Box/Second.cbr", "comic")
 	lib.scanFile("Box/Second.cbr")
 	if lib.id("Box/First.epub") == lib.id("Box/Second.cbr") {
