@@ -367,8 +367,16 @@ requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
 count. Longer lists still require paging using `TotalRecordCount` and
 `StartIndex`. An `/Items?Ids=` request without `Limit` returns every named
 item the viewer can see, as in Jellyfin. When it names no collection and also
-filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
-browsing retains the 24-row default.
+filters, searches, or sorts, that list is capped at 1,000 rows.
+
+A browse of movies and series without `Limit`, such as a library's
+`/Items?ParentId={libraryId}&Recursive=true` or an unplayed list, returns every
+match, as in Jellyfin. That supports Seerr's one-request library sync. The
+24-row default without `Limit` applies to searches, requests with a filter Silo
+ignores (such as `HasThemeSong`), collection listings, lists that can return
+episodes, and most resume, played, and favorites lists without another catalog
+filter. In a movie and series browse, `MediaTypes` without `Video` returns
+nothing.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in the order the native API
