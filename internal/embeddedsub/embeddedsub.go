@@ -272,10 +272,10 @@ func (p Packet) End() time.Duration { return p.PTS + p.Duration }
 
 // Standalone reports whether the packet is a block of its own that says how
 // long it shows, so FFmpeg reads just this text for just this time from what
-// WriteStream writes. It is false for a laced frame, a duration taken from the
-// cue or the track, none at all, and a block that isn't a keyframe.
+// WriteStream writes. It is false for a laced frame, and for a duration taken
+// from the cue or the track or missing altogether.
 func (p Packet) Standalone() bool {
-	return p.laces <= 1 && p.Duration > 0 && !p.inferredDuration && !p.nonKeyframe
+	return p.laces <= 1 && p.Duration > 0 && !p.inferredDuration
 }
 
 // ReadStats reports what a read cost.

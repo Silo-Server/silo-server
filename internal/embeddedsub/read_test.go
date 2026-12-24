@@ -110,6 +110,23 @@ type wantPacket struct {
 	data          string
 }
 
+// FFmpeg reads a laced frame's text on into the next one, and doesn't see a
+// duration the block leaves out, so neither packet can be converted without it.
+func TestStandalonePackets(t *testing.T) {
+	path, idx := readFixture(t, libraryFixture(t))
+	for number, want := range map[uint64]bool{textTrack: true, lacedTrack: false, defaultTrack: false} {
+		res, err := ReadPackets(t.Context(), path, idx, number, WholeFrom, WholeTo, ReadOptions{})
+		if err != nil || len(res.Packets) == 0 {
+			t.Fatalf("track %d: %+v, %v", number, res, err)
+		}
+		for _, p := range res.Packets {
+			if p.Standalone() != want {
+				t.Errorf("track %d, packet %q: Standalone = %v, want %v", number, p.Data, !want, want)
+			}
+		}
+	}
+}
+
 func TestReadPacketsRefusals(t *testing.T) {
 	path, idx := readFixture(t, libraryFixture(t))
 	// The PGS track's first packet decompresses to 12 kB.

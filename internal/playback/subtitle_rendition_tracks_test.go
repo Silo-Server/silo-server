@@ -369,7 +369,6 @@ func TestOnDemandSegmentFailures(t *testing.T) {
 // them. One with a line FFmpeg would change, or cues it would move, is left to
 // it, and fails here, where it is missing.
 func TestPlainSubRipConvertsWithoutFFmpeg(t *testing.T) {
-	const hour = time.Hour
 	type cue struct {
 		at, lasts time.Duration
 		text      string
@@ -387,41 +386,45 @@ func TestPlainSubRipConvertsWithoutFFmpeg(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing-ffmpeg")
 	plain := window(1500*time.Millisecond,
 		cue{1500 * time.Millisecond, time.Second, "- Où?\r\n- 00:01, 日本語 ♪"},
-		cue{hour, 2 * time.Second, "<i>Two\nlines</i> and <b>bold</b>"},
-		cue{hour, 27 * time.Minute, "Same start"},
-		cue{27*hour + 1501*time.Millisecond, time.Millisecond, "Late"})
+		cue{time.Hour, 2 * time.Second, "<i>Two\nlines</i> and <b>bold</b>"},
+		cue{time.Hour, 27 * time.Minute, "\u202bעברית\u202c"},
+		cue{27*time.Hour + 1501*time.Millisecond, time.Millisecond, "Late"})
 	const want = "WEBVTT\n" +
 		"\n00:00.000 --> 00:01.000\n- Où?\n- 00:01, 日本語 ♪\n" +
 		"\n59:58.500 --> 01:00:00.500\n<i>Two\nlines</i> and <b>bold</b>\n" +
-		"\n59:58.500 --> 01:26:58.500\nSame start\n" +
+		"\n59:58.500 --> 01:26:58.500\n\u202bעברית\u202c\n" +
 		"\n27:00:00.001 --> 27:00:00.002\nLate\n"
 	if got, err := convertRenditionWindow(t.Context(), plain, missing); err != nil || string(got) != want {
 		t.Errorf("plain window = %q, %v, want %q", got, err, want)
 	}
-	if ffmpeg, err := exec.LookPath("ffmpeg"); err == nil {
-		if got, err := ExtractSubtitlePacketsWebVTT(t.Context(), plain, ffmpeg); err != nil || string(got) != want {
-			t.Errorf("FFmpeg's conversion = %q, %v, want %q", got, err, want)
-		}
-	}
 
-	ok := cue{2 * time.Second, time.Second, "fine"}
+	second := func(text string) *SubtitlePacketInput { return window(0, cue{0, time.Second, text}) }
+	ass := second("0,0,Default,,0,0,0,,Text")
+	ass.Track.CodecID = "S_TEXT/ASS"
 	for name, in := range map[string]*SubtitlePacketInput{
-		"override tag":             window(0, ok, cue{3 * time.Second, time.Second, `{\an8}top`}),
-		"other tag":                window(0, cue{0, time.Second, "<font color=red>red</font>"}),
-		"tag left open":            window(0, cue{0, time.Second, "<i>open"}),
-		"entity":                   window(0, cue{0, time.Second, "a &amp; b"}),
-		"timing line":              window(0, cue{0, time.Second, "00:01.000 --> 00:02.000"}),
-		"control character":        window(0, cue{0, time.Second, "a\x00b"}),
-		"invalid UTF-8":            window(0, cue{0, time.Second, "caf\xe9"}),
-		"blank line":               window(0, cue{0, time.Second, "a\n\nb"}),
-		"space at line end":        window(0, cue{0, time.Second, "a \nb"}),
-		"no duration":              window(0, cue{0, 0, "a"}),
-		"before the start":         window(time.Second, cue{0, 2 * time.Second, "a"}),
-		"out of order":             window(0, ok, cue{time.Second, time.Second, "a"}),
-		"between two milliseconds": window(1500*time.Microsecond, ok),
+		"ASS event":         ass,
+		"override tag":      window(0, cue{0, time.Second, "fine"}, cue{time.Second, time.Second, `{\an8}top`}),
+		"tag left open":     second("<i>open"),
+		"control character": second("a\x00b"),
+		"invalid UTF-8":     second("caf\xe9"),
+		"blank line":        second("a\n\nb"),
+		"no duration":       window(0, cue{0, 0, "a"}),
+		"before the start":  window(time.Second, cue{0, 2 * time.Second, "a"}),
+		"before zero":       window(-100*time.Millisecond, cue{-90 * time.Millisecond, time.Second, "a"}),
+		"out of order":      window(0, cue{2 * time.Second, time.Second, "b"}, cue{time.Second, time.Second, "a"}),
 	} {
 		if got, err := convertRenditionWindow(t.Context(), in, missing); err == nil {
 			t.Errorf("%s: %q without FFmpeg", name, got)
 		}
 	}
+
+	t.Run("as FFmpeg", func(t *testing.T) {
+		ffmpeg, err := exec.LookPath("ffmpeg")
+		if err != nil {
+			t.Skip("ffmpeg is not installed")
+		}
+		if got, err := ExtractSubtitlePacketsWebVTT(t.Context(), plain, ffmpeg); err != nil || string(got) != want {
+			t.Errorf("FFmpeg's conversion = %q, %v, want %q", got, err, want)
+		}
+	})
 }

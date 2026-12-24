@@ -28,7 +28,7 @@ var plainStyled = regexp.MustCompile(`<i>([^<>]+)</i>|<b>([^<>]+)</b>|<u>([^<>]+
 // plainWindowWebVTT returns the WebVTT FFmpeg converts a window's packets to,
 // or false when any of them needs FFmpeg.
 func plainWindowWebVTT(in *SubtitlePacketInput) ([]byte, bool) {
-	if in.validate() != nil || in.Stream != nil || in.Track.CodecID != "S_TEXT/UTF8" || len(in.Packets) == 0 ||
+	if in.validate() != nil || in.Stream != nil || in.Track.CodecID != "S_TEXT/UTF8" ||
 		in.Index.TimestampScale != int64(time.Millisecond) {
 		return nil, false
 	}
@@ -38,7 +38,7 @@ func plainWindowWebVTT(in *SubtitlePacketInput) ([]byte, bool) {
 	for _, p := range in.Packets {
 		// FFmpeg moves cues that start before zero or out of order.
 		at := p.PTS - in.SourceStartTime
-		if at < previous || at%time.Millisecond != 0 || !p.Standalone() || p.Duration > plainMaxDuration || len(p.Data) > plainMaxText {
+		if p.PTS < 0 || at < previous || at%time.Millisecond != 0 || !p.Standalone() || p.Duration > plainMaxDuration || len(p.Data) > plainMaxText {
 			return nil, false
 		}
 		previous = at
@@ -51,18 +51,18 @@ func plainWindowWebVTT(in *SubtitlePacketInput) ([]byte, bool) {
 	return out.Bytes(), true
 }
 
-// plainSubRip reports whether text is one FFmpeg copies unchanged: visible
-// characters without markup, and no line that is blank or that starts or ends
-// with a space.
+// plainSubRip reports whether text is one FFmpeg copies unchanged: no markup,
+// control character or byte order mark read backwards (U+FFFE), and no line that
+// is blank or that starts or ends with a space.
 func plainSubRip(text string) bool {
 	special := func(r rune) bool {
-		return r != '\n' && !unicode.IsGraphic(r) || strings.ContainsRune(`<>{}\&`, r)
+		return r != '\n' && unicode.IsControl(r) || strings.ContainsRune("<>{}\\&\uFFFE", r)
 	}
 	if !utf8.ValidString(text) || strings.ContainsFunc(plainStyled.ReplaceAllString(text, "$1$2$3"), special) {
 		return false
 	}
 	for line := range strings.SplitSeq(text, "\n") {
-		if line == "" || strings.TrimSpace(line) != line {
+		if strings.TrimSpace(line) == "" || strings.Trim(line, " ") != line {
 			return false
 		}
 	}
