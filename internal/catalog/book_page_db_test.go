@@ -569,6 +569,19 @@ func TestSortedCardsNameWhatTheyShowDB(t *testing.T) {
 			}
 		}
 	}
+
+	// A page read before the viewer's access changed can hold a book of which they
+	// see no edition by now.
+	none := b.viewer(func(f *catalog.AccessFilter) { f.MaxAdvisoryAge = 1 })
+	stored, err := items.GetByIDs(t.Context(), []string{b.id("book")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"author", "narrator", "series"} {
+		if names, err := catalog.ListSortNames(t.Context(), b.pool, b.details.ShowBooksTo(t.Context(), stored, none), field, none); err != nil || len(names) != 0 {
+			t.Errorf("a book without a visible edition names its %s: %v, %v", field, names, err)
+		}
+	}
 }
 
 // An edition can have files in several libraries. Rules, sorts and facets read
