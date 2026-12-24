@@ -5,17 +5,14 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/robfig/cron/v3"
+	"github.com/Silo-Server/silo-server/internal/cronspec"
 )
-
-// cronParser uses the standard 5-field cron format (minute hour dom month dow).
-var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
 // ParseCronExpression validates a cron expression string.
 // It accepts the standard 5-field format: minute hour dom month dow, with an
 // optional TZ= or CRON_TZ= prefix naming the zone the schedule runs in.
 func ParseCronExpression(expr string) error {
-	_, err := cronParser.Parse(expr)
+	_, err := cronspec.FiveField.Parse(expr)
 	if err != nil {
 		return fmt.Errorf("invalid cron expression: %w", err)
 	}
@@ -40,7 +37,7 @@ func computeNextSyncAt(schedule *string) *time.Time {
 // zone after is in, unless a TZ= or CRON_TZ= prefix names another zone. The
 // result keeps after's location.
 func ComputeNextSyncAtFrom(schedule string, after time.Time) *time.Time {
-	sched, err := cronParser.Parse(schedule)
+	sched, err := cronspec.FiveField.Parse(schedule)
 	if err != nil {
 		return nil
 	}

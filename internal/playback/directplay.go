@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -174,7 +175,7 @@ func ServeDirectPlayWithOptions(w http.ResponseWriter, r *http.Request, filePath
 	status := streamWriter.StatusCode()
 	bytesSent := streamWriter.BytesWritten()
 	rangeStart := directStreamRangeStart(status, w.Header().Get("Content-Range"))
-	recordDirectStreamEnd(outcome, status, bytesSent, rangeStart)
+	recordDirectStreamEnd(outcome, status, rangeStart)
 	logAttrs := []any{
 		"component", "playback",
 		"outcome", outcome,
@@ -199,6 +200,8 @@ func ServeDirectPlayWithOptions(w http.ResponseWriter, r *http.Request, filePath
 	return nil
 }
 
+// directPlayResponseWriter adds the file size to a 416 and counts the body into
+// silo_direct_stream_bytes_sent_total as it is sent.
 type directPlayResponseWriter struct {
 	*httpstream.RollingDeadlineWriter
 	size int64
@@ -209,6 +212,21 @@ func (w *directPlayResponseWriter) WriteHeader(status int) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", w.size))
 	}
 	w.RollingDeadlineWriter.WriteHeader(status)
+}
+
+func (w *directPlayResponseWriter) Write(p []byte) (int, error) {
+	n, err := w.RollingDeadlineWriter.Write(p)
+	directStreamBytesSent.Add(float64(n))
+	return n, err
+}
+
+// ReadFrom keeps the sendfile path of the writer below and counts each slice
+// of at most httpstream.ReadFromChunkDefault bytes as it lands, so the counter
+// moves while a long response runs.
+func (w *directPlayResponseWriter) ReadFrom(r io.Reader) (int64, error) {
+	return httpstream.ForwardReadFrom(w.RollingDeadlineWriter, w, r, httpstream.ReadFromChunkDefault, func(n int64, _ error) {
+		directStreamBytesSent.Add(float64(n))
+	})
 }
 
 func directStreamRangeStart(status int, contentRange string) int64 {

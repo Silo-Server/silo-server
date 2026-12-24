@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -2418,11 +2417,6 @@ func intValue(value *int) int {
 		return 0
 	}
 	return *value
-}
-
-func parseInt(value string) int {
-	parsed, _ := strconv.Atoi(value)
-	return parsed
 }
 
 const (
