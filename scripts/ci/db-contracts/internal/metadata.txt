@@ -1,3 +1,6 @@
+# Merging two books keeps the work id the moved files name over the one a
+# provider gave the surviving book.
+./internal/metadata TestMergeKeepsFileWorkIDDB
 # A TV file whose first match moves it to another ID and then fails to save
 # gets no episode, and one that joined a matched show stays hidden.
 ./internal/metadata TestFailedSaveAfterMoveKeepsFileVisibleDB

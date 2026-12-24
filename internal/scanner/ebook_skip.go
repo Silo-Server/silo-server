@@ -8,7 +8,7 @@ import (
 )
 
 // Bound the preload to keep memory and the age of the snapshot independent of
-// library size. Each worker still stats its file (and OPF sidecar) before skipping.
+// library size. Each worker still stats its file (and info files) before skipping.
 const ebookSkipBatchSize = 500
 
 type ebookSkipFile struct {
@@ -26,12 +26,16 @@ type ebookSkipFile struct {
 	// mangaSeriesLinked: the item is a manga chapter linked to a series that
 	// has a library membership. Only the manga scan reads it.
 	mangaSeriesLinked bool
+	// infoFingerprint is the info files' and name tags' (bookInfoSource) at
+	// the last read, "" for none.
+	infoFingerprint string
 }
 
 type ebookSkipState map[string][]ebookSkipFile
 
 type ebookScanCandidate struct {
 	path      string
+	info      bookInfoSource
 	skipState ebookSkipState // nil falls back to the per-file check after a preload failure
 }
 
@@ -45,9 +49,11 @@ func (r *FileRepository) loadEbookSkipState(ctx context.Context, folderID int, p
            SELECT 1 FROM manga_chapters mc
            JOIN media_item_libraries mil ON mil.content_id = mc.series_content_id
            WHERE mc.chapter_content_id = mf.content_id
-         )
+         ),
+         COALESCE(b.fingerprint, '')
   FROM media_files mf
   LEFT JOIN media_items mi ON mi.content_id = mf.content_id
+  LEFT JOIN book_info_files b ON b.media_folder_id = mf.media_folder_id AND b.root_path = mf.observed_root_path
   WHERE mf.media_folder_id = $1 AND mf.observed_root_path = ANY($2)
     AND mf.missing_since IS NULL
  `, folderID, paths)
@@ -59,7 +65,7 @@ func (r *FileRepository) loadEbookSkipState(ctx context.Context, folderID int, p
 	for rows.Next() {
 		var root string
 		var file ebookSkipFile
-		if err := rows.Scan(&root, &file.contentID, &file.path, &file.size, &file.modifiedAt, &file.groupKeyVersion, &file.status, &file.linked, &file.mangaSeriesLinked); err != nil {
+		if err := rows.Scan(&root, &file.contentID, &file.path, &file.size, &file.modifiedAt, &file.groupKeyVersion, &file.status, &file.linked, &file.mangaSeriesLinked, &file.infoFingerprint); err != nil {
 			return nil, fmt.Errorf("read ebook skip state: %w", err)
 		}
 		state[root] = append(state[root], file)
@@ -70,19 +76,19 @@ func (r *FileRepository) loadEbookSkipState(ctx context.Context, folderID int, p
 	return state, nil
 }
 
-func unchangedEbookFile(files []ebookSkipFile, path string, size int64, modifiedAt time.Time) (string, bool) {
+func unchangedEbookFile(files []ebookSkipFile, path string, size int64, modifiedAt time.Time) bool {
 	if len(files) != 1 {
-		return "", false
+		return false
 	}
 	file := files[0]
 	if file.path != path || file.size != size || file.modifiedAt == nil || !sameFileModifiedAt(file.modifiedAt, modifiedAt) {
-		return "", false
+		return false
 	}
 	if file.contentID == "" || !file.linked || file.groupKeyVersion != ebookGroupKeyVersion {
-		return "", false
+		return false
 	}
 	if strings.EqualFold(strings.TrimSpace(file.status), "unmatched") {
-		return "", false
+		return false
 	}
-	return file.contentID, true
+	return true
 }
