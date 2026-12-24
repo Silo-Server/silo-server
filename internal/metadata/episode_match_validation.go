@@ -24,9 +24,9 @@ const (
 	maxEpisodeValidationSeasons    = 3
 	episodeValidationTimeout       = 10 * time.Second
 
-	// sonarrRevisionWords matches what Sonarr writes after a quality name:
-	// Proper or vN, then REAL. Requiring one inside parentheses keeps a title
-	// such as "Made for HDTV(s)" whole.
+	// sonarrRevisionWords matches the revision after a quality name: Proper,
+	// REPACK or vN, optionally followed by REAL, or REAL alone. Requiring one
+	// inside parentheses keeps a title such as "Made for HDTV(s)" whole.
 	sonarrRevisionWords = `(?:(?:proper|repack|v[0-9]+)(?:[ ._-]real)?|real)`
 )
 
