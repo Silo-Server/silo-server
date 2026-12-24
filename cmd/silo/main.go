@@ -2507,6 +2507,13 @@ func main() {
 		// Scans and the scheduled refresh re-apply local NFO and artwork
 		// metadata whose sidecar files changed.
 		metadataService.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(deps.DB))
+		// Descriptions are stored in the languages profiles read. The choices
+		// are only listed for the Postgres user store, the default.
+		if cfg.UserDB.Backend != "sqlite" {
+			metadataService.SetProfileLanguages(func(ctx context.Context) ([]string, error) {
+				return pgstore.ListMetadataLanguages(ctx, deps.DB)
+			})
+		}
 		applyMetadataLanguages := func(_, current *config.Config) {
 			metadataService.SetFallbackLanguage(current.Metadata.FallbackLanguage)
 			metadataService.SetLocalizedTitles(current.Metadata.LocalizedTitles)

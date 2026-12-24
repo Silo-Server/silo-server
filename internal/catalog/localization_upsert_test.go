@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"fmt"
 	"maps"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -180,5 +182,93 @@ func TestUpsertTitlesForIdentityDB(t *testing.T) {
 	shown := applyItemLocalization(&models.MediaItem{Title: "My Title", LockedFields: []int{fieldNameLocked}}, german)
 	if shown.Title != "My Title" || shown.Overview != "KI-Text." {
 		t.Errorf("locked item shows title %q, overview %q, want its own title and the German overview", shown.Title, shown.Overview)
+	}
+}
+
+// Provider descriptions fill empty text and take the place of an AI
+// translation, never of a manual one, and only replace provider text when asked
+// to. They stay out of a locked description and of a match the item no longer
+// has, and a description locked later shows in every language.
+func TestUpsertDescriptionsForIdentityDB(t *testing.T) {
+	pool := localizationTestPool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING DEFAULTS);
+		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
+		INSERT INTO media_items (content_id, type, title, status, genres, tmdb_id, overview, tagline, locked_fields)
+		VALUES ('open', 'movie', 'Film', 'matched', '{}', '238', 'Own', 'Own line', '{}'),
+		       ('locked', 'movie', 'Film', 'matched', '{}', '238', 'Mine', '', ARRAY[1]);
+		INSERT INTO media_item_localizations (content_id, language, title, sort_title, overview, tagline, overview_source, tagline_source,
+			poster_path, poster_thumbhash, backdrop_path, backdrop_thumbhash, logo_path)
+		VALUES ('open', 'ai', 'Titel', 'Titel', 'machine', 'machine', 'ai', 'ai', '', '', '', '', ''),
+		       ('open', 'manual', '', '', 'admin', '', 'manual', 'provider', '', '', '', '', ''),
+		       ('open', 'old', '', '', 'old', 'old', 'provider', 'provider', '', '', '', '', ''),
+		       ('open', 'same', '', '', 'old', '', 'provider', 'provider', '', '', '', '', '');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewMediaItemLocalizationRepository(pool)
+	held := ItemIdentity{Tmdb: "238"}
+	stored := map[string]string{"ai": "machine ai|machine ai", "manual": "admin manual| provider", "old": "old provider|old provider", "same": "old provider| provider"}
+	for _, step := range []struct {
+		name     string
+		id       string
+		identity ItemIdentity
+		replace  bool
+		want     map[string]string
+	}{
+		{"another identity", "open", ItemIdentity{Tmdb: "1"}, true, stored},
+		{"locked description", "locked", held, true, map[string]string{}},
+		{"fill", "open", held, false, map[string]string{
+			"ai": "new provider|machine ai", "manual": "admin manual| provider", "old": "old provider|old provider",
+			"same": "old provider| provider", "new": "new provider| provider",
+		}},
+		// No tagline was sent, so the stored ones stay.
+		{"replace", "open", held, true, map[string]string{
+			"ai": "new provider|machine ai", "manual": "admin manual| provider", "old": "new provider|old provider",
+			"same": " provider| provider", "new": "new provider| provider",
+		}},
+	} {
+		var descriptions []LocalizedDescription
+		for _, language := range []string{"ai", "manual", "old", "same", "new", "same-new"} {
+			text := "new"
+			if strings.HasPrefix(language, "same") {
+				text = "Own"
+			}
+			descriptions = append(descriptions, LocalizedDescription{Language: language, Overview: LocalizedField{Text: text, Sent: true, Replace: step.replace}})
+		}
+		if err := repo.UpsertDescriptionsForIdentity(ctx, step.id, descriptions, step.identity); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		rows, err := repo.ListByContentID(ctx, step.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, row := range rows {
+			got[row.Language] = fmt.Sprintf("%s %s|%s %s", row.Overview, row.OverviewSource, row.Tagline, row.TaglineSource)
+		}
+		if !maps.Equal(got, step.want) {
+			t.Errorf("%s: descriptions = %v, want %v", step.name, got, step.want)
+		}
+	}
+
+	mixed, err := repo.Get(ctx, "open", "ai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mixed.Title != "Titel" {
+		t.Errorf("title = %q, want it left alone", mixed.Title)
+	}
+	// A library's own refresh that carries the AI tagline over leaves it AI.
+	if _, err := repo.UpsertForIdentity(ctx, mixed, held); err != nil {
+		t.Fatal(err)
+	}
+	if mixed, err = repo.Get(ctx, "open", "ai"); err != nil || mixed.TaglineSource != models.LocalizationSourceAI {
+		t.Errorf("tagline source = %q (%v), want ai", mixed.TaglineSource, err)
+	}
+	shown := applyItemLocalization(&models.MediaItem{Overview: "Mine", Tagline: "Mine", LockedFields: []int{fieldOverviewLocked}}, mixed)
+	if shown.Overview != "Mine" || shown.Tagline != "machine" {
+		t.Errorf("locked item shows %q/%q, want its own overview and the translation of its tagline", shown.Overview, shown.Tagline)
 	}
 }

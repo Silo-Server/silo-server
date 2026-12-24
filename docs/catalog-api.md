@@ -2230,6 +2230,28 @@ are never translated by AI. The localized title arrives in the ordinary
 
 Seasons and episodes have titles only in the languages of their libraries.
 
+## Localized descriptions
+
+While `metadata.localized_titles` is on, refreshing a movie or series also
+stores the overview and tagline its providers supply in the languages the
+server's profiles use: their metadata language, the target languages of their
+per-language exceptions, and the item's original language when a profile
+chooses it. They are returned in the ordinary `overview` and `tagline` fields,
+and languages fall back between regions as titles do.
+
+- Provider text comes before AI translation. It replaces a stored AI
+  translation on the next refresh, and AI translates only what the providers
+  don't have. Manually entered text is never replaced.
+- A description locked by an administrator shows in every language, except
+  where an AI or manual translation of it exists.
+- When a profile picks a language no other profile uses, items gain
+  descriptions in that language on their next refresh.
+- A scheduled refresh fills missing text and replaces stored AI translations.
+  A manual refresh also replaces stored provider text, except in a language
+  used by another library holding the item.
+- Servers that keep user data in SQLite (`userdb.backend: sqlite`) store no
+  extra descriptions.
+
 ## Description translation
 
 Silo can translate descriptions with an AI model into a profile's metadata

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -103,7 +104,9 @@ const itemLocalizationUpsertSQL = `
 					THEN media_item_localizations.overview
 				ELSE EXCLUDED.overview END,
 			overview_source = CASE
-				WHEN media_item_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
+				-- Text carried over unchanged keeps its source, so an AI
+				-- translation isn't taken for the provider's.
+				WHEN media_item_localizations.overview_source = 'manual' OR EXCLUDED.overview IN ('', media_item_localizations.overview)
 					THEN media_item_localizations.overview_source
 				ELSE 'provider' END,
 			tagline = CASE
@@ -114,7 +117,9 @@ const itemLocalizationUpsertSQL = `
 					THEN media_item_localizations.tagline
 				ELSE EXCLUDED.tagline END,
 			tagline_source = CASE
-				WHEN media_item_localizations.tagline_source = 'manual' OR EXCLUDED.tagline = ''
+				-- Text carried over unchanged keeps its source, so an AI
+				-- translation isn't taken for the provider's.
+				WHEN media_item_localizations.tagline_source = 'manual' OR EXCLUDED.tagline IN ('', media_item_localizations.tagline)
 					THEN media_item_localizations.tagline_source
 				ELSE 'provider' END,
 			poster_path = EXCLUDED.poster_path,
@@ -192,6 +197,74 @@ func (r *MediaItemLocalizationRepository) UpsertTitlesForIdentity(ctx context.Co
 	return nil
 }
 
+// LocalizedField is a provider's text for one field of a localization. Sent is
+// false when the providers have none, which leaves the stored text alone. An
+// empty text that was sent is one the item's own text covers. Replace
+// overwrites stored provider text; without it only an empty field is filled.
+type LocalizedField struct {
+	Text          string
+	Sent, Replace bool
+}
+
+// LocalizedDescription is an item's overview and tagline in one language.
+type LocalizedDescription struct {
+	Language          string
+	Overview, Tagline LocalizedField
+}
+
+// UpsertDescriptionsForIdentity stores the providers' descriptions of an item,
+// leaving each row's other fields alone. Provider text takes the place of an AI
+// translation and never of a manual one. Like UpsertTitlesForIdentity it lands
+// only while the item still holds identity, stays out while the item's
+// description is locked, and stores no text equal to the item's own.
+func (r *MediaItemLocalizationRepository) UpsertDescriptionsForIdentity(ctx context.Context, contentID string, descriptions []LocalizedDescription, identity ItemIdentity) error {
+	// takes holds when the row accepts the incoming text of a field.
+	takes := func(field, sent, replace string) string {
+		return strings.NewReplacer("{f}", field, "{sent}", sent, "{replace}", replace).Replace(`(
+			{sent} AND loc.{f} <> EXCLUDED.{f} AND CASE
+				WHEN loc.{f} = '' THEN TRUE
+				WHEN EXCLUDED.{f} = '' THEN {replace} AND loc.{f}_source = 'provider'
+				ELSE loc.{f}_source = 'ai' OR ({replace} AND loc.{f}_source = 'provider') END)`)
+	}
+	takesOverview, takesTagline := takes("overview", "$4::boolean", "$5::boolean"), takes("tagline", "$7::boolean", "$8::boolean")
+	sql := `
+		INSERT INTO media_item_localizations AS loc (
+			content_id, language, title, sort_title, overview, tagline,
+			poster_path, poster_source_path, poster_thumbhash,
+			backdrop_path, backdrop_source_path, backdrop_thumbhash,
+			logo_path, logo_source_path
+		)
+		SELECT own.content_id, $2, '', '', own.overview, own.tagline, '', '', '', '', '', '', '', ''
+		FROM (
+			SELECT content_id,
+			       COALESCE(NULLIF($3::text, media_items.overview), '') AS overview,
+			       COALESCE(NULLIF($6::text, media_items.tagline), '') AS tagline
+			FROM media_items
+			WHERE content_id = $1 AND tmdb_id = $9 AND tvdb_id = $10 AND imdb_id = $11
+			  AND NOT ` + itemFieldLockedSQL(fieldOverviewLocked) + `
+			FOR SHARE
+		) own
+		-- A row is only created to hold text.
+		WHERE own.overview <> '' OR own.tagline <> ''
+		   OR EXISTS (SELECT 1 FROM media_item_localizations stored WHERE stored.content_id = $1 AND stored.language = $2)
+		ON CONFLICT (content_id, language) DO UPDATE SET
+			overview = CASE WHEN ` + takesOverview + ` THEN EXCLUDED.overview ELSE loc.overview END,
+			overview_source = CASE WHEN ` + takesOverview + ` THEN 'provider' ELSE loc.overview_source END,
+			tagline = CASE WHEN ` + takesTagline + ` THEN EXCLUDED.tagline ELSE loc.tagline END,
+			tagline_source = CASE WHEN ` + takesTagline + ` THEN 'provider' ELSE loc.tagline_source END,
+			updated_at = NOW()
+		-- Only rows that change, so an unchanged refresh writes nothing.
+		WHERE ` + takesOverview + ` OR ` + takesTagline
+	for _, d := range descriptions {
+		if _, err := r.pool.Exec(ctx, sql, contentID, d.Language,
+			d.Overview.Text, d.Overview.Sent, d.Overview.Replace, d.Tagline.Text, d.Tagline.Sent, d.Tagline.Replace,
+			identity.Tmdb, identity.Tvdb, identity.Imdb); err != nil {
+			return fmt.Errorf("upserting media item localized description: %w", err)
+		}
+	}
+	return nil
+}
+
 // ClearMatchText empties an item's localized text and artwork in every
 // language, and drops its search aliases, after a correction of its match: both describe the previous title.
 // Upsert can't, since an empty value never blanks stored text, and a write
@@ -253,6 +326,9 @@ func (r *MediaItemLocalizationRepository) UpsertAITranslation(ctx context.Contex
 		return nil
 	}
 
+	// A provider's text doesn't show over a locked one (overviewApplies), so the
+	// translation takes its place.
+	itemOverviewLocked := "EXISTS (SELECT 1 FROM media_items WHERE content_id = $1 AND " + itemFieldLockedSQL(fieldOverviewLocked) + ")"
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO media_item_localizations (
 			content_id, language, title, sort_title, overview, tagline,
@@ -278,24 +354,28 @@ func (r *MediaItemLocalizationRepository) UpsertAITranslation(ctx context.Contex
 				WHEN $3::text IS NULL OR media_item_localizations.overview_source = 'manual'
 					THEN media_item_localizations.overview
 				WHEN ($5 AND media_item_localizations.overview_source = 'ai') OR media_item_localizations.overview = ''
+					OR (media_item_localizations.overview_source = 'provider' AND `+itemOverviewLocked+`)
 					THEN EXCLUDED.overview
 				ELSE media_item_localizations.overview END,
 			overview_source = CASE
 				WHEN $3::text IS NULL OR media_item_localizations.overview_source = 'manual'
 					THEN media_item_localizations.overview_source
 				WHEN ($5 AND media_item_localizations.overview_source = 'ai') OR media_item_localizations.overview = ''
+					OR (media_item_localizations.overview_source = 'provider' AND `+itemOverviewLocked+`)
 					THEN 'ai'
 				ELSE media_item_localizations.overview_source END,
 			tagline = CASE
 				WHEN $4::text IS NULL OR media_item_localizations.tagline_source = 'manual'
 					THEN media_item_localizations.tagline
 				WHEN ($5 AND media_item_localizations.tagline_source = 'ai') OR media_item_localizations.tagline = ''
+					OR (media_item_localizations.tagline_source = 'provider' AND `+itemOverviewLocked+`)
 					THEN EXCLUDED.tagline
 				ELSE media_item_localizations.tagline END,
 			tagline_source = CASE
 				WHEN $4::text IS NULL OR media_item_localizations.tagline_source = 'manual'
 					THEN media_item_localizations.tagline_source
 				WHEN ($5 AND media_item_localizations.tagline_source = 'ai') OR media_item_localizations.tagline = ''
+					OR (media_item_localizations.tagline_source = 'provider' AND `+itemOverviewLocked+`)
 					THEN 'ai'
 				ELSE media_item_localizations.tagline_source END,
 			updated_at = NOW()

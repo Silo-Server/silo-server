@@ -1299,7 +1299,7 @@ func pendingTranslationLanguageWith(item *models.MediaItem, language string, loc
 	if item == nil || strings.TrimSpace(item.Overview) == "" || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) {
 		return ""
 	}
-	if loc != nil && loc.Overview != "" {
+	if loc != nil && loc.Overview != "" && overviewApplies(item.LockedFields, loc.OverviewSource) {
 		return ""
 	}
 	return language

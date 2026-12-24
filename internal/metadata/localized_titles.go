@@ -31,20 +31,32 @@ var regionalTitleLanguages = map[string][]string{
 	"zh-Hant": {"zh-Hant", "zh-TW", "zh-HK"},
 }
 
-// SetLocalizedTitles turns storing the providers' titles in every language on
-// or off. Off, titles already stored stay.
+// SetLocalizedTitles turns storing the providers' titles in every language, and
+// their descriptions in the languages profiles read, on or off. Off, text
+// already stored stays.
 func (s *MetadataService) SetLocalizedTitles(on bool) {
 	s.localizedTitles.Store(on)
 }
 
 // localizedTitles picks an item's title in every language the providers sent
-// one for. sent is in provider order, and the first title for a language wins.
+// one for (localizedText).
+func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTitle {
+	var out []catalog.LocalizedTitle
+	for language, title := range localizedText(sent, canonical) {
+		out = append(out, catalog.LocalizedTitle{Language: language, Title: title, SortTitle: titleutil.DeriveDefaultSortTitle(title)})
+	}
+	return out
+}
+
+// localizedText picks an item's text in every language the providers sent it
+// in: its title, or the overview or tagline passed as one. sent is in provider
+// order, and the first text for a language wins.
 //
 // canonical is the language of the item's own title, which may come from an
 // NFO. A plain language covers its main region too, and the other way round.
 // Those languages get an empty title, so only another region's own title goes
 // beside it, and one stored before the item changed language is cleared.
-func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTitle {
+func localizedText(sent []TitleAlias, canonical string) map[string]string {
 	titles := make(map[string]string)
 	add := func(tag, title string) {
 		if _, taken := titles[tag]; !taken {
@@ -78,14 +90,14 @@ func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTit
 
 	canonical = lang.TranslationTag(canonical)
 	canonicalBase, canonicalIsMain := titleLanguage(canonical)
-	var out []catalog.LocalizedTitle
+	out := make(map[string]string)
 	pick := func(language, source string) {
 		title := titles[source]
 		base, mainRegion := titleLanguage(source)
 		if language == canonical || (canonicalIsMain && mainRegion && base == canonicalBase) {
 			title = ""
 		}
-		out = append(out, catalog.LocalizedTitle{Language: language, Title: title, SortTitle: titleutil.DeriveDefaultSortTitle(title)})
+		out[language] = title
 	}
 	for tag := range titles {
 		if !strings.Contains(tag, "-") {
@@ -107,13 +119,9 @@ func localizedTitles(sent []TitleAlias, canonical string) []catalog.LocalizedTit
 func (s *MetadataService) persistLocalizedTitles(ctx context.Context, item *models.MediaItem, sent []TitleAlias, language string, replace bool) error {
 	titles := localizedTitles(sent, item.DefaultMetadataLanguage)
 	if replace && len(titles) > 0 {
-		own := []string{language}
-		if s.libraryRepo != nil {
-			languages, err := s.libraryRepo.GetDistinctMetadataLanguagesForItem(ctx, item.ContentID)
-			if err != nil {
-				return fmt.Errorf("loading item library languages: %w", err)
-			}
-			own = append(own, languages...)
+		own, err := s.ownLanguages(ctx, item.ContentID, language)
+		if err != nil {
+			return err
 		}
 		for i := range titles {
 			// An empty title is one the item's own covers now.
@@ -122,6 +130,20 @@ func (s *MetadataService) persistLocalizedTitles(ctx context.Context, item *mode
 	}
 	return s.itemLocalizationRepo.UpsertTitlesForIdentity(ctx, item.ContentID, titles,
 		catalog.ItemIdentity{Tmdb: item.TmdbID, Tvdb: item.TvdbID, Imdb: item.ImdbID})
+}
+
+// ownLanguages are the languages whose text an item's libraries set themselves,
+// language, the one being refreshed, among them.
+func (s *MetadataService) ownLanguages(ctx context.Context, contentID, language string) ([]string, error) {
+	own := []string{language}
+	if s.libraryRepo == nil {
+		return own, nil
+	}
+	languages, err := s.libraryRepo.GetDistinctMetadataLanguagesForItem(ctx, contentID)
+	if err != nil {
+		return nil, fmt.Errorf("loading item library languages: %w", err)
+	}
+	return append(own, languages...), nil
 }
 
 func hasRegionalTitles(base string) bool {
