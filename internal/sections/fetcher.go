@@ -3155,7 +3155,7 @@ func buildRandomQuery(s ResolvedSection, libraryID *int, libraryIDs []int, filte
 
 // query runs a row's statement (catalog.CeilingQueryArgs).
 func (f *Fetcher) query(ctx context.Context, sql string, args []any) (pgx.Rows, error) {
-	return f.pool.Query(ctx, sql, catalog.CeilingQueryArgs(f.pool, sql, args)...)
+	return f.pool.Query(ctx, sql, catalog.CeilingQueryArgs(f.pool, sql, args)...) //nolint:rowserrcheck // the caller owns the rows and checks Err after reading them
 }
 
 func (f *Fetcher) fetchRandom(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
