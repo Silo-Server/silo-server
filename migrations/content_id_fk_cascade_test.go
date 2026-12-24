@@ -66,6 +66,63 @@ ORDER BY 1`)
 	}
 }
 
+// TestContentIDRenameSkipsProgressScanPostgres guards the speed of matching a
+// new title. silo_rename_content_ids runs once per match and looks up
+// user_watch_progress by title alone, which no index leads with. PostgreSQL
+// would read the whole table on a server with many profiles, so the function
+// rules that out for a single title. A migration that redefines the function
+// can lose this without any error. The high random_page_cost makes PostgreSQL
+// prefer the full scan here too, whatever the size of the table.
+func TestContentIDRenameSkipsProgressScanPostgres(t *testing.T) {
+	conn := migratedContentIDFamilyConn(t)
+	tx, err := conn.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `
+WITH u AS (
+	INSERT INTO users (username, role) VALUES ('rename-scan', 'user') RETURNING id
+)
+INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
+SELECT id, 'rename-scan', 'rename-scan-old', 1, 1, true, now() FROM u`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `SET LOCAL random_page_cost = 1000`); err != nil {
+		t.Fatal(err)
+	}
+	fullScans := func() (n int64) {
+		if err := tx.QueryRow(t.Context(), `SELECT seq_scan FROM pg_stat_xact_user_tables WHERE relid = 'user_watch_progress'::regclass`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := fullScans()
+	if _, err := tx.Exec(t.Context(), `SELECT silo_rename_content_ids(ARRAY['rename-scan-old'], ARRAY['rename-scan-new'])`); err != nil {
+		t.Fatal(err)
+	}
+	if n := fullScans() - before; n > 0 {
+		t.Fatalf("silo_rename_content_ids read all of user_watch_progress %d times", n)
+	}
+	var moved int
+	if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM user_watch_progress WHERE media_item_id = 'rename-scan-new'`).Scan(&moved); err != nil {
+		t.Fatal(err)
+	}
+	if moved != 1 {
+		t.Fatalf("moved %d progress rows, want 1", moved)
+	}
+
+	// A series that moves its episodes along passes many ids at once. One full
+	// scan is faster there, so the choice stays with PostgreSQL.
+	before = fullScans()
+	if _, err := tx.Exec(t.Context(), `SELECT silo_rename_content_ids(ARRAY['rename-scan-new', 'rename-scan-a'], ARRAY['rename-scan-old', 'rename-scan-b'])`); err != nil {
+		t.Fatal(err)
+	}
+	if fullScans() == before {
+		t.Fatal("a rename of several ids was kept from reading user_watch_progress in one scan")
+	}
+}
+
 // migratedContentIDFamilyConn connects to the fully migrated database the DB
 // pins job provides.
 func migratedContentIDFamilyConn(t *testing.T) *pgx.Conn {

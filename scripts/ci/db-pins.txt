@@ -44,6 +44,9 @@
 # use the referencing table's index, as the bulk enrichment state check does.
 ./migrations TestContentIDFamilyReferencesUseCCollationPostgres
 
+# Matching a new title renames it without reading everyone's watch progress.
+./migrations TestContentIDRenameSkipsProgressScanPostgres
+
 # Detail and versions: localization and folder reads per detail build, and the
 # versions endpoint issuing fewer queries than full detail with no image work.
 ./internal/catalog TestGetItemVersionsMatchesDetail
