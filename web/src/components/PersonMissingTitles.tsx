@@ -1,4 +1,5 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 
 import { getPersonMissingTitles } from "@/api/v2/people";
@@ -9,40 +10,52 @@ import RequestResultsGrid, {
 } from "@/components/RequestResultsGrid";
 import { Button } from "@/components/ui/button";
 import { requestKeys } from "@/hooks/queries/keys";
-import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { useT } from "@/i18n";
 import { flattenResultPages, pendingPageSize } from "@/lib/mediaRequests";
 
 /**
  * A person's movies and series the library does not have, on Discover's grid
- * with their roles and a Request action. While requests are off the titles
- * stay, without links or actions.
+ * with their roles and a Request action. The page shows it only while the
+ * viewer can use requests.
  */
 export default function PersonMissingTitles({
   personId,
   tmdbId,
   mediaType,
+  onUnavailable,
 }: {
   personId: string;
   tmdbId: string;
   mediaType: "movie" | "series" | undefined;
+  /** The server refused the list because requests were turned off, for everyone or for this viewer. */
+  onUnavailable: () => void;
 }) {
   const t = useT();
   const { submit, isSubmitting } = useSubmitMediaRequest();
-  const status = useRequestFeatureStatus();
-  const requestsOn = status.data?.requests_enabled === true;
+  const queryClient = useQueryClient();
   const query = useInfiniteQuery({
-    queryKey: requestKeys.personMissing(personId, tmdbId, mediaType, requestsOn),
+    queryKey: requestKeys.personMissing(personId, tmdbId, mediaType),
     queryFn: ({ pageParam, signal }) =>
       getPersonMissingTitles(personId, mediaType, pageParam, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next || undefined,
-    enabled: !status.isPending,
     staleTime: 5 * 60 * 1000,
   });
 
-  if (query.isPending) return <RequestResultsGridSkeleton />;
+  const problem = query.error instanceof V2ProblemError ? query.error.problemType : undefined;
+  const unavailable = problem === "capability_disabled" || problem === "permission_denied";
+  useEffect(() => {
+    if (!unavailable) return;
+    // Drop every list read while requests were on, with the refusal, so the
+    // view opens afresh once they are back.
+    queryClient.removeQueries({ queryKey: requestKeys.personMissingAll() });
+    void queryClient.invalidateQueries({ queryKey: requestKeys.personMissingCapability() });
+    void queryClient.invalidateQueries({ queryKey: requestKeys.status() });
+    onUnavailable();
+  }, [unavailable, queryClient, onUnavailable]);
+
+  if (query.isPending || unavailable) return <RequestResultsGridSkeleton />;
   const pages = query.data?.pages;
   if (!pages) {
     return (
@@ -67,27 +80,16 @@ export default function PersonMissingTitles({
   }
   // A cursor from before an access change is refused for good, so read the
   // list again from its first page.
-  const cursorRefused =
-    query.error instanceof V2ProblemError && query.error.problemType === "invalid_cursor";
+  const cursorRefused = problem === "invalid_cursor";
   return (
     <div className="space-y-4">
-      {requestsOn ? null : (
-        <p className="text-muted-foreground text-sm">
-          {t(
-            status.data ? "web.person.missingRequestsOff" : "web.person.missingRequestStatusFailed",
-          )}
-        </p>
-      )}
       <RequestResultsGrid
         results={results}
         pendingCount={isFetchingNextPage ? pendingPageSize(pages) : 0}
         cardProps={(item) => ({
           detail: item.roles.join(", "),
-          linked: requestsOn,
-          onRequest: requestsOn ? () => submit(item) : undefined,
+          onRequest: () => submit(item),
           isRequesting: isSubmitting(item),
-          // The server refuses these watchlist changes while requests are off.
-          ...(requestsOn ? {} : { onToggleWatchlist: undefined }),
         })}
       />
       <RequestResultsLoadMore

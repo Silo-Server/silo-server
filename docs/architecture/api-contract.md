@@ -2156,8 +2156,7 @@ creation time and unique request ID descending. Its signed cursor binds the acco
 profile, filters and ordering; deleting an emitted request or inserting a newer one
 does not shift continuation. Request lists belong to the account; profile gates still
 apply to every call. Provider discovery retains the provider's page numbers. A person's
-titles outside the library (`listPersonMissingTitles`) page by a signed cursor instead,
-and answer while requests are turned off.
+titles outside the library (`listPersonMissingTitles`) page by a signed cursor instead.
 
 `POST /api/v2/requests` is non-retryable after an uncertain response. The database
 prevents concurrent active requests for the same media, but terminal requests no

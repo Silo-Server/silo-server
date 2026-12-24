@@ -238,10 +238,22 @@ parameters, so an older server answers a prefetch read with `422`.
 
 `GET /api/v2/catalog/people/{id}/missing-titles` (`listPersonMissingTitles`)
 lists the movies and series TMDB credits a person on that no enabled library on
-the server has. Offer it only when `GET /api/v2/capabilities/person-missing-titles`
-answers `state: available` and `allowed: true`. `allowed` is `false` for a
-profile blocked from requests, which the list refuses with `403`. A person the
-viewer cannot see answers `404`, as person detail does.
+the server has. A person the viewer cannot see answers `404`, as person detail does.
+
+The list exists only where the viewer can use requests. Read
+`GET /api/v2/capabilities/person-missing-titles` and hide the list, and anything
+that leads to it, unless `state` is `available` and `allowed` is `true`:
+
+| Requests are | Capability | List |
+|---|---|---|
+| on | `state: available`, `allowed: true` | `200` |
+| off for the server | `state: disabled`, `allowed: false` | `409 capability_disabled` |
+| off for this viewer | `state: available`, `allowed: false` | `403 permission_denied` |
+
+"Off for this viewer" follows `allowed` in `GET /api/v2/requests/status`: the
+account, its access group or limits, or the profile is blocked from requests. If
+the list answers that `409` or `403` while it is open, return to the person's
+library titles and read the capability again. Neither is an error to show.
 
 Each item is a Discover card (`RequestMediaResult`) with `roles`, the person's
 characters and then crew jobs as display text in TMDB's wording. Items are newest
@@ -256,14 +268,12 @@ first, undated titles last. `media_type` is `movie`, `series` or `all`.
 - **Credits.** The list keeps cast billed in a movie's top 20, directing, writing
   and production crew, and series creators. It leaves out other series credits
   for fewer than three episodes, appearances as themselves, every cast credit on
-  news, reality and talk shows, archive footage and adult titles. For a series this only estimates who the library would credit.
+  news, reality and talk shows, archive footage and adult titles. For a series
+  this only estimates who the library would credit.
 - **Library match.** Titles are matched as on Discover, across every enabled
   library. A title held only in a library the viewer cannot open is left out.
 - **Rating limit.** Titles above the profile's limit are left out, and so are
   titles without a US rating.
-- **Requests off.** The list still answers. A title without an active request
-  reads `request.reason: requests_disabled`, and the request detail page answers
-  `409`, so show titles without a request action or link.
 - **TMDB.** `tmdb_linked: false` means the person has no TMDB ID. When TMDB cannot
   be reached the list answers `503 dependency_unavailable` with `Retry-After`.
   Each server process keeps a person's credits for up to two hours.

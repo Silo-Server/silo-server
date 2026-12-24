@@ -30,6 +30,7 @@ import { formatBirthDate, computeAge } from "@/lib/date";
 import { getInitials } from "@/lib/text";
 import { useT, type MessageKey } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
+import { cn } from "@/lib/utils";
 
 type TypeFilter = "all" | "movie" | "series";
 type FilmographyView = "library" | "missing";
@@ -51,6 +52,7 @@ export default function PersonDetail() {
   const queryClient = useQueryClient();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [view, setView] = useState<FilmographyView>("library");
+  const showLibrary = useCallback(() => setView("library"), []);
   const [editOpen, setEditOpen] = useState(false);
   const autoRefreshRequestedPersonIdRef = useRef<string | null>(null);
   const { user } = useAuth();
@@ -109,9 +111,11 @@ export default function PersonDetail() {
     queryFn: ({ signal }) => getPersonMissingTitlesCapability({ signal }),
   }).data;
   const tmdbId = person?.tmdb_id;
-  const canShowMissing =
-    missingCapability?.state === "available" && missingCapability.allowed && Boolean(tmdbId);
+  const missingAllowed = missingCapability?.state === "available" && missingCapability.allowed;
+  const canShowMissing = missingAllowed && Boolean(tmdbId);
   const showMissing = canShowMissing && view === "missing";
+  // Requests coming back on must not reopen a list the viewer had open.
+  if (missingCapability && !missingAllowed && view === "missing") setView("library");
 
   const catalogState: CatalogSearchState = useMemo(
     () => ({
@@ -273,8 +277,10 @@ export default function PersonDetail() {
 
       {/* Filmography */}
       <div className="page-shell space-y-6 py-6 sm:py-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+        <div
+          className={cn("flex items-center justify-between", canShowMissing && "flex-wrap gap-3")}
+        >
+          <div className={cn("flex items-center", canShowMissing && "flex-wrap gap-3")}>
             <h2 className="text-xl font-semibold tracking-tight">{t("web.person.filmography")}</h2>
             {canShowMissing ? (
               <div
@@ -326,6 +332,7 @@ export default function PersonDetail() {
             personId={id}
             tmdbId={tmdbId}
             mediaType={typeFilter === "all" ? undefined : typeFilter}
+            onUnavailable={showLibrary}
           />
         ) : catalogQuery.isPaused ||
           (catalogQuery.isError && !catalogQuery.data?.pages.get(0)?.length) ? (

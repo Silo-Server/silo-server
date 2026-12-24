@@ -9719,7 +9719,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Discover listPersonMissingTitles. allowed is false for a profile blocked from requests, which the list refuses. */
+    /** Discover listPersonMissingTitles. state is disabled while requests are turned off, and allowed is false when they are off for this viewer. Hide the list unless state is available and allowed is true. */
     get: operations["getPersonMissingTitlesCapability"];
     put?: never;
     post?: never;
@@ -10262,7 +10262,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused. */
+    /** The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Refused with 409 capability_disabled while requests are turned off, and with 403 when they are off for this viewer. */
     get: operations["listPersonMissingTitles"];
     put?: never;
     post?: never;
@@ -136757,6 +136757,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -112,10 +113,10 @@ func TestPersonMissingTitlesKeepsProfileLimits(t *testing.T) {
 	}
 
 	service.store.(*fakeStore).settings.RequestsEnabled = false
-	page, err = service.PersonMissingTitles(t.Context(), parentViewer, query)
-	if err != nil || len(page.Titles) != 1 || page.Titles[0].Request.Requestable {
-		t.Fatalf("requests off: titles %+v, err %v; want title 1, not requestable", page.Titles, err)
+	if _, err = service.PersonMissingTitles(t.Context(), parentViewer, query); !errors.Is(err, ErrRequestsDisabled) {
+		t.Fatalf("requests off: err %v, want ErrRequestsDisabled", err)
 	}
+	service.store.(*fakeStore).settings.RequestsEnabled = true
 	// Without ratings the list cannot tell what to hide: it fails as an outage
 	// rather than showing them or an empty page.
 	client.certErr = errors.New("502")
@@ -124,5 +125,27 @@ func TestPersonMissingTitlesKeepsProfileLimits(t *testing.T) {
 	}
 	if _, err := service.PersonMissingTitles(t.Context(), kidViewer, query); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("profile blocked from requests: err %v, want ErrForbidden", err)
+	}
+}
+
+// The list is refused wherever the request status says requests are off for the
+// viewer, not only for a blocked profile.
+func TestPersonMissingTitlesFollowsTheRequestStatus(t *testing.T) {
+	off := false
+	for name, block := range map[string]func(*Service){
+		"account": func(s *Service) {
+			s.SetUserRepository(requestUserRepo{user: &models.User{ID: 1, RequestsAllowed: &off}})
+		},
+		"access group": func(s *Service) {
+			s.SetGroupPolicyProvider(requestGroupProvider{group: &access.GroupPolicy{RequestsAllowed: false}})
+		},
+		"limit":    func(s *Service) { s.store.(*fakeStore).limit = &UserLimit{LimitMode: LimitModeBlocked} },
+		"approval": func(s *Service) { s.store.(*fakeStore).limit = &UserLimit{ApprovalMode: ApprovalModeBlocked} },
+	} {
+		service := newPersonTitlesService(&creditsTMDBClient{}, nil, "")
+		block(service)
+		if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 5, Limit: 20}); !errors.Is(err, ErrForbidden) {
+			t.Errorf("requests off by %s: err %v, want ErrForbidden", name, err)
+		}
 	}
 }

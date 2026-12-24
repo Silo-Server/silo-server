@@ -201694,7 +201694,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Discover listPersonMissingTitles. allowed is false for a profile blocked from requests, which the list refuses.",
+        "summary": "Discover listPersonMissingTitles. state is disabled while requests are turned off, and allowed is false when they are off for this viewer. Hide the list unless state is available and allowed is true.",
         "tags": [
           "catalog"
         ],
@@ -209871,6 +209871,16 @@
             },
             "description": "Not Acceptable"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -209917,7 +209927,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused.",
+        "summary": "The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Refused with 409 capability_disabled while requests are turned off, and with 403 when they are off for this viewer.",
         "tags": [
           "catalog"
         ],

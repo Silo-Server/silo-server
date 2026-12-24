@@ -52,19 +52,27 @@ type PersonTitlesPage struct {
 	Next int
 }
 
-// PersonMissingTitlesAllowed reports whether PersonMissingTitles answers the
-// viewer: a profile blocked from requests is refused, as it is by Discover.
-func (s *Service) PersonMissingTitlesAllowed(ctx context.Context, viewer Viewer) (bool, error) {
-	blocked, err := s.profileRequestsBlocked(ctx, viewer)
-	return !blocked && err == nil, err
+// EnsurePersonMissingTitlesAllowed answers ErrRequestsDisabled while requests
+// are turned off and ErrForbidden when they are off for the viewer, by the same
+// rule as the request status: clients hide the list wherever they hide requests.
+func (s *Service) EnsurePersonMissingTitlesAllowed(ctx context.Context, viewer Viewer) error {
+	if err := s.ensureRequestsEnabled(ctx); err != nil {
+		return err
+	}
+	allowed, err := s.RequestCapabilityAllowed(ctx, viewer)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrForbidden
+	}
+	return nil
 }
 
 // PersonMissingTitles lists the movies and series a TMDB person is credited on
 // that the library does not have, newest first and undated titles last. It
 // reads the credits as Discover reads a row that hides library titles: the
 // viewer's rating ceiling first, then the library and the active requests.
-// Unlike Discover it also answers while requests are turned off, when no title
-// is requestable.
 func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query PersonTitlesQuery) (PersonTitlesPage, error) {
 	page := PersonTitlesPage{Titles: []PersonTitle{}}
 	if s == nil || s.store == nil || s.tmdb == nil {
@@ -75,7 +83,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 		return page, errors.New("requests: tmdb client cannot list person credits")
 	}
 	ctx = withPolicyCache(ctx)
-	if err := s.ensureProfileRequestsAllowed(ctx, viewer); err != nil {
+	if err := s.EnsurePersonMissingTitlesAllowed(ctx, viewer); err != nil {
 		return page, err
 	}
 	ceiling, err := s.viewerContentCeiling(ctx, viewer)

@@ -20,20 +20,57 @@ func (f *fakeRequests) PersonMissingTitles(_ context.Context, viewer mediareques
 	return mediarequests.PersonTitlesPage{Titles: []mediarequests.PersonTitle{title}, Next: query.Offset + 1}, nil
 }
 
-func (f *fakeRequests) PersonMissingTitlesAllowed(context.Context, mediarequests.Viewer) (bool, error) {
-	return !f.profileBlocked, nil
+func (f *fakeRequests) EnsurePersonMissingTitlesAllowed(context.Context, mediarequests.Viewer) error {
+	return f.personTitlesErr
 }
 
-// The list refuses a profile blocked from requests and a person the profile
-// cannot see, and its cursor resumes only the list it came from.
+// While requests are off for the server or the viewer, the capability says so
+// and the list is refused the same way for every person, so apps can hide it.
+func TestPersonMissingTitlesWithRequestsOff(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err     error
+		state   string
+		allowed bool
+		list    int
+	}{
+		"on":             {nil, StateAvailable, true, http.StatusOK},
+		"off for all":    {mediarequests.ErrRequestsDisabled, StateDisabled, false, http.StatusConflict},
+		"off for viewer": {mediarequests.ErrForbidden, StateAvailable, false, http.StatusForbidden},
+	} {
+		handler := NewHandler(personMissingDeps(&fakeRequests{personTitlesErr: tc.err}))
+		rec := do(t, handler, http.MethodGet, Prefix+"/capabilities/person-missing-titles", "", requestOwner)
+		var capability PersonMissingTitlesCapability
+		if err := json.NewDecoder(rec.Body).Decode(&capability); err != nil {
+			t.Fatal(err)
+		}
+		if capability.State != tc.state || capability.Allowed == nil || *capability.Allowed != tc.allowed {
+			t.Errorf("%s: capability %+v, want state %s, allowed %v", name, capability, tc.state, tc.allowed)
+		}
+		if rec := do(t, handler, http.MethodGet, Prefix+"/catalog/people/7/missing-titles", "", requestOwner); rec.Code != tc.list {
+			t.Errorf("%s: list status %d, want %d", name, rec.Code, tc.list)
+		}
+		if tc.err != nil {
+			if rec := do(t, handler, http.MethodGet, Prefix+"/catalog/people/8/missing-titles", "", requestOwner); rec.Code != tc.list {
+				t.Errorf("%s: hidden person's list status %d, want %d", name, rec.Code, tc.list)
+			}
+		}
+	}
+}
+
+func personMissingDeps(svc *fakeRequests) Dependencies {
+	deps := requestDeps(svc)
+	deps.CatalogAccess = &fakeCatalog{}
+	deps.People = &fakeCatalogActions{}
+	deps.CursorSecret = []byte("synthetic-person-missing-secret")
+	return deps
+}
+
+// The list refuses a person the profile cannot see, and its cursor resumes only
+// the list it came from.
 func TestListPersonMissingTitlesAccess(t *testing.T) {
 	get := func(svc *fakeRequests, path string) (int, PersonMissingTitles) {
 		t.Helper()
-		deps := requestDeps(svc)
-		deps.CatalogAccess = &fakeCatalog{}
-		deps.People = &fakeCatalogActions{}
-		deps.CursorSecret = []byte("synthetic-person-missing-secret")
-		rec := do(t, NewHandler(deps), http.MethodGet, Prefix+path, "", requestOwner)
+		rec := do(t, NewHandler(personMissingDeps(svc)), http.MethodGet, Prefix+path, "", requestOwner)
 		var body PersonMissingTitles
 		if rec.Code == http.StatusOK {
 			if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
@@ -60,7 +97,6 @@ func TestListPersonMissingTitlesAccess(t *testing.T) {
 		path string
 		want int
 	}{
-		"blocked profile":                {fakeRequests{profileBlocked: true}, list, http.StatusForbidden},
 		"hidden person":                  {fakeRequests{}, "/catalog/people/8/missing-titles", http.StatusNotFound},
 		"cursor for another type":        {fakeRequests{}, list + "?media_type=movie&cursor=" + first.Page.NextCursor, http.StatusBadRequest},
 		"TMDB down, which clients retry": {fakeRequests{err: mediarequests.ErrTMDBUnavailable}, list, http.StatusServiceUnavailable},

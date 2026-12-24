@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -50,12 +51,14 @@ type PersonMissingTitlesCapabilityOutput struct {
 
 func registerPersonMissingTitles(reg *Registry) {
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/person-missing-titles", "getPersonMissingTitlesCapability", "catalog",
-		"Discover listPersonMissingTitles. allowed is false for a profile blocked from requests, which the list refuses.")), grantedCapability),
+		"Discover listPersonMissingTitles. state is disabled while requests are turned off, and allowed is false when they are off for this viewer. Hide the list unless state is available and allowed is true.")), grantedCapability),
 		reg.getPersonMissingTitlesCapability)
 
 	cursors := NewCursors(reg.deps.CursorSecret)
-	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/people/{id}/missing-titles", "listPersonMissingTitles", "catalog",
-		"The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Answers while requests are turned off, when no title is requestable. A profile blocked from requests is refused.")), grantedRequests),
+	list := humaOp(http.MethodGet, Prefix+"/catalog/people/{id}/missing-titles", "listPersonMissingTitles", "catalog",
+		"The movies and series a person is credited on at TMDB that no enabled library on the server has, each with its request state. Refused with 409 capability_disabled while requests are turned off, and with 403 when they are off for this viewer.")
+	list.Errors = []int{http.StatusConflict} // requests are turned off
+	Register(reg, withOrigins(viewerOperation(list), grantedRequests),
 		func(ctx context.Context, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
 			return reg.listPersonMissingTitles(ctx, cursors, in)
 		})
@@ -70,10 +73,14 @@ func (reg *Registry) getPersonMissingTitlesCapability(ctx context.Context, _ *Ca
 		if p != nil {
 			return nil, p
 		}
-		allowed, err := svc.PersonMissingTitlesAllowed(ctx, viewer)
-		if err != nil {
+		err := svc.EnsurePersonMissingTitlesAllowed(ctx, viewer)
+		switch {
+		case errors.Is(err, mediarequests.ErrRequestsDisabled):
+			doc.State = StateDisabled
+		case err != nil && !errors.Is(err, mediarequests.ErrForbidden):
 			return nil, requestProblem(err)
 		}
+		allowed := err == nil
 		doc.Allowed = &allowed
 	}
 	return &PersonMissingTitlesCapabilityOutput{Body: doc}, nil
@@ -102,12 +109,8 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, cursors *Curso
 		return nil, p
 	}
 	// Refused first, so the answer does not depend on the person.
-	allowed, err := svc.PersonMissingTitlesAllowed(ctx, viewer)
-	if err != nil {
+	if err := svc.EnsurePersonMissingTitlesAllowed(ctx, viewer); err != nil {
 		return nil, requestProblem(err)
-	}
-	if !allowed {
-		return nil, requestProblem(mediarequests.ErrForbidden)
 	}
 	if p := cursors.Unconfigured(); p != nil {
 		return nil, p

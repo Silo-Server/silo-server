@@ -15,8 +15,8 @@ type fakeRequests struct {
 	requests []*mediarequests.Request
 	err      error
 
-	// profileBlocked makes PersonMissingTitlesAllowed refuse the viewer.
-	profileBlocked bool
+	// personTitlesErr is EnsurePersonMissingTitlesAllowed's answer.
+	personTitlesErr error
 
 	lastViewer mediarequests.Viewer
 	lastFilter mediarequests.ListFilter

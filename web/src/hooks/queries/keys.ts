@@ -174,23 +174,10 @@ export const requestKeys = {
     sort: string,
   ) => ["requests", "discover", "browse", kind, slug, mediaType ?? "", sort] as const,
   // A browse list like the others, so a request or an access change re-reads
-  // it with them. A new TMDB ID, or requests turning on, is another list.
-  personMissing: (
-    personId: string,
-    tmdbId: string,
-    mediaType: string | undefined,
-    requestsOn: boolean,
-  ) =>
-    [
-      "requests",
-      "discover",
-      "browse",
-      "person",
-      personId,
-      tmdbId,
-      mediaType ?? "",
-      requestsOn,
-    ] as const,
+  // it with them. A new TMDB ID is another list.
+  personMissing: (personId: string, tmdbId: string, mediaType: string | undefined) =>
+    ["requests", "discover", "browse", "person", personId, tmdbId, mediaType ?? ""] as const,
+  personMissingAll: () => ["requests", "discover", "browse", "person"] as const,
   personMissingCapability: () => ["requests", "person-missing-capability"] as const,
   search: (mediaType: string, query: string, page: number, viewerKey: string) =>
     ["requests", "search", viewerKey, mediaType, query, page] as const,
