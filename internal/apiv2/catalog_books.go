@@ -99,6 +99,7 @@ type BookEdition struct {
 type BookEditionFile struct {
 	FileID          ID     `json:"file_id" example:"120"`
 	FileName        string `json:"file_name,omitempty"`
+	FilePath        string `json:"file_path,omitempty" doc:"Absent for viewers without file-path visibility"`
 	Container       string `json:"container" doc:"An ebook's format, or the container of an audiobook" example:"epub"`
 	FileSize        int64  `json:"file_size" doc:"Bytes"`
 	DurationSeconds int    `json:"duration_seconds,omitempty" doc:"An audiobook file's length"`
@@ -166,7 +167,7 @@ func bookEditionOf(e catalogpkg.BookEditionDetail) BookEdition {
 		out.PositionSeconds = &e.PositionSeconds
 	}
 	for _, v := range e.Versions {
-		file := BookEditionFile{FileID: IDFromInt(int64(v.FileID)), FileName: v.FileName, Container: v.Container, FileSize: v.FileSize, LibraryID: IDFromInt(int64(v.LibraryID))}
+		file := BookEditionFile{FileID: IDFromInt(int64(v.FileID)), FileName: v.FileName, FilePath: v.FilePath, Container: v.Container, FileSize: v.FileSize, LibraryID: IDFromInt(int64(v.LibraryID))}
 		if audio {
 			file.DurationSeconds = v.Duration
 		}

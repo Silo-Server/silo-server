@@ -19460,6 +19460,8 @@ export interface components {
     AdminBookEditions: {
       /** @description The book's catalog ID. Grouping can give the book another one later, as after a metadata refresh */
       book_id: string;
+      /** @description What the request that this answers changed, for undoAdminBookEditionChange. Absent when it changed nothing or cannot be undone, and in the answer to a read or an undo. undo can then be an earlier change */
+      change?: components["schemas"]["AdminBookEditionChange"];
       /** @description Audiobooks first, then ebooks, each the oldest first */
       editions: components["schemas"]["AdminBookEdition"][];
       /** @example The Long Road */
@@ -32017,6 +32019,8 @@ export interface components {
        */
       file_id: string;
       file_name?: string;
+      /** @description Absent for viewers without file-path visibility */
+      file_path?: string;
       /**
        * Format: int64
        * @description Bytes

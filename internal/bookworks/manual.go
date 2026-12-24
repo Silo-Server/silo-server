@@ -60,6 +60,10 @@ type BookEditions struct {
 	ShownID  string        `json:"shown_id"`
 	Editions []BookEdition `json:"editions"`
 	Undo     *BookChange   `json:"undo"`
+	// Change, after a change, is what that change recorded. It is nil when there
+	// was nothing to change, and when the change cannot be undone. Undo can then
+	// still be an earlier one.
+	Change *BookChange `json:"-"`
 	// Libraries, after a change, are those of every edition that it touched, the
 	// one that left the book included.
 	Libraries []int `json:"-"`
@@ -330,6 +334,9 @@ func (s *Service) change(ctx context.Context, c Change, apply func(*edit) error)
 			}
 			if book, err = s.readEditions(ctx, tx, c.BookID); err != nil {
 				return err
+			}
+			if e.action != "" {
+				book.Change = book.Undo // the book is still locked
 			}
 			book.Libraries, err = librariesOf(ctx, tx, e.editions)
 			return err

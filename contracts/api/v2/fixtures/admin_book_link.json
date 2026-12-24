@@ -37,5 +37,11 @@
     "action": "link",
     "content_id": "1840000000000000002",
     "changed_at": "2026-01-02T03:04:05.678Z"
+  },
+  "change": {
+    "id": "12",
+    "action": "link",
+    "content_id": "1840000000000000002",
+    "changed_at": "2026-01-02T03:04:05.678Z"
   }
 }
