@@ -51,8 +51,11 @@ export default function PersonDetail() {
   const t = useT();
   const queryClient = useQueryClient();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [view, setView] = useState<FilmographyView>("library");
-  const showLibrary = useCallback(() => setView("library"), []);
+  // The person whose missing titles are open, so the next person starts on the library.
+  const [missingFor, setMissingFor] = useState<string>();
+  const view: FilmographyView =
+    missingFor !== undefined && missingFor === id ? "missing" : "library";
+  const showLibrary = useCallback(() => setMissingFor(undefined), []);
   const [editOpen, setEditOpen] = useState(false);
   const autoRefreshRequestedPersonIdRef = useRef<string | null>(null);
   const { user } = useAuth();
@@ -115,7 +118,7 @@ export default function PersonDetail() {
   const canShowMissing = missingAllowed && Boolean(tmdbId);
   const showMissing = canShowMissing && view === "missing";
   // Requests coming back on must not reopen a list the viewer had open.
-  if (missingCapability && !missingAllowed && view === "missing") setView("library");
+  if (missingCapability && !missingAllowed && view === "missing") setMissingFor(undefined);
 
   const catalogState: CatalogSearchState = useMemo(
     () => ({
@@ -293,7 +296,7 @@ export default function PersonDetail() {
                     key={option}
                     type="button"
                     aria-pressed={view === option}
-                    onClick={() => setView(option)}
+                    onClick={() => setMissingFor(option === "missing" ? id : undefined)}
                     className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
                       view === option
                         ? "bg-foreground/10 text-foreground"

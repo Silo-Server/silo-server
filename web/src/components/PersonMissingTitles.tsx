@@ -94,7 +94,8 @@ export default function PersonMissingTitles({
         })}
       />
       <RequestResultsLoadMore
-        hasNextPage={hasNextPage}
+        // Loading more would cancel a refresh and keep the pages it replaces.
+        hasNextPage={hasNextPage && (!query.isFetching || isFetchingNextPage)}
         isFetchingNextPage={isFetchingNextPage}
         isError={query.isFetchNextPageError}
         onLoadMore={() => void (cursorRefused ? query.refetch() : query.fetchNextPage())}

@@ -14,9 +14,9 @@ func (f *fakeRequests) PersonMissingTitles(_ context.Context, viewer mediareques
 		return mediarequests.PersonTitlesPage{}, err
 	}
 	title := mediarequests.PersonTitle{MediaResult: mediarequests.MediaResult{
-		MediaType: mediarequests.MediaTypeMovie, TMDBID: 949, Title: "Heat", Year: 1995, ReleaseDate: "1995-12-15",
+		MediaType: mediarequests.MediaTypeMovie, TMDBID: 970000101, Title: "Copper Ferry", Year: 2025, ReleaseDate: "2025-05-06",
 		Availability: mediarequests.AvailabilityMissing, Request: mediarequests.RequestState{Requestable: true},
-	}, Roles: []string{"Lead Detective", "Producer"}}
+	}, Roles: []string{"The Curator", "Producer"}}
 	return mediarequests.PersonTitlesPage{Titles: []mediarequests.PersonTitle{title}, Next: query.Offset + 1}, nil
 }
 

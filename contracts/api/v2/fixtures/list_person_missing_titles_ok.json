@@ -3,10 +3,10 @@
   "items": [
     {
       "media_type": "movie",
-      "tmdb_id": 949,
-      "title": "Heat",
-      "year": 1995,
-      "release_date": "1995-12-15",
+      "tmdb_id": 970000101,
+      "title": "Copper Ferry",
+      "year": 2025,
+      "release_date": "2025-05-06",
       "availability": "missing",
       "request": {
         "requestable": true,
@@ -15,7 +15,7 @@
       },
       "in_watchlist": false,
       "roles": [
-        "Lead Detective",
+        "The Curator",
         "Producer"
       ]
     }
