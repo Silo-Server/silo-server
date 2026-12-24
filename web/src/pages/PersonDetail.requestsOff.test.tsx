@@ -11,6 +11,7 @@ const on = { state: "available", allowed: true };
 const server = vi.hoisted(() => ({
   capability: { state: "available", allowed: true },
   refusal: null as { type: string; status: number } | null,
+  refused: 0,
 }));
 
 vi.mock("@/api/v2/people", async () => ({
@@ -19,6 +20,7 @@ vi.mock("@/api/v2/people", async () => ({
   getPersonMissingTitlesCapability: async () => server.capability,
   getPersonMissingTitles: async () => {
     if (!server.refusal) return { linked: true, results: [], next: undefined };
+    server.refused++;
     throw new V2ProblemError("listPersonMissingTitles", {
       type: `https://siloserver.org/docs/api/v2/problems/${server.refusal.type}`,
       title: "Refused",
@@ -39,6 +41,7 @@ afterEach(() => {
   cleanup();
   server.capability = on;
   server.refusal = null;
+  server.refused = 0;
 });
 
 const missing = () => screen.queryByRole("button", { name: "Not in library" });
@@ -101,16 +104,24 @@ it("does not keep asking for a refused list while the capability still allows it
   await reread(requestKeys.personMissingAll());
   await screen.findByText("library titles");
   expect(missing()).not.toBeNull();
+  expect(server.refused).toBe(1);
 });
 
-it("does not reopen the list by itself when requests come back on", async () => {
-  const { reread } = await openList();
-  server.capability = { state: "disabled", allowed: false };
-  await reread(requestKeys.personMissingCapability());
+it.each([
+  ["alone", requestKeys.personMissingCapability()],
+  // Both answers land together, so the refusal stays cached with the list.
+  ["with the list's refusal", requestKeys.all],
+])("reopens the list only on a click after the capability changed %s", async (_, read) => {
+  const { open, reread } = await openList();
+  server.capability = { state: "available", allowed: false };
+  server.refusal = { type: "permission_denied", status: 403 };
+  await reread(read);
   await waitFor(() => expect(missing()).toBeNull());
 
   server.capability = on;
+  server.refusal = null;
   await reread(requestKeys.personMissingCapability());
   await waitFor(() => expect(missing()).not.toBeNull());
   expect(screen.queryByText("library titles")).not.toBeNull();
+  await open();
 });

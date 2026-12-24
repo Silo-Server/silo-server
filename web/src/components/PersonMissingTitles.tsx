@@ -44,11 +44,12 @@ export default function PersonMissingTitles({
   });
 
   const problem = query.error instanceof V2ProblemError ? query.error.problemType : undefined;
-  const unavailable = problem === "capability_disabled" || problem === "permission_denied";
+  // A refusal kept from an earlier visit says nothing until it is read again.
+  const unavailable =
+    !query.isFetching && (problem === "capability_disabled" || problem === "permission_denied");
   useEffect(() => {
     if (!unavailable) return;
-    // Drop every list read while requests were on, with the refusal, so the
-    // view opens afresh once they are back.
+    // Drop every list read while requests were on: the view opens afresh later.
     queryClient.removeQueries({ queryKey: requestKeys.personMissingAll() });
     void queryClient.invalidateQueries({ queryKey: requestKeys.personMissingCapability() });
     void queryClient.invalidateQueries({ queryKey: requestKeys.status() });
