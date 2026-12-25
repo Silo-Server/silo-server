@@ -3,8 +3,10 @@
 A subtitle track's packets are spread through the whole media file, so
 extracting one with FFmpeg reads all of it: minutes on network storage.
 `internal/embeddedsub` reads only the track's packets, found through the
-file's own index, and hands them to the same FFmpeg conversion so the output
-bytes don't change.
+file's own index. The server hands those packets to the same FFmpeg conversion,
+so the output bytes don't change. For on-demand HLS segments whose window
+contains only plain SubRip cues, the server writes the same WebVTT bytes itself
+without starting FFmpeg.
 
 ## What it reads
 
@@ -119,12 +121,28 @@ indexes and reads may hold is bounded as [Bounds](#bounds) lists.
 HLS streams read their on-demand subtitle renditions through it
 (`playback/subtitle_rendition_tracks.go`): one window per segment, from the
 track's kept copy when there is one (`playback.SetRenditionKeptTracks`, on
-servers that keep tracks) or else the source, through that `Cache`, converted
-by `playback.ExtractSubtitlePacketsWebVTT`
-with the options of the stream's own cue output. The planner checks with
-`playback.CueIndexedSubtitleTracks` which tracks qualify before it lists them.
-Source-start probes share one run per file version, with at most eight runs
-in flight. An excess cold request answers 404 for the player to retry.
+servers that keep tracks) or else the source, through that `Cache`. When every
+cue in a segment's window is plain SubRip, the server writes the WebVTT itself
+(`playback/subtitle_plain_webvtt.go`) with the same bytes FFmpeg gives. No
+FFmpeg process starts for that segment.
+
+Plain means cues in time order, each with times in whole milliseconds and a
+duration of its own. Cue text has no markup except simple, closed, unnested
+`<i>`, `<b>` or `<u>` tags; no ampersand, braces, backslash or control
+characters; no blank line; and no space at the start or end of a line. One cue
+that isn't plain sends the whole window through
+`playback.ExtractSubtitlePacketsWebVTT` to FFmpeg with the options of the
+stream's own cue output. ASS, MP4 text and WebVTT tracks always take that
+FFmpeg path, and every path outside on-demand HLS segments uses FFmpeg.
+
+One stream can mix direct and FFmpeg segments, so both outputs must match.
+When `SILO_FFMPEG_VERSION` changes, run `TestPlainSubRipConvertsWithoutFFmpeg`
+with the new FFmpeg on `PATH`. It compares the two.
+
+The planner checks with `playback.CueIndexedSubtitleTracks` which tracks
+qualify before it lists them. Source-start probes share one run per file
+version, with at most eight runs in flight. An excess cold request answers 404
+for the player to retry.
 
 Errors tell the caller what to do. `ErrNotSupportedContainer`, `ErrMalformed`,
 `ErrNoCues`, `ErrIncompleteCues`, `ErrUnsupported` and `ErrTooLarge` describe
@@ -186,7 +204,9 @@ index.
 
 The stored bytes are a subtitle-only stream FFmpeg converts in milliseconds,
 with the same output options as a demux of the source, so every format,
-window and offset comes from the existing conversion:
+window and offset comes from the existing FFmpeg conversion or, for plain
+SubRip on-demand HLS windows, from the direct WebVTT writer
+(`playback/subtitle_plain_webvtt.go`) that matches its bytes:
 
 - **Read through the index** (`method = cues`): `WriteKept`, which is
   `WriteStream` plus, for Matroska, a Cues element ahead of the clusters with

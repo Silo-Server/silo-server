@@ -68,7 +68,7 @@ func registerPlaybackBandwidthProbe(reg *Registry) {
 		Schema:      &huma.Schema{Type: huma.TypeString, Format: "uuid"}})
 	headers[bandwidthprobe.GroupHeader] = &huma.Param{Description: "supported for a single download, or the group UUID for an accepted parallel download.", Schema: &huma.Schema{Type: huma.TypeString}}
 	op.Responses = responses
-	raw := RawOperation{Operation: Operation{Operation: op, Class: ClassAuthenticated}, Protocol: "bandwidth-probe",
+	raw := RawOperation{Operation: Operation{Operation: op, Class: ClassAuthenticated, Untimed: true}, Protocol: "bandwidth-probe",
 		Reason: "A throughput measurement needs an unbuffered, uncompressible byte stream the client can time and abandon mid-transfer."}
 	limiter := bandwidthprobe.NewLimiter()
 	var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

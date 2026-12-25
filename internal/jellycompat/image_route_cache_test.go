@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -546,4 +548,69 @@ func TestImageRouteDeliveryByMode(t *testing.T) {
 			t.Errorf("status = %d, want 404", rec.Code)
 		}
 	})
+}
+
+// A failed library read must not look like a missing poster, and must not tell
+// a caller without access which libraries exist.
+func TestLibraryImageReadFailuresDB(t *testing.T) {
+	// Shadow both tables on this pool only. Library rows are readable, but
+	// any query for their storage paths fails.
+	cfg := newCompatTestPool(t).Config()
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, `
+			CREATE TEMP TABLE media_folders (LIKE public.media_folders INCLUDING DEFAULTS);
+			CREATE TEMP TABLE media_folder_paths ();
+			INSERT INTO media_folders (id, type, name, poster_path)
+			VALUES (7, 'movies', 'Movies', 'poster.jpg'), (8, 'movies', 'Empty', '')`)
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	folders := catalog.NewFolderRepository(pool)
+	f := newRouteFixture(true)
+	f.h.folderRepo = folders
+	status := func(id int64, session *Session) int {
+		routeID := f.h.codec.EncodeIntID(EncodedIDLibrary, id)
+		return f.do(routeRequest{routeID: routeID, imageType: "Primary", session: session}).Code
+	}
+
+	for _, id := range []int64{7, 8, 9} {
+		if got := status(id, nil); got != http.StatusNotFound {
+			t.Errorf("paths unreadable, anonymous, library %d: status %d, want 404", id, got)
+		}
+	}
+	for _, tc := range []struct {
+		allowed []int
+		want    int
+	}{
+		{[]int{8}, http.StatusNotFound},
+		{[]int{}, http.StatusNotFound},
+		{[]int{7}, http.StatusOK},
+		{nil, http.StatusOK},
+	} {
+		f.h.content = &directContentService{
+			folderRepo: folders,
+			accessFilter: func(context.Context, int, string) catalog.AccessFilter {
+				return catalog.AccessFilter{AllowedLibraryIDs: tc.allowed}
+			},
+		}
+		if got := status(7, collectionsTestSession()); got != tc.want {
+			t.Errorf("paths unreadable, allowlist %#v: status %d, want %d", tc.allowed, got, tc.want)
+		}
+	}
+
+	f.h.content = &directContentService{folderRepo: catalog.NewFolderRepository(newUnreachableCompatPool(t))}
+	for _, id := range []int64{7, 9} {
+		if got := status(id, collectionsTestSession()); got != http.StatusInternalServerError {
+			t.Errorf("library list unreadable, library %d: status %d, want 500", id, got)
+		}
+	}
+
+	pool.Close()
+	if got := status(7, nil); got != http.StatusInternalServerError {
+		t.Errorf("poster unreadable: status %d, want 500", got)
+	}
 }

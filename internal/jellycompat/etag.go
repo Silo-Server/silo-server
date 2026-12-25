@@ -18,8 +18,8 @@ const (
 	compatJSONCacheControl = "private, no-cache"
 	// maxETagBody is the longest JSON reply writeJSONWithETag holds to hash
 	// for its ETag. A longer one, such as a thousand-item page, goes out
-	// without a validator as writeJSON sends it: holding and hashing it costs
-	// more than a revalidation saves.
+	// without a validator but with the same Cache-Control: holding and hashing
+	// it costs more than a revalidation saves.
 	maxETagBody = 256 << 10
 )
 
@@ -63,6 +63,7 @@ func (b *etagBody) Write(p []byte) (int, error) {
 	if n > maxETagBody {
 		b.streaming = true
 		b.w.Header().Set("Content-Type", compatJSONContentType)
+		b.w.Header().Set("Cache-Control", compatJSONCacheControl)
 		b.w.WriteHeader(http.StatusOK)
 		if _, err := b.w.Write(b.buf); err != nil {
 			return 0, err

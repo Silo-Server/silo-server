@@ -105,11 +105,11 @@ func (s *MetadataService) reanchorContentID(
 	switch {
 	case err == nil && existing != nil:
 		// A row already at the target id is the same logical item; merge onto it.
-		// allowMatchedSource: this also runs when refreshing an already-matched
-		// local item, so the source row may be 'matched'; we still consolidate it
-		// onto the canonical target rather than orphaning a duplicate. Safe under
-		// the provider-dedup lock the caller holds.
-		if err := s.rebindItemOnto(ctx, from, target, true, markIdentity); err != nil {
+		// This also runs when refreshing an already-matched local item, so the
+		// source row may be 'matched'; we still consolidate it onto the
+		// canonical target rather than orphaning a duplicate. Safe under the
+		// provider-dedup lock the caller holds.
+		if err := s.rebindItemOnto(ctx, from, target, markIdentity); err != nil {
 			return "", false, fmt.Errorf("merging local item %s into %s: %w", from, target, err)
 		}
 		return target, false, nil
