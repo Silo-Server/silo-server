@@ -404,6 +404,37 @@ func TestPartyGuestStartDB(t *testing.T) {
 		requirePlaybackError(t, err, 410, "watch_party_guest_ended", "removed")
 	})
 
+	// The two minutes a guest plays on without the host are for a stream that has
+	// started.
+	for name, leave := range map[string]string{
+		"stops watching": `UPDATE playback_v3_attempts SET stopped_at=now() WHERE session_id=(SELECT (m.value->>'session_id')::uuid
+			FROM watch_together_rooms r, jsonb_each(r.runtime->'members') m WHERE r.id=$1)`,
+		"disconnects": `UPDATE watch_together_rooms SET runtime=jsonb_set(runtime,ARRAY['members',host_user_id||':'||host_profile_id,'connected'],'false') WHERE id=$1`,
+		"is lost with their server": `UPDATE watch_together_rooms SET runtime=jsonb_set(runtime,ARRAY['members',host_user_id||':'||host_profile_id,'lease_until'],
+			to_jsonb(now()-interval '1 second')) WHERE id=$1`,
+	} {
+		run("the host "+name+" before a start is repeated", func(t *testing.T, w *partyGuestWorld) {
+			if _, err := w.rooms.ReserveGuestStart(t.Context(), w.guest, "attempt-reserved-"+w.room, 3); err != nil {
+				t.Fatal(err)
+			}
+			w.exec(leave, w.room)
+			_, err := w.start(w.server(nil), "attempt-reserved")
+			requirePlaybackError(t, err, 410, "playback_session_ended", "watch_party")
+		})
+		run("the host "+name+" during a start", func(t *testing.T, w *partyGuestWorld) {
+			_, err := w.start(w.server(&partyGuestSteps{PartyGuestAuthority: w.rooms, binding: func() { w.exec(leave, w.room) }}), "attempt-late")
+			requirePlaybackError(t, err, 410, "playback_session_ended", "watch_party")
+			if saved := w.count(`SELECT count(*) FROM playback_v3_attempts WHERE profile_id=$1`, w.guest.ProfileID()); saved != 0 {
+				t.Errorf("%d attempts were saved", saved)
+			}
+		})
+		run("the host "+name+" after a start", func(t *testing.T, w *partyGuestWorld) {
+			session := w.mustStart(w.server(nil), "attempt-running")
+			w.exec(leave, w.room)
+			w.requireLive(session)
+		})
+	}
+
 	// The host's account has one stream left for the guest in all of these.
 	run("a server that died after the start", func(t *testing.T, w *partyGuestWorld) {
 		w.limits = playback.SessionLimits{MaxStreams: 2}

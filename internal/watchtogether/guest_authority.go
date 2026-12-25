@@ -32,8 +32,9 @@ const guestStreamFromSQL = `watch_together_guest_streams s
 
 // GuestStreamAllowedSQL holds while a start may go on: the seat is live, the
 // room still plays the file and selection the stream was reserved for, the
-// login the host was connected with is active, and the host is watching or
-// stopped less than two minutes ago.
+// login the host was connected with is active, and the host is connected and
+// watching. A stream that has its session also runs on while the host is away
+// and for two minutes after they stopped.
 const GuestStreamAllowedSQL = `(s.revoked_at IS NULL AND s.ended_at IS NULL AND ` + GuestSeatLiveSQL + `
 	AND r.phase = 'playing' AND r.selection_revision = s.selection_revision AND r.selected_file_id = s.file_id
 	AND EXISTS (SELECT 1 FROM auth_sessions l WHERE l.id = s.host_login_session_id AND l.user_id = s.host_user_id
@@ -41,7 +42,9 @@ const GuestStreamAllowedSQL = `(s.revoked_at IS NULL AND s.ended_at IS NULL AND 
 	AND EXISTS (SELECT 1 FROM playback_v3_attempts ha
 		WHERE ha.session_id = ` + guestHostSessionSQL + `
 			AND ha.user_id = r.host_user_id AND ha.profile_id = r.host_profile_id
-			AND (ha.stopped_at IS NULL AND ha.expires_at > now() OR ha.stopped_at > now() - interval '2 minutes')))`
+			AND (ha.stopped_at IS NULL AND ha.expires_at > now()
+				OR s.session_id IS NOT NULL AND ha.stopped_at > now() - interval '2 minutes'))
+	AND (s.session_id IS NOT NULL OR (h.host->>'connected')::boolean AND (h.host->>'lease_until')::timestamptz > now()))`
 
 // guestHostSessionSQL is the session the host's room member h.host attached.
 const guestHostSessionSQL = `CASE WHEN h.host->>'session_id' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
