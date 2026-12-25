@@ -1,3 +1,6 @@
+# A person limited to Standard can't request a title held only in 4K, because it
+# counts as in the library.
+./internal/catalog TestExternalIDLookupUnderQualityCeilingDB
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

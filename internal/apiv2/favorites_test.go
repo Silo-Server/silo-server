@@ -170,8 +170,20 @@ func (f *fakePersonalLists) AddToWatchlist(_ context.Context, viewer handlers.Pe
 	return nil
 }
 
-func (f *fakePersonalLists) RemoveFromWatchlist(_ context.Context, viewer handlers.PersonalListViewer, itemID string) error {
-	panic("unused")
+func (f *fakePersonalLists) RemoveFromWatchlist(_ context.Context, viewer handlers.PersonalListViewer, itemID string, withdraw userstore.WatchlistWithdrawal) (bool, error) {
+	for i, e := range f.watchlist {
+		if e.ProfileID != viewer.ProfileID || e.MediaItemID != itemID {
+			continue
+		}
+		if withdraw != nil {
+			if err := withdraw(func() (bool, error) { return false, nil }); err != nil {
+				return false, err
+			}
+		}
+		f.watchlist = append(f.watchlist[:i], f.watchlist[i+1:]...)
+		return true, nil
+	}
+	return false, nil
 }
 
 func (f *fakePersonalLists) PatchWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error {

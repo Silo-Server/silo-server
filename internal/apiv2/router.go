@@ -1188,7 +1188,7 @@ type PersonalListService interface {
 	// found is false when the item is not on the watchlist.
 	GetWatchlistEntry(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (entry userstore.WatchlistEntry, found bool, err error)
 	AddToWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) error
-	RemoveFromWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) error
+	RemoveFromWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, itemID string, withdraw userstore.WatchlistWithdrawal) (bool, error)
 	PatchWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error
 	// VisibleItemIDs reports which of the given catalog items the viewer
 	// may see, in one query.

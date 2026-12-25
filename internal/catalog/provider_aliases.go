@@ -180,6 +180,37 @@ func ItemProviderAliasesOn(ctx context.Context, q rowQuerier, contentID string) 
 	return aliases[0].MediaType, aliases, nil
 }
 
+// HasItemWithoutTMDBID reports whether any of the items of the media type
+// carries an IMDb or TVDB ID but no TMDB ID, so a TMDB ID alone cannot tell
+// which title it is. IDs a provider rejected don't count, as in
+// ResolveProviderAliases.
+func (r *ItemRepository) HasItemWithoutTMDBID(ctx context.Context, mediaType string, contentIDs []string) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM media_items mi
+			CROSS JOIN LATERAL (
+				SELECT bool_or(own.provider = 'tmdb') AS tmdb
+				FROM (
+					SELECT 'tmdb', mi.tmdb_id
+					UNION ALL SELECT 'imdb', mi.imdb_id
+					UNION ALL SELECT 'tvdb', mi.tvdb_id
+					UNION ALL
+					SELECT mip.provider, mip.provider_id
+					FROM media_item_provider_ids mip
+					WHERE mip.content_id = mi.content_id AND mip.provider IN ('tmdb', 'imdb', 'tvdb')
+				) own(provider, provider_id)
+				WHERE own.provider_id <> ''
+			) ids
+			WHERE mi.content_id = ANY($1) AND mi.type = $2 AND NOT ids.tmdb
+		)`, contentIDs, mediaType).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("looking for items without a TMDB ID: %w", err)
+	}
+	return found, nil
+}
+
 func itemProviderAliases(ctx context.Context, q rowQuerier, contentIDs []string) ([]ProviderAlias, error) {
 	rows, err := q.Query(ctx, `
 		WITH item AS (

@@ -33,8 +33,8 @@ func TestWatchlistRemoveCancelsOnlyUnsentWatchlistRequests(t *testing.T) {
 	other.RequestedByProfileID = "another-profile"
 
 	for tmdbID := 1; tmdbID <= 4; tmdbID++ {
-		if err := svc.WithdrawWatchlistRequest(context.Background(), viewer, MediaTypeMovie, tmdbID); err != nil {
-			t.Fatalf("WithdrawWatchlistRequest(%d): %v", tmdbID, err)
+		if err := svc.WithdrawWatchlistRequests(context.Background(), viewer, MediaTypeMovie, []int{tmdbID}, nil); err != nil {
+			t.Fatalf("WithdrawWatchlistRequests(%d): %v", tmdbID, err)
 		}
 	}
 	if pending.Outcome != OutcomeCancelled || pending.OutcomeReason != withdrawnFromWatchlist {
@@ -44,5 +44,18 @@ func TestWatchlistRemoveCancelsOnlyUnsentWatchlistRequests(t *testing.T) {
 		if req.Outcome != OutcomeActive {
 			t.Fatalf("request %s outcome = %s, want left alone", req.ID, req.Outcome)
 		}
+	}
+}
+
+// Someone else can request a library title after the add checked availability.
+// That race must not subscribe the viewer to the other request.
+func TestLibraryWatchlistAddDoesNotFollowConcurrentRequest(t *testing.T) {
+	store := newFakeStore()
+	svc := newWatchlistTestService(store)
+	title := WatchlistTitle{MediaType: MediaTypeMovie, TMDBID: 949, Title: "Heat", LibraryItem: true}
+	activeRequestFor(store, title.TMDBID)
+	state, err := svc.RequestFromWatchlist(t.Context(), testViewer(1), title)
+	if err != nil || state.Status != StatusPending || state.Following {
+		t.Fatalf("got %+v, %v, want the open request without following it", state, err)
 	}
 }

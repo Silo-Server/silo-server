@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -1151,6 +1152,7 @@ func (f *fakeStore) updateTargetLocked(targetID int64, status Status, externalID
 				}
 				f.targets[rid][i].Status = status
 				f.targets[rid][i].LastError = lastErr
+				f.targets[rid][i].UpdatedAt = time.Now()
 				if status == StatusCompleted || status == StatusFailed {
 					f.targets[rid][i].Download = nil
 				}
@@ -1196,9 +1198,15 @@ type fakePresence struct {
 	// seasonErr fails SeasonAvailability.
 	seasonErr     error
 	seasonLookups int
+	// uhdOnly marks titles whose every version is 4K: missing under a
+	// Standard ceiling.
+	uhdOnly map[MediaType]map[int]bool
+	// uhdSeasons lists, by series content ID, seasons held only in 4K: none
+	// of their episodes count under a Standard ceiling.
+	uhdSeasons map[string][]int
 }
 
-func (f *fakePresence) SeasonAvailability(_ context.Context, seriesContentIDs []string) (map[string]map[int]SeasonCounts, error) {
+func (f *fakePresence) SeasonAvailability(_ context.Context, seriesContentIDs []string, quality string) (map[string]map[int]SeasonCounts, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seasonLookups++
@@ -1207,19 +1215,32 @@ func (f *fakePresence) SeasonAvailability(_ context.Context, seriesContentIDs []
 	}
 	out := map[string]map[int]SeasonCounts{}
 	for _, id := range seriesContentIDs {
-		if counts, ok := f.seasons[id]; ok {
-			out[id] = counts
+		counts, ok := f.seasons[id]
+		if !ok {
+			continue
 		}
+		if quality == access.PlaybackQualityStandard && len(f.uhdSeasons[id]) > 0 {
+			counts = maps.Clone(counts)
+			for _, season := range f.uhdSeasons[id] {
+				c := counts[season]
+				c.Have = 0
+				counts[season] = c
+			}
+		}
+		out[id] = counts
 	}
 	return out, nil
 }
 
-func (f *fakePresence) Lookup(_ context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error) {
+func (f *fakePresence) Lookup(_ context.Context, mediaType MediaType, candidates []PresenceCandidate, quality string) (map[int]PresenceMatch, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := map[int]PresenceMatch{}
 	f.got = append(f.got, candidates...)
 	for _, candidate := range candidates {
+		if quality == access.PlaybackQualityStandard && f.uhdOnly[mediaType][candidate.TMDBID] {
+			continue
+		}
 		if f.available != nil && f.available[mediaType][candidate.TMDBID] {
 			out[candidate.TMDBID] = PresenceMatch{
 				Available:       true,
@@ -1248,7 +1269,7 @@ func fakePresenceContentID(mediaType MediaType, tmdbID int) string {
 func (f *fakePresence) LookupTMDB(_ context.Context, mediaType MediaType, ids []int) (map[int]bool, error) {
 	out := map[int]bool{}
 	for _, id := range ids {
-		matches, err := f.Lookup(context.Background(), mediaType, []PresenceCandidate{{TMDBID: id}})
+		matches, err := f.Lookup(context.Background(), mediaType, []PresenceCandidate{{TMDBID: id}}, "")
 		if err != nil {
 			return nil, err
 		}
@@ -1390,6 +1411,10 @@ type fakeRouterProvider struct {
 	// seasonCapable marks the installations whose router declares
 	// supports_seasons; RouterFeatures answers from it.
 	seasonCapable map[int]bool
+	featuresErr   error
+
+	// targetsOverride replaces the targets Fulfill answers.
+	targetsOverride []RouterTarget
 
 	// CheckStatus behavior.
 	statuses []RouterTargetStatus
@@ -1401,7 +1426,7 @@ type fakeRouterProvider struct {
 func (f *fakeRouterProvider) RouterFeatures(_ context.Context, installationID int, _ string) (RouterFeatures, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return RouterFeatures{SupportsSeasons: f.seasonCapable[installationID]}, nil
+	return RouterFeatures{SupportsSeasons: f.seasonCapable[installationID]}, f.featuresErr
 }
 
 func (f *fakeRouterProvider) Fulfill(_ context.Context, installationID int, _ string, req Request, qualities []Quality, conns []ResolvedRouterConnection) ([]RouterTarget, string, error) {
@@ -1412,6 +1437,9 @@ func (f *fakeRouterProvider) Fulfill(_ context.Context, installationID int, _ st
 	f.gotConns = conns
 	if f.fulfillErr != nil {
 		return nil, "", f.fulfillErr
+	}
+	if f.targetsOverride != nil {
+		return f.targetsOverride, "", nil
 	}
 	connID := ""
 	if len(conns) > 0 {
@@ -1533,4 +1561,39 @@ func (f *fakeStore) UpdateIntegration(_ context.Context, in Integration) (*Integ
 		}
 	}
 	return nil, ErrNotFound
+}
+
+func (f *fakeStore) LibraryWatchlistRequestIDs(ctx context.Context, viewer Viewer, itemID string) ([]string, error) {
+	reqs, err := f.ListProfileWatchlistRequests(ctx, viewer.UserID, viewer.ProfileID)
+	var ids []string
+	for _, req := range reqs {
+		if fakePresenceContentID(req.MediaType, req.TMDBID) == itemID {
+			ids = append(ids, req.ID)
+		}
+	}
+	return ids, err
+}
+
+// failingCeiling is an entitlement resolver whose lookup always errors.
+type failingCeiling struct{}
+
+func (failingCeiling) MaxPlaybackQuality(context.Context, int, string) (string, error) {
+	return "", errors.New("entitlement lookup failed")
+}
+
+func (f *fakeStore) DeleteTarget(_ context.Context, requestID string, id int64, leaseUntil time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	req := f.lookupLocked(requestID)
+	if req == nil || req.Status != StatusApproved || req.Outcome != OutcomeActive || !f.holdsLeaseLocked(req, leaseUntil) {
+		return ErrInvalidState
+	}
+	ts := f.targets[requestID]
+	for i := range ts {
+		if ts[i].ID == id {
+			f.targets[requestID] = append(ts[:i], ts[i+1:]...)
+			return nil
+		}
+	}
+	return ErrNotFound
 }

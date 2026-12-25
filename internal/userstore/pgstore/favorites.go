@@ -150,11 +150,12 @@ func (s *PostgresUserStore) GetFavorite(ctx context.Context, profileID, mediaIte
 func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error) {
 	var e userstore.WatchlistEntry
 	var addedAt time.Time
+	var plainRow bool
 	err := s.db.QueryRow(ctx,
-		`SELECT profile_id, media_item_id, added_at, COALESCE(promotion_source, xmin::text) FROM user_watchlist
+		`SELECT profile_id, media_item_id, added_at, COALESCE(promotion_source, xmin::text), promotion_source IS NULL FROM user_watchlist
 		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
 		s.userID, profileID, mediaItemID,
-	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt, &e.Version)
+	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt, &e.Version, &plainRow)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -162,6 +163,11 @@ func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, me
 		return nil, fmt.Errorf("getting watchlist entry: %w", err)
 	}
 	e.AddedAt = timeToString(addedAt)
+	// ReplaceWatchlistOrder updates the row, which changes xmin. A promoted
+	// row keeps its source instead.
+	if plainRow {
+		e.ReorderableAt = addedAt.UnixMicro()
+	}
 	return &e, nil
 }
 

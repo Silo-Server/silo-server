@@ -465,6 +465,10 @@ type MediaResult struct {
 	Availability     Availability `json:"availability"`
 	LibraryContentID string       `json:"library_content_id,omitempty"`
 	Request          RequestState `json:"request"`
+	// IMDbID and TVDBID are the external IDs the library was matched on, when
+	// TMDB answered them.
+	IMDbID string `json:"-"`
+	TVDBID int    `json:"-"`
 }
 
 type MediaPage struct {

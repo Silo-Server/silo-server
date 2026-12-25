@@ -16895,7 +16895,7 @@ export interface paths {
     /** Add the item to the acting profile's watchlist. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent. */
     put: operations["addToWatchlist"];
     post?: never;
-    /** Remove the item from the acting profile's watchlist. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent. */
+    /** Remove the item from the acting profile's watchlist and withdraw any unsent request the watchlist made for it. A session another app's key opened, or an API key with scopes that leave out requests, removes the item and withdraws nothing. An absent entry succeeds without repeating changes or notifications. A retry cannot resend notifications an interrupted call never sent. If the server cannot distinguish a reorder from a new entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the item. */
     delete: operations["deleteWatchlistEntry"];
     options?: never;
     head?: never;
@@ -16944,10 +16944,10 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID and, when watchlist requests apply, requested or followed. Automatic retries are unsafe because provider, refresh and request effects are not change-gated. */
+    /** Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title outside the library is requested, or its open request followed; a library title held only above the viewer's playback quality limit is requested only while it has no open request, and a series held that way not at all while missing_seasons_requestable on GET /requests/status is false. Automatic retries are unsafe because provider, refresh and request effects are not change-gated. */
     put: operations["addWatchlistTitle"];
     post?: never;
-    /** Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. An absent entry succeeds, but automatic retries can repeat provider and refresh effects. */
+    /** Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. A session another app's key opened removes the entry and withdraws nothing. An absent entry succeeds, but automatic retries can repeat provider and refresh effects. When neither a watchlist nor a library item the viewer can see has the title by the IDs the server holds, its IMDb and TVDB IDs are read from TMDB. If TMDB cannot answer, the request is still withdrawn, and the response is 503 dependency_unavailable only when the library watchlist has an item of the same media type with an IMDb or TVDB ID and no TMDB ID, which may be this title. If the server cannot distinguish a reorder from a new library watchlist entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the title. */
     delete: operations["deleteWatchlistTitle"];
     options?: never;
     head?: never;
@@ -28974,7 +28974,7 @@ export interface components {
       global_window_days: number;
       requests_enabled: boolean;
       /**
-       * @description Adding a title that is not in the library to a watchlist also requests it; absent on update keeps the stored value
+       * @description Request titles added by TMDB ID when the library has no version within the viewer's playback quality limit. Omitting this field on update keeps the stored value.
        * @example true
        */
       watchlist_requests?: boolean;
@@ -32926,7 +32926,7 @@ export interface components {
        */
       season_number: number;
       /**
-       * @description requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list when it can read the series from TMDB; when that read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or the configured or recorded order can renumber seasons). Without an explicit order the check uses the first remote episode provider. In a mixed chain led by TMDB, episodes without recorded numbering can still name the wrong TMDB season.
+       * @description requestable: the series is in the library, the season is not complete in versions within the viewer's playback quality limit and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list when it can read the series from TMDB; when that read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or the configured or recorded order can renumber seasons). Without an explicit order the check uses the first remote episode provider. In a mixed chain led by TMDB, episodes without recorded numbering can still name the wrong TMDB season.
        * @example requestable
        * @enum {string}
        */
@@ -36585,7 +36585,7 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
-      /** @description Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request. */
+      /** @description Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer, as does adding by TMDB ID a library title held only above the viewer's playback quality limit while it has no open request (a series only while missing_seasons_requestable is true): requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request. */
       watchlist_requests: boolean;
       /** @description Whether the server keeps watchlist entries for titles the library doesn't have: the /watchlist/titles operations, and in_watchlist on discovery results and the title detail. False while requests are disabled, when those operations answer 409 capability_disabled, and for a profile blocked from requests, when they answer 403; the entries are kept. */
       watchlist_titles_supported: boolean;
@@ -39025,7 +39025,7 @@ export interface components {
       is_anime: boolean;
       /** @description Admins only, and left out of the admin request list for API keys with scopes: why the last submission to a download server failed. It can name servers and routing rules */
       last_error?: string;
-      /** @description The catalog item once the media is in the library */
+      /** @description The catalog item once the media is in the library in a version within the requester's playback quality limit */
       library_content_id?: string;
       /**
        * @description movie or series
@@ -39067,7 +39067,7 @@ export interface components {
       /** @description Series: the requested season numbers; empty means the whole series (requests made through v1 or before season requests) */
       seasons: number[];
       /**
-       * @description What created the request: direct (the Request button or an API create) or watchlist (adding a title that is not in the library to a watchlist); more values may be added
+       * @description What created the request: direct (the Request button or an API create) or watchlist (a watchlist add, including a title held only above the requester's playback quality limit). More values may be added.
        * @example direct
        */
       source: string;
@@ -39130,7 +39130,7 @@ export interface components {
       /** @description TMDB image path */
       poster_path?: string;
       /**
-       * @description Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library
+       * @description Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library in versions within the viewer's playback quality limit
        * @example [
        *       2,
        *       3
@@ -43967,7 +43967,7 @@ export interface components {
     };
     RequestMediaDetail: {
       /**
-       * @description missing or available in this server's catalog
+       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except, while it has no active request, a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)
        * @example missing
        */
       availability: string;
@@ -44085,7 +44085,7 @@ export interface components {
     };
     RequestMediaResult: {
       /**
-       * @description missing or available in this server's catalog
+       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except, while it has no active request, a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)
        * @example missing
        */
       availability: string;
@@ -44145,7 +44145,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description Whether every aired episode is in the library
+       * @description Whether every aired episode is in the library in a version within the viewer's playback quality limit
        * @example partial
        * @enum {string}
        */
@@ -44216,7 +44216,7 @@ export interface components {
       episodes_aired: number;
       /**
        * Format: int64
-       * @description Episodes with a file in an enabled library
+       * @description Episodes with a file in an enabled library within the requester's playback quality limit
        * @example 4
        */
       episodes_available: number;
@@ -44254,7 +44254,7 @@ export interface components {
        */
       integration_kind?: string;
       is_anime: boolean;
-      /** @description Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target */
+      /** @description Admins only, and left out of the admin request list for API keys with scopes: why the target failed, or why a queued or downloading one that its server reports as done is still open */
       last_error?: string;
       /** @example 1080p */
       quality: string;
@@ -196004,6 +196004,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

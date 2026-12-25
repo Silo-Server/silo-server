@@ -41,8 +41,18 @@ type WatchlistTitleService interface {
 	// entry. A title already there keeps its added_at.
 	AddWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (handlers.WatchlistTitleAdded, error)
 	// ObserveWatchlistTitle reads the shared title and this viewer's entry.
-	ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error)
-	// RemoveWatchlistTitle removes the observed entry and matching library item.
+	// matched answers whether the viewer may see a library item that has the
+	// title, listed or not.
+	ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, title watchlist.TitleIDs) (observed *watchlist.Observation, matched bool, err error)
+	// ListsItemWithoutTMDBID answers whether the viewer's library watchlist
+	// has an item of the media type known only by its IMDb or TVDB ID.
+	ListsItemWithoutTMDBID(ctx context.Context, viewer handlers.PersonalListViewer, mediaType string) (bool, error)
+	// WatchlistTitleChanged answers whether an observed entry, in either form,
+	// has been removed or replaced since.
+	WatchlistTitleChanged(ctx context.Context, viewer handlers.PersonalListViewer, observed *watchlist.Observation) (bool, error)
+	// RemoveWatchlistTitle removes the observed entry and matching library
+	// item. It answers a 409 APIError when it cannot tell whether the library
+	// entry was reordered or replaced.
 	RemoveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int, observed *watchlist.Observation) error
 	// WatchlistMembership answers which titles (by any TMDB ID they have
 	// held) and which library items are on the viewer's watchlist.
@@ -51,6 +61,13 @@ type WatchlistTitleService interface {
 	// watchlist both as an entry and, once the library has it, as a library
 	// watchlist item.
 	WatchlistTitleOff(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (bool, error)
+	// LibraryWatchlistTitles answers which titles have a library item the
+	// viewer may open on their library watchlist, matched by every ID as the
+	// add matches one.
+	LibraryWatchlistTitles(ctx context.Context, viewer handlers.PersonalListViewer, titles []watchlist.TitleIDs) (map[watchlist.TitleKey]bool, error)
+	// WatchlistItemTitle answers a library movie or series' media type and
+	// every TMDB ID it has carried; nothing for any other item.
+	WatchlistItemTitle(ctx context.Context, itemID string) (string, []int, error)
 }
 
 // WatchlistRequestService is the slice of *requests.Service the watchlist
@@ -59,8 +76,10 @@ type WatchlistTitleService interface {
 type WatchlistRequestService interface {
 	WatchlistCeiling(ctx context.Context, viewer mediarequests.Viewer) (string, error)
 	WatchlistTitleDetail(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*tmdb.MediaDetail, error)
+	TitleExternalIDs(ctx context.Context, mediaType mediarequests.MediaType, tmdbID int) (imdbID string, tvdbID int, err error)
 	RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error)
-	WithdrawWatchlistRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
+	WithdrawLibraryWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, itemID string, stillListed func() (bool, error)) error
+	WithdrawWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, ids []int, stillListed func() (bool, error)) error
 	WatchlistRequestStates(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error)
 }
 
@@ -140,12 +159,12 @@ func registerWatchlistTitles(reg *Registry) {
 	})
 
 	add := humaOp(http.MethodPut, Prefix+"/watchlist/titles/{media_type}/{tmdb_id}", opAddWatchlistTitle, "watchlist",
-		"Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID and, when watchlist requests apply, requested or followed. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.")
+		"Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title outside the library is requested, or its open request followed; a library title held only above the viewer's playback quality limit is requested only while it has no open request, and a series held that way not at all while missing_seasons_requestable on GET /requests/status is false. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.")
 	add.Errors = []int{http.StatusNotFound, http.StatusConflict}
 	Register(reg, Operation{Operation: add, Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedWatchlistTitle}, reg.addWatchlistTitle)
 
 	remove := humaOp(http.MethodDelete, Prefix+"/watchlist/titles/{media_type}/{tmdb_id}", opDeleteWatchlistTitle, "watchlist",
-		"Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. An absent entry succeeds, but automatic retries can repeat provider and refresh effects.")
+		"Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. A session another app's key opened removes the entry and withdraws nothing. An absent entry succeeds, but automatic retries can repeat provider and refresh effects. When neither a watchlist nor a library item the viewer can see has the title by the IDs the server holds, its IMDb and TVDB IDs are read from TMDB. If TMDB cannot answer, the request is still withdrawn, and the response is 503 dependency_unavailable only when the library watchlist has an item of the same media type with an IMDb or TVDB ID and no TMDB ID, which may be this title. If the server cannot distinguish a reorder from a new library watchlist entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the title.")
 	remove.DefaultStatus = http.StatusNoContent
 	remove.Errors = []int{http.StatusConflict}
 	Register(reg, Operation{Operation: remove, Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedWatchlistTitle}, reg.deleteWatchlistTitle)
@@ -266,15 +285,24 @@ func (reg *Registry) addWatchlistTitle(ctx context.Context, in *WatchlistTitleIn
 	var state mediarequests.RequestState
 	// A session another app's key opened keeps the entry but makes and
 	// follows no media request: that spends the person's request allowance
-	// in their name. It reports the state as it stands, as when the library
-	// has the title.
-	if added.ItemID != "" || grantedAppSession(claimsFrom(ctx)) {
-		state, p = reg.watchlistTitleState(ctx, rv, title)
-	} else {
-		state, p = reg.requestWatchlistTitle(ctx, viewer, rv, snap, title)
+	// in their name. It reports the state as it stands.
+	granted := grantedAppSession(claimsFrom(ctx))
+	if added.ItemID != "" {
+		title.LibraryItem = true
+		state, err = reg.libraryTitleState(ctx, rv, title, added.ItemID)
+	} else if granted {
+		state, err = reg.watchlistTitleState(ctx, rv, title)
 	}
-	if p != nil {
-		return nil, p
+	if err != nil {
+		return nil, requestProblem(err)
+	}
+	// A library item the viewer can open may still be held only above their
+	// playback quality limit, and then it is requested like any other title.
+	// An open request hides whether it is, so the add leaves that title alone.
+	if !granted && (added.ItemID == "" || state.Requestable) {
+		if state, p = reg.requestWatchlistTitle(ctx, viewer, rv, snap, title, added.ItemID); p != nil {
+			return nil, p
+		}
 	}
 	return &WatchlistTitleEntryOutput{Body: WatchlistTitleEntry{
 		MediaType: snap.MediaType, TMDBID: snap.TMDBID, AddedAt: NewInstant(added.AddedAt),
@@ -282,21 +310,60 @@ func (reg *Registry) addWatchlistTitle(ctx context.Context, in *WatchlistTitleIn
 	}}, nil
 }
 
-// watchlistTitleState is the request state of one watchlist title.
-func (reg *Registry) watchlistTitleState(ctx context.Context, rv mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, *Problem) {
+// watchlistTitleState is the viewer's request state for one title.
+func (reg *Registry) watchlistTitleState(ctx context.Context, rv mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
 	states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, []mediarequests.WatchlistTitle{title})
 	if err != nil {
-		return mediarequests.RequestState{}, requestProblem(err)
+		return mediarequests.RequestState{}, err
 	}
 	return states[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}], nil
 }
 
-// requestWatchlistTitle applies watchlist requests to a title just added that
-// the library doesn't have.
-func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, rv mediarequests.Viewer, snap watchlist.Snapshot, title mediarequests.WatchlistTitle) (mediarequests.RequestState, *Problem) {
+// libraryTitleState is the viewer's request state for a title the add put on
+// the library watchlist. The item can carry a TMDB ID the title has since
+// moved from, which the title's own ID misses, so a version the viewer may
+// play or an open request under any of the item's IDs makes it
+// unrequestable, a playable version first.
+func (reg *Registry) libraryTitleState(ctx context.Context, rv mediarequests.Viewer, title mediarequests.WatchlistTitle, itemID string) (mediarequests.RequestState, error) {
+	state, err := reg.watchlistTitleState(ctx, rv, title)
+	if err != nil || !state.Requestable {
+		return state, err
+	}
+	mediaType, tmdbIDs, err := reg.deps.WatchlistTitles.WatchlistItemTitle(ctx, itemID)
+	if err != nil {
+		return state, err
+	}
+	var own []mediarequests.WatchlistTitle
+	for _, id := range tmdbIDs {
+		if id != title.TMDBID {
+			own = append(own, mediarequests.WatchlistTitle{MediaType: mediarequests.MediaType(mediaType), TMDBID: id})
+		}
+	}
+	if len(own) == 0 {
+		return state, nil
+	}
+	states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, own)
+	if err != nil {
+		return state, err
+	}
+	for _, s := range states {
+		if s.Requestable {
+			continue
+		}
+		if s.Status == "" {
+			return s, nil
+		}
+		state = s
+	}
+	return state, nil
+}
+
+// requestWatchlistTitle applies watchlist requests to a title just saved to
+// the watchlist and returns its request state.
+func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, rv mediarequests.Viewer, snap watchlist.Snapshot, title mediarequests.WatchlistTitle, itemID string) (mediarequests.RequestState, *Problem) {
 	state, err := reg.deps.WatchlistRequests.RequestFromWatchlist(ctx, rv, title)
 	if err != nil {
-		return mediarequests.RequestState{}, requestProblem(err)
+		return state, requestProblem(err)
 	}
 	// A delete of the same title can run between the save and the
 	// request: it withdraws, then removes the entry. Rechecking the entry
@@ -304,15 +371,25 @@ func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.
 	// removal, leaves no request behind whichever way the two interleave.
 	off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
 	if err != nil {
-		return mediarequests.RequestState{}, serviceProblem(err)
+		return state, serviceProblem(err)
 	}
 	if !off {
 		return state, nil
 	}
-	if err := reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...)); err != nil {
-		return mediarequests.RequestState{}, requestProblem(err)
+	if itemID != "" {
+		err = reg.deps.WatchlistRequests.WithdrawLibraryWatchlistRequests(ctx, rv, itemID, func() (bool, error) {
+			return reg.libraryWatchlistHas(ctx, viewer, itemID)
+		})
+	} else {
+		err = reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...), nil)
 	}
-	return reg.watchlistTitleState(ctx, rv, title)
+	if err != nil {
+		return state, requestProblem(err)
+	}
+	if state, err = reg.watchlistTitleState(ctx, rv, title); err != nil {
+		return state, requestProblem(err)
+	}
+	return state, nil
 }
 
 // watchlistTitleSnapshot resolves what the add stores: a title a watchlist
@@ -353,21 +430,59 @@ func (reg *Registry) watchlistTitleSnapshot(ctx context.Context, rv mediarequest
 // title is still off the watchlist. A request keeps the ID it was made under.
 // The first withdrawal runs before the removal because removing the last
 // entry drops the title and its former IDs: a failure part way leaves the
-// entry, so a retry still knows every ID. The second catches a request an
-// overlapping add made after the first; it is skipped when a re-add already
-// put the title back, whose request is wanted. The add rechecks its own entry
-// after requesting for the other order.
+// entry, so a retry still knows every ID. It is skipped when the entry this
+// delete observed was replaced meanwhile, whose request is wanted. The second
+// catches a request an overlapping add made after the first; it is skipped
+// when a re-add already put the title back, whose request is wanted. The add
+// rechecks its own entry after requesting for the other order.
+//
+// The title is looked for by the IDs the server holds. Only when no watchlist
+// tracks it and no library item the viewer may see has it does TMDB supply its
+// IMDb and TVDB IDs, for an item that carries no TMDB ID. When TMDB cannot
+// answer, the requests are still withdrawn, and the delete fails only if the
+// library watchlist lists such an item, which may be this title.
 func (reg *Registry) deleteWatchlistTitle(ctx context.Context, in *WatchlistTitleInput) (*struct{}, error) {
 	viewer, rv, _, p := reg.watchlistTitleViewer(ctx)
 	if p != nil {
 		return nil, p
 	}
-	observed, err := reg.deps.WatchlistTitles.ObserveWatchlistTitle(ctx, viewer, in.MediaType, in.TMDBID)
+	title := watchlist.TitleIDs{TitleKey: watchlist.TitleKey{MediaType: in.MediaType, TMDBID: in.TMDBID}}
+	observed, matched, err := reg.deps.WatchlistTitles.ObserveWatchlistTitle(ctx, viewer, title)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	snap := watchlist.Snapshot{MediaType: in.MediaType, TMDBID: in.TMDBID}
-	ids := []int{in.TMDBID}
+	var lookupErr error
+	if observed == nil && !matched {
+		title.IMDbID, title.TVDBID, lookupErr = reg.deps.WatchlistRequests.TitleExternalIDs(ctx, mediarequests.MediaType(in.MediaType), in.TMDBID)
+		if title.IMDbID != "" || title.TVDBID > 0 {
+			if observed, _, err = reg.deps.WatchlistTitles.ObserveWatchlistTitle(ctx, viewer, title); err != nil {
+				return nil, serviceProblem(err)
+			}
+		}
+	}
+	if err := reg.removeObservedWatchlistTitle(ctx, viewer, rv, title, observed); err != nil {
+		return nil, err
+	}
+	if lookupErr == nil {
+		return nil, nil
+	}
+	slog.WarnContext(ctx, "reading a title's external ids for its watchlist removal failed", "component", "watchlist",
+		"media_type", in.MediaType, "tmdb_id", in.TMDBID, "error", lookupErr)
+	missed, err := reg.deps.WatchlistTitles.ListsItemWithoutTMDBID(ctx, viewer, in.MediaType)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	if missed {
+		return nil, NewProblem(TypeDependencyUnavailable, "The title could not be matched to the library. Try again.")
+	}
+	return nil, nil
+}
+
+// removeObservedWatchlistTitle withdraws the title's requests and removes the
+// observed entry, in the order deleteWatchlistTitle describes.
+func (reg *Registry) removeObservedWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, rv mediarequests.Viewer, title watchlist.TitleIDs, observed *watchlist.Observation) error {
+	snap := watchlist.Snapshot{MediaType: title.MediaType, TMDBID: title.TMDBID, IMDbID: title.IMDbID, TVDBID: title.TVDBID}
+	ids := []int{title.TMDBID}
 	if observed != nil {
 		known := observed.Title
 		snap = known.Snapshot()
@@ -377,43 +492,45 @@ func (reg *Registry) deleteWatchlistTitle(ctx context.Context, in *WatchlistTitl
 	// A session another app's key opened removes the entry and withdraws no
 	// request: a request is the person's, whoever's watchlist made it.
 	if grantedAppSession(claimsFrom(ctx)) {
-		if err := reg.deps.WatchlistTitles.RemoveWatchlistTitle(ctx, viewer, in.MediaType, in.TMDBID, observed); err != nil {
-			return nil, serviceProblem(err)
+		if err := reg.deps.WatchlistTitles.RemoveWatchlistTitle(ctx, viewer, title.MediaType, title.TMDBID, observed); err != nil {
+			return serviceProblem(err)
 		}
-		return nil, nil
+		return nil
 	}
-	if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids); err != nil {
-		return nil, requestProblem(err)
+	stillListed := func() (bool, error) {
+		off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
+		return !off, err
 	}
-	if err := reg.deps.WatchlistTitles.RemoveWatchlistTitle(ctx, viewer, in.MediaType, in.TMDBID, observed); err != nil {
-		return nil, serviceProblem(err)
-	}
-	off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
-	if err != nil {
-		return nil, serviceProblem(err)
-	}
-	if off {
-		if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids); err != nil {
-			return nil, requestProblem(err)
+	// With nothing observed, any entry seen now is a newer add's.
+	changed := stillListed
+	if observed.Listed() {
+		changed = func() (bool, error) {
+			return reg.deps.WatchlistTitles.WatchlistTitleChanged(ctx, viewer, observed)
 		}
 	}
-	return nil, nil
+	if err := reg.withdrawWatchlistRequests(ctx, rv, title.MediaType, ids, changed); err != nil {
+		return requestProblem(err)
+	}
+	if err := reg.deps.WatchlistTitles.RemoveWatchlistTitle(ctx, viewer, title.MediaType, title.TMDBID, observed); err != nil {
+		return serviceProblem(err)
+	}
+	if err := reg.withdrawWatchlistRequests(ctx, rv, title.MediaType, ids, stillListed); err != nil {
+		return requestProblem(err)
+	}
+	return nil
 }
 
 // withdrawWatchlistRequests withdraws the viewer's watchlist request under
 // each distinct TMDB ID.
-func (reg *Registry) withdrawWatchlistRequests(ctx context.Context, rv mediarequests.Viewer, mediaType string, ids []int) error {
+func (reg *Registry) withdrawWatchlistRequests(ctx context.Context, rv mediarequests.Viewer, mediaType string, ids []int, stillListed func() (bool, error)) error {
 	seen := make([]int, 0, len(ids))
 	for _, id := range ids {
 		if slices.Contains(seen, id) {
 			continue
 		}
 		seen = append(seen, id)
-		if err := reg.deps.WatchlistRequests.WithdrawWatchlistRequest(ctx, rv, mediarequests.MediaType(mediaType), id); err != nil {
-			return err
-		}
 	}
-	return nil
+	return reg.deps.WatchlistRequests.WithdrawWatchlistRequests(ctx, rv, mediarequests.MediaType(mediaType), seen, stillListed)
 }
 
 // requestTitleOf is the requests service's view of a stored title.
@@ -427,24 +544,36 @@ func requestTitleOf(s watchlist.Snapshot) mediarequests.WatchlistTitle {
 // watchlistMark is one discovery result or detail whose in_watchlist a page
 // hydrates.
 type watchlistMark struct {
-	mediaType string
-	tmdbID    int
-	itemID    string
-	in        *bool
+	title  watchlist.TitleIDs
+	itemID string
+	in     *bool
 }
 
 func watchlistMarksOf(results []RequestMediaResult) []watchlistMark {
 	marks := make([]watchlistMark, 0, len(results))
 	for i := range results {
 		r := &results[i]
-		marks = append(marks, watchlistMark{mediaType: r.MediaType, tmdbID: r.TMDBID, itemID: r.LibraryContentID, in: &r.InWatchlist})
+		marks = append(marks, watchlistMark{
+			title:  watchlist.TitleIDs{TitleKey: watchlist.TitleKey{MediaType: r.MediaType, TMDBID: r.TMDBID}, IMDbID: r.imdbID, TVDBID: r.tvdbID},
+			itemID: r.LibraryContentID, in: &r.InWatchlist,
+		})
 	}
 	return marks
 }
 
-// markInWatchlist sets in_watchlist on a page of results from two reads: the
-// watchlist titles by TMDB ID, and the library watchlist by catalog item. A
-// failure is logged and leaves the flags false; it never fails the page.
+// playbackQualityLimited reports whether the viewer has a playback quality
+// limit, the only reason a result in the library can lack its catalog item.
+// An unresolved scope counts as limited.
+func playbackQualityLimited(ctx context.Context) bool {
+	scope, ok := scopeFrom(ctx)
+	return !ok || access.NormalizePlaybackQuality(scope.MaxPlaybackQuality) != ""
+}
+
+// markInWatchlist sets in_watchlist on a page of results: the watchlist titles
+// by TMDB ID, the library watchlist by catalog item, and, for a result
+// without its catalog item (held only above the viewer's playback quality
+// limit), the library watchlist through the title's library item. A failure
+// is logged and leaves the flags false; it never fails the page.
 func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark) {
 	if reg.deps.WatchlistTitles == nil || len(marks) == 0 {
 		return
@@ -456,8 +585,8 @@ func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark)
 	keys := make([]watchlist.TitleKey, 0, len(marks))
 	itemIDs := make([]string, 0, len(marks))
 	for _, m := range marks {
-		if m.tmdbID > 0 {
-			keys = append(keys, watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID})
+		if m.title.TMDBID > 0 {
+			keys = append(keys, m.title.TitleKey)
 		}
 		if m.itemID != "" {
 			itemIDs = append(itemIDs, m.itemID)
@@ -468,7 +597,26 @@ func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark)
 		slog.WarnContext(ctx, "reading watchlist membership for request results failed", "component", "watchlist", "error", err)
 		return
 	}
+	// A result held only above the viewer's playback quality limit carries no
+	// catalog item; its title's library item may still be on the watchlist.
+	var fallback []watchlist.TitleIDs
 	for _, m := range marks {
-		*m.in = onTitles[watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}] || (m.itemID != "" && onItems[m.itemID])
+		*m.in = onTitles[m.title.TitleKey] || (m.itemID != "" && onItems[m.itemID])
+		if !*m.in && m.itemID == "" && m.title.TMDBID > 0 {
+			fallback = append(fallback, m.title)
+		}
+	}
+	if len(fallback) == 0 || !playbackQualityLimited(ctx) {
+		return
+	}
+	onLibrary, err := reg.deps.WatchlistTitles.LibraryWatchlistTitles(ctx, viewer, fallback)
+	if err != nil {
+		slog.WarnContext(ctx, "reading library watchlist membership for request results failed", "component", "watchlist", "error", err)
+		return
+	}
+	for _, m := range marks {
+		if onLibrary[m.title.TitleKey] {
+			*m.in = true
+		}
 	}
 }

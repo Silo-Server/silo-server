@@ -73,11 +73,11 @@ type SeasonRequestState struct {
 // reads it for every view, so it must stay that cheap.
 //
 // requestable promises that the season is in the library series, not
-// complete, not covered by an active request, and that the viewer may request
-// it. One input of the page is not available here: the page lists TMDB's
-// seasons, so a season TMDB does not list (yet, or under another number) is
-// answered requestable and createRequest then refuses it when it can read
-// the series from TMDB. The page also hides
+// complete in versions the viewer may play, not covered by an active request,
+// and that the viewer may request it. One input of the page is not available
+// here: the page lists TMDB's seasons, so a season TMDB does not list (yet, or
+// under another number) is answered requestable and createRequest then refuses
+// it when it can read the series from TMDB. The page also hides
 // titles above the profile's US certification ceiling, which needs TMDB, so a
 // profile with an age-rating limit gets none here and requests from that page.
 func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title SeasonRequestTitle) (SeasonRequestState, error) {
@@ -125,9 +125,11 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 	}
 	// Use the same copy as Create when several series share external IDs.
 	// Reading a season page must never attach a provider ID to a library item.
+	// Only versions within the viewer's playback-quality limit count.
+	quality := s.viewerPresenceQuality(ctx, viewer)
 	matches, err := s.lookupPresence(withoutPresenceBackfill(ctx), MediaTypeSeries, []PresenceCandidate{{
 		TMDBID: title.TMDBID, TVDBID: title.TVDBID, IMDbID: title.IMDbID,
-	}})
+	}}, quality)
 	if err != nil {
 		return none, err
 	}
@@ -135,7 +137,7 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 	if !match.Available {
 		match = PresenceMatch{Available: true, ContentID: title.SeriesContentID}
 	}
-	counts, err := s.seasonCounts(ctx, match)
+	counts, err := s.seasonCounts(ctx, match, quality)
 	if err != nil {
 		return none, err
 	}

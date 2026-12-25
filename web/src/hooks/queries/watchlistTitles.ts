@@ -85,14 +85,18 @@ function watchlistAddToast(
   const before = input.request;
   const after = entry.request;
   const added = t("web.common.toast.watchlist.added");
-  if (entry.item_id) {
-    return { title: added };
-  }
+  // A library title is requested too when every copy is above the viewer's
+  // playback quality limit.
   if (after.requested_by_viewer && !before?.requested_by_viewer) {
     return {
       title: t("web.common.toast.watchlist.addedAndRequested"),
       description: t("web.common.toast.watchlist.requestedNotice", { title: input.title }),
     };
+  }
+  // A playable library title needs no request; one above the limit gets the
+  // same explanations as a title outside the library.
+  if (entry.item_id && after.reason === "already_available") {
+    return { title: added };
   }
   if (after.following && !before?.following) {
     return {

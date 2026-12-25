@@ -1521,7 +1521,8 @@ the entry existed. A rating, and an item's `user_rating`, run from 1 to 10, whic
 five stars with half stars (7 is three and a half). The four favorites and watchlist mutations are `natural_idempotent`: each
 store add and remove reports whether it inserted or deleted the row, and the shared seam
 sends the provider list event, the recommendation refresh, and the user-state event only for a
-change, so a repeated add or remove answers `204` and notifies nobody. The notices run detached
+change, so a repeated add or remove answers `204` and notifies nobody. A watchlist remove also
+withdraws the unsent request the watchlist made, only while the entry stands. The notices run detached
 from the request, so a client that disconnects after the write does not cancel them, but they
 are not durable: a crash between the write and the notices loses them, and a retry, which
 changes no row, does not resend them. The scheduled provider export resends an add the provider
@@ -1552,7 +1553,11 @@ for such an item whether or not it was rated, and the stored rating is kept, so 
 once the restriction is lifted. `RatingsRepo.ListPage` applies the viewer's access filter in the page
 query, so the probe row and the cursor row of `listRatings` are always items the viewer may see. Removing a favorite, watchlist entry or rating runs no access
 check, so a profile can drop an entry for an item that has since left its scope; the answer is
-the same `204` whether or not the entry existed. The operations call the seams the v1 handlers shared
+the same `204` whether or not the entry existed. If a concurrent change leaves
+`deleteWatchlistEntry` unable to distinguish a reorder from a new entry with the same
+added time, it keeps the entry and returns `409 conflict`. The watchlist request may
+already have been withdrawn. Refresh the watchlist and retry only if the viewer still
+wants to remove the item. The operations call the seams the v1 handlers shared
 (`PersonalDataHandler.ListFavorites`/`GetFavorite`/`AddFavorite`/`RemoveFavorite` and their
 watchlist twins, `RatingsHandler.ListRatings`/`GetRating`/`SetRating`/`DeleteRating`).
 Operation ids: `listFavorites`, `getFavorite`, `addFavorite`,
@@ -2230,7 +2235,14 @@ by TMDB ID, under the `watchlist` tag:
 - `DELETE /api/v2/watchlist/titles/{media_type}/{tmdb_id}`
   (`deleteWatchlistTitle`) answers `204` whether or not the entry existed. It
   accepts a title's current or former TMDB ID and also removes the matching
-  library watchlist entry.
+  library watchlist entry. When neither a watchlist nor a library item the
+  viewer can see has the title by the IDs the server holds, it reads the
+  title's IMDb and TVDB IDs from TMDB. If TMDB cannot answer, the request is
+  still withdrawn, and the answer is `503 dependency_unavailable` only when the
+  library watchlist has an item of the same media type with an IMDb or TVDB ID
+  and no TMDB ID, which may be this title. Like `deleteWatchlistEntry`, it answers
+  `409 conflict` and keeps a library entry it cannot tell apart from a new one
+  with the same added time; the request may already have been withdrawn.
 
 The three operations belong to the requests surface: while requests are off
 they answer `409 capability_disabled`, and for a profile blocked from requests
@@ -2543,9 +2555,11 @@ limit row has a version-zero default representation; a nonexistent target accoun
 returns 404. Row locks and conditional upserts arbitrate concurrent writers. Explicit
 wildcards overwrite atomically; first-party clients never supply them automatically.
 
-The v2 request settings add `watchlist_requests` (default on): whether a
-watchlist add of a title outside the library requests it. An update that omits
-it keeps the stored value; responses always carry it.
+The v2 request setting `watchlist_requests` defaults to on. Adding a title by
+TMDB ID can request it when no copy meets the viewer's playback quality limit.
+If the add saves a library item, it never follows another profile's request.
+Adding by library item ID alone never requests a title. An update that omits
+the setting keeps the stored value. Responses always carry it.
 
 Settings and limits expose only their editable fields (plus the target account ID
 for limits), without volatile metadata. Integration reads include persisted public

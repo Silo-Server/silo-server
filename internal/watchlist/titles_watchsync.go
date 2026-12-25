@@ -19,6 +19,7 @@ import (
 // returned, so the entry stays until a later sync withdraws it.
 type SyncRequests interface {
 	RequestWatchlistTitle(ctx context.Context, userID int, profileID string, title Title)
+	WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string, stillListed func() (bool, error)) error
 	WithdrawWatchlistTitle(ctx context.Context, userID int, profileID string, mediaType string, tmdbIDs []int) error
 	// RequestQueuedWatchlistTitles requests, in order, the titles no request
 	// was ever made for, while the profile's quota has room.
@@ -193,6 +194,14 @@ func (t syncTitles) RequestQueuedWatchlistTitles(ctx context.Context, userID int
 	}
 	t.requests.RequestQueuedWatchlistTitles(ctx, userID, profileID, stored)
 	return nil
+}
+
+// WithdrawLibraryItemRequest leaves independent follows intact.
+func (t syncTitles) WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string, stillListed func() (bool, error)) error {
+	if t.requests == nil {
+		return nil
+	}
+	return t.requests.WithdrawLibraryItemRequest(ctx, userID, profileID, itemID, stillListed)
 }
 
 // RemoveWatchlistTitle takes the profile's entry for the title off, the way

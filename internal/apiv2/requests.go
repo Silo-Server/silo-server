@@ -12,6 +12,7 @@ import (
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requests/discoverrows"
+	"github.com/Silo-Server/silo-server/internal/watchlist"
 )
 
 // The requests domain: a profile's media requests and the TMDB-backed
@@ -59,10 +60,14 @@ type RequestMediaResult struct {
 	ReleaseDate      string            `json:"release_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD" example:"1995-12-15"`
 	Popularity       float64           `json:"popularity,omitempty"`
 	VoteAverage      float64           `json:"vote_average,omitempty"`
-	Availability     string            `json:"availability" doc:"missing or available in this server's catalog" example:"missing"`
+	Availability     string            `json:"availability" doc:"missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except, while it has no active request, a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)" example:"missing"`
 	LibraryContentID string            `json:"library_content_id,omitempty" doc:"The catalog item when the media is available" example:"movie:heat-1995"`
 	Request          RequestMediaState `json:"request"`
 	InWatchlist      bool              `json:"in_watchlist" doc:"Whether the title is on the viewing profile's watchlist, as a watchlist title or through its catalog item" example:"false"`
+
+	// The external IDs in_watchlist is resolved by; not part of the response.
+	imdbID string
+	tvdbID int
 }
 
 // RequestMediaCastMember is one cast credit on a detail document.
@@ -104,7 +109,7 @@ type RequestMediaDetail struct {
 	Director            string                   `json:"director,omitempty"`
 	Creators            []string                 `json:"creators" doc:"Empty, never null"`
 	Recommendations     []RequestMediaResult     `json:"recommendations" doc:"Empty, never null"`
-	Availability        string                   `json:"availability" doc:"missing or available in this server's catalog" example:"missing"`
+	Availability        string                   `json:"availability" doc:"missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except, while it has no active request, a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)" example:"missing"`
 	LibraryContentID    string                   `json:"library_content_id,omitempty" doc:"The catalog item when the media is available"`
 	Request             RequestMediaState        `json:"request"`
 	InWatchlist         bool                     `json:"in_watchlist" doc:"Whether the title is on the viewing profile's watchlist, as a watchlist title or through its catalog item" example:"false"`
@@ -118,7 +123,7 @@ type RequestMediaSeason struct {
 	EpisodeCount int    `json:"episode_count" doc:"Episodes TMDB lists for the season, aired or not" example:"10"`
 	AirDate      string `json:"air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD" example:"2025-01-17"`
 	PosterPath   string `json:"poster_path,omitempty" doc:"TMDB image path"`
-	Availability string `json:"availability" enum:"missing,partial,available" doc:"Whether every aired episode is in the library" example:"partial"`
+	Availability string `json:"availability" enum:"missing,partial,available" doc:"Whether every aired episode is in the library in a version within the viewer's playback quality limit" example:"partial"`
 	Requested    bool   `json:"requested" doc:"The title's active request covers this season"`
 }
 
@@ -126,7 +131,7 @@ type RequestMediaSeason struct {
 type RequestSeasonProgress struct {
 	SeasonNumber      int `json:"season_number" example:"2"`
 	EpisodesAired     int `json:"episodes_aired" doc:"Aired episodes by the library's own metadata; 0 when it has no air dates yet" example:"10"`
-	EpisodesAvailable int `json:"episodes_available" doc:"Episodes with a file in an enabled library" example:"4"`
+	EpisodesAvailable int `json:"episodes_available" doc:"Episodes with a file in an enabled library within the requester's playback quality limit" example:"4"`
 }
 
 // RequestMediaPage is one TMDB result page. Search and browse page by the
@@ -200,7 +205,7 @@ type RequestTarget struct {
 	ExternalID      string  `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
 	ExternalStatus  string  `json:"external_status,omitempty" doc:"Admins only: the status as the download server reports it"`
 	Status          string  `json:"status" example:"queued"`
-	LastError       string  `json:"last_error,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target"`
+	LastError       string  `json:"last_error,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: why the target failed, or why a queued or downloading one that its server reports as done is still open"`
 	RouteName       string  `json:"route_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the routing rule that sent this target to its server, as named when it was sent"`
 	CreatedAt       Instant `json:"created_at" example:"2026-01-02T03:04:05.000Z"`
 	UpdatedAt       Instant `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
@@ -229,7 +234,7 @@ type MediaRequest struct {
 	Seasons              []int                   `json:"seasons" doc:"Series: the requested season numbers; empty means the whole series (requests made through v1 or before season requests)"`
 	SeasonProgress       []RequestSeasonProgress `json:"season_progress" doc:"Series season requests: each requested season's episodes, once the series is in the library; empty otherwise"`
 	OutcomeReason        string                  `json:"outcome_reason,omitempty" doc:"Why the request was declined or withdrawn, when a reason was given"`
-	Source               string                  `json:"source" doc:"What created the request: direct (the Request button or an API create) or watchlist (adding a title that is not in the library to a watchlist); more values may be added" example:"direct"`
+	Source               string                  `json:"source" doc:"What created the request: direct (the Request button or an API create) or watchlist (a watchlist add, including a title held only above the requester's playback quality limit). More values may be added." example:"direct"`
 	RequestedByUserID    ID                      `json:"requested_by_user_id,omitempty" example:"1"`
 	RequestedByProfileID ID                      `json:"requested_by_profile_id,omitempty" example:"p-owner"`
 	IntegrationKind      string                  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"radarr"`
@@ -237,7 +242,7 @@ type MediaRequest struct {
 	Targets              []RequestTarget         `json:"targets" doc:"Empty, never null"`
 	ExternalID           string                  `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
 	ExternalStatus       string                  `json:"external_status,omitempty" doc:"Admins only: the status as the download server reports it"`
-	LibraryContentID     string                  `json:"library_content_id,omitempty" doc:"The catalog item once the media is in the library"`
+	LibraryContentID     string                  `json:"library_content_id,omitempty" doc:"The catalog item once the media is in the library in a version within the requester's playback quality limit"`
 	LastError            string                  `json:"last_error,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: why the last submission to a download server failed. It can name servers and routing rules"`
 	CreatedAt            Instant                 `json:"created_at" example:"2026-01-02T03:04:05.000Z"`
 	UpdatedAt            Instant                 `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
@@ -270,7 +275,7 @@ type MediaRequestCreate struct {
 	Overview     string `json:"overview,omitempty"`
 	PosterPath   string `json:"poster_path,omitempty" doc:"TMDB image path"`
 	BackdropPath string `json:"backdrop_path,omitempty" doc:"TMDB image path"`
-	Seasons      []int  `json:"seasons,omitempty" maxItems:"200" doc:"Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library" example:"[2,3]"`
+	Seasons      []int  `json:"seasons,omitempty" maxItems:"200" doc:"Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library in versions within the viewer's playback quality limit" example:"[2,3]"`
 }
 
 // MediaRequestCreateInput is the createRequest request.
@@ -645,7 +650,11 @@ func (reg *Registry) getRequestMediaDetail(ctx context.Context, in *RequestMedia
 		return nil, requestProblem(err)
 	}
 	out := requestMediaDetailOf(detail)
-	marks := append(watchlistMarksOf(out.Recommendations), watchlistMark{mediaType: out.MediaType, tmdbID: out.TMDBID, itemID: out.LibraryContentID, in: &out.InWatchlist})
+	title := watchlist.TitleIDs{TitleKey: watchlist.TitleKey{MediaType: out.MediaType, TMDBID: out.TMDBID}, IMDbID: out.IMDbID}
+	if out.TVDBID != nil {
+		title.TVDBID = *out.TVDBID
+	}
+	marks := append(watchlistMarksOf(out.Recommendations), watchlistMark{title: title, itemID: out.LibraryContentID, in: &out.InWatchlist})
 	reg.markInWatchlist(ctx, marks)
 	return &RequestMediaDetailOutput{Body: out}, nil
 }
@@ -841,6 +850,8 @@ func requestProblem(err error) *Problem {
 		return CapabilityProblem(StateDisabled, "requests")
 	case errors.Is(err, mediarequests.ErrUserBlocked):
 		return NewProblem(TypePermissionDenied, "This account is blocked from requesting media.")
+	case errors.Is(err, mediarequests.ErrRequesterQualityUnknown):
+		return NewProblem(TypeDependencyUnavailable, "The playback quality limit could not be read. Try again.")
 	case errors.Is(err, mediarequests.ErrAlreadyAvailable):
 		return NewProblem(TypeConflict, "The media is already available in the library.")
 	case errors.Is(err, mediarequests.ErrAlreadyRequested):
@@ -999,6 +1010,7 @@ func requestMediaResultsOf(results []mediarequests.MediaResult) []RequestMediaRe
 			PosterPath: r.PosterPath, BackdropPath: r.BackdropPath, ReleaseDate: calendarDate(r.ReleaseDate),
 			Popularity: r.Popularity, VoteAverage: r.VoteAverage, Availability: string(r.Availability),
 			LibraryContentID: r.LibraryContentID, Request: requestMediaStateOf(r.Request),
+			imdbID: r.IMDbID, tvdbID: r.TVDBID,
 		})
 	}
 	return out
