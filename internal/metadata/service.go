@@ -282,7 +282,7 @@ var ErrMetadataNotFound = errors.New("no metadata found from any provider")
 const (
 	metadataRefreshNudgeCooldown   = time.Hour
 	metadataOnDemandRefreshTimeout = 2 * time.Minute
-	// refreshFailureRecordTimeout bounds recording the outcome of a refresh
+	// refreshFailureRecordTimeout bounds recording the failure of a refresh
 	// that ran out of time, which cannot use the refresh's own context.
 	refreshFailureRecordTimeout = 10 * time.Second
 	// refreshTimeoutRetryDelay is the longest wait after a refresh that ran out
@@ -5261,8 +5261,7 @@ type timedOutRefreshKey struct{}
 
 // refreshFailureContext returns the context to record a refresh's failure on.
 // A refresh that timed out has no usable context left, so its failure gets a
-// detached one with a short limit. syncRefreshedTargetDebt settles a refresh
-// that stored its results too late on the same context.
+// detached one with a short limit.
 func refreshFailureContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if !refreshTimedOut(ctx) {
 		return ctx, func() {}

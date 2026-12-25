@@ -39,7 +39,7 @@ func TestCurationScopeRefusalLeavesNoRefreshDebt(t *testing.T) {
 // slowSweepRefreshDebtRepo keeps a series' debt pass busy past the refresh's
 // time limit. Like the database, its snapshot and its settling writes fail on a
 // finished context.
-type slowSweepRefreshDebtRepo struct{ *fakeRefreshDebtRepo }
+type slowSweepRefreshDebtRepo struct{ contextRefreshDebtRepo }
 
 func (r slowSweepRefreshDebtRepo) SnapshotEpisodeDebts(ctx context.Context, seriesID string) (map[string]string, error) {
 	<-time.After(metadataOnDemandRefreshTimeout + time.Second)
@@ -64,9 +64,10 @@ func (r slowSweepRefreshDebtRepo) DeleteTargetDebt(ctx context.Context, targetTy
 }
 
 // A season refresh that stored its episodes but reached its time limit in the
-// series' debt pass must still settle the season's row. Otherwise the season
-// stays due and every page view refreshes it again.
-func TestSeasonStoredBeforeTimeLimitSettlesItsDebt(t *testing.T) {
+// series' debt pass must be tried again a day later. If its row stayed due,
+// every page view would refresh the season again; if it were settled as a
+// success, nothing would be sure to finish the pass that was cut off.
+func TestSeasonCutOffInSeriesPassIsRetriedLater(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h, _, seasonID, _ := seedTargetRefreshHarness(&targetRefreshProvider{
 			episodesBySeason: map[int][]EpisodeResult{
@@ -74,7 +75,7 @@ func TestSeasonStoredBeforeTimeLimitSettlesItsDebt(t *testing.T) {
 			},
 		})
 		debts := newFakeRefreshDebtRepo()
-		h.service.refreshDebtRepo = slowSweepRefreshDebtRepo{debts}
+		h.service.refreshDebtRepo = slowSweepRefreshDebtRepo{contextRefreshDebtRepo{debts}}
 		if err := h.service.RequestStaleMetadataRefresh(t.Context(), RefreshTargetSeason, seasonID); err != nil {
 			t.Fatal(err)
 		}
@@ -85,10 +86,9 @@ func TestSeasonStoredBeforeTimeLimitSettlesItsDebt(t *testing.T) {
 		if err != nil || episode.Title != "Provider Episode 3" {
 			t.Fatalf("episode = %+v, error %v, want the provider's title stored", episode, err)
 		}
-		// Its episodes still lack provider IDs, so the season keeps a row.
 		debt, err := debts.GetTarget(t.Context(), RefreshTargetSeason, seasonID)
-		if err != nil || debt.LastSuccessAt == nil || !debt.NextRefreshAt.After(time.Now()) {
-			t.Fatalf("season debt = %+v, error %v, want it settled and due later", debt, err)
+		if err != nil || debt.LastError == "" || !debt.NextRefreshAt.After(time.Now()) {
+			t.Fatalf("season debt = %+v, error %v, want a recorded failure that is due later", debt, err)
 		}
 	})
 }

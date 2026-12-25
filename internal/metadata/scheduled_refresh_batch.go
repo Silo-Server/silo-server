@@ -163,17 +163,16 @@ func (s *MetadataService) syncRefreshDebtForTargetOrDefer(ctx context.Context, t
 }
 
 // syncRefreshedTargetDebt syncs the debt row of a target whose refresh stored
-// its results. The refresh can reach its time limit just before or during this
-// last step, so the sync then runs again on a detached context: the results are
-// stored, and an unsettled row would only repeat the refresh.
+// its results. A refresh that reached its time limit by this last step is
+// recorded as timed out instead of settled: its series' link and debt passes
+// may have been cut off too, and only another refresh of the target is sure to
+// run them again.
 func (s *MetadataService) syncRefreshedTargetDebt(ctx context.Context, targetType, contentID string) error {
 	err := s.syncRefreshDebtForTarget(ctx, targetType, contentID)
-	if err == nil || !refreshTimedOut(ctx) {
-		return err
+	if err != nil && refreshTimedOut(ctx) {
+		s.recordRefreshTargetFailure(ctx, targetType, contentID, err, false)
 	}
-	recordCtx, cancel := refreshFailureContext(ctx)
-	defer cancel()
-	return s.syncRefreshDebtForTarget(recordCtx, targetType, contentID)
+	return err
 }
 
 // noteScheduledRefreshFailure records an episode target whose refresh failure
