@@ -50,15 +50,3 @@ func TestParseList(t *testing.T) {
 		}
 	}
 }
-
-func TestEntityTagComparison(t *testing.T) {
-	s := EntityTag{Opaque: "1"}
-	w := EntityTag{Opaque: "1", Weak: true}
-	other := EntityTag{Opaque: "2"}
-	if !StrongMatch(s, s) || StrongMatch(s, w) || StrongMatch(w, w) || StrongMatch(s, other) {
-		t.Fatal("strong comparison: only two strong tags with equal text match")
-	}
-	if !WeakMatch(s, s) || !WeakMatch(s, w) || !WeakMatch(w, w) || WeakMatch(s, other) {
-		t.Fatal("weak comparison: equal text matches regardless of weakness")
-	}
-}

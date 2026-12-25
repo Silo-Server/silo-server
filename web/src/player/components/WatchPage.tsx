@@ -721,6 +721,7 @@ function WatchPagePlayer({
       bandwidthCapKbps={maxBitrateKbps}
       networkTierRevision={session.networkTierRevision}
       bufferingTitleId={contentId}
+      companionContentId={contentId}
       playbackAttemptId={session.playbackAttemptId}
       onKeptEstimate={session.setKeptEstimate}
       onBufferingSummary={(plan, summary, pageEnding) =>

@@ -16,10 +16,9 @@ import (
 
 // This is the Go runner for the cross-platform conformance fixture in
 // contracts/settings/v1/conformance.json — the spec's named drift gate. The
-// same hand-authored cases run against the TypeScript resolver
-// (web/src/lib/settingsConformance.test.ts) and, in later phases, against the
-// Kotlin and Swift resolvers in the client repos. Four independently written
-// resolvers agreeing on these cases is the whole point, so this runner takes
+// same hand-authored cases run against the Kotlin and Swift resolvers in the
+// client repos. Independently written resolvers agreeing on these cases is the
+// whole point, so this runner takes
 // the fixture at face value: it decodes strictly (an unknown fixture field is
 // itself drift), resolves through the real resolver against the real embedded
 // manifest, and compares every declared expectation.

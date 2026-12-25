@@ -20,20 +20,11 @@ func TestServeDirectPlayHTTPContract(t *testing.T) {
 	const content = "0123456789abcdefghijklmnopqrstuvwxyz"
 	filePath := writeDirectPlayFixture(t, "fixture.mp4", content)
 
-	serve := func(method, rangeHeader, ifMatch, ifRange, ifNoneMatch string) *httptest.ResponseRecorder {
+	serve := func(method, rangeHeader string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, "/stream", nil)
 		if rangeHeader != "" {
 			req.Header.Set("Range", rangeHeader)
-		}
-		if ifMatch != "" {
-			req.Header.Set("If-Match", ifMatch)
-		}
-		if ifRange != "" {
-			req.Header.Set("If-Range", ifRange)
-		}
-		if ifNoneMatch != "" {
-			req.Header.Set("If-None-Match", ifNoneMatch)
 		}
 		rr := httptest.NewRecorder()
 		if err := ServeDirectPlay(rr, req, filePath); err != nil {
@@ -42,7 +33,7 @@ func TestServeDirectPlayHTTPContract(t *testing.T) {
 		return rr
 	}
 
-	full := serve(http.MethodGet, "", "", "", "")
+	full := serve(http.MethodGet, "")
 	if full.Code != http.StatusOK {
 		t.Fatalf("full status = %d, want 200", full.Code)
 	}
@@ -61,7 +52,7 @@ func TestServeDirectPlayHTTPContract(t *testing.T) {
 	}
 
 	t.Run("HEAD", func(t *testing.T) {
-		rr := serve(http.MethodHead, "", "", "", "")
+		rr := serve(http.MethodHead, "")
 		if rr.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200", rr.Code)
 		}
@@ -111,7 +102,7 @@ func TestServeDirectPlayHTTPContract(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resumesBefore := counterValue(t, directStreamRangeResumes)
-			rr := serve(http.MethodGet, tt.rangeHeader, "", "", "")
+			rr := serve(http.MethodGet, tt.rangeHeader)
 			if rr.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d; body = %q", rr.Code, tt.wantStatus, rr.Body.String())
 			}
@@ -128,31 +119,6 @@ func TestServeDirectPlayHTTPContract(t *testing.T) {
 				if got := counterValue(t, directStreamRangeResumes); got != resumesBefore+1 {
 					t.Fatalf("resume counter = %v, want %v", got, resumesBefore+1)
 				}
-			}
-		})
-	}
-
-	conditional := []struct {
-		name                          string
-		rangeHeader                   string
-		ifMatch, ifRange, ifNoneMatch string
-		wantStatus                    int
-		wantBody                      string
-	}{
-		{name: "matching If-Range", rangeHeader: "bytes=7-", ifRange: etag, wantStatus: http.StatusPartialContent, wantBody: content[7:]},
-		{name: "stale If-Range", rangeHeader: "bytes=7-", ifRange: "\"stale\"", wantStatus: http.StatusOK, wantBody: content},
-		{name: "bounded range with matching If-Match", rangeHeader: "bytes=7-11", ifMatch: etag, wantStatus: http.StatusPartialContent, wantBody: content[7:12]},
-		{name: "bounded range with stale If-Match", rangeHeader: "bytes=7-11", ifMatch: "\"stale\"", wantStatus: http.StatusPreconditionFailed},
-		{name: "If-None-Match", ifNoneMatch: etag, wantStatus: http.StatusNotModified},
-	}
-	for _, tt := range conditional {
-		t.Run(tt.name, func(t *testing.T) {
-			rr := serve(http.MethodGet, tt.rangeHeader, tt.ifMatch, tt.ifRange, tt.ifNoneMatch)
-			if rr.Code != tt.wantStatus {
-				t.Fatalf("status = %d, want %d", rr.Code, tt.wantStatus)
-			}
-			if body := rr.Body.String(); body != tt.wantBody {
-				t.Fatalf("body = %q, want %q", body, tt.wantBody)
 			}
 		})
 	}

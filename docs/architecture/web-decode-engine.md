@@ -96,7 +96,9 @@ VideoPlayer (page)
     │                     reading ahead only once that probe settles, the
     │                     warm head ends, or a seek comes,
     │                     unless the server ignores Range: then the stock
-    │                     UrlSource reads
+    │                     UrlSource reads the whole file in order. Without a
+    │                     stripe URL, the stock UrlSource reads ranges of at
+    │                     most 8 MiB, so that steady playback aborts none
     ├─ audio.worklet.ts — PCM ring and master clock, fed by the worker directly
     └─ renderers.ts     — SDR canvas, WebGPU tone mapping or extended HDR canvas
 ```
