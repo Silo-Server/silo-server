@@ -727,7 +727,11 @@ func (h *LibraryCollectionHandler) UploadAdminCollectionArtwork(ctx context.Cont
 		input.BackdropURL = &path
 		input.BackdropThumbhash = &hash
 	}
-	return h.repo.Update(ctx, input)
+	err = h.repo.Update(ctx, input)
+	if errors.Is(err, catalog.ErrLibraryCollectionNotFound) {
+		removeAbandonedCollectionImage(ctx, h.ArtworkStore, path, kind)
+	}
+	return err
 }
 func (h *LibraryCollectionHandler) SetAdminCollectionArtworkSource(ctx context.Context, id, kind, url string) error {
 	if _, err := h.repo.GetByID(ctx, id); err != nil {

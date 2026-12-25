@@ -1,0 +1,2 @@
+# Updating a personal collection while it is deleted reports it gone, not a saved change.
+./internal/userstore/pgstore TestUpdateCollectionBehindDeleteReportsNotFoundDB
