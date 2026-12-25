@@ -309,9 +309,10 @@ plugin catalog, then restore it for its settings),
 `item_not_on_this_server`, `file_missing` (its image was missing when the
 backup was taken), `files_missing_here` (an image this server already shows
 whose files are missing from its storage; restoring writes them back), `not_in_backup`,
-`changed_since_preview`, `over_restore_budget` (in the report only: this
-restore already wrote as much collection metadata, or as many seasonal
-sections, as one restore may; restore the item on its own), and for accounts
+`changed_since_preview`, `over_restore_budget` (in the restore report only,
+never in a preview: this restore reached the limit on collection metadata for
+the whole restore or for one library, or its limit on seasonal sections;
+restore the item on its own), and for accounts
 and profiles `ambiguous_account`, `ambiguous_profile`,
 `needs_primary_profile` (the account has no primary profile here, and the
 backup's is not selected or has no room), `policy_wider` (this
