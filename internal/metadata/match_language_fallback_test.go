@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 )
@@ -182,5 +183,75 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 				t.Fatalf("searches = %q, want %q", provider.searches, tc.wantSearches)
 			}
 		})
+	}
+}
+
+// A sports league known only to Sportarr is the last resort (#7030) in every
+// language: an English title that finds a TMDB series wins, and a failed
+// English search may hide one, so the league waits.
+func TestInitialMatchPrefersEnglishTitlesOverProviderOnlySeries(t *testing.T) {
+	t.Parallel()
+	tmdbResults := lanternMen("1")
+	episodes := map[int][]int{2025: {210}, 2026: {90}}
+	for _, tc := range []struct {
+		name        string
+		search      func(language, title string) ([]SearchResult, error)
+		wantOutcome MatchOutcome
+		wantIDs     map[string]string
+	}{
+		{
+			name: "English title of the file name",
+			search: func(language, title string) ([]SearchResult, error) {
+				if title != "Lantern Man" {
+					return nil, nil
+				}
+				return tmdbResults(language, title)
+			},
+			wantOutcome: MatchOutcomeMatched, wantIDs: map[string]string{testTMDBProvider: "1"},
+		},
+		{
+			name:        "no English title",
+			search:      func(string, string) ([]SearchResult, error) { return nil, nil },
+			wantOutcome: MatchOutcomeMatched, wantIDs: map[string]string{"sportarr": "lg-000195"},
+		},
+		{
+			name: "English search for the file name fails",
+			search: func(language, title string) ([]SearchResult, error) {
+				if language == "en" && title == "Lantern Man" {
+					return nil, errors.New("tmdb: server error 503 after 3 retries")
+				}
+				return nil, nil
+			},
+			wantOutcome: MatchOutcomeProviderTransient,
+		},
+	} {
+		service := newTestHarness().service
+		service.seasonRepo, service.episodeRepo = newFakeSeasonRepo(), newFakeEpisodeRepo()
+		savedIDs := newFakeProviderIDRepo()
+		service.providerIDRepo = savedIDs
+		result, err := service.ProcessWithProviders(t.Context(), ProcessRequest{
+			Mode: ModeInitialMatch, Language: "ru",
+			Hints: &MatchHints{
+				Title: "AEW", Year: 2022, Type: "series",
+				AlternateIdentities: []MatchIdentityHint{{Title: "Lantern Man", Year: 2022, Source: "filename"}},
+				AllGroupFilePaths:   []string{"/sports/AEW/AEW - S2025E210.mkv", "/sports/AEW/AEW - S2026E90.mkv"},
+			},
+		}, []Provider{
+			&languageTitleProvider{slug: testTMDBProvider, search: tc.search},
+			episodeSearchProvider{
+				numberingProvider: &numberingProvider{slug: "sportarr", title: "AEW", episodes: episodes},
+				results:           map[string]SearchResult{"AEW": {Name: "AEW", Provider: "sportarr", ProviderIDs: map[string]string{"sportarr": "lg-000195"}}},
+			},
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if result == nil || result.Decision == nil || result.Decision.Outcome != tc.wantOutcome {
+			t.Errorf("%s: result = %+v, want outcome %q", tc.name, result, tc.wantOutcome)
+			continue
+		}
+		if got := savedIDs.lastReplace[result.ContentID]; !maps.Equal(got, tc.wantIDs) {
+			t.Errorf("%s: saved IDs %v, want %v", tc.name, got, tc.wantIDs)
+		}
 	}
 }
