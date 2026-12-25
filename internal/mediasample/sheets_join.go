@@ -412,9 +412,10 @@ func packetIsKey(rest string) bool {
 
 // staleSamples counts the samples that hold a frame but not their own
 // keyframe: the last keyframe packet at or before the sample did not
-// decode, or, in a verified window, a stretch without video packets starts
-// between that keyframe and the sample. A sample without any frame is
-// counted when its sheet is finalized.
+// decode. In a verified window that means no keyframe decoded between that
+// packet's time and the sample, and a stretch without video packets that
+// starts between them counts too. A sample without any frame is counted when
+// its sheet is finalized.
 func (a *sheetAssembler) staleSamples() int {
 	keys := slices.Clone(a.keyTimes)
 	slices.Sort(keys)
@@ -430,8 +431,13 @@ func (a *sheetAssembler) staleSamples() int {
 			continue
 		}
 		key := keys[next-1]
+		latest := key + keyframeMatchSeconds
+		if a.verifyKeyframes {
+			// A remuxed AVI can time its frames a little after their packets.
+			latest = at + sampleMatchSeconds
+		}
 		i, _ := slices.BinarySearch(frames, key-keyframeMatchSeconds)
-		decoded := i < len(frames) && frames[i] <= key+keyframeMatchSeconds
+		decoded := i < len(frames) && frames[i] <= latest
 		g, _ := slices.BinarySearch(gaps, key-keyframeMatchSeconds)
 		gapSinceKey := g < len(gaps) && gaps[g] < at
 		if !decoded || gapSinceKey {

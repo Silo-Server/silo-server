@@ -261,8 +261,9 @@ type attemptRun struct {
 // ("Duplicate POC in a sequence"). Open-GOP encodes then lose most of their
 // samples on every run. A window decodes its keyframes in order, so their
 // counts stay consistent. An H.264 decoder that skips every non-keyframe
-// can also lose open-GOP keyframes, whose leading B-frames it skipped,
-// without logging anything. Other empty lists still fail.
+// can also drop open-GOP keyframes as out of order, without logging
+// anything, since the count can seem to run backwards over the skipped
+// pictures. Other empty lists still fail.
 func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 	var listFailure *AttemptError
 	window := sampledWindow(req.Samples.Seconds)
@@ -309,8 +310,8 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			// empties a list too, so after a silent loss the window also
 			// checks what it decoded against the packets it read
 			// (verifyKeyframes). A logged drop explains the loss, and the
-			// check would refuse a file whose keyframe flags or packet times
-			// are a little off.
+			// check would refuse a file that flags ordinary pictures as
+			// keyframes.
 			h264 := header.info.VideoCodec == "h264"
 			if !loggedDrop && !h264 {
 				return result, failure

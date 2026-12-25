@@ -284,6 +284,7 @@ func TestRunSheetsRereadsAnEmptyH264List(t *testing.T) {
 	const invalid = "[in#0/concat @ 0x55d0] Error during demuxing: Invalid data found when processing input\n"
 	keys, packets := []float64{0, 10, 20, 30}, secondsFrom(0, 1, 36)
 	whole := []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")}
+	late := []fakeSheetFrame{timed(10, "0.1"), timed(40, "10.1"), timed(70, "20.1"), timed(100, "30.1")}
 	for _, tc := range []struct {
 		name          string
 		listLog       string
@@ -291,13 +292,15 @@ func TestRunSheetsRereadsAnEmptyH264List(t *testing.T) {
 		keys, packets []float64
 		want          []int // nil if the file is refused
 	}{
-		{"keyframes lost without a message", "", whole, keys, packets, []int{10, 40, 70, 100}},
+		// The pause after 6 s hides no sample's keyframe.
+		{"keyframes lost without a message", "", whole, keys, slices.Concat(packets[:7], packets[9:]), []int{10, 40, 70, 100}},
 		// The demuxer skips a zeroed stretch and the keyframes in it.
 		{"hole in the file", "", whole[:2], keys[:2], packets[:13], nil},
 		{"damaged keyframes", invalid, whole[:1], keys, packets, nil},
-		// A remuxed AVI can time its frames after their packets. A damaged
-		// packet elsewhere does not make it worth refusing.
-		{"logged drop with late frames", dropped + invalid, []fakeSheetFrame{timed(10, "0.1"), timed(40, "10.1"), timed(70, "20.1"), timed(100, "30.1")}, keys, packets, []int{10, 40, 70, 100}},
+		// A remuxed AVI can time its frames after their packets.
+		{"frames later than their packets", "", late, keys, packets, []int{10, 40, 70, 100}},
+		// Ordinary pictures flagged as keyframes would fail the check.
+		{"logged drop", dropped + invalid, whole, secondsFrom(0, 4, 9), packets, []int{10, 40, 70, 100}},
 	} {
 		list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
 		window := &fakeSheets{frames: tc.frames, keyPackets: tc.keys, packets: tc.packets, packetEnd: 36}
