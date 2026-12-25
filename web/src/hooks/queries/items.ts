@@ -242,6 +242,7 @@ export function useRefreshItemMetadata() {
           queryKey: ["catalog", "items", item.content_id, "detail"],
         }),
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", item.content_id] }),
+        queryClient.invalidateQueries({ queryKey: adminKeys.unlinkedEpisodeFiles() }),
       ]);
 
       if (refreshContentID && refreshContentID !== item.content_id) {
@@ -712,6 +713,7 @@ export function useApplyItemMatch() {
       const adminLists = Promise.all([
         queryClient.invalidateQueries({ queryKey: adminKeys.staleMediaIDs() }),
         queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() }),
+        queryClient.invalidateQueries({ queryKey: adminKeys.unlinkedEpisodeFiles() }),
       ]);
 
       if (result.content_id && result.content_id !== item.content_id) {
@@ -818,6 +820,7 @@ export function useSplitItem() {
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", contentId] }),
         queryClient.invalidateQueries({ queryKey: ["items", "files", contentId] }),
         queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() }),
+        queryClient.invalidateQueries({ queryKey: adminKeys.unlinkedEpisodeFiles() }),
       ]);
     },
     onError: (err) => {

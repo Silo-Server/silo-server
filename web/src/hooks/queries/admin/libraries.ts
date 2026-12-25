@@ -16,6 +16,7 @@ import type {
   StaleMediaID,
   LibraryProviderChainResponse,
   SetLibraryChainRequest,
+  UnlinkedEpisodeFile,
   UnmatchedLibraryItem,
   UpsertLibraryRootOverrideRequest,
   FilesystemBrowseResponse,
@@ -364,6 +365,36 @@ export function flattenStaleMediaIDs(
   data: { pages: StaleMediaIDsPage[] } | undefined,
 ): StaleMediaID[] {
   return data?.pages.flatMap((page) => page.staleIDs) ?? [];
+}
+
+export const UNLINKED_EPISODE_FILES_PAGE_LIMIT = 50;
+
+/** Pages the files that belong to a series but to no episode. */
+export function useUnlinkedEpisodeFiles({ search = "" }: { search?: string } = {}) {
+  const query = search.trim();
+  return useInfiniteQuery({
+    queryKey: [...adminKeys.unlinkedEpisodeFiles(), query],
+    queryFn: ({ pageParam, signal }) =>
+      v2("GET /api/v2/libraries/unlinked-episode-files", {
+        query: {
+          limit: UNLINKED_EPISODE_FILES_PAGE_LIMIT,
+          ...(query ? { q: query } : {}),
+          ...(pageParam === undefined ? {} : { cursor: pageParam }),
+        },
+        signal,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: ({ page }) =>
+      page?.has_more && page.next_cursor ? page.next_cursor : undefined,
+    staleTime: ADMIN_STALE_TIME,
+  });
+}
+
+/** Flattens the loaded pages of useUnlinkedEpisodeFiles into one list. */
+export function flattenUnlinkedEpisodeFiles(
+  data: { pages: { items: UnlinkedEpisodeFile[] }[] } | undefined,
+): UnlinkedEpisodeFile[] {
+  return data?.pages.flatMap((page) => page.items) ?? [];
 }
 
 export function useCreateLibrary() {
@@ -836,7 +867,11 @@ function setUnmatchedItemIgnored({ contentId, ignored }: UnmatchedItemIgnoreVari
  */
 export function useSetUnmatchedItemIgnored() {
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() });
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() }),
+      queryClient.invalidateQueries({ queryKey: adminKeys.unlinkedEpisodeFiles() }),
+    ]);
 
   const undoMutation = useMutation({
     mutationFn: (variables: UnmatchedItemIgnoreVariables) =>

@@ -1108,6 +1108,7 @@ type LibraryAdminService interface {
 	DeleteRootOverride(ctx context.Context, req handlers.RootOverrideDeleteRequest) error
 	ListSkippedRoots(ctx context.Context, search string, limit, offset int) ([]handlers.SkippedRootView, int, error)
 	ListStaleIDs(ctx context.Context, search string, limit, offset int) ([]handlers.StaleMediaIDView, int, error)
+	ListUnlinkedEpisodeFiles(ctx context.Context, search string, limit, offset int) ([]handlers.UnlinkedEpisodeFileView, int, error)
 	RematchStaleID(ctx context.Context, contentID string) error
 	ListUnmatchedItems(ctx context.Context, search string, ignored bool, limit, offset int) ([]handlers.UnmatchedItemView, int, error)
 	SetUnmatchedItemIgnored(ctx context.Context, contentID string, ignored bool) error

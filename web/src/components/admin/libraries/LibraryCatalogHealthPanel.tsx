@@ -1,24 +1,27 @@
 import { useCallback, useState } from "react";
-import { AlertTriangle, FolderOpen, Search, Unlink, Wrench } from "lucide-react";
+import { AlertTriangle, FileQuestion, FolderOpen, Search, Unlink, Wrench } from "lucide-react";
 
 import type { Library } from "@/api/types";
 import { AmbiguousRootsSection } from "@/components/admin/libraries/AmbiguousRootsSection";
 import { MetadataMatcherQueuesSection } from "@/components/admin/libraries/MetadataMatcherQueuesSection";
 import { SkippedRootsSection } from "@/components/admin/libraries/SkippedRootsSection";
 import { StaleIDsSection } from "@/components/admin/libraries/StaleIDsSection";
+import { UnlinkedEpisodeFilesSection } from "@/components/admin/libraries/UnlinkedEpisodeFilesSection";
 import { UnmatchedItemsSection } from "@/components/admin/libraries/UnmatchedItemsSection";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useUnlinkedEpisodeFiles } from "@/hooks/queries/admin/libraries";
 import { numberText, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 // Not translated: glyph standing in for a failed count load.
 const ERROR_MARK = "!";
 
-type HealthSectionId = "unmatched" | "matcher" | "ambiguous" | "skipped" | "stale";
+type HealthSectionId = "unmatched" | "unlinked" | "matcher" | "ambiguous" | "skipped" | "stale";
 
 function parseHealthSectionId(value: string): HealthSectionId {
   if (
     value === "unmatched" ||
+    value === "unlinked" ||
     value === "matcher" ||
     value === "ambiguous" ||
     value === "skipped" ||
@@ -35,10 +38,10 @@ interface LazySectionStatus {
 }
 
 /**
- * The Catalog Health tab: a 5-tile summary strip selecting between Unmatched
- * Items, Metadata Matcher, Ambiguous Roots, Troubleshooting (Skipped Roots),
- * and Stale External IDs, with lazy loading preserved for the three heavy
- * root/stale endpoints.
+ * The Catalog Health tab: a 6-tile summary strip selecting between Unmatched
+ * Items, Unlinked Episode Files, Metadata Matcher, Ambiguous Roots,
+ * Troubleshooting (Skipped Roots), and Stale External IDs. The last three
+ * load when first opened.
  */
 export function LibraryCatalogHealthPanel({
   libraries,
@@ -55,6 +58,9 @@ export function LibraryCatalogHealthPanel({
 }) {
   const t = useT();
   const [selected, setSelected] = useState<HealthSectionId>("unmatched");
+  // The section's own first page: its total has to show before the section is
+  // opened, because nothing else reports these files.
+  const unlinkedFiles = useUnlinkedEpisodeFiles();
   const [ambiguousStatus, setAmbiguousStatus] = useState<LazySectionStatus>({ count: undefined });
   const [skippedStatus, setSkippedStatus] = useState<LazySectionStatus>({ count: undefined });
   const [staleStatus, setStaleStatus] = useState<LazySectionStatus>({ count: undefined });
@@ -89,6 +95,14 @@ export function LibraryCatalogHealthPanel({
       count: unmatchedCount,
       isError: unmatchedError,
       icon: <Search className="h-4 w-4 text-amber-500" aria-hidden="true" />,
+      accentClass: "bg-amber-500/10",
+    },
+    {
+      id: "unlinked",
+      label: t("web.admin.libraries.unlinkedEpisodeFiles.title"),
+      count: unlinkedFiles.data?.pages[0]?.total,
+      isError: unlinkedFiles.isError && unlinkedFiles.data === undefined,
+      icon: <FileQuestion className="h-4 w-4 text-amber-500" aria-hidden="true" />,
       accentClass: "bg-amber-500/10",
     },
     {
@@ -133,7 +147,7 @@ export function LibraryCatalogHealthPanel({
     >
       <TabsList
         aria-label={t("web.admin.libraries.tabs.health")}
-        className="grid h-auto! w-full grid-cols-2 gap-2.5 bg-transparent p-0 sm:grid-cols-3 lg:grid-cols-5"
+        className="grid h-auto! w-full grid-cols-2 gap-2.5 bg-transparent p-0 sm:grid-cols-3 xl:grid-cols-6"
       >
         {tiles.map((tile) => (
           <TabsTrigger
@@ -179,6 +193,9 @@ export function LibraryCatalogHealthPanel({
 
       <TabsContent value="unmatched" className="mt-0">
         <UnmatchedItemsSection embedded />
+      </TabsContent>
+      <TabsContent value="unlinked" className="mt-0">
+        <UnlinkedEpisodeFilesSection />
       </TabsContent>
       <TabsContent value="matcher" className="mt-0">
         <MetadataMatcherQueuesSection libraries={libraries} embedded />

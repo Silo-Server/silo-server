@@ -46,3 +46,6 @@
 ./internal/scanner TestOverlappingEbookReadsDB
 # A manga chapter keeps ignoring its info file after the file was repaired.
 ./internal/scanner TestMangaChapterReadsRepairedInfoFileDB
+
+# Without these, files no season lists drop off the list that reports them.
+./internal/scanner TestListUnlinkedEpisodeFilesDB

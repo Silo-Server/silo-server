@@ -941,6 +941,7 @@ PUT /api/v2/libraries/roots/override	non-media
 GET /api/v2/libraries/skipped-roots	non-media
 GET /api/v2/libraries/stale-ids	non-media
 POST /api/v2/libraries/stale-ids/{content_id}/rematch	non-media
+GET /api/v2/libraries/unlinked-episode-files	non-media
 GET /api/v2/libraries/unmatched-items	non-media
 PATCH /api/v2/libraries/unmatched-items/ignore	non-media
 DELETE /api/v2/libraries/unmatched-items/{content_id}/ignore	non-media
@@ -2235,6 +2236,7 @@ PUT /api/v2/libraries/roots/override	non-media
 GET /api/v2/libraries/skipped-roots	non-media
 GET /api/v2/libraries/stale-ids	non-media
 POST /api/v2/libraries/stale-ids/{content_id}/rematch	non-media
+GET /api/v2/libraries/unlinked-episode-files	non-media
 GET /api/v2/libraries/unmatched-items	non-media
 PATCH /api/v2/libraries/unmatched-items/ignore	non-media
 DELETE /api/v2/libraries/unmatched-items/{content_id}/ignore	non-media
