@@ -328,7 +328,7 @@ func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID strin
 	return err
 }
 
-// endSessionUnder is the end endSessionAsAdmin and EndGuestSession make, with
+// endSessionUnder is the end endSessionAsAdmin and endGuestStream make, with
 // the server stop id that says which of them it was.
 func (h *PlaybackHandler) endSessionUnder(ctx context.Context, sessionID, stopID string) error {
 	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, stopID)

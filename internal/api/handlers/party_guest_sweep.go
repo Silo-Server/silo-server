@@ -20,11 +20,6 @@ const (
 	partyGuestPurgeInterval = time.Hour
 )
 
-// EndGuestSession ends one guest's playback session.
-func (h *PlaybackHandler) EndGuestSession(ctx context.Context, sessionID string) error {
-	return h.endSessionUnder(ctx, sessionID, partyGuestStopID(sessionID))
-}
-
 // endGuestStream ends a guest's stream and then closes its row, which until then
 // is the only record that something is left to end. The row closes once the
 // database shows no live attempt and Redis holds the deny marker, whatever the
@@ -38,7 +33,7 @@ func (h *PlaybackHandler) endGuestStream(ctx context.Context, stream watchtogeth
 	if err := h.PartyGuests.RevokeGuestStream(ctx, stream.AttemptID); err != nil {
 		return err
 	}
-	if err := h.EndGuestSession(ctx, stream.SessionID); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+	if err := h.endSessionUnder(ctx, stream.SessionID, partyGuestStopID(stream.SessionID)); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
 		return err
 	}
 	attempt, err := h.PlanStoreV3.GetAttemptIdentity(ctx, stream.SessionID)
