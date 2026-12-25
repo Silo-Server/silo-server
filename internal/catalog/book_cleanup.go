@@ -26,10 +26,10 @@ type BookCleanupScope struct {
 // KeepReadingPlacesCTE follows a "deleted" CTE that deletes media_files rows
 // RETURNING id and media_folder_id. A reading place belongs to the book but
 // cascades with the file it was saved in, so each place in a deleted file moves
-// to another file its book keeps: a present one before a missing one, then one
-// in an enabled library (a library is disabled before it is deleted), then one in
-// the same library, which the profile could open, then an EPUB, as readers choose
-// by default. A location only resolves in the file it came from. The new one is
+// to another file its book keeps: one in an enabled library first (a library is
+// disabled before it is deleted), then a present one before a missing one, then
+// one in the same library, which the profile could open, then an EPUB, as readers
+// choose by default. A location only resolves in the file it came from. The new one is
 // the same fraction of the book, or empty (the beginning) for a place without
 // progress or in a finished book. Progress and updated_at do not change.
 //
@@ -53,9 +53,9 @@ var KeepReadingPlacesCTE = `,
 				FROM media_files mf
 				WHERE mf.content_id = lost.content_id AND mf.base_type = 'ebook'
 				  AND mf.id NOT IN (SELECT id FROM deleted)
-				ORDER BY mf.missing_since IS NOT NULL,
-				         EXISTS (SELECT 1 FROM media_folders f WHERE f.id = mf.media_folder_id AND NOT f.enabled),
-				         mf.media_folder_id <> deleted.media_folder_id, lower(mf.container) <> 'epub', mf.id
+				ORDER BY EXISTS (SELECT 1 FROM media_folders f WHERE f.id = mf.media_folder_id AND NOT f.enabled),
+				         mf.missing_since IS NOT NULL, mf.media_folder_id <> deleted.media_folder_id,
+				         lower(mf.container) <> 'epub', mf.id
 				LIMIT 1
 				FOR KEY SHARE SKIP LOCKED
 			) other
