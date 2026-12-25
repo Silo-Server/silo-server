@@ -62,6 +62,7 @@ func TestServeExtractOfASourceTheDemuxerStoppedIn(t *testing.T) {
 		{name: "read to the end", served: true, kept: true},
 		{name: "read error", reason: "Input/output error"},
 		{name: "damaged file", reason: "Invalid data found when processing input", served: true},
+		{name: "damaged sample size", reason: "Cannot allocate memory", served: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, source := newTestCache(t)
@@ -101,6 +102,22 @@ func TestServeExtractOfASourceTheDemuxerStoppedIn(t *testing.T) {
 				t.Errorf("an incomplete copy is being kept: %v", copies)
 			}
 		})
+	}
+}
+
+// FFmpeg reads past a window's end to the track's next cue. A read that fails
+// there must not fail the window, whose cues have all been sent.
+func TestServeExtractOfAWindowBeforeAFailedRead(t *testing.T) {
+	c, source := newTestCache(t)
+	ffmpeg, _ := fakeStoppedFFmpeg(t, "Input/output error")
+	rec := httptest.NewRecorder()
+	err := c.ServeExtract(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/subtitle", nil),
+		StreamExtractOpts{InputPath: source, SourceCodec: "subrip", DurationSeconds: 60, FFmpegPath: ffmpeg}, StreamExtractSubtitle)
+	if err != nil || rec.Body.String() != firstCueOnly {
+		t.Errorf("window = %q, %v", rec.Body.String(), err)
+	}
+	if _, cached := c.LookupWebVTT(source, 0); cached {
+		t.Error("the window was cached as the whole track")
 	}
 }
 

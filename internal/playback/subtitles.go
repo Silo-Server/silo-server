@@ -188,16 +188,18 @@ var subtitleDemuxErrorLog = regexp.MustCompile(`(?m)(?:^|\r)(?:\[[^\]\r\n]*\] ?)
 // run, so the output is all FFmpeg can get from the file, and stopped alone
 // reports it.
 func sourceDemuxStopped(stderr string) (stopped bool, err error) {
-	const damaged = "Invalid data found when processing input"
 	line := subtitleDemuxErrorLog.FindStringSubmatch(stderr)
 	if line == nil {
 		return false, nil
 	}
-	reason := strings.TrimSpace(line[1])
-	if reason == damaged {
+	switch reason := strings.TrimSpace(line[1]); reason {
+	case "Invalid data found when processing input",
+		// An MP4 whose sample table gives one sample an absurd size.
+		"Cannot allocate memory":
 		return true, nil
+	default:
+		return true, fmt.Errorf("%w: %s", errSourceCutOff, truncateStderr(reason))
 	}
-	return true, fmt.Errorf("%w: %s", errSourceCutOff, truncateStderr(reason))
 }
 
 // LoadExternalSubtitleRaw reads an external subtitle file and returns its raw

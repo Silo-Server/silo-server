@@ -100,7 +100,8 @@ type StreamExtractOpts struct {
 // seeked to SeekSeconds, and pipes its stdout to opts.Writer. The process
 // exits when ffmpeg finishes; the function returns nil on clean exit or
 // an error that includes truncated ffmpeg stderr on failure. A clean exit
-// after a failed read of the source is errSourceCutOff.
+// after a failed read of the source is errSourceCutOff, except for a window
+// bounded by DurationSeconds.
 //
 // Unlike ExtractSubtitle this does not buffer the full output — the
 // writer sees cues as ffmpeg emits them. The first cue typically lands
@@ -177,6 +178,14 @@ func StreamExtractSubtitle(ctx context.Context, opts StreamExtractOpts) error {
 	}
 	stopped, err := sourceDemuxStopped(stderrBuf.String())
 	if err != nil {
+		if opts.DurationSeconds > 0 {
+			// FFmpeg reads past a window's end to the track's next cue, so
+			// the failed read may lie beyond a window that is all there.
+			// Windows are never cached or kept.
+			slog.WarnContext(ctx, "source read failed during a subtitle window", "component", "playback",
+				"track", opts.TrackIndex, "seek", opts.SeekSeconds, "error", err)
+			return nil
+		}
 		return err
 	}
 	if stopped && opts.KeepIncomplete != nil {
