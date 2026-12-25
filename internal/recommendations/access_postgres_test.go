@@ -90,6 +90,11 @@ func TestFindSimilarAppliesAccessLimitsInSQLPostgres(t *testing.T) {
 	ctx := t.Context()
 	const prefix = "tfindsim-access-"
 	f := newAccessFixture(t, pool, prefix, 2300)
+	// Statistics left by other tests can make PostgreSQL use the approximate
+	// index, which can miss the nearest titles.
+	if _, err := pool.Exec(ctx, `ANALYZE media_items, media_item_embeddings`); err != nil {
+		t.Fatalf("analyze media_items, media_item_embeddings: %v", err)
+	}
 	repo := NewRepo(pool)
 	embedding := axisVector(f.axis, nil)
 
