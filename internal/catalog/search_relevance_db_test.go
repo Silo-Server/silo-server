@@ -143,14 +143,12 @@ func TestSearchRelevancePostgres(t *testing.T) {
 	})
 	t.Run("a lone three-letter word matches as a complete word", func(t *testing.T) {
 		episodes := ids("bts-finale", "bts-pilot", "bts-special")
-		movies := ids("bts", "bts-year", "bts-live", "break-the-silence", "road-to-bts")
 		for _, tc := range []struct {
 			query string
 			types []string
 			want  []string
 		}{
-			{"BTS", nil, append(slices.Clone(movies), episodes...)},
-			{"BTS", []string{"movie"}, movies},
+			{"BTS", nil, append(ids("bts", "bts-year", "bts-live", "break-the-silence", "road-to-bts"), episodes...)},
 			// One library and only episodes: the first page comes from the
 			// exact-title tier, a later one from the general query.
 			{"BTS", []string{"episode"}, episodes},

@@ -4,7 +4,8 @@ The PostgreSQL provider in `internal/catalog` combines media items, provider
 aliases, and episode catalog entries. Title words use normalized `simple`
 vectors; overview fallback uses English stemming. Completed title words are
 ANDed and the final word uses a prefix. Short inputs follow the admission rules
-in `search_query.go`:
+in `search_query.go`. Lengths are counted after normalization, so "six" counts
+as "6":
 
 - One or two letters match whole titles only.
 - Three letters match as a complete word of a title or alias, without a prefix

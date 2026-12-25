@@ -98,17 +98,13 @@ func eligibleForFuzzy(parsed parsedSearchQuery) bool {
 
 func useExactShortTitleSearch(parsed parsedSearchQuery) bool {
 	fields := strings.Fields(parsed.NormalizedText)
-	return len(fields) == 1 && len([]rune(fields[0])) < searchPrefixMinTokenLen && !matchesShortWord(fields)
+	return len(fields) == 1 && len([]rune(fields[0])) < searchPrefixMinTokenLen && !matchesShortWord(parsed.NormalizedText)
 }
 
-// useShortWordTitleSearch reports whether the query is one short word matched
-// as a complete word of a title or alias.
-func useShortWordTitleSearch(parsed parsedSearchQuery) bool {
-	return matchesShortWord(strings.Fields(parsed.NormalizedText))
-}
-
-func matchesShortWord(fields []string) bool {
-	return len(fields) == 1 && len([]rune(fields[0])) == shortWordLen && !commonShortWords[fields[0]]
+// matchesShortWord reports whether a normalized query is one short word that
+// matches as a complete word of a title or alias.
+func matchesShortWord(normalized string) bool {
+	return len([]rune(normalized)) == shortWordLen && !strings.Contains(normalized, " ") && !commonShortWords[normalized]
 }
 
 // useLeadingShortTitleSearch handles the brief typeahead state where the user
@@ -180,7 +176,8 @@ func parseYearToken(token string) (int, bool) {
 
 // buildTitlePrefixTsQuery returns the title tsquery bound to $2: the completed
 // words and a prefix of the final one, a lone short word without the prefix, or
-// "" when the query matches titles without full text.
+// "" when the query is empty or matches whole titles only. A leading short-title
+// lookup uses it for ranking alone.
 func buildTitlePrefixTsQuery(input string) string {
 	normalized := normalizeTitleForComparison(input)
 	if normalized == "" {
@@ -198,8 +195,8 @@ func buildTitlePrefixTsQuery(input string) string {
 	// Multi-word queries remain safe because their completed terms constrain the
 	// final partial token (for example, "star w:*").
 	if len(fields) == 1 && len([]rune(fields[0])) < searchPrefixMinTokenLen {
-		if matchesShortWord(fields) {
-			return fields[0]
+		if matchesShortWord(normalized) {
+			return normalized
 		}
 		return ""
 	}

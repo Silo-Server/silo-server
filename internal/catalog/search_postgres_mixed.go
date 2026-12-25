@@ -197,7 +197,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	var titleBranches []string
 	var overviewBranches []string
 	lookup := searchTitleLookup{exactShort: useExactShortTitleSearch(parsed), leadingShort: useLeadingShortTitleSearch(parsed)}
-	narrowTitleLookup := lookup.exactShort || lookup.leadingShort || useShortWordTitleSearch(parsed)
+	narrowTitleLookup := lookup.exactShort || lookup.leadingShort || matchesShortWord(parsed.NormalizedText)
 
 	mediaConditions := []string{}
 	if includeMediaItems {
@@ -713,7 +713,7 @@ func titleWordsSQL(titles []string, exactIdx int) string {
 }
 
 // titlePrefixRankSQL is title_prefix_rank: 0 without a title query ($2), so
-// whole-title and leading-title lookups rank by the other keys. Otherwise it orders titles
+// whole-title lookups rank by the other keys. Otherwise it orders titles
 // containing the query by length alone: the shortest title containing it ranks
 // first. Cover density adds a cover for each repeat of a query word, so even
 // length-normalized it ranked the alias "The Godfather & the Lady" above "The
