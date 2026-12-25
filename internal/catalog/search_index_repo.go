@@ -442,12 +442,12 @@ func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider s
 
 // ListPendingForTitles returns up to limit pending upsert and delete events,
 // ready or backed off, whose content ID is one of contentIDs. It reads only what
-// a sync run merges: the ID, action and content IDs. Rename events are left out:
-// a rename merges into a run only when it is one of the run's own oldest ready
-// events. Events past limit stay pending for a later run. The result has no
+// a sync round merges: the ID, action and content IDs. Rename events are left out:
+// a rename merges into a round only when it is one of the round's own oldest ready
+// events. Events past limit stay pending for a later round. The result has no
 // order: an ORDER BY would make a reused generic plan walk the ready index and
 // test every row against the whole contentIDs array, or sort every matching row
-// before the first leaves. The result may include some of the run's own upsert
+// before the first leaves. The result may include some of the round's own upsert
 // and delete anchors and leave others out. The caller skips the ones it gets by
 // ID and already holds the rest, so the statement has no parameter-sized filter
 // that a reused generic plan would scan once per row.
