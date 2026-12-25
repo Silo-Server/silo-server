@@ -271,7 +271,12 @@ func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
 				if _, waited := h.open(t, 1); waited == 0 || waited > pageProbeTimeout {
 					t.Fatalf("first page waited %v, want one probe and at most %v", waited, pageProbeTimeout)
 				}
-				for range 2 {
+				// A busy moment must not make a page forget the failure.
+				taken := cap(h.probeSlots) - len(h.probeSlots)
+				for _, change := range []func(){func() { h.probeSlots <- struct{}{} }, func() { <-h.probeSlots }} {
+					for range taken {
+						change()
+					}
 					if _, waited := h.open(t, 1); waited != 0 {
 						t.Fatalf("later page waited %v, want the stored row at once", waited)
 					}
@@ -295,26 +300,34 @@ func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
 // fault, so the first page opened with a free slot probes it and shows its
 // details.
 func TestPageProbesFileOnceASlotIsFree(t *testing.T) {
-	for name, busy := range map[string]time.Duration{
-		"no slot came free in time":               time.Minute,
-		"a slot came free too late for the probe": 9 * time.Second,
+	for name, tc := range map[string]struct {
+		busy       time.Duration
+		scansFile  bool // the probe gets a minute, longer than a page waits
+		pageWaited time.Duration
+	}{
+		"no slot came free in time":               {busy: time.Minute, pageWaited: 10 * time.Second},
+		"a slot came free too late for the probe": {busy: 9 * time.Second, pageWaited: 10 * time.Second},
+		"a slot came free after the page gave up": {busy: 13 * time.Second, scansFile: true, pageWaited: pageProbeTimeout},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				h := newPageRepairHarness(1)
 				h.probe = probeTaking(2 * time.Second)
+				if tc.scansFile {
+					h.repo.files[1].VideoTracks = []models.VideoTrack{{Codec: "h264"}}
+				}
 				for range cap(h.probeSlots) {
 					h.probeSlots <- struct{}{}
 				}
-				time.AfterFunc(busy, func() {
+				time.AfterFunc(tc.busy, func() {
 					for range cap(h.probeSlots) {
 						<-h.probeSlots
 					}
 				})
-				if complete, waited := h.open(t, 1); complete || waited != h.timeout {
-					t.Fatalf("page during the busy time waited %v, complete = %v; want no details after %v", waited, complete, h.timeout)
+				if complete, waited := h.open(t, 1); complete || waited != tc.pageWaited {
+					t.Fatalf("page during the busy time waited %v, complete = %v; want no details after %v", waited, complete, tc.pageWaited)
 				}
-				letRun(busy)
+				letRun(max(0, tc.busy+time.Second-tc.pageWaited))
 				complete, _ := h.open(t, 1)
 				letRun(time.Minute)
 				if !complete {
@@ -323,6 +336,27 @@ func TestPageProbesFileOnceASlotIsFree(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A file marked damaged can be replaced more than once before a scan. That one
+// replacement could not be probed must not hide the details of the next.
+func TestPageProbesEachReplacementOfADamagedFile(t *testing.T) {
+	media := filepath.Join(t.TempDir(), "movie.mkv")
+	synctest.Test(t, func(t *testing.T) {
+		h := newPageRepairHarness(1)
+		marked := time.Now()
+		h.repo.files[1].FilePath, h.repo.files[1].ProbeFailedAt = media, &marked
+		for size, probe := range []func(context.Context) (*ProbeData, error){probeTaking(time.Minute), probeTaking(time.Second)} {
+			if err := os.WriteFile(media, make([]byte, 5+size), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			h.probe = probe
+			if complete, waited := h.open(t, 1); waited == 0 || complete != (size == 1) {
+				t.Errorf("replacement %d: page waited %v, complete = %v; want one probe and details only from the second", size+1, waited, complete)
+			}
+			letRun(time.Minute)
+		}
+	})
 }
 
 // Repairs behind pages run one at a time, so a page full of files that could

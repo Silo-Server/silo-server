@@ -232,6 +232,8 @@ type PlaybackProbeEnsurer struct {
 	// failedRepairs holds the file revisions that a repair in this process left
 	// incomplete. A page does not wait for them again (EnsureProbeForPage).
 	failedRepairs sync.Map // file ID -> failedRepair
+	// probing holds the files whose probe has its slot.
+	probing sync.Map // file ID -> struct{}
 	// behindPages holds the files queued by repairBehindPage, which takes the
 	// one behindPageSlot for each so playback keeps the other probe slots.
 	behindPages    sync.Map // file ID -> struct{}
@@ -361,7 +363,7 @@ const (
 var errProbeIncomplete = errors.New("the file's probe metadata is incomplete")
 
 // errProbeSlotsBusy reports a repair that ran out of time after waiting for a
-// probe slot. That says nothing about its file.
+// probe slot. That says little about its file.
 var errProbeSlotsBusy = errors.New("every probe slot was busy")
 
 // failedRepair is what a repair that left its file incomplete leaves behind.
@@ -370,8 +372,14 @@ type failedRepair struct {
 	slotsBusy bool   // the repair ended with errProbeSlotsBusy
 }
 
+// rememberFailedRepair records a repair that ended with err. Busy slots don't
+// replace what an earlier probe of the same revision found out.
 func (e *PlaybackProbeEnsurer) rememberFailedRepair(fileID int, revision string, err error) {
-	e.failedRepairs.Store(fileID, failedRepair{revision: revision, slotsBusy: errors.Is(err, errProbeSlotsBusy)})
+	failure := failedRepair{revision: revision, slotsBusy: errors.Is(err, errProbeSlotsBusy)}
+	if stored, _ := e.failedRepairs.Load(fileID); failure.slotsBusy && stored == (failedRepair{revision: revision}) {
+		return
+	}
+	e.failedRepairs.Store(fileID, failure)
 }
 
 // repairFailedBefore reports whether a page should not wait for another repair
@@ -409,10 +417,12 @@ func (e *PlaybackProbeEnsurer) EnsureProbeForPage(ctx context.Context, file *mod
 	if e == nil || file == nil || !NeedsCriticalProbeRepair(file) {
 		return file, nil
 	}
+	waitCtx, cancel := context.WithTimeout(ctx, pageProbeTimeout)
+	defer cancel()
 	marked := markedDamaged(file)
 	revision := tonemap.RevisionForFile(file).Fingerprint()
 	if marked {
-		replacement, replaced := replacedOnDisk(ctx, file)
+		replacement, replaced := replacedOnDisk(waitCtx, file)
 		if !replaced {
 			return file, errProbeIncomplete
 		}
@@ -422,14 +432,15 @@ func (e *PlaybackProbeEnsurer) EnsureProbeForPage(ctx context.Context, file *mod
 		e.repairBehindPage(ctx, file)
 		return file, errProbeIncomplete
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, pageProbeTimeout)
-	defer cancel()
 	repaired, err := e.ensureProbeRepair(waitCtx, file)
 	if err == nil && !NeedsCriticalProbeRepair(repaired) {
 		return repaired, nil
 	}
 	// noteRepair does not record a marked file, nor a probe that never ends.
 	if ctx.Err() == nil && (marked || waitCtx.Err() != nil) {
+		if _, probing := e.probing.Load(file.ID); waitCtx.Err() != nil && !probing {
+			err = errProbeSlotsBusy
+		}
 		e.rememberFailedRepair(file.ID, revision, err)
 	}
 	if err == nil {
@@ -676,6 +687,8 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 			}
 			defer func() { <-e.probeSlots }()
 		}
+		e.probing.Store(current.ID, struct{}{})
+		defer e.probing.Delete(current.ID)
 		probeFile := e.probeFile
 		if probeFile == nil {
 			marked := current.ProbeFailedAt != nil
