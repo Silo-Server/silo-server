@@ -308491,7 +308491,7 @@
             }
           }
         ],
-        "description": "Say whether the client of a transport this node runs is waiting on the encoder: output_bound is true while a restart replaces FFmpeg, or while FFmpeg runs (or has failed) and the client has fetched every produced segment but at most the newest. A progressive remux answers false. A transport the node does not run is 404; the read reconstructs nothing and does not count as client activity. produced is the source time the transport's growing playlist lists so far, absent when the node does not know it or the playlist is complete from the start. The core calls it before it learns a bandwidth limit from a reported stall, and before it keeps a growing stream for a subtitle change at another position.",
+        "description": "Say whether the client of a transport this node runs is waiting on the encoder: output_bound is true while a restart replaces FFmpeg, or while FFmpeg runs (or has failed) and the client has fetched every produced segment but at most the newest. A progressive remux answers false. A transport the node does not run is 404; the read reconstructs nothing and does not count as client activity. produced is the source time the transport's growing stream holds: from where its playlist begins to where it ends, or to the position FFmpeg was started to play from while it has yet to get there. available_from_seconds in it is where the segments still on disk begin once retention has deleted earlier ones. produced is absent when the node does not know it, when FFmpeg failed, or when the playlist is complete from the start. The core calls it before it learns a bandwidth limit from a reported stall, and before it keeps a growing stream for a subtitle change at another position.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/transcode/{session_id}/output-bound",
@@ -318825,6 +318825,10 @@
       "playback_ProducedRange": {
         "additionalProperties": false,
         "properties": {
+          "available_from_seconds": {
+            "format": "double",
+            "type": "number"
+          },
           "end_seconds": {
             "format": "double",
             "type": "number"

@@ -241,12 +241,16 @@ An older node without the route also answers 404, so the core learns no limit
 from stalls on its transcodes until the node is upgraded.
 
 The same answer carries `"produced": {"start_seconds", "end_seconds"}`, the
-source time the transport's growing playlist lists so far. The core reads it
-before it keeps that stream for a subtitle change
-([replan](playback-protocol-v3.md)). It is absent for a progressive remux, for
-a keyframe-planned copy (its playlist is complete), and while the node cannot
-tell, as during a restart. When it is absent, or the node is too old to send
-it, the subtitle change starts a new stream at the requested position.
+source time the transport's growing stream holds. It runs from where the
+playlist begins to where it ends, or to the position FFmpeg was started to play
+from while it has yet to get there. `available_from_seconds` is added once
+segment retention has deleted segments the playlist still lists, and says where
+the ones still on disk begin. The core reads `produced` before it keeps that
+stream for a subtitle change ([replan](playback-protocol-v3.md)). It is absent
+for a progressive remux, for a keyframe-planned copy (its playlist is
+complete), after FFmpeg failed, and while the node cannot tell, as during a
+restart. When it is absent, or the node is too old to send it, the subtitle
+change starts a new stream at the requested position.
 
 The retained transcode `POST /downloads/prepare` synchronously prepares or reuses
 an MP4 on that node. It requires node bearer authorization and a source grant

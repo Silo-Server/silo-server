@@ -1651,8 +1651,10 @@ URL to its transport:
   holds the replan's `position_seconds`, so a request that turns a subtitle on
   and jumps gets a new transport starting at the jump. A complete stream holds
   every position, and a window with both ends holds what lies between them. An
-  open window holds what its growing playlist lists at that moment, which the
-  server asks the executor; when it cannot tell, it starts a new transport.
+  open window holds what its growing playlist lists at that moment, less what
+  segment retention has deleted, plus the position its FFmpeg was started to
+  play from. The server asks the executor on every such change; when it cannot
+  tell, or FFmpeg failed, it starts a new transport.
 - A media request whose `silo_transport` names any other transport than the
   session's current one answers `404` with the code
   `playback_transport_superseded` (on `/api/v2`, the problem type of that

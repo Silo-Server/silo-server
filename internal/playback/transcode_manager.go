@@ -1547,7 +1547,7 @@ func (m *TranscodeManager) RemoteOutputBound(ctx context.Context, transportID, t
 }
 
 // RemoteProducedRange asks the transcode node at transcodeNodeURL which source
-// time transportID's growing playlist lists (TranscodeSession.ProducedRange on
+// time transportID's growing stream holds (TranscodeSession.ProducedRange on
 // the node). It is nil when the node does not know, or predates the field.
 func (m *TranscodeManager) RemoteProducedRange(ctx context.Context, transportID, transcodeNodeURL string) (*ProducedRange, error) {
 	answer, err := m.remoteOutputState(ctx, transportID, transcodeNodeURL)

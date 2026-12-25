@@ -3412,7 +3412,7 @@ func (s *Server) handleSegmentDownloaded(w http.ResponseWriter, r *http.Request)
 }
 
 // outputBoundResponse is the node's answer to whether a transport's client is
-// waiting on the encoder, with the source time its growing playlist lists.
+// waiting on the encoder, with the source time its growing stream holds.
 type outputBoundResponse struct {
 	OutputBound bool `json:"output_bound"`
 	// Produced is absent when the node does not know it (see
@@ -3428,7 +3428,7 @@ type outputBoundResponse struct {
 // bandwidth limit from it. A progressive remux has no segment lead to compare
 // and answers false. A transport the node does not run is 404, and the read
 // neither reconstructs one nor counts as client activity. The answer also says
-// what source time a growing playlist lists, so the core can tell whether the
+// what source time a growing stream holds, so the core can tell whether the
 // running stream holds the position a subtitle change asks for.
 func (s *Server) handleOutputBound(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "session_id")

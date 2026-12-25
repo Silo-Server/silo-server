@@ -7951,8 +7951,10 @@ const streamPositionSlackV3 = 0.1
 // position, so a replan that also moves the viewer may keep it. A subtitle
 // change can carry a jump: a position before the stream's origin is not in it
 // at all, and one past what a growing playlist lists would leave the player at
-// the playlist's end. When the produced extent is not known, the answer is no:
-// a fresh transport starts at the position.
+// the playlist's end. A growing stream is asked every time: the plan's own
+// start position proves nothing, because each kept transport moves it while the
+// executor can restart or lose segments. When the produced extent is not
+// known, the answer is no: a fresh transport starts at the position.
 func (h *PlaybackHandler) activeTransportCoversV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, position float64) bool {
 	timeline := record.CurrentPlan.Timeline
 	if record.CurrentPlan.Delivery == playback.DeliveryOriginalHTTPV3 || timeline.CanSeekAnywhere {
@@ -7965,18 +7967,13 @@ func (h *PlaybackHandler) activeTransportCoversV3(ctx context.Context, session *
 	if end := timeline.SeekWindowEndSeconds; end != nil {
 		return position <= *end+streamPositionSlackV3
 	}
-	if position <= timeline.SourceStartSeconds {
-		// The stream was started, or already kept, to play from here. A
-		// client that picks its subtitle right after the start asks before
-		// the playlist lists this much.
-		return true
-	}
 	produced := h.producedRangeV3(ctx, session)
 	return produced != nil && math.Abs(produced.StartSeconds-origin) <= streamPositionSlackV3 &&
+		position >= produced.AvailableFromSeconds &&
 		position <= produced.EndSeconds+streamPositionSlackV3
 }
 
-// producedRangeV3 is the source time session's growing HLS playlist lists, on
+// producedRangeV3 is the source time session's growing HLS stream holds, on
 // this server or its transcode node, or nil when that is not known.
 func (h *PlaybackHandler) producedRangeV3(ctx context.Context, session *playback.Session) *playback.ProducedRange {
 	if session.TranscodeNodeURL == "" {
