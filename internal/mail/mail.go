@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -236,23 +237,40 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 	if err != nil {
 		return errors.Join(ErrNotSent, fmt.Errorf("smtp dial: %w", err))
 	}
-	var sendErr error
-	if err := client.SendWithSMTPClient(conn, message); err != nil {
-		sendErr = fmt.Errorf("smtp send: %w", err)
-	}
-	if err := client.CloseWithSMTPClient(conn); err != nil {
-		sendErr = errors.Join(sendErr, fmt.Errorf("smtp close: %w", err))
-	}
+	sendErr := client.SendWithSMTPClient(conn, message)
+	closeErr := client.CloseWithSMTPClient(conn)
 	// The client still sends RSET and QUIT after the server accepts the
 	// message. A failure there does not undo the delivery, and reporting it
 	// would make callers send the same message again.
 	if message.IsDelivered() {
-		if sendErr != nil {
-			slog.WarnContext(ctx, "email: the mail server accepted the message, but the session did not end cleanly", "error", sendErr)
+		if sendErr != nil || closeErr != nil {
+			// Log which step failed and its reply code, not the error: the mail
+			// server chooses that text, and it can name the recipient.
+			slog.WarnContext(ctx, "email: the mail server accepted the message, but the session did not end cleanly",
+				"reset_failed", sendErr != nil, "reset_reply_code", smtpReplyCode(sendErr),
+				"quit_failed", closeErr != nil, "quit_reply_code", smtpReplyCode(closeErr))
 		}
 		return nil
 	}
-	return sendErr
+	if sendErr != nil {
+		sendErr = fmt.Errorf("smtp send: %w", sendErr)
+	}
+	if closeErr != nil {
+		closeErr = fmt.Errorf("smtp close: %w", closeErr)
+	}
+	return errors.Join(sendErr, closeErr)
+}
+
+// smtpReplyCode returns the SMTP reply code err carries, or 0 when it carries
+// none, such as after a dropped connection.
+func smtpReplyCode(err error) int {
+	if sendErr, ok := errors.AsType[*gomail.SendError](err); ok {
+		return sendErr.ErrorCode()
+	}
+	if reply, ok := errors.AsType[*textproto.Error](err); ok {
+		return reply.Code
+	}
+	return 0
 }
 
 func buildMessage(cfg *smtpConfig, msg Message) (*gomail.Msg, error) {
