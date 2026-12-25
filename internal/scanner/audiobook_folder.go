@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
@@ -73,7 +74,7 @@ func audiobookBookPath(bookRoot string, libraryRoots []string) string {
 // (getBookDataFromDir): the last folder names the book, the one above it the
 // author, and with a third the middle one is the series:
 // Author/Series/Title. Deeper folders are ignored. The title folder gives up,
-// in this order, an "[ASIN]", a trailing "{Narrator}", the series position
+// in this order, Silo's work id tags ("{openlibrary-OL45804W}"), an "[ASIN]", a trailing "{Narrator}", the series position
 // (only below a series folder), and a leading "1995 - " or "(1995) - " year.
 // Audiobookshelf's optional subtitle split is off by default and Silo has no
 // subtitle, so " - Subtitle" stays in the title.
@@ -92,7 +93,9 @@ func parseAudiobookPath(relPath string) audiobookPathMetadata {
 		author = dirs[len(dirs)-1]
 	}
 
-	rest, asin := audiobookPathASIN(titleFolder)
+	// Taken first, so a work id tag is never read as the {Narrator}.
+	rest, _ := bookid.CutWorkTags(titleFolder)
+	rest, asin := audiobookPathASIN(rest)
 	rest, narrators := audiobookPathNarrators(rest)
 	var sequence string
 	if series != "" {

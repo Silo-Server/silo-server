@@ -1965,7 +1965,7 @@ func applyMarkerUpdateToMutationState(update *MarkerUpdate, state *markerMutatio
 		if patch.kind == models.MarkerSegmentCredits {
 			// The intro has already been patched, so this checks against the
 			// intro the file is left with.
-			start, end, kindRanges = placedCredits(state, start, end, kindRanges)
+			start, end, kindRanges = placedCredits(state, update.MarkersSource == models.MarkerSourceManual, start, end, kindRanges)
 		}
 		source, provider, confidence, algorithm := resolveSegmentProvenance(*update, patch.provenance)
 		// A concurrent episode scan may have corrected the intro since
@@ -2028,9 +2028,13 @@ func applyMarkerMutation(update *MarkerUpdate, clearFlags markerSegmentFlags, st
 // marker source shares (markers.CheckCreditsPlacement), from its ranges and
 // from its singular bounds. Dropping them before the write lets a refresh that
 // returns only misplaced credits clear the provider's stored ones like any
-// other withdrawn range.
-func placedCredits(state *markerMutationState, start, end *float64, ranges []models.MarkerSegment) (*float64, *float64, []models.MarkerSegment) {
+// other withdrawn range. Manual credits are held to the manual bounds
+// (markers.ManualCreditsLimitsForFile), which the API already checked.
+func placedCredits(state *markerMutationState, manual bool, start, end *float64, ranges []models.MarkerSegment) (*float64, *float64, []models.MarkerSegment) {
 	limits := markers.CreditsLimitsForFile(&state.file)
+	if manual {
+		limits = markers.ManualCreditsLimitsForFile(&state.file, state.duration)
+	}
 	kept := limits.KeepPlaced(ranges, state.duration, state.intro.end)
 	if start != nil || end != nil {
 		s, e := state.credits.start, state.credits.end
@@ -4268,19 +4272,9 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 	return linked, nil
 }
 
-// FindContentIDByRootPath finds an existing linked content item for files under
+// findContentIDByRootPath finds an existing linked content item for files under
 // the same recognized root path within a media folder. If preferredType is
 // set, matches of that type sort first.
-func (r *FileRepository) FindContentIDByRootPath(ctx context.Context, folderID int, rootPath, preferredType string) (string, error) {
-	return findContentIDByRootPath(ctx, r.pool, folderID, rootPath, preferredType)
-}
-
-// FindContentIDByRootPathTx is FindContentIDByRootPath within the caller's
-// transaction.
-func (r *FileRepository) FindContentIDByRootPathTx(ctx context.Context, tx pgx.Tx, folderID int, rootPath, preferredType string) (string, error) {
-	return findContentIDByRootPath(ctx, tx, folderID, rootPath, preferredType)
-}
-
 func findContentIDByRootPath(ctx context.Context, queryer fileQueryer, folderID int, rootPath, preferredType string) (string, error) {
 	query := `SELECT mf.content_id
 		FROM media_files mf

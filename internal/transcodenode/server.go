@@ -877,25 +877,6 @@ func (s *Server) lockSessionLifecycleRead(sessionID string) func() {
 	}
 }
 
-// restartSessionLocked re-spawns session under the per-session lifecycle lock so
-// a segment-recovery restart can never race a fresh start, reconstruct, or
-// another restart into the same output directory. It holds the lock only across
-// the cancel→respawn transition inside Restart and releases it before the caller
-// waits on segments. Under the lock it confirms session is still the live mapped
-// session; a concurrent teardown or reconstruct that replaced it yields
-// ErrSessionSuperseded rather than re-spawning the stale handle.
-func (s *Server) restartSessionLocked(ctx context.Context, sessionID string, session *playback.TranscodeSession, seekSeconds float64, startSegment int) error {
-	unlock := s.lockSessionLifecycle(sessionID)
-	defer unlock()
-	s.mu.RLock()
-	live, ok := s.sessions[sessionID]
-	s.mu.RUnlock()
-	if !ok || live != session {
-		return playback.ErrSessionSuperseded
-	}
-	return session.Restart(ctx, seekSeconds, startSegment)
-}
-
 // WithStreamEnds returns sessions with each transcode's learned media end
 // filled in (playback.TranscodeSession.LearnedStreamEnd), for the node's
 // report.

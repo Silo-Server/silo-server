@@ -133,8 +133,9 @@ async function registerSubscription(
 
 /**
  * Requests permission, subscribes this browser, and registers the
- * subscription with the server for the active profile. Throws with a
- * user-presentable message on failure.
+ * subscription with the server for the active profile. Silo's own refusals
+ * carry translated text; browser and network errors pass through, so show a
+ * failure with `readableErrorText`.
  */
 export async function enableWebPush(
   vapidPublicKey: string,

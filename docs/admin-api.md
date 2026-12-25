@@ -1487,7 +1487,7 @@ one, with its `sampled_at` and `stale` as for any other sample.
 | Field | Type | Meaning |
 |---|---|---|
 | `available` | bool | This host can be sampled. False on a non-Linux host, before the first sample lands, or when no sampler is running; `sampled_at` and `system` are then absent and `gpu` is an empty array. Clients must not read it as zero utilization. |
-| `sampled_at` | instant | When the sample was taken, which gives its age. Omitted when there is none. |
+| `sampled_at` | instant | When the sample was taken, which gives its age. Omitted when there is none. On WSL2, NVIDIA readings come from a long-running `nvidia-smi` process, so they can be older than `sampled_at` by up to two sampling intervals (under 10 seconds at the normal five-second pace). |
 | `stale` | bool | True when no sample exists or its age exceeds three sampling intervals. |
 | `system` | object | Same shape as `last_stats.system` above. `system.disks` is an array, including when empty. |
 | `gpu` | object[] | Same shape as `last_stats.gpu` above, and always an array. Missing GPU measurements are omitted, while a measured zero remains zero. |
@@ -1911,7 +1911,7 @@ Each entry:
 | `sync_runs_24h`, `sync_errors_24h` | int | Sync runs started in the last 24h, and how many of those failed. |
 | `imported_watched_24h`, `imported_progress_24h`, `exported_watched_24h` | int | Rows moved by those runs. |
 | `pending_exports`, `failed_exports` | int | Queued history exports by status, all-time. |
-| `open_scrobbles` | int | Scrobble sessions started but not yet stopped. |
+| `open_scrobbles` | int | Scrobble sessions whose play is still live (playing or paused). |
 | `scrobbles_24h` | int | Scrobble sessions touched in the last 24h. |
 
 ```json

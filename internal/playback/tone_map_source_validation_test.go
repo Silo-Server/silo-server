@@ -13,11 +13,11 @@ import (
 
 // With hw_accel=auto and no hw_device, the tone-map probe has to smoke-test the
 // GPU detection verified and execution will open: not a fixed renderD128 the
-// host may not have (#5918), and not the first render node, which here belongs
-// to another vendor.
+// host may not have (#5918), and not the first render node of the right vendor,
+// which here fails its probe.
 func TestResolveToneMapExecutorProbesTheVerifiedRenderDevice(t *testing.T) {
 	env := setupHWAccelTest(t)
-	env.addRenderDevice(t, "renderD128", "0x1002")
+	env.addRenderDevice(t, "renderD128", "0x8086")
 	env.addRenderDevice(t, "renderD129", "0x8086")
 	device := filepath.Join(env.driDir, "renderD129")
 	t.Cleanup(tonemap.InvalidateProbeCache)
@@ -27,6 +27,7 @@ func TestResolveToneMapExecutorProbesTheVerifiedRenderDevice(t *testing.T) {
 	script := "#!/bin/sh\n" +
 		fmt.Sprintf("printf '%%s\\n' \"$*\" >> %q\n", logPath) +
 		"case \"$*\" in\n" +
+		"  *renderD128*) exit 1 ;;\n" +
 		"  *-hwaccels*) echo qsv ;;\n" +
 		"  *-encoders*) printf ' V..... h264_qsv\\n V..... hevc_qsv\\n V..... libx264\\n' ;;\n" +
 		"  *-filters*) printf ' ... tonemap_opencl V->V\\n ... hwmap V->V\\n ... scale_vaapi V->V\\n ... overlay_opencl VV->V\\n ... scale_opencl V->V\\n ... tonemapx V->V\\n ... zscale V->V\\n ... sidedata V->V\\n' ;;\n" +

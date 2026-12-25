@@ -172,12 +172,12 @@ func (h *PlaybackHandler) trickplayVersion(w http.ResponseWriter, r *http.Reques
 		}
 		fileID = id
 	}
-	detail, err := h.content.GetItemDetail(r.Context(), session, contentID, nil)
+	versions, err := h.content.GetItemVersions(r.Context(), session, contentID)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return catalog.FileVersion{}, false
 	}
-	if len(detail.Versions) == 0 {
+	if len(versions) == 0 {
 		writeError(w, http.StatusNotFound, "NotFound", "Media source not found")
 		return catalog.FileVersion{}, false
 	}
@@ -189,7 +189,7 @@ func (h *PlaybackHandler) trickplayVersion(w http.ResponseWriter, r *http.Reques
 			fileID = int64(h.playingFile(r.Context(), session, contentID))
 		}
 	}
-	for _, version := range detail.Versions {
+	for _, version := range versions {
 		if (fileID == 0 || int64(version.FileID) == fileID) && (grant == nil || negotiationOffersFile(grant, version.FileID)) {
 			return version, true
 		}
