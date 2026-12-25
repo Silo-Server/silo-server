@@ -620,10 +620,14 @@ evolution:
   surviving token. No cross-process enumeration-failure mode for the supported
   topology.
 - **Signing-key blast radius (E / tr-7, G13). Fixed for nodes.** No node holds
-  `JWTSecret`, so a compromised node cannot forge a native login. The tokens
-  clients present to a proxy are signed with an Ed25519 key only the API servers
-  hold: a proxy can check one but not mint it
-  ([stream tokens](proxy-nodes.md#stream-tokens)). A transcode node verifies no
+  `JWTSecret`, so a compromised node cannot forge a native login. The stream
+  tokens clients present to a proxy's token routes are signed with an Ed25519
+  key only the API servers hold: a proxy can check one but not mint it
+  ([stream tokens](proxy-nodes.md#stream-tokens)). A `/stream/v3` request
+  carries the viewer's own API access token instead, so whoever controls a proxy
+  can replay the access tokens sent to it and call the API as those viewers
+  until each token expires or its login is ended
+  ([residual risk](proxy-nodes.md#known-limits-and-residual-risk)). A transcode node verifies no
   token and passes the one it receives to the API's resolve. The API signs its
   calls to a node with that node's own key
   ([worker authentication](worker-http-protocol.md#authentication)). What a stolen
@@ -706,8 +710,9 @@ evolution:
     native audio switch re-mints the manifest + token, so the native client's
     token is never stale, which is exactly why native needs no such store. The
     store is **load-bearing, not redundant**.
-- **Key split (E).** Asymmetric signing and per-node keys closed the
-  account-takeover path through a node (§9). Native logins and the stream tokens
+- **Key split (E).** Asymmetric signing and per-node keys mean a node cannot
+  forge a login or a stream token. A compromised proxy can still replay the
+  access tokens viewers send it (§9). Native logins and the stream tokens
   the API serves itself still share `JWTSecret`.
 
 ---

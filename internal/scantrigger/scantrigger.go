@@ -248,8 +248,9 @@ func (r *Resolver) ResolveVanishedPath(ctx context.Context, path, trigger string
 // ResolveVanishedFile is ResolveVanishedPath for a path the caller knows was
 // a file. A file that is neither media nor a sidecar of the library's videos
 // (a tool's temp or backup copy, such as Tdarr's *.partial.old) is rejected
-// with ReasonUnsupportedExtension: no scan catalogs it, so there is nothing to
-// reconcile.
+// with ReasonUnsupportedExtension: no scan catalogs it. So is a book's info file
+// (metadata.json or .opf); the next scan that covers the book updates its
+// metadata.
 func (r *Resolver) ResolveVanishedFile(ctx context.Context, path, trigger string) (*Target, error) {
 	return r.resolveVanished(ctx, path, trigger, true)
 }
