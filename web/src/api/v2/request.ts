@@ -24,6 +24,7 @@ import {
 } from "../client";
 import { API_READ_TIMEOUT_MS, startRequestDeadline } from "../requestDeadline";
 import { serverText } from "@/i18n";
+import { V2_CLIENT_HEADERS } from "./clientHeaders";
 import type { v2Operations } from "./operations";
 import { problemId } from "./problemId";
 import type { components, paths } from "./schema";
@@ -451,11 +452,7 @@ export class V2TimeoutError extends Error {
 // The request.
 // ---------------------------------------------------------------------------
 
-/** Identifies this client to the server; the same header pair the contract fixtures send. */
-export const V2_CLIENT_HEADERS: Readonly<Record<string, string>> = {
-  "X-Silo-Client": "Silo Web",
-  "X-Silo-Client-Version": typeof __SILO_WEB_VERSION__ === "string" ? __SILO_WEB_VERSION__ : "dev",
-};
+export { V2_CLIENT_HEADERS };
 
 export function isProblem(value: unknown): value is Problem {
   if (typeof value !== "object" || value === null) return false;

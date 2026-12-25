@@ -21,8 +21,8 @@ import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitle
 const KEY = SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE;
 const KEYS = [KEY];
 
-export function useSubtitleAppearanceSetting() {
-  const query = useEffectiveSettings({ keys: KEYS });
+export function useSubtitleAppearanceSetting({ enabled = true }: { enabled?: boolean } = {}) {
+  const query = useEffectiveSettings({ keys: KEYS, enabled });
   const writer = useProfileDefaultWriter(query.data);
 
   const entry = query.data?.[KEY];

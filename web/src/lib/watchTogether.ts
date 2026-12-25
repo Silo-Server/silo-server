@@ -39,6 +39,8 @@ export interface WatchTogetherRoomMember {
   is_syncing?: boolean;
   /** Lobby "I'm ready". Absent on older servers; always false once playing. */
   lobby_ready?: boolean;
+  /** Someone without an account, invited by the host. */
+  is_guest?: boolean;
 }
 
 export interface PartyTransition {

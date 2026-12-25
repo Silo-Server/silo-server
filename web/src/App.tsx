@@ -74,6 +74,7 @@ import {
   buildQueryCatalogHref,
   buildUserCollectionCatalogHref,
 } from "@/pages/catalogSearchParams";
+import { PartyGuestShell } from "@/pages/partyguest/PartyGuestShell";
 import LegacyAdminActivityRedirect from "@/pages/LegacyAdminActivityRedirect";
 import LegacyAdminHomeRowsRedirect from "@/pages/LegacyAdminHomeRowsRedirect";
 import LegacyRequestDetailRedirect from "@/pages/LegacyRequestDetailRedirect";
@@ -227,6 +228,7 @@ const WatchPartyHub = lazyWithExtraMessages(() => import("@/pages/watchtogether/
 const WatchPartyInvite = lazyWithExtraMessages(
   () => import("@/pages/watchtogether/WatchPartyInvite"),
 );
+const PartyGuestPage = lazyWithExtraMessages(() => import("@/pages/partyguest/PartyGuestPage"));
 const WatchTogetherRoomPage = lazyWithExtraMessages(
   () => import("@/pages/watchtogether/WatchTogetherRoomPage"),
 );
@@ -1156,12 +1158,18 @@ function AppShell() {
  * reason for `createBrowserRouter` here. The route tree itself stays
  * declarative below the root: the splat child hands off to `<Routes>`, whose
  * descendant routes match from `/` because a splat contributes nothing to the
- * pathname base.
+ * pathname base. The Watch Party guest page has a root of its own: it must not
+ * mount what reads the account.
  */
 const appRoutes = createRoutesFromElements(
-  <Route element={<AppShell />}>
-    <Route path="*" element={<ReactiveAppRoutes />} />
-  </Route>,
+  <>
+    <Route element={<PartyGuestShell />}>
+      <Route path="/party-guest" element={<PartyGuestPage />} />
+    </Route>
+    <Route element={<AppShell />}>
+      <Route path="*" element={<ReactiveAppRoutes />} />
+    </Route>
+  </>,
 );
 
 export default function App() {

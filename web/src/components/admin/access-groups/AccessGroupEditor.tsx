@@ -165,6 +165,9 @@ export function AccessGroupEditor({
   const [transcodeAllowed, setTranscodeAllowed] = useState(group.download_transcode_allowed);
   const [videoTranscodeAllowed, setVideoTranscodeAllowed] = useState(group.transcode_allowed);
   const [audioTranscodeAllowed, setAudioTranscodeAllowed] = useState(group.audio_transcode_allowed);
+  const [watchPartyGuestsAllowed, setWatchPartyGuestsAllowed] = useState(
+    group.watch_party_guests_allowed,
+  );
   const [maxStreams, setMaxStreams] = useState(group.max_streams);
   const [maxTranscodes, setMaxTranscodes] = useState(group.max_transcodes);
   // null while a custom bitrate box holds no valid value; Save stays disabled.
@@ -229,6 +232,7 @@ export function AccessGroupEditor({
           download_transcode_allowed: downloadAllowed && transcodeAllowed,
           transcode_allowed: videoTranscodeAllowed,
           audio_transcode_allowed: audioTranscodeAllowed,
+          watch_party_guests_allowed: watchPartyGuestsAllowed,
           max_streams: maxStreams,
           max_transcodes: maxTranscodes,
           max_remote_stream_bitrate_kbps: maxRemoteStreamBitrateKbps,
@@ -300,6 +304,7 @@ export function AccessGroupEditor({
     setTranscodeAllowed(group.download_transcode_allowed);
     setVideoTranscodeAllowed(group.transcode_allowed);
     setAudioTranscodeAllowed(group.audio_transcode_allowed);
+    setWatchPartyGuestsAllowed(group.watch_party_guests_allowed);
     setMaxStreams(group.max_streams);
     setMaxTranscodes(group.max_transcodes);
     setMaxRemoteStreamBitrateKbps(group.max_remote_stream_bitrate_kbps);
@@ -660,6 +665,12 @@ export function AccessGroupEditor({
             description={t("web.admin.access.groups.streams.audioTranscodeDescription")}
             checked={audioTranscodeAllowed}
             onCheckedChange={setAudioTranscodeAllowed}
+          />
+          <ToggleRow
+            label={t("web.admin.common.policy.partyGuests")}
+            description={t("web.admin.common.policy.partyGuestsHelp")}
+            checked={watchPartyGuestsAllowed}
+            onCheckedChange={setWatchPartyGuestsAllowed}
           />
         </section>
 

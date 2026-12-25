@@ -14,6 +14,8 @@ import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { SubtitleSearchModal } from "./SubtitleSearchModal";
 import { SubtitleTranslateModal } from "./SubtitleTranslateModal";
+import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
+import { DEFAULT_SUBTITLE_APPEARANCE, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { SubtitleAppearancePanel } from "./SubtitleAppearancePanel";
 import { playerV2 } from "../player-v2";
 import { getLanguageName } from "../utils/languageNames";
@@ -33,6 +35,12 @@ import {
   syncStatusLabel,
 } from "../utils/subtitleSync";
 
+/** A subtitle look kept by the host for this visit instead of in a profile. */
+export interface LocalSubtitleAppearance {
+  value: SubtitleAppearance;
+  onChange: (value: SubtitleAppearance) => void;
+}
+
 interface SubtitleMenuProps {
   tracks: PlayerSubtitleInfo[];
   activeDynamicRange?: SubtitleDynamicRange;
@@ -43,6 +51,7 @@ interface SubtitleMenuProps {
   preferredSubtitleLanguage?: string | null;
   mediaFileId?: number;
   playerConfig?: PlayerConfig;
+  localAppearance?: LocalSubtitleAppearance;
   onRefreshSubtitles?: () => void;
   onSubtitleJobAccepted?: (jobId: string, resultSubtitleId?: string) => void;
   sessionId?: string;
@@ -78,6 +87,7 @@ export function SubtitleMenu({
   preferredSubtitleLanguage,
   mediaFileId,
   playerConfig,
+  localAppearance,
   onRefreshSubtitles,
   onSubtitleJobAccepted,
   sessionId,
@@ -426,11 +436,22 @@ export function SubtitleMenu({
         </PlayerMenuSurface>
       )}
 
-      <SubtitleAppearancePanel
-        open={appearanceOpen}
-        activeDynamicRange={activeDynamicRange}
-        onClose={() => setAppearanceOpen(false)}
-      />
+      {localAppearance ? (
+        <SubtitleAppearancePanelView
+          open={appearanceOpen}
+          value={localAppearance.value}
+          onChange={(patch) => localAppearance.onChange({ ...localAppearance.value, ...patch })}
+          onClose={() => setAppearanceOpen(false)}
+          onReset={() => localAppearance.onChange(DEFAULT_SUBTITLE_APPEARANCE)}
+          status=""
+        />
+      ) : (
+        <SubtitleAppearancePanel
+          open={appearanceOpen}
+          activeDynamicRange={activeDynamicRange}
+          onClose={() => setAppearanceOpen(false)}
+        />
+      )}
 
       {searchOpen && mediaFileId && playerConfig && (
         <SubtitleSearchModal

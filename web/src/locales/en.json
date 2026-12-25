@@ -749,6 +749,30 @@
       "value": "Some values aren’t valid. Check them and try again."
     }
   ],
+  "error.watch_party_guest_ended": [
+    {
+      "type": 0,
+      "value": "Your place in this party has ended."
+    }
+  ],
+  "error.watch_party_guest_limit": [
+    {
+      "type": 0,
+      "value": "This party has reached its guest limit."
+    }
+  ],
+  "error.watch_party_guest_not_ready": [
+    {
+      "type": 0,
+      "value": "The host isn't playing anything yet."
+    }
+  ],
+  "error.watch_party_invite_invalid": [
+    {
+      "type": 0,
+      "value": "This invitation is no longer valid."
+    }
+  ],
   "home.recipe.aclBlank.description": [
     {
       "type": 0,
@@ -4568,7 +4592,7 @@
   "watchParty.next.legacy": [
     {
       "type": 0,
-      "value": "Guests can play and pause"
+      "value": "Members can play and pause"
     }
   ],
   "watchParty.next.limited": [
@@ -28376,6 +28400,20 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.common.partyGuestOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · guest of "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
   "web.admin.common.policy.changedConflict": [
     {
       "type": 0,
@@ -28390,6 +28428,18 @@
     {
       "type": 0,
       "value": " The outcome may be unknown. Review the saved state before trying again."
+    }
+  ],
+  "web.admin.common.policy.partyGuests": [
+    {
+      "type": 0,
+      "value": "Invite Watch Party guests"
+    }
+  ],
+  "web.admin.common.policy.partyGuestsHelp": [
+    {
+      "type": 0,
+      "value": "Lets this person invite people without an account to parties they host."
     }
   ],
   "web.admin.common.policy.revisionUnavailable": [
@@ -61287,6 +61337,36 @@
     {
       "type": 0,
       "value": "Stale resource sample"
+    }
+  ],
+  "web.admin.playback.partyGuests.enabled": [
+    {
+      "type": 0,
+      "value": "Allow guests without an account"
+    }
+  ],
+  "web.admin.playback.partyGuests.enabledHelp": [
+    {
+      "type": 0,
+      "value": "A party's host can send links that let someone watch that party only. Guest streams count toward the host's limits."
+    }
+  ],
+  "web.admin.playback.partyGuests.max": [
+    {
+      "type": 0,
+      "value": "Guests per party"
+    }
+  ],
+  "web.admin.playback.partyGuests.maxHelp": [
+    {
+      "type": 0,
+      "value": "Unused links count."
+    }
+  ],
+  "web.admin.playback.partyGuests.title": [
+    {
+      "type": 0,
+      "value": "Watch Party guests"
     }
   ],
   "web.admin.plugins.capabilities.artwork": [
@@ -140385,6 +140465,242 @@
       "value": "TestFlight beta"
     }
   ],
+  "web.partyGuest.documentTitle": [
+    {
+      "type": 0,
+      "value": "Watch Party"
+    }
+  ],
+  "web.partyGuest.ended.newLink": [
+    {
+      "type": 0,
+      "value": "To come back, ask the host for a new link."
+    }
+  ],
+  "web.partyGuest.ended.partyOver": [
+    {
+      "type": 0,
+      "value": "The party has ended"
+    }
+  ],
+  "web.partyGuest.ended.removed": [
+    {
+      "type": 0,
+      "value": "You were removed from the party"
+    }
+  ],
+  "web.partyGuest.ended.title": [
+    {
+      "type": 0,
+      "value": "You've left the party"
+    }
+  ],
+  "web.partyGuest.ended.unavailable": [
+    {
+      "type": 0,
+      "value": "Guest access is no longer available"
+    }
+  ],
+  "web.partyGuest.invalid.body": [
+    {
+      "type": 0,
+      "value": "It may have expired or been used already. Ask the host for a new one."
+    }
+  ],
+  "web.partyGuest.invalid.title": [
+    {
+      "type": 0,
+      "value": "This link doesn't work"
+    }
+  ],
+  "web.partyGuest.join.body": [
+    {
+      "type": 0,
+      "value": "You don't need an account. "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " controls playback."
+    }
+  ],
+  "web.partyGuest.join.busy": [
+    {
+      "type": 0,
+      "value": "Too many attempts. Wait a minute, then try again."
+    }
+  ],
+  "web.partyGuest.join.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't join. Check your connection and try again."
+    }
+  ],
+  "web.partyGuest.join.name": [
+    {
+      "type": 0,
+      "value": "Your name"
+    }
+  ],
+  "web.partyGuest.join.nameHint": [
+    {
+      "type": 0,
+      "value": "Everyone in the party sees this name."
+    }
+  ],
+  "web.partyGuest.join.nameInvalid": [
+    {
+      "type": 0,
+      "value": "Enter a name with 1 to 40 characters."
+    }
+  ],
+  "web.partyGuest.join.replaceBody": [
+    {
+      "type": 0,
+      "value": "You're a guest in another party in this browser. Joining this one ends that."
+    }
+  ],
+  "web.partyGuest.join.replaceTitle": [
+    {
+      "type": 0,
+      "value": "Leave your current party?"
+    }
+  ],
+  "web.partyGuest.join.submit": [
+    {
+      "type": 0,
+      "value": "Join"
+    }
+  ],
+  "web.partyGuest.join.title": [
+    {
+      "type": 0,
+      "value": "Join "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": "’s Watch Party"
+    }
+  ],
+  "web.partyGuest.leave": [
+    {
+      "type": 0,
+      "value": "Leave party"
+    }
+  ],
+  "web.partyGuest.leaveTitle": [
+    {
+      "type": 0,
+      "value": "Leave the party?"
+    }
+  ],
+  "web.partyGuest.lobby.hostAway": [
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " lost connection. Waiting for them to come back."
+    }
+  ],
+  "web.partyGuest.lobby.people": [
+    {
+      "type": 0,
+      "value": "In the party"
+    }
+  ],
+  "web.partyGuest.lobby.reconnecting": [
+    {
+      "type": 0,
+      "value": "Reconnecting to the party"
+    }
+  ],
+  "web.partyGuest.lobby.upNext": [
+    {
+      "type": 0,
+      "value": "Next one starts soon"
+    }
+  ],
+  "web.partyGuest.lobby.waiting": [
+    {
+      "type": 0,
+      "value": "Waiting for "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " to start"
+    }
+  ],
+  "web.partyGuest.player.hostLimit": [
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " has no streams left. Ask them to stop one, then try again."
+    }
+  ],
+  "web.partyGuest.player.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "web.partyGuest.player.starting": [
+    {
+      "type": 0,
+      "value": "Joining the video"
+    }
+  ],
+  "web.partyGuest.player.tapToStart": [
+    {
+      "type": 0,
+      "value": "Tap to watch"
+    }
+  ],
+  "web.partyGuest.player.unplayable": [
+    {
+      "type": 0,
+      "value": "This browser can't play the video"
+    }
+  ],
+  "web.partyGuest.replaced": [
+    {
+      "type": 0,
+      "value": "You're watching in another tab"
+    }
+  ],
+  "web.partyGuest.unreachable.body": [
+    {
+      "type": 0,
+      "value": "Check your connection and try again."
+    }
+  ],
+  "web.partyGuest.unreachable.title": [
+    {
+      "type": 0,
+      "value": "Couldn't open the party"
+    }
+  ],
+  "web.partyGuest.useHere": [
+    {
+      "type": 0,
+      "value": "Watch here"
+    }
+  ],
   "web.person.age": [
     {
       "type": 6,
@@ -144393,7 +144709,7 @@
   "web.player.watchTogether.policy.guestsCanPause": [
     {
       "type": 0,
-      "value": "Guests can pause & resume"
+      "value": "Members can pause & resume"
     }
   ],
   "web.player.watchTogether.policy.hostControls": [
@@ -166377,7 +166693,7 @@
   "web.watchTogether.actions.guestControlOn": [
     {
       "type": 0,
-      "value": "Guests can now pause and resume"
+      "value": "Members can now pause and resume"
     }
   ],
   "web.watchTogether.actions.inviteCopied": [
@@ -167017,7 +167333,7 @@
   "web.watchTogether.common.policyGuestPlayPause": [
     {
       "type": 0,
-      "value": "guests can pause"
+      "value": "members can pause"
     }
   ],
   "web.watchTogether.common.policyHostOnly": [
@@ -167188,6 +167504,206 @@
     {
       "type": 0,
       "value": "End watch party?"
+    }
+  ],
+  "web.watchTogether.guests.away": [
+    {
+      "type": 0,
+      "value": "Away"
+    }
+  ],
+  "web.watchTogether.guests.badge": [
+    {
+      "type": 0,
+      "value": "Guest"
+    }
+  ],
+  "web.watchTogether.guests.connected": [
+    {
+      "type": 0,
+      "value": "In the party"
+    }
+  ],
+  "web.watchTogether.guests.copy": [
+    {
+      "type": 0,
+      "value": "Copy link"
+    }
+  ],
+  "web.watchTogether.guests.copyFailed": [
+    {
+      "type": 0,
+      "value": "Copy this link now. You can't see it again."
+    }
+  ],
+  "web.watchTogether.guests.create": [
+    {
+      "type": 0,
+      "value": "Create guest link"
+    }
+  ],
+  "web.watchTogether.guests.createFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't create a guest link"
+    }
+  ],
+  "web.watchTogether.guests.created": [
+    {
+      "type": 0,
+      "value": "Guest link copied. You can't see it again, so send it now."
+    }
+  ],
+  "web.watchTogether.guests.endFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't remove the guest"
+    }
+  ],
+  "web.watchTogether.guests.help": [
+    {
+      "type": 0,
+      "value": "Each link lets one person watch this party in a browser. It works once and expires after 24 hours."
+    }
+  ],
+  "web.watchTogether.guests.invite": [
+    {
+      "type": 0,
+      "value": "Invite a guest"
+    }
+  ],
+  "web.watchTogether.guests.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This party already has "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " guest or unused link."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This party already has "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " guests and unused links."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.watchTogether.guests.link": [
+    {
+      "type": 0,
+      "value": "Guest link"
+    }
+  ],
+  "web.watchTogether.guests.list": [
+    {
+      "type": 0,
+      "value": "Guests and unused links"
+    }
+  ],
+  "web.watchTogether.guests.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the guests"
+    }
+  ],
+  "web.watchTogether.guests.qr": [
+    {
+      "type": 0,
+      "value": "QR code for the guest link"
+    }
+  ],
+  "web.watchTogether.guests.remove": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "web.watchTogether.guests.removeBody": [
+    {
+      "type": 0,
+      "value": "Their video stops and their link won't work again."
+    }
+  ],
+  "web.watchTogether.guests.removeLabel": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.watchTogether.guests.removeTitle": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.watchTogether.guests.revoke": [
+    {
+      "type": 0,
+      "value": "Cancel link"
+    }
+  ],
+  "web.watchTogether.guests.slots": [
+    {
+      "type": 0,
+      "value": "Guests use your streams. If you reach your limit, they can't start watching."
+    }
+  ],
+  "web.watchTogether.guests.title": [
+    {
+      "type": 0,
+      "value": "Guests without an account"
+    }
+  ],
+  "web.watchTogether.guests.unused": [
+    {
+      "type": 0,
+      "value": "Unused link · expires "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.watchTogether.guests.watching": [
+    {
+      "type": 0,
+      "value": "Watching"
     }
   ],
   "web.watchTogether.hero.episode": [
@@ -167563,7 +168079,7 @@
   "web.watchTogether.inviteBar.guestsCanPause": [
     {
       "type": 0,
-      "value": "Guests can pause"
+      "value": "Members can pause"
     }
   ],
   "web.watchTogether.inviteBar.hostControls": [
@@ -167813,7 +168329,7 @@
   "web.watchTogether.lobby.waitingGuest": [
     {
       "type": 0,
-      "value": "Waiting for a guest to join"
+      "value": "Waiting for someone to join"
     }
   ],
   "web.watchTogether.movie.close": [
@@ -168187,7 +168703,7 @@
   "web.watchTogether.readyCheck.title": [
     {
       "type": 0,
-      "value": "Guest ready check"
+      "value": "Member ready check"
     }
   ],
   "web.watchTogether.room.backToHub": [
@@ -168649,7 +169165,7 @@
   "web.watchTogether.startSheet.allowPause": [
     {
       "type": 0,
-      "value": "Allow guests to pause"
+      "value": "Allow members to pause"
     }
   ],
   "web.watchTogether.startSheet.allowPauseHint": [
@@ -168777,13 +169293,13 @@
   "web.watchTogether.startSheet.policyFailed": [
     {
       "type": 0,
-      "value": "Room created, but guests can't pause yet. Change it from the room."
+      "value": "Room created, but members can't pause yet. Change it from the room."
     }
   ],
   "web.watchTogether.startSheet.policyGuestsCanPause": [
     {
       "type": 0,
-      "value": "Guests can pause in this party. Change it from the room."
+      "value": "Members can pause in this party. Change it from the room."
     }
   ],
   "web.watchTogether.startSheet.policyHostOnly": [
@@ -168795,7 +169311,7 @@
   "web.watchTogether.startSheet.policyHostOnlyFailed": [
     {
       "type": 0,
-      "value": "Room created, but guests can still pause. Change it from the room."
+      "value": "Room created, but members can still pause. Change it from the room."
     }
   ],
   "web.watchTogether.startSheet.seriesSeasons": [

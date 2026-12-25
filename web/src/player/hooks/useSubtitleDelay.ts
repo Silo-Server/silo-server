@@ -12,9 +12,14 @@ const SAVE_AFTER_MS = 600;
  * A nudge shows at once from a local draft and is saved after a short pause,
  * so holding the button sends one write instead of one per step. Leaving the
  * player saves a nudge still waiting out the pause.
+ *
+ * Without a profile (`enabled` false) the delay lasts for this playback only.
  */
-export function useSubtitleDelay(): [number, (ms: number) => void] {
-  const { offsetMs: savedMs, save, isLoaded } = useSubtitleSyncSetting();
+export function useSubtitleDelay({ enabled = true }: { enabled?: boolean } = {}): [
+  number,
+  (ms: number) => void,
+] {
+  const { offsetMs: savedMs, save, isLoaded } = useSubtitleSyncSetting({ enabled });
   const [draftMs, setDraftMs] = useState<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushRef = useRef<(() => void) | null>(null);
@@ -33,6 +38,10 @@ export function useSubtitleDelay(): [number, (ms: number) => void] {
 
   const setDelayMs = useCallback(
     (ms: number) => {
+      if (!enabled) {
+        setDraftMs(clampSubtitleSyncMs(ms));
+        return;
+      }
       // Until the saved offset arrives the control shows the default, and a
       // nudge from it would overwrite the profile's real offset.
       if (!isLoaded) return;
@@ -53,7 +62,7 @@ export function useSubtitleDelay(): [number, (ms: number) => void] {
       flushRef.current = flush;
       timerRef.current = setTimeout(flush, SAVE_AFTER_MS);
     },
-    [isLoaded, save],
+    [enabled, isLoaded, save],
   );
 
   useEffect(

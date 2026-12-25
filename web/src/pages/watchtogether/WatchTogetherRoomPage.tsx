@@ -1,4 +1,7 @@
-import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
+import {
+  useGuestInvitesAllowed,
+  usePartyUpgrades,
+} from "@/components/watchtogether/usePartyUpgrades";
 import { PartyOptions } from "@/components/watchtogether/PartyOptions";
 import { captureSuggestionDraft } from "@/api/v2/watchTogetherSuggestionCreate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -26,6 +29,7 @@ import { useRoomActions } from "./hooks/useRoomActions";
 import { memberKey } from "./room/members";
 import { RoomRail } from "./room/RoomRail";
 import { RoomStatusStrip } from "./room/RoomStatusStrip";
+import { GuestInvites } from "./room/stage/GuestInvites";
 import { LobbyEmptyStage, LobbyStagedStage, LobbySuggestions } from "./room/stage/LobbyStage";
 import { PlayingStage } from "./room/stage/PlayingStage";
 import { VotingStage } from "./room/stage/VotingStage";
@@ -135,6 +139,8 @@ export default function WatchTogetherRoomPage() {
   const [busySuggestion, setBusySuggestion] = useState<string | null>(null);
 
   const isHost = room?.self_can_manage_room === true;
+  const canInviteGuests = useGuestInvitesAllowed(isHost);
+  const [guestsOpen, setGuestsOpen] = useState(false);
   const isVote = room?.selection_mode === "vote";
   const isPlaying = room?.phase === "playing";
   const staged = isRoomStaged(room);
@@ -448,7 +454,11 @@ export default function WatchTogetherRoomPage() {
         onEnd={handleEnd}
         ending={ending}
         onCopyInvite={room?.invite_path ? handleCopyInvite : undefined}
+        onInviteGuest={canInviteGuests ? () => setGuestsOpen(true) : undefined}
       />
+      {room && canInviteGuests ? (
+        <GuestInvites room={room} open={guestsOpen} onOpenChange={setGuestsOpen} />
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="overlay-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto px-4 py-4 sm:px-5">

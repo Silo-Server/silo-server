@@ -34,6 +34,22 @@ export interface PlayerConfig {
    * watch state read it again here.
    */
   onSessionStopped?: () => void;
+  /** Path of the playback operations on the API origin; `/api/v2/playback` when unset. */
+  playbackBasePath?: string;
+  /**
+   * Sync getter for the token media URLs carry, when it differs from the access
+   * token. Null leaves the URLs as the server signed them.
+   */
+  getMediaToken?: () => string | null;
+  /**
+   * Set when a Watch Party guest without an account plays the host's title. The
+   * server picks the file, so a start names the party's selection instead.
+   */
+  partyGuest?: {
+    getSelectionRevision: () => number;
+    /** Receives a copy of every refused player request. */
+    onRefused?: (response: Response) => void;
+  };
 }
 
 const PlayerConfigCtx = createContext<PlayerConfig | null>(null);
