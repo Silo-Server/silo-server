@@ -3289,7 +3289,10 @@ with `ended_at` set to its last byte. Such a transfer can stay active about 8
 minutes after finishing; `open_requests` of `0` means no request was being
 answered at the last save. Requesting the same file after telemetry forgets it
 starts a new row. Finished rows are kept 90 days, deleted with their account
-and omitted from backups. Missing from this list: native ebook reads,
+and omitted from backups. Each account keeps at most 20,000 finished rows:
+every 10 minutes servers delete rows beyond that, fewest bytes sent first, so
+repeated small reads cannot push out full-file transfers. Active transfers are
+not deleted or counted against the cap. Missing from this list: native ebook reads,
 downloads through a proxy when stream telemetry is kept local to each server or
 the proxy runs an older version, and transfers beyond the 2,000 most recent a
 proxy reports or the 50,000 telemetry merges from all servers. A database
