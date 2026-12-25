@@ -471,6 +471,7 @@ func (s *GroupStore) UpdateConditional(ctx context.Context, id int64, input Upda
 }
 
 // Delete removes an access group. User memberships are cleared by the FK.
+// A group that live invitations use is refused (GroupUsedByInvitationsError).
 // The default group cannot be deleted — promote another group to default
 // first — so new-user creation always finds a governing group.
 func (s *GroupStore) Delete(ctx context.Context, id int64) error {
@@ -498,10 +499,14 @@ func (s *GroupStore) DeleteConditional(ctx context.Context, id int64, guard Grou
 	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
 		return err
 	}
+	revoked, err := releaseGroupInvitations(ctx, tx, id)
+	if err != nil {
+		return err
+	}
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
 		return err
 	}
-	audit, err := recordGroupMutation(ctx, tx, row, nil)
+	audit, err := recordGroupDelete(ctx, tx, row, revoked)
 	if err != nil {
 		return err
 	}
@@ -541,6 +546,10 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
 		return err
 	}
+	revoked, err := releaseGroupInvitations(ctx, tx, id)
+	if err != nil {
+		return err
+	}
 	memberAudits, err := moveGroupMembersToDefault(ctx, tx, id)
 	if err != nil {
 		return err
@@ -548,7 +557,7 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
 		return err
 	}
-	audit, err := recordGroupMutation(ctx, tx, row, nil)
+	audit, err := recordGroupDelete(ctx, tx, row, revoked)
 	if err != nil {
 		return err
 	}
@@ -614,6 +623,46 @@ func (e *GroupUsedBySignInError) Error() string {
 }
 
 func (e *GroupUsedBySignInError) Unwrap() error { return ErrGroupUsedBySignIn }
+
+// ErrGroupUsedByInvitations reports a delete of an access group that
+// invitations which can still be accepted assign.
+var ErrGroupUsedByInvitations = errors.New("access group is used by pending invitations")
+
+// GroupUsedByInvitationsError counts the live invitations that use the group.
+// It matches ErrGroupUsedByInvitations.
+type GroupUsedByInvitationsError struct {
+	Count int
+}
+
+func (e *GroupUsedByInvitationsError) Error() string {
+	return fmt.Sprintf("%s: %d", ErrGroupUsedByInvitations.Error(), e.Count)
+}
+
+func (e *GroupUsedByInvitationsError) Unwrap() error { return ErrGroupUsedByInvitations }
+
+// releaseGroupInvitations refuses deleting group id while a live invitation
+// uses it, and revokes the expired ones, returning how many. The foreign key
+// would clear their group, so accepting or resending one would place the
+// account in the default group. The caller holds the group's row lock, which
+// invitation create and resend take before any invitation row, so none can
+// start using the group.
+func releaseGroupInvitations(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
+	var live int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM invitations
+		WHERE access_group_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()`, id).Scan(&live); err != nil {
+		return 0, fmt.Errorf("checking invitations for access group: %w", err)
+	}
+	if live > 0 {
+		return 0, &GroupUsedByInvitationsError{Count: live}
+	}
+	// None is live, so every invitation still pending here has expired.
+	tag, err := tx.Exec(ctx, `UPDATE invitations SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
+		WHERE access_group_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL`, id)
+	if err != nil {
+		return 0, fmt.Errorf("revoking expired invitations for access group: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
 
 // refuseSignInMappedGroup refuses deleting group id while a sign-in
 // provider's group mapping uses it: its accounts would lose the group the

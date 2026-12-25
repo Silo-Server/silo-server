@@ -1,0 +1,8 @@
+# Deleting an access group must not leave an invitation that creates its
+# account in the default group, which can allow more than the invited one.
+./internal/invitations TestAccessGroupDeleteKeepsLiveInvitationGroupDB
+./internal/invitations TestAccessGroupDeleteRevokesExpiredInvitationDB
+./internal/invitations TestAccessGroupDeleteWaitsForResendDB
+# Creating an invitation while its library is deleted must not deadlock with a
+# group change.
+./internal/invitations TestInvitationCreateWaitsForLibraryBeforeGroupDB

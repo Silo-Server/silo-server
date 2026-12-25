@@ -2,6 +2,8 @@ package apiv2
 
 import (
 	"context"
+	"net/http"
+	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 )
@@ -43,4 +45,14 @@ func (f *fakeAdminAccessGroups) DeleteAdminAccessGroup(_ context.Context, _ int6
 	f.guard = guard
 	f.writes++
 	return nil
+}
+
+func TestInvitationAccessGroupProblems(t *testing.T) {
+	if p := groupProblem(t.Context(), &access.GroupUsedByInvitationsError{Count: 1}); p.Status != http.StatusConflict {
+		t.Errorf("deleting a group with a pending invitation = %+v; want 409", p)
+	}
+	p := invitationProblem(access.ErrGroupNotFound, false)
+	if p.Status != http.StatusUnprocessableEntity || len(p.Errors) != 1 || p.Errors[0].Location != "body.access_group_id" {
+		t.Errorf("inviting into an unknown group = %+v; want 422 at body.access_group_id", p)
+	}
 }

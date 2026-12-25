@@ -30,11 +30,18 @@ func recordGroupMutation(ctx context.Context, tx pgx.Tx, before, after *Group) (
 	if before == nil {
 		target, action, status = after, "access_group.created", 201
 	}
-	if after == nil {
-		action, status = "access_group.deleted", 204
-	}
 	return auditmutation.RecordMutation(ctx, tx, action, "access_group", strconv.FormatInt(target.ID, 10), status,
 		auditmutation.Changes(groupAuditValues(before), groupAuditValues(after)))
+}
+
+// recordGroupDelete records the deleted group's policy and, when the delete
+// revoked expired invitations into it, how many.
+func recordGroupDelete(ctx context.Context, tx pgx.Tx, group *Group, revokedInvitations int64) (*auditmutation.Entry, error) {
+	changes := auditmutation.Changes(groupAuditValues(group), nil)
+	if revokedInvitations > 0 {
+		changes = append(changes, auditmutation.Changes(nil, map[string]any{"expired_invitations_revoked": revokedInvitations})...)
+	}
+	return auditmutation.RecordMutation(ctx, tx, "access_group.deleted", "access_group", strconv.FormatInt(group.ID, 10), 204, changes)
 }
 
 // clearPreviousDefaults records the implicit demotion caused by promoting a

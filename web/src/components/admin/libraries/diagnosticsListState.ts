@@ -11,8 +11,8 @@ const DESKTOP_REM = 64;
 
 // Tailwind's xl breakpoint. Below it, with the admin sidebar open, the wide
 // admin tables (the Ambiguous Roots, Troubleshooting and Stale External IDs
-// diagnostics, and the Users list) are wider than their section and would hide
-// their last columns behind a sideways scroll.
+// diagnostics, and the Users and Invitations lists) are wider than their section
+// and would hide their last columns behind a sideways scroll.
 const WIDE_TABLE_REM = 80;
 
 /**

@@ -115,6 +115,12 @@ func groupProblem(ctx context.Context, err error) *Problem {
 	if used, ok := errors.AsType[*access.GroupUsedBySignInError](err); ok {
 		return NewProblem(TypeConflict, "A sign-in provider's group mapping assigns this group ("+strings.Join(used.PluginIDs, ", ")+"). Change its rules and fallback group first.")
 	}
+	if used, ok := errors.AsType[*access.GroupUsedByInvitationsError](err); ok {
+		if used.Count == 1 {
+			return NewProblem(TypeConflict, "1 pending invitation uses this group. Revoke it before deleting the group.")
+		}
+		return NewProblem(TypeConflict, strconv.Itoa(used.Count)+" pending invitations use this group. Revoke them before deleting the group.")
+	}
 	switch {
 	case errors.Is(err, access.ErrGroupNotFound):
 		return NewProblem(TypeNotFound, "Access group not found.")
@@ -274,7 +280,10 @@ func registerAdminAccessGroups(reg *Registry) {
 		}
 		return &AdminAccessGroupOutput{ETag: groupTag(ctx, g).String(), Body: adminAccessGroupOf(g)}, nil
 	})
-	Register(reg, op(http.MethodDelete, "/admin/access-groups/{id}", "deleteAdminAccessGroup", true), func(ctx context.Context, in *AdminAccessGroupIDInput) (*struct{}, error) {
+	remove := op(http.MethodDelete, "/admin/access-groups/{id}", "deleteAdminAccessGroup", true)
+	// The default group, or one a sign-in mapping or pending invitation uses.
+	remove.Errors = []int{http.StatusConflict}
+	Register(reg, remove, func(ctx context.Context, in *AdminAccessGroupIDInput) (*struct{}, error) {
 		svc, p := reg.accessGroups()
 		if p != nil {
 			return nil, p
