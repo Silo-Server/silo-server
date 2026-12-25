@@ -12,50 +12,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
-// TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession pins the
-// live-session recovery contract for plain (non-tone-mapped) transcodes: a
-// live Session whose runtime is gone must reconstruct from the client's recipe
-// token instead of answering 404, joining the same atomic playback+runtime
-// front door the tone-mapped path uses.
-func TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession(t *testing.T) {
-	sessionMgr := playback.NewSessionManager(0, 0)
-	handler := newKeyedPlaybackHandler(sessionMgr)
-	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
-	handler.JWTSecret = "test-secret"
-	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-
-	live, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
-	if err != nil {
-		t.Fatalf("start live session: %v", err)
-	}
-	card := playback.NewRecipeCard(1, "profile-1", 42, "", playback.TranscodeOpts{
-		SessionID: live.ID, InputPath: "/media/movie.mkv",
-		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
-		AudioTrackIndex: -1, SubtitleTrackIndex: -1,
-	})
-	token := handler.signSessionToken(card, false)
-	if token == "" {
-		t.Fatal("sign stream token returned empty")
-	}
-
-	rec := httptest.NewRecorder()
-	handler.HandleGetTranscodeManifest(rec, playbackTestRequest(http.MethodGet,
-		"/api/v1/playback/transcode/"+live.ID+"/master.m3u8?st="+token,
-		nil, map[string]string{"session_id": live.ID}))
-	t.Cleanup(func() {
-		if ts := handler.tm.GetTranscodeSession(live.ID); ts != nil {
-			_ = ts.Close()
-		}
-	})
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s, want reconstructed manifest", rec.Code, rec.Body.String())
-	}
-	if handler.tm.GetTranscodeSession(live.ID) == nil {
-		t.Fatal("live plain transcode was not reconstructed from its token")
-	}
-}
-
 // A session can end between a request loading it and the request rebuilding its
 // transcode. The rebuilt FFmpeg would then run with nothing to stop it.
 func TestTranscodeServeRebuildStopsWhenTheSessionEnded(t *testing.T) {

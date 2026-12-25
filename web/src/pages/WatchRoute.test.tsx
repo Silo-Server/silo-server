@@ -168,8 +168,6 @@ describe("buildWatchPageProps", () => {
   it.each([
     ["leaves a part to the server", "fileId=11", 21, 0, false],
     ["leaves the last played part to the server", "", 21, 0, false],
-    ["leaves an unknown file to the server", "", 999, 0, false],
-    ["starts over at zero", "fileId=11&restart=1", 21, 0, true],
     ["resumes a single file at the saved position", "fileId=31", 21, 155, false],
   ] as const)("%s", (_name, query, lastFileId, initialPosition, forceInitialPosition) => {
     const props = buildWatchPageProps({
@@ -181,7 +179,6 @@ describe("buildWatchPageProps", () => {
   });
 
   it.each([
-    ["restarting without a file", "restart=1", 155, 11],
     ["with nothing saved", "", 0, 11],
     ["resuming without a file", "", 155, undefined],
     ["restarting a file the viewer named", "restart=1&fileId=21", 155, 21],

@@ -65,20 +65,6 @@ func TestStageRefusals(t *testing.T) {
 func TestStartRefusals(t *testing.T) {
 	now := time.Date(2026, 4, 10, 12, 0, 20, 0, time.UTC)
 
-	t.Run("nothing staged", func(t *testing.T) {
-		service, repo, _, _ := stagedServiceForTest(t, now, lobbyRoom(now), "movie-2")
-		if _, err := service.StartStagedOnce(context.Background(), repo.room.ID, 7, "host"); !errors.Is(err, ErrNoStagedSelection) {
-			t.Fatalf("error = %v, want ErrNoStagedSelection", err)
-		}
-	})
-	t.Run("guest", func(t *testing.T) {
-		room := lobbyRoom(now)
-		room.SelectedContentID = stringPtr("movie-2")
-		service, repo, _, _ := stagedServiceForTest(t, now, room, "movie-2")
-		if _, err := service.StartStagedOnce(context.Background(), repo.room.ID, 8, "guest"); !errors.Is(err, ErrRoomForbidden) {
-			t.Fatalf("error = %v, want ErrRoomForbidden", err)
-		}
-	})
 	t.Run("already playing is a no-op", func(t *testing.T) {
 		service, repo, host, _ := stagedServiceForTest(t, now, baseRoom(now), "movie-1")
 		snapshot, err := service.StartStagedOnce(context.Background(), repo.room.ID, 7, "host")

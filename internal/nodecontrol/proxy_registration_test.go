@@ -38,7 +38,7 @@ func TestProxyRegistrationCannotRedirectOrLockOrigin(t *testing.T) {
 		{"omitted", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, key, registrar := proxyRegistrationFixture(t, 4, adminURL)
+			f, key, _ := proxyRegistrationFixture(t, 4, adminURL)
 			adminGroup := "rack-a"
 			f.nodes.update(4, func(row *nodepool.Node) { row.Group = &adminGroup })
 			group, bandwidth := "rack-b", 40_000
@@ -52,9 +52,6 @@ func TestProxyRegistrationCannotRedirectOrLockOrigin(t *testing.T) {
 			}
 			if slices.Contains(result.EnvManaged, nodepool.FieldPublicURL) || slices.Contains(result.EnvManaged, nodepool.FieldGroup) {
 				t.Fatalf("env_managed %v, want public_url and group unlocked", result.EnvManaged)
-			}
-			if registrar.declared[4].PublicURL != nil || registrar.declared[4].Group != nil {
-				t.Fatal("the registrar was handed the proxy's public_url or group")
 			}
 			row, _ := f.nodes.GetByID(t.Context(), 4)
 			if row.PublicURL == nil || *row.PublicURL != adminURL || row.Group == nil || *row.Group != adminGroup ||

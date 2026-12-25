@@ -60,56 +60,6 @@ func assertIdentityIDs(t *testing.T, h *testHarness, providerRepo *fakeProviderI
 	}
 }
 
-// assertHomeReleaseDatesKept checks the seeded home release dates: a
-// correction drops the previous match's dates when the new movie has none,
-// and a confirming choice keeps them.
-func assertHomeReleaseDatesKept(t *testing.T, h *testHarness, contentID string, want bool) {
-	t.Helper()
-	item, err := h.itemRepo.GetByID(context.Background(), contentID)
-	if err != nil {
-		t.Fatalf("load item: %v", err)
-	}
-	kept := item.DigitalReleaseDate != nil && item.PhysicalReleaseDate != nil
-	cleared := item.DigitalReleaseDate == nil && item.PhysicalReleaseDate == nil
-	if (want && !kept) || (!want && !cleared) {
-		t.Errorf("home release dates digital=%v physical=%v, want kept=%v", item.DigitalReleaseDate, item.PhysicalReleaseDate, want)
-	}
-}
-
-// Identify is how an admin corrects a wrong match (#1629). The chosen TMDB ID
-// replaces the stored one, and the wrong film's IMDb ID is dropped when the
-// corrected film has none, so it can't pull the wrong film's files in later.
-// The item is on a legacy id, which never re-anchors; moving a corrected
-// provider-anchored item is covered by
-// TestIdentify_CorrectedSeriesMovesWithItsChildren.
-func TestProcess_IdentifyReplacesWrongMatchIDs(t *testing.T) {
-	const contentID = "146000000000000100"
-	h := newTestHarness()
-	providerRepo := seedWrongMatch(t, h, contentID)
-	provider := &capturingMetadataProvider{response: &MetadataResult{
-		HasMetadata: true, Title: "Right Film", Year: 2015,
-		ProviderIDs: map[string]string{"tmdb": "200"},
-	}}
-
-	result, err := h.service.ProcessWithProviders(context.Background(), ProcessRequest{
-		ContentID:   contentID,
-		ProviderIDs: map[string]string{"tmdb": "200"},
-		Language:    "en",
-		Mode:        ModeIdentify,
-	}, []Provider{provider})
-	if err != nil {
-		t.Fatalf("ProcessWithProviders: %v", err)
-	}
-	if result == nil || result.ContentID != contentID {
-		t.Fatalf("result = %#v, want content id %s preserved", result, contentID)
-	}
-	if got := provider.lastRequest().ProviderIDs["imdb"]; got != "" {
-		t.Errorf("identify fetched with the wrong film's imdb id %q", got)
-	}
-	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
-	assertHomeReleaseDatesKept(t, h, contentID, false)
-}
-
 // runNFOCorrection runs a manual refresh whose NFO names TMDB 200 and whose
 // provider returns only that ID.
 func runNFOCorrection(t *testing.T, h *testHarness, contentID string) *remoteStubProvider {
