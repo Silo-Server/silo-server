@@ -2559,7 +2559,10 @@ same second.
    locale) and `pg_restore --exit-on-error` into it.
 4. Verify it: schema version, applied migrations, and inventory match the
    manifest, no applied migration is one this binary does not carry, and the
-   restored settings record the storage location the live stores are. Then
+   restored settings record the storage location the live stores are. A local
+   artwork folder recorded by another path that resolves to the live one, as
+   the omnibus image's `/var/lib/silo` link does, matches, as at startup
+   ([Storage identity](blob-storage.md#storage-identity)). Then
    replace its credentials with the live ones ([Credentials](#credentials)),
    close it to connections, and end the command's sessions on it.
 5. Quiesce the live database: `ALLOW_CONNECTIONS false`. The carried
