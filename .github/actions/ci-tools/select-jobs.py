@@ -25,7 +25,6 @@ GO_ONLY_CONTRACTS = frozenset("contracts/api/v2/" + name for name in (
 GO_INPUTS_IN_WEB = frozenset({
     "web/src/lib/homeRows/__fixtures__/recipeCatalog.v2.json",
     "web/src/lib/scanCode.vectors.json",
-    "web/src/lib/settingsConformance.json",
     "web/src/player/utils/subtitleSelectionConformance.json",
 })
 GO_INPUTS_IN_WEB_PREFIX = "web/public/vendor/pdfjs/standard_fonts/"
@@ -41,7 +40,6 @@ WEB_SETTINGS_BINDING_EXACT = frozenset({
     "web/pnpm-lock.yaml",
     "web/.prettierignore",
     "web/src/lib/settingsContract.ts",
-    "web/src/lib/settingsConformance.json",
 })
 WEB_SETTINGS_BINDING_PREFIXES = (
     ".github/",
