@@ -98,6 +98,9 @@ func (d *CommandDispatcher) DispatchToUser(
 	sessions := d.sessions.GetUserSessions(userID)
 	results := make([]CommandDispatchResult, 0, len(sessions))
 	for _, session := range sessions {
+		if _, guest := PartyGuestID(session.ProfileID); guest {
+			continue // it runs under the account, which does not own it
+		}
 		command, deadline, fallback, err := build(session)
 		if err != nil {
 			results = append(results, CommandDispatchResult{

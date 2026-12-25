@@ -100,7 +100,7 @@ func queryInsightsTitlesRanking(ctx context.Context, tx pgx.Tx, scope insightsPl
 		totals AS (
 			SELECT kind, title_id AS id,
 				COUNT(*) FILTER (WHERE is_play)::bigint AS plays,
-				COUNT(DISTINCT (user_id, profile_id)) FILTER (WHERE is_play)::bigint AS viewers,
+				`+insightsViewersSQL()+` AS viewers,
 				COUNT(*) FILTER (WHERE is_play AND viewing_completed)::bigint AS completed_plays,
 				COUNT(DISTINCT media_item_id) FILTER (WHERE is_play AND is_episode)::bigint AS episodes,
 				COALESCE(SUM(watch_sec), 0)::double precision AS watch_seconds,
@@ -110,7 +110,7 @@ func queryInsightsTitlesRanking(ctx context.Context, tx pgx.Tx, scope insightsPl
 			UNION ALL
 			SELECT 'library', library_id::text,
 				COUNT(*) FILTER (WHERE is_play)::bigint,
-				COUNT(DISTINCT (user_id, profile_id)) FILTER (WHERE is_play)::bigint,
+				`+insightsViewersSQL()+`,
 				COUNT(*) FILTER (WHERE is_play AND viewing_completed)::bigint,
 				0::bigint,
 				COALESCE(SUM(watch_sec), 0)::double precision,
@@ -320,7 +320,7 @@ func queryInsightsTitleTotals(ctx context.Context, tx pgx.Tx, win resolvedInsigh
 			(local_bucket AT TIME ZONE $%[3]d), COALESCE(to_char(local_bucket, 'YYYY-MM-DD'), ''),
 			COUNT(*) FILTER (WHERE is_play)::bigint,
 			COUNT(*)::bigint,
-			COUNT(DISTINCT (user_id, profile_id)) FILTER (WHERE is_play)::bigint,
+			`+insightsViewersSQL()+`,
 			COUNT(*) FILTER (WHERE is_play AND viewing_completed)::bigint,
 			COALESCE(SUM(watch_sec), 0)::double precision,
 			COUNT(*) FILTER (WHERE is_play AND %[5]s)::bigint,
@@ -366,7 +366,7 @@ func queryInsightsTitleViewers(ctx context.Context, tx pgx.Tx, scope insightsPla
 	args = append(args, insightsTitleViewersCap+1)
 	rows, err := tx.Query(ctx, with+fmt.Sprintf(`,
 		counted AS (
-			SELECT vr.*, %[1]s AS is_play FROM vr WHERE %[2]s
+			SELECT vr.*, %[1]s AS is_play FROM vr WHERE %[2]s AND `+notPartyGuestSQL("vr.profile_id")+`
 		),
 		grouped AS (
 			SELECT user_id, profile_id,
@@ -437,7 +437,7 @@ func queryInsightsTitleEpisodes(ctx context.Context, tx pgx.Tx, scope insightsPl
 		grouped AS (
 			SELECT media_item_id,
 				COUNT(*) FILTER (WHERE is_play)::bigint AS plays,
-				COUNT(DISTINCT (user_id, profile_id)) FILTER (WHERE is_play)::bigint AS viewers,
+				`+insightsViewersSQL()+` AS viewers,
 				COALESCE(SUM(watch_sec), 0)::double precision AS watch_seconds
 			FROM counted
 			GROUP BY media_item_id

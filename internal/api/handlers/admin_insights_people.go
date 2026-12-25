@@ -96,7 +96,7 @@ func sliceAdminInsightsPeople(full *AdminInsightsPeople, rawLimit, rawOffset int
 func queryInsightsLiveUsers(ctx context.Context, tx pgx.Tx, libraryID int) (map[int]bool, map[string]bool, error) {
 	liveUsers := make(map[int]bool)
 	liveProfiles := make(map[string]bool)
-	query := `SELECT DISTINCT s.user_id, COALESCE(s.profile_id, '') FROM playback_sessions_sync s`
+	query := `SELECT DISTINCT s.user_id, COALESCE(s.profile_id, '') FROM playback_sessions_sync s WHERE ` + notPartyGuestSQL("s.profile_id")
 	var args []any
 	if libraryID > 0 {
 		query = `
@@ -104,12 +104,12 @@ func queryInsightsLiveUsers(ctx context.Context, tx pgx.Tx, libraryID int) (map[
 			FROM playback_sessions_sync s
 			LEFT JOIN media_files mf ON mf.id = s.media_file_id
 			LEFT JOIN episodes ep ON ep.content_id = mf.episode_id
-			WHERE mf.media_folder_id = $1
+			WHERE ` + notPartyGuestSQL("s.profile_id") + ` AND (mf.media_folder_id = $1
 			   OR (mf.id IS NOT NULL AND EXISTS (
 					SELECT 1 FROM media_item_libraries mil
 					WHERE mil.content_id = COALESCE(ep.series_id, mf.content_id)
 					  AND mil.media_folder_id = $1
-			   ))`
+			   )))`
 		args = append(args, libraryID)
 	}
 	rows, err := tx.Query(ctx, query, args...)
@@ -135,7 +135,7 @@ func queryInsightsLiveUsers(ctx context.Context, tx pgx.Tx, libraryID int) (map[
 func insightsPeopleProfilesSQL(with, counted string, outsidePostgres, searching bool) string {
 	return with + `,
 		counted AS (
-			SELECT vr.*, ` + insightsIsPlaySQL("vr") + ` AS is_play FROM vr WHERE ` + counted + `
+			SELECT vr.*, ` + insightsIsPlaySQL("vr") + ` AS is_play FROM vr WHERE ` + counted + ` AND ` + notPartyGuestSQL("vr.profile_id") + `
 		),
 		grouped AS (
 			SELECT
@@ -261,7 +261,7 @@ func queryInsightsPeopleTopClients(ctx context.Context, tx pgx.Tx, libraryID int
 			h.user_id, BTRIM(h.client_name) AS client_name
 		FROM admin_playback_history h
 		`+insightsLibraryJoinSQL(libraryID)+`
-		WHERE `+whereSQL+`
+		WHERE `+whereSQL+` AND `+notPartyGuestSQL("h.profile_id")+`
 		  AND NULLIF(BTRIM(COALESCE(h.client_name, '')), '') IS NOT NULL
 		GROUP BY h.user_id, BTRIM(h.client_name)
 		ORDER BY h.user_id, COUNT(*) DESC, BTRIM(h.client_name) ASC

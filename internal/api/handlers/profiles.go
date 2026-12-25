@@ -1322,7 +1322,7 @@ func (h *ProfileHandler) ListHouseholdSessions(ctx context.Context, q HouseholdS
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Playback sessions are not configured")
 	}
 
-	sessions, err := h.SessionsReader.Load(ctx, PlaybackSessionsQuery{UserID: q.UserID, LoginSessionID: q.OnlyLoginSessionID})
+	sessions, err := h.SessionsReader.Load(ctx, PlaybackSessionsQuery{UserID: q.UserID, LoginSessionID: q.OnlyLoginSessionID, ExcludePartyGuests: true})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to list household playback sessions", "component", "api", "user_id", q.UserID, "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list playback sessions")

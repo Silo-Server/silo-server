@@ -413,6 +413,9 @@ type ReplanLeaseV3 struct {
 
 type PlanStoreV3 interface {
 	AcquireSessionLock(context.Context, string) (func(), error)
+	// TryAcquireSessionLock is AcquireSessionLock without the wait: ok is
+	// false, with no release, while another holder has the lock.
+	TryAcquireSessionLock(ctx context.Context, id string) (release func(), ok bool, err error)
 	SaveAttempt(context.Context, AttemptRecordV3) error
 	GetAttempt(context.Context, string) (*AttemptRecordV3, error)
 	GetAttemptByPlaybackAttemptID(context.Context, string) (*AttemptRecordV3, error)
@@ -480,6 +483,11 @@ func NewMemoryPlanStoreV3() *MemoryPlanStoreV3 {
 // serialization before this lock is taken.
 func (s *MemoryPlanStoreV3) AcquireSessionLock(context.Context, string) (func(), error) {
 	return func() {}, nil
+}
+
+// TryAcquireSessionLock always succeeds; see AcquireSessionLock.
+func (s *MemoryPlanStoreV3) TryAcquireSessionLock(context.Context, string) (func(), bool, error) {
+	return func() {}, true, nil
 }
 
 func (s *MemoryPlanStoreV3) SaveAttempt(_ context.Context, record AttemptRecordV3) error {

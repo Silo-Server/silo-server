@@ -822,7 +822,7 @@ func insightsRefusalCTEs(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 	}
 	conds = append(conds, fmt.Sprintf(`r.refused_at < $%d`, arg(until)))
 	if q.UserID > 0 {
-		conds = append(conds, fmt.Sprintf(`r.user_id = $%d`, arg(q.UserID)))
+		conds = append(conds, fmt.Sprintf(`r.user_id = $%d`, arg(q.UserID)), notPartyGuestSQL("r.profile_id"))
 	}
 	if q.ProfileID != "" {
 		conds = append(conds, fmt.Sprintf(`r.profile_id = $%d`, arg(q.ProfileID)))

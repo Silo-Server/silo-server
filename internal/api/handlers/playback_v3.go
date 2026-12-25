@@ -3021,7 +3021,8 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		abort()
 		return playback.DecisionResponseV3{}, subtitleArtifactErrorV3("Failed to freeze the selected subtitle identity.", frozenErr)
 	}
-	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, req.ClientFeatures, apimw.LoginSessionID(r.Context()) != "")
+	_, partyGuest := playback.PartyGuestID(profileID)
+	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, req.ClientFeatures, partyGuest || apimw.LoginSessionID(r.Context()) != "")
 	attributeTransportV3(r.Context(), result.Plan, &transport, nil)
 	startEntry := planAttributionEntryV3(result.Plan, transport)
 	if err := h.attachSubtitleArtifactV3(r.Context(), session.ID, effectiveFile, result.Plan, result.SubtitleTrackIndex, &frozenRecipe, req.ClientFeatures); err != nil {
@@ -3052,7 +3053,12 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	if !deadline.IsZero() && !time.Now().Before(deadline) {
 		saveErr = context.DeadlineExceeded
 	} else {
-		saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
+		if bind := playback.AttemptBinderFrom(r.Context()); bind != nil {
+			saveErr = bind(r.Context(), session.ID, effectiveFile.ID)
+		}
+		if saveErr == nil {
+			saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
+		}
 	}
 	r = request
 	if saveErr != nil {
@@ -3102,7 +3108,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	).AllowsSubstitution(requestedFile, effectiveFile) {
 		preferenceFile = requestedFile
 	}
-	if intent.partyRevision == 0 {
+	if intent.partyRevision == 0 && !partyGuest {
 		h.enqueuePlaybackStartSideEffectsV3(r.Context(), session, effectiveFile, preferenceFile, userID, profileID, nil, false)
 	}
 	h.prefetchSubtitlesV3(session.ID, effectiveFile, req, result)
@@ -4622,6 +4628,10 @@ func (h *PlaybackHandler) preferredAudioTrackIndexV3(ctx context.Context, userID
 	if file == nil || len(file.AudioTracks) == 0 || h.StoreProvider == nil {
 		return 0, false, nil
 	}
+	if _, guest := playback.PartyGuestID(profileID); guest {
+		// The preferences in the store are the party host's.
+		return normalizeAudioTrackIndex(file, playback.SelectAudioTrack(file.AudioTracks, "", nil)), false, nil
+	}
 	store, err := h.StoreProvider.ForUser(ctx, userID)
 	if err != nil {
 		slog.ErrorContext(ctx, "protocol v3 start: audio preference store lookup failed", "component", "api", "user_id", userID, "error", err)
@@ -4703,7 +4713,7 @@ func (h *PlaybackHandler) playableStartAudioV3(ctx context.Context, req playback
 // decides what the row means for a start.
 func (h *PlaybackHandler) savedProgressV3(ctx context.Context, userID int, profileID string, file *models.MediaFile) (*userstore.WatchProgress, error) {
 	targetID := playbackProgressTarget(file)
-	if h.StoreProvider == nil || targetID == "" {
+	if _, guest := playback.PartyGuestID(profileID); guest || h.StoreProvider == nil || targetID == "" {
 		return nil, nil
 	}
 	store, err := h.StoreProvider.ForUser(ctx, userID)
@@ -7313,7 +7323,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	}
 	r = request
 	transport.completeBy, transport.endPreparation = completeBy, endPreparation
-	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, start.ClientFeatures, record.LoginSessionID != "")
+	_, partyGuest := playback.PartyGuestID(record.ProfileID)
+	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, start.ClientFeatures, partyGuest || record.LoginSessionID != "")
 	var keptSession *playback.Session
 	if transportReused || seekReanchor {
 		keptSession = session

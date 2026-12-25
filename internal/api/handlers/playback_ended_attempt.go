@@ -47,12 +47,21 @@ func stalledStopID(sessionID string) string {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-stalled:"+sessionID)).String()
 }
 
+// partyGuestStopID is the server-minted stop id of a Watch Party guest's
+// attempt that may no longer play: the guest or the invitation ended, the
+// party moved on, or the host stopped watching. Its requests answer 410
+// playback_session_ended with reason watch_party, so the guest's player
+// returns to the party instead of starting over.
+func partyGuestStopID(sessionID string) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-party-guest:"+sessionID)).String()
+}
+
 // endReasonForStop is the end reason a winning stop id records: the
 // server-minted ids name who ended the attempt, and any other id is the
 // client's own stop.
 func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 	switch stopID {
-	case adminStopID(sessionID):
+	case adminStopID(sessionID), partyGuestStopID(sessionID):
 		return PlaybackEndTerminated
 	case expiredStopID(sessionID), pausedTimeoutStopID(sessionID), stalledStopID(sessionID):
 		return PlaybackEndExpired
@@ -67,7 +76,8 @@ func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 // makes itself.
 func serverStopID(sessionID, stopID string) bool {
 	return stopID == adminStopID(sessionID) || stopID == expiredStopID(sessionID) || stopID == abortStopID(sessionID) ||
-		stopID == pausedTimeoutStopID(sessionID) || stopID == stalledStopID(sessionID)
+		stopID == pausedTimeoutStopID(sessionID) || stopID == stalledStopID(sessionID) ||
+		stopID == partyGuestStopID(sessionID)
 }
 
 func attemptEndedByAdmin(record *playback.AttemptRecordV3) bool {
@@ -82,6 +92,9 @@ const (
 	// PlaybackEndedReasonNoProgress: the server ended it because it made no
 	// playback progress (stalledStopID).
 	PlaybackEndedReasonNoProgress = "no_progress"
+	// PlaybackEndedReasonWatchParty: the Watch Party ended a guest's stream
+	// (partyGuestStopID).
+	PlaybackEndedReasonWatchParty = "watch_party"
 )
 
 func playbackSessionEndedByAdminError() *PlaybackOperationError {
@@ -124,9 +137,16 @@ func stalledEndError() *PlaybackOperationError {
 	return err
 }
 
+// partyGuestEndedError is the 410 for a guest's attempt the Watch Party ended.
+func partyGuestEndedError() *PlaybackOperationError {
+	err := playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "The Watch Party ended this playback session")
+	err.Reason = PlaybackEndedReasonWatchParty
+	return err
+}
+
 // endedAttemptError is the 410 for a stopped attempt the client must not
-// start over from (an administrator stop, the paused timeout, or no playback
-// progress), or nil.
+// start over from (an administrator stop, the paused timeout, no playback
+// progress, or the end of a party guest's stream), or nil.
 func endedAttemptError(record *playback.AttemptRecordV3) *PlaybackOperationError {
 	if record == nil || record.StoppedAt == nil {
 		return nil
@@ -145,6 +165,9 @@ func finalStopError(sessionID, stopID string, clientFeatures []string) *Playback
 	}
 	if sessionID != "" && stopID == stalledStopID(sessionID) {
 		return stalledEndError()
+	}
+	if sessionID != "" && stopID == partyGuestStopID(sessionID) {
+		return partyGuestEndedError()
 	}
 	return nil
 }

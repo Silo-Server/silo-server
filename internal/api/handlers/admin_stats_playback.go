@@ -331,7 +331,7 @@ func queryAdminPlaybackActivity(ctx context.Context, pool *pgxpool.Pool, hours i
 				COUNT(*) FILTER (WHERE play_method = 'transcode')::bigint AS transcode_starts,
 				COUNT(*) FILTER (WHERE NOT live)::bigint AS finalized_sessions,
 				COUNT(*) FILTER (WHERE NOT live AND completed)::bigint AS completed_sessions,
-				COUNT(DISTINCT (user_id, profile_id))::bigint AS unique_profiles
+				COUNT(DISTINCT (user_id, profile_id)) FILTER (WHERE `+notPartyGuestSQL("profile_id")+`)::bigint AS unique_profiles
 			FROM sessions
 		),
 		active_profiles AS (

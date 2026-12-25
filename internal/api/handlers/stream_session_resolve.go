@@ -28,7 +28,7 @@ func (h *StreamHandler) rejectLiveStreamMismatch(w http.ResponseWriter, r *http.
 
 func (h *StreamHandler) resolveLiveStreamSession(w http.ResponseWriter, r *http.Request, liveSession *playback.Session, sessionID string, userID int) (*playback.Session, *models.MediaFile, error, bool) {
 	profileID := apimw.GetProfileID(r.Context())
-	profileMismatch := profileID != "" && liveSession.ProfileID != "" && profileID != liveSession.ProfileID
+	profileMismatch := !mayReadSessionOf(profileID, liveSession.ProfileID)
 	egressStatus := nativeAPIEgressStatusV3(liveSession.RoutingWorkload, liveSession.RoutingExecution, liveSession.RoutingEgress)
 	if (liveSession.UserID != userID || egressStatus != 0 || profileMismatch) &&
 		h.rejectLiveStreamMismatch(w, r, liveSession, sessionID, userID) {

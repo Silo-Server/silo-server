@@ -49,7 +49,7 @@ func buildInsightsHistoryWhere(win resolvedInsightsWindow, libraryID, userID int
 	conds = append(conds, fmt.Sprintf("h.started_at < $%d", len(args)))
 	if userID > 0 {
 		args = append(args, userID)
-		conds = append(conds, fmt.Sprintf("h.user_id = $%d", len(args)))
+		conds = append(conds, fmt.Sprintf("h.user_id = $%d", len(args)), notPartyGuestSQL("h.profile_id"))
 	}
 	if profileID = strings.TrimSpace(profileID); profileID != "" {
 		args = append(args, profileID)
@@ -297,7 +297,7 @@ func insightsActivityPlaysSQL(win resolvedInsightsWindow, scope insightsPlaysSco
 		-- played in each bucket, so the aggregates over counted hash rather
 		-- than sort every session for COUNT(DISTINCT).
 		people AS MATERIALIZED (
-			SELECT local_bucket, user_id, profile_id FROM counted GROUP BY 1, 2, 3
+			SELECT local_bucket, user_id, profile_id FROM counted WHERE %[6]s GROUP BY 1, 2, 3
 		),
 		bucket_people AS (
 			SELECT local_bucket, COUNT(DISTINCT user_id)::bigint AS accounts, COUNT(*)::bigint AS profiles
@@ -309,14 +309,14 @@ func insightsActivityPlaysSQL(win resolvedInsightsWindow, scope insightsPlaysSco
 		FROM counted
 		UNION ALL
 		SELECT 0, 3, local_bucket AT TIME ZONE $%[3]d, to_char(local_bucket, 'YYYY-MM-DD'), 0, 0, %[5]s,
-			bp.accounts, bp.profiles
-		FROM counted JOIN bucket_people bp USING (local_bucket)
+			COALESCE(bp.accounts, 0), COALESCE(bp.profiles, 0)
+		FROM counted LEFT JOIN bucket_people bp USING (local_bucket)
 		GROUP BY local_bucket, bp.accounts, bp.profiles
 		UNION ALL
 		SELECT 1, 0, NULL::timestamptz, '', dow, hour, %[5]s, 0::bigint, 0::bigint
 		FROM counted GROUP BY dow, hour
 		ORDER BY 1, 2, 3, 5, 6
-	`, insightsIsPlaySQL("vr"), unitParam, tzParam, counted, aggregates), args
+	`, insightsIsPlaySQL("vr"), unitParam, tzParam, counted, aggregates, notPartyGuestSQL("profile_id")), args
 }
 
 // queryInsightsActivityPlays reads the summary, the time buckets and the
