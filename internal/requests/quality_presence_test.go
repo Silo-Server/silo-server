@@ -529,16 +529,19 @@ func TestHeldCompletionFailsOnceItIsStuck(t *testing.T) {
 		since    time.Duration
 		seenHeld bool
 		hdCopy   bool
+		reported Status
 		want     Status
+		wantHeld bool
 	}{
-		{"movie held for an hour", movie, time.Hour, true, false, StatusQueued},
-		{"movie held for a day", movie, 25 * time.Hour, true, false, StatusFailed},
-		{"season held for a day", season, 25 * time.Hour, true, false, StatusFailed},
+		{"movie held for an hour", movie, time.Hour, true, false, StatusCompleted, StatusQueued, true},
+		{"movie held for a day", movie, 25 * time.Hour, true, false, StatusCompleted, StatusFailed, true},
+		{"season held for a day", season, 25 * time.Hour, true, false, StatusCompleted, StatusFailed, true},
 		// Its server said done with the same raw status before the hold began:
 		// all through the download, or while the season was in no version yet.
-		{"long download that just finished", movie, 25 * time.Hour, false, false, StatusQueued},
-		{"4K season arrived after a day's wait", season, 25 * time.Hour, false, false, StatusQueued},
-		{"playable copy arrived", movie, 25 * time.Hour, true, true, StatusCompleted},
+		{"long download that just finished", movie, 25 * time.Hour, false, false, StatusCompleted, StatusQueued, true},
+		{"4K season arrived after a day's wait", season, 25 * time.Hour, false, false, StatusCompleted, StatusQueued, true},
+		{"playable copy arrived", movie, 25 * time.Hour, true, true, StatusCompleted, StatusCompleted, false},
+		{"server took its report back", movie, 25 * time.Hour, true, false, StatusQueued, StatusQueued, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFakeStore()
@@ -563,7 +566,7 @@ func TestHeldCompletionFailsOnceItIsStuck(t *testing.T) {
 			svc.Now = func() time.Time { return now }
 			svc.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
 			svc.SetRouterProvider(&fakeRouterProvider{seasonCapable: map[int]bool{1: true}, statuses: []RouterTargetStatus{
-				{Quality: Quality1080p, ConnectionID: "router-1", Status: StatusCompleted, ExternalStatus: "imported"}}})
+				{Quality: Quality1080p, ConnectionID: "router-1", Status: tc.reported, ExternalStatus: "imported"}}})
 			// A second pass must not fail a hold the first one just saw begin.
 			for range 2 {
 				if _, err := svc.ReconcileRequests(t.Context(), 10); err != nil {
@@ -571,8 +574,8 @@ func TestHeldCompletionFailsOnceItIsStuck(t *testing.T) {
 				}
 			}
 			targets, _ := store.ListTargets(t.Context(), "r1")
-			if targets[0].Status != tc.want {
-				t.Fatalf("target = %s, want %s", targets[0].Status, tc.want)
+			if held := targets[0].LastError == msgOnlyAboveLimit; targets[0].Status != tc.want || held != tc.wantHeld {
+				t.Fatalf("target = %s, reason %q, want %s with the reason: %v", targets[0].Status, targets[0].LastError, tc.want, tc.wantHeld)
 			}
 		})
 	}

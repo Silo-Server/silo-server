@@ -109,6 +109,7 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 		return
 	}
 	ctx = withPolicyCache(ctx)
+	s.preloadRequesterQualities(ctx, candidates)
 	for _, req := range candidates {
 		if ctx.Err() != nil {
 			return
