@@ -362,8 +362,9 @@ Never copy an access filter and clear a field to check that field elsewhere;
 that breaks the single-edition rule. Clear a field only in queries that return
 no books.
 
-A search index cannot decide who may see what: Meilisearch knows no tags, and it
-can lag behind the catalog. PostgreSQL therefore checks its hits
+A search index cannot decide who may see what: Meilisearch does not index every
+limit (tags, or which library an edition is in), and it can lag behind the
+catalog. PostgreSQL therefore checks Meilisearch hits
 (`dropHiddenHits`) before anything reads totals or details, so total counts,
 next-page cursors, and match scores never reveal hidden titles. Filtering on what
 the index does know still matters: search returns a bounded hit set, and hidden
@@ -394,47 +395,49 @@ must not match a search, or results would leak text the viewer may not see.
   PostgreSQL searches the work row and edition titles (omitting edition aliases,
   because that join slowed every search). As with other item types, PostgreSQL
   returns people only in people results.
-- **Meilisearch** cannot leave out a text for one viewer, so a restricted viewer
-  only searches documents that have the text of a single edition. A book with
-  several editions has one document under its own ID, with the titles, aliases,
-  and people of all of them, for everyone else. Each of its editions also has a
-  document under the edition's ID: the one the book would have if that were its
-  only edition, with what an admin locked on the book
-  (`editionSearchDocumentSQL`). A book with one edition has one document, which
-  serves both. The attribute `editions` tells the documents apart, and
-  `edition_id` names the edition.
+- **Meilisearch** cannot hide part of a document from a viewer, so a restricted
+  viewer searches only documents that hold a single edition's text. A book with
+  multiple editions has one document under its own ID for viewers without
+  limits, holding the titles, aliases, and people of all its editions. For
+  restricted viewers, each of its editions also has a document under the
+  edition's ID: the document the book would have if that were its only edition,
+  including any fields an admin locked on the book (`editionSearchDocumentSQL`).
+  A book with one edition has a single document that serves both. The `editions`
+  attribute tells the documents apart, and `edition_id` names the edition.
 
-  A hit for a restricted viewer names an edition. `dropHiddenHits` asks
-  PostgreSQL whether the viewer may see it and which book has it now. That book
-  takes the place of its best edition, once. Nothing in Silo compares words:
-  such a check has to be as strict as Meilisearch about quotes, prefixes, typos,
-  and dropped words, and each difference tells of a hidden text.
+  A book hit for a restricted viewer names an edition. `dropHiddenHits` asks
+  PostgreSQL whether the viewer may see that edition and which book it belongs
+  to now. The book replaces its highest-ranked edition hit and appears once.
+  Silo does not compare search terms itself: such a check would have to match
+  Meilisearch on quotes, prefixes, typos, and dropped words, and any difference
+  can reveal hidden text.
 
-  A book's embedding describes its source edition, so of the editions' documents
-  only that one has it.
+  A book's embedding describes its source edition, so among its edition
+  documents only that one carries it.
 
-For a restricted viewer, a search in Meilisearch differs in three ways:
+For a restricted viewer, Meilisearch search differs in three ways:
 
-- Words are not combined across editions. A search for words of which one is in
-  the title of one edition and another in the alias of a second does not find
-  the book.
-- An exclusion (`-word`) leaves out the editions that have the word. The book is
-  still found by another edition.
-- A search of three or more words that no title has together drops the last words
-  first, not the most common ones. Meilisearch counts how common a word is over
-  the whole index, whatever the filter says, so the choice would show whether a
-  hidden edition has the word. This holds for every search of a restricted viewer
-  on a server with books, also for movies (`mayTellHiddenWords`).
+- Words are not combined across editions. A search with one word from one
+  edition's title and another from a second edition's alias does not find the
+  book.
+- An exclusion (`-word`) omits only the editions that contain the word; the book
+  can still match through another edition.
+- When a search has three or more words that no document contains together,
+  Meilisearch drops the last words first instead of the most common ones. It
+  counts word frequency across the entire index regardless of filters, so
+  dropping by frequency could reveal whether a hidden edition contains a word.
+  This applies to every search by a restricted viewer on a server with books,
+  including searches for movies (`mayTellHiddenWords`).
 
-One trace stays. Meilisearch may split a word that was typed as one, and does so
-where the index has the two parts next to each other most often. A hidden title
-can change that place, but only when a visible title has the same letters split
-elsewhere.
+One trace remains. Meilisearch can split a single typed word into two, choosing
+the split whose parts appear next to each other most often in the index. A
+hidden title can change where that split falls, but only when a visible title
+contains the same letters split at a different point.
 
-Any change of an edition, of its link, of the order of editions, or of an
-admin's locks queues the book, and the sync then writes the documents of the book
-and of all its editions (`withBooksOfTitles`). Triggers on `book_editions` and on
-the locks queue what no writer does.
+Any change to an edition, its link, the edition order, or a book's locks queues
+a search event, and the sync task then writes the documents for the book and all
+of its editions (`withBooksOfTitles`). Triggers on `book_editions` and on book
+locks queue changes that writers do not.
 
 The Authors, Narrators, and Series tabs count books. Viewers without limits
 read them from the materialized view `audiobook_group_stats`; all other viewers
@@ -785,7 +788,7 @@ It stops if the server loses its advisory lock.
 - **Quiet.** A work takes the earliest dates of its editions and is never
   announced. Caches and clients refresh every five minutes and at the end.
 - **Search index.** Linking an edition queues search events for both the
-  edition and its work so the index drops the edition and lists the book.
+  edition and its work, so the index lists the book in place of the edition.
   Regular sync handles one batch per minute, which would leave hundreds of
   thousands of events queued for hours. The task therefore keeps one event per
   item and syncs about every 20 seconds, up to 5,000 items per write, because
