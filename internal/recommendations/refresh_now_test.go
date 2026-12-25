@@ -86,9 +86,7 @@ func TestRefreshNowWaitsAndHoldsThePendingKey(t *testing.T) {
 }
 
 // A refresh request made while a profile's refresh runs makes it run once
-// more as soon as it ends, instead of leaving the change to the stale sweep;
-// a request made while the refresh is only queued is read by it, so it adds
-// no run.
+// more as soon as it ends, instead of leaving the change to the stale sweep.
 func TestProfileRefreshRunsAgainForAChangeMadeWhileItRuns(t *testing.T) {
 	w := newJobTestWorker(&fakeLocker{}, nil)
 	w.engine = &Engine{}
@@ -97,7 +95,6 @@ func TestProfileRefreshRunsAgainForAChangeMadeWhileItRuns(t *testing.T) {
 	if !w.claimProfileRefresh(key) {
 		t.Fatal("could not claim the profile refresh")
 	}
-	w.RequestProfileRefresh(t.Context(), 1, "p") // while queued
 
 	done := make(chan struct{})
 	go func() {

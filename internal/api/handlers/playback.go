@@ -275,11 +275,12 @@ type PlaybackHandler struct {
 	// outlive a node's in-memory stop fence. Without a usable store those remuxes
 	// use another legal route; tokenless HLS sessions replan instead of recovering.
 	NodeRecipeStore recipeCardStoreV3
-	// SessionRecipeStore keeps the committed recipe of a header-authenticated
-	// session, keyed by playback session id, so this server (after a restart, or
-	// any replica) can rebuild a session whose URLs carry no stream token. See
-	// playback_session_recipe.go. Without Redis behind it such a session answers
-	// 404 after a restart and the client starts a new attempt, as before.
+	// SessionRecipeStore keeps the committed recipe of every native session,
+	// keyed by playback session id, so this server (after a restart, or any
+	// replica) can rebuild one from a request that carries no stream token. See
+	// playback_session_recipe.go. Without Redis behind it a header-authenticated
+	// session answers 404 after a restart and the client starts a new attempt,
+	// and a control ticket waits for a media request to rebuild the session.
 	SessionRecipeStore sessionRecipeStoreV3
 	ItemAccess         PlaybackItemAccessChecker // optional; enables file authorization checks
 	// FileNamesVisible reports whether the caller may see file names
@@ -551,7 +552,13 @@ func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sess
 	if card == nil {
 		return nil, nil
 	}
-	return h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	runtime, err := h.tm.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	// A stop or an expiry since the request loaded the session found no
+	// transcode to close, and nothing else would close this one.
+	if runtime != nil && h.tm.CloseTranscodeSessionIfSessionGone(sessionID, runtime, func() bool { return h.hasLiveSessionV3(sessionID) }) {
+		return nil, nil
+	}
+	return runtime, err
 }
 
 // ensurePlaybackProbe repairs probe metadata and stamps the H.264 copy-safety
@@ -1900,8 +1907,12 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		// Only this replica's own transcode goes. The remote transport is the
 		// other replica's to keep or stop: a stop here would kill the job it is
-		// serving, and the node then refuses to rebuild that transport.
-		h.tm.CloseTranscodeSession(session.ID, "")
+		// serving, and the node then refuses to rebuild that transport. A
+		// request can have rebuilt the session here since the reap, and its
+		// transcode is not this copy's to close.
+		h.tm.CloseTranscodeSessionIfSessionGone(session.ID, h.tm.GetTranscodeSession(session.ID), func() bool {
+			return h.hasLiveSessionV3(session.ID)
+		})
 		return
 	}
 	if session.IsJellyfinCompat && h.playEndedElsewhere(ctx, session.ID) {
@@ -3030,9 +3041,9 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	if isMediaSegment && generation != "" && r.Method == http.MethodGet &&
 		sw.CompletedFullResponse(fullSize) {
 		_ = http.NewResponseController(w).Flush()
-		if ackErr := transcodeproxy.Acknowledge(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, h.NodeKeys, generation); ackErr != nil {
-			slog.WarnContext(r.Context(), "acknowledge transcode segment completion", "component", "api", "error", ackErr, "playback_session_id", sessionID)
-		}
+		transcodeproxy.AcknowledgeAsync(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, h.NodeKeys, generation, func(ackErr error) {
+			slog.WarnContext(context.WithoutCancel(r.Context()), "acknowledge transcode segment completion", "component", "api", "error", ackErr, "playback_session_id", sessionID)
+		})
 	}
 	return nil
 }

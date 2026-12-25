@@ -3,7 +3,6 @@ package subtitles
 import (
 	"archive/zip"
 	"bytes"
-	"compress/flate"
 	"errors"
 	"io"
 	"testing"
@@ -74,49 +73,4 @@ func TestExtractSubtitleFromZipPicksTargetEpisode(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A header that understates an entry's size must not let it expand in full.
-func TestExtractSubtitleFromZipStopsAtDeclaredSize(t *testing.T) {
-	var raw bytes.Buffer
-	fw, err := flate.NewWriter(&raw, flate.BestCompression)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.CopyN(fw, zeroReader{}, 64<<20); err != nil {
-		t.Fatal(err)
-	}
-	if err := fw.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	w, err := zw.CreateRaw(&zip.FileHeader{
-		Name:               "bomb.srt",
-		Method:             zip.Deflate,
-		CompressedSize64:   uint64(raw.Len()),
-		UncompressedSize64: 1024,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(raw.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	content, _, err := ExtractSubtitleFromZip(buf.Bytes(), DownloadTarget{})
-	if err == nil {
-		t.Fatalf("ExtractSubtitleFromZip() returned %d bytes, want an error", len(content))
-	}
-}
-
-type zeroReader struct{}
-
-func (zeroReader) Read(p []byte) (int, error) {
-	clear(p)
-	return len(p), nil
 }

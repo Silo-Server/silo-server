@@ -12,6 +12,20 @@ import {
 } from "../player-fetch";
 import { toMediaTime } from "../utils/mediaTimeline";
 
+/** A progress report the server accepted. */
+export interface AcceptedProgressReport {
+  sessionId: string;
+  /** The position the report carried, in seconds on the original media timeline. */
+  position: number;
+  /** Whether the report said the video was paused. */
+  isPaused: boolean;
+  /**
+   * The pause the report belongs to: the pauses of this player are numbered from 1
+   * as they begin, before the report of the pause is sent. 0 for a report of play.
+   */
+  pauseId: number;
+}
+
 /**
  * Reports watch progress to the server every 10 seconds, and at once when
  * the video pauses or resumes, so the server's paused timeout never judges a
@@ -33,6 +47,14 @@ import { toMediaTime } from "../utils/mediaTimeline";
  * after it expired while the player could not reach the server). The player
  * starts a new session at the same position instead of reporting into one
  * that is gone.
+ *
+ * `onReportAccepted` runs, with the report's session, position, pause state
+ * and pause number, once the server has accepted a report: never while the
+ * report is still in flight, and not for a report the server refused.
+ *
+ * `onPauseBegan` runs, with the pause's number, when the video pauses: before
+ * the pause's own report is sent, so a pause is numbered before any report can
+ * carry its number, however late the server accepts it.
  */
 export function useWatchProgress(
   sessionId: string | null,
@@ -40,7 +62,18 @@ export function useWatchProgress(
   streamOriginRef?: React.RefObject<number>,
   onSessionEnded?: (reason: PlaybackSessionEndReason) => void,
   onSessionLost?: (sessionId: string) => void,
+  onReportAccepted?: (report: AcceptedProgressReport) => void,
+  onPauseBegan?: (pauseId: number) => void,
 ) {
+  const onReportAcceptedRef = useRef(onReportAccepted);
+  useEffect(() => {
+    onReportAcceptedRef.current = onReportAccepted;
+  }, [onReportAccepted]);
+  const onPauseBeganRef = useRef(onPauseBegan);
+  useEffect(() => {
+    onPauseBeganRef.current = onPauseBegan;
+  }, [onPauseBegan]);
+  const pauseCountRef = useRef(0);
   const onSessionEndedRef = useRef(onSessionEnded);
   useEffect(() => {
     onSessionEndedRef.current = onSessionEnded;
@@ -97,15 +130,21 @@ export function useWatchProgress(
       const snapshot = getProgressSnapshot();
       if (!snapshot) return;
 
+      const isPaused = options?.isPaused ?? snapshot.isPaused;
+      // Read now, not after the server answers: a later pause must not lend its number to this report.
+      const pauseId = isPaused ? pauseCountRef.current : 0;
       await sendSessionProgress(
         configRef.current,
         sessionId,
-        {
-          position: snapshot.position,
-          is_paused: options?.isPaused ?? snapshot.isPaused,
-        },
+        { position: snapshot.position, is_paused: isPaused },
         options?.keepalive,
       );
+      onReportAcceptedRef.current?.({
+        sessionId,
+        position: snapshot.position,
+        isPaused,
+        pauseId,
+      });
     },
     [getProgressSnapshot, sessionId],
   );
@@ -147,13 +186,19 @@ export function useWatchProgress(
     };
     intervalRef.current = setInterval(report, 10_000);
     const video = videoRef.current;
-    const pauseEvents = ["play", "pause"];
-    pauseEvents.forEach((event) => video?.addEventListener(event, report));
+    const onPause = () => {
+      pauseCountRef.current += 1;
+      onPauseBeganRef.current?.(pauseCountRef.current);
+      report();
+    };
+    video?.addEventListener("play", report);
+    video?.addEventListener("pause", onPause);
 
     return () => {
       active = false;
       liveSessionRef.current = null;
-      pauseEvents.forEach((event) => video?.removeEventListener(event, report));
+      video?.removeEventListener("play", report);
+      video?.removeEventListener("pause", onPause);
       if (intervalRef.current) clearInterval(intervalRef.current);
       intervalRef.current = null;
 

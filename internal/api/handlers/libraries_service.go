@@ -109,19 +109,20 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		entries = h.seedDefaultChain(ctx, req.Type)
 	}
 	folder, err := h.folderRepo.CreateWithSetup(ctx, catalog.CreateFolderInput{
-		Paths:                    req.Paths,
-		Type:                     req.Type,
-		Name:                     req.Name,
-		MetadataLanguage:         req.MetadataLanguage,
-		ChapterThumbnailsEnabled: req.ChapterThumbnailsEnabled,
-		IntroDetectionEnabled:    req.IntroDetectionEnabled,
-		TrailerKinds:             req.TrailerKinds,
-		RealtimeMonitoring:       req.RealtimeMonitoring,
-		TrickplayEnabled:         req.TrickplayEnabled,
-		TrickplayGenerate:        req.TrickplayGenerate,
-		BoxSetsEnabled:           req.BoxSetsEnabled,
-		BoxSetMinMovies:          req.BoxSetMinMovies,
-		BoxSetsInSearch:          req.BoxSetsInSearch,
+		Paths:                     req.Paths,
+		Type:                      req.Type,
+		Name:                      req.Name,
+		MetadataLanguage:          req.MetadataLanguage,
+		ChapterThumbnailsEnabled:  req.ChapterThumbnailsEnabled,
+		IntroDetectionEnabled:     req.IntroDetectionEnabled,
+		TrailerKinds:              req.TrailerKinds,
+		RealtimeMonitoring:        req.RealtimeMonitoring,
+		TrickplayEnabled:          req.TrickplayEnabled,
+		TrickplayGenerate:         req.TrickplayGenerate,
+		BoxSetsEnabled:            req.BoxSetsEnabled,
+		BoxSetMinMovies:           req.BoxSetMinMovies,
+		BoxSetsInSearch:           req.BoxSetsInSearch,
+		DialogueProcessingEnabled: req.DialogueProcessingEnabled,
 	}, func(tx pgx.Tx, id int) error {
 		if len(entries) == 0 {
 			return nil
@@ -328,22 +329,23 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 	}
 
 	enabledChanged, err := h.folderRepo.Update(ctx, id, catalog.UpdateFolderInput{
-		Paths:                    req.Paths,
-		Type:                     req.Type,
-		Name:                     req.Name,
-		Enabled:                  req.Enabled,
-		MetadataLanguage:         req.MetadataLanguage,
-		AutoTranslateMetadata:    req.AutoTranslateMetadata,
-		ChapterThumbnailsEnabled: req.ChapterThumbnailsEnabled,
-		IntroDetectionEnabled:    req.IntroDetectionEnabled,
-		TrailerKinds:             req.TrailerKinds,
-		RealtimeMonitoring:       req.RealtimeMonitoring,
-		TrickplayEnabled:         req.TrickplayEnabled,
-		TrickplayGenerate:        req.TrickplayGenerate,
-		BoxSetsEnabled:           req.BoxSetsEnabled,
-		BoxSetMinMovies:          req.BoxSetMinMovies,
-		BoxSetsInSearch:          req.BoxSetsInSearch,
-		EpisodeOrderProvider:     req.EpisodeOrderProvider,
+		Paths:                     req.Paths,
+		Type:                      req.Type,
+		Name:                      req.Name,
+		Enabled:                   req.Enabled,
+		MetadataLanguage:          req.MetadataLanguage,
+		AutoTranslateMetadata:     req.AutoTranslateMetadata,
+		ChapterThumbnailsEnabled:  req.ChapterThumbnailsEnabled,
+		IntroDetectionEnabled:     req.IntroDetectionEnabled,
+		TrailerKinds:              req.TrailerKinds,
+		RealtimeMonitoring:        req.RealtimeMonitoring,
+		TrickplayEnabled:          req.TrickplayEnabled,
+		TrickplayGenerate:         req.TrickplayGenerate,
+		BoxSetsEnabled:            req.BoxSetsEnabled,
+		BoxSetMinMovies:           req.BoxSetMinMovies,
+		BoxSetsInSearch:           req.BoxSetsInSearch,
+		EpisodeOrderProvider:      req.EpisodeOrderProvider,
+		DialogueProcessingEnabled: req.DialogueProcessingEnabled,
 	})
 	if err != nil {
 		if errors.Is(err, catalog.ErrFolderNotFound) {

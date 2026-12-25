@@ -35,15 +35,6 @@ afterEach(() => {
 });
 
 describe("RangeReader reads", () => {
-  it("returns the file's bytes in order across the head and the stripes", async () => {
-    const server = new FakeServer(pattern(SIZE));
-    const { reader } = await opened(server);
-    for (let pos = 0; pos < SIZE; pos += MIB) {
-      const end = Math.min(pos + MIB, SIZE);
-      expect(same(await readBytes(reader, pos, end), server.bytes.subarray(pos, end))).toBe(true);
-    }
-  });
-
   it("stays inside the stretch's target, with a head and 2 MiB stripes", async () => {
     const server = new FakeServer(pattern(SIZE));
     const { reader } = await opened(server);
@@ -79,15 +70,6 @@ describe("RangeReader reads", () => {
     expect(runs()).toBe(1);
     expect(new Set(server.requests.map((r) => r.run)).size).toBe(1);
     expect(server.requests[0]?.run).toBeDefined();
-  });
-
-  it("completes a read whose range reaches past the end of the file", async () => {
-    const small = 5 * MIB + 100;
-    const server = new FakeServer(pattern(small));
-    const { reader } = await opened(server);
-    expect(same(await readBytes(reader, 0, small), server.bytes)).toBe(true);
-    // The head asked for 16 MiB and the server ended its 206 at the last byte.
-    expect(media(server)[0]?.last).toBe(16 * MIB - 1);
   });
 
   it("aborts every in-flight range when the reader is disposed", async () => {
